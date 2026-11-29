@@ -6,6 +6,7 @@ import net from 'node:net'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { request as playwrightRequest, type APIRequestContext, type APIResponse, type TestInfo } from '@playwright/test'
+import type { AgentInfo } from '../../src/types'
 import { test, expect } from '../fixtures/test'
 import { e2eBackendURL } from '../fixtures/e2e-environment'
 
@@ -81,6 +82,11 @@ async function createAgent(api: APIRequestContext) {
 test('creates and runs a Prompt timer in Web and opens its archived Job from the execution list', async ({ page, request }) => {
   test.setTimeout(65_000)
   const agentId = await createAgent(request)
+  await expect.poll(async () => {
+    const { agent_list } = await json<{ agent_list: AgentInfo[] }>(request.get('/api/v1/agent/list'))
+    const agent = agent_list.find(item => item.agent_id === agentId)
+    return agent?.models?.availableModels.some(model => model.modelId === 'timer-test-model') ?? false
+  }, { timeout: 15_000 }).toBe(true)
   const name = `Browser Prompt ${randomUUID()}`
   await page.addInitScript(() => localStorage.setItem('quartet-language', 'en'))
   await page.goto('/')
@@ -93,8 +99,10 @@ test('creates and runs a Prompt timer in Web and opens its archived Job from the
   await modal.getByLabel('Name', { exact: true }).fill(name)
   await modal.getByLabel('Execution type').selectOption('prompt')
   await modal.getByLabel('Prompt', { exact: true }).fill('Summarize the timer test')
-  await modal.getByLabel('Agent', { exact: true }).fill(agentId)
-  await modal.getByLabel('Model', { exact: true }).fill('timer-test-model')
+  await modal.getByRole('button', { name: 'Agent', exact: true }).click()
+  await modal.getByRole('button', { name: 'Timer deterministic ACP', exact: true }).click()
+  await modal.getByRole('button', { name: 'Model', exact: true }).click()
+  await modal.getByRole('button', { name: 'Timer test model', exact: true }).click()
   await modal.getByRole('combobox', { name: 'Frequency' }).selectOption('')
   await modal.getByLabel('Cron expression').fill('0 0 1 1 *')
   await modal.getByLabel('Execution limit').fill('2')

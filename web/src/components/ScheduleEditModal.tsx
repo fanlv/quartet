@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { AgentInfo, ScheduleInfo, WorkspaceInfo } from '../types';
 import { timerFetch } from '../utils/timers';
+import { AgentPicker, ModelPicker } from './AgentModelPicker';
 import { TimerDialog } from './TimerDialog';
 import { TimerConfiguration } from './TimerPresentation';
 
@@ -185,16 +186,33 @@ export function ScheduleEditModal({ schedule, options, optionsError, permissions
               </label>
               {kind === 'prompt' && (
                 <>
-                  <label>
-                    {t('timers.agent')}
-                    <input className="timer-control" list="timer-agent-values" value={agent} onChange={event => { setAgent(event.target.value); setModel(''); }} placeholder={t('timers.workspaceDefaults')} />
-                  </label>
-                  <datalist id="timer-agent-values">{options.agents.map(item => <option key={item.agent_id} value={item.agent_id}>{item.display_name}</option>)}</datalist>
-                  <label>
-                    {t('timers.model')}
-                    <input className="timer-control" list="timer-model-values" value={model} onChange={event => setModel(event.target.value)} placeholder={t('timers.workspaceDefaults')} />
-                  </label>
-                  <datalist id="timer-model-values">{models.map(item => <option key={item.modelId} value={item.modelId}>{item.name}</option>)}</datalist>
+                  <div className="timer-picker-field">
+                    <span>{t('timers.agent')}</span>
+                    <AgentPicker
+                      label={t('timers.agent')}
+                      value={agent}
+                      agents={options.agents}
+                      defaultLabel={t('timers.workspaceDefaults')}
+                      customValueLabel={t('timers.agentId')}
+                      disabled={busy}
+                      onChange={value => {
+                        if (value !== agent) setModel('');
+                        setAgent(value);
+                      }}
+                    />
+                  </div>
+                  <div className="timer-picker-field">
+                    <span>{t('timers.model')}</span>
+                    <ModelPicker
+                      label={t('timers.model')}
+                      value={model}
+                      models={models}
+                      defaultLabel={t('timers.workspaceDefaults')}
+                      customValueLabel={t('timers.modelId')}
+                      disabled={busy}
+                      onChange={setModel}
+                    />
+                  </div>
                 </>
               )}
             </div>

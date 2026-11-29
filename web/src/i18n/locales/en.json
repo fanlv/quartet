@@ -182,6 +182,7 @@
   },
   "chat": {
     "placeholder": "What can I help you?",
+    "selectModel": "Select model",
     "favoriteModels": "Favorites",
     "otherModels": "Others",
     "slashCommands": "Commands",
@@ -1671,6 +1672,8 @@
     "workspaceDefaults": "Workspace default",
     "agent": "Agent",
     "model": "Model",
+    "agentId": "Agent ID",
+    "modelId": "Model ID",
     "plan": "Schedule",
     "scheduleType": "Schedule type",
     "repeat": "Repeating",

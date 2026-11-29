@@ -17,6 +17,7 @@ import { FileMention, FileResult } from './FileMention';
 import { SlashFloater, SkillBackdrop } from './SlashCompletion';
 import { slashCompletionKeyDown, useSlashCompletion } from '../utils/slashCompletion';
 import { AgentUsageCard } from './AgentUsageCard';
+import { AgentPicker, ModelPicker } from './AgentModelPicker';
 import { ClockIcon, ConfigurationIcon } from './ComposerIcons';
 import { HomeNavigation } from './HomeNavigation';
 import { MessagePresetHistoryMenu, type SentMessageHistoryItem } from './MessagePresetHistoryMenu';
@@ -28,10 +29,9 @@ import { PendingAttachmentPreviews, UploadedFilePreviews } from './AttachmentPre
 import { useJobList, type JobSummary } from '../hooks/useJobList';
 import { workspaceColor, loadWorkspacePrefs, migrateWorkspacePrefsToServer, registerWorkspaceColors } from '../utils/workspace';
 import { relinkACPThoughtLevels, setACPConfig, type ACPConfigState, type ACPConfigTarget } from '../utils/acpConfig';
-import { fetchAgentPrefs, splitFavoriteModels, resolveAgentDefaults, applyDefaultsToAgent, prefsForAgent, type AgentPrefsMap } from '../utils/agentPrefs';
+import { fetchAgentPrefs, resolveAgentDefaults, applyDefaultsToAgent, prefsForAgent, type AgentPrefsMap } from '../utils/agentPrefs';
 import { formatStatsDuration } from '../utils/statsFormat';
 import { isImeComposing } from '../utils/keyboard';
-import { isImageUrl, resolveIconSrc } from '../utils/url';
 import { showToast } from '../utils/toast';
 import { fetchAvailableAgentList } from '../api/agents';
 import { useLocalComposerDraft } from '../hooks/useLocalComposerDraft';
@@ -453,12 +453,8 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
   const [showDirPicker, setShowDirPicker] = useState(false);
   const [jobEnable, setJobEnable] = useState(false);
   const [selectedIndex, setSelectedIndex] = useState<number>(0);
-  const [showDropdown, setShowDropdown] = useState(false);
-  const [showModelDropdown, setShowModelDropdown] = useState(false);
   const [showModeDropdown, setShowModeDropdown] = useState(false);
   const [showThoughtLevelDropdown, setShowThoughtLevelDropdown] = useState(false);
-  const dropdownRef = useRef<HTMLDivElement>(null);
-  const modelDropdownRef = useRef<HTMLDivElement>(null);
   const modeDropdownRef = useRef<HTMLDivElement>(null);
   const thoughtLevelDropdownRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -774,12 +770,6 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
       // Don't close dropdowns when clicking inside mobile portal overlays
       if (target.closest?.('.mobile-dropdown-overlay')) return;
 
-      if (dropdownRef.current && !dropdownRef.current.contains(target)) {
-        setShowDropdown(false);
-      }
-      if (modelDropdownRef.current && !modelDropdownRef.current.contains(target)) {
-        setShowModelDropdown(false);
-      }
       if (modeDropdownRef.current && !modeDropdownRef.current.contains(target)) {
         setShowModeDropdown(false);
       }
@@ -796,12 +786,12 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
   // Switch to an agent and apply its per-agent defaults (model/mode/thought).
   // Manual switch uses per-agent defaults only (no workspace-model override) so
   // the user's explicit agent choice drives the model; stale defaults fall back
-  // to the first available entry via resolveAgentDefaults. Plain function: only
-  // called from inline .map() onClicks, never passed to a memoized child.
-  const selectAgentAt = (idx: number) => {
-    setSelectedIndex(idx);
+  // to the first available entry via resolveAgentDefaults.
+  const handleSelectAgent = (id: string) => {
+    const idx = agents.findIndex(agent => (agent.agent_id || agent.type) === id);
+    if (idx === -1) return;
     const agent = agents[idx];
-    if (!agent) return;
+    setSelectedIndex(idx);
     const resolved = resolveAgentDefaults(agent, prefsForAgent(agentPrefs, agent));
     // Switching Agent type must not reset that Agent's cached mode. Mode is
     // independent from the model-linked thought-level refresh and changes only
@@ -811,6 +801,7 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
       thoughtLevelId: resolved.thoughtLevelId,
     });
     setAgents((prev) => prev.map((a, i) => i === idx ? selected : a));
+    localStorage.setItem('last_agent_type', agent.type);
     const selectedModelId = selected.models?.currentModelId;
     if (!selectedModelId) return;
 
@@ -832,7 +823,6 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
       console.error('[ChatPage] refresh selected ACP thought levels failed:', err);
     });
   };
-
 
   // modelId -> human-readable name map; rebuilt only when agents change.
   const modelLabelMap = useMemo(() => {
@@ -1238,50 +1228,6 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
     }
   };
 
-  // Home composer model dropdown: split into pinned favorites + the rest when
-  // the selected agent has favorites configured. renderHomeModelItem keeps a
-  // single source of truth across the favorites/rest groups and mobile/desktop.
-  // Defined just before render so it can reference handleSelectModel et al.
-  const renderHomeModelItem = (m: { modelId: string; name: string; description?: string }) => {
-    const cur = selectedAgent?.models?.currentModelId;
-    return (
-      <div
-        key={m.modelId}
-        className={`model-dropdown-item ${m.modelId === cur ? 'active' : ''}`}
-        onClick={() => {
-          handleSelectModel(m.modelId);
-          setShowModelDropdown(false);
-        }}
-      >
-        <div className="model-dropdown-info">
-          <span className="model-dropdown-name">{m.name}</span>
-          {m.description && <span className="model-dropdown-provider">{m.description}</span>}
-        </div>
-        {m.modelId === cur && (
-          <svg className="model-dropdown-check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-            <path d="M20 6L9 17l-5-5" />
-          </svg>
-        )}
-      </div>
-    );
-  };
-
-  const renderHomeModelItems = () => {
-    const all = selectedAgent?.models?.availableModels ?? [];
-    const { favorites, rest } = splitFavoriteModels(all, prefsForAgent(agentPrefs, selectedAgent)?.favorite_model_ids);
-    if (favorites.length === 0) {
-      return all.map(renderHomeModelItem);
-    }
-    return (
-      <>
-        <div className="model-dropdown-group-label">{t('chat.favoriteModels')}</div>
-        {favorites.map(renderHomeModelItem)}
-        {rest.length > 0 && <div className="model-dropdown-group-label">{t('chat.otherModels')}</div>}
-        {rest.map(renderHomeModelItem)}
-      </>
-    );
-  };
-
   // Loading (data not yet ready) or offline: drives the centered spinner that
   // now renders below Job History, and suppresses the "no jobs" body message so
   // the loading state doesn't read as an empty workspace.
@@ -1563,150 +1509,51 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
           />}
           <div className="home-input-footer">
             <div className="home-input-options">
-              <div className="chat-model-selector" ref={dropdownRef}>
               {!agentsLoaded ? (
-                <div className="model-tag disabled home-agent-loading" aria-live="polite">
-                  <span>{t('home.loadingAgents')}</span>
+                <div className="chat-model-selector">
+                  <div className="model-tag disabled home-agent-loading" aria-live="polite">
+                    <span>{t('home.loadingAgents')}</span>
+                  </div>
                 </div>
               ) : agents.length === 0 ? (
-                <button
-                  type="button"
-                  className="model-tag home-agent-empty-trigger"
-                  onClick={onOpenAgentSettings}
-                  title={t('home.agentSetupHint')}
-                  aria-label={t('home.agentSetupHint')}
-                  data-testid="install-agent-entry"
-                >
-                  <svg className="home-agent-empty-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-                    <circle cx="12" cy="12" r="9" />
-                    <path d="M12 8v8M8 12h8" />
-                  </svg>
-                  <span>{t('home.agentSetupNeeded')}</span>
-                  <span className="home-agent-empty-action">
-                    {t('home.agentSetupAction')}
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <path d="m9 18 6-6-6-6" />
-                    </svg>
-                  </span>
-                </button>
-              ) : (
-                <div
-                  className="model-tag"
-                  onClick={() => setShowDropdown(!showDropdown)}
-                >
-                  {selectedAgent?.icon_url && (
-                    isImageUrl(selectedAgent.icon_url)
-                      ? <img src={resolveIconSrc(selectedAgent.icon_url)} alt="" className="model-tag-icon" referrerPolicy="no-referrer" />
-                      : <span className="model-tag-emoji">{selectedAgent.icon_url}</span>
-                  )}
-                  <span>{selectedAgent ? selectedAgent.display_name : t('sidebar.selectAgent')}</span>
-                  <span className="dropdown-chevron" data-open={showDropdown} aria-hidden="true" />
-                </div>
-              )}
-              {showDropdown && agents.length > 0 && (
-                isMobile ? createPortal(
-                  <div className="mobile-dropdown-overlay" onClick={() => setShowDropdown(false)}>
-                    <div className="mobile-dropdown-sheet" onClick={e => e.stopPropagation()}>
-                      {agents.length === 0 ? (
-                        <div className="model-dropdown-empty">No agents available</div>
-                      ) : (
-                        agents.map((agent, idx) => {
-                          return (
-                          <div
-                            key={`${agent.type}-${agent.model_id}`}
-                            className={`model-dropdown-item ${idx === selectedIndex ? 'active' : ''}`}
-                            onClick={() => {
-                              selectAgentAt(idx);
-                              localStorage.setItem('last_agent_type', agent.type);
-                              setShowDropdown(false);
-                            }}
-                          >
-                            {agent.icon_url ? (
-                              isImageUrl(agent.icon_url)
-                                ? <img src={resolveIconSrc(agent.icon_url)} alt="" className="model-dropdown-icon" referrerPolicy="no-referrer" />
-                                : <span className="model-dropdown-emoji">{agent.icon_url}</span>
-                            ) : (
-                              <div className="model-dropdown-icon-placeholder" />
-                            )}
-                            <div className="model-dropdown-info">
-                              <span className="model-dropdown-name">{agent.display_name}</span>
-                            </div>
-                            {idx === selectedIndex && (
-                              <svg className="model-dropdown-check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                                <path d="M20 6L9 17l-5-5" />
-                              </svg>
-                            )}
-                          </div>
-                          );
-                        })
-                      )}
-                    </div>
-                  </div>,
-                  document.body
-                ) : (
-                <div className="model-dropdown">
-                  {agents.length === 0 ? (
-                    <div className="model-dropdown-empty">No agents available</div>
-                  ) : (
-                    agents.map((agent, idx) => {
-                      return (
-                      <div
-                        key={`${agent.type}-${agent.model_id}`}
-                        className={`model-dropdown-item ${idx === selectedIndex ? 'active' : ''}`}
-                        onClick={() => {
-                          selectAgentAt(idx);
-                          localStorage.setItem('last_agent_type', agent.type);
-                          setShowDropdown(false);
-                        }}
-                      >
-                        {agent.icon_url ? (
-                          isImageUrl(agent.icon_url)
-                            ? <img src={resolveIconSrc(agent.icon_url)} alt="" className="model-dropdown-icon" referrerPolicy="no-referrer" />
-                            : <span className="model-dropdown-emoji">{agent.icon_url}</span>
-                        ) : (
-                          <div className="model-dropdown-icon-placeholder" />
-                        )}
-                        <div className="model-dropdown-info">
-                          <span className="model-dropdown-name">{agent.display_name}</span>
-                        </div>
-                        {idx === selectedIndex && (
-                          <svg className="model-dropdown-check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                            <path d="M20 6L9 17l-5-5" />
-                          </svg>
-                        )}
-                      </div>
-                      );
-                    })
-                  )}
-                </div>
-                )
-              )}
-              </div>
-              {selectedAgent?.models && (selectedAgent.models.availableModels?.length ?? 0) > 1 && (
-                <div className="chat-model-selector" ref={modelDropdownRef}>
-                  <div
-                    className="model-tag"
-                    onClick={() => setShowModelDropdown(!showModelDropdown)}
+                <div className="chat-model-selector">
+                  <button
+                    type="button"
+                    className="model-tag home-agent-empty-trigger"
+                    onClick={onOpenAgentSettings}
+                    title={t('home.agentSetupHint')}
+                    aria-label={t('home.agentSetupHint')}
+                    data-testid="install-agent-entry"
                   >
-                    <ConfigurationIcon kind="model" />
-                    <span>{selectedAgent.models.availableModels.find(m => m.modelId === selectedAgent.models!.currentModelId)?.name || selectedAgent.models.currentModelId}</span>
-                    <span className="dropdown-chevron" data-open={showModelDropdown} aria-hidden="true" />
-                  </div>
-                  {showModelDropdown && (
-                    isMobile ? createPortal(
-                      <div className="mobile-dropdown-overlay" onClick={() => setShowModelDropdown(false)}>
-                        <div className="mobile-dropdown-sheet" onClick={e => e.stopPropagation()}>
-                          {renderHomeModelItems()}
-                        </div>
-                      </div>,
-                      document.body
-                    ) : (
-                    <div className="model-dropdown">
-                      {renderHomeModelItems()}
-                    </div>
-                    )
-                  )}
+                    <svg className="home-agent-empty-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                      <circle cx="12" cy="12" r="9" />
+                      <path d="M12 8v8M8 12h8" />
+                    </svg>
+                    <span>{t('home.agentSetupNeeded')}</span>
+                    <span className="home-agent-empty-action">
+                      {t('home.agentSetupAction')}
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d="m9 18 6-6-6-6" />
+                      </svg>
+                    </span>
+                  </button>
                 </div>
+              ) : (
+                <AgentPicker
+                  label={t('sidebar.selectAgent')}
+                  value={selectedAgent?.agent_id || selectedAgent?.type || ''}
+                  agents={agents}
+                  onChange={handleSelectAgent}
+                />
+              )}
+              {selectedAgent?.models && (selectedAgent.models.availableModels?.length ?? 0) > 1 && (
+                <ModelPicker
+                  label={t('chat.selectModel')}
+                  value={selectedAgent.models.currentModelId}
+                  models={selectedAgent.models.availableModels}
+                  favoriteIds={prefsForAgent(agentPrefs, selectedAgent)?.favorite_model_ids}
+                  onChange={handleSelectModel}
+                />
               )}
               {selectedAgent?.modes && (selectedAgent.modes.availableModes?.length ?? 0) > 1 && (
                 <div className="chat-model-selector" ref={modeDropdownRef}>

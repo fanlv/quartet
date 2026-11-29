@@ -77,6 +77,7 @@ Go 最低版本见 `go.mod`。Web 开发使用 `web/.nvmrc` 指定的 Node 和 `
 
 - 组件在 `web/src/components/`，状态与数据逻辑在 `hooks/`、`contexts/` 和 `utils/`。`src/types/` 对应后端共享类型，Playwright 用例和 fixtures 在 `web/e2e/`。
 - 界面文本走 `web/src/i18n/locales/zh.json` 和 `en.json`。Web 单测就近放置。
+- Web 各页面的 Agent 和模型选择控件以首页为准，复用共享选择组件，保持触发按钮、图标、下拉菜单和选中状态的样式一致。
 - `AgentUsageCard` 先显示 CLI 版本，再显示套餐、额度或金额。用量响应应并行获取版本，缺失时使用版本探测结果。Codex 工作区可显示个人支出额度、余额和重置时间。 [Magpie 项目](https://github.com/yetone/magpie) · [Codex 工作区用量案例](https://github.com/yetone/magpie/issues/4259)
 - `agent-browser` 的每条页面调试命令都复用当前 worktree 的 session，并带 `--restore --restore-save auto`。
 

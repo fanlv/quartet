@@ -182,6 +182,7 @@
   },
   "chat": {
     "placeholder": "有什么可以帮你的？",
+    "selectModel": "选择模型",
     "favoriteModels": "收藏",
     "otherModels": "其他",
     "slashCommands": "命令",
@@ -1654,6 +1655,8 @@
     "workspaceDefaults": "工作区默认",
     "agent": "Agent",
     "model": "模型",
+    "agentId": "Agent ID",
+    "modelId": "模型 ID",
     "plan": "时间计划",
     "scheduleType": "计划类型",
     "repeat": "重复",

@@ -44,7 +44,7 @@ test.describe('agent icon rendering', () => {
       const item = items.nth(i)
       const img = item.locator('img.model-dropdown-icon')
       const emoji = item.locator('span.model-dropdown-emoji')
-      const placeholder = item.locator('div.model-dropdown-icon-placeholder')
+      const placeholder = item.locator('.model-dropdown-icon-placeholder')
 
       // Each item must have exactly one of: img, emoji span, or placeholder
       const imgCount = await img.count()

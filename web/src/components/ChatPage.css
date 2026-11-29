@@ -241,29 +241,6 @@
   position: relative;
 }
 
-/* Composer selector pills (agent / model / mode / thought level). font-size is
-   intentionally fixed at the narrowest-breakpoint value and must NOT be
-   overridden in any media query: the text should not resize while the window is
-   being resized. Keep in sync with ChatInput.css. */
-.model-tag {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 11px;
-  color: #5d6c62;
-  padding: 4px 10px;
-  background: #edf3ee;
-  border-radius: 8px;
-  cursor: pointer;
-  transition: all 0.15s;
-  user-select: none;
-}
-
-.model-tag:hover {
-  background: #dbe4dd;
-  color: #2d3d32;
-}
-
 .home-agent-loading {
   cursor: wait;
 }
@@ -308,133 +285,6 @@
   border-left: 1px solid #fed7aa;
   color: #c2410c;
   white-space: nowrap;
-}
-
-.model-tag-icon {
-  width: 16px;
-  height: 16px;
-  border-radius: 3px;
-  object-fit: contain;
-}
-
-.model-tag-leading-icon {
-  width: 15px;
-  height: 15px;
-  flex: 0 0 auto;
-  opacity: 0.82;
-}
-
-.model-tag-emoji {
-  font-size: 14px;
-  line-height: 1;
-}
-
-.model-dropdown {
-  position: absolute;
-  bottom: calc(100% + 8px);
-  left: 0;
-  min-width: 280px;
-  max-height: 320px;
-  overflow-y: auto;
-  background: rgba(255, 255, 255, 0.95);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(0, 0, 0, 0.06);
-  border-radius: 12px;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.1), 0 2px 8px rgba(0, 0, 0, 0.04);
-  z-index: 100;
-  padding: 4px;
-}
-
-.model-dropdown-empty {
-  padding: 16px;
-  text-align: center;
-  color: #87958b;
-  font-size: 13px;
-}
-
-.model-dropdown-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 10px;
-  border-radius: 6px;
-  cursor: pointer;
-  transition: background 0.15s;
-}
-
-.model-dropdown-item:hover {
-  background: #f3f7f4;
-}
-
-.model-dropdown-item.active {
-  background: #edf9f0;
-}
-
-.model-dropdown-item.disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-.model-dropdown-item.disabled:hover {
-  background: transparent;
-}
-
-.model-dropdown-icon {
-  width: 24px;
-  height: 24px;
-  border-radius: 4px;
-  object-fit: contain;
-  flex-shrink: 0;
-}
-
-.model-dropdown-emoji {
-  width: 24px;
-  height: 24px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 18px;
-  flex-shrink: 0;
-}
-
-.model-dropdown-info {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-width: 0;
-}
-
-.model-dropdown-name {
-  font-size: 13px;
-  color: #29362d;
-  font-weight: 500;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.model-dropdown-provider {
-  font-size: 11px;
-  color: #87958b;
-}
-
-.model-dropdown-meta {
-  font-size: 11px;
-  color: #7c7c7c;
-}
-
-.model-dropdown-check {
-  color: var(--accent);
-  flex-shrink: 0;
-}
-
-.model-dropdown-icon-placeholder {
-  width: 24px;
-  height: 24px;
-  border-radius: 4px;
-  background: #cdd9d0;
-  flex-shrink: 0;
 }
 
 .workdir-row {
@@ -1740,21 +1590,6 @@
   .home-input-actions {
     gap: 6px;
     flex-shrink: 0;
-  }
-
-  .model-tag {
-    max-width: 140px;
-    overflow: hidden;
-    flex-shrink: 1;
-    min-width: 0;
-    padding: 3px 6px;
-  }
-
-  .model-tag > span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    min-width: 0;
   }
 
   .model-tag.home-agent-empty-trigger {
