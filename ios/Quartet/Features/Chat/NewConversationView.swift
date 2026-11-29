@@ -258,6 +258,14 @@ struct NewConversationView: View {
             }
             .background(QuartetTheme.canvas)
             .quartetNavigationTitle("新任务")
+            .toolbar {
+                if creationMode == .chat, let workspace {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        TerminalToolbarButton(target: .workspace(id: workspace.id), identifier: "new-task-terminal")
+                    }
+                    .sharedBackgroundVisibility(.hidden)
+                }
+            }
             .task(id: creationMode) {
                 if creationMode == .chat, agents.isEmpty {
                     await load()

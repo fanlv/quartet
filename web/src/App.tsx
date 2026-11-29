@@ -983,6 +983,7 @@ function WorkspaceApp() {
         <div className="app-main">
           <HomeNavigation
             activeView={workspaceView}
+            workspaceId={currentWorkspace?.id}
             workdir={currentWorkspace?.workdir}
             onBack={() => handleChangeWorkspaceView()}
             backLabel={workspaceView === 'stats' && showChat && currentJobId ? t('chat.headerActions.backToChat') : undefined}

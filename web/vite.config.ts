@@ -54,6 +54,12 @@ export default defineConfig({
       deny: ['.env', '.env.*', '*.{crt,pem}', '*.key', '**/.git/**', '/etc/**', '**/certs/**'],
     },
     proxy: {
+      '^/api/v1/terminal/': {
+        target: e2eBackendURL || 'http://localhost:8090',
+        ws: true,
+        // Preserve the browser-facing Host for the WebSocket Origin check.
+        changeOrigin: false,
+      },
       '/api': {
         target: e2eBackendURL || 'http://localhost:8090',
         changeOrigin: true,

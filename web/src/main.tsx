@@ -1,6 +1,6 @@
 import { lazy, StrictMode, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
-import './i18n'
+import i18n from './i18n'
 import './index.css'
 import './dropdowns.css'
 import './native-theme.css'
@@ -293,6 +293,7 @@ installFrontendLogForwarder()
 const FilePreviewPage = lazy(() =>
   import('./components/FilePreviewPage').then((module) => ({ default: module.FilePreviewPage })),
 )
+const TerminalPage = lazy(() => import('./components/TerminalPage'))
 
 const originalFetch: typeof window.fetch = window.fetch.bind(window)
 
@@ -344,12 +345,16 @@ function handleAuthResponse(response: Response): Response {
 }
 
 markBootStage('react-render-start')
-const isFilePreviewRoute = new URLSearchParams(window.location.search).get('view') === 'file-preview'
+const view = new URLSearchParams(window.location.search).get('view')
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <BootComplete />
     <AuthGate>
-      {isFilePreviewRoute ? (
+      {view === 'terminal' ? (
+        <Suspense fallback={<div className="app-lazy-loading" role="status">{i18n.t('common.loading')}</div>}>
+          <TerminalPage />
+        </Suspense>
+      ) : view === 'file-preview' ? (
         <Suspense fallback={<div style={{ padding: 24 }}>正在加载文件预览…</div>}>
           <FilePreviewPage />
         </Suspense>

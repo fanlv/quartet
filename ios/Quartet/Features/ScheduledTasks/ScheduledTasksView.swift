@@ -3,19 +3,22 @@ import UIKit
 
 struct ScheduledTasksView: View {
     @EnvironmentObject private var model: AppModel
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.mainTabBarInset) private var mainTabBarInset
     @Binding private var showsMainTabBar: Bool
     @State private var path = NavigationPath()
+    @State private var selectedTab: ScheduledTasksTab = .plans
+    @State private var executionFilters = TimerHistoryFilters()
     @State private var schedules: [ScheduleInfo] = []
     @State private var workflows: [GraphWorkflowSummary] = []
     @State private var warnings: [GraphWorkflowWarning] = []
     @State private var agents: [AgentSummary] = []
     @State private var isLoading = true
-    @State private var refreshRevision = 0
     @State private var editingSchedule: ScheduleInfo?
     @State private var isCreating = false
     @State private var actionSchedule: ScheduleInfo?
     @State private var pendingEditSchedule: ScheduleInfo?
+    @State private var pendingHistoryScheduleID: String?
     @State private var operationMessage: String?
     @State private var error: PresentedError?
     @State private var openingJobID: String?
@@ -29,95 +32,38 @@ struct ScheduledTasksView: View {
     var body: some View {
         NavigationStack(path: $path) {
             Group {
-                if isLoading, schedules.isEmpty {
-                    VStack(spacing: 12) {
-                        ProgressView().controlSize(.large).tint(QuartetTheme.accent)
-                        Text("正在加载定时任务…")
-                            .font(.quartet(.control))
-                            .foregroundStyle(QuartetTheme.secondaryText)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .accessibilityIdentifier("schedule-loading")
-                } else if schedules.isEmpty {
-                    ContentUnavailableView {
-                        Label("暂无定时任务", systemImage: "calendar.badge.clock")
-                    } description: {
-                        Text("创建定时任务，按计划运行 Prompt 或图工作流。")
-                    } actions: {
-                        if model.can("schedule.write") {
-                            Button("新增定时任务") { isCreating = true }
-                                .accessibilityIdentifier("schedule-empty-add")
-                        }
-                    }
-                    .accessibilityIdentifier("schedule-empty")
-                } else {
-                    ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 0) {
-                            if let operationMessage {
-                                Label(operationMessage, systemImage: "checkmark.circle.fill")
-                                    .font(.quartet(.control, weight: .semibold))
-                                    .foregroundStyle(QuartetTheme.success)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .padding(.horizontal, 20)
-                                    .padding(.vertical, 10)
-                                    .accessibilityIdentifier("schedule-operation-status")
-                            }
-
-                            HStack(alignment: .firstTextBaseline) {
-                                Text("全部任务")
-                                    .font(.quartet(.regular, weight: .semibold))
-                                    .foregroundStyle(QuartetTheme.primaryText)
-                                Spacer()
-                                Text("\(schedules.count) 个")
-                                    .font(.quartet(.detail))
-                                    .foregroundStyle(QuartetTheme.secondaryText)
-                            }
-                            .padding(.horizontal, 20)
-                            .padding(.top, operationMessage == nil ? 14 : 4)
-                            .padding(.bottom, 10)
-
-                            ForEach(schedules) { schedule in
-                                VStack(spacing: 0) {
-                                    ScheduleCard(
-                                        schedule: schedule,
-                                        workflowName: workflowName(for: schedule),
-                                        onShowActions: { actionSchedule = schedule }
-                                    )
-
-                                    if schedule.id != schedules.last?.id {
-                                        Divider()
-                                            .overlay(QuartetTheme.divider)
-                                            .padding(.leading, 62)
-                                    }
-                                }
-                                .background(QuartetTheme.surface)
-                            }
-                        }
-                    }
-                    .refreshable { await load() }
+                switch selectedTab {
+                case .plans:
+                    plans
+                case .executions:
+                    TimerHistoryView(
+                        schedules: schedules,
+                        filters: $executionFilters,
+                        openExecution: { execution in
+                            setMainTabBarVisible(false)
+                            path.append(execution)
+                        },
+                        openJob: requestTimerJob
+                    )
                 }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(QuartetTheme.canvas)
             .mainTabBarBottomInset(mainTabBarInset)
             .quartetNavigationTitle("定时任务")
             .safeAreaInset(edge: .top, spacing: 0) {
-                HStack {
-                    NavigationLink(value: TimerHistoryRoute()) { Text("执行记录") }
-                        .accessibilityIdentifier("timer-all-executions")
-                    if model.can("job.read") {
-                        NavigationLink(value: TimerHistoryRoute(sessions: true)) { Text("会话") }
-                            .accessibilityIdentifier("timer-all-sessions")
-                    }
-                }
-                .font(.quartet(.control, weight: .semibold))
-                .foregroundStyle(QuartetTheme.accentDeep)
-                .frame(minHeight: 44).frame(maxWidth: .infinity)
-                .background(QuartetTheme.canvas)
+                tabs
             }
-            .navigationDestination(for: TimerHistoryRoute.self) { route in
-                TimerHistoryView(route: route, schedules: schedules) { jobID, sessionID in
-                    openTimerJob(jobID, sessionID: sessionID)
-                }
+            .navigationDestination(for: TimerExecution.self) { execution in
+                TimerExecutionDetailView(
+                    execution: execution,
+                    timeZone: execution.configuration?.timeZone ?? schedules.first { $0.id == execution.scheduleId }?.timeZone,
+                    openJob: requestTimerJob,
+                    filterTimer: executionFilters.scheduleID == execution.scheduleId ? nil : {
+                        showHistory(scheduleID: execution.scheduleId)
+                        path.removeLast()
+                    }
+                )
             }
             .navigationDestination(for: JobSummary.self) { summary in
                 GraphRunView(summary: summary)
@@ -126,11 +72,18 @@ struct ScheduledTasksView: View {
                 JobChatView(route: route)
             }
             .toolbar {
-                if model.can("schedule.write") {
+                if selectedTab == .plans, model.can("schedule.write") {
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button { isCreating = true } label: { Image(systemName: "plus") }
-                            .accessibilityLabel("新增定时任务")
-                            .accessibilityIdentifier("schedule-add")
+                        Button { isCreating = true } label: {
+                            Image(systemName: "plus")
+                                .font(.quartet(.regular, weight: .semibold))
+                                .foregroundStyle(QuartetTheme.accent)
+                                .frame(minHeight: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("新增定时任务")
+                        .accessibilityIdentifier("schedule-add")
                     }
                     .sharedBackgroundVisibility(.hidden)
                 }
@@ -142,7 +95,10 @@ struct ScheduledTasksView: View {
         .onChange(of: path.isEmpty) { _, isAtRoot in
             setMainTabBarVisible(isAtRoot)
         }
-        .task(id: refreshRevision) { await load() }
+        .task { await load() }
+        .task(id: openingJobID) {
+            if let openingJobID { await openTimerJob(openingJobID) }
+        }
         .sheet(isPresented: $isCreating) {
             editor(schedule: nil)
                 .presentationDetents([.large])
@@ -158,6 +114,10 @@ struct ScheduledTasksView: View {
                 pendingEditSchedule = nil
                 editingSchedule = pending
             }
+            if let scheduleID = pendingHistoryScheduleID {
+                pendingHistoryScheduleID = nil
+                showHistory(scheduleID: scheduleID)
+            }
         }) { schedule in
             ScheduleActionsSheet(
                 schedule: schedule,
@@ -165,10 +125,9 @@ struct ScheduledTasksView: View {
                 canRun: model.can("schedule.execute") && canExecute(schedule.kind) &&
                     schedule.planState != "ended" && schedule.planState != "pendingApproval",
                 canEnable: canExecute(schedule.kind) && schedule.approvalPreview != nil,
-                canReadJobs: model.can("job.read"),
-                onHistory: { sessions in
+                onHistory: {
+                    pendingHistoryScheduleID = schedule.id
                     actionSchedule = nil
-                    path.append(TimerHistoryRoute(scheduleId: schedule.id, sessions: sessions))
                 },
                 onRun: {
                     actionSchedule = nil
@@ -217,6 +176,114 @@ struct ScheduledTasksView: View {
                 .presentationDetents([.medium, .large])
                 .quartetSheetStyle()
         }
+    }
+
+    private var tabs: some View {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: 3))
+            : AnyLayout(HStackLayout(spacing: 3))
+        return layout {
+            ForEach(ScheduledTasksTab.allCases, id: \.self) { tab in
+                let isSelected = selectedTab == tab
+                Button {
+                    selectedTab = tab
+                } label: {
+                    Label(LocalizedStringKey(tab.title), systemImage: tab.icon)
+                        .font(.quartet(.control, weight: isSelected ? .semibold : .medium))
+                        .foregroundStyle(isSelected ? QuartetTheme.accentDeep : QuartetTheme.secondaryText)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 6)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background(
+                            isSelected ? QuartetTheme.accent.opacity(0.12) : .clear,
+                            in: RoundedRectangle(cornerRadius: 9)
+                        )
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+                .accessibilityIdentifier(tab == .plans ? "timer-plans" : "timer-all-executions")
+            }
+        }
+        .padding(3)
+        .background(QuartetTheme.surface, in: RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(QuartetTheme.divider))
+        .padding(.horizontal, 16)
+        .padding(.vertical, 6)
+        .background(QuartetTheme.canvas)
+    }
+
+    @ViewBuilder
+    private var plans: some View {
+        if isLoading, schedules.isEmpty {
+            VStack(spacing: 12) {
+                ProgressView().controlSize(.large).tint(QuartetTheme.accent)
+                Text("正在加载定时任务…")
+                    .font(.quartet(.control))
+                    .foregroundStyle(QuartetTheme.secondaryText)
+            }
+            .accessibilityIdentifier("schedule-loading")
+        } else if schedules.isEmpty {
+            ContentUnavailableView {
+                Label("暂无定时任务", systemImage: "calendar.badge.clock")
+            } description: {
+                Text("创建定时任务，按计划运行 Prompt 或图工作流。")
+            } actions: {
+                if model.can("schedule.write") {
+                    Button("新增定时任务") { isCreating = true }
+                        .accessibilityIdentifier("schedule-empty-add")
+                }
+            }
+            .accessibilityIdentifier("schedule-empty")
+        } else {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    if let operationMessage {
+                        Label(operationMessage, systemImage: "checkmark.circle.fill")
+                            .font(.quartet(.control, weight: .semibold))
+                            .foregroundStyle(QuartetTheme.success)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 20)
+                            .padding(.vertical, 10)
+                            .accessibilityIdentifier("schedule-operation-status")
+                    }
+
+                    HStack(alignment: .firstTextBaseline) {
+                        Text("全部任务")
+                            .font(.quartet(.regular, weight: .semibold))
+                            .foregroundStyle(QuartetTheme.primaryText)
+                        Spacer()
+                        Text("\(schedules.count) 个")
+                            .font(.quartet(.detail))
+                            .foregroundStyle(QuartetTheme.secondaryText)
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.top, operationMessage == nil ? 14 : 4)
+                    .padding(.bottom, 10)
+
+                    ForEach(schedules) { schedule in
+                        ScheduleCard(
+                            schedule: schedule,
+                            workflowName: workflowName(for: schedule),
+                            onShowActions: { actionSchedule = schedule }
+                        )
+                        if schedule.id != schedules.last?.id {
+                            Divider()
+                                .overlay(QuartetTheme.divider)
+                                .padding(.leading, 62)
+                                .background(QuartetTheme.surface)
+                        }
+                    }
+                }
+            }
+            .refreshable { await load() }
+        }
+    }
+
+    private func showHistory(scheduleID: String) {
+        executionFilters = TimerHistoryFilters(scheduleID: scheduleID)
+        selectedTab = .executions
     }
 
     private func editor(schedule: ScheduleInfo?) -> some View {
@@ -329,46 +396,53 @@ struct ScheduledTasksView: View {
         model.can(kind == "prompt" ? "job.execute" : "workflow.execute")
     }
 
-    private func openTimerJob(_ jobID: String, sessionID: String?) {
+    private func requestTimerJob(_ jobID: String) {
         guard openingJobID == nil else { return }
         openingJobID = jobID
-        Task { @MainActor in
-            defer { openingJobID = nil }
-            do {
-                let summary: JobSummary
-                if let cached = model.jobSummary(id: jobID) {
-                    summary = cached
-                } else {
-                    let detail = try await model.jobDetail(id: jobID)
-                    let runTime = Int64((timerDateValue(detail.createdAt)?.timeIntervalSince1970 ?? 0) * 1000)
-                    summary = JobSummary(
-                        id: detail.id,
-                        title: detail.title,
-                        modelId: detail.firstModelId,
-                        status: detail.status,
-                        mode: detail.mode,
-                        workspaceId: detail.workspaceId,
-                        workdir: detail.workdir,
-                        createdAt: runTime,
-                        updatedAt: runTime,
-                        pinnedAt: nil,
-                        sessionCount: detail.sessionCount,
-                        scheduleId: detail.scheduleId,
-                        shareToken: nil,
-                        agentId: detail.initialAgentId,
-                        acpMode: detail.initialAcpMode,
-                        acpThoughtLevel: detail.initialAcpThoughtLevel
-                    )
-                }
-                setMainTabBarVisible(false)
-                if summary.mode == "graph", sessionID == nil {
-                    path.append(summary)
-                } else {
-                    path.append(ChatRoute(summary: summary, targetSessionID: sessionID))
-                }
-            } catch {
-                present(error, summary: "最近执行 Job 加载失败".localizedForApp)
+    }
+
+    private func openTimerJob(_ jobID: String) async {
+        let originDepth = path.count
+        let connectionRevision = model.connectionRevision
+        defer { openingJobID = nil }
+        do {
+            let summary: JobSummary
+            if let cached = model.jobSummary(id: jobID) {
+                summary = cached
+            } else {
+                let detail = try await model.jobDetail(id: jobID)
+                let runTime = Int64((timerDateValue(detail.createdAt)?.timeIntervalSince1970 ?? 0) * 1000)
+                summary = JobSummary(
+                    id: detail.id,
+                    title: detail.title,
+                    modelId: detail.firstModelId,
+                    status: detail.status,
+                    mode: detail.mode,
+                    workspaceId: detail.workspaceId,
+                    workdir: detail.workdir,
+                    createdAt: runTime,
+                    updatedAt: runTime,
+                    pinnedAt: nil,
+                    sessionCount: detail.sessionCount,
+                    scheduleId: detail.scheduleId,
+                    shareToken: nil,
+                    agentId: detail.initialAgentId,
+                    acpMode: detail.initialAcpMode,
+                    acpThoughtLevel: detail.initialAcpThoughtLevel
+                )
             }
+            guard !Task.isCancelled, path.count == originDepth, selectedTab == .executions,
+                  model.connectionRevision == connectionRevision else { return }
+            setMainTabBarVisible(false)
+            if summary.mode == "graph" {
+                path.append(summary)
+            } else {
+                path.append(ChatRoute(summary: summary))
+            }
+        } catch {
+            guard !Task.isCancelled, path.count == originDepth, selectedTab == .executions,
+                  model.connectionRevision == connectionRevision else { return }
+            present(error, summary: "最近执行 Job 加载失败".localizedForApp)
         }
     }
 
@@ -385,6 +459,24 @@ struct ScheduledTasksView: View {
             error = PresentedError(title: apiError.summary, detail: apiError.detail)
         } else {
             error = PresentedError(title: summary, detail: String(describing: caught))
+        }
+    }
+}
+
+private enum ScheduledTasksTab: CaseIterable {
+    case plans, executions
+
+    var title: String {
+        switch self {
+        case .plans: "定时器"
+        case .executions: "执行记录"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .plans: "calendar.badge.clock"
+        case .executions: "clock.arrow.circlepath"
         }
     }
 }
@@ -511,8 +603,7 @@ private struct ScheduleActionsSheet: View {
     let canWrite: Bool
     let canRun: Bool
     let canEnable: Bool
-    let canReadJobs: Bool
-    let onHistory: (Bool) -> Void
+    let onHistory: () -> Void
     let onRun: () -> Void
     let onToggle: () -> Void
     let onEdit: () -> Void
@@ -552,15 +643,9 @@ private struct ScheduleActionsSheet: View {
             VStack(spacing: 0) {
                 actionRow(title: "执行记录", detail: "查看定时器的执行结果", systemImage: "clock.arrow.circlepath",
                           tint: QuartetTheme.accentDeep, identifier: "schedule-action-history",
-                          showsDisclosure: true, action: { onHistory(false) })
-                if canReadJobs {
-                    divider
-                    actionRow(title: "会话", detail: "查看执行产生的会话", systemImage: "bubble.left",
-                              tint: QuartetTheme.accentDeep, identifier: "schedule-action-sessions",
-                              showsDisclosure: true, action: { onHistory(true) })
-                }
-                divider
+                          action: onHistory)
                 if canRun {
+                    divider
                     actionRow(
                         title: "立即运行",
                         detail: "立即触发一次执行",
@@ -571,8 +656,8 @@ private struct ScheduleActionsSheet: View {
                         action: onRun
                     )
                 }
-                if canRun, canWrite { divider }
                 if canWrite {
+                    divider
                     if schedule.enabled || canEnable {
                         actionRow(
                             title: schedule.enabled ? "在本机停用任务" : "在本机启用任务",
@@ -1355,10 +1440,10 @@ private func timerDateValue(_ value: String) -> Date? {
     return formatter.date(from: value)
 }
 
-private func timerDateLabel(_ date: Date, zone: String?) -> String {
+private func timerDateLabel(_ date: Date, zone: String?, timeStyle: DateFormatter.Style = .short) -> String {
     let formatter = DateFormatter()
     formatter.dateStyle = .medium
-    formatter.timeStyle = .short
+    formatter.timeStyle = timeStyle
     if let zone, let location = TimeZone(identifier: zone) { formatter.timeZone = location }
     return formatter.string(from: date)
 }
@@ -1376,74 +1461,81 @@ private func timerPlanStatus(_ schedule: ScheduleInfo) -> String {
     }
 }
 
-private struct TimerHistoryRoute: Hashable {
-    var scheduleId: String?
-    var executionId: String?
-    var sessions = false
+private struct TimerHistoryFilters: Equatable {
+    var scheduleID = ""
+    var workspaceID = ""
+    var status = ""
+}
+
+private struct TimerHistoryQuery: Equatable {
+    let filters: TimerHistoryFilters
+    let connectionRevision: UInt64
 }
 
 private struct TimerHistoryView: View {
     @EnvironmentObject private var model: AppModel
-    @Environment(\.scenePhase) private var scenePhase
-    let route: TimerHistoryRoute
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let schedules: [ScheduleInfo]
-    let openJob: (String, String?) -> Void
+    @Binding var filters: TimerHistoryFilters
+    let openExecution: (TimerExecution) -> Void
+    let openJob: (String) -> Void
 
-    @State private var scheduleId = ""
-    @State private var workspaceId = ""
-    @State private var status = ""
     @State private var executions: [TimerExecution] = []
-    @State private var sessions: [TimerSession] = []
-    @State private var cursor = ""
-    @State private var requestId = UUID()
-    @State private var loading = true
+    @State private var loadedQuery: TimerHistoryQuery?
+    @State private var nextCursor = ""
+    @State private var requestID = UUID()
+    @State private var isLoading = true
     @State private var error: PresentedError?
     @State private var filter: TimerHistoryFilter?
 
-    private var filterKey: [String] { [scheduleId, workspaceId, status] }
+    private var query: TimerHistoryQuery {
+        TimerHistoryQuery(filters: filters, connectionRevision: model.connectionRevision)
+    }
+
+    private var visibleExecutions: [TimerExecution] {
+        loadedQuery == query ? executions : []
+    }
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 10) {
-                    if route.scheduleId == nil {
-                        filterButton(scheduleId.isEmpty ? "全部定时器" : schedules.first { $0.id == scheduleId }?.name ?? scheduleId,
-                                     "timer-filter-schedule", .schedule)
-                    }
-                    if !route.sessions && route.executionId == nil {
-                        filterButton(workspaceId.isEmpty ? "全部工作区" : model.workspaces.first { $0.id == workspaceId }?.displayName ?? workspaceId,
-                                     "timer-filter-workspace", .workspace)
-                        filterButton(status.isEmpty ? "全部状态" : timerExecutionStatus(status), "timer-filter-status", .status)
-                    }
+            VStack(alignment: .leading, spacing: 6) {
+                filterBar
+                if !visibleExecutions.isEmpty {
+                    executionList
                 }
-                if route.sessions {
-                    ForEach(sessions) { session in sessionRow(session) }
-                } else {
-                    ForEach(executions) { execution in executionRow(execution) }
-                }
-                if loading { ProgressView().tint(QuartetTheme.accent) }
-                else if executions.isEmpty && sessions.isEmpty {
-                    Text("暂无记录")
-                        .font(.quartet(.control))
+                if isLoading {
+                    ProgressView()
+                        .tint(QuartetTheme.accent)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                } else if visibleExecutions.isEmpty {
+                    Text("暂无执行记录")
+                        .font(.quartet(.detail))
                         .foregroundStyle(QuartetTheme.secondaryText)
-                }
-                if !loading && !cursor.isEmpty {
-                    Button("加载更多") { Task { await load(reset: false) } }
-                        .accessibilityIdentifier("timer-load-more")
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 24)
+                } else if !nextCursor.isEmpty {
+                    Button {
+                        Task { await load(reset: false) }
+                    } label: {
+                        Text("加载更多")
+                            .font(.quartet(.control, weight: .semibold))
+                            .foregroundStyle(QuartetTheme.accentDeep)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("timer-load-more")
                 }
             }
-            .padding(16)
+            .padding(.horizontal, 16)
+            .padding(.bottom, 12)
         }
-        .background(QuartetTheme.canvas)
-        .quartetNavigationTitle(route.sessions ? "会话" : "执行记录")
-        .quartetPlainNavigationBackButton()
         .refreshable { await load(reset: true) }
-        .task(id: filterKey) { await load(reset: true) }
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active { Task { await load(reset: true) } }
+        .task(id: query) {
+            if loadedQuery != query { await load(reset: true) }
         }
         .sheet(item: $filter) { field in
-            ScheduleChoiceSheet(title: field.title, choices: choices(field), selection: binding(field),
+            QuartetChoiceSheet(title: field.title, choices: choices(field), selection: binding(field),
                                 accessibilityPrefix: "timer-history-choice")
                 .presentationDetents([.medium, .large])
                 .quartetSheetStyle()
@@ -1453,144 +1545,119 @@ private struct TimerHistoryView: View {
         }
     }
 
-    private func filterButton(_ title: String, _ identifier: String, _ target: TimerHistoryFilter) -> some View {
-        Button { filter = target } label: {
-            Text(title.localizedForApp)
-                .font(.quartet(.detail, weight: .semibold))
-                .foregroundStyle(QuartetTheme.accentDeep)
-                .frame(minHeight: 44)
+    private var filterBar: some View {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+            : AnyLayout(HStackLayout(spacing: 6))
+        return layout {
+            filterButton(
+                filters.scheduleID.isEmpty
+                    ? "全部定时器".localizedForApp
+                    : schedules.first { $0.id == filters.scheduleID }?.name ?? filters.scheduleID,
+                field: .schedule, isActive: !filters.scheduleID.isEmpty
+            )
+            filterButton(
+                filters.workspaceID.isEmpty
+                    ? "全部工作区".localizedForApp
+                    : model.workspaces.first { $0.id == filters.workspaceID }?.displayName ?? filters.workspaceID,
+                field: .workspace, isActive: !filters.workspaceID.isEmpty
+            )
+            filterButton(
+                filters.status.isEmpty ? "全部状态".localizedForApp : timerExecutionStatus(filters.status),
+                field: .status, isActive: !filters.status.isEmpty
+            )
         }
-        .accessibilityIdentifier(identifier)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func choices(_ field: TimerHistoryFilter) -> [ScheduleChoice] {
-        let all = ScheduleChoice(id: "", title: "全部".localizedForApp, detail: nil)
+    private func filterButton(_ title: String, field: TimerHistoryFilter, isActive: Bool) -> some View {
+        Button { filter = field } label: {
+            HStack(spacing: 5) {
+                Text(title)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                Image(systemName: "chevron.down")
+                    .font(.quartet(.compact, weight: .semibold))
+            }
+            .font(.quartet(.detail, weight: .medium))
+            .foregroundStyle(isActive ? QuartetTheme.accentDeep : QuartetTheme.secondaryText)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 5)
+            .background(isActive ? QuartetTheme.accent.opacity(0.12) : QuartetTheme.elevated, in: Capsule())
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(LocalizedStringKey(field.title)))
+        .accessibilityValue(Text(title))
+        .accessibilityIdentifier("timer-filter-\(field.rawValue)")
+    }
+
+    private func choices(_ field: TimerHistoryFilter) -> [QuartetChoice] {
+        let all = QuartetChoice(id: "", title: "全部".localizedForApp)
         switch field {
-        case .schedule: return [all] + schedules.map { ScheduleChoice(id: $0.id, title: $0.name, detail: nil) }
-        case .workspace: return [all] + model.workspaces.map { ScheduleChoice(id: $0.id, title: $0.displayName, detail: nil) }
+        case .schedule: return [all] + schedules.map { QuartetChoice(id: $0.id, title: $0.name) }
+        case .workspace: return [all] + model.workspaces.map { QuartetChoice(id: $0.id, title: $0.displayName) }
         case .status:
-            let values = ["accepted", "pending", "running", "completed", "failed", "stopped", "interrupted", "missed", "skipped"]
-            return [all] + values.map { ScheduleChoice(id: $0, title: timerExecutionStatus($0), detail: nil) }
+            let values = [
+                "accepted", "dispatching", "pending", "running", "awaitingInput", "recovering",
+                "completed", "failed", "stopped", "timedOut", "interrupted", "skipped", "missed"
+            ]
+            return [all] + values.map { QuartetChoice(id: $0, title: timerExecutionStatus($0)) }
         }
     }
 
     private func binding(_ field: TimerHistoryFilter) -> Binding<String> {
         switch field {
-        case .schedule: return $scheduleId
-        case .workspace: return $workspaceId
-        case .status: return $status
+        case .schedule: return $filters.scheduleID
+        case .workspace: return $filters.workspaceID
+        case .status: return $filters.status
         }
     }
 
-    private func executionRow(_ execution: TimerExecution) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(execution.name).font(.quartet(.control, weight: .semibold))
-                .accessibilityIdentifier("timer-execution-\(execution.id)")
-            Text(timerExecutionStatus(execution.status))
-                .foregroundStyle(QuartetTheme.statusColor(execution.status))
-            Text([execution.kind == "prompt" ? "Prompt" : "Graph Workflow",
-                  model.workspaces.first { $0.id == execution.workspaceId }?.displayName ?? execution.workspaceId,
-                  execution.trigger == "manual" ? "立即运行".localizedForApp : "自动运行".localizedForApp]
-                .compactMap { $0 }.joined(separator: " · "))
-                .foregroundStyle(QuartetTheme.secondaryText)
-            if let date = execution.scheduledAt { LabeledContent("计划时间", value: formatted(date)) }
-            if let through = execution.missedThrough { LabeledContent("截至", value: formatted(through)) }
-            if let date = execution.startedAt { LabeledContent("开始时间", value: formatted(date)) }
-            if let date = execution.finishedAt { LabeledContent("结束时间", value: formatted(date)) }
-            if let config = execution.configuration {
-                DisclosureGroup("执行配置") {
-                    VStack(alignment: .leading, spacing: 8) {
-                        if let prompt = config.prompt { Text(prompt).textSelection(.enabled) }
-                        if let workflow = config.graphWorkflowId { LabeledContent("Graph Workflow", value: workflow) }
-                        if let version = config.workflowVersion { LabeledContent("工作流版本", value: version) }
-                        if let workdir = config.workdir { LabeledContent("工作目录", value: workdir) }
-                        if let agent = config.agentId { LabeledContent("Agent", value: agent) }
-                        if let model = config.modelId { LabeledContent("模型", value: model) }
-                        if let zone = config.timeZone { LabeledContent("时区", value: zone) }
-                        Text(config.runAt.map { formatted($0) } ?? config.cronExpr)
-                        if let end = config.endDate { LabeledContent("结束日期", value: end) }
-                        LabeledContent("最大并发", value: String(config.maxConcurrent ?? 1))
-                        if execution.kind == "prompt" { LabeledContent("运行超时", value: String(config.timeout ?? 0)) }
-                    }
-                    .padding(.top, 8)
+    private var executionList: some View {
+        let rows = visibleExecutions
+        return LazyVStack(spacing: 0) {
+            ForEach(rows) { execution in
+                TimerExecutionRow(
+                    execution: execution,
+                    timeZone: execution.configuration?.timeZone ?? schedules.first { $0.id == execution.scheduleId }?.timeZone,
+                    openExecution: { openExecution(execution) },
+                    openJob: openJob
+                )
+                if execution.id != rows.last?.id {
+                    Divider().overlay(QuartetTheme.divider).padding(.horizontal, 12)
                 }
-            }
-            if let error = execution.error { Text(error).textSelection(.enabled).foregroundStyle(QuartetTheme.failed) }
-            if let error = execution.detailsError { Text(error).textSelection(.enabled).foregroundStyle(QuartetTheme.secondaryText) }
-            if route.scheduleId == nil {
-                NavigationLink(value: TimerHistoryRoute(scheduleId: execution.scheduleId)) {
-                    Text("查看此定时器的记录").frame(minHeight: 44)
-                }
-                .accessibilityIdentifier("timer-filter-execution-\(execution.id)")
-            }
-            if let jobID = execution.jobId, execution.detailsError == nil, model.can("job.read") {
-                HStack {
-                    Button("打开 Job") { openJob(jobID, nil) }
-                        .accessibilityIdentifier("timer-open-job-\(execution.id)")
-                    NavigationLink(value: TimerHistoryRoute(scheduleId: execution.scheduleId, executionId: execution.id, sessions: true)) {
-                        Text("会话")
-                    }
-                    .accessibilityIdentifier("timer-execution-sessions-\(execution.id)")
-                }
-                .foregroundStyle(QuartetTheme.accentDeep)
-                .frame(minHeight: 44)
             }
         }
-        .timerRecordStyle()
-    }
-
-    private func sessionRow(_ session: TimerSession) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Button { openJob(session.jobId, session.id) } label: {
-                Text(session.title.isEmpty ? session.id : session.title)
-                    .font(.quartet(.control, weight: .semibold))
-                    .frame(minHeight: 44)
-            }
-            .accessibilityIdentifier("timer-open-session-\(session.id)")
-            Text([session.scheduleName, session.agentId, session.modelId, session.nodeName ?? session.nodeId]
-                .compactMap { $0 }.joined(separator: " · "))
-                .foregroundStyle(QuartetTheme.secondaryText)
-            if let loop = session.loop, !loop.isEmpty {
-                LabeledContent("循环轮次", value: loop.map { String($0.index) }.joined(separator: " / "))
-            }
-            Text(formatted(session.createdAt))
-            NavigationLink(value: TimerHistoryRoute(scheduleId: session.scheduleId, executionId: session.executionId)) {
-                Text("返回执行记录").frame(minHeight: 44)
-            }
-            .accessibilityIdentifier("timer-return-execution-\(session.id)")
-        }
-        .timerRecordStyle()
-    }
-
-    private func formatted(_ value: String) -> String {
-        let zone = schedules.first { $0.id == (route.scheduleId ?? scheduleId) }?.timeZone
-        return timerDateValue(value).map { timerDateLabel($0, zone: zone) } ?? value
+        .background(QuartetTheme.surface, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(QuartetTheme.divider))
     }
 
     @MainActor
     private func load(reset: Bool) async {
+        let requestedQuery = query
+        guard reset || (!isLoading && loadedQuery == requestedQuery && !nextCursor.isEmpty) else { return }
         let id = UUID()
-        requestId = id
-        loading = true
-        if reset { cursor = "" }
-        defer { if requestId == id { loading = false } }
+        requestID = id
+        isLoading = true
+        defer { if requestID == id { isLoading = false } }
         do {
             let client = try model.apiClient()
-            let plan = route.scheduleId ?? (scheduleId.isEmpty ? nil : scheduleId)
-            if route.sessions {
-                let page = try await client.timerSessions(scheduleId: plan, executionId: route.executionId, cursor: cursor)
-                guard requestId == id, !Task.isCancelled else { return }
-                sessions = reset ? page.sessions : sessions + page.sessions
-                cursor = page.nextCursor
+            let page = try await client.timerExecutions(
+                scheduleId: requestedQuery.filters.scheduleID, workspaceId: requestedQuery.filters.workspaceID,
+                status: requestedQuery.filters.status, cursor: reset ? "" : nextCursor
+            )
+            guard requestID == id, query == requestedQuery, !Task.isCancelled else { return }
+            if reset {
+                executions = page.executions
             } else {
-                let page = try await client.timerExecutions(scheduleId: plan, executionId: route.executionId,
-                                                           workspaceId: workspaceId, status: status, cursor: cursor)
-                guard requestId == id, !Task.isCancelled else { return }
-                executions = reset ? page.executions : executions + page.executions
-                cursor = page.nextCursor
+                let existingIDs = Set(executions.map(\.id))
+                executions.append(contentsOf: page.executions.filter { !existingIDs.contains($0.id) })
             }
+            loadedQuery = requestedQuery
+            nextCursor = page.nextCursor
         } catch {
-            guard requestId == id, !Task.isCancelled else { return }
+            guard requestID == id, query == requestedQuery, !Task.isCancelled else { return }
             if let apiError = error as? APIError {
                 self.error = PresentedError(title: apiError.summary, detail: apiError.detail)
             } else {
@@ -1598,6 +1665,250 @@ private struct TimerHistoryView: View {
             }
         }
     }
+}
+
+private struct TimerExecutionRow: View {
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    let execution: TimerExecution
+    let timeZone: String?
+    let openExecution: () -> Void
+    let openJob: (String) -> Void
+
+    var body: some View {
+        let jobID = model.can("job.read") ? execution.linkedJobID : nil
+        let titleLayout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 3))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
+        HStack(spacing: 0) {
+            Button(action: openExecution) {
+                HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        titleLayout {
+                            Text(execution.name)
+                                .font(.quartet(.control, weight: .semibold))
+                                .foregroundStyle(QuartetTheme.primaryText)
+                                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            TimerExecutionBadge(status: execution.status)
+                        }
+                        Text(execution.metadata(workspaces: model.workspaces))
+                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                        Text(whenLabel)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .font(.quartet(.detail))
+                    .foregroundStyle(QuartetTheme.secondaryText)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Image(systemName: "chevron.right")
+                        .font(.quartet(.compact, weight: .semibold))
+                        .foregroundStyle(QuartetTheme.secondaryText)
+                        .accessibilityHidden(true)
+                }
+                .padding(.leading, 12)
+                .padding(.trailing, jobID == nil ? 12 : 2)
+                .padding(.vertical, 8)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("timer-execution-\(execution.id)")
+
+            if let jobID {
+                Button { openJob(jobID) } label: {
+                    Image(systemName: "arrow.up.right")
+                        .font(.quartet(.detail, weight: .semibold))
+                        .foregroundStyle(QuartetTheme.accentDeep)
+                        .padding(7)
+                        .background(QuartetTheme.accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 7))
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("打开 Job")
+                .accessibilityIdentifier("timer-open-job-\(execution.id)")
+            }
+        }
+    }
+
+    private var whenLabel: String {
+        guard let time = execution.triggeredAt ?? execution.scheduledAt ?? execution.startedAt else {
+            return execution.triggerTitle
+        }
+        return [execution.triggerTitle, formattedTimerDate(time, zone: timeZone)].joined(separator: " · ")
+    }
+}
+
+private struct TimerExecutionDetailView: View {
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    let execution: TimerExecution
+    let timeZone: String?
+    let openJob: (String) -> Void
+    let filterTimer: (() -> Void)?
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                header
+                if let error = execution.error {
+                    Text(error)
+                        .textSelection(.enabled)
+                        .foregroundStyle(QuartetTheme.failed)
+                        .timerRecordStyle()
+                }
+                if let error = execution.detailsError {
+                    Text(error)
+                        .textSelection(.enabled)
+                        .timerRecordStyle()
+                }
+                if [execution.scheduledAt, execution.missedThrough, execution.triggeredAt,
+                    execution.startedAt, execution.finishedAt].contains(where: { $0 != nil }) {
+                    times
+                }
+                if let configuration = execution.configuration {
+                    configurationDetails(configuration)
+                }
+            }
+            .padding(16)
+        }
+        .background(QuartetTheme.canvas)
+        .quartetNavigationTitle("执行详情")
+        .quartetPlainNavigationBackButton()
+    }
+
+    private var header: some View {
+        let titleLayout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 3))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
+        return VStack(alignment: .leading, spacing: 8) {
+            titleLayout {
+                Text(execution.name)
+                    .font(.quartet(.headline, weight: .semibold))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityAddTraits(.isHeader)
+                TimerExecutionBadge(status: execution.status)
+            }
+            Text([execution.metadata(workspaces: model.workspaces), execution.triggerTitle].joined(separator: " · "))
+                .font(.quartet(.detail))
+                .foregroundStyle(QuartetTheme.secondaryText)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) {
+                    actions
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    actions
+                }
+            }
+        }
+        .timerRecordStyle()
+    }
+
+    @ViewBuilder
+    private var actions: some View {
+        if let jobID = execution.linkedJobID, model.can("job.read") {
+            Button { openJob(jobID) } label: {
+                Label("打开 Job", systemImage: "arrow.up.right")
+                    .font(.quartet(.control, weight: .semibold))
+                    .foregroundStyle(QuartetTheme.accentDeep)
+                    .padding(.horizontal, 12)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .background(QuartetTheme.accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 9))
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("timer-open-job-\(execution.id)")
+        }
+        if let filterTimer {
+            Button(action: filterTimer) {
+                Text("查看此定时器的记录")
+                    .font(.quartet(.detail, weight: .semibold))
+                    .foregroundStyle(QuartetTheme.accentDeep)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("timer-filter-execution-\(execution.id)")
+        }
+    }
+
+    private var times: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let date = execution.scheduledAt { LabeledContent("计划时间", value: formattedTimerDate(date, zone: timeZone)) }
+            if let date = execution.missedThrough { LabeledContent("截至", value: formattedTimerDate(date, zone: timeZone)) }
+            if let date = execution.triggeredAt {
+                LabeledContent("触发时间", value: formattedTimerDate(date, zone: timeZone, timeStyle: .medium))
+            }
+            if let date = execution.startedAt {
+                LabeledContent("开始时间", value: formattedTimerDate(date, zone: timeZone, timeStyle: .medium))
+            }
+            if let date = execution.finishedAt {
+                LabeledContent("结束时间", value: formattedTimerDate(date, zone: timeZone, timeStyle: .medium))
+            }
+        }
+        .timerRecordStyle()
+    }
+
+    private func configurationDetails(_ config: TimerExecution.Configuration) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("执行配置")
+                .font(.quartet(.control, weight: .semibold))
+                .accessibilityAddTraits(.isHeader)
+            if let prompt = config.prompt { Text(prompt).textSelection(.enabled) }
+            if let workflow = config.graphWorkflowId { LabeledContent("Graph Workflow", value: workflow) }
+            if let version = config.workflowVersion { LabeledContent("工作流版本", value: version) }
+            if let workdir = config.workdir { LabeledContent("工作目录", value: workdir) }
+            if let agent = config.agentId { LabeledContent("Agent", value: agent) }
+            if let model = config.modelId { LabeledContent("模型", value: model) }
+            if let zone = config.timeZone { LabeledContent("时区", value: zone) }
+            LabeledContent("执行计划", value: config.runAt.map { formattedTimerDate($0, zone: timeZone) } ?? config.cronExpr)
+            if let end = config.endDate { LabeledContent("结束日期", value: end) }
+            LabeledContent("最大并发", value: String(config.maxConcurrent ?? 1))
+            if execution.kind == "prompt" {
+                LabeledContent("运行超时", value: String(config.timeout ?? 0))
+            }
+        }
+        .timerRecordStyle()
+    }
+}
+
+private struct TimerExecutionBadge: View {
+    let status: String
+
+    var body: some View {
+        let color = QuartetTheme.statusColor(status)
+        HStack(spacing: 4) {
+            RunningBreathDot(color: color, diameter: 5, active: status == "running")
+            Text(timerExecutionStatus(status))
+                .font(.quartet(.compact, weight: .semibold))
+                .foregroundStyle(QuartetTheme.primaryText)
+        }
+        .padding(.horizontal, 7)
+        .padding(.vertical, 3)
+        .background(color.opacity(0.12), in: Capsule())
+        .layoutPriority(1)
+    }
+}
+
+private extension TimerExecution {
+    var linkedJobID: String? {
+        guard detailsError == nil, let jobId, !jobId.isEmpty else { return nil }
+        return jobId
+    }
+
+    var triggerTitle: String {
+        (trigger == "manual" ? "立即运行" : "自动运行").localizedForApp
+    }
+
+    func metadata(workspaces: [WorkspaceSummary]) -> String {
+        let kindTitle = kind == "prompt" ? "Prompt" : "Graph Workflow"
+        let workspaceName = workspaces.first { $0.id == workspaceId }?.displayName ?? workspaceId
+        return [kindTitle, workspaceName].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+}
+
+private func formattedTimerDate(_ value: String, zone: String?, timeStyle: DateFormatter.Style = .short) -> String {
+    timerDateValue(value).map { timerDateLabel($0, zone: zone, timeStyle: timeStyle) } ?? value
 }
 
 private enum TimerHistoryFilter: String, Identifiable {
@@ -1629,9 +1940,12 @@ private func timerExecutionStatus(_ status: String) -> String {
     case "dispatching": "正在启动".localizedForApp
     case "pending": "待启动".localizedForApp
     case "running": "运行中".localizedForApp
+    case "awaitingInput": "等待人工".localizedForApp
+    case "recovering": "等待恢复".localizedForApp
     case "completed": "已完成".localizedForApp
     case "failed": "失败".localizedForApp
     case "stopped": "已停止".localizedForApp
+    case "timedOut": "已超时".localizedForApp
     case "interrupted": "已中断".localizedForApp
     case "missed": "已错过".localizedForApp
     case "skipped": "并发跳过".localizedForApp

@@ -735,7 +735,7 @@ final class QuartetUITests: XCTestCase {
         XCTAssertTrue(earliestMessage.waitForExistence(timeout: 10), "Earliest page messages were not automatically loaded after scrolling up")
     }
 
-    func testTimerExecutionAndSessionOnIsolatedBackend() throws {
+    func testTimerExecutionsAndJobOnIsolatedBackend() throws {
         guard let address = ProcessInfo.processInfo.environment["QUARTET_TIMER_E2E_URL"] else {
             throw XCTSkip("Provide a seeded isolated backend through QUARTET_TIMER_E2E_URL.")
         }
@@ -754,14 +754,47 @@ final class QuartetUITests: XCTestCase {
         let tab = app.buttons["main-tab-1"]
         XCTAssertTrue(tab.waitForExistence(timeout: 30))
         tab.tap()
-        XCTAssertTrue(app.staticTexts["Native timer E2E"].waitForExistence(timeout: 10))
-        app.buttons["timer-all-executions"].tap()
-        XCTAssertTrue(app.staticTexts["Native timer E2E"].waitForExistence(timeout: 10))
-        let sessions = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "timer-execution-sessions-")).firstMatch
-        XCTAssertTrue(sessions.waitForExistence(timeout: 10))
-        sessions.tap()
-        let session = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "timer-open-session-")).firstMatch
+        let planAction = app.buttons["schedule-more-Native timer E2E"]
+        XCTAssertTrue(planAction.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["timer-all-sessions"].exists)
+
+        let plans = app.buttons["timer-plans"]
+        let executions = app.buttons["timer-all-executions"]
+        executions.tap()
+        let record = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "timer-execution-")).firstMatch
+        XCTAssertTrue(record.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["main-tab-1"].exists)
+        XCTAssertFalse(app.staticTexts["执行配置"].exists)
+
+        let executionID = String(record.identifier.dropFirst("timer-execution-".count))
+        let openJob = app.buttons["timer-open-job-\(executionID)"]
+        let scheduleFilter = app.buttons["timer-filter-schedule"]
+        XCTAssertTrue(openJob.exists)
+        XCTAssertFalse(app.buttons["timer-execution-sessions-\(executionID)"].exists)
+        record.tap()
+        XCTAssertTrue(app.navigationBars["执行详情"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["main-tab-1"].exists)
+        XCTAssertTrue(app.staticTexts["执行配置"].exists)
+        XCTAssertTrue(openJob.exists)
+        app.buttons["timer-filter-execution-\(executionID)"].tap()
+        XCTAssertTrue(scheduleFilter.waitForExistence(timeout: 5))
+        XCTAssertEqual(scheduleFilter.value as? String, "Native timer E2E")
+
+        plans.tap()
+        XCTAssertTrue(planAction.waitForExistence(timeout: 5))
+        planAction.tap()
+        let historyAction = app.buttons["schedule-action-history"]
+        XCTAssertTrue(historyAction.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["schedule-action-sessions"].exists)
+        historyAction.tap()
+        XCTAssertTrue(scheduleFilter.waitForExistence(timeout: 5))
+        XCTAssertEqual(scheduleFilter.value as? String, "Native timer E2E")
+        XCTAssertTrue(openJob.waitForExistence(timeout: 10))
+        openJob.tap()
+        XCTAssertTrue(app.buttons["graph-workspace-files"].waitForExistence(timeout: 10))
+        let session = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "graph-session-")).firstMatch
         XCTAssertTrue(session.waitForExistence(timeout: 10))
+        if !session.isHittable { app.swipeUp() }
         session.tap()
         XCTAssertTrue(app.descendants(matching: .any)["chat-timeline"].firstMatch.waitForExistence(timeout: 10))
         let output = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "native-timer-marker")).firstMatch

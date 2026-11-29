@@ -125,6 +125,9 @@ func registerRoutes(s *server.Hertz, h *handler.Handler) {
 	api.GET("/recent-dirs", permit(auth.PermissionWorkspaceRead), h.GetRecentDirs)
 	api.POST("/recent-dirs", permit(auth.PermissionWorkspaceWrite), h.AddRecentDir)
 
+	api.POST("/terminal", permit(auth.PermissionTerminalOpen), h.TerminalPrepare)
+	api.GET("/terminal/:terminalId", permit(auth.PermissionTerminalOpen), h.TerminalConnect)
+
 	sessions := api.Group("/sessions")
 	sessions.GET("/:sessionId/messages", permit(auth.PermissionJobRead), h.GetSessionMessages)
 	sessions.GET("/:sessionId/token-usage", permit(auth.PermissionJobRead), h.GetSessionTokenUsage)

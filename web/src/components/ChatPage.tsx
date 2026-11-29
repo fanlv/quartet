@@ -1289,6 +1289,7 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
   return (
     <div className="home-page" data-testid="home-page">
       <HomeNavigation
+        workspaceId={workspaceId}
         workspaceTitle={workspaceTitle}
         workdir={workdir}
         refreshKey={refreshKey}

@@ -4,9 +4,12 @@ import { useTranslation } from 'react-i18next';
 import { useAuthPrincipal } from '../auth';
 import { useConnectionStatus } from '../contexts/ConnectionStatus';
 import type { WorkspaceView } from '../utils/appRoute';
+import type { TerminalTarget } from '../types/terminal';
 import { AgentsLocalEditor } from './AgentsLocalEditor';
 import { BackButton } from './BackButton';
 import { FileBrowser } from './FileBrowser';
+import { TerminalDialog } from './TerminalDialog';
+import { TerminalIcon } from './TerminalIcon';
 import './JobChat.css';
 import './HomeNavigation.css';
 
@@ -20,6 +23,7 @@ interface WebHealthProbe {
 }
 
 export interface HomeNavigationProps {
+  workspaceId?: string;
   workspaceTitle?: string;
   workdir?: string;
   refreshKey?: number;
@@ -93,6 +97,7 @@ async function fetchUserSettings(): Promise<{ avatarUrl: string }> {
 }
 
 export function HomeNavigation({
+  workspaceId,
   workspaceTitle,
   workdir = '',
   refreshKey,
@@ -109,6 +114,7 @@ export function HomeNavigation({
   const canReadFiles = principal?.permissions.includes('file.read') ?? false;
   const canWriteFiles = principal?.permissions.includes('file.write') ?? false;
   const canManageSystem = principal?.permissions.includes('system.manage') ?? false;
+  const canOpenTerminal = principal?.permissions.includes('terminal.open') ?? false;
   const { buildTime } = useConnectionStatus();
   const { t, i18n } = useTranslation();
   const [userAvatarUrl, setUserAvatarUrl] = useState('');
@@ -116,7 +122,10 @@ export function HomeNavigation({
   const [agentsEditorOpen, setAgentsEditorOpen] = useState(false);
   const [webRestarting, setWebRestarting] = useState(false);
   const [restartConfirmOpen, setRestartConfirmOpen] = useState(false);
+  const [terminalTarget, setTerminalTarget] = useState<TerminalTarget | null>(null);
   const isHome = !activeView;
+
+  useEffect(() => setTerminalTarget(null), [workspaceId]);
 
   useEffect(() => {
     if (!isHome || !canReadConfig) {
@@ -276,6 +285,17 @@ export function HomeNavigation({
               </svg>
             </button>
           ))}
+          {canOpenTerminal && workspaceId && (
+            <button
+              type="button"
+              className="header-filebrowser-btn"
+              title={t('terminal.open')}
+              aria-label={t('terminal.open')}
+              onClick={() => setTerminalTarget({ workspaceId, workdir: workdir || undefined })}
+            >
+              <TerminalIcon />
+            </button>
+          )}
           {canWriteFiles && (
             <button
               className={`header-filebrowser-btn ${agentsEditorOpen ? 'active' : ''}`}
@@ -321,6 +341,9 @@ export function HomeNavigation({
         </nav>
       </header>
 
+      {canOpenTerminal && terminalTarget && terminalTarget.workspaceId === workspaceId && (
+        <TerminalDialog target={terminalTarget} workdir={terminalTarget.workdir} onClose={() => setTerminalTarget(null)} />
+      )}
       {canReadFiles && fileBrowserOpen && createPortal(
         <FileBrowser rootPath={workdir} onClose={() => setFileBrowserOpen(false)} />,
         document.body,

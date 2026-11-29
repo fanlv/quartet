@@ -188,7 +188,6 @@ struct AgentCatalogSettingsView: View {
     @EnvironmentObject private var model: AppModel
 
     @State private var items: [AgentCatalogItem] = []
-    @State private var search = ""
     @State private var filter: AgentCatalogFilter = .all
     @State private var versions: [String: AgentVersionInfo] = [:]
     @State private var versionsCheckedAt: Int64?
@@ -347,7 +346,7 @@ struct AgentCatalogSettingsView: View {
                 } else if visibleItems.isEmpty {
                     AgentSettingsCard {
                         agentSettingsHint("没有符合当前筛选条件的 Agent。")
-                        Button("清除筛选") { search = ""; filter = .all }
+                        Button("清除筛选") { filter = .all }
                             .buttonStyle(.plain)
                             .font(.quartet(.control, weight: .semibold))
                             .foregroundStyle(QuartetTheme.accent)
@@ -378,16 +377,13 @@ struct AgentCatalogSettingsView: View {
     }
 
     private var visibleItems: [AgentCatalogItem] {
-        let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
-        return items.filter { item in
+        items.filter { item in
             switch filter {
-            case .all: break
-            case .installed: if !item.installed { return false }
-            case .updates: if versions[item.agentId]?.updateAvailable != true { return false }
-            case .custom: if !item.isCustom { return false }
+            case .all: return true
+            case .installed: return item.installed
+            case .updates: return versions[item.agentId]?.updateAvailable == true
+            case .custom: return item.isCustom
             }
-            let searchable = [item.displayName, item.agentId, item.definition.bin, item.definition.commandLine]
-            return query.isEmpty || searchable.contains { $0.localizedCaseInsensitiveContains(query) }
         }
     }
 
@@ -439,28 +435,22 @@ struct AgentCatalogSettingsView: View {
             }
             toolbarButtons
             agentSettingsDivider()
-            VStack(alignment: .leading, spacing: 4) {
-                AgentSettingsTextField(
-                    title: "搜索 Agent", text: $search, identifier: "agent-catalog-search",
-                    placeholder: "按名称、ID 或命令搜索"
-                )
-                Menu {
-                    Picker("筛选 Agent", selection: $filter) {
-                        ForEach(AgentCatalogFilter.allCases, id: \.self) { option in
-                            Text(option.rawValue.localizedForApp).tag(option)
-                        }
+            Menu {
+                Picker("筛选 Agent", selection: $filter) {
+                    ForEach(AgentCatalogFilter.allCases, id: \.self) { option in
+                        Text(option.rawValue.localizedForApp).tag(option)
                     }
-                } label: {
-                    Label(filter.rawValue.localizedForApp, systemImage: "line.3.horizontal.decrease.circle")
-                        .font(.quartet(.control, weight: .semibold))
-                        .foregroundStyle(QuartetTheme.accent)
-                        .frame(minHeight: 44)
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("筛选 Agent".localizedForApp)
-                .accessibilityValue(filter.rawValue.localizedForApp)
-                .accessibilityIdentifier("agent-catalog-filter")
+            } label: {
+                Label(filter.rawValue.localizedForApp, systemImage: "line.3.horizontal.decrease.circle")
+                    .font(.quartet(.control, weight: .semibold))
+                    .foregroundStyle(QuartetTheme.accent)
+                    .frame(minHeight: 44)
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel("筛选 Agent".localizedForApp)
+            .accessibilityValue(filter.rawValue.localizedForApp)
+            .accessibilityIdentifier("agent-catalog-filter")
         }
     }
 

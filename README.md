@@ -184,7 +184,7 @@ timer's concurrency limit. You can disable a timer or use **Run now** to
 consume one execution opportunity. Enabling requires permission to execute
 the target. A changed workflow version needs local approval before it can run.
 
-Execution history includes Job links, Sessions, missed triggers, and complete
+Execution history includes statuses, Job links, missed triggers, and full
 errors. You can still open the history after deleting the timer. You can also
 manage timers and inspect their history with `quartet-cli schedule`.
 
@@ -243,8 +243,8 @@ shared set of workspaces, jobs, and sessions.
   execution trace, per-node agent sessions and shell output, and supports stop,
   stop after the current step, cancel a pending stop, resume, and completing a
   clarify discussion.
-- **Scheduled tasks** - manage Prompt and Graph timers, run them immediately,
-  and inspect individual execution records and Sessions.
+- **Scheduled tasks** - manage and run Prompt and Graph timers, filter execution
+  records, and open the associated Jobs.
 - **Usage statistics** - 7/30/90-day, all-time, and custom ranges with totals,
   duration, turns, daily token details, provider-reported cache hit rates, and
   rankings by workspace, model, and tool.

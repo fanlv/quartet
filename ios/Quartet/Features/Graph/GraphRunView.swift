@@ -54,6 +54,8 @@ struct GraphRunView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 HStack(spacing: 0) {
+                    TerminalToolbarButton(target: .job(id: summary.id), identifier: "graph-terminal")
+
                     NavigationLink {
                         WorkspaceDirectoryBrowserView(
                             workspaceTitle: workspaceName ?? summary.workspaceId ?? "工作空间".localizedForApp,

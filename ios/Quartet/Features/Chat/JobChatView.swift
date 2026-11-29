@@ -126,6 +126,8 @@ struct JobChatView: View {
                 // 下面的 frame 决定，44pt 高的触摸区域照旧保留。图标字号取全局刻度而不是聊天页那档
                 // 缩小刻度，否则会比同一条导航栏上的返回箭头和标题小一圈。
                 HStack(spacing: 0) {
+                    TerminalToolbarButton(target: .job(id: route.summary.id), identifier: "chat-terminal")
+
                     NavigationLink {
                         WorkspaceDirectoryBrowserView(
                             workspaceTitle: workspaceName ?? route.summary.workspaceId ?? "工作空间".localizedForApp,

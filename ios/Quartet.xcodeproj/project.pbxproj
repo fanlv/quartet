@@ -8,6 +8,8 @@
 
 /* Begin PBXBuildFile section */
 		A10000000000000000000070 /* CodexAccountsSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000070 /* CodexAccountsSettingsView.swift */; };
+		A10000000000000000000071 /* QuartetWebView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000071 /* QuartetWebView.swift */; };
+		A10000000000000000000072 /* TerminalView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000072 /* TerminalView.swift */; };
 		5446DE90D6C5EE1F1AC35A2F /* Pods_Quartet.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = AA2543BC3CD90BE5E3D203F0 /* Pods_Quartet.framework */; };
 		A10000000000000000000001 /* QuartetApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000001 /* QuartetApp.swift */; };
 		A10000000000000000000002 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000002 /* AppModel.swift */; };
@@ -73,6 +75,8 @@
 
 /* Begin PBXFileReference section */
 		A20000000000000000000070 /* CodexAccountsSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodexAccountsSettingsView.swift; sourceTree = "<group>"; };
+		A20000000000000000000071 /* QuartetWebView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuartetWebView.swift; sourceTree = "<group>"; };
+		A20000000000000000000072 /* TerminalView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalView.swift; sourceTree = "<group>"; };
 		1778C73C5757B965ED76A5DB /* Pods-Quartet.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Quartet.release.xcconfig"; path = "Target Support Files/Pods-Quartet/Pods-Quartet.release.xcconfig"; sourceTree = "<group>"; };
 		A20000000000000000000001 /* QuartetApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuartetApp.swift; sourceTree = "<group>"; };
 		A20000000000000000000002 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
@@ -241,6 +245,8 @@
 			isa = PBXGroup;
 			children = (
 				A20000000000000000000004 /* QuartetTheme.swift */,
+				A20000000000000000000071 /* QuartetWebView.swift */,
+				A20000000000000000000072 /* TerminalView.swift */,
 			);
 			path = Design;
 			sourceTree = "<group>";
@@ -535,6 +541,8 @@
 				A10000000000000000000002 /* AppModel.swift in Sources */,
 				A10000000000000000000003 /* RootView.swift in Sources */,
 				A10000000000000000000004 /* QuartetTheme.swift in Sources */,
+				A10000000000000000000071 /* QuartetWebView.swift in Sources */,
+				A10000000000000000000072 /* TerminalView.swift in Sources */,
 				A10000000000000000000005 /* APIModels.swift in Sources */,
 				A10000000000000000000006 /* APIClient.swift in Sources */,
 				A10000000000000000000007 /* KeychainStore.swift in Sources */,

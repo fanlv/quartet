@@ -1,4 +1,4 @@
-"""Run native timer history and session E2E against a disposable backend."""
+"""Run native timer execution and Job navigation E2E against a disposable backend."""
 
 import argparse
 import json
@@ -69,9 +69,7 @@ def seed_timer(address):
     while time.monotonic() < deadline:
         records = call(f"schedule/executions?scheduleId={timer}")["executions"]
         if records and records[0]["status"] == "completed":
-            result = records[0]
-            sessions = call(f"schedule/sessions?executionId={result['id']}")["sessions"]
-            assert len(sessions) == 1 and sessions[0]["jobId"] == result["jobId"], sessions
+            assert records[0].get("jobId"), records[0]
             return
         time.sleep(0.25)
     raise RuntimeError(f"Timer failed to complete: {records!r}")
@@ -103,7 +101,7 @@ def main():
                     "xcodebuild", "-workspace", "ios/Quartet.xcworkspace", "-scheme", "Quartet",
                     "-configuration", "Debug", "-destination", settings.destination,
                     "-derivedDataPath", settings.derived_data, "-parallel-testing-enabled", "NO",
-                    "-only-testing:QuartetUITests/QuartetUITests/testTimerExecutionAndSessionOnIsolatedBackend",
+                    "-only-testing:QuartetUITests/QuartetUITests/testTimerExecutionsAndJobOnIsolatedBackend",
                     "CODE_SIGNING_ALLOWED=NO", "test",
                 ], cwd=repo, env={**os.environ, "TEST_RUNNER_QUARTET_TIMER_E2E_URL": address}, check=True)
             except Exception:

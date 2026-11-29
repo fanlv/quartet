@@ -582,8 +582,8 @@ struct TimerRunRequest: Encodable, Sendable {
     let clientRequestId: String
 }
 
-struct TimerExecution: Decodable, Identifiable, Sendable {
-    struct Configuration: Decodable, Sendable {
+struct TimerExecution: Decodable, Identifiable, Hashable, Sendable {
+    struct Configuration: Decodable, Hashable, Sendable {
         let prompt: String?
         let graphWorkflowId: String?
         let workflowVersion: String?
@@ -617,27 +617,6 @@ struct TimerExecution: Decodable, Identifiable, Sendable {
 
 struct TimerExecutionPage: Decodable, Sendable {
     let executions: [TimerExecution]
-    let nextCursor: String
-}
-
-struct TimerSession: Decodable, Identifiable, Sendable {
-    struct Iteration: Decodable, Sendable { let index: Int }
-    let id: String
-    let scheduleId: String
-    let scheduleName: String
-    let executionId: String
-    let jobId: String
-    let agentId: String?
-    let modelId: String?
-    let title: String
-    let createdAt: String
-    let nodeId: String?
-    let nodeName: String?
-    let loop: [Iteration]?
-}
-
-struct TimerSessionPage: Decodable, Sendable {
-    let sessions: [TimerSession]
     let nextCursor: String
 }
 

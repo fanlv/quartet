@@ -404,6 +404,15 @@ struct APIClient: @unchecked Sendable {
         }
     }
 
+    func savedCodexAccountUsage(accountID: String, revision: String) async throws -> CodexAccountUsageResponse {
+        try await request(
+            path: "api/v1/agent/codex/accounts/\(accountID)/usage",
+            query: [URLQueryItem(name: "revision", value: revision)]
+        ) { response in
+            response.code == 0 ? nil : "code must equal 0; received \(response.code)"
+        }
+    }
+
     func redeemCodexReset(_ body: CodexAccountResetRequest) async throws -> CodexAccountResetResponse {
         try await request(path: "api/v1/agent/codex/accounts/current/reset", method: "POST", body: body) { response in
             response.code == 0 ? nil : "code must equal 0; received \(response.code)"
@@ -858,21 +867,12 @@ struct APIClient: @unchecked Sendable {
     }
 
     func timerExecutions(
-        scheduleId: String?, executionId: String?, workspaceId: String, status: String, cursor: String
+        scheduleId: String, workspaceId: String, status: String, cursor: String
     ) async throws -> TimerExecutionPage {
         try await request(path: "api/v1/schedule/executions", query: [
-            URLQueryItem(name: "scheduleId", value: scheduleId ?? ""),
-            URLQueryItem(name: "executionId", value: executionId ?? ""),
+            URLQueryItem(name: "scheduleId", value: scheduleId),
             URLQueryItem(name: "workspaceId", value: workspaceId),
             URLQueryItem(name: "status", value: status),
-            URLQueryItem(name: "cursor", value: cursor)
-        ])
-    }
-
-    func timerSessions(scheduleId: String?, executionId: String?, cursor: String) async throws -> TimerSessionPage {
-        try await request(path: "api/v1/schedule/sessions", query: [
-            URLQueryItem(name: "scheduleId", value: scheduleId ?? ""),
-            URLQueryItem(name: "executionId", value: executionId ?? ""),
             URLQueryItem(name: "cursor", value: cursor)
         ])
     }

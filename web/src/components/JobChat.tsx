@@ -11,6 +11,8 @@ import { FileBrowser } from './FileBrowser';
 import { AgentsLocalEditor } from './AgentsLocalEditor';
 import { AgentIdentityIcon } from './AgentIdentityIcon';
 import { BackButton } from './BackButton';
+import { TerminalDialog } from './TerminalDialog';
+import { TerminalIcon } from './TerminalIcon';
 import { MessageRoleEnum, MessageStatusEnum, type AgentInfo, type UserMessage, type FileAttachment, type WorkspaceInfo } from '../types';
 import { ServerClockProvider } from '../contexts/ServerClock';
 import { registerWorkspaceColors } from '../utils/workspace';
@@ -88,6 +90,8 @@ export function JobChat(props: JobChatProps) {
   const canReadFiles = !isReadonly && (principal?.permissions.includes('file.read') ?? false);
   const canWriteFiles = !isReadonly && (principal?.permissions.includes('file.write') ?? false);
   const canReadWorkspaces = !isReadonly && (principal?.permissions.includes('workspace.read') ?? false);
+  const canOpenTerminal = !isReadonly && !!existingJobId && (principal?.permissions.includes('terminal.open') ?? false);
+  const [terminalOpen, setTerminalOpen] = useState(false);
 
   // Read the workspace title from the cross-page cache populated by App.tsx
   // on first boot. Falls back to the id when missing. Keeps the chat-page
@@ -1190,6 +1194,17 @@ export function JobChat(props: JobChatProps) {
                   <path d="M12 5v14M5 12h14" />
                 </svg>
               </button>}
+              {canOpenTerminal && (
+                <button
+                  type="button"
+                  className="header-filebrowser-btn header-action-overflow"
+                  title={t('terminal.open')}
+                  aria-label={t('terminal.open')}
+                  onClick={() => setTerminalOpen(true)}
+                >
+                  <TerminalIcon />
+                </button>
+              )}
               <button
                 className={`header-filebrowser-btn header-action-overflow ${outlineOpen ? 'active' : ''}`}
                 onClick={() => setOutlineOpen((v) => !v)}
@@ -1349,6 +1364,17 @@ export function JobChat(props: JobChatProps) {
                 </button>
                 {headerMoreOpen && (
                   <div className="header-more-menu" role="menu">
+                    {canOpenTerminal && (
+                      <button
+                        type="button"
+                        className="header-more-item"
+                        role="menuitem"
+                        onClick={() => { setHeaderMoreOpen(false); setTerminalOpen(true); }}
+                      >
+                        <span className="header-more-icon"><TerminalIcon /></span>
+                        <span>{t('terminal.open')}</span>
+                      </button>
+                    )}
                     <button
                       type="button"
                       className={`header-more-item ${outlineOpen ? 'active' : ''}`}
@@ -1812,6 +1838,9 @@ export function JobChat(props: JobChatProps) {
           </>
         )}
 
+        {canOpenTerminal && terminalOpen && (
+          <TerminalDialog target={{ jobId: existingJobId }} workdir={workdir} onClose={() => setTerminalOpen(false)} />
+        )}
         {canReadFiles && fileBrowserOpen && createPortal(
           <FileBrowser
             rootPath={workdir}

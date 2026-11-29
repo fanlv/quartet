@@ -1,4 +1,30 @@
 {
+  "terminal": {
+    "title": "Terminal",
+    "open": "Open terminal",
+    "connecting": "Connecting",
+    "ready": "Connected",
+    "closed": "Disconnected",
+    "exited": "Exited ({{code}})",
+    "newSession": "New terminal session",
+    "output": "Terminal output",
+    "keys": "Terminal shortcuts",
+    "keyboard": "Show keyboard",
+    "paste": "Paste",
+    "error": "Terminal error",
+    "pasteError": "Could not paste",
+    "missingTarget": "Choose a task or workspace to open its terminal.",
+    "permissionDenied": "Your account does not have terminal access.",
+    "key": {
+      "interrupt": "Interrupt command (Ctrl+C)",
+      "tab": "Tab completion",
+      "escape": "Escape",
+      "up": "Up arrow",
+      "down": "Down arrow",
+      "left": "Left arrow",
+      "right": "Right arrow"
+    }
+  },
   "common": {
     "save": "Save",
     "saving": "Saving...",

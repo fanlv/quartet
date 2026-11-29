@@ -45,9 +45,9 @@
 
 .timer-dialog-header h2 {
   margin: 0;
-  font-size: 19px;
-  font-weight: 650;
-  letter-spacing: -0.012em;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
   line-height: 1.3;
   overflow-wrap: anywhere;
 }
@@ -80,8 +80,9 @@
 
 .timer-preview-title {
   margin: 0 0 12px;
-  font-size: 16px;
-  font-weight: 650;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
   overflow-wrap: anywhere;
 }
 
@@ -108,8 +109,9 @@
   padding: 0 0 6px;
   border-bottom: 1px solid var(--border);
   color: var(--fg);
-  font-size: 14px;
-  font-weight: 650;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
 }
 
 .timer-fields {
@@ -133,8 +135,8 @@
   border-radius: var(--radius-control);
   color: var(--fg);
   background: var(--canvas);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 500;
 }
 
 .timer-enable input {
@@ -155,7 +157,7 @@
   }
 
   .timer-dialog-header h2 {
-    font-size: 17px;
+    font-size: 18px;
   }
 
   .timer-dialog-body {
@@ -164,9 +166,5 @@
 
   .timer-fields {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .timer-fields .timer-control {
-    font-size: 16px;
   }
 }

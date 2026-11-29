@@ -181,7 +181,7 @@ export function ScheduleEditModal({ schedule, options, optionsError, permissions
               </label>
               <label>
                 {t('timers.workdir')}
-                <input className="timer-control timer-code-input" value={workdir} onChange={event => setWorkdir(event.target.value)} placeholder={t('timers.workspaceDefaults')} />
+                <input className="timer-control" value={workdir} onChange={event => setWorkdir(event.target.value)} placeholder={t('timers.workspaceDefaults')} />
               </label>
               {kind === 'prompt' && (
                 <>

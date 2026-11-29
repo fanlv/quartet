@@ -79,6 +79,7 @@ const (
 	PermissionFileRead        Permission = "file.read"
 	PermissionFileWrite       Permission = "file.write"
 	PermissionFileShare       Permission = "file.share"
+	PermissionTerminalOpen    Permission = "terminal.open"
 	PermissionAgentRead       Permission = "agent.read"
 	PermissionAgentManage     Permission = "agent.manage"
 	PermissionConfigRead      Permission = "config.read"
@@ -105,7 +106,8 @@ var permissionDescriptions = map[Permission]string{
 	PermissionWorkflowRead: "查看和校验工作流", PermissionWorkflowWrite: "管理工作流", PermissionWorkflowExecute: "运行工作流",
 	PermissionScheduleRead: "查看定时任务", PermissionScheduleWrite: "管理定时任务", PermissionScheduleExecute: "立即运行定时任务",
 	PermissionFileRead: "浏览和读取文件", PermissionFileWrite: "写入和上传文件", PermissionFileShare: "管理文件分享",
-	PermissionAgentRead: "查看 Agent", PermissionAgentManage: "管理 Agent", PermissionConfigRead: "查看实例配置", PermissionConfigWrite: "修改实例配置",
+	PermissionTerminalOpen: "打开终端并以后端进程用户身份执行命令",
+	PermissionAgentRead:    "查看 Agent", PermissionAgentManage: "管理 Agent", PermissionConfigRead: "查看实例配置", PermissionConfigWrite: "修改实例配置",
 	PermissionIMRead: "查看即时通讯状态", PermissionIMManage: "管理即时通讯连接", PermissionIMSend: "发送主动消息",
 	PermissionStatsRead: "查看用量统计", PermissionLogsRead: "查看日志", PermissionLogsManage: "管理日志", PermissionLogsReport: "上报前端日志",
 	PermissionSkillsRead: "查看 Skill", PermissionSkillsManage: "管理 Skill", PermissionSystemManage: "管理系统运行",
@@ -123,6 +125,7 @@ var permissionDependencies = map[Permission][]Permission{
 	PermissionScheduleExecute: {PermissionScheduleRead, PermissionJobExecute},
 	PermissionFileWrite:       {PermissionFileRead},
 	PermissionFileShare:       {PermissionFileRead},
+	PermissionTerminalOpen:    {PermissionWorkspaceRead, PermissionJobRead},
 	PermissionAgentManage:     {PermissionAgentRead},
 	PermissionConfigWrite:     {PermissionConfigRead},
 	PermissionIMManage:        {PermissionIMRead},

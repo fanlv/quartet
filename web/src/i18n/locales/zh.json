@@ -1,4 +1,30 @@
 {
+  "terminal": {
+    "title": "终端",
+    "open": "打开终端",
+    "connecting": "正在连接",
+    "ready": "已连接",
+    "closed": "已断开",
+    "exited": "已退出（{{code}}）",
+    "newSession": "新建终端会话",
+    "output": "终端输出",
+    "keys": "终端快捷键",
+    "keyboard": "打开键盘",
+    "paste": "粘贴",
+    "error": "终端错误",
+    "pasteError": "粘贴失败",
+    "missingTarget": "请选择一个任务或工作空间。",
+    "permissionDenied": "当前账号没有终端权限。",
+    "key": {
+      "interrupt": "中断命令（Ctrl+C）",
+      "tab": "Tab 补全",
+      "escape": "Esc",
+      "up": "向上",
+      "down": "向下",
+      "left": "向左",
+      "right": "向右"
+    }
+  },
   "common": {
     "save": "保存",
     "saving": "保存中...",

@@ -10,6 +10,7 @@ struct CodexAccountsSettingsView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var snapshot: CodexAccountsResponse?
+    @State private var snapshotServer: String?
     @State private var scrollPosition = ScrollPosition()
     @State private var isLoading = true
     @State private var isBusy = false
@@ -36,11 +37,17 @@ struct CodexAccountsSettingsView: View {
     @State private var login: CodexAccountLogin?
     @State private var loginRetry = 0
     @State private var usageRefresh = 0
-    @State private var usageRead: UsageRead?
+    @State private var usageReads: [UsageTarget: UsageRead] = [:]
+
+    private enum UsageTarget: Hashable {
+        case current
+        case saved(String)
+    }
 
     private struct UsageRequest: Equatable {
         let server: String
-        let liveRevision: String
+        let target: UsageTarget
+        let revision: String
         let refresh: Int
     }
 
@@ -71,9 +78,19 @@ struct CodexAccountsSettingsView: View {
         var id: Int { 0 }
     }
 
-    private var usageRequest: UsageRequest? {
-        guard let snapshot, snapshot.current.account?.authType == "chatgpt", snapshot.current.blockedReason == nil else { return nil }
-        return UsageRequest(server: model.serverAddress, liveRevision: snapshot.liveRevision, refresh: usageRefresh)
+    private func usageRequest(for target: UsageTarget) -> UsageRequest? {
+        guard let snapshot, let snapshotServer, snapshotServer == model.serverAddress else { return nil }
+        let revision: String
+        switch target {
+        case .current:
+            guard snapshot.current.account?.authType == "chatgpt", snapshot.current.blockedReason == nil else { return nil }
+            revision = snapshot.liveRevision
+        case .saved(let accountID):
+            guard snapshot.current.managedId != accountID,
+                  snapshot.accounts.contains(where: { $0.id == accountID && $0.authType == "chatgpt" }) else { return nil }
+            revision = snapshot.revision
+        }
+        return UsageRequest(server: snapshotServer, target: target, revision: revision, refresh: usageRefresh)
     }
 
     var body: some View {
@@ -90,7 +107,8 @@ struct CodexAccountsSettingsView: View {
         .task(id: model.serverAddress) {
             generation += 1
             snapshot = nil
-            usageRead = nil
+            snapshotServer = model.serverAddress
+            usageReads.removeAll()
             login = nil
             message = nil
             errorDetail = ""
@@ -102,9 +120,6 @@ struct CodexAccountsSettingsView: View {
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await refreshAll() } }
-        }
-        .task(id: usageRequest) {
-            if let request = usageRequest { await loadUsage(request) }
         }
         .task(id: "\(login?.id ?? ""):\(scenePhase):\(loginRetry)") { await pollLogin() }
         .task(id: snapshot?.current.availability) {
@@ -132,7 +147,6 @@ struct CodexAccountsSettingsView: View {
                 if let message { AgentSettingsMessageView(message) }
                 if let snapshot {
                     currentCard(snapshot.current)
-                    usageCard(snapshot.current)
                     savedAccounts(snapshot)
                 }
             }
@@ -211,34 +225,48 @@ struct CodexAccountsSettingsView: View {
             if current.managedId == nil && current.account != nil {
                 action("保存本机当前账号", icon: "tray.and.arrow.down", id: "codex-account-capture-current") { openForm("capture") }
             }
-        }
-    }
-
-    private func usageCard(_ current: CodexAccountCurrent) -> some View {
-        AgentSettingsCard("订阅用量", systemImage: "gauge.with.dots.needle.50percent") {
-            if let request = usageRequest {
-                let read = usageRead
-                let isUpdating = read?.request != request
-                if isUpdating { agentSettingsHint("正在读取 Codex 用量…") }
-                if read?.request.server == request.server, read?.request.liveRevision == request.liveRevision {
-                    if let response = read?.response {
-                        usageContent(response, current: current, request: request, isUpdating: isUpdating)
-                    }
-                    if !isUpdating, let error = read?.error {
-                        errorButton(error, title: "用量加载失败，查看完整错误".localizedForApp, identifier: "codex-account-usage-error")
-                    }
-                }
-            } else {
-                agentSettingsHint(current.blockedReason != nil ? "处理账号状态问题后，即可查询用量。"
-                    : current.account?.authType == "api_key" ? "订阅用量适用于 ChatGPT 登录。"
-                    : "登录 ChatGPT 账号后可查看用量。")
+            if current.managedId == nil {
+                agentSettingsDivider()
+                accountUsage(.current, account: current.account, current: current)
             }
         }
     }
 
+    private func accountUsage(_ target: UsageTarget, account: CodexAccount?, current: CodexAccountCurrent? = nil) -> some View {
+        let request = usageRequest(for: target)
+        return VStack(alignment: .leading, spacing: 8) {
+            agentSettingsFieldLabel("订阅用量")
+            if let request {
+                let read = usageReads[target]
+                let isUpdating = read?.request != request
+                if isUpdating { agentSettingsHint("正在读取 Codex 用量…") }
+                if read?.request.server == request.server, read?.request.revision == request.revision {
+                    if let response = read?.response {
+                        usageContent(response.usage)
+                        if let current {
+                            resetCards(response, current: current, liveRevision: request.revision, isUpdating: isUpdating)
+                        }
+                    }
+                    if !isUpdating, let error = read?.error {
+                        errorButton(
+                            error, title: "用量加载失败，查看完整错误".localizedForApp,
+                            identifier: current != nil ? "codex-account-usage-error" : "codex-account-usage-error-\(account?.id ?? "")"
+                        )
+                    }
+                }
+            } else {
+                agentSettingsHint(current?.blockedReason != nil ? "处理账号状态问题后，即可查询用量。"
+                    : account?.authType == "api_key" ? "订阅用量适用于 ChatGPT 登录。"
+                    : "登录 ChatGPT 账号后可查看用量。")
+            }
+        }
+        .task(id: request) {
+            if let request { await loadUsage(request) }
+        }
+    }
+
     @ViewBuilder
-    private func usageContent(_ response: CodexAccountUsageResponse, current: CodexAccountCurrent, request: UsageRequest, isUpdating: Bool) -> some View {
-        let usage = response.usage
+    private func usageContent(_ usage: CodexAgentUsage) -> some View {
         if let plan = AgentUsageFormat.plan(usage.planType) {
             detail(AppLanguage.localizedFormat("套餐 · %@", plan))
         }
@@ -254,15 +282,20 @@ struct CodexAccountsSettingsView: View {
             agentSettingsHint("暂未提供用量")
         }
         if let limit = usage.spendLimit { workspaceSpend(limit) }
+    }
+
+    @ViewBuilder
+    private func resetCards(_ response: CodexAccountUsageResponse, current: CodexAccountCurrent, liveRevision: String, isUpdating: Bool) -> some View {
+        let count = response.usage.resetCredits
         agentSettingsDivider()
         agentSettingsFieldLabel("重置卡")
-        detail(AppLanguage.localizedFormat("%d 张可用", usage.resetCredits))
+        detail(AppLanguage.localizedFormat("%d 张可用", count))
         let cards = response.resetCards ?? []
         ForEach(cards) { card in
             Button {
                 let title = current.account.map(accountTitle) ?? "当前 Codex 账号".localizedForApp
                 page = .reset(ResetIntent(
-                    card: card, liveRevision: request.liveRevision, accountName: title, workspaceId: current.account?.workspaceId
+                    card: card, liveRevision: liveRevision, accountName: title, workspaceId: current.account?.workspaceId
                 ))
             } label: {
                 VStack(alignment: .leading, spacing: 4) {
@@ -282,7 +315,7 @@ struct CodexAccountsSettingsView: View {
         }
         if let error = response.resetCardsError {
             errorButton(error, title: "重置卡详情暂不可用".localizedForApp, identifier: "codex-account-reset-details-error")
-        } else if cards.count < usage.resetCredits {
+        } else if cards.count < count {
             agentSettingsHint("重置卡详情暂不可用")
         }
     }
@@ -315,15 +348,17 @@ struct CodexAccountsSettingsView: View {
     }
 
     private func usageProgress(_ percent: Double, title: String) -> some View {
-        let used = min(100, max(0, percent))
-        let percentLabel = (used / 100).formatted(.percent.precision(.fractionLength(0...1)).locale(locale))
-        return ProgressView(value: used, total: 100) {
-            Text(AppLanguage.localizedFormat("已用 %@", percentLabel))
+        let remaining = min(100, max(0, 100 - percent))
+        let percentLabel = (remaining / 100).formatted(.percent.precision(.fractionLength(0...1)).locale(locale))
+        let remainingLabel = AppLanguage.localizedFormat("剩余 %@", percentLabel)
+        return ProgressView(value: remaining, total: 100) {
+            Text(remainingLabel)
                 .font(.quartet(.detail, weight: .semibold))
                 .foregroundStyle(QuartetTheme.primaryText)
         }
-        .tint(used >= 80 ? QuartetTheme.warning : QuartetTheme.accent)
+        .tint(remaining <= 20 ? QuartetTheme.warning : QuartetTheme.accent)
         .accessibilityLabel(title)
+        .accessibilityValue(remainingLabel)
     }
 
     private func windowTitle(_ seconds: Int64) -> String {
@@ -369,6 +404,14 @@ struct CodexAccountsSettingsView: View {
     }
 
     private func accountRow(_ account: CodexAccount, snapshot: CodexAccountsResponse) -> some View {
+        let current = account.id == snapshot.current.managedId ? snapshot.current : nil
+        return VStack(alignment: .leading, spacing: 8) {
+            accountRowHeader(account, snapshot: snapshot)
+            accountUsage(current == nil ? .saved(account.id) : .current, account: current?.account ?? account, current: current)
+        }
+    }
+
+    private func accountRowHeader(_ account: CodexAccount, snapshot: CodexAccountsResponse) -> some View {
         let isCurrent = account.id == snapshot.current.managedId
         let sharesNameAndEmail = snapshot.accounts.contains {
             $0.id != account.id && $0.name == account.name && $0.email == account.email
@@ -740,27 +783,30 @@ struct CodexAccountsSettingsView: View {
     }
 
     private func refreshAll() async {
-        guard !isBusy else { return }
-        let server = model.serverAddress
-        await load()
-        guard !Task.isCancelled, server == model.serverAddress else { return }
-        usageRefresh += 1
+        await load(refreshUsage: true)
     }
 
     private func loadUsage(_ request: UsageRequest) async {
+        guard !Task.isCancelled, request == usageRequest(for: request.target) else { return }
         var read = UsageRead(request: request)
         do {
-            read.response = try await model.apiClient().codexAccountUsage(liveRevision: request.liveRevision)
+            let client = try model.apiClient()
+            switch request.target {
+            case .current:
+                read.response = try await client.codexAccountUsage(liveRevision: request.revision)
+            case .saved(let accountID):
+                read.response = try await client.savedCodexAccountUsage(accountID: accountID, revision: request.revision)
+            }
         } catch {
             read.error = (error as? APIError)?.detail ?? String(describing: error)
         }
-        guard !Task.isCancelled, request == usageRequest else { return }
-        usageRead = read
+        guard !Task.isCancelled, request == usageRequest(for: request.target) else { return }
+        usageReads[request.target] = read
     }
 
     private func redeemReset(_ intent: ResetIntent) async {
         guard !isBusy else { return }
-        guard usageRequest?.liveRevision == intent.liveRevision else {
+        guard usageRequest(for: .current)?.revision == intent.liveRevision else {
             showError("当前登录已变化。请刷新后重试。".localizedForApp)
             return
         }
@@ -798,12 +844,12 @@ struct CodexAccountsSettingsView: View {
             guard server == model.serverAddress, operationGeneration == generation else { return }
             showError((error as? APIError)?.detail ?? String(describing: error))
         }
-        usageRead = nil
+        usageReads.removeValue(forKey: .current)
         isBusy = false
         await refreshAll()
     }
 
-    private func load() async {
+    private func load(refreshUsage: Bool = false) async {
         guard !isBusy else { return }
         generation += 1
         let requestGeneration = generation
@@ -820,6 +866,7 @@ struct CodexAccountsSettingsView: View {
             if snapshot != nil { showError(detail) }
             else { errorDetail = detail }
         }
+        if refreshUsage { usageRefresh += 1 }
     }
 
     private func mutate(_ action: String, account: CodexAccount? = nil, appliesCurrentConfig: Bool = false) async {

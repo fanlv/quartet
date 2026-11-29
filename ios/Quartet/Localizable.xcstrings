@@ -1,6 +1,36 @@
 {
   "sourceLanguage" : "zh-Hans",
   "strings" : {
+    "终端": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terminal"
+          }
+        }
+      }
+    },
+    "打开终端": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open terminal"
+          }
+        }
+      }
+    },
+    "无法打开终端": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not open terminal"
+          }
+        }
+      }
+    },
     "执行配置": {
       "localizations": {
         "en": {
@@ -151,12 +181,12 @@
         }
       }
     },
-    "查看执行产生的会话" : {
+    "定时器" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "View sessions produced by this timer"
+            "value" : "Timers"
           }
         }
       }
@@ -371,12 +401,12 @@
         }
       }
     },
-    "暂无记录" : {
+    "暂无执行记录" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No records"
+            "value" : "No execution records"
           }
         }
       }
@@ -421,22 +451,22 @@
         }
       }
     },
-    "循环轮次" : {
+    "触发时间" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Loop iterations"
+            "value" : "Triggered"
           }
         }
       }
     },
-    "返回执行记录" : {
+    "执行详情" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Back to execution"
+            "value" : "Execution details"
           }
         }
       }
@@ -22115,38 +22145,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "可更新"
-          }
-        }
-      }
-    },
-    "搜索 Agent": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Search agents"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "搜索 Agent"
-          }
-        }
-      }
-    },
-    "按名称、ID 或命令搜索": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Search by name, ID, or command"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "按名称、ID 或命令搜索"
           }
         }
       }

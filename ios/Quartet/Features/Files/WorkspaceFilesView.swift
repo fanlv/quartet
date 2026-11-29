@@ -41,10 +41,27 @@ struct WorkspaceFilesView: View {
                     )
                         .quartetNavigationTitle(route.name)
                         .quartetPlainNavigationBackButton()
+                        .toolbar {
+                            if let workspaceID {
+                                ToolbarItem(placement: .topBarTrailing) {
+                                    TerminalToolbarButton(
+                                        target: .workspace(id: workspaceID, workdir: route.path),
+                                        identifier: "files-directory-terminal"
+                                    )
+                                }
+                                .sharedBackgroundVisibility(.hidden)
+                            }
+                        }
                 }
                 .toolbar {
                     ToolbarItem(placement: .principal) {
                         workspaceSelector
+                    }
+                    if let workspaceID {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            TerminalToolbarButton(target: .workspace(id: workspaceID), identifier: "files-terminal")
+                        }
+                        .sharedBackgroundVisibility(.hidden)
                     }
                 }
                 .sheet(isPresented: $presentsWorkspaceSelector) {

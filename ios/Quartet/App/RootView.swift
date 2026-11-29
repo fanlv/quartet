@@ -79,7 +79,7 @@ private struct QuartetKeyboardDismissInstaller: UIViewRepresentable {
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
             var touchedView = touch.view
             while let view = touchedView {
-                if view is UITextField || view is UITextView {
+                if view is UITextField || view is UITextView || view is TerminalInputWebView {
                     return false
                 }
                 touchedView = view.superview

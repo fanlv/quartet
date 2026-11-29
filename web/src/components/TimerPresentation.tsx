@@ -54,9 +54,9 @@ export function TimerTime({ value, zone, seconds }: { value?: string | number; z
 
 export function TimerSchedule({ timer }: { timer: ScheduleInfo }) {
   const { t } = useTranslation();
-  return timer.runAt
-    ? <TimerTime value={timer.runAt} zone={timer.timeZone} />
-    : <span>{cronToHuman(timer.cronExpr, t) || '—'}</span>;
+  if (timer.runAt) return <TimerTime value={timer.runAt} zone={timer.timeZone} />;
+  const schedule = cronToHuman(timer.cronExpr, t);
+  return schedule && schedule === timer.cronExpr ? <code>{schedule}</code> : <span>{schedule || '—'}</span>;
 }
 
 export function TimerField({ label, children, wide }: { label: string; children?: ReactNode; wide?: boolean }) {

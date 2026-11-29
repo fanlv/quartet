@@ -33,6 +33,7 @@ import (
 	"github.com/fanlv/quartet/services/session"
 	"github.com/fanlv/quartet/services/skills"
 	"github.com/fanlv/quartet/services/systemstats"
+	"github.com/fanlv/quartet/services/terminal"
 	"github.com/fanlv/quartet/services/usagestats"
 	"github.com/fanlv/quartet/services/userinput"
 	"github.com/fanlv/quartet/services/wechatoutbox"
@@ -140,6 +141,7 @@ type Handler struct {
 	skillsService        *skills.Service
 	wechatOutbox         *wechatoutbox.Service
 	authService          *auth.Service
+	terminalService      terminal.Service
 
 	// imGateway is shared across all IM platforms. It is initialized lazily
 	// by ensureIMGateway so each StartLarkListener / StartWeiXinListener can

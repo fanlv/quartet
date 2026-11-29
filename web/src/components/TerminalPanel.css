@@ -1,0 +1,335 @@
+.terminal-dialog,
+.terminal-page {
+  --terminal-chrome: #172326;
+  --terminal-screen: #10181b;
+  --terminal-line: #2e4246;
+  --terminal-fg: #e6eeed;
+  --terminal-muted: #a0b6b8;
+  --terminal-mint: #81e6bf;
+  --terminal-amber: #efd083;
+  color: var(--terminal-fg);
+  background: var(--terminal-chrome);
+}
+
+.terminal-dialog {
+  position: fixed;
+  inset: auto;
+  top: calc(var(--terminal-viewport-top, 0px) + var(--terminal-viewport-height, 100dvh) / 2);
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(1000px, calc(100vw - 48px));
+  height: min(700px, calc(var(--terminal-viewport-height, 100dvh) - 48px));
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  margin: 0;
+  border: 1px solid var(--terminal-line);
+  border-radius: 18px;
+  box-shadow: 0 22px 82px #03070880, 0 4px 18px #03070845;
+  overflow: hidden;
+}
+
+.terminal-dialog::backdrop {
+  background: #071014a3;
+  backdrop-filter: blur(5px);
+}
+
+.terminal-page {
+  height: 100%;
+}
+
+.terminal-panel {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  height: 100%;
+  width: 100%;
+  min-width: 0;
+  padding: 14px;
+  color-scheme: dark;
+}
+
+.terminal-titlebar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 2px;
+  flex: none;
+}
+
+.terminal-mark {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex: none;
+  border: 1px solid #36524e;
+  border-radius: 10px;
+  background: #203532;
+  color: var(--terminal-mint);
+}
+
+.terminal-location {
+  flex: 1;
+  min-width: 0;
+}
+
+.terminal-location h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.35;
+  color: var(--terminal-fg);
+}
+
+.terminal-location code {
+  display: flex;
+  color: var(--terminal-muted);
+  font-size: 11px;
+  line-height: 1.55;
+  white-space: nowrap;
+}
+
+.terminal-location code span,
+.terminal-location code strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.terminal-location code strong {
+  flex: 0 0 auto;
+  max-width: 100%;
+  color: var(--terminal-fg);
+  font-weight: 550;
+}
+
+.terminal-status {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-height: 23px;
+  padding: 0 8px;
+  border: 1px solid var(--terminal-line);
+  border-radius: 20px;
+  color: var(--terminal-muted);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.terminal-status[data-phase='ready'] {
+  color: var(--terminal-mint);
+  border-color: #365a4f;
+  background: #1c332f;
+}
+
+.terminal-status[data-phase='connecting'] {
+  color: var(--terminal-amber);
+}
+
+.terminal-status::before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.terminal-icon-button,
+.terminal-key,
+.terminal-loading button {
+  display: inline-grid;
+  place-items: center;
+  min-width: 34px;
+  min-height: 34px;
+  padding: 0 8px;
+  border: 1px solid var(--terminal-line);
+  border-radius: 7px;
+  color: var(--terminal-fg);
+  background: #1d2c30;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.terminal-icon-button {
+  flex: none;
+  color: var(--terminal-muted);
+}
+
+.terminal-restart {
+  color: var(--terminal-mint);
+}
+
+.terminal-key {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  box-shadow: inset 0 -2px #10181b80;
+}
+
+.terminal-icon-button:hover,
+.terminal-key:hover:not(:disabled),
+.terminal-loading button:hover {
+  background: #2a3d41;
+}
+
+.terminal-key:disabled {
+  opacity: .46;
+  cursor: default;
+}
+
+.terminal-icon-button:focus-visible,
+.terminal-key:focus-visible,
+.terminal-error :focus-visible {
+  outline: 2px solid var(--terminal-mint);
+  outline-offset: 2px;
+}
+
+.terminal-output {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--terminal-line);
+  border-radius: 11px;
+  background: var(--terminal-screen);
+  overflow: hidden;
+}
+
+.terminal-emulator {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+.terminal-toolbar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+
+.terminal-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.terminal-keyboard {
+  display: none;
+}
+
+.terminal-grid {
+  color: var(--terminal-muted);
+  font: 11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  white-space: nowrap;
+}
+
+.terminal-starting,
+.terminal-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  height: 100%;
+  margin: 0;
+  color: var(--terminal-muted);
+  font-size: 13px;
+}
+
+.terminal-starting {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.terminal-starting-spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--terminal-line);
+  border-top-color: var(--terminal-mint);
+  border-radius: 50%;
+  animation: terminal-spin .7s linear infinite;
+}
+
+@keyframes terminal-spin {
+  to { transform: rotate(360deg); }
+}
+
+.terminal-error {
+  padding: 8px 10px;
+  border: 1px solid #70434b;
+  border-radius: 8px;
+  color: #ffc2c8;
+  background: #34262d;
+  font-size: 12px;
+}
+
+.terminal-error summary {
+  cursor: pointer;
+}
+
+.terminal-error pre {
+  margin: 5px 0 0;
+  max-height: min(100px, 16dvh);
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+@media (any-pointer: coarse) {
+  .terminal-keyboard {
+    display: inline-grid;
+  }
+}
+
+@media (max-width: 700px), (pointer: coarse) and (max-height: 540px) {
+  .terminal-dialog {
+    inset: var(--terminal-viewport-top, 0px) 0 auto;
+    transform: none;
+    width: 100vw;
+    height: var(--terminal-viewport-height, 100dvh);
+    border: 0;
+    border-radius: 0;
+  }
+
+  .terminal-panel {
+    padding: 10px;
+    gap: 8px;
+  }
+
+  .terminal-dialog .terminal-panel {
+    padding-top: max(8px, env(safe-area-inset-top));
+    padding-bottom: max(8px, env(safe-area-inset-bottom));
+  }
+
+  .terminal-mark {
+    width: 34px;
+    height: 34px;
+  }
+
+  .terminal-icon-button,
+  .terminal-key {
+    min-height: 40px;
+  }
+
+  .terminal-titlebar {
+    gap: 7px;
+  }
+
+  .terminal-output {
+    padding: 8px;
+  }
+
+  .terminal-grid {
+    display: none;
+  }
+}

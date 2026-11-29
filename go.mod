@@ -4,6 +4,7 @@ go 1.25.0
 
 require (
 	github.com/bytedance/sonic v1.15.0
+	github.com/charmbracelet/x/conpty v0.1.1
 	github.com/cloudwego/eino v0.9.0-alpha.5.0.20260429112230-58d7b8d255d8
 	github.com/cloudwego/eino-ext/components/model/ark v0.1.63
 	github.com/cloudwego/eino-ext/components/model/claude v0.1.15
@@ -13,6 +14,7 @@ require (
 	github.com/cloudwego/eino-ext/components/model/openai v0.1.8
 	github.com/cloudwego/eino-ext/components/model/qwen v0.1.5
 	github.com/cloudwego/hertz v0.10.4
+	github.com/creack/pty v1.1.24
 	github.com/deep-agent/sandbox v0.0.0-20260503094408-99da74bc3bf8
 	github.com/eino-contrib/acp v0.0.4-0.20260629091845-cd16b45fb1ef
 	github.com/eino-contrib/ollama v0.1.0
@@ -66,6 +68,7 @@ require (
 	github.com/bytedance/gopkg v0.1.3 // indirect
 	github.com/bytedance/sonic/loader v0.5.0 // indirect
 	github.com/cenkalti/backoff/v4 v4.3.0 // indirect
+	github.com/charmbracelet/x/errors v0.0.0-20240508181413-e8d8b6e2de86 // indirect
 	github.com/cloudwego/base64x v0.1.6 // indirect
 	github.com/cloudwego/eino-ext/libs/acl/openai v0.1.13 // indirect
 	github.com/cloudwego/gopkg v0.1.4 // indirect
