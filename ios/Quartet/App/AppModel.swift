@@ -75,6 +75,7 @@ final class AppModel: ObservableObject {
             csrfToken = ""
             permissions = []
             signedInUserID = nil
+            presentedPushMessage = nil
             taskPush.disconnect()
             agentCatalogSnapshot = []
         }

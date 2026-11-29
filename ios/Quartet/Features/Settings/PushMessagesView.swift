@@ -182,7 +182,7 @@ private struct PushMessageWebContent: UIViewRepresentable {
         func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
             guard let url = action.request.url else { return .cancel }
             if action.navigationType == .linkActivated, ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
-                UIApplication.shared.open(url)
+                _ = await UIApplication.shared.open(url)
             }
             return url.absoluteString == "about:blank" ? .allow : .cancel
         }

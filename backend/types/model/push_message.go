@@ -8,10 +8,12 @@ type PushMessageSummary struct {
 
 type PushMessage struct {
 	PushMessageSummary
+	Code    int    `json:"code"`
 	Content string `json:"content"`
 }
 
 type PushMessagePage struct {
+	Code       int                  `json:"code"`
 	Messages   []PushMessageSummary `json:"messages"`
 	NextCursor string               `json:"nextCursor,omitempty"`
 }
@@ -24,5 +26,6 @@ type PushMessageSendRequest struct {
 
 type PushMessageSendResponse struct {
 	PushMessageSummary
+	Code          int `json:"code"`
 	QueuedDevices int `json:"queuedDevices"`
 }

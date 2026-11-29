@@ -36,10 +36,15 @@ func runAPNSGroup(args []string) error {
 	if err := parseFlagsNoArgs(fs, args[1:]); err != nil {
 		return err
 	}
-	if *content != "" && *file != "" {
+	hasContent, hasFile := false, false
+	fs.Visit(func(option *flag.Flag) {
+		hasContent = hasContent || option.Name == "content"
+		hasFile = hasFile || option.Name == "file"
+	})
+	if hasContent && hasFile {
 		return fmt.Errorf("--content and --file are mutually exclusive")
 	}
-	if *content == "" {
+	if !hasContent {
 		var raw []byte
 		var err error
 		if *file == "" || *file == "-" {

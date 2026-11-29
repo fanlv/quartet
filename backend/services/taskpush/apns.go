@@ -194,8 +194,7 @@ func messageAlert(id, title, content string) apnsAlert {
 	budget := maxAPNSPayloadBytes - len(base) + 1
 	content = strings.TrimSpace(content)
 	if title == "" {
-		title, _, _ = strings.Cut(content, "\n")
-		title = strings.TrimSpace(title)
+		title = content
 	}
 	title, used := fitAlertText(title, budget/4)
 	body, _ := fitAlertText(content, budget-used)
