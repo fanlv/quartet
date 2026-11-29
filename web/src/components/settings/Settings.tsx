@@ -22,6 +22,7 @@ interface SettingsProps {
 const tabDefs: { key: SettingsNavTab; labelKey: string; icon: string; permission?: string; anyPermissions?: string[] }[] = [
   { key: 'general', labelKey: 'settings.tabs.general', icon: '⚙️', permission: 'config.write' },
   { key: 'workspace', labelKey: 'settings.tabs.workspace', icon: '🗂️', permission: 'workspace.write' },
+  { key: 'storage', labelKey: 'settings.tabs.storage', icon: '💾', permission: 'system.manage' },
   { key: 'message-presets', labelKey: 'settings.tabs.messagePresets', icon: '💬', anyPermissions: ['config.read', 'workspace.read'] },
   { key: 'account', labelKey: 'settings.tabs.accountManagement', icon: '👤' },
   { key: 'eino', labelKey: 'settings.tabs.eino', icon: '🤖', permission: 'config.write' },
@@ -29,7 +30,6 @@ const tabDefs: { key: SettingsNavTab; labelKey: string; icon: string; permission
   { key: 'skill', labelKey: 'settings.tabs.skill', icon: '🧩', permission: 'skills.read' },
   { key: 'agents', labelKey: 'settings.tabs.agents', icon: '📦', permission: 'agent.manage' },
   { key: 'im', labelKey: 'settings.tabs.im', icon: '💬', anyPermissions: ['config.write', 'im.manage'] },
-  { key: 'storage', labelKey: 'settings.tabs.storage', icon: '💾', permission: 'system.manage' },
   { key: 'logs', labelKey: 'settings.tabs.logs', icon: '📋', permission: 'logs.manage' },
 ];
 

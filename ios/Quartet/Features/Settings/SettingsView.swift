@@ -39,6 +39,14 @@ struct SettingsView: View {
                                 value: formattedLastSuccessfulSyncTime,
                                 identifier: "settings-last-successful-sync"
                             )
+                            if model.can("system.manage") {
+                                serviceInfoDivider
+                                agentManagementLink(
+                                    title: "数据管理",
+                                    icon: "internaldrive",
+                                    identifier: "settings-data-management"
+                                ) { DataManagementView() }
+                            }
                         }
                         .background(QuartetTheme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                         .overlay {
@@ -166,14 +174,6 @@ struct SettingsView: View {
                     .overlay(RoundedRectangle(cornerRadius: 18).stroke(QuartetTheme.divider))
 
                     VStack(spacing: 0) {
-                        if model.can("system.manage") {
-                            agentManagementLink(
-                                title: "数据管理",
-                                icon: "internaldrive",
-                                identifier: "settings-data-management"
-                            ) { DataManagementView() }
-                            settingsDivider
-                        }
                         Button { confirmsRestartWeb = true } label: {
                             settingsRow(
                                 model.isRestartingWeb ? "正在重启 Web..." : "重启 Web",
