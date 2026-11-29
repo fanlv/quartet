@@ -86,6 +86,11 @@
   background: color-mix(in srgb, var(--canvas) 64%, var(--surface));
 }
 
+.timer-dialog-footer:has(.timer-enable) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
 .timer-editor-actions {
   display: flex;
   justify-content: flex-end;
@@ -154,7 +159,11 @@
 }
 
 .timer-limit-fields {
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 140px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 120px), 1fr));
+}
+
+.timer-limit-fields > :only-child {
+  max-width: 220px;
 }
 
 .timer-fields label,
@@ -206,6 +215,7 @@
 .timer-enable {
   display: flex;
   align-items: center;
+  justify-self: start;
   gap: 7px;
   min-height: var(--timer-control-height);
   font-size: 12px;

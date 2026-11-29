@@ -62,11 +62,13 @@ func (s *Service) SavedUsage(ctx context.Context, accountID, revision string) (*
 		return nil, err
 	}
 	defer client.Close()
-	quota, err := client.Quota(ctx)
+	result, err := client.Usage(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return &model.CodexAccountUsageResponse{Usage: quota}, nil
+	// Card IDs are only needed by the live account's redemption flow.
+	result.ResetCards = nil
+	return result, nil
 }
 
 func (s *Service) RedeemReset(ctx context.Context, request model.CodexAccountResetRequest) (model.CodexAccountResetResponse, error) {

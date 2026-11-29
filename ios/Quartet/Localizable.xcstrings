@@ -21349,6 +21349,22 @@
         }
       }
     },
+    "%@ 的详情与操作" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Details and actions for %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 的详情与操作"
+          }
+        }
+      }
+    },
     "已保存的账号" : {
       "localizations" : {
         "en" : {
@@ -21749,6 +21765,38 @@
         }
       }
     },
+    "重置卡 %d 张": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Banked resets · %d"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重置卡 %d 张"
+          }
+        }
+      }
+    },
+    "最早 %@ 到期": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Earliest expiry %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最早 %@ 到期"
+          }
+        }
+      }
+    },
     "%d 张可用": {
       "localizations": {
         "en": {
@@ -21825,6 +21873,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "个人支出额度"
+          }
+        }
+      }
+    },
+    "个人支出": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spend limit"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "个人支出"
           }
         }
       }

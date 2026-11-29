@@ -34,12 +34,15 @@ function spendAmount(value: number, unit: string | undefined, locale: string | u
   return kind === 'usd' || !suffix ? amount : `${amount} ${suffix}`;
 }
 
-export function CodexAccountQuota({ usage }: { usage: CodexUsage }) {
+export function CodexAccountQuota({ usage, formatTime }: { usage: CodexUsage; formatTime: (unix: number) => string }) {
   const { t, i18n } = useTranslation();
   const spend = usage.spend_limit;
-  if (!usage.primary_window && !usage.secondary_window && !spend) {
-    return <span className="codex-account-detail">{t('agentUsage.codexUsageUnavailable')}</span>;
-  }
+  const firstExpiry = usage.reset_credit_expiries?.[0];
+  const expiryLabel = usage.reset_credits > 1 ? 'earliestExpiry' : 'resetExpiry';
+  const resetSummary = [
+    t(`${usageKey}.resetCardSummary`, { count: usage.reset_credits }),
+    firstExpiry && t(`${usageKey}.${expiryLabel}`, { time: formatTime(firstExpiry) }),
+  ].filter(Boolean).join(' · ');
 
   let spendLabel: string | undefined;
   if (spend) {
@@ -50,12 +53,15 @@ export function CodexAccountQuota({ usage }: { usage: CodexUsage }) {
     else if (spend.used_percent == null && spend.used != null) spendLabel = t('agentUsage.codexSpendUsed', { amount: amount(spend.used) });
   }
 
-  return <div className="codex-usage-grid">
-    {[usage.primary_window, usage.secondary_window].map((window, index) => window && (
-      <QuotaMeter key={index} label={windowLabel(window.limit_window_seconds, t)} usedPercent={window.used_percent} />
-    ))}
-    {spend && <QuotaMeter label={t(`${usageKey}.spend`)} usedPercent={spend.used_percent} value={spendLabel} />}
-  </div>;
+  return <>
+    {usage.primary_window || usage.secondary_window || spend ? <div className="codex-usage-grid">
+      {[usage.primary_window, usage.secondary_window].map((window, index) => window && (
+        <QuotaMeter key={index} label={windowLabel(window.limit_window_seconds, t)} usedPercent={window.used_percent} />
+      ))}
+      {spend && <QuotaMeter label={t(`${usageKey}.spend`)} usedPercent={spend.used_percent} value={spendLabel} />}
+    </div> : <span className="codex-account-detail">{t('agentUsage.codexUsageUnavailable')}</span>}
+    <p className="codex-account-detail">{resetSummary}</p>
+  </>;
 }
 
 interface CodexAccountUsagePanelProps {
@@ -70,7 +76,9 @@ export function CodexAccountUsagePanel({ snapshot, formatTime, disabled, onRedee
   const usage = snapshot.usage;
   const spend = usage.spend_limit;
   const cards = snapshot.reset_cards ?? [];
+  const expiries = usage.reset_credit_expiries ?? [];
   const resetTime = (unix: number) => t('agentUsage.resetAt', { time: formatTime(unix) });
+  const expiryTime = (unix: number) => t(`${usageKey}.resetExpiry`, { time: formatTime(unix) });
   const amount = (value: number) => spendAmount(value, spend?.unit, i18n.resolvedLanguage, t);
   const spendDetails = [
     spend?.used != null && t('agentUsage.codexSpendUsed', { amount: amount(spend.used) }),
@@ -84,22 +92,23 @@ export function CodexAccountUsagePanel({ snapshot, formatTime, disabled, onRedee
       <p key={index}>{windowLabel(window.limit_window_seconds, t)} · {resetTime(window.reset_at)}</p>
     ))}
     {spendDetails.length > 0 && <p>{t('agentUsage.codexSpendLimit')} · {spendDetails.join(' · ')}</p>}
-    {onRedeem && <div className="codex-reset-cards">
-      <div className="codex-account-row">
-        <strong>{t(`${usageKey}.resetCards`)}</strong>
-        <span className="codex-account-detail">{t(`${usageKey}.resetCardCount`, { count: usage.reset_credits })}</span>
-      </div>
-      {cards.map((card) => {
+    {usage.reset_credits > 0 && <div className="codex-reset-cards">
+      <strong>{t(`${usageKey}.resetCards`)}</strong>
+      {onRedeem ? cards.map((card) => {
         const expiry = card.expires_at
-          ? t('agentUsage.creditExpiry', { time: formatTime(card.expires_at) })
+          ? expiryTime(card.expires_at)
           : t(`${usageKey}.expiryUnknown`);
         return <div key={card.id} className="codex-account-row codex-reset-card">
           <span>{expiry}</span>
           <button type="button" disabled={disabled} aria-label={t(`${usageKey}.useResetWithExpiry`, { expiry })}
             onClick={() => onRedeem(card)}>{t(`${usageKey}.useReset`)}</button>
         </div>;
-      })}
-      {cards.length < usage.reset_credits && !snapshot.reset_cards_error && (
+      }) : expiries.map((unix, index) => (
+        <p className="codex-account-row codex-reset-card" key={`${unix}-${index}`}>
+          {expiryTime(unix)}
+        </p>
+      ))}
+      {(onRedeem ? cards.length : expiries.length) < usage.reset_credits && !snapshot.reset_cards_error && (
         <p className="codex-account-hint">{t(`${usageKey}.resetDetailsUnavailable`)}</p>
       )}
     </div>}

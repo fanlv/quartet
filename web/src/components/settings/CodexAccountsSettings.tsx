@@ -108,7 +108,7 @@ function CodexAccountRow({ account, name, current, revision, refresh, showWorksp
         {showWorkspace && <code className="codex-account-detail">{account.workspace_id}</code>}
       </div>
       <div className="codex-account-quota" aria-busy={loading}>
-        {snapshot ? <CodexAccountQuota usage={snapshot.usage} /> : <span className="codex-account-detail">{quotaStatus}</span>}
+        {snapshot ? <CodexAccountQuota usage={snapshot.usage} formatTime={formatTime} /> : <span className="codex-account-detail">{quotaStatus}</span>}
       </div>
       <div className="codex-account-row-actions">
         {action}

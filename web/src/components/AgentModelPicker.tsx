@@ -10,7 +10,6 @@ interface SelectionProps {
   label: string;
   value: string;
   onChange: (value: string) => void;
-  defaultLabel?: string;
   disabled?: boolean;
 }
 
@@ -34,20 +33,22 @@ function PickerAgentIcon({ url, inMenu = false }: { url?: string; inMenu?: boole
     : <span className={`${prefix}-emoji`} aria-hidden="true">{url}</span>;
 }
 
-function ConfigurationPicker({ label, value, onChange, defaultLabel, disabled, kind, groups }: SelectionProps & {
+function ConfigurationPicker({ label, value, onChange, disabled, kind, groups }: SelectionProps & {
   kind: 'agent' | 'model';
   groups: PickerGroup[];
 }) {
   const [open, setOpen] = useState(false);
-  const isOpen = open && !disabled;
+  const options = groups.flatMap(group => group.options);
+  const canChoose = !disabled && options.length > 0;
+  const isOpen = open && canChoose;
   const isMobile = useIsMobile();
   const menuId = useId();
   const valueId = useId();
   const pickerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
-  const selected = groups.flatMap(group => group.options).find(item => item.value === value);
-  const displayValue = selected?.label || value || defaultLabel || label;
+  const selected = options.find(item => item.value === value);
+  const displayValue = selected?.label || value || label;
 
   const closeAndFocus = () => {
     setOpen(false);
@@ -126,17 +127,12 @@ function ConfigurationPicker({ label, value, onChange, defaultLabel, disabled, k
     );
   };
 
-  const items = isOpen && (
-    <>
-      {defaultLabel && renderOption({ value: '', label: defaultLabel })}
-      {groups.map(group => (
-        <div key={group.label ?? ''}>
-          {group.label && <div className="model-dropdown-group-label">{group.label}</div>}
-          {group.options.map(renderOption)}
-        </div>
-      ))}
-    </>
-  );
+  const items = isOpen && groups.map(group => (
+    <div key={group.label ?? ''}>
+      {group.label && <div className="model-dropdown-group-label">{group.label}</div>}
+      {group.options.map(renderOption)}
+    </div>
+  ));
 
   return (
     <div
@@ -152,7 +148,7 @@ function ConfigurationPicker({ label, value, onChange, defaultLabel, disabled, k
         aria-describedby={valueId}
         aria-expanded={isOpen}
         aria-controls={isOpen ? menuId : undefined}
-        disabled={disabled}
+        disabled={!canChoose}
         onClick={() => setOpen(current => !current)}
       >
         {kind === 'model' ? <ConfigurationIcon kind="model" /> : <PickerAgentIcon url={selected?.iconUrl} />}

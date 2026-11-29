@@ -35,7 +35,7 @@
 .codex-account-name { display: flex; align-items: center; flex-wrap: wrap; gap: 3px 7px; }
 .codex-account-name h4 { line-height: 1.4; }
 .codex-account-badge { color: var(--accent-deep); background: var(--accent-soft); border-radius: 999px; padding: 2px 7px; font-size: 11px; font-weight: 600; line-height: 1.4; white-space: nowrap; }
-.codex-account-quota { grid-area: quota; min-width: 0; }
+.codex-account-quota { grid-area: quota; display: grid; gap: 4px; min-width: 0; }
 .codex-account-row-actions { grid-area: actions; display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
 .codex-account-row-actions button { padding-inline: 8px; white-space: nowrap; }
 .codex-accounts .codex-account-disclosure {
