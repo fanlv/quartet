@@ -361,28 +361,43 @@ struct PushArchiveSheet: View {
 @MainActor
 private final class PushMessageReadingPosition: Identifiable {
     private weak var scrollView: UIScrollView?
-    private var offset: CGFloat
+    private var pendingOffset: CGFloat?
+    private var contentSizeObservation: NSKeyValueObservation?
 
-    init(offset: CGFloat = 0) { self.offset = offset }
+    init(offset: CGFloat = 0) { pendingOffset = offset > 0 ? offset : nil }
 
     var currentOffset: CGFloat {
-        guard let scrollView else { return offset }
+        if let pendingOffset { return pendingOffset }
+        guard let scrollView else { return 0 }
         return max(0, scrollView.contentOffset.y + scrollView.adjustedContentInset.top)
     }
 
     func attach(_ scrollView: UIScrollView) {
         guard self.scrollView !== scrollView else { return }
         self.scrollView = scrollView
-        restore(offset)
+        applyPendingOffset()
+        if pendingOffset != nil {
+            // WebKit can finish navigation before its scroll view receives the document size.
+            contentSizeObservation = scrollView.observe(\.contentSize, options: [.initial, .new]) { [weak self] _, _ in
+                Task { @MainActor in self?.applyPendingOffset() }
+            }
+        }
     }
 
     func restore(_ offset: CGFloat) {
-        self.offset = offset
-        guard let scrollView else { return }
+        pendingOffset = offset
+        applyPendingOffset()
+    }
+
+    private func applyPendingOffset() {
+        guard let pendingOffset, let scrollView, scrollView.bounds.height > 0 else { return }
         let inset = scrollView.adjustedContentInset
         let bottom = max(-inset.top, scrollView.contentSize.height - scrollView.bounds.height + inset.bottom)
-        let point = CGPoint(x: scrollView.contentOffset.x, y: min(offset - inset.top, bottom))
+        guard pendingOffset == 0 || bottom > -inset.top else { return }
+        let point = CGPoint(x: scrollView.contentOffset.x, y: min(pendingOffset - inset.top, bottom))
         scrollView.setContentOffset(point, animated: false)
+        self.pendingOffset = nil
+        contentSizeObservation = nil
     }
 }
 
