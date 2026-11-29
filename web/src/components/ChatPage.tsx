@@ -135,6 +135,7 @@ interface ChatPageProps {
   onOpenStats?: () => void;
   onOpenGraph?: () => void;
   onOpenTimers?: () => void;
+  onOpenPushMessages?: () => void;
 }
 
 async function fetchAgentList(): Promise<{ agents: AgentInfo[]; workdir: string; jobEnable: boolean }> {
@@ -410,7 +411,7 @@ const JobHistoryRow = memo(function JobHistoryRow({ job, modelLabel, workspaceNa
   );
 });
 
-export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWorkdir, workspaceId, workspaceTitle, onSelectWorkspace, onSelectJob, onOpenSettings, onOpenAgentSettings, onOpenStats, onOpenGraph, onOpenTimers }: ChatPageProps) {
+export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWorkdir, workspaceId, workspaceTitle, onSelectWorkspace, onSelectJob, onOpenSettings, onOpenAgentSettings, onOpenStats, onOpenGraph, onOpenTimers, onOpenPushMessages }: ChatPageProps) {
   const principal = useAuthPrincipal();
   const canReadJobs = principal?.permissions.includes('job.read') ?? false;
   const canExecuteJobs = principal?.permissions.includes('job.execute') ?? false;
@@ -1213,6 +1214,7 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
         onOpenStats={onOpenStats}
         onOpenGraph={onOpenGraph}
         onOpenTimers={onOpenTimers}
+        onOpenPushMessages={onOpenPushMessages}
       />
 
       <div

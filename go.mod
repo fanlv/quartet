@@ -28,6 +28,7 @@ require (
 	github.com/shirou/gopsutil/v4 v4.25.9
 	github.com/tiktoken-go/tokenizer v0.7.0
 	github.com/volcengine/volcengine-go-sdk v1.2.9
+	github.com/yuin/goldmark v1.7.1
 	golang.org/x/crypto v0.43.0
 	golang.org/x/image v0.22.0
 	golang.org/x/net v0.46.0

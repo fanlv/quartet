@@ -274,6 +274,7 @@ struct AuthPrincipal: Decodable, Sendable {
 
 struct TaskPushRegistration: Encodable, Sendable {
     let deviceToken: String
+    let deviceModel: String
     let bundleId: String
     let environment: String
     let language: String
@@ -285,6 +286,55 @@ struct TaskPushRegistrationStatus: Decodable, Sendable {
     let bindingId: String?
     let configurationError: String?
     let deliveryError: String?
+}
+
+struct APNSDeviceRegistration: Decodable, Identifiable, Sendable {
+    let id: String
+    let deviceModel: String?
+    let userId: String
+    let username: String?
+    let displayName: String?
+    let bundleId: String
+    let environment: String
+    let updatedAt: String
+
+    var account: String {
+        let name = username ?? userId
+        guard let displayName, !displayName.isEmpty, displayName != name else { return name }
+        return "\(displayName) (\(name))"
+    }
+}
+
+struct APNSDeviceSettings: Decodable, Sendable {
+    let devices: [APNSDeviceRegistration]
+    let configurationError: String?
+}
+
+struct APNSSettingsResponse: Decodable, Sendable {
+    let code: Int
+    let status: APNSDeviceSettings
+}
+
+struct PushMessageSummary: Decodable, Identifiable, Sendable {
+    let id: String
+    let title: String
+    let createdAt: Int64
+
+    var date: Date { Date(timeIntervalSince1970: Double(createdAt) / 1_000) }
+}
+
+struct PushMessage: Decodable, Identifiable, Sendable {
+    let id: String
+    let title: String
+    let createdAt: Int64
+    let content: String
+
+    var date: Date { Date(timeIntervalSince1970: Double(createdAt) / 1_000) }
+}
+
+struct PushMessagePage: Decodable, Sendable {
+    let messages: [PushMessageSummary]
+    let nextCursor: String?
 }
 
 struct LoginRequest: Encodable, Sendable {

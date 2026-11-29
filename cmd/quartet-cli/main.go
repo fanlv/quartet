@@ -7,6 +7,7 @@
 //		quartet-cli job <list|get|stop> [flags]
 //		quartet-cli agent <list> [flags]
 //		quartet-cli wechat <send|accounts> [flags]
+//		quartet-cli apns send [flags]
 //
 //	  - workflow manages graph workflows in the "agent" library.
 //	  - schedule manages cron-scheduled graph-workflow runs.
@@ -56,6 +57,7 @@ Groups:
   job        Inspect and stop jobs
   agent      List installed ACP agents (read-only)
   wechat     WeChat helpers (send proactive messages via the backend)
+  apns       Send a message to your registered iOS devices
   auth       Login, inspect, or clear the current user session
 
 Run "quartet-cli <group> -h" for a group's commands, or
@@ -88,6 +90,8 @@ func main() {
 		err = runAgentGroup(args)
 	case "wechat", "wx":
 		err = runWeChatGroup(args)
+	case "apns":
+		err = runAPNSGroup(args)
 	case "auth":
 		err = runAuthGroup(args)
 	case "-h", "--help", "help":

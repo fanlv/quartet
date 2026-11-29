@@ -23,9 +23,21 @@ export interface APNSSendResult {
   error?: string;
 }
 
+export interface APNSDeviceRegistration {
+  id: string;
+  deviceModel?: string;
+  userId: string;
+  username?: string;
+  displayName?: string;
+  bundleId: string;
+  environment: APNSEnvironment;
+  updatedAt: string;
+}
+
 export interface APNSSettingsStatus {
   available: boolean;
   keys: APNSKeyStatus[];
+  devices: APNSDeviceRegistration[];
   configurationError?: string;
   lastResult?: APNSSendResult;
 }

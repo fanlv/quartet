@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { changeAPNSKey, loadAPNSSettings, testAPNSKey, uploadAPNSKey } from '../../api/apns';
-import type { APNSKeyMetadata, APNSKeyStatus, APNSSettingsStatus } from '../../api/apns';
+import type { APNSDeviceRegistration, APNSKeyMetadata, APNSKeyStatus, APNSSettingsStatus } from '../../api/apns';
 import { TimerDialog } from '../TimerDialog';
 import './APNSSettings.css';
 
@@ -10,6 +10,11 @@ const copy = 'settings.apns';
 interface UploadForm {
   metadata: APNSKeyMetadata;
   file?: File;
+}
+
+function deviceAccount(device: APNSDeviceRegistration) {
+  const username = device.username || device.userId;
+  return device.displayName && device.displayName !== username ? `${device.displayName} (${username})` : username;
 }
 
 export function APNSSettings() {
@@ -113,17 +118,17 @@ export function APNSSettings() {
       </div>
       {!upload && !deletion && visibleError}
       {status?.configurationError && <pre className="apns-error" role="alert">{status.configurationError}</pre>}
-      {status && (status.keys.length ? <ul className="apns-key-list">
+      {status && (status.keys.length ? <ul className="apns-list">
         {status.keys.map(key => (
-          <li className="apns-key" key={key.keyId}>
-            <div className="apns-key-heading">
+          <li className="apns-card" key={key.keyId}>
+            <div className="apns-card-heading">
               <code>{key.keyId || '—'}</code>
               <span className="apns-key-state" data-active={key.enabled || undefined}>
                 {t(`${copy}.${key.enabled ? 'enabled' : 'standby'}`)}
               </span>
               {key.external && <span className="apns-key-state">{t(`${copy}.external`)}</span>}
             </div>
-            <dl className="apns-key-details">
+            <dl className="apns-details">
               <div><dt>{t(`${copy}.teamId`)}</dt><dd>{key.teamId || '—'}</dd></div>
               <div><dt>{t(`${copy}.bundleId`)}</dt><dd>{key.bundleId || '—'}</dd></div>
               <div><dt>{t(`${copy}.environment`)}</dt><dd>{t(`${copy}.${key.environment}`, { defaultValue: key.environment || '—' })}</dd></div>
@@ -143,6 +148,26 @@ export function APNSSettings() {
           </li>
         ))}
       </ul> : <p className="apns-empty">{t(`${copy}.empty`)}</p>)}
+      {status?.devices && <div className="apns-devices">
+        <h4>{t(`${copy}.registeredDevices`)}</h4>
+        {status.devices.length > 0 ? <ul className="apns-list">
+          {status.devices.map(device => (
+            <li className="apns-card" key={device.id}>
+              <strong className="apns-card-heading">{device.deviceModel || t(`${copy}.iosDevice`)}</strong>
+              <dl className="apns-details">
+                <div><dt>{t(`${copy}.deviceAccount`)}</dt><dd>{deviceAccount(device)}</dd></div>
+                <div><dt>{t(`${copy}.bundleId`)}</dt><dd>{device.bundleId}</dd></div>
+                <div><dt>{t(`${copy}.environment`)}</dt><dd>{t(`${copy}.${device.environment}`, { defaultValue: device.environment })}</dd></div>
+                <div>
+                  <dt>{t(`${copy}.lastRegistration`)}</dt>
+                  <dd><time dateTime={device.updatedAt}>{new Date(device.updatedAt).toLocaleString(i18n.resolvedLanguage)}</time></dd>
+                </div>
+                <div><dt>{t(`${copy}.registrationId`)}</dt><dd><code>{device.id}</code></dd></div>
+              </dl>
+            </li>
+          ))}
+        </ul> : <p className="apns-empty">{t(`${copy}.noDevices`)}</p>}
+      </div>}
       {status && <div className="apns-result" aria-live="polite">
         <h4>{t(`${copy}.recentResult`)}</h4>
         {last ? <>

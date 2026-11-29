@@ -239,7 +239,7 @@ export default function TimerManagement({ permissions }: { permissions: string[]
         <nav className="timer-tabs" aria-label={t('timers.title')}>
           {views.map(tab => (
             <button className="timer-tab" type="button" key={tab} aria-current={view === tab ? 'page' : undefined} onClick={() => navigate(tab)}>
-              <TimerIcon name={viewIcons[tab]} />{t(`timers.${tab}`)}
+              {t(`timers.${tab}`)}
             </button>
           ))}
         </nav>

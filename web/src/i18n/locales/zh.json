@@ -25,6 +25,13 @@
       "right": "向右"
     }
   },
+  "pushMessages": {
+    "title": "推送消息",
+    "back": "返回推送列表",
+    "empty": "暂无推送消息",
+    "refresh": "刷新",
+    "loadMore": "加载更多"
+  },
   "common": {
     "save": "保存",
     "saving": "保存中...",
@@ -354,6 +361,12 @@
       "disable": "停用",
       "sendTest": "发送测试",
       "testHelp": "发送给当前账号最近登记的一台有效设备，设备需匹配 Bundle ID 和环境。",
+      "registeredDevices": "已登记设备",
+      "noDevices": "暂无已登记设备",
+      "iosDevice": "iOS 设备",
+      "deviceAccount": "所属账号",
+      "lastRegistration": "最近登记",
+      "registrationId": "登记 ID",
       "recentResult": "最近一次发送",
       "noResult": "暂无发送记录",
       "testResult": "测试通知",
@@ -398,7 +411,7 @@
       "history": {
         "action": "按日期清理",
         "workspace": "工作空间",
-        "chooseWorkspace": "选择工作空间",
+        "allWorkspaces": "全部工作空间",
         "beforeDate": "截止日期",
         "preview": "预览清理",
         "cutoff": "清理 {{date}} 之前的数据，保留当天。",
@@ -409,7 +422,7 @@
         "tasks": {
           "title": "按日期清理会话",
           "dateRule": "按服务端日期筛选任务的最后更新时间，保留所选当天。",
-          "estimate": "将清理「{{workspace}}」中的 {{count}} 条任务及其会话，预计释放 {{size}}。",
+          "estimate": "将清理 {{count}} 条任务及其会话，预计释放 {{size}}。",
           "effect": "确认后将永久删除这些任务、聊天记录和工作流执行记录。",
           "skipped": "跳过 {{count}} 条运行中、排队中或已变化的任务。",
           "result": "已清理 {{count}} 条任务及其会话，释放 {{size}}。"

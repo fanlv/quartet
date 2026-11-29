@@ -32,6 +32,9 @@ func registerRoutes(s *server.Hertz, h *handler.Handler) {
 	api.GET("/push/registrations/:installationId", permit(auth.PermissionJobRead), h.TaskPushStatus)
 	api.PUT("/push/registrations/:installationId", permit(auth.PermissionJobRead), h.TaskPushRegister)
 	api.DELETE("/push/registrations/:installationId", h.TaskPushRevoke)
+	api.GET("/push/messages", permit(auth.PermissionJobRead), h.PushMessageList)
+	api.GET("/push/messages/:messageId", permit(auth.PermissionJobRead), h.PushMessageGet)
+	api.POST("/push/messages", permit(auth.PermissionJobRead), permit(auth.PermissionIMSend), h.PushMessageSend)
 
 	users := api.Group("/users")
 	users.GET("", permit(auth.PermissionUsersRead), h.UserList)

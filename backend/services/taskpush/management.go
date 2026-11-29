@@ -93,11 +93,15 @@ func (s *Service) KeyFile() string {
 	return ""
 }
 
-func (s *Service) APNSSettings() model.APNSSettingsStatus {
+func (s *Service) APNSSettings(users []model.UserView) model.APNSSettingsStatus {
 	s.managementMu.RLock()
 	defer s.managementMu.RUnlock()
 	runtime := s.runtime.Load()
-	result := model.APNSSettingsStatus{Available: s.available(runtime), Keys: []model.APNSKeyStatus{}}
+	result := model.APNSSettingsStatus{
+		Available: s.available(runtime),
+		Keys:      []model.APNSKeyStatus{},
+		Devices:   []model.APNSDeviceRegistration{},
+	}
 	if err := errors.Join(s.repoErr, runtime.err); err != nil {
 		result.Configuration = err.Error()
 	}
@@ -111,9 +115,37 @@ func (s *Service) APNSSettings() model.APNSSettingsStatus {
 		})
 	}
 	if s.repo != nil {
-		result.LastResult = lastAPNSResult(s.repo.Snapshot())
+		state := s.repo.Snapshot()
+		result.LastResult = lastAPNSResult(state)
+		result.Devices = registeredDevices(state.Devices, users, time.Now())
 	}
 	return result
+}
+
+func registeredDevices(devices map[string]model.PushDevice, users []model.UserView, now time.Time) []model.APNSDeviceRegistration {
+	usersByID := make(map[string]model.UserView, len(users))
+	for _, user := range users {
+		usersByID[user.ID] = user
+	}
+	registrations := make([]model.APNSDeviceRegistration, 0, len(devices))
+	for _, device := range devices {
+		if registrationExpired(device, now) {
+			continue
+		}
+		user := usersByID[device.UserID]
+		registrations = append(registrations, model.APNSDeviceRegistration{
+			ID: device.ID, DeviceModel: device.DeviceModel,
+			UserID: device.UserID, Username: user.Username, DisplayName: user.DisplayName,
+			BundleID: device.BundleID, Environment: device.Environment, UpdatedAt: device.UpdatedAt,
+		})
+	}
+	slices.SortFunc(registrations, func(a, b model.APNSDeviceRegistration) int {
+		if order := b.UpdatedAt.Compare(a.UpdatedAt); order != 0 {
+			return order
+		}
+		return strings.Compare(a.ID, b.ID)
+	})
+	return registrations
 }
 
 func lastAPNSResult(state model.PushState) *model.APNSSendResult {

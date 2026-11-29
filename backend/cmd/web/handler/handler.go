@@ -420,9 +420,12 @@ func newHandler(ctx context.Context, startupCheck bool) (*Handler, error) {
 	if !startupCheck {
 		h.taskPush = taskpush.NewService(func(sessionHash, userID string) (bool, error) {
 			return authSvc.SessionHasPermission(sessionHash, userID, auth.PermissionJobRead)
-		}, func(jobID string) bool {
+		}, func(jobID string) (string, bool) {
 			j, exists := js.Get(jobID)
-			return exists && !j.Deleted
+			if !exists || j.Deleted {
+				return "", false
+			}
+			return j.Title, true
 		})
 		setTaskPushKeyPaths(h.taskPush.KeyFiles())
 		js.SetTaskPushSink(h.taskPush.Observe)

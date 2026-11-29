@@ -97,8 +97,7 @@ func (s *Service) CleanupHistory(
 func planHistory(ctx context.Context, filter model.StorageHistoryFilter, jobs HistoryJobs) (historyPlan, error) {
 	var plan historyPlan
 	if (filter.Target != TasksID && filter.Target != UploadsID) ||
-		(filter.Target == TasksID && !storageID(filter.WorkspaceID)) ||
-		(filter.Target == UploadsID && filter.WorkspaceID != "") {
+		(filter.WorkspaceID != "" && (filter.Target != TasksID || !storageID(filter.WorkspaceID))) {
 		return plan, fmt.Errorf("%w: %s workspace %q", ErrInvalidHistoryFilter, filter.Target, filter.WorkspaceID)
 	}
 	before, err := time.Parse(time.DateOnly, filter.BeforeDate)
@@ -129,7 +128,7 @@ func planHistory(ctx context.Context, filter model.StorageHistoryFilter, jobs Hi
 	fmt.Fprintf(hash, "%q %q %s %d\n", filter.Target, filter.WorkspaceID, before.Format(time.RFC3339), plan.preview.SkippedCount)
 	for _, entry := range plan.jobs {
 		j := entry.job
-		fmt.Fprintf(hash, "%q %s %s %t %d\n", j.ID, j.CreatedAt.UTC().Format(time.RFC3339Nano),
+		fmt.Fprintf(hash, "%q %q %s %s %t %d\n", j.WorkspaceID, j.ID, j.CreatedAt.UTC().Format(time.RFC3339Nano),
 			j.UpdatedAt.UTC().Format(time.RFC3339Nano), j.Deleted, entry.size)
 		plan.preview.Bytes += entry.size
 	}
@@ -157,8 +156,11 @@ func (p *historyPlan) scanJobs(ctx context.Context, workspaceID string, jobs His
 		if !storageID(job.ID) {
 			return fmt.Errorf("invalid job storage ID %q", job.ID)
 		}
+		if !storageID(job.WorkspaceID) {
+			return fmt.Errorf("invalid workspace storage ID %q for job %q", job.WorkspaceID, job.ID)
+		}
 		entry := historyJob{job: job}
-		dir := typepath.LocalJobDirInWorkspace(workspaceID, job.ID)
+		dir := typepath.LocalJobDirInWorkspace(job.WorkspaceID, job.ID)
 		root, err := openStorageRoot(p.memory, dir)
 		if errors.Is(err, fs.ErrNotExist) {
 			p.jobs = append(p.jobs, entry)

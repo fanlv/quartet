@@ -20,12 +20,16 @@ import (
 	"os"
 	"regexp"
 	"runtime"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
+	"github.com/fanlv/quartet/backend/pkg/strutil"
 	"github.com/fanlv/quartet/backend/types/model"
+	"github.com/google/uuid"
 )
 
 type apnsClient struct {
@@ -146,30 +150,91 @@ type apnsResponse struct {
 	Timestamp int64  `json:"timestamp"`
 }
 
+type apnsAlert struct {
+	Title string `json:"title,omitempty"`
+	Body  string `json:"body"`
+}
+
 type apnsPayload struct {
 	APS struct {
-		Alert string `json:"alert"`
-		Sound string `json:"sound"`
+		Alert apnsAlert `json:"alert"`
+		Sound string    `json:"sound"`
 	} `json:"aps"`
 	BindingID  string `json:"bindingId,omitempty"`
 	JobID      string `json:"jobId,omitempty"`
 	SessionID  string `json:"sessionId,omitempty"`
 	GraphRunID string `json:"graphRunId,omitempty"`
+	MessageID  string `json:"messageId,omitempty"`
 	Test       bool   `json:"quartetPushTest,omitempty"`
 }
 
-func (c *apnsClient) sendTask(ctx context.Context, event model.TaskPushEvent, device model.PushDevice, deliveryID string) (apnsResponse, error) {
+const maxAPNSPayloadBytes = 4096
+
+func taskPayload(event model.TaskPushEvent, jobTitle string, device model.PushDevice) apnsPayload {
 	payload := apnsPayload{BindingID: device.ID, JobID: event.JobID, SessionID: event.SessionID, GraphRunID: event.GraphRunID}
-	payload.APS.Alert = alertText(event.Outcome, device.Language)
+	payload.APS.Alert = apnsAlert{
+		Title: taskAlertTitle(jobTitle, device.Language),
+		Body:  alertText(event.Outcome, device.Language),
+	}
 	payload.APS.Sound = "default"
-	return c.send(ctx, device, deliveryID, event.ExpiresAt().Unix(), payload)
+	return payload
+}
+
+func messagePayload(bindingID, id string, alert apnsAlert) apnsPayload {
+	payload := apnsPayload{BindingID: bindingID, MessageID: id}
+	payload.APS.Alert = alert
+	payload.APS.Sound = "default"
+	return payload
+}
+
+func messageAlert(id, title, content string) apnsAlert {
+	// Reserve the title key and the real UUID width for the delivery binding.
+	// Titles use at most a quarter of the text budget so the body stays useful.
+	base, _ := json.Marshal(messagePayload(uuid.Nil.String(), id, apnsAlert{Title: " "}))
+	budget := maxAPNSPayloadBytes - len(base) + 1
+	content = strings.TrimSpace(content)
+	if title == "" {
+		title, _, _ = strings.Cut(content, "\n")
+		title = strings.TrimSpace(title)
+	}
+	title, used := fitAlertText(title, budget/4)
+	body, _ := fitAlertText(content, budget-used)
+	return apnsAlert{Title: title, Body: body}
+}
+
+// fitAlertText counts JSON-encoded bytes, including escapes, and truncates
+// only at a Unicode rune boundary. It only encodes a payload-sized prefix.
+func fitAlertText(value string, budget int) (string, int) {
+	encodedLen := func(text string) int {
+		raw, _ := json.Marshal(text)
+		return len(raw) - 2
+	}
+	limit := min(len(value), budget)
+	for limit > 0 && limit < len(value) && !utf8.RuneStart(value[limit]) {
+		limit--
+	}
+	if limit == len(value) {
+		if size := encodedLen(value); size <= budget {
+			return value, size
+		}
+	}
+	const ellipsis = "…"
+	if budget < len(ellipsis) {
+		return "", 0
+	}
+	runes := []rune(value[:limit])
+	firstTooLong := sort.Search(len(runes)+1, func(i int) bool {
+		return encodedLen(string(runes[:i])+ellipsis) > budget
+	})
+	text := string(runes[:firstTooLong-1]) + ellipsis
+	return text, encodedLen(text)
 }
 
 func (c *apnsClient) sendTest(ctx context.Context, device model.PushDevice, deliveryID string) (apnsResponse, error) {
 	payload := apnsPayload{Test: true}
-	payload.APS.Alert = "Sophia push notification test"
+	payload.APS.Alert.Body = "Sophia push notification test"
 	if strings.HasPrefix(device.Language, "zh") {
-		payload.APS.Alert = "Sophia 推送测试"
+		payload.APS.Alert.Body = "Sophia 推送测试"
 	}
 	payload.APS.Sound = "default"
 	return c.send(ctx, device, deliveryID, 0, payload)
@@ -184,6 +249,9 @@ func (c *apnsClient) send(ctx context.Context, device model.PushDevice, delivery
 	if err != nil {
 		return apnsResponse{}, err
 	}
+	if len(body) > maxAPNSPayloadBytes {
+		return apnsResponse{}, fmt.Errorf("APNs payload is %d bytes, maximum %d", len(body), maxAPNSPayloadBytes)
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.endpoint+"/3/device/"+device.DeviceToken, bytes.NewReader(body))
 	if err != nil {
 		return apnsResponse{}, fmt.Errorf("create APNs request: %w", err)
@@ -193,7 +261,7 @@ func (c *apnsClient) send(ctx context.Context, device model.PushDevice, delivery
 	req.Header.Set("apns-topic", c.config.BundleID)
 	req.Header.Set("apns-push-type", "alert")
 	priority := "5"
-	if payload.Test {
+	if payload.Test || payload.MessageID != "" {
 		priority = "10"
 	}
 	req.Header.Set("apns-priority", priority)
@@ -221,6 +289,17 @@ func (c *apnsClient) send(ctx context.Context, device model.PushDevice, delivery
 		result.Reason = strings.ReplaceAll(result.Reason, device.DeviceToken, "[device token]")
 	}
 	return result, nil
+}
+
+func taskAlertTitle(title, language string) string {
+	if title = strings.TrimSpace(title); title != "" {
+		// Bound the title so JSON escaping still leaves room in APNs' 4 KB payload.
+		return strutil.TruncateRunesWithEllipsis(title, 200)
+	}
+	if strings.HasPrefix(language, "zh") {
+		return "未命名 Job"
+	}
+	return "Untitled Job"
 }
 
 func alertText(outcome, language string) string {

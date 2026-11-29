@@ -1,4 +1,4 @@
-export type WorkspaceView = 'stats' | 'timers' | 'graph';
+export type WorkspaceView = 'stats' | 'timers' | 'graph' | 'pushMessages';
 
 function query(): URLSearchParams {
   return new URLSearchParams(window.location.search);
@@ -22,7 +22,7 @@ export function getShareTokenFromUrl(): string | undefined {
 
 export function getWorkspaceViewFromUrl(): WorkspaceView | undefined {
   const view = query().get('view');
-  if (view === 'stats' || view === 'timers' || view === 'graph') return view;
+  if (view === 'stats' || view === 'timers' || view === 'graph' || view === 'pushMessages') return view;
 }
 
 export function updateUrlWithJobId(jobId: string, keepSessionId = false): void {

@@ -15,182 +15,15 @@ struct SettingsView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("服务连接")
-                            .font(.quartet(.detail, weight: .bold))
-                            .foregroundStyle(QuartetTheme.secondaryText)
-                            .padding(.horizontal, 4)
-
-                        VStack(spacing: 0) {
-                            connectionStatusRow
-                            serviceInfoDivider
-                            serverAddressRow
-                            serviceInfoDivider
-                            serverSwitchRow
-                            serviceInfoDivider
-                            serviceInfoRow(
-                                title: "服务端编译时间",
-                                value: formattedServerBuildTime,
-                                identifier: "settings-server-build-time"
-                            )
-                            serviceInfoDivider
-                            serviceInfoRow(
-                                title: "最后成功同步",
-                                value: formattedLastSuccessfulSyncTime,
-                                identifier: "settings-last-successful-sync"
-                            )
-                            if model.can("system.manage") {
-                                serviceInfoDivider
-                                agentManagementLink(
-                                    title: "数据管理",
-                                    icon: "internaldrive",
-                                    identifier: "settings-data-management"
-                                ) { DataManagementView() }
-                            }
-                        }
-                        .background(QuartetTheme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                        .overlay {
-                            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                .stroke(QuartetTheme.divider.opacity(0.8))
-                        }
-                    }
-
-                    if model.can("job.read") {
-                        TaskPushSettingsRow(push: model.taskPush)
-                    }
-
+                    connectionSection
+                    accountPreferencesSection
                     if model.can("agent.read") {
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text("Agent 管理")
-                                .font(.quartet(.detail, weight: .bold))
-                                .foregroundStyle(QuartetTheme.secondaryText)
-                                .padding(.horizontal, 4)
-
-                            VStack(spacing: 0) {
-                                agentManagementLink(
-                                    title: "安装与升级",
-                                    icon: "arrow.down.circle",
-                                    identifier: "settings-agent-catalog"
-                                ) { AgentCatalogSettingsView() }
-                                if model.can("agent.manage") {
-                                    settingsDivider
-                                    agentManagementLink(
-                                        title: "Codex 账号",
-                                        icon: "person.crop.circle.badge.checkmark",
-                                        identifier: "settings-codex-accounts"
-                                    ) { CodexAccountsSettingsView() }
-                                }
-                                if model.can("config.read") {
-                                    settingsDivider
-                                    agentManagementLink(
-                                        title: "环境变量",
-                                        icon: "key",
-                                        identifier: "settings-agent-environment"
-                                    ) { AgentEnvSettingsView() }
-                                    settingsDivider
-                                    agentManagementLink(
-                                        title: "默认参数",
-                                        icon: "slider.horizontal.3",
-                                        identifier: "settings-agent-defaults"
-                                    ) { AgentDefaultsSettingsView() }
-                                    settingsDivider
-                                    agentManagementLink(
-                                        title: "角色分工",
-                                        icon: "person.2.badge.gearshape",
-                                        identifier: "settings-agent-roles"
-                                    ) { AgentRoleSettingsView() }
-                                }
-                            }
-                            .background(QuartetTheme.surface, in: RoundedRectangle(cornerRadius: 18))
-                            .overlay(RoundedRectangle(cornerRadius: 18).stroke(QuartetTheme.divider))
-                        }
+                        agentSection
                     }
-
-                    if model.can("config.read") || model.can("workspace.read") {
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text("对话")
-                                .font(.quartet(.detail, weight: .bold))
-                                .foregroundStyle(QuartetTheme.secondaryText)
-                                .padding(.horizontal, 4)
-
-                            VStack(spacing: 0) {
-                                agentManagementLink(
-                                    title: "预置消息",
-                                    icon: "text.bubble",
-                                    identifier: "settings-message-presets"
-                                ) { MessagePresetSettingsView() }
-                            }
-                            .background(QuartetTheme.surface, in: RoundedRectangle(cornerRadius: 18))
-                            .overlay(RoundedRectangle(cornerRadius: 18).stroke(QuartetTheme.divider))
-                        }
+                    workspaceResourcesSection
+                    if model.can("system.manage") {
+                        systemSection
                     }
-
-                    if model.can("workspace.read") {
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text("项目")
-                                .font(.quartet(.detail, weight: .bold))
-                                .foregroundStyle(QuartetTheme.secondaryText)
-                                .padding(.horizontal, 4)
-
-                            VStack(spacing: 0) {
-                                agentManagementLink(
-                                    title: "工作空间",
-                                    icon: "folder.badge.gearshape",
-                                    identifier: "settings-workspaces"
-                                ) { WorkspaceSettingsView() }
-                            }
-                            .background(QuartetTheme.surface, in: RoundedRectangle(cornerRadius: 18))
-                            .overlay(RoundedRectangle(cornerRadius: 18).stroke(QuartetTheme.divider))
-                        }
-                    }
-
-                    if model.can("skills.read") {
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text("技能")
-                                .font(.quartet(.detail, weight: .bold))
-                                .foregroundStyle(QuartetTheme.secondaryText)
-                                .padding(.horizontal, 4)
-
-                            VStack(spacing: 0) {
-                                agentManagementLink(
-                                    title: "技能列表",
-                                    icon: "puzzlepiece.extension",
-                                    identifier: "settings-skills"
-                                ) { SkillSettingsView() }
-                            }
-                            .background(QuartetTheme.surface, in: RoundedRectangle(cornerRadius: 18))
-                            .overlay(RoundedRectangle(cornerRadius: 18).stroke(QuartetTheme.divider))
-                        }
-                    }
-
-                    VStack(spacing: 0) {
-                        agentManagementLink(
-                            title: "用户配置",
-                            icon: "person.crop.circle",
-                            identifier: "settings-user-config"
-                        ) { UserConfigSettingsView() }
-                    }
-                    .background(QuartetTheme.surface, in: RoundedRectangle(cornerRadius: 18))
-                    .overlay(RoundedRectangle(cornerRadius: 18).stroke(QuartetTheme.divider))
-
-                    VStack(spacing: 0) {
-                        Button { confirmsRestartWeb = true } label: {
-                            settingsRow(
-                                model.isRestartingWeb ? "正在重启 Web..." : "重启 Web",
-                                icon: "arrow.clockwise",
-                                loading: model.isRestartingWeb
-                            )
-                        }
-                        .disabled(model.isRestartingWeb)
-                        .accessibilityIdentifier("settings-restart-web")
-                        Divider().overlay(QuartetTheme.divider).padding(.leading, 54)
-                        Button(role: .destructive) { confirmsLogout = true } label: {
-                            settingsRow("退出", icon: "rectangle.portrait.and.arrow.right", destructive: true)
-                        }
-                        .accessibilityIdentifier("settings-logout")
-                    }
-                    .background(QuartetTheme.surface, in: RoundedRectangle(cornerRadius: 18))
-                    .overlay(RoundedRectangle(cornerRadius: 18).stroke(QuartetTheme.divider))
 
                     Text("Sophia 仅在可访问后端的局域网内工作。应用进入后台后不保证持续接收运行事件，重新打开时会同步最新状态。")
                         .font(.quartet(.detail))
@@ -239,6 +72,173 @@ struct SettingsView: View {
             Button("好", role: .cancel) {}
         } message: {
             Text("新的 Web 服务已就绪。")
+        }
+    }
+
+    private var connectionSection: some View {
+        settingsSection("服务连接") {
+            connectionStatusRow
+            serviceInfoDivider
+            serverAddressRow
+            serviceInfoDivider
+            serverSwitchRow
+            serviceInfoDivider
+            serviceInfoRow(
+                title: "服务端编译时间",
+                value: formattedServerBuildTime,
+                identifier: "settings-server-build-time"
+            )
+            serviceInfoDivider
+            serviceInfoRow(
+                title: "最后成功同步",
+                value: formattedLastSuccessfulSyncTime,
+                identifier: "settings-last-successful-sync"
+            )
+        }
+    }
+
+    private var accountPreferencesSection: some View {
+        settingsSection("账号与偏好") {
+            settingsLink(
+                title: "用户配置",
+                icon: "person.crop.circle",
+                identifier: "settings-user-config"
+            ) { UserConfigSettingsView() }
+            settingsDivider
+            if model.can("job.read") {
+                TaskPushSettingsRow(push: model.taskPush)
+                settingsDivider
+                settingsLink(
+                    title: "推送消息",
+                    icon: "bell",
+                    identifier: "settings-push-messages"
+                ) { PushMessagesView() }
+                settingsDivider
+            }
+            Button(role: .destructive) { confirmsLogout = true } label: {
+                settingsRow("退出", icon: "rectangle.portrait.and.arrow.right", destructive: true)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("settings-logout")
+        }
+    }
+
+    private var agentSection: some View {
+        settingsSection("Agent 管理") {
+            settingsLink(
+                title: "安装与升级",
+                icon: "arrow.down.circle",
+                identifier: "settings-agent-catalog"
+            ) { AgentCatalogSettingsView() }
+            if model.can("agent.manage") {
+                settingsDivider
+                settingsLink(
+                    title: "Codex 账号",
+                    icon: "person.crop.circle.badge.checkmark",
+                    identifier: "settings-codex-accounts"
+                ) { CodexAccountsSettingsView() }
+            }
+            if model.can("config.read") {
+                settingsDivider
+                settingsLink(
+                    title: "环境变量",
+                    icon: "key",
+                    identifier: "settings-agent-environment"
+                ) { AgentEnvSettingsView() }
+                settingsDivider
+                settingsLink(
+                    title: "默认参数",
+                    icon: "slider.horizontal.3",
+                    identifier: "settings-agent-defaults"
+                ) { AgentDefaultsSettingsView() }
+                settingsDivider
+                settingsLink(
+                    title: "角色分工",
+                    icon: "person.2.badge.gearshape",
+                    identifier: "settings-agent-roles"
+                ) { AgentRoleSettingsView() }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var workspaceResourcesSection: some View {
+        let canReadWorkspaces = model.can("workspace.read")
+        let canReadPresets = canReadWorkspaces || model.can("config.read")
+        let canReadSkills = model.can("skills.read")
+
+        if canReadPresets || canReadSkills {
+            settingsSection("工作空间与资源") {
+                if canReadWorkspaces {
+                    settingsLink(
+                        title: "工作空间",
+                        icon: "folder.badge.gearshape",
+                        identifier: "settings-workspaces"
+                    ) { WorkspaceSettingsView() }
+                }
+                if canReadPresets {
+                    if canReadWorkspaces { settingsDivider }
+                    settingsLink(
+                        title: "预置消息",
+                        icon: "text.bubble",
+                        identifier: "settings-message-presets"
+                    ) { MessagePresetSettingsView() }
+                }
+                if canReadSkills {
+                    if canReadPresets { settingsDivider }
+                    settingsLink(
+                        title: "技能列表",
+                        icon: "puzzlepiece.extension",
+                        identifier: "settings-skills"
+                    ) { SkillSettingsView() }
+                }
+            }
+        }
+    }
+
+    private var systemSection: some View {
+        settingsSection("系统管理") {
+            settingsLink(
+                title: "数据管理",
+                icon: "internaldrive",
+                identifier: "settings-data-management"
+            ) { DataManagementView() }
+            settingsDivider
+            settingsLink(
+                title: "APNs 已登记设备",
+                icon: "iphone.radiowaves.left.and.right",
+                identifier: "settings-apns-devices"
+            ) { APNSDevicesView() }
+            settingsDivider
+            Button { confirmsRestartWeb = true } label: {
+                settingsRow(
+                    model.isRestartingWeb ? "正在重启 Web..." : "重启 Web",
+                    icon: "arrow.clockwise",
+                    loading: model.isRestartingWeb
+                )
+            }
+            .buttonStyle(.plain)
+            .disabled(model.isRestartingWeb)
+            .accessibilityIdentifier("settings-restart-web")
+        }
+    }
+
+    private func settingsSection<Content: View>(
+        _ title: LocalizedStringKey,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+
+        return VStack(alignment: .leading, spacing: 10) {
+            Text(title)
+                .font(.quartet(.detail, weight: .bold))
+                .foregroundStyle(QuartetTheme.secondaryText)
+                .padding(.horizontal, 4)
+                .accessibilityAddTraits(.isHeader)
+
+            VStack(spacing: 0, content: content)
+                .background(QuartetTheme.surface, in: shape)
+                .overlay(shape.stroke(QuartetTheme.divider))
         }
     }
 
@@ -454,7 +454,7 @@ struct SettingsView: View {
         Divider().overlay(QuartetTheme.divider).padding(.leading, 54)
     }
 
-    private func agentManagementLink<Destination: View>(
+    private func settingsLink<Destination: View>(
         title: String,
         icon: String,
         identifier: String,
@@ -479,17 +479,38 @@ private struct TaskPushSettingsRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Toggle(isOn: Binding(get: { push.isEnabled }, set: { enabled in push.setEnabled(enabled) })) {
-                Label("任务提醒", systemImage: "bell")
-                    .font(.quartet(.regular))
+                HStack(spacing: 14) {
+                    Image(systemName: "bell")
+                        .frame(width: 22)
+                        .accessibilityHidden(true)
+                    Text("任务提醒")
+                }
+                .font(.quartet(.regular))
+                .foregroundStyle(QuartetTheme.primaryText)
             }
             .toggleStyle(QuartetCheckmarkToggleStyle())
             .accessibilityIdentifier("settings-task-push-toggle")
             Text(push.state.rawValue.localized(in: locale))
                 .font(.quartet(.detail))
                 .foregroundStyle(QuartetTheme.secondaryText)
+                .padding(.leading, 36)
                 .padding(.bottom, 12)
                 .accessibilityIdentifier("settings-task-push-status")
 
+            if let bindingID = push.registeredBindingID {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("登记 ID")
+                    Text(bindingID)
+                        .font(.quartet(.detail, design: .monospaced))
+                        .textSelection(.enabled)
+                }
+                .font(.quartet(.detail))
+                .foregroundStyle(QuartetTheme.secondaryText)
+                .padding(.leading, 36)
+                .padding(.bottom, 12)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("settings-task-push-registration-id")
+            }
             if push.state == .permission, let url = URL(string: UIApplication.openSettingsURLString) {
                 Button("打开系统设置") { openURL(url) }
                     .frame(minHeight: 44)
@@ -504,8 +525,6 @@ private struct TaskPushSettingsRow: View {
         .buttonStyle(.plain)
         .padding(.horizontal, 16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(QuartetTheme.surface, in: RoundedRectangle(cornerRadius: 18))
-        .overlay(RoundedRectangle(cornerRadius: 18).stroke(QuartetTheme.divider))
     }
 }
 

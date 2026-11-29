@@ -27,10 +27,12 @@ var (
 )
 
 type Service struct {
-	repo      *repository.TaskPushRepo
-	repoErr   error
-	authorize func(sessionHash, userID string) (bool, error)
-	jobExists func(jobID string) bool
+	repo           *repository.TaskPushRepo
+	repoErr        error
+	messages       *repository.PushMessageRepo
+	messagesErr    error
+	authorize      func(sessionHash, userID string) (bool, error)
+	lookupJobTitle func(jobID string) (string, bool)
 
 	// Job callbacks use the atomic snapshot so credential writes and in-flight
 	// HTTP requests never delay job completion. The management lock protects
@@ -46,11 +48,13 @@ type Service struct {
 	wake     chan struct{}
 }
 
-func NewService(authorize func(string, string) (bool, error), jobExists func(string) bool) *Service {
+func NewService(authorize func(string, string) (bool, error), lookupJobTitle func(string) (string, bool)) *Service {
 	repo, repoErr := repository.NewTaskPushRepo()
+	messages, messagesErr := repository.NewPushMessageRepo()
 	service := &Service{
 		repo: repo, repoErr: repoErr,
-		authorize: authorize, jobExists: jobExists,
+		messages: messages, messagesErr: messagesErr,
+		authorize: authorize, lookupJobTitle: lookupJobTitle,
 		observed: make(map[string]model.TaskPushEvent), wake: make(chan struct{}, 1),
 	}
 	service.initializeKeys()
@@ -113,6 +117,10 @@ func (s *Service) Register(installationID string, principal *model.AuthPrincipal
 	if _, err := hex.DecodeString(token); err != nil || len(token) == 0 || len(token) > 512 {
 		return model.PushRegistrationStatus{}, fmt.Errorf("%w: device token must be a hexadecimal APNs token", ErrInvalid)
 	}
+	deviceModel := strings.TrimSpace(req.DeviceModel)
+	if len(deviceModel) > 128 {
+		return model.PushRegistrationStatus{}, fmt.Errorf("%w: deviceModel must be at most 128 bytes", ErrInvalid)
+	}
 	if principal.SessionHash == "" {
 		return model.PushRegistrationStatus{}, fmt.Errorf("%w: missing authenticated session", ErrInvalid)
 	}
@@ -127,6 +135,9 @@ func (s *Service) Register(installationID string, principal *model.AuthPrincipal
 		for key, existing := range state.Devices {
 			if existing.InstallationID == installationID && existing.UserID == principal.User.ID && matchesAPNSDevice(config, existing, now) {
 				id, enabledAt = key, existing.EnabledAt
+				if deviceModel == "" {
+					deviceModel = existing.DeviceModel
+				}
 				continue
 			}
 			if existing.InstallationID == installationID || (existing.DeviceToken == token &&
@@ -144,7 +155,7 @@ func (s *Service) Register(installationID string, principal *model.AuthPrincipal
 		state.Devices[id] = model.PushDevice{
 			ID: id, InstallationID: installationID, UserID: principal.User.ID, SessionHash: principal.SessionHash,
 			RevokeTokenHash: revokeHash,
-			DeviceToken:     token, BundleID: req.BundleID, Environment: req.Environment, Language: language,
+			DeviceToken:     token, DeviceModel: deviceModel, BundleID: req.BundleID, Environment: req.Environment, Language: language,
 			EnabledAt: enabledAt, UpdatedAt: now,
 		}
 		return true
@@ -209,8 +220,11 @@ func sameAPNSScope(a, b model.APNSKeyMetadata) bool {
 }
 
 func matchesAPNSDevice(cfg model.APNSKeyMetadata, device model.PushDevice, now time.Time) bool {
-	return device.BundleID == cfg.BundleID && device.Environment == cfg.Environment &&
-		device.UpdatedAt.Add(deviceLifetime).After(now)
+	return device.BundleID == cfg.BundleID && device.Environment == cfg.Environment && !registrationExpired(device, now)
+}
+
+func registrationExpired(device model.PushDevice, now time.Time) bool {
+	return !device.UpdatedAt.Add(deviceLifetime).After(now)
 }
 
 // Observe runs after the execution result is durable. The worker handles all
@@ -240,6 +254,7 @@ func (s *Service) Run(ctx context.Context) {
 	if s.repo == nil {
 		return
 	}
+	s.recoverMessages(ctx)
 	defer func() {
 		if client := s.runtime.Load().client; client != nil {
 			client.http.CloseIdleConnections()
@@ -292,7 +307,7 @@ func (s *Service) enqueue(now time.Time) error {
 	err := s.repo.Update(func(state *model.PushState) bool {
 		refs := len(state.Devices) + len(state.Dispatches)
 		maps.DeleteFunc(state.Devices, func(_ string, d model.PushDevice) bool {
-			return !d.UpdatedAt.Add(deviceLifetime).After(now)
+			return registrationExpired(d, now)
 		})
 		maps.DeleteFunc(state.Dispatches, func(_ string, d model.PushDispatch) bool {
 			return !d.Event.ExpiresAt().After(now)
@@ -302,13 +317,7 @@ func (s *Service) enqueue(now time.Time) error {
 			if _, exists := state.Dispatches[id]; exists || !runtime.accepts(event, now) {
 				continue
 			}
-			deliveries := make(map[string]model.PushDelivery)
-			for bindingID, device := range state.Devices {
-				if device.UserID == event.UserID && matchesAPNSDevice(runtime.client.config, device, now) && device.EnabledAt.UnixMilli() <= event.FinishedAt {
-					deliveries[bindingID] = model.PushDelivery{ID: uuid.NewString(), NextAt: now}
-				}
-			}
-			state.Dispatches[id] = model.PushDispatch{Event: event, Deliveries: deliveries}
+			state.Dispatches[id] = newDispatch(state.Devices, runtime.client.config, event, now)
 			changed = true
 		}
 		return changed
@@ -319,6 +328,16 @@ func (s *Service) enqueue(now time.Time) error {
 		s.mu.Unlock()
 	}
 	return err
+}
+
+func newDispatch(devices map[string]model.PushDevice, config model.APNSKeyMetadata, event model.TaskPushEvent, now time.Time) model.PushDispatch {
+	deliveries := make(map[string]model.PushDelivery)
+	for bindingID, device := range devices {
+		if device.UserID == event.UserID && matchesAPNSDevice(config, device, now) && device.EnabledAt.UnixMilli() <= event.FinishedAt {
+			deliveries[bindingID] = model.PushDelivery{ID: uuid.NewString(), NextAt: now}
+		}
+	}
+	return model.PushDispatch{Event: event, Deliveries: deliveries}
 }
 
 type deliveryItem struct {
@@ -365,8 +384,13 @@ func (s *Service) deliver(ctx context.Context, item deliveryItem) *deliveryResul
 	delivery.LastAttemptAt = now
 	delivery.Finished = true
 	delivery.NextAt = now
-	if !matchesAPNSDevice(runtime.client.config, item.device, now) || item.device.UserID != item.event.UserID || !s.jobExists(item.event.JobID) {
-		delivery.Error = "device binding or task is no longer available"
+	if !matchesAPNSDevice(runtime.client.config, item.device, now) || item.device.UserID != item.event.UserID {
+		delivery.Error = "device binding is no longer available"
+		return result
+	}
+	payload, err := s.deliveryPayload(item)
+	if err != nil {
+		delivery.Error = err.Error()
 		return result
 	}
 	allowed, err := s.authorize(item.device.SessionHash, item.device.UserID)
@@ -394,7 +418,7 @@ func (s *Service) deliver(ctx context.Context, item deliveryItem) *deliveryResul
 		result.delivery = item.delivery
 		return result
 	}
-	resp, err := runtime.client.sendTask(ctx, item.event, item.device, delivery.ID)
+	resp, err := runtime.client.send(ctx, item.device, delivery.ID, item.event.ExpiresAt().Unix(), payload)
 	delivery.APNSStatus, delivery.APNSID = resp.Status, resp.ID
 	result.send = newSendResult(runtime.client.config.KeyID, resp, err)
 	delivery.Error = result.send.Error
@@ -408,9 +432,9 @@ func (s *Service) deliver(ctx context.Context, item deliveryItem) *deliveryResul
 		scheduleRetry(delivery, item.event.ExpiresAt(), 0)
 	}
 	if delivery.Error != "" {
-		logger.Warnf(ctx, "[apns] delivery=%s jobId=%s apnsId=%s error=%v", delivery.ID, item.event.JobID, delivery.APNSID, delivery.Error)
+		logger.Warnf(ctx, "[apns] delivery=%s jobId=%s messageId=%s apnsId=%s error=%v", delivery.ID, item.event.JobID, item.event.MessageID, delivery.APNSID, delivery.Error)
 	} else {
-		logger.Debugf(ctx, "[apns] accepted delivery=%s jobId=%s apnsId=%s", delivery.ID, item.event.JobID, delivery.APNSID)
+		logger.Debugf(ctx, "[apns] accepted delivery=%s jobId=%s messageId=%s apnsId=%s", delivery.ID, item.event.JobID, item.event.MessageID, delivery.APNSID)
 	}
 	return result
 }

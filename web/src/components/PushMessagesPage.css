@@ -1,0 +1,110 @@
+.push-messages-page {
+  width: 100%;
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  padding: 16px max(16px, calc((100% - 800px) / 2)) 36px;
+  color: var(--fg);
+}
+
+.push-message-toolbar {
+  display: flex;
+  margin-bottom: 12px;
+}
+
+.push-message-toolbar button:not(.back-button),
+.push-message-more,
+.push-message-error button {
+  min-height: 34px;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--canvas);
+  color: var(--fg);
+  font-size: var(--text-control);
+}
+
+.push-message-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.push-message-list li + li { border-top: 1px solid var(--border); }
+
+.push-message-list button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 14px;
+  width: 100%;
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: start;
+  font-size: var(--text-body);
+}
+
+.push-message-list button:hover { background: var(--surface); }
+.push-message-list button:focus-visible { outline-offset: -2px; }
+
+.push-message-list span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.push-messages-page time {
+  flex: none;
+  color: var(--muted);
+  font-size: var(--text-caption);
+}
+
+.push-message-more { margin-top: 12px; }
+
+.push-message-article > header {
+  padding-block: 4px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.push-message-article > header h2 {
+  margin: 0 0 4px;
+  font-size: var(--text-title);
+  overflow-wrap: anywhere;
+}
+
+.push-message-markdown {
+  font-size: var(--text-reading);
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.push-message-markdown p { white-space: pre-line; }
+.push-message-markdown a { color: var(--accent); }
+.push-message-markdown img { max-width: 100%; }
+.push-message-markdown h1 { font-size: var(--text-title); }
+.push-message-markdown h2 { font-size: var(--text-heading); }
+.push-message-markdown h3,
+.push-message-markdown h4,
+.push-message-markdown h5,
+.push-message-markdown h6 { font-size: var(--text-body); }
+.push-message-markdown pre { overflow: auto; padding: 12px; border: 1px solid var(--border); border-radius: 6px; }
+.push-message-markdown code { font-family: var(--font-mono); }
+.push-message-markdown table { display: block; overflow: auto; border-collapse: collapse; }
+.push-message-markdown td,
+.push-message-markdown th { border: 1px solid var(--border); padding: 4px 8px; }
+.push-message-markdown blockquote { margin-inline: 0; border-inline-start: 3px solid var(--border); padding-inline-start: 12px; }
+.push-message-error { white-space: pre-wrap; overflow-wrap: anywhere; }
+.push-message-error pre { white-space: inherit; }
+
+@media (max-width: 600px) {
+  .push-message-list button { align-items: flex-start; flex-direction: column; gap: 4px; }
+  .push-message-list span { white-space: normal; overflow-wrap: anywhere; }
+  .push-message-toolbar button:not(.back-button), .push-message-more, .push-message-error button { min-height: 44px; }
+}

@@ -43,6 +43,7 @@ sequenceDiagram
 - iOS 设置提供「任务提醒」开关，首次开启时申请系统权限，已授权时直接向系统登记。设置页展示系统权限和登记结果，并在权限被关闭时提供进入系统设置的入口。 [Apple 通知权限](https://developer.apple.com/documentation/usernotifications/asking-permission-to-use-notifications)
 - App 提交本次安装的标识、设备令牌和 APNs 签名环境，使用现有 Cookie 会话和 CSRF 验证。后端用会话所属的 Quartet 用户 ID（`user.id`）建立绑定，一个账号可以登记多台设备。 [Quartet 登录会话](../../backend/cmd/web/handler/auth.go) · [Apple 设备注册](https://developer.apple.com/documentation/usernotifications/registering-your-app-with-apns)
 - 已开启提醒时，App 启动会向系统获取当前令牌，回到前台时同步系统权限及登记状态。重复登记更新这次安装的绑定，令牌改变后使用新令牌。同一后端、Bundle ID 和 APNs 环境下，一枚令牌只对应一个有效绑定。
+- 具备系统管理权限的账号可在 Web 和 iOS 设置中查看当前后端已登记的设备、所属账号、APNs 环境和最近登记时间。iOS 的「任务提醒」显示本机的登记 ID，可用于核对列表。
 - 每台已保存服务器可独立开启提醒。同一 App 安装在同一后端只绑定一个账号。关闭提醒、退出账号、换账号或删除服务器记录时撤销相应绑定。离线时提示撤销待同步，等 App 重新联网后重试。30 天未续期的绑定自动停用。已由 APNs 受理的提醒仍可能在发送有效期内显示。
 
 ### FR-2 发送给发起执行的用户
@@ -53,7 +54,7 @@ sequenceDiagram
 
 ### FR-3 展示提醒与打开任务
 
-- 锁屏文案使用通用结果，例如「任务已完成」或「任务执行失败」。推送携带用于定位的绑定和任务标识，任务标题、对话和错误详情在 App 完成鉴权后从原后端读取。
+- 锁屏通知以 Job 名称为标题，正文显示「任务已完成」或「任务执行失败」等执行结果。点按通知后，App 完成鉴权再读取对话和错误详情。 [Apple 通知格式](https://developer.apple.com/documentation/usernotifications/generating-a-remote-notification)
 - 点击通知时，App 按持久保存的绑定找到服务器和账号，必要时提示切换服务器或登录。冷启动时等到连接和鉴权完成，再打开对应对话或 Graph 运行。服务器不可用、权限不足或任务已删除时提示原因。
 - App 在前台时直接刷新任务界面，当前设备静默处理提醒。同一账号的其他后台设备仍可接收。远程登记成功后以 APNs 作为唯一完成提醒来源。旧版或未配置 APNs 的后端可继续为已授权用户提供本地提醒。用户关闭任务提醒时停用该设备上的两种提醒。 [Apple 前台通知和点击处理](https://developer.apple.com/documentation/usernotifications/handling-notifications-and-notification-related-actions)
 

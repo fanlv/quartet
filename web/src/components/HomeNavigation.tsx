@@ -34,6 +34,7 @@ export interface HomeNavigationProps {
   onOpenStats?: () => void;
   onOpenGraph?: () => void;
   onOpenTimers?: () => void;
+  onOpenPushMessages?: () => void;
 }
 
 async function probeWebHealth(): Promise<WebHealthProbe> {
@@ -108,6 +109,7 @@ export function HomeNavigation({
   onOpenStats,
   onOpenGraph,
   onOpenTimers,
+  onOpenPushMessages,
 }: HomeNavigationProps) {
   const principal = useAuthPrincipal();
   const canReadConfig = principal?.permissions.includes('config.read') ?? false;
@@ -187,6 +189,13 @@ export function HomeNavigation({
           <path d="M12 7v5l3 2" />
         </>
       ),
+    },
+    {
+      view: 'pushMessages',
+      title: t('pushMessages.title'),
+      label: t('pushMessages.title'),
+      onOpen: onOpenPushMessages,
+      icon: <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" />,
     },
     {
       view: 'graph',

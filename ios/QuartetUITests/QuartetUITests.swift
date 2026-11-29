@@ -758,8 +758,9 @@ final class QuartetUITests: XCTestCase {
         XCTAssertTrue(planAction.waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["timer-all-sessions"].exists)
 
-        let plans = app.buttons["timer-plans"]
-        let executions = app.buttons["timer-all-executions"]
+        let tabs = app.segmentedControls["timer-tabs"]
+        let plans = tabs.buttons["定时器"]
+        let executions = tabs.buttons["执行记录"]
         executions.tap()
         let record = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "timer-execution-")).firstMatch
         XCTAssertTrue(record.waitForExistence(timeout: 10))

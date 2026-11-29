@@ -5,7 +5,7 @@
 
 .apns-header,
 .apns-actions,
-.apns-key-heading,
+.apns-card-heading,
 .apns-result-summary {
   display: flex;
   align-items: center;
@@ -35,7 +35,7 @@
   color: var(--accent);
 }
 
-.apns-key-list {
+.apns-list {
   display: grid;
   gap: 12px;
   padding: 0;
@@ -43,7 +43,7 @@
   list-style: none;
 }
 
-.apns-key {
+.apns-card {
   display: grid;
   gap: 12px;
   border: 1px solid var(--border);
@@ -52,7 +52,12 @@
   background: var(--surface);
 }
 
-.apns-key-heading code {
+.apns-card-heading {
+  overflow-wrap: anywhere;
+}
+
+.apns-card-heading code,
+strong.apns-card-heading {
   font-size: var(--text-body);
   font-weight: 600;
 }
@@ -70,24 +75,25 @@
   border-color: var(--accent);
 }
 
-.apns-key-details {
+.apns-details {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(130px, 100%), 1fr));
   gap: 8px 14px;
   margin: 0;
 }
 
-.apns-key-details dt {
+.apns-details dt {
   color: var(--muted);
   font-size: var(--text-caption);
 }
 
-.apns-key-details dd {
+.apns-details dd {
   font-size: var(--text-control);
   margin: 4px 0 0;
   overflow-wrap: anywhere;
 }
 
+.apns-devices,
 .apns-result {
   display: grid;
   gap: 6px;
@@ -95,6 +101,7 @@
   padding-top: 12px;
 }
 
+.apns-devices h4,
 .apns-result h4,
 .apns-result p {
   margin: 0;

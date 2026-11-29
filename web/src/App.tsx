@@ -36,11 +36,13 @@ const StatsPage = lazy(() =>
 );
 
 const TimerManagement = lazy(() => import('./components/TimerManagement'));
+const PushMessagesPage = lazy(() => import('./components/PushMessagesPage'));
 
 const workspaceViewPermissions = {
   stats: 'stats.read',
   timers: 'schedule.read',
   graph: 'workflow.read',
+  pushMessages: 'job.read',
 } satisfies Record<WorkspaceView, string>;
 
 function LazyPageFallback() {
@@ -960,6 +962,7 @@ function WorkspaceApp() {
     onOpenStats: principal?.permissions.includes(workspaceViewPermissions.stats) ? () => handleChangeWorkspaceView('stats') : undefined,
     onOpenGraph: principal?.permissions.includes(workspaceViewPermissions.graph) ? () => handleChangeWorkspaceView('graph') : undefined,
     onOpenTimers: principal?.permissions.includes(workspaceViewPermissions.timers) ? () => handleChangeWorkspaceView('timers') : undefined,
+    onOpenPushMessages: principal?.permissions.includes(workspaceViewPermissions.pushMessages) ? () => handleChangeWorkspaceView('pushMessages') : undefined,
   };
 
   return (
@@ -994,6 +997,7 @@ function WorkspaceApp() {
               <StatsPage currentWorkspaceId={currentWorkspace?.id} onJumpToWorkspace={handleJumpToWorkspace} />
             )}
             {workspaceView === 'timers' && <TimerManagement permissions={principal.permissions} />}
+            {workspaceView === 'pushMessages' && <PushMessagesPage key={principal.user.id} />}
             {workspaceView === 'graph' && (
               <GraphWorkflowPage
                 workspaceId={currentWorkspace?.id}

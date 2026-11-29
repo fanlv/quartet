@@ -83,7 +83,7 @@ func (h *Handler) applyAPNSChange(c *app.RequestContext, change func(*taskpush.S
 			return
 		}
 	}
-	c.JSON(http.StatusOK, map[string]any{"code": 0, "status": h.taskPush.APNSSettings()})
+	c.JSON(http.StatusOK, map[string]any{"code": 0, "status": h.taskPush.APNSSettings(h.authService.ListUsers())})
 }
 
 func (h *Handler) APNSTestKey(ctx context.Context, c *app.RequestContext) {

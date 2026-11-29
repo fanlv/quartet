@@ -13,7 +13,7 @@ func (s *serviceImpl) HistoryCleanupCandidates(wsID string, before time.Time) ([
 	var jobs []*model.Job
 	skipped := 0
 	for _, job := range s.jobs {
-		if job.WorkspaceID != wsID || !historyBefore(job, before) {
+		if job.WorkspaceID == "" || (wsID != "" && job.WorkspaceID != wsID) || !historyBefore(job, before) {
 			continue
 		}
 		if s.historyBusyLocked(job) {

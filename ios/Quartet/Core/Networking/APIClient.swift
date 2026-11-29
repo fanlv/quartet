@@ -164,6 +164,25 @@ struct APIClient: @unchecked Sendable {
         try await request(path: "api/v1/push/registrations/\(installationID)", timeout: 8)
     }
 
+    func pushMessages(cursor: String?) async throws -> PushMessagePage {
+        let query = cursor.map { [URLQueryItem(name: "cursor", value: $0)] } ?? []
+        return try await request(path: "api/v1/push/messages", query: query)
+    }
+
+    func pushMessage(id: String) async throws -> PushMessage {
+        try await request(
+            path: "api/v1/push/messages/\(id)",
+            query: [URLQueryItem(name: "format", value: "html")]
+        )
+    }
+
+    func apnsDeviceSettings() async throws -> APNSDeviceSettings {
+        let response: APNSSettingsResponse = try await request(path: "api/v1/system/apns") { response in
+            response.code == 0 ? nil : "code must equal 0; received \(response.code)"
+        }
+        return response.status
+    }
+
     func registerTaskPush(
         installationID: String,
         registration: TaskPushRegistration

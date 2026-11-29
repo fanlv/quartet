@@ -3,7 +3,6 @@ import UIKit
 
 struct ScheduledTasksView: View {
     @EnvironmentObject private var model: AppModel
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.mainTabBarInset) private var mainTabBarInset
     @Binding private var showsMainTabBar: Bool
     @State private var path = NavigationPath()
@@ -179,36 +178,13 @@ struct ScheduledTasksView: View {
     }
 
     private var tabs: some View {
-        let layout = dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(spacing: 3))
-            : AnyLayout(HStackLayout(spacing: 3))
-        return layout {
-            ForEach(ScheduledTasksTab.allCases, id: \.self) { tab in
-                let isSelected = selectedTab == tab
-                Button {
-                    selectedTab = tab
-                } label: {
-                    Label(LocalizedStringKey(tab.title), systemImage: tab.icon)
-                        .font(.quartet(.control, weight: isSelected ? .semibold : .medium))
-                        .foregroundStyle(isSelected ? QuartetTheme.accentDeep : QuartetTheme.secondaryText)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 6)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .background(
-                            isSelected ? QuartetTheme.accent.opacity(0.12) : .clear,
-                            in: RoundedRectangle(cornerRadius: 9)
-                        )
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(isSelected ? .isSelected : [])
-                .accessibilityIdentifier(tab == .plans ? "timer-plans" : "timer-all-executions")
-            }
+        Picker("定时任务", selection: $selectedTab) {
+            Text("定时器").tag(ScheduledTasksTab.plans)
+            Text("执行记录").tag(ScheduledTasksTab.executions)
         }
-        .padding(3)
-        .background(QuartetTheme.surface, in: RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(QuartetTheme.divider))
+        .quartetAdaptiveSegmentedPicker()
+        .accessibilityIdentifier("timer-tabs")
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 16)
         .padding(.vertical, 6)
         .background(QuartetTheme.canvas)
@@ -463,22 +439,8 @@ struct ScheduledTasksView: View {
     }
 }
 
-private enum ScheduledTasksTab: CaseIterable {
+private enum ScheduledTasksTab {
     case plans, executions
-
-    var title: String {
-        switch self {
-        case .plans: "定时器"
-        case .executions: "执行记录"
-        }
-    }
-
-    var icon: String {
-        switch self {
-        case .plans: "calendar.badge.clock"
-        case .executions: "clock.arrow.circlepath"
-        }
-    }
 }
 
 private struct ScheduleCard: View {

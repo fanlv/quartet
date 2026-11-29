@@ -25,13 +25,14 @@
 }
 
 .timer-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 3px;
-  padding: 3px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  max-width: 100%;
+  gap: 2px;
+  padding: 2px;
   border: 1px solid var(--border);
   border-radius: calc(var(--radius-control) + 3px);
-  background: var(--surface);
+  background: var(--elevated);
 }
 
 .timer-entry:focus-visible,
@@ -637,12 +638,6 @@ button.timer-entry:focus-visible,
     padding-block: 10px;
   }
 
-  .timer-tab {
-    gap: 5px;
-    min-height: 38px;
-    padding-inline: 7px;
-  }
-
   .timer-add {
     padding-inline: 10px;
   }
@@ -677,6 +672,11 @@ button.timer-entry:focus-visible,
 }
 
 @media (max-width: 520px), (pointer: coarse) {
+  .timer-tab {
+    min-height: 44px;
+    padding-inline: 7px;
+  }
+
   /* iOS browsers zoom on focus when a native control is smaller than 16px. */
   .timer-filter > select {
     font-size: var(--text-reading);

@@ -25,6 +25,13 @@
       "right": "Right arrow"
     }
   },
+  "pushMessages": {
+    "title": "Push messages",
+    "back": "Back to push messages",
+    "empty": "No push messages",
+    "refresh": "Refresh",
+    "loadMore": "Load more"
+  },
   "common": {
     "save": "Save",
     "saving": "Saving...",
@@ -356,6 +363,12 @@
       "disable": "Disable",
       "sendTest": "Send test",
       "testHelp": "Send to the most recently registered eligible device on your account with a matching Bundle ID and environment.",
+      "registeredDevices": "Registered devices",
+      "noDevices": "No registered devices",
+      "iosDevice": "iOS device",
+      "deviceAccount": "Account",
+      "lastRegistration": "Last registered",
+      "registrationId": "Registration ID",
       "recentResult": "Latest send result",
       "noResult": "No notifications sent yet",
       "testResult": "Test notification",
@@ -400,7 +413,7 @@
       "history": {
         "action": "Clean by date",
         "workspace": "Workspace",
-        "chooseWorkspace": "Choose a workspace",
+        "allWorkspaces": "All workspaces",
         "beforeDate": "Cutoff date",
         "preview": "Preview cleanup",
         "cutoff": "Clean data before {{date}}. Data from that date is kept.",
@@ -411,8 +424,8 @@
         "tasks": {
           "title": "Clean conversations by date",
           "dateRule": "The cutoff follows the server’s calendar and each task’s last update. Tasks updated on the selected day are kept.",
-          "estimate_one": "Clean {{count}} task and its conversations in {{workspace}} to free an estimated {{size}}.",
-          "estimate_other": "Clean {{count}} tasks and their conversations in {{workspace}} to free an estimated {{size}}.",
+          "estimate_one": "Clean {{count}} task and its conversations to free an estimated {{size}}.",
+          "estimate_other": "Clean {{count}} tasks and their conversations to free an estimated {{size}}.",
           "effect": "This permanently deletes the selected tasks, chat history, and workflow runs.",
           "skipped_one": "{{count}} running, queued, or changed task was skipped.",
           "skipped_other": "{{count}} running, queued, or changed tasks were skipped.",

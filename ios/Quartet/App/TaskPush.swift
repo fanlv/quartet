@@ -4,19 +4,25 @@ import UIKit
 import UserNotifications
 
 struct TaskPushRoute: Equatable, Sendable {
+    enum Destination: Equatable, Sendable {
+        case job(id: String, sessionID: String?, graphRunID: String?)
+        case message(id: String)
+    }
+
     let bindingID: String
-    let jobID: String
-    let sessionID: String?
-    let graphRunID: String?
+    let destination: Destination
 
     init?(_ payload: [AnyHashable: Any]) {
-        guard let bindingID = payload["bindingId"] as? String, UUID(uuidString: bindingID) != nil,
-              let jobID = payload["jobId"] as? String, !jobID.isEmpty,
-              jobID.rangeOfCharacter(from: CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_")).inverted) == nil else { return nil }
+        guard let bindingID = payload["bindingId"] as? String, UUID(uuidString: bindingID) != nil else { return nil }
         self.bindingID = bindingID
-        self.jobID = jobID
-        sessionID = payload["sessionId"] as? String
-        graphRunID = payload["graphRunId"] as? String
+        if let messageID = payload["messageId"] as? String, let id = UUID(uuidString: messageID) {
+            destination = .message(id: id.uuidString.lowercased())
+        } else if let jobID = payload["jobId"] as? String, !jobID.isEmpty,
+                  jobID.rangeOfCharacter(from: CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_")).inverted) == nil {
+            destination = .job(id: jobID, sessionID: payload["sessionId"] as? String, graphRunID: payload["graphRunId"] as? String)
+        } else {
+            return nil
+        }
     }
 }
 
@@ -50,6 +56,7 @@ final class TaskPushDelegate: NSObject, UIApplicationDelegate, UNUserNotificatio
             return [.banner, .list, .sound]
         }
         if let route = TaskPushRoute(payload) {
+            if case .message = route.destination { return [.banner, .list, .sound] }
             await MainActor.run { received = route }
         }
         return []
@@ -124,6 +131,11 @@ final class TaskPushController: ObservableObject {
     var localNotificationSource: String? {
         guard isEnabled, state == .local, let connection else { return nil }
         return subscription(for: connection)?.localID
+    }
+
+    var registeredBindingID: String? {
+        guard state == .registered, let connection else { return nil }
+        return subscription(for: connection)?.bindingID
     }
 
     func source(for bindingID: String) -> TaskPushSubscription? {
@@ -319,7 +331,10 @@ final class TaskPushController: ObservableObject {
             }
             var current = subscription(for: context) ?? source
             let secret = try revocationToken(for: &current)
-            let registration = TaskPushRegistration(deviceToken: token, bundleId: bundleID, environment: environment, language: language, revokeToken: secret)
+            let registration = TaskPushRegistration(
+                deviceToken: token, deviceModel: UIDevice.current.model, bundleId: bundleID,
+                environment: environment, language: language, revokeToken: secret
+            )
             let updated = try await context.client.registerTaskPush(installationID: installationID, registration: registration)
             guard generation == revision else { return }
             guard let bindingID = updated.bindingId else {

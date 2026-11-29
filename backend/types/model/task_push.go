@@ -25,9 +25,10 @@ func TaskPushActor(ctx context.Context) string {
 type TaskPushEvent struct {
 	ID         string `json:"id"`
 	UserID     string `json:"userId"`
-	JobID      string `json:"jobId"`
+	JobID      string `json:"jobId,omitempty"`
 	SessionID  string `json:"sessionId,omitempty"`
 	GraphRunID string `json:"graphRunId,omitempty"`
+	MessageID  string `json:"messageId,omitempty"`
 	Outcome    string `json:"outcome,omitempty"`
 	FinishedAt int64  `json:"finishedAt,omitempty"`
 }
@@ -57,6 +58,7 @@ func (e TaskPushEvent) Complete(outcome string, finishedAt int64, previous []Tas
 
 type PushRegistrationRequest struct {
 	DeviceToken string `json:"deviceToken"`
+	DeviceModel string `json:"deviceModel,omitempty"`
 	BundleID    string `json:"bundleId"`
 	Environment string `json:"environment"`
 	Language    string `json:"language"`
@@ -92,11 +94,23 @@ type APNSSendResult struct {
 	Error      string    `json:"error,omitempty"`
 }
 
+type APNSDeviceRegistration struct {
+	ID          string    `json:"id"`
+	DeviceModel string    `json:"deviceModel,omitempty"`
+	UserID      string    `json:"userId"`
+	Username    string    `json:"username,omitempty"`
+	DisplayName string    `json:"displayName,omitempty"`
+	BundleID    string    `json:"bundleId"`
+	Environment string    `json:"environment"`
+	UpdatedAt   time.Time `json:"updatedAt"`
+}
+
 type APNSSettingsStatus struct {
-	Available     bool            `json:"available"`
-	Keys          []APNSKeyStatus `json:"keys"`
-	Configuration string          `json:"configurationError,omitempty"`
-	LastResult    *APNSSendResult `json:"lastResult,omitempty"`
+	Available     bool                     `json:"available"`
+	Keys          []APNSKeyStatus          `json:"keys"`
+	Devices       []APNSDeviceRegistration `json:"devices"`
+	Configuration string                   `json:"configurationError,omitempty"`
+	LastResult    *APNSSendResult          `json:"lastResult,omitempty"`
 }
 
 type PushDevice struct {
@@ -106,6 +120,7 @@ type PushDevice struct {
 	SessionHash     string    `json:"sessionHash"`
 	RevokeTokenHash string    `json:"revokeTokenHash"`
 	DeviceToken     string    `json:"deviceToken"`
+	DeviceModel     string    `json:"deviceModel,omitempty"`
 	BundleID        string    `json:"bundleId"`
 	Environment     string    `json:"environment"`
 	Language        string    `json:"language"`

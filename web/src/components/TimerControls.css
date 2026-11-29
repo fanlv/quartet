@@ -30,16 +30,19 @@
   min-height: 34px;
 }
 
-.timer-tab:hover,
+.timer-tab:hover {
+  color: var(--fg);
+}
+
 .timer-button:hover:not(:disabled) {
   color: var(--fg);
   background: var(--elevated);
 }
 
 .timer-tab[aria-current='page'] {
-  border-color: var(--accent-border);
-  color: var(--accent-deep);
-  background: var(--accent-soft);
+  border-color: var(--border);
+  color: var(--fg);
+  background: var(--surface);
 }
 
 .timer-tab:focus-visible,

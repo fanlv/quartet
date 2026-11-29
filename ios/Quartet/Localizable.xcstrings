@@ -1,6 +1,81 @@
 {
   "sourceLanguage" : "zh-Hans",
   "strings" : {
+    "推送消息": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Push messages" } }
+      }
+    },
+    "推送正文": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Push message" } }
+      }
+    },
+    "暂无推送消息": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "No push messages" } }
+      }
+    },
+    "正在加载推送消息…": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Loading push messages…" } }
+      }
+    },
+    "APNs 已登记设备": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Registered APNs devices" } }
+      }
+    },
+    "正在加载 APNs 设备…": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Loading APNs devices…" } }
+      }
+    },
+    "暂无已登记设备": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "No registered devices" } }
+      }
+    },
+    "iOS 设备": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "iOS device" } }
+      }
+    },
+    "所属账号": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Account" } }
+      }
+    },
+    "Bundle ID": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Bundle ID" } }
+      }
+    },
+    "APNs 环境": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "APNs environment" } }
+      }
+    },
+    "沙箱": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Sandbox" } }
+      }
+    },
+    "生产": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Production" } }
+      }
+    },
+    "最近登记": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Last registered" } }
+      }
+    },
+    "登记 ID": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Registration ID" } }
+      }
+    },
     "可快速清理大小": {
       "localizations": {
         "en": {
@@ -1011,6 +1086,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "All timers"
+          }
+        }
+      }
+    },
+    "全部工作空间" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All workspaces"
           }
         }
       }
@@ -12455,6 +12540,54 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "服务连接"
+          }
+        }
+      }
+    },
+    "账号与偏好" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Account & Preferences"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "账号与偏好"
+          }
+        }
+      }
+    },
+    "工作空间与资源" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Workspaces & Resources"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "工作空间与资源"
+          }
+        }
+      }
+    },
+    "系统管理" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System Management"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "系统管理"
           }
         }
       }

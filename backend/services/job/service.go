@@ -32,8 +32,9 @@ type Service interface {
 	GetWithSnapshotSeq(jobID string) (*model.Job, uint64, bool)
 	List() []*model.Job
 	ListByWorkspace(wsID string) []*model.Job
-	// HistoryCleanupCandidates returns old, idle records in a workspace and
-	// the number of matching records still running or holding queued messages.
+	// HistoryCleanupCandidates returns old, idle records and the number of
+	// matching records still running or holding queued messages. An empty
+	// workspace ID selects all workspaces.
 	HistoryCleanupCandidates(wsID string, before time.Time) ([]*model.Job, int)
 	// MarkHistoryDeleted installs the usual deletion tombstone only if the
 	// previewed record is still eligible under the job's persistence lock.

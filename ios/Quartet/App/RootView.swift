@@ -34,6 +34,10 @@ struct RootView: View {
         .sheet(item: $model.presentedError) { error in
             ErrorDetailView(error: error)
         }
+        .sheet(item: $model.presentedPushMessage) { message in
+            PushMessageSheet(message: message)
+                .quartetSheetStyle()
+        }
     }
 }
 

@@ -25,7 +25,11 @@ struct StorageHistoryCleanupSheet: View {
 
     private var isTasks: Bool { target == .tasks }
     private var isBusy: Bool { operation != nil }
-    private var workspace: StorageCleanupWorkspace? { workspaces.first { $0.id == workspaceId } }
+
+    private func workspaceTitle(for id: String?) -> String {
+        guard let id, !id.isEmpty else { return "全部工作空间".localized(in: locale) }
+        return workspaces.first { $0.id == id }?.displayName ?? id
+    }
 
     var body: some View {
         NavigationStack {
@@ -55,7 +59,7 @@ struct StorageHistoryCleanupSheet: View {
                     title: result != nil ? "完成" : review == nil ? "预览清理" : "确认清理",
                     savingTitle: review == nil ? "正在预览…" : "正在清理…",
                     isSaving: isBusy,
-                    isEnabled: (!isTasks || workspace != nil) && review?.preview.count != 0,
+                    isEnabled: review?.preview.count != 0,
                     identifier: "storage-history-submit",
                     destructive: review != nil && result == nil,
                     action: submit
@@ -66,7 +70,8 @@ struct StorageHistoryCleanupSheet: View {
         .sheet(isPresented: $showsWorkspaces) {
             QuartetChoiceSheet(
                 title: "选择工作空间",
-                choices: workspaces.map { QuartetChoice(id: $0.id, title: $0.displayName) },
+                choices: [QuartetChoice(id: "", title: "全部工作空间")] +
+                    workspaces.map { QuartetChoice(id: $0.id, title: $0.displayName) },
                 selection: $workspaceId,
                 accessibilityPrefix: "storage-history-workspace"
             )
@@ -86,8 +91,7 @@ struct StorageHistoryCleanupSheet: View {
             if isTasks {
                 AgentSettingsSelectionRow(
                     title: "工作空间",
-                    value: workspace?.displayName ?? "选择工作空间",
-                    placeholder: workspace == nil,
+                    value: workspaceTitle(for: workspaceId),
                     identifier: "storage-history-workspace"
                 ) { showsWorkspaces = true }
             }
@@ -104,7 +108,7 @@ struct StorageHistoryCleanupSheet: View {
 
     private func reviewCard(_ review: Review) -> some View {
         AgentSettingsCard {
-            if let workspace { LabeledContent("工作空间", value: workspace.displayName) }
+            if isTasks { LabeledContent("工作空间", value: workspaceTitle(for: review.request.workspaceId)) }
             Text(AppLanguage.localizedFormat("清理 %@ 之前的数据，保留当天。", review.request.beforeDate))
             if review.preview.count > 0 {
                 metric(isTasks ? "匹配的任务" : "匹配的附件", count(review.preview.count))
@@ -171,7 +175,7 @@ struct StorageHistoryCleanupSheet: View {
             dismiss()
             return
         }
-        guard !isBusy, model.can("system.manage"), model.can(target.permission), !isTasks || workspace != nil else { return }
+        guard !isBusy, model.can("system.manage"), model.can(target.permission) else { return }
         let revision = model.connectionRevision
         let address = model.serverAddress
         let selection = review
@@ -190,7 +194,11 @@ struct StorageHistoryCleanupSheet: View {
                     formatter.locale = Locale(identifier: "en_US_POSIX")
                     formatter.calendar = Calendar(identifier: .gregorian)
                     formatter.dateFormat = "yyyy-MM-dd"
-                    let request = StorageHistoryRequest(target: target, workspaceId: workspace?.id, beforeDate: formatter.string(from: date))
+                    let request = StorageHistoryRequest(
+                        target: target,
+                        workspaceId: isTasks && !workspaceId.isEmpty ? workspaceId : nil,
+                        beforeDate: formatter.string(from: date)
+                    )
                     let next = try await model.previewStorageHistory(request)
                     guard !Task.isCancelled, model.connectionRevision == revision, model.serverAddress == address else { return }
                     review = Review(request: request, preview: next)

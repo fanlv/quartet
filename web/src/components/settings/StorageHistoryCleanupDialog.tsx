@@ -28,8 +28,10 @@ export function StorageHistoryCleanupDialog({ target, workspaces, onClose, onApp
 
   const isTasks = target === 'tasks';
   const locale = i18n.resolvedLanguage || i18n.language;
-  const workspaceTitle = workspaces.find((workspace) => workspace.id === workspaceId)?.title || workspaceId;
-  const valid = Boolean(beforeDate && (!isTasks || workspaceId));
+  const workspaceTitle = workspaceId
+    ? workspaces.find((workspace) => workspace.id === workspaceId)?.title || workspaceId
+    : t(`${key}.allWorkspaces`);
+  const valid = Boolean(beforeDate);
 
   const submit = async () => {
     if (result) {
@@ -41,7 +43,7 @@ export function StorageHistoryCleanupDialog({ target, workspaces, onClose, onApp
     request.current = controller;
     setBusy(true);
     setError('');
-    const filter: StorageHistoryFilter = { target, beforeDate, ...(isTasks && { workspaceId }) };
+    const filter: StorageHistoryFilter = { target, beforeDate, ...(isTasks && workspaceId && { workspaceId }) };
     try {
       if (preview) {
         const next = await cleanStorageHistory(filter, preview.snapshot, controller.signal);
@@ -91,19 +93,20 @@ export function StorageHistoryCleanupDialog({ target, workspaces, onClose, onApp
         })}</p>
         {result.error && <pre className="data-storage-error" role="alert">{result.error}</pre>}
       </> : preview ? <>
+        {isTasks && <p className="timer-dialog-message"><strong>{t(`${key}.workspace`)}</strong> {workspaceTitle}</p>}
         <p className="timer-dialog-message">{t(`${key}.cutoff`, { date: beforeDate })}</p>
         <p className="timer-dialog-message" role="status">
           {preview.count > 0 ? t(`${key}.${target}.estimate`, {
-            workspace: workspaceTitle, count: preview.count, size: formatBytes(preview.bytes, locale),
+            count: preview.count, size: formatBytes(preview.bytes, locale),
           }) : t(`${key}.empty`)}
         </p>
         {preview.count > 0 && <p className="timer-dialog-message">{t(`${key}.${target}.effect`)}</p>}
       </> : <>
         <div className="timer-fields">
           {isTasks && <label>{t(`${key}.workspace`)}
-            <select className="timer-control" aria-label={t(`${key}.workspace`)} required disabled={busy} value={workspaceId}
+            <select className="timer-control" aria-label={t(`${key}.workspace`)} disabled={busy} value={workspaceId}
               onChange={(event) => setWorkspaceId(event.target.value)}>
-              <option value="">{t(`${key}.chooseWorkspace`)}</option>
+              <option value="">{t(`${key}.allWorkspaces`)}</option>
               {workspaces.map((workspace) => <option key={workspace.id} value={workspace.id}>{workspace.title || workspace.id}</option>)}
             </select>
           </label>}

@@ -106,6 +106,7 @@ final class AppModel: ObservableObject {
     /// 本机保存的服务地址清单，供设置页和连接页快速切换后端。
     @Published private(set) var serverBookmarks: [ServerBookmark] = []
     @Published private(set) var taskPushDestination: TaskPushDestination?
+    @Published var presentedPushMessage: PushMessage?
 
     let taskPush: TaskPushController
     private let defaults: UserDefaults
@@ -1614,6 +1615,26 @@ final class AppModel: ObservableObject {
         try makeClient()
     }
 
+    func apnsDeviceSettings() async throws -> APNSDeviceSettings {
+        guard isRunningUITests else { return try await makeClient().apnsDeviceSettings() }
+        return APNSDeviceSettings(devices: [], configurationError: nil)
+    }
+
+    func pushMessages(cursor: String?) async throws -> PushMessagePage {
+        guard !isRunningUITests else { return PushMessagePage(messages: [], nextCursor: nil) }
+        let generation = connectionGeneration
+        let page = try await makeClient().pushMessages(cursor: cursor)
+        guard generation == connectionGeneration, !Task.isCancelled else { throw CancellationError() }
+        return page
+    }
+
+    func pushMessage(id: String) async throws -> PushMessage {
+        let generation = connectionGeneration
+        let message = try await makeClient().pushMessage(id: id)
+        guard generation == connectionGeneration, !Task.isCancelled else { throw CancellationError() }
+        return message
+    }
+
     func storageOverview(refresh: Bool = false) async throws -> StorageOverview {
         guard isRunningUITests else { return try await makeClient().storageOverview(refresh: refresh) }
         let root = "/srv/quartet"
@@ -1896,6 +1917,7 @@ final class AppModel: ObservableObject {
         csrfToken = ""
         signedInUserID = nil
         taskPushDestination = nil
+        presentedPushMessage = nil
         permissions = []
         rotateCredentialCacheNamespace()
         Task { await cacheStore.advanceGeneration(to: generation, clearingExistingCache: true) }
@@ -2536,13 +2558,22 @@ final class AppModel: ObservableObject {
 
         let generation = connectionGeneration
         do {
-            let detail = try await jobDetail(id: route.jobID)
+            if case .message(let id) = route.destination {
+                let message = try await pushMessage(id: id)
+                guard generation == connectionGeneration, pendingTaskPush == route,
+                      source.userID == signedInUserID, taskPush.source(for: route.bindingID) != nil else { return }
+                pendingTaskPush = nil
+                presentedPushMessage = message
+                return
+            }
+            guard case .job(let jobID, let sessionID, let graphRunID) = route.destination else { return }
+            let detail = try await jobDetail(id: jobID)
             guard generation == connectionGeneration, pendingTaskPush == route,
                   source.userID == signedInUserID, taskPush.source(for: route.bindingID) != nil else { return }
-            if let runID = route.graphRunID, runID != detail.graphRunId {
+            if let runID = graphRunID, runID != detail.graphRunId {
                 throw APIError(summary: "工作流运行已不可用", detail: "此任务当前关联的工作流运行已变更。".localizedForApp)
             }
-            if let sessionID = route.sessionID,
+            if let sessionID,
                !(detail.sessionIds ?? []).contains(sessionID), !(detail.graphSessionIds ?? []).contains(sessionID) {
                 throw APIError(summary: "任务会话已不可用", detail: "此提醒对应的会话已无法打开。".localizedForApp)
             }
@@ -2560,7 +2591,7 @@ final class AppModel: ObservableObject {
             pendingTaskPush = nil
             taskPushDestination = TaskPushDestination(route: ChatRoute(
                 summary: summary, agentType: summary.agentId, modelID: summary.modelId, modeID: summary.acpMode,
-                thoughtLevelID: summary.acpThoughtLevel, targetSessionID: route.sessionID
+                thoughtLevelID: summary.acpThoughtLevel, targetSessionID: sessionID
             ))
         } catch {
             guard generation == connectionGeneration, pendingTaskPush == route else { return }

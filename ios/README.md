@@ -54,6 +54,8 @@ Sophia 是 Quartet 的原生 SwiftUI 客户端，面向个人内部分发和局�
 
 已有 Apple Developer 的 `.p8` 后，具备系统管理权限的账号可在 Quartet Web 的「设置 → APNs 推送」上传并启用密钥。页面会显示原有手工配置，支持即时切换、停用、删除本地密钥或向自己已登记的匹配设备发送测试。
 
+具备系统管理权限的账号可在 Web 的「设置 → APNs 推送」和 iOS 的「设置 → 系统管理 → APNs 已登记设备」查看设备及所属账号。在 iOS 的「设置 → 账号与偏好」里，「任务提醒」下方显示本机的登记 ID。
+
 1. 在自己的 Apple Developer Team 下注册 App ID，开启 Push Notifications 并创建授权该 Bundle ID 的 APNs 密钥。开发签名使用沙箱，TestFlight 构建使用生产环境。 [Apple 令牌认证](https://developer.apple.com/documentation/usernotifications/establishing-a-token-based-connection-to-apns) · [签名环境](https://developer.apple.com/documentation/bundleresources/entitlements/aps-environment)
 2. 以 Quartet 后端运行账号创建 `$LOCAL_MEMORY/var/quartet/secrets/apns/`，将下载的 `.p8` 放入其中。在 macOS 和 Linux 上设置目录权限 `0700`、私钥权限 `0600`。默认文件名为 `AuthKey_<Key ID>.p8`。将私钥目录和 `$LOCAL_MEMORY/var/quartet/state/apns/` 排除在 Git 和跨机器同步之外。
 3. 在 `$LOCAL_MEMORY/quartet/config/apns.json` 写入部署参数。以下值是占位符，每个后端配置一套 Bundle ID 和环境。可选的 `keyFile` 使用私钥目录中的文件名或绝对路径。
@@ -68,9 +70,9 @@ Sophia 是 Quartet 的原生 SwiftUI 客户端，面向个人内部分发和局�
    ```
 
 4. 在 Xcode 中为 Quartet target 选择自己的签名团队和 Bundle ID，并打开 Automatically manage signing，让 Xcode 刷新包含推送权限的描述文件。真机 Debug 默认使用 `development`，Release 默认为 TestFlight 等分发场景使用 `production`。如果使用开发签名运行 Release，请将 `QUARTET_APNS_ENVIRONMENT` 覆盖为 `development`。只需本地提醒的真机构建可以将 `QUARTET_APNS_ENTITLEMENTS` 和 `QUARTET_APNS_ENVIRONMENT` 设为空，并在签名设置中关闭 Push Notifications 能力。
-5. 重启 Quartet 后端，在真机登录 Sophia，打开「设置」里的「任务提醒」。状态显示「远程任务提醒已登记」后，用同一账号在 Web 发起任务并锁屏验证。点击通知时，手机需能通过已保存的服务地址访问后端。
+5. 重启 Quartet 后端，在真机登录 Sophia，在「设置 → 账号与偏好」开启「任务提醒」。状态显示「远程任务提醒已登记」后，用同一账号在 Web 发起任务并锁屏验证。点击通知时，手机需能通过已保存的服务地址访问后端。
 
-后端未配置 APNs 时，已开启任务提醒且拥有系统权限的设备可以使用本地提醒。远程任务提醒发给本次执行的发起账号，每台设备独立开启。 [任务推送方案](../docs/feature/feature-2026-11-29-ios-task-push.md)
+后端未配置 APNs 时，已开启任务提醒且拥有系统权限的设备可以使用本地提醒。远程任务提醒发给本次执行的发起账号，标题显示 Job 名称。每台设备独立开启任务提醒。 [任务推送方案](../docs/feature/feature-2026-11-29-ios-task-push.md)
 
 ## 测试
 
