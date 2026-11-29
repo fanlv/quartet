@@ -62,10 +62,19 @@ final class TaskPushDelegate: NSObject, UIApplicationDelegate, UNUserNotificatio
         return []
     }
 
-    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        guard response.actionIdentifier == UNNotificationDefaultActionIdentifier,
-              let route = TaskPushRoute(response.notification.request.content.userInfo) else { return }
-        await MainActor.run { opened = route }
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping @Sendable () -> Void
+    ) {
+        let route = response.actionIdentifier == UNNotificationDefaultActionIdentifier
+            ? TaskPushRoute(response.notification.request.content.userInfo)
+            : nil
+        // UIKit updates its restoration state when this callback runs, so it must run on the main thread.
+        Task { @MainActor in
+            if let route { opened = route }
+            completionHandler()
+        }
     }
 }
 
