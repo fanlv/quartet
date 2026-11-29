@@ -10,7 +10,7 @@
 }
 .ws-settings-header h3 {
   margin: 0;
-  font-size: var(--text-heading);
+  font-size: var(--text-reading);
   font-weight: 600;
   color: #0f1812;
 }
@@ -297,7 +297,6 @@
     gap: 10px;
     margin-bottom: 16px;
   }
-  .ws-settings-header h3 { font-size: var(--text-reading); }
   .ws-settings-header-actions {
     width: 100%;
     display: grid;

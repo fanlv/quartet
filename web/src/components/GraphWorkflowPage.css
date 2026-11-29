@@ -596,7 +596,7 @@
   .graph-name-input {
     flex: 1 1 100%;
     min-width: 0;
-    max-width: none; /* >=16px so iOS does not zoom on focus */
+    max-width: none;
   }
 
   .graph-editor-actions {
@@ -704,16 +704,15 @@
   padding: 4px 8px;
   outline: none;
   min-width: 0;
-  font-size: var(--text-input);
+  min-height: var(--compact-control-height);
+  font-size: var(--text-compact-input);
 }
 .graph-name-input {
-  font-size: var(--text-reading);
   font-weight: 700;
   flex: 0 1 360px;
   max-width: 45vw;
 }
 .graph-desc-input {
-  font-size: var(--text-caption);
   color: #46564b;
 }
 

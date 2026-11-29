@@ -409,7 +409,6 @@
 }
 
 #root .settings-subtab {
-  min-height: 34px;
   color: var(--muted);
   border-radius: 8px;
 }
@@ -613,10 +612,6 @@
   #root .settings-nav {
     width: 100%;
     padding: 7px 8px;
-  }
-
-  #root .settings-nav-item {
-    min-height: 40px;
   }
 
   #root .settings-content {

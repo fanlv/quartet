@@ -171,7 +171,7 @@
   width: 100%;
   border: none;
   background: transparent;
-  font-size: var(--text-control);
+  font-size: var(--text-compact-input);
   line-height: 1.6;
   resize: none;
   outline: none;
@@ -195,7 +195,7 @@
    injected later as an async chunk, so source/load order is not stable. */
 .chat-input-backdrop.home-input-backdrop {
   padding: 16px 18px;
-  font-size: var(--text-control);
+  font-size: var(--text-compact-input);
 }
 
 .home-input::placeholder {

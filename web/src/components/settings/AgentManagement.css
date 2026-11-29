@@ -20,12 +20,12 @@
 .agent-management-tab {
   flex: 1 0 0;
   padding: 6px 12px;
-  min-height: 36px;
+  min-height: max(36px, var(--compact-control-height));
   border: 0;
   border-radius: 8px;
   background: transparent;
   font: inherit;
-  font-size: 14px;
+  font-size: var(--text-control);
   font-weight: 500;
   color: var(--muted);
   white-space: nowrap;
@@ -63,8 +63,6 @@
   }
 
   .agent-management-tab {
-    min-height: 40px;
     padding-inline: 6px;
-    font-size: 13px;
   }
 }

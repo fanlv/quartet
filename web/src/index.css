@@ -231,7 +231,7 @@ select {
 
 input::placeholder,
 textarea::placeholder {
-  font-size: var(--text-small);
+  font-size: min(1em, var(--text-small));
   color: var(--muted-2);
   opacity: 1;
 }
@@ -258,6 +258,8 @@ button {
 
 @media (max-width: 768px), (pointer: coarse) {
   :root {
+    --text-input: var(--text-reading);
+    --text-compact-input: var(--text-reading);
     --compact-control-height: 44px;
     --control-height: 44px;
   }

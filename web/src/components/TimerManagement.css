@@ -189,7 +189,7 @@
 }
 
 .timer-records[data-view='executions'] {
-  --record-list-columns: minmax(0, 2.3fr) minmax(0, 1.5fr) minmax(0, .9fr) minmax(0, 1fr) var(--timer-job-column,) 16px;
+  --record-list-columns: minmax(0, 2.3fr) var(--timer-job-column,) minmax(0, 1.5fr) minmax(0, .9fr) minmax(0, 1fr) 16px;
 }
 
 .timer-records[data-job-column] {
@@ -491,6 +491,12 @@
     padding-inline-end: 20px;
   }
 
+  .timer-records[data-job-column] .timer-record-title {
+    grid-column: 1;
+    align-self: center;
+    padding-inline-end: 0;
+  }
+
   .timer-row-chevron {
     position: absolute;
     top: 20px;
@@ -510,6 +516,9 @@
 
   .timer-execution-row > .timer-job-action {
     align-self: center;
+    justify-self: end;
+    max-width: calc(100% - 20px);
+    margin-inline-end: 20px;
   }
 
   .timer-details {

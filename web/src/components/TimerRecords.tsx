@@ -26,7 +26,7 @@ export interface TimerExecution {
 
 const columns = {
   plans: ['name', 'nextRun', 'plan', 'state', 'lastStatus'],
-  executions: ['name', 'triggered', 'trigger', 'state', 'job'],
+  executions: ['name', 'job', 'triggered', 'trigger', 'state'],
 };
 
 export function TimerRecords({ view, toolbar, showColumns = true, showJobColumn = false, children }: {
@@ -169,10 +169,10 @@ export function TimerExecutionRow({ record, workspaceName, onOpen, canReadJobs }
     <article className="timer-record timer-entry timer-execution-row record-list-row record-list-grid">
       <button type="button" className="record-list-row-target" aria-labelledby={titleId} onClick={onOpen} />
       <RecordTitle title={record.name} meta={[t(`timers.${record.kind}`, { defaultValue: record.kind }), workspaceName].filter(Boolean).join(' · ')} icon={record.kind === 'prompt' ? 'prompt' : 'graph'} labelId={titleId} />
+      {canReadJobs && <TimerJobAction record={record} />}
       <RecordCell label={t('timers.triggered')}><TimerTime value={record.triggeredAt || record.scheduledAt} zone={record.configuration?.timeZone} /></RecordCell>
       <RecordCell label={t('timers.trigger')}>{t(`timers.${record.trigger}`, { defaultValue: record.trigger })}</RecordCell>
       <RecordCell label={t('timers.state')}><TimerStatus value={record.status} /></RecordCell>
-      {canReadJobs && <TimerJobAction record={record} />}
       <TimerIcon name="chevron" className="timer-row-chevron record-list-chevron" />
     </article>
   );
