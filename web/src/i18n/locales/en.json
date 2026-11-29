@@ -1279,12 +1279,6 @@
     "jobHistory": "Job History",
     "jobCount_one": "{{count}} job",
     "jobCount_other": "{{count}} jobs",
-    "jobColumns": {
-      "name": "Name",
-      "model": "Model",
-      "updated": "Updated",
-      "status": "Status"
-    },
     "untitledJob": "Untitled job",
     "chatJob": "Chat",
     "graphJob": "Graph workflow",

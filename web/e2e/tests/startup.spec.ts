@@ -521,16 +521,20 @@ test('home job history lists real jobs and navigates into a selected job', async
   const second = await createInteractiveJob(request, 'ws-1', 'E2E Real Job Two')
 
   await openAppWithAuth(page, '/?workspaceId=ws-1')
-  await expect(page.getByTestId('home-job-history')).toBeVisible()
-  await expect(page.locator('.home-job-history-columns > span')).toHaveText(['Name', 'Model', 'Updated', 'Status'])
+  const history = page.getByTestId('home-job-history')
+  await expect(history).toBeVisible()
+  const rows = history.locator('.home-job-history-rows').first()
+  await expect(rows).toHaveCSS('grid-template-columns', /^[\d.]+px [\d.]+px$/)
 
   for (const job of [first, second]) {
     const item = page.locator(`[data-testid="home-job-history-row"][data-job-id="${job.jobId}"]`)
     await expect(item).toBeVisible()
     await expect(item.getByRole('link')).toHaveAttribute('href', new RegExp(`jobId=${job.jobId}(?:&|$)`))
-    await expect(item.locator('.record-list-status')).toBeVisible()
+    await expect(item.locator('.home-job-history-row-status-icon')).toBeVisible()
   }
 
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(rows).toHaveCSS('grid-template-columns', /^[\d.]+px$/)
   await page.locator(`[data-testid="home-job-history-row"][data-job-id="${second.jobId}"]`).click()
   await expect(page.getByTestId('job-chat')).toHaveAttribute('data-job-id', second.jobId)
   await expect(page.getByTestId('job-chat-header')).toContainText('E2E Real Job Two')

@@ -73,7 +73,7 @@
   gap: 0;
 }
 
-#root .home-schedule-section {
+#root :is(.home-schedule-section, .home-job-list) {
   margin: 0;
   padding: 0;
   border: 0;
@@ -82,7 +82,12 @@
   box-shadow: none;
 }
 
-#root .home-schedule-header {
+#root .home-job-list {
+  padding-top: 0;
+  border-top: 1px solid var(--border);
+}
+
+#root :is(.home-schedule-header, .home-job-list-header) {
   min-height: 42px;
   padding: 7px 4px 9px;
   background: color-mix(in srgb, var(--canvas) 92%, transparent);
@@ -91,7 +96,7 @@
   -webkit-backdrop-filter: none;
 }
 
-#root .home-schedule-count {
+#root :is(.home-schedule-count, .home-job-list-count) {
   color: var(--muted);
   background: var(--elevated);
   border-radius: 7px;
@@ -106,35 +111,54 @@
   background: var(--accent-soft);
 }
 
-#root .home-schedule-list {
+#root :is(.home-schedule-list, .home-job-history-rows) {
   gap: 1px 12px;
   padding-top: 3px;
 }
 
-#root .home-schedule-list > :nth-child(2n) {
+#root :is(.home-schedule-list, .home-job-history-rows) > :nth-child(2n) {
   border-left-color: color-mix(in srgb, var(--border-strong) 55%, transparent);
   margin-left: -6px;
   padding-left: 14px;
 }
 
-#root .home-schedule-row {
+#root :is(.home-schedule-row, .home-job-history-row) {
   min-height: 39px;
   padding-block: 5px;
   border-radius: 9px;
   transition: background var(--motion-fast), box-shadow var(--motion-fast), transform var(--motion-fast);
 }
 
-#root .home-schedule-row:hover {
+#root .home-job-history-body {
+  gap: 5px;
+}
+
+#root .home-job-day-group {
+  gap: 1px;
+}
+
+#root :is(.home-schedule-row, .home-job-history-row):hover {
   background: var(--elevated);
   box-shadow: none;
 }
 
-#root .home-schedule-row.running {
+#root :is(.home-schedule-row, .home-job-history-row).running {
   background: var(--accent-soft);
 }
 
-#root .home-schedule-row-last-icon {
+#root .home-job-day-divider {
+  padding: 9px 5px 6px;
+  background: color-mix(in srgb, var(--canvas) 92%, transparent);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+#root :is(.home-job-history-row-icon, .home-schedule-row-last-icon) {
   background: var(--elevated);
+}
+
+#root :is(.home-job-history-row-model, .home-job-history-row-ws) {
+  border-radius: 7px;
 }
 
 /* Keep the home composer on the same measure as the home lists. The chat
@@ -551,7 +575,7 @@
     gap: 0;
   }
 
-  #root .home-schedule-section {
+  #root :is(.home-schedule-section, .home-job-list) {
     padding-inline: 0;
     border-radius: 0;
   }

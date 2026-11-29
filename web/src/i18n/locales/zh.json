@@ -1260,12 +1260,6 @@
     "newTask": "新建任务",
     "jobHistory": "会话记录",
     "jobCount_other": "{{count}} 条",
-    "jobColumns": {
-      "name": "名称",
-      "model": "模型",
-      "updated": "更新时间",
-      "status": "状态"
-    },
     "untitledJob": "未命名任务",
     "chatJob": "对话",
     "graphJob": "图工作流",

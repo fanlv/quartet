@@ -4,6 +4,14 @@
 
 界面开发沿用现有字族及其回退顺序、字号档位、组件字号和用户气泡配色。调整任一项须经项目维护者明确确认，并同步更新实现和规范。两端共有的功能同步调整对应样式。 [iOS UI 设计规范](ios-ui-design.md)
 
+## 紧凑布局
+
+新建或调整页面时，应采用紧凑、精致的布局，让关键信息易于扫读，常用操作靠近对应内容。
+
+- 对齐同组的标题、正文和控件，统一同类组件的内边距与间距。相关内容靠近排列，分组之间保留足够的留白。
+- 精简重复的标题、说明和装饰性容器。空间充足时，把相关字段、状态和操作放在同一行。
+- 窄屏或页面放大时，按阅读顺序换行或堆叠。沿用既定字号档位，保持清晰的键盘焦点和规定的触屏操作尺寸。
+
 ## 排版与字体
 
 - 界面正文默认用 `--font-sans`，依次为 `-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji'`。 [全局样式](../web/src/index.css)
