@@ -131,7 +131,7 @@ enum QuartetFontSize {
     /// 小尺寸状态图标；不承载可阅读正文。
     case micro
 
-    fileprivate var pointSize: CGFloat {
+    var pointSize: CGFloat {
         switch self {
         case .display: 28
         case .large: 20

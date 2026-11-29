@@ -244,7 +244,7 @@ export default function TimerManagement({ permissions }: { permissions: string[]
           ))}
         </nav>
         {canWrite && view === 'plans' && (
-          <button type="button" className="timer-button timer-button-primary timer-add" onClick={() => setEditor(null)}>
+          <button type="button" className="timer-button timer-add" onClick={() => setEditor(null)}>
             <TimerIcon name="plus" />{t('timers.add')}
           </button>
         )}

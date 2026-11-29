@@ -65,11 +65,14 @@
   box-shadow: var(--shadow-raised);
 }
 
-/* Home dashboard: use the same desktop measure and horizontal insets as the
-   chat composer so the lists and both composers share identical edges. */
-#root .home-content {
+/* Keep workspace pages on the same measure as the dashboard. */
+#root :is(.home-content, .home-input-container, .timer-shell, .push-messages-page) {
   max-width: 1220px;
-  padding: 8px 22px 24px 28px;
+  padding-inline: 28px 22px;
+}
+
+#root .home-content {
+  padding-block: 8px 24px;
   gap: 0;
 }
 
@@ -161,11 +164,8 @@
   border-radius: 7px;
 }
 
-/* Keep the home composer on the same measure as the home lists. The chat
-   composer's horizontal gutters stay paired with MessageList.css. */
 #root .home-input-container {
-  max-width: 1220px;
-  padding: 0 22px 24px 28px;
+  padding-block: 0 24px;
 }
 
 #root .chat-input-container {
@@ -570,8 +570,12 @@
     height: 32px;
   }
 
+  #root :is(.home-content, .home-input-container, .timer-shell, .push-messages-page) {
+    padding-inline: 12px 6px;
+  }
+
   #root .home-content {
-    padding: 6px 6px 10px 12px;
+    padding-block: 6px 10px;
     gap: 0;
   }
 
@@ -581,7 +585,7 @@
   }
 
   #root .home-input-container {
-    padding: 0 6px calc(12px + env(safe-area-inset-bottom)) 12px;
+    padding-block: 0 calc(12px + env(safe-area-inset-bottom));
   }
 
   #root .chat-input-container {

@@ -6,6 +6,7 @@ import { loadPushMessage, loadPushMessages, markPushMessageRead } from '../api/p
 import type { PushMessage, PushMessagePage, PushMessageSummary } from '../api/pushMessages';
 import { assignMarkdownHeadingIds, type MarkdownOutlineItem } from '../utils/markdownOutline';
 import { BackButton } from './BackButton';
+import './RecordList.css';
 import './PushMessagesPage.css';
 
 function messageVersion({ id, createdAt }: PushMessageSummary) {
@@ -107,7 +108,7 @@ export default function PushMessagesPage({ refreshKey }: { refreshKey: number })
           onRead={recordRead}
           onBack={() => setSelectedId(undefined)}
         />
-      ) : (
+      ) : !!page?.messages.length && (
         <p className="push-message-unselected">{t('pushMessages.select')}</p>
       )}
     </main>
@@ -176,7 +177,7 @@ function PushMessageDetail({ id, dateTime, readReceipts, onRead, onBack }: {
           <pre>{error}</pre>
           <button type="button" onClick={() => { setError(''); setRevision(value => value + 1); }}>{t('common.retry')}</button>
         </div>
-      ) : !message && <p role="status">{t('common.loading')}</p>}
+      ) : !message && <p className="push-message-status" role="status">{t('common.loading')}</p>}
     </section>
   );
 }
@@ -195,7 +196,7 @@ function PushMessageArticle({ message, dateTime, children }: {
   }, [message.content]);
 
   return (
-    <article className="push-message-article">
+    <article className="push-message-article record-list-surface">
       <header>
         <h2>{message.title}</h2>
         <div className="push-message-metadata">

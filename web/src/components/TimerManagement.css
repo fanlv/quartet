@@ -10,9 +10,7 @@
 
 .timer-shell {
   width: 100%;
-  max-width: 1220px;
   margin-inline: auto;
-  padding-inline: clamp(12px, 3vw, 28px);
 }
 
 .timer-toolbar {
@@ -20,8 +18,8 @@
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 10px;
-  padding-block: 16px 14px;
+  gap: 8px;
+  padding-block: 8px;
 }
 
 .timer-tabs {
@@ -31,13 +29,33 @@
   gap: 2px;
   padding: 2px;
   border: 1px solid var(--border);
-  border-radius: calc(var(--radius-control) + 3px);
+  border-radius: var(--radius-control);
   background: var(--elevated);
 }
 
-.timer-add {
-  min-height: var(--control-height);
+.timer-tabs .timer-tab,
+:is(.timer-toolbar, .timer-content) .timer-button {
+  gap: 5px;
+  min-height: var(--compact-control-height);
+  padding: 4px 10px;
+  border-radius: 8px;
+  font-size: var(--text-control);
+}
+
+.timer-tabs .timer-tab {
+  padding-inline: 8px;
+}
+
+.timer-toolbar .timer-add {
   margin-inline-start: auto;
+  border-color: var(--accent-border);
+  color: var(--accent-deep);
+  background: var(--accent-soft);
+}
+
+.timer-toolbar .timer-add:hover:not(:disabled) {
+  color: var(--accent-deep);
+  background: var(--accent-soft-strong);
 }
 
 .timer-scroll {
@@ -51,8 +69,8 @@
 .timer-content {
   display: grid;
   align-content: start;
-  gap: 14px;
-  padding-block-end: max(28px, env(safe-area-inset-bottom));
+  gap: 10px;
+  padding-block-end: max(24px, env(safe-area-inset-bottom));
 }
 
 .timer-list-toolbar,
@@ -66,8 +84,8 @@
 
 .timer-list-toolbar {
   align-items: flex-start;
-  gap: 8px 12px;
-  padding: 9px 16px;
+  gap: 6px 8px;
+  padding: 6px 8px;
 }
 
 .timer-list-toolbar:not(:last-child) {
@@ -89,7 +107,7 @@
   gap: 6px;
   max-width: min(100%, 248px);
   min-width: 0;
-  min-height: 32px;
+  min-height: var(--compact-control-height);
   padding-inline: 9px;
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -149,15 +167,8 @@
   cursor: pointer;
 }
 
-.timer-list-toolbar .timer-button {
-  gap: 5px;
-  min-height: 32px;
-  padding: 5px 9px;
-  border-radius: 8px;
-  font-size: var(--text-control);
-}
-
-.timer-list-toolbar .timer-button .timer-icon {
+.timer-content .timer-button .timer-icon,
+.timer-add .timer-icon {
   width: 14px;
   height: 14px;
 }
@@ -175,13 +186,16 @@
   justify-content: space-between;
 }
 
-.timer-actions-split {
-  margin-top: 16px;
-}
-
 .timer-records,
 .timer-execution-detail {
   overflow: hidden;
+}
+
+.timer-records {
+  border-inline: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
 .timer-records[data-view='plans'] {
@@ -193,7 +207,7 @@
 }
 
 .timer-records[data-job-column] {
-  --timer-job-column: 104px;
+  --timer-job-column: 6.5rem;
 }
 
 .timer-record + .timer-record {
@@ -203,8 +217,6 @@
 .timer-entry .timer-job-action {
   position: relative;
   z-index: 1;
-  min-height: 32px;
-  white-space: nowrap;
 }
 
 .timer-execution-row > .timer-job-action {
@@ -219,24 +231,53 @@
   min-width: 0;
 }
 
-.timer-latest-result > .timer-job-action {
-  gap: 4px;
-  padding: 4px 6px;
-  font-size: var(--text-control);
+.timer-columns,
+.timer-entry {
+  gap: 10px;
+  padding-inline: 8px;
+}
+
+.timer-columns {
+  min-height: 32px;
+  padding-block: 6px;
+  background: transparent;
 }
 
 .timer-entry {
+  min-height: 48px;
+  padding-block: 6px;
+  font-size: var(--text-caption);
   font-weight: 400;
+  line-height: 1.4;
   text-align: start;
   overflow-wrap: anywhere;
+}
+
+.timer-records .timer-entry:has(> .record-list-row-target:hover) {
+  background: var(--elevated);
 }
 
 .timer-record-title,
 .timer-detail-title {
   display: flex;
   align-items: center;
-  gap: 11px;
+  gap: 8px;
   min-width: 0;
+}
+
+.timer-page .record-list-icon {
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 8px;
+  color: var(--muted);
+  background: var(--elevated);
+}
+
+.timer-page .record-list-status {
+  min-height: 20px;
+  padding: 2px 6px;
+  border-radius: 7px;
 }
 
 .timer-record-text,
@@ -248,7 +289,7 @@
 }
 
 .timer-record-text strong {
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .timer-meta,
@@ -285,13 +326,13 @@
 .timer-record-panel,
 .timer-detail-body {
   display: grid;
-  gap: 14px;
-  padding: 18px 20px;
+  gap: 12px;
+  padding: 12px 14px;
   border-top: 1px solid var(--border);
 }
 
 .timer-record-panel {
-  background: color-mix(in srgb, var(--canvas) 56%, var(--surface));
+  background: var(--surface);
 }
 
 .timer-detail-header {
@@ -299,9 +340,8 @@
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 14px;
-  padding: 20px;
-  background: linear-gradient(110deg, var(--accent-soft-surface), var(--surface) 60%);
+  gap: 8px;
+  padding: 12px 14px;
 }
 
 .timer-detail-header > .timer-actions:empty {
@@ -314,22 +354,12 @@
   overflow-wrap: anywhere;
 }
 
-.timer-detail-title .record-list-icon {
-  width: 42px;
-  height: 42px;
-}
-
-.timer-detail-title .record-list-icon .timer-icon {
-  width: 20px;
-  height: 20px;
-}
-
 .timer-detail-heading {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 5px 10px;
-  margin-bottom: 4px;
+  margin-bottom: 2px;
 }
 
 .timer-detail-heading h2 {
@@ -341,22 +371,21 @@
 
 .timer-detail-section {
   display: grid;
-  gap: 12px;
-  padding-top: 15px;
+  gap: 8px;
+  padding-top: 10px;
   border-top: 1px solid var(--border);
 }
 
 .timer-detail-section h3 {
   margin: 0;
-  font-size: var(--text-heading);
+  font-size: var(--text-control);
   font-weight: 600;
-  letter-spacing: -0.01em;
 }
 
 .timer-details {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px 20px;
+  gap: 10px 16px;
   margin: 0;
 }
 
@@ -366,13 +395,13 @@
 
 .timer-details dt {
   color: var(--muted);
-  font-size: var(--text-control);
+  font-size: var(--text-caption);
   font-weight: 500;
 }
 
 .timer-details dd {
-  margin: 3px 0 0;
-  font-size: var(--text-small);
+  margin: 2px 0 0;
+  font-size: var(--text-control);
   line-height: 1.5;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -381,10 +410,6 @@
 .timer-page code,
 .timer-code-input {
   font-family: var(--font-mono);
-}
-
-.timer-page code {
-  font-size: var(--text-control);
 }
 
 .timer-field-wide {
@@ -428,20 +453,12 @@
   align-items: center;
   justify-content: center;
   flex-direction: column;
-  gap: 10px;
-  min-height: 164px;
-  padding: 20px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-card);
+  gap: 6px;
+  min-height: 112px;
+  padding: 16px;
   color: var(--muted);
-  background: var(--surface);
-  font-size: var(--text-small);
+  font-size: var(--text-control);
   text-align: center;
-}
-
-.timer-records > .timer-state {
-  border: 0;
-  border-radius: 0;
 }
 
 .timer-spinner {
@@ -462,11 +479,7 @@
   justify-content: center;
 }
 
-@media (max-width: 760px) {
-  .timer-list-toolbar {
-    padding-inline: 12px;
-  }
-
+@media (max-width: 768px) {
   .timer-columns {
     display: none;
   }
@@ -474,13 +487,17 @@
   .timer-entry {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     align-items: start;
-    gap: 9px 12px;
-    padding: 12px;
+    gap: 8px 12px;
+    padding-block: 8px;
   }
 
   .timer-entry > .timer-record-title {
     grid-column: 1 / -1;
     padding-inline-end: 20px;
+  }
+
+  .timer-records[data-job-column] .timer-entry {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
   }
 
   .timer-records[data-job-column] .timer-entry > .timer-record-title {
@@ -492,7 +509,7 @@
   .timer-row-chevron {
     position: absolute;
     top: 20px;
-    inset-inline-end: 12px;
+    inset-inline-end: 8px;
   }
 
   .timer-cell-label {
@@ -509,12 +526,8 @@
   .timer-execution-row > .timer-job-action {
     align-self: center;
     justify-self: end;
-    min-height: 38px;
-    margin-inline-end: 24px;
-  }
-
-  .timer-latest-result > .timer-job-action {
-    min-height: 44px;
+    max-width: calc(100% - 20px);
+    margin-inline-end: 20px;
   }
 
   .timer-details {
@@ -524,50 +537,31 @@
 }
 
 @media (max-width: 520px) {
-  .timer-toolbar {
-    gap: 8px;
-    padding-block: 10px;
+  .timer-list-filters {
+    gap: 4px;
   }
 
-  .timer-add {
-    padding-inline: 10px;
+  .timer-filter {
+    gap: 4px;
+    padding-inline: 6px;
   }
 
-  .timer-filter,
-  .timer-list-toolbar .timer-button {
-    min-height: 36px;
-  }
-
-  .timer-list-toolbar .timer-refresh {
-    width: 36px;
+  .timer-content .timer-list-toolbar .timer-refresh {
+    width: var(--compact-control-height);
+    padding: 0;
   }
 
   .timer-list-toolbar .timer-refresh span {
     display: none;
   }
 
-  .timer-record-panel,
-  .timer-detail-header,
-  .timer-detail-body {
-    padding: 14px;
-  }
-
   .timer-detail-header > .timer-actions {
     justify-content: flex-end;
     width: 100%;
   }
-
-  .timer-detail-heading h2 {
-    font-size: var(--text-heading);
-  }
 }
 
-@media (max-width: 520px), (pointer: coarse) {
-  .timer-tab {
-    min-height: 44px;
-    padding-inline: 7px;
-  }
-
+@media (max-width: 768px), (pointer: coarse) {
   /* iOS browsers zoom on focus when a native control is smaller than 16px. */
   .timer-filter > select {
     font-size: var(--text-reading);

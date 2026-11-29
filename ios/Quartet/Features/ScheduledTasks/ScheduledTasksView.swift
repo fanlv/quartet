@@ -216,10 +216,10 @@ struct ScheduledTasksView: View {
             .accessibilityIdentifier("schedule-empty")
         } else {
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: 0) {
                     if let operationMessage {
                         Label(operationMessage, systemImage: "checkmark.circle.fill")
-                            .font(.quartet(.control, weight: .semibold))
+                            .font(.quartet(.detail, weight: .semibold))
                             .foregroundStyle(QuartetTheme.success)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.horizontal, 20)
@@ -229,35 +229,37 @@ struct ScheduledTasksView: View {
 
                     HStack(alignment: .firstTextBaseline) {
                         Text("全部任务")
-                            .font(.quartet(.regular, weight: .semibold))
+                            .font(.quartet(.detail, weight: .semibold))
                             .foregroundStyle(QuartetTheme.primaryText)
                         Spacer()
                         Text("\(schedules.count) 个")
-                            .font(.quartet(.detail))
+                            .font(.quartet(.compact))
                             .foregroundStyle(QuartetTheme.secondaryText)
                     }
                     .padding(.horizontal, 20)
-                    .padding(.top, operationMessage == nil ? 14 : 4)
-                    .padding(.bottom, 10)
+                    .padding(.top, operationMessage == nil ? 8 : 2)
+                    .padding(.bottom, 6)
 
-                    ForEach(schedules) { schedule in
-                        let latestJobID = model.can("job.read") ? schedule.latestJob?.jobId : nil
-                        ScheduleCard(
-                            schedule: schedule,
-                            workflowName: workflowName(for: schedule),
-                            latestJobID: latestJobID,
-                            isOpeningLatestJob: latestJobID != nil && openingJobID == latestJobID,
-                            onOpenJob: requestTimerJob,
-                            onShowActions: { actionSchedule = schedule }
-                        )
-                        if schedule.id != schedules.last?.id {
-                            Divider()
-                                .overlay(QuartetTheme.divider)
-                                .padding(.leading, 62)
-                                .background(QuartetTheme.surface)
+                    LazyVStack(spacing: 0) {
+                        ForEach(schedules) { schedule in
+                            let latestJobID = model.can("job.read") ? schedule.latestJob?.jobId : nil
+                            ScheduleCard(
+                                schedule: schedule,
+                                workflowName: workflowName(for: schedule),
+                                latestJobID: latestJobID,
+                                isOpeningLatestJob: latestJobID != nil && openingJobID == latestJobID,
+                                onOpenJob: requestTimerJob,
+                                onShowActions: { actionSchedule = schedule }
+                            )
+                            if schedule.id != schedules.last?.id {
+                                Divider().overlay(QuartetTheme.divider)
+                            }
                         }
                     }
+                    .quartetRecordListStyle()
+                    .padding(.horizontal, 16)
                 }
+                .padding(.bottom, 12)
             }
             .refreshable { await load() }
         }
@@ -461,9 +463,15 @@ private struct ScheduleCard: View {
     let onShowActions: () -> Void
 
     var body: some View {
-        HStack(alignment: .top, spacing: 8) {
+        let metadataLayout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+            : AnyLayout(HStackLayout(spacing: 5))
+        let actionsLayout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: 0))
+            : AnyLayout(HStackLayout(spacing: 0))
+        HStack(spacing: 0) {
             Button(action: onShowActions) {
-                HStack(alignment: .top, spacing: 12) {
+                HStack(alignment: .top, spacing: 11) {
                     ZStack {
                         RoundedRectangle(cornerRadius: 8, style: .continuous)
                             .fill(statusColor.opacity(0.11))
@@ -477,64 +485,51 @@ private struct ScheduleCard: View {
                     .padding(.top, 1)
                     .accessibilityHidden(true)
 
-                    VStack(alignment: .leading, spacing: 7) {
+                    VStack(alignment: .leading, spacing: 4) {
                         Text(schedule.name)
                             .font(.quartet(.control, weight: .semibold))
                             .foregroundStyle(QuartetTheme.primaryText)
-                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
+                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                             .frame(maxWidth: .infinity, alignment: .leading)
 
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack(spacing: 5) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            metadataLayout {
                                 Text(workflowName)
-                                    .lineLimit(1)
                                     .layoutPriority(1)
-                                metadataSeparator
+                                if !dynamicTypeSize.isAccessibilitySize { metadataSeparator }
                                 Label(timerPlan(schedule), systemImage: "clock")
-                                    .lineLimit(1)
                                     .font(.quartet(.compact, design: .monospaced))
                             }
 
-                            HStack(spacing: 5) {
+                            metadataLayout {
                                 Text(timerPlanStatus(schedule))
                                     .foregroundStyle(schedule.enabled ? QuartetTheme.accentDeep : QuartetTheme.secondaryText)
                                 if let nextRunAt = schedule.nextRunAt, schedule.enabled {
-                                    metadataSeparator
+                                    if !dynamicTypeSize.isAccessibilitySize { metadataSeparator }
                                     Text("下次 \(scheduleDate(nextRunAt, zone: schedule.timeZone))")
-                                        .lineLimit(1)
                                 } else if schedule.runCount > 0 {
-                                    metadataSeparator
+                                    if !dynamicTypeSize.isAccessibilitySize { metadataSeparator }
                                     Text("已运行 \(schedule.runCount) 次")
-                                        .lineLimit(1)
                                 }
                             }
                             .accessibilityElement(children: .combine)
                         }
                         .font(.quartet(.compact))
                         .foregroundStyle(QuartetTheme.secondaryText)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.leading, 12)
+                .padding(.vertical, 8)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityLabel(scheduleAccessibilityLabel)
             .accessibilityHint("点按打开任务操作")
             .accessibilityIdentifier("schedule-row-\(schedule.name)")
 
-            VStack(spacing: 0) {
-                Button(action: onShowActions) {
-                    Image(systemName: "ellipsis")
-                        .font(.quartet(.control, weight: .semibold))
-                        .foregroundStyle(QuartetTheme.secondaryText)
-                        .frame(width: 36, height: 36)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("\(schedule.name) 的任务操作")
-                .accessibilityIdentifier("schedule-more-\(schedule.name)")
-
+            actionsLayout {
                 if let latestJobID {
                     Button { onOpenJob(latestJobID) } label: {
                         Group {
@@ -543,9 +538,11 @@ private struct ScheduleCard: View {
                                     .controlSize(.small)
                                     .tint(QuartetTheme.accentDeep)
                             } else {
-                                Image(systemName: "arrow.up.right.square")
-                                    .font(.quartet(.control, weight: .semibold))
+                                Image(systemName: "arrow.up.right")
+                                    .font(.quartet(.detail, weight: .semibold))
                                     .foregroundStyle(QuartetTheme.accentDeep)
+                                    .padding(7)
+                                    .background(QuartetTheme.accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 7))
                             }
                         }
                         .frame(width: 44, height: 44)
@@ -556,13 +553,20 @@ private struct ScheduleCard: View {
                     .accessibilityLabel(AppLanguage.localizedFormat("查看%@最近执行的 Job", schedule.name))
                     .accessibilityIdentifier("schedule-latest-job-\(schedule.id)")
                 }
+
+                Button(action: onShowActions) {
+                    Image(systemName: "ellipsis")
+                        .font(.quartet(.control, weight: .semibold))
+                        .foregroundStyle(QuartetTheme.secondaryText)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(schedule.name) 的任务操作")
+                .accessibilityIdentifier("schedule-more-\(schedule.name)")
             }
         }
-        .padding(.leading, 16)
-        .padding(.trailing, 12)
-        .padding(.vertical, 12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(QuartetTheme.surface)
+        .padding(.trailing, 4)
     }
 
     private var metadataSeparator: some View {
@@ -1622,7 +1626,7 @@ private struct TimerHistoryView: View {
                     openJob: openJob
                 )
                 if execution.id != rows.last?.id {
-                    Divider().overlay(QuartetTheme.divider).padding(.horizontal, 12)
+                    Divider().overlay(QuartetTheme.divider)
                 }
             }
         }
@@ -1693,7 +1697,7 @@ private struct TimerExecutionRow: View {
                         Text(whenLabel)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    .font(.quartet(.detail))
+                    .font(.quartet(.compact))
                     .foregroundStyle(QuartetTheme.secondaryText)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     Image(systemName: "chevron.right")
@@ -1777,7 +1781,7 @@ private struct TimerExecutionDetailView: View {
         let titleLayout = dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 3))
             : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
-        return VStack(alignment: .leading, spacing: 8) {
+        return VStack(alignment: .leading, spacing: 6) {
             titleLayout {
                 Text(execution.name)
                     .font(.quartet(.regular, weight: .semibold))
@@ -1805,7 +1809,7 @@ private struct TimerExecutionDetailView: View {
         if let jobID = execution.linkedJobID, model.can("job.read") {
             Button { openJob(jobID) } label: {
                 Label("打开 Job", systemImage: "arrow.up.right")
-                    .font(.quartet(.control, weight: .semibold))
+                    .font(.quartet(.detail, weight: .semibold))
                     .foregroundStyle(QuartetTheme.accentDeep)
                     .padding(.horizontal, 12)
                     .frame(maxWidth: .infinity, minHeight: 44)
@@ -1829,7 +1833,7 @@ private struct TimerExecutionDetailView: View {
     }
 
     private var times: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 6) {
             if let date = execution.scheduledAt { LabeledContent("计划时间", value: formattedTimerDate(date, zone: timeZone)) }
             if let date = execution.missedThrough { LabeledContent("截至", value: formattedTimerDate(date, zone: timeZone)) }
             if let date = execution.triggeredAt {
@@ -1846,9 +1850,9 @@ private struct TimerExecutionDetailView: View {
     }
 
     private func configurationDetails(_ config: TimerExecution.Configuration) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 6) {
             Text("执行配置")
-                .font(.quartet(.control, weight: .semibold))
+                .font(.quartet(.detail, weight: .semibold))
                 .accessibilityAddTraits(.isHeader)
             if let prompt = config.prompt { Text(prompt).textSelection(.enabled) }
             if let workflow = config.graphWorkflowId { LabeledContent("Graph Workflow", value: workflow) }
@@ -1916,12 +1920,11 @@ private enum TimerHistoryFilter: String, Identifiable {
 
 private extension View {
     func timerRecordStyle() -> some View {
-        self.font(.quartet(.control))
+        self.font(.quartet(.detail))
             .foregroundStyle(QuartetTheme.primaryText)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(16)
-            .background(QuartetTheme.surface, in: RoundedRectangle(cornerRadius: 14))
-            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(QuartetTheme.divider))
+            .padding(12)
+            .quartetRecordListStyle()
     }
 }
 
