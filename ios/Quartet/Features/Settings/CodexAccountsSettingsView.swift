@@ -7,9 +7,11 @@ struct CodexAccountsSettingsView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.locale) private var locale
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .subheadline) private var summaryIdentityWidth: CGFloat = 144
+    @ScaledMetric(relativeTo: .footnote) private var detailFieldWidth: CGFloat = 122
     @State private var snapshot: CodexAccountsResponse?
     @State private var snapshotServer: String?
     @State private var scrollPosition = ScrollPosition()
@@ -298,29 +300,72 @@ struct CodexAccountsSettingsView: View {
     }
 
     @ViewBuilder
+    private func usageDetails(_ response: CodexAccountUsageResponse, request: UsageRequest, current: CodexAccountCurrent?, isUpdating: Bool) -> some View {
+        let usage = response.usage
+        let windows = [usage.primaryWindow, usage.secondaryWindow].compactMap { $0 }.filter { $0.resetAt > 0 }
+        let spend = usage.spendLimit
+        let amounts = [("已用", spend?.used), ("上限", spend?.limit), ("剩余", spend?.remaining)].compactMap { label, value in
+            value.map { (label, AgentUsageFormat.codexSpendAmount($0, unit: spend?.unit, locale: locale)) }
+        }
+        let spendReset = spend?.resetAt.flatMap { $0 > 0 ? usageDate($0) : nil }
+        let hasSpendDetails = !amounts.isEmpty || spendReset != nil
+
+        if !windows.isEmpty || hasSpendDetails || usage.resetCredits > 0 || response.resetCardsError != nil {
+            detailPanel {
+                if !windows.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        detailHeading("额度重置")
+                        detailGrid {
+                            ForEach(Array(windows.enumerated()), id: \.offset) { _, window in
+                                detailField(windowTitle(window.limitWindowSeconds), value: usageDate(window.resetAt))
+                            }
+                        }
+                    }
+                }
+                if hasSpendDetails {
+                    VStack(alignment: .leading, spacing: 6) {
+                        detailHeading("个人支出额度")
+                        detailGrid {
+                            ForEach(amounts, id: \.0) { label, amount in
+                                detailField(label, value: amount)
+                            }
+                            if let spendReset { detailField("重置时间", value: spendReset) }
+                        }
+                    }
+                }
+                resetCards(response, request: request, current: current, isUpdating: isUpdating)
+            }
+        }
+    }
+
+    @ViewBuilder
     private func resetCards(_ response: CodexAccountUsageResponse, request: UsageRequest, current: CodexAccountCurrent?, isUpdating: Bool) -> some View {
         let cards = response.resetCards ?? (response.usage.resetCreditExpiries ?? []).map {
             CodexResetCard(id: "", expiresAt: $0, neverExpires: nil)
         }
         if response.usage.resetCredits > 0 {
-            agentSettingsFieldLabel("重置卡")
-            let layout = dynamicTypeSize.isAccessibilitySize
-                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
-                : AnyLayout(HStackLayout(spacing: 8))
-            ForEach(Array(cards.enumerated()), id: \.offset) { _, card in
-                let expiry = resetExpiry(card)
-                if let current, !card.id.isEmpty {
-                    layout {
-                        detail(expiry)
-                        rowAction("使用重置卡", id: "codex-account-use-reset-\(card.id)") {
-                            let title = current.account.map(accountTitle) ?? "当前 Codex 账号".localizedForApp
-                            page = .reset(ResetIntent(card: card, liveRevision: request.revision, accountName: title))
+            VStack(alignment: .leading, spacing: 6) {
+                detailHeading("重置卡")
+                if !cards.isEmpty {
+                    detailGrid {
+                        ForEach(Array(cards.enumerated()), id: \.offset) { _, card in
+                            VStack(alignment: .leading, spacing: 2) {
+                                detailField("到期时间", value: resetExpiry(card, includesLabel: false))
+                                if let current, !card.id.isEmpty {
+                                    rowAction("使用重置卡", id: "codex-account-use-reset-\(card.id)") {
+                                        let title = current.account.map(accountTitle) ?? "当前 Codex 账号".localizedForApp
+                                        page = .reset(ResetIntent(card: card, liveRevision: request.revision, accountName: title))
+                                    }
+                                    .disabled(isUpdating)
+                                    .accessibilityValue(resetExpiry(card))
+                                }
+                            }
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 6)
+                            .background(QuartetTheme.surface, in: RoundedRectangle(cornerRadius: 8))
+                            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(QuartetTheme.divider.opacity(0.6)))
                         }
-                        .disabled(isUpdating)
-                        .accessibilityValue(expiry)
                     }
-                } else {
-                    detail(expiry)
                 }
             }
         }
@@ -347,14 +392,15 @@ struct CodexAccountsSettingsView: View {
 
     private func usageDate(_ seconds: Int64) -> String {
         Date(timeIntervalSince1970: Double(seconds))
-            .formatted(.dateTime.year().month(.twoDigits).day(.twoDigits).hour().minute().locale(locale))
+            .formatted(.dateTime.year().month(.twoDigits).day(.twoDigits).hour().minute(.twoDigits).locale(locale))
     }
 
-    private func resetExpiry(_ card: CodexResetCard) -> String {
+    private func resetExpiry(_ card: CodexResetCard, includesLabel: Bool = true) -> String {
         guard let expiresAt = card.expiresAt, expiresAt > 0 else {
             return (card.neverExpires == true ? "长期有效" : "到期时间未提供").localizedForApp
         }
-        return AppLanguage.localizedFormat("%@ 到期", usageDate(expiresAt))
+        let time = usageDate(expiresAt)
+        return includesLabel ? AppLanguage.localizedFormat("%@ 到期", time) : time
     }
 
     private func accountRow(_ account: CodexAccount?, target: UsageTarget, in snapshot: CodexAccountsResponse) -> some View {
@@ -382,40 +428,28 @@ struct CodexAccountsSettingsView: View {
             } else if let current {
                 identityTitle(statusTitle(current.status).localizedForApp)
             }
-            WrappingHStack(spacing: 6, rowAlignment: .center) {
-                if let account, current == nil {
-                    rowAction("切换", id: "codex-account-switch-\(account.id)") {
-                        openActivation(account, from: snapshot.current)
-                    }
-                    .accessibilityLabel(AppLanguage.localizedFormat("切换到 %@", accountTitle(account)))
-                } else if current?.account != nil, savedID == nil {
-                    rowAction("保存", id: "codex-account-capture-current") { openForm("capture") }
-                        .accessibilityLabel("保存本机当前账号".localizedForApp)
+            if let account, current == nil {
+                rowAction("切换", id: "codex-account-switch-\(account.id)") {
+                    openActivation(account, from: snapshot.current)
                 }
-                detailsButton(account: account, rowID: rowID, savedID: savedID, expanded: expanded)
+                .accessibilityLabel(AppLanguage.localizedFormat("切换到 %@", accountTitle(account)))
+            } else if current?.account != nil, savedID == nil {
+                rowAction("保存", id: "codex-account-capture-current") { openForm("capture") }
+                    .accessibilityLabel("保存本机当前账号".localizedForApp)
             }
         }
 
         return VStack(alignment: .leading, spacing: 8) {
-            if let request {
-                let usage = usageSummary(for: request, read: read, rowID: rowID)
-                let stacked = VStack(alignment: .leading, spacing: 4) {
-                    identity
-                    usage
-                }
-                if dynamicTypeSize.isAccessibilitySize {
-                    stacked
-                } else {
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 12) {
-                            identity.frame(idealWidth: summaryIdentityWidth, maxWidth: .infinity, alignment: .leading)
-                            usage.fixedSize(horizontal: true, vertical: false)
-                        }
-                        stacked
+            HStack(spacing: 4) {
+                Group {
+                    if let request {
+                        accountSummary(identity: identity, usage: usageSummary(for: request, read: read, rowID: rowID))
+                    } else {
+                        identity
                     }
                 }
-            } else {
-                identity
+                .frame(maxWidth: .infinity, alignment: .leading)
+                detailsButton(account: account, rowID: rowID, savedID: savedID, expanded: expanded)
             }
             if let current {
                 let errors = [current.error, current.blockedReason, current.validationError].compactMap { $0 }
@@ -425,15 +459,36 @@ struct CodexAccountsSettingsView: View {
             }
             if expanded {
                 agentSettingsDivider()
-                accountDetails(account, current: current, isSaved: savedID != nil, request: request, read: read)
+                accountDetails(account, current: current, isSaved: savedID != nil, showsEmail: showsEmail, request: request, read: read)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .background(showsCurrentBadge ? QuartetTheme.accent.opacity(0.07) : Color.clear)
+        .contentShape(Rectangle())
+        .onTapGesture { toggleAccount(rowID) }
         .task(id: request) {
             if let request { await loadUsage(request) }
+        }
+    }
+
+    @ViewBuilder
+    private func accountSummary(identity: some View, usage: some View) -> some View {
+        let stacked = VStack(alignment: .leading, spacing: 4) {
+            identity
+            usage
+        }
+        if dynamicTypeSize.isAccessibilitySize {
+            stacked
+        } else {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) {
+                    identity.frame(idealWidth: summaryIdentityWidth, maxWidth: .infinity, alignment: .leading)
+                    usage.fixedSize(horizontal: true, vertical: false)
+                }
+                stacked
+            }
         }
     }
 
@@ -475,22 +530,22 @@ struct CodexAccountsSettingsView: View {
         }
     }
 
+    private func toggleAccount(_ rowID: String) {
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
+            if expandedAccounts.contains(rowID) { expandedAccounts.remove(rowID) }
+            else { expandedAccounts.insert(rowID) }
+        }
+    }
+
     private func detailsButton(account: CodexAccount?, rowID: String, savedID: String?, expanded: Bool) -> some View {
-        Button {
-            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
-                if expanded { expandedAccounts.remove(rowID) }
-                else { expandedAccounts.insert(rowID) }
-            }
-        } label: {
-            HStack(spacing: 4) {
-                Text("详情")
-                Image(systemName: expanded ? "chevron.up" : "chevron.down")
-                    .font(.quartet(.compact, weight: .semibold))
-            }
-            .font(.quartet(.detail, weight: .medium))
-            .foregroundStyle(QuartetTheme.secondaryText)
-            .frame(minWidth: 44, minHeight: 44)
-            .contentShape(Rectangle())
+        Button { toggleAccount(rowID) } label: {
+            Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                .font(.quartet(.compact, weight: .semibold))
+                .foregroundStyle(QuartetTheme.secondaryText)
+                .frame(width: 28, height: 28)
+                .background(QuartetTheme.elevated, in: RoundedRectangle(cornerRadius: 8))
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(account.map {
@@ -539,31 +594,54 @@ struct CodexAccountsSettingsView: View {
             .fixedSize(horizontal: false, vertical: true)
     }
 
-    @ViewBuilder
     private func currentStatusDetails(_ current: CodexAccountCurrent) -> some View {
-        if current.account != nil { agentSettingsHint(statusTitle(current.status)) }
-        AgentSettingsMonoRow(label: "目录", value: current.home)
-        detail("auth.json: \((current.hasAuth ? "已存在" : "缺失").localizedForApp) · config.toml: \((current.hasConfig ? "已存在" : "缺失").localizedForApp)")
-        detail("\("Agent 可用性".localizedForApp): \(availabilityTitle(current.availability).localizedForApp)")
-        agentSettingsHint("账号库由此 Quartet 后端共享。切换影响后续 Codex 执行；请先退出使用同一目录的外部 Codex CLI 或 IDE 会话。")
+        detailPanel("本机状态") {
+            detailGrid {
+                if current.account != nil {
+                    detailField("登录状态", value: statusTitle(current.status).localizedForApp)
+                }
+                detailField("Agent 可用性", value: availabilityTitle(current.availability).localizedForApp)
+                detailField("auth.json", value: (current.hasAuth ? "已存在" : "缺失").localizedForApp)
+                detailField("config.toml", value: (current.hasConfig ? "已存在" : "缺失").localizedForApp)
+            }
+            AgentSettingsMonoRow(label: "目录", value: current.home)
+            agentSettingsHint("账号库由此 Quartet 后端共享。切换影响后续 Codex 执行；请先退出使用同一目录的外部 Codex CLI 或 IDE 会话。")
+        }
     }
 
     @ViewBuilder
     private func accountDetails(
-        _ account: CodexAccount?, current: CodexAccountCurrent?, isSaved: Bool, request: UsageRequest?, read: UsageRead?
+        _ account: CodexAccount?, current: CodexAccountCurrent?, isSaved: Bool, showsEmail: Bool, request: UsageRequest?, read: UsageRead?
     ) -> some View {
-        if let request, let response = read?.response {
-            resetCards(response, request: request, current: current, isUpdating: read?.request != request)
+        let email = showsEmail ? nil : account.flatMap(accountEmail)
+        let layout = horizontalSizeClass == .regular && !dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(HStackLayout(alignment: .top, spacing: 10))
+            : AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+        layout {
+            if let request, let response = read?.response {
+                usageDetails(response, request: request, current: current, isUpdating: read?.request != request)
+            }
+            if isSaved || email != nil || current != nil {
+                VStack(alignment: .leading, spacing: 8) {
+                    if isSaved || email != nil {
+                        detailPanel("账号信息") {
+                            if let email { detailField("邮箱", value: email) }
+                            if isSaved, let account {
+                                detailGrid {
+                                    detailField("配置", value: (account.hasConfig ? "附带 config.toml" : "仅登录态").localizedForApp)
+                                    if let model = account.model, !model.isEmpty { detailField("模型", value: model) }
+                                    if let provider = account.provider, !provider.isEmpty { detailField("服务商", value: provider) }
+                                    detailField("账号更新", value: accountDate(account.updatedAt))
+                                    detailField("上次启用", value: accountDate(account.lastUsedAt))
+                                }
+                                if !account.note.isEmpty { detailField("备注", value: account.note) }
+                            }
+                        }
+                    }
+                    if let current { currentStatusDetails(current) }
+                }
+            }
         }
-        if let account, let email = accountEmail(account) { detail(email) }
-        if isSaved, let account {
-            if !account.note.isEmpty { detail(account.note) }
-            let config = (account.hasConfig ? "附带 config.toml" : "仅登录态").localizedForApp
-            detail([config, account.model, account.provider].compactMap { $0 }.joined(separator: " · "))
-            detail("\("账号更新".localizedForApp) · \(accountDate(account.updatedAt))")
-            detail("\("上次启用".localizedForApp) · \(accountDate(account.lastUsedAt))")
-        }
-        if let current { currentStatusDetails(current) }
         if isSaved, let account {
             WrappingHStack(spacing: 8) {
                 if let current, account.hasConfig {
@@ -579,6 +657,46 @@ struct CodexAccountsSettingsView: View {
                 }
             }
         }
+    }
+
+    private func detailPanel<Content: View>(_ title: String? = nil, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if let title { detailHeading(title) }
+            content()
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(QuartetTheme.canvas, in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(QuartetTheme.divider.opacity(0.6)))
+    }
+
+    private func detailHeading(_ title: String) -> some View {
+        Text(title.localizedForApp)
+            .font(.quartet(.detail, weight: .semibold))
+            .foregroundStyle(QuartetTheme.primaryText)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private func detailGrid<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        let column = dynamicTypeSize.isAccessibilitySize
+            ? GridItem(.flexible(), alignment: .topLeading)
+            : GridItem(.adaptive(minimum: detailFieldWidth), spacing: 8, alignment: .topLeading)
+        return LazyVGrid(columns: [column], alignment: .leading, spacing: 8, content: content)
+    }
+
+    private func detailField(_ label: String, value: String) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(label.localizedForApp)
+                .font(.quartet(.compact))
+                .foregroundStyle(QuartetTheme.secondaryText)
+            Text(value)
+                .font(.quartet(.detail, weight: .medium))
+                .foregroundStyle(QuartetTheme.primaryText)
+                .textSelection(.enabled)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 
     private func activationContent(_ account: CodexAccount, from current: CodexAccountCurrent, appliesCurrentConfig: Bool) -> some View {
@@ -751,6 +869,7 @@ struct CodexAccountsSettingsView: View {
             Text(title.localizedForApp)
                 .font(.quartet(.detail, weight: .semibold))
                 .foregroundStyle(tint)
+                .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 6)
                 .frame(minWidth: 44, minHeight: 44)
                 .contentShape(Rectangle())
@@ -1015,7 +1134,7 @@ struct CodexAccountsSettingsView: View {
     private func accountDate(_ value: Int64?) -> String {
         guard let value, value > 0 else { return "无记录".localizedForApp }
         return Date(timeIntervalSince1970: Double(value) / 1000)
-            .formatted(.dateTime.month(.abbreviated).day().hour(.twoDigits(amPM: .omitted)).minute().locale(locale))
+            .formatted(.dateTime.month(.abbreviated).day().hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(locale))
     }
 
     private func loginLinks(_ output: String) -> [URL] {

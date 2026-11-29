@@ -49,6 +49,13 @@ function AccountErrorDetails({ detail, summary }: { detail: string; summary: str
   </details>;
 }
 
+function AccountDetailField({ label, children, wide }: { label: string; children: ReactNode; wide?: boolean }) {
+  return <div className={wide ? 'codex-detail-wide' : undefined}>
+    <dt>{label}</dt>
+    <dd>{children}</dd>
+  </div>;
+}
+
 interface CodexAccountRowProps {
   account: CodexAccount;
   name: string;
@@ -57,12 +64,15 @@ interface CodexAccountRowProps {
   refresh: number;
   disabled: boolean;
   action?: ReactNode;
+  detailActions?: ReactNode;
   children: ReactNode;
   formatTime: (unix: number) => string;
   onRedeem?: (card: CodexResetCard) => void;
 }
 
-function CodexAccountRow({ account, name, current, revision, refresh, disabled, action, children, formatTime, onRedeem }: CodexAccountRowProps) {
+function CodexAccountRow({
+  account, name, current, revision, refresh, disabled, action, detailActions, children, formatTime, onRedeem,
+}: CodexAccountRowProps) {
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState(false);
   const [usage, setUsage] = useState<AccountUsageState | null>(null);
@@ -98,8 +108,14 @@ function CodexAccountRow({ account, name, current, revision, refresh, disabled, 
     : t(`${baseKey}.resetCardSummary`, { count: resetCount });
   const quotaStatus = loading ? t('agentUsage.loading') : t(`${baseKey}.${current?.blocked_reason ? 'usageBlocked'
     : account.auth_type === 'api_key' ? 'usageAPIKey' : 'quotaError'}`);
+  const toggleDetails = () => setExpanded((value) => !value);
 
-  return <li className="codex-account-item" data-current={highlighted || undefined}>
+  return <li className="codex-account-item" data-current={highlighted || undefined} onClick={(event) => {
+    if (!(event.target instanceof Element) || event.target.closest('button, a, details')) return;
+    const selection = event.currentTarget.ownerDocument.getSelection();
+    if (selection && !selection.isCollapsed && selection.containsNode(event.currentTarget, true)) return;
+    toggleDetails();
+  }}>
     <div className="codex-account-row-main">
       <div className="codex-account-identity">
         <div className="codex-account-name">
@@ -115,15 +131,18 @@ function CodexAccountRow({ account, name, current, revision, refresh, disabled, 
       <div className="codex-account-row-actions">
         {action}
         <button type="button" className="codex-account-disclosure" aria-expanded={expanded} aria-controls={detailsID}
-          aria-label={t(`${baseKey}.detailsFor`, { name })} onClick={() => setExpanded(!expanded)}>{t(`${baseKey}.accountDetails`)}</button>
+          aria-label={t(`${baseKey}.detailsFor`, { name })} onClick={toggleDetails} />
       </div>
     </div>
-    <div id={detailsID} className="codex-account-expanded codex-account-technical" hidden={!expanded}>
+    <div id={detailsID} className="codex-account-expanded" hidden={!expanded}>
       {expanded && <>
         {shownUsage?.error && <AccountErrorDetails detail={shownUsage.error} summary={t(`${baseKey}.usageError`)} />}
-        {snapshot && <CodexAccountUsagePanel snapshot={snapshot} formatTime={formatTime} disabled={disabled} onRedeem={onRedeem} />}
+        <div className="codex-account-detail-panels">
+          {snapshot && <CodexAccountUsagePanel snapshot={snapshot} formatTime={formatTime} disabled={disabled} onRedeem={onRedeem} />}
+          {children}
+        </div>
         {snapshot?.reset_cards_error && <AccountErrorDetails detail={snapshot.reset_cards_error} summary={t(`${baseKey}.resetDetailsUnavailable`)} />}
-        {children}
+        {detailActions}
       </>}
     </div>
   </li>;
@@ -451,16 +470,23 @@ export function CodexAccountsSettings({ onChanged }: { onChanged?: () => void })
     Number(right.id === current?.managed_id) - Number(left.id === current?.managed_id));
   const localAccount = current?.managed_id ? undefined : current?.account;
   const currentErrors = [current?.error, current?.blocked_reason, current?.validation_error].filter(Boolean).join('\n\n');
-  const currentDetails = current && <>
-    {current.account && current.status !== 'managed' && <p>{label(`currentStatus.${current.status}`)}</p>}
-    <p>{label('availability')} · {label(`availabilityStatus.${current.availability}`)}</p>
-    <code className="codex-account-path">{current.home}</code>
-    <p>auth.json · {label(current.has_auth ? 'present' : 'missing')}</p>
-    <p>config.toml · {label(current.has_config ? 'present' : 'missing')}</p>
-    {!!current.validated_at && <p>{label('validatedAt')} · {new Date(current.validated_at).toLocaleString(i18n.language)}</p>}
-    <p>{label('scopeHint')}</p>
+  const currentDetails = current && <section className="codex-account-detail-panel">
+    <h5>{label('serverStatus')}</h5>
+    <dl className="codex-detail-fields">
+      {current.account && current.status !== 'managed' && <AccountDetailField label={label('currentLoginStatus')}>
+        {label(`currentStatus.${current.status}`)}
+      </AccountDetailField>}
+      <AccountDetailField label={label('availability')}>{label(`availabilityStatus.${current.availability}`)}</AccountDetailField>
+      {!!current.validated_at && <AccountDetailField label={label('validatedAt')}>
+        {new Date(current.validated_at).toLocaleString(i18n.language)}
+      </AccountDetailField>}
+      <AccountDetailField label="auth.json">{label(current.has_auth ? 'present' : 'missing')}</AccountDetailField>
+      <AccountDetailField label="config.toml">{label(current.has_config ? 'present' : 'missing')}</AccountDetailField>
+      <AccountDetailField label={label('directory')} wide><code className="codex-account-path">{current.home}</code></AccountDetailField>
+    </dl>
+    <p className="codex-account-hint">{label('scopeHint')}</p>
     {currentErrors && <AccountErrorDetails detail={currentErrors} summary={label('statusError')} />}
-  </>;
+  </section>;
 
   const renderAccount = (account: CodexAccount, saved: boolean) => {
     if (!data || !current) return null;
@@ -469,27 +495,32 @@ export function CodexAccountsSettings({ onChanged }: { onChanged?: () => void })
     const action = !saved ? <button type="button" disabled={busy} aria-label={label('capture')}
       onClick={() => openForm('capture')}>{label('save')}</button> : !active ? <button type="button" disabled={busy}
       aria-label={t(`${baseKey}.switchTo`, { name })} onClick={() => openSwitch(account, false)}>{label('switch')}</button> : undefined;
+    const detailActions = saved && <div className="codex-account-actions">
+      {active && account.has_config && <button type="button" disabled={busy} onClick={() => openSwitch(account, true)}>{label('apply')}</button>}
+      {active && <button type="button" disabled={busy} onClick={() => openForm('capture')}>{label('capture')}</button>}
+      <button type="button" disabled={busy} onClick={() => openForm('update', account)}>{label('edit')}</button>
+      <button type="button" className="codex-account-danger" disabled={busy}
+        onClick={() => startConfirmation({ action: 'delete', account })}>{label('delete')}</button>
+    </div>;
 
     return <CodexAccountRow key={saved ? account.id : 'local'} account={account} name={name} current={active ? current : undefined}
       revision={active ? data.live_revision : data.revision} refresh={usageRefresh}
-      disabled={busy || refreshing} action={action} formatTime={usageTime} onRedeem={active && usageRevision ? (card) => {
+      disabled={busy || refreshing} action={action} detailActions={detailActions} formatTime={usageTime} onRedeem={active && usageRevision ? (card) => {
         setDialogError('');
         setResetIntent({ card, revision: usageRevision, accountName: name, operationId: newCodexOperationID() });
       } : undefined}>
-      {saved && <>
-        {account.note && <p className="codex-account-note">{account.note}</p>}
-        <p>{label(account.has_config ? 'withConfig' : 'authOnly')}{account.model ? ` · ${account.model}` : ''}{account.provider ? ` · ${account.provider}` : ''}</p>
-        <p>{label('updated')} · {accountTime(account.updated_at)}</p>
-        <p>{label('lastActivated')} · {accountTime(account.last_used_at)}</p>
-      </>}
+      {saved && <section className="codex-account-detail-panel">
+        <h5>{label('accountInfo')}</h5>
+        <dl className="codex-detail-fields">
+          <AccountDetailField label={label('configuration')}>{label(account.has_config ? 'withConfig' : 'authOnly')}</AccountDetailField>
+          {account.model && <AccountDetailField label={label('model')}>{account.model}</AccountDetailField>}
+          {account.provider && <AccountDetailField label={label('provider')}>{account.provider}</AccountDetailField>}
+          <AccountDetailField label={label('updated')}>{accountTime(account.updated_at)}</AccountDetailField>
+          <AccountDetailField label={label('lastActivated')}>{accountTime(account.last_used_at)}</AccountDetailField>
+          {account.note && <AccountDetailField label={label('note')} wide><span className="codex-account-note">{account.note}</span></AccountDetailField>}
+        </dl>
+      </section>}
       {active && currentDetails}
-      {saved && <div className="codex-account-actions">
-        {active && account.has_config && <button type="button" disabled={busy} onClick={() => openSwitch(account, true)}>{label('apply')}</button>}
-        {active && <button type="button" disabled={busy} onClick={() => openForm('capture')}>{label('capture')}</button>}
-        <button type="button" disabled={busy} onClick={() => openForm('update', account)}>{label('edit')}</button>
-        <button type="button" className="codex-account-danger" disabled={busy}
-          onClick={() => startConfirmation({ action: 'delete', account })}>{label('delete')}</button>
-      </div>}
     </CodexAccountRow>;
   };
 

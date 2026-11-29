@@ -21811,6 +21811,66 @@
         }
       }
     },
+    "账号信息" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Account information" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "账号信息" } }
+      }
+    },
+    "配置" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Configuration" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "配置" } }
+      }
+    },
+    "服务商" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Provider" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "服务商" } }
+      }
+    },
+    "邮箱" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Email" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "邮箱" } }
+      }
+    },
+    "本机状态" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Server status" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "本机状态" } }
+      }
+    },
+    "登录状态" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Sign-in status" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "登录状态" } }
+      }
+    },
+    "额度重置" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Quota resets" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "额度重置" } }
+      }
+    },
+    "重置时间" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Reset time" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "重置时间" } }
+      }
+    },
+    "上限" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Limit" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "上限" } }
+      }
+    },
+    "到期时间" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Expiry" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "到期时间" } }
+      }
+    },
     "重置卡": {
       "localizations": {
         "en": {
