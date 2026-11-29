@@ -2454,9 +2454,11 @@ final class AppModel: ObservableObject {
             return
         }
         isOpeningTaskPush = true
+        let openingGeneration = connectionGeneration
         defer {
             isOpeningTaskPush = false
-            if let next = pendingTaskPush, next != route {
+            if let next = pendingTaskPush,
+               next != route || (phase == .connected && openingGeneration != connectionGeneration) {
                 Task { await openPendingTaskPush() }
             }
         }
@@ -2479,7 +2481,8 @@ final class AppModel: ObservableObject {
         let generation = connectionGeneration
         do {
             let detail = try await jobDetail(id: route.jobID)
-            guard generation == connectionGeneration, pendingTaskPush == route else { return }
+            guard generation == connectionGeneration, pendingTaskPush == route,
+                  source.userID == signedInUserID, taskPush.source(for: route.bindingID) != nil else { return }
             if let runID = route.graphRunID, runID != detail.graphRunId {
                 throw APIError(summary: "工作流运行已不可用", detail: "此任务当前关联的工作流运行已变更。".localizedForApp)
             }

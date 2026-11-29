@@ -1,21 +1,8 @@
 import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { SystemStats } from '../../types/systemStats';
+import { byteParts, formatBytes } from '../../utils/bytes';
 import './SystemStatsCard.css';
-
-function byteParts(bytes: number, locale: string): { value: string; unit: string } {
-  const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
-  const index = bytes > 0 ? Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1) : 0;
-  return {
-    value: new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(bytes / 1024 ** index),
-    unit: units[index],
-  };
-}
-
-function formatBytes(bytes: number, locale: string): string {
-  const { value, unit } = byteParts(bytes, locale);
-  return `${value} ${unit}`;
-}
 
 function compactCapacity(value: NonNullable<SystemStats['memory']>, locale: string): string {
   const used = byteParts(value.usedBytes, locale);

@@ -179,6 +179,10 @@ struct APIClient: @unchecked Sendable {
         )
     }
 
+    func revokeTaskPush(installationID: String) async throws {
+        let _: StatusResponse = try await request(path: "api/v1/push/registrations/\(installationID)", method: "DELETE", timeout: 8)
+    }
+
     func workspaces() async throws -> WorkspacesResponse {
         try await request(path: "api/v1/workspace/list")
     }

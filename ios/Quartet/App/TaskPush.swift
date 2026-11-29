@@ -11,7 +11,8 @@ struct TaskPushRoute: Equatable, Sendable {
 
     init?(_ payload: [AnyHashable: Any]) {
         guard let bindingID = payload["bindingId"] as? String, UUID(uuidString: bindingID) != nil,
-              let jobID = payload["jobId"] as? String, !jobID.isEmpty else { return nil }
+              let jobID = payload["jobId"] as? String, !jobID.isEmpty,
+              jobID.rangeOfCharacter(from: CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_")).inverted) == nil else { return nil }
         self.bindingID = bindingID
         self.jobID = jobID
         sessionID = payload["sessionId"] as? String
@@ -133,6 +134,7 @@ final class TaskPushController: ObservableObject {
         let changedAccount = connection?.serverAddress != serverAddress || connection?.userID != userID
         connection = context
         self.language = language
+        requestedToken = false
         if changedAccount {
             error = nil
             let source = subscription(for: context)
@@ -354,6 +356,10 @@ final class TaskPushController: ObservableObject {
                 }
                 try await server.revokeTaskPush(token: token)
                 try KeychainStore.delete(account: key)
+            } else if let client {
+                try await client.revokeTaskPush(installationID: installationID)
+            } else {
+                throw APIError(summary: "通知撤销待同步", detail: "请重新连接该服务器以完成撤销。".localizedForApp)
             }
             if var latest = subscriptions.first(where: { $0.localID == source.localID && $0.revokeKey == key }) {
                 latest.revocationPending = false

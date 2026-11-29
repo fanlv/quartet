@@ -7,6 +7,7 @@ import { AgentManagement } from './AgentManagement';
 import { IMSettings } from './IMSettings';
 import { WorkspacesSettings } from './WorkspacesSettings';
 import { LogsSettings } from './LogsSettings';
+import { DataManagementSettings } from './DataManagementSettings';
 import { MessagePresetSettings } from './MessagePresetSettings';
 import type { SettingsNavTab, SettingsTab } from './Settings';
 import './WeChatSettings.css';
@@ -40,6 +41,8 @@ export function SettingsPanel({ activeTab, initialTab, workspaceId, onSettingsCh
       return <AgentManagement onChanged={onSettingsChanged} />;
     case 'im':
       return <IMSettings initialTab={initialTab === 'wechat' ? 'wechat' : 'lark'} />;
+    case 'storage':
+      return <DataManagementSettings />;
     case 'logs':
       return <LogsSettings />;
   }

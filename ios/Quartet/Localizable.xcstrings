@@ -22879,6 +22879,22 @@
         }
       }
     },
+    "请重新连接该服务器以完成撤销。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reconnect to this server to finish removing notifications."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请重新连接该服务器以完成撤销。"
+          }
+        }
+      }
+    },
     "查看通知错误": {
       "localizations": {
         "en": {

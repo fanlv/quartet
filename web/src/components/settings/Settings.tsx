@@ -7,7 +7,7 @@ const SettingsPanel = lazy(() =>
   import('./SettingsPanel').then((module) => ({ default: module.SettingsPanel })),
 );
 
-export type SettingsTab = 'general' | 'workspace' | 'message-presets' | 'account' | 'users' | 'roles' | 'eino' | 'prompt' | 'skill' | 'agents' | 'im' | 'lark' | 'wechat' | 'logs';
+export type SettingsTab = 'general' | 'workspace' | 'message-presets' | 'account' | 'users' | 'roles' | 'eino' | 'prompt' | 'skill' | 'agents' | 'im' | 'lark' | 'wechat' | 'storage' | 'logs';
 export type SettingsNavTab = Exclude<SettingsTab, 'users' | 'roles' | 'lark' | 'wechat'>;
 
 interface SettingsProps {
@@ -29,6 +29,7 @@ const tabDefs: { key: SettingsNavTab; labelKey: string; icon: string; permission
   { key: 'skill', labelKey: 'settings.tabs.skill', icon: '🧩', permission: 'skills.read' },
   { key: 'agents', labelKey: 'settings.tabs.agents', icon: '📦', permission: 'agent.manage' },
   { key: 'im', labelKey: 'settings.tabs.im', icon: '💬', anyPermissions: ['config.write', 'im.manage'] },
+  { key: 'storage', labelKey: 'settings.tabs.storage', icon: '💾', permission: 'system.manage' },
   { key: 'logs', labelKey: 'settings.tabs.logs', icon: '📋', permission: 'logs.manage' },
 ];
 

@@ -335,7 +335,7 @@ func (s *Service) deliver(ctx context.Context, item deliveryItem) deliveryResult
 	}
 	current := s.repo.Snapshot().Devices[item.bindingID]
 	if current != item.device {
-		delivery.Finished = false
+		result.delivery = item.delivery
 		return result
 	}
 	resp, err := s.apns.send(ctx, item.event, item.device, delivery.ID, now)

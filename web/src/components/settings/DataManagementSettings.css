@@ -1,0 +1,207 @@
+.data-management {
+  min-width: 0;
+}
+
+.data-storage-heading,
+.data-storage-overview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.data-storage-heading .settings-section-title {
+  margin: 0;
+}
+
+.data-storage-root {
+  margin: 16px 0;
+  color: var(--fg);
+  font-size: var(--text-control);
+}
+
+.data-storage-overview dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 24px;
+  margin: 0;
+}
+
+.data-storage-overview dt,
+.data-storage-note {
+  color: var(--muted);
+  font-size: var(--text-control);
+}
+
+.data-storage-overview dd {
+  margin: 2px 0 0;
+  color: var(--fg);
+  font-size: var(--text-title);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.data-storage-note {
+  margin: 12px 0 0;
+}
+
+.data-storage-section ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.data-storage-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
+}
+
+.data-storage-item > div:first-child {
+  min-width: 0;
+}
+
+.data-storage-item h4,
+.data-storage-item p {
+  margin: 0 0 4px;
+}
+
+.data-storage-item h4 {
+  font-size: var(--text-body);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.data-storage-item p,
+.data-storage-resolved,
+.data-storage-error {
+  font-size: var(--text-control);
+}
+
+.data-storage-item p,
+.data-storage-resolved {
+  color: var(--muted);
+}
+
+.data-storage-resolved > span {
+  display: block;
+  margin-top: 4px;
+  font-size: var(--text-caption);
+}
+
+.data-storage-path {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+}
+
+.data-storage-path code {
+  color: var(--muted);
+  font: var(--text-caption) / 1.5 var(--font-mono);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.data-storage-copy {
+  flex-shrink: 0;
+  min-height: var(--compact-control-height);
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
+  color: var(--accent-deep);
+  background: transparent;
+  font: inherit;
+  font-size: var(--text-caption);
+  cursor: pointer;
+}
+
+.data-storage-copy:hover {
+  background: var(--accent-soft);
+}
+
+.data-storage-item-actions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.data-storage-size {
+  color: var(--fg);
+  font-size: var(--text-control);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.data-management .settings-btn {
+  min-height: var(--compact-control-height);
+  padding: 4px 12px;
+  font-size: var(--text-control);
+}
+
+.data-management button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.data-management button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.data-storage-error {
+  color: var(--danger);
+}
+
+.data-storage-error summary {
+  cursor: pointer;
+}
+
+pre.data-storage-error,
+.data-storage-error pre {
+  max-height: 240px;
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  overflow: auto;
+  border-radius: 6px;
+  background: var(--danger-soft);
+  font: var(--text-caption) / 1.5 var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.data-storage-feedback > p {
+  margin: 12px 0 0;
+  color: var(--fg);
+  font-size: var(--text-small);
+}
+
+.data-storage-confirm-items {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.data-storage-confirm-items li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: var(--text-small);
+}
+
+@media (max-width: 640px) {
+  .data-storage-item {
+    flex-direction: column;
+    gap: 4px;
+  }
+}
