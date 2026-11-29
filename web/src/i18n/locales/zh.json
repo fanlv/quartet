@@ -27,6 +27,7 @@
   },
   "pushMessages": {
     "title": "推送消息",
+    "inbox": "收件箱",
     "back": "返回推送列表",
     "empty": "暂无推送消息",
     "select": "选择一条推送消息阅读。",

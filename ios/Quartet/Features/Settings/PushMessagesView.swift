@@ -8,6 +8,7 @@ private struct PushArticleRoute: Hashable {
 struct PushMessagesView: View {
     @ObservedObject var archive: PushArchive
     @Environment(\.locale) private var locale
+    @Environment(\.calendar) private var calendar
     @Environment(\.mainTabBarInset) private var mainTabBarInset
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var presentedError: PresentedError?
@@ -25,11 +26,6 @@ struct PushMessagesView: View {
             }
         }
         .background(QuartetTheme.canvas)
-        .navigationDestination(for: PushArticleRoute.self) { route in
-            PushMessageDetailView(archive: archive, id: route.id)
-                .quartetNavigationTitle("推送正文")
-                .quartetPlainNavigationBackButton()
-        }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button { archive.refresh() } label: {
@@ -53,33 +49,59 @@ struct PushMessagesView: View {
 
     private func messageList(_ snapshot: PushArchiveSnapshot) -> some View {
         let messages = snapshot.messages.values.sorted { ($0.createdAt, $0.id) > ($1.createdAt, $1.id) }
+        let days = Dictionary(grouping: messages) { calendar.startOfDay(for: $0.date) }
+            .sorted { $0.key > $1.key }
 
         return ScrollView {
-            VStack(alignment: .leading, spacing: 6) {
+            LazyVStack(alignment: .leading, spacing: 10) {
                 syncStatus(snapshot)
                     .padding(.horizontal, 4)
-                if messages.isEmpty {
+                if days.isEmpty {
                     if !archive.isSyncing {
-                        Text("暂无推送消息")
-                            .font(.quartet(.detail))
-                            .foregroundStyle(QuartetTheme.secondaryText)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 16)
+                        VStack(spacing: 10) {
+                            Image(systemName: "bell")
+                                .font(.quartet(.headline))
+                                .foregroundStyle(QuartetTheme.accentDeep)
+                                .frame(width: 40, height: 40)
+                                .background(QuartetTheme.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
+                                .accessibilityHidden(true)
+                            Text("暂无推送消息")
+                                .font(.quartet(.detail))
+                                .foregroundStyle(QuartetTheme.secondaryText)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 28)
+                        .quartetRecordListStyle()
                     }
                 } else {
-                    LazyVStack(spacing: 0) {
-                        ForEach(messages) { message in
-                            NavigationLink(value: PushArticleRoute(id: message.id)) {
-                                messageRow(message, snapshot: snapshot)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityIdentifier("push-message-\(message.id)")
-                            if message.id != messages.last?.id {
-                                Divider().overlay(QuartetTheme.divider)
+                    ForEach(days, id: \.key) { day, messages in
+                        LazyVStack(alignment: .leading, spacing: 0) {
+                            Text(day.formatted(.dateTime.year().month().day().locale(locale)))
+                                .font(.quartet(.compact, weight: .semibold).monospacedDigit())
+                                .foregroundStyle(QuartetTheme.secondaryText)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 7)
+                                .background(QuartetTheme.elevated.opacity(0.48))
+                                .accessibilityAddTraits(.isHeader)
+                            Divider().overlay(QuartetTheme.divider)
+
+                            ForEach(messages) { message in
+                                NavigationLink {
+                                    PushMessageDetailView(archive: archive, id: message.id)
+                                } label: {
+                                    messageRow(message, snapshot: snapshot)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityIdentifier("push-message-\(message.id)")
+                                if message.id != messages.last?.id {
+                                    Divider().overlay(QuartetTheme.divider)
+                                        .padding(.leading, 12)
+                                }
                             }
                         }
+                        .quartetRecordListStyle()
                     }
-                    .quartetRecordListStyle()
                 }
             }
             .padding(.horizontal, 16)
@@ -91,23 +113,20 @@ struct PushMessagesView: View {
     }
 
     private func messageRow(_ message: PushMessageSummary, snapshot: PushArchiveSnapshot) -> some View {
-        let metadataLayout = dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+        let unread = !snapshot.isRead(message)
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
             : AnyLayout(HStackLayout(spacing: 8))
-        return HStack(spacing: 8) {
+        return layout {
             VStack(alignment: .leading, spacing: 3) {
                 Text(message.title)
-                    .font(.quartet(.control, weight: .semibold))
+                    .font(.quartet(.control, weight: unread ? .semibold : .medium))
                     .foregroundStyle(QuartetTheme.primaryText)
                     .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
-                metadataLayout {
-                    Text(message.date.formatted(.dateTime.month().day().hour().minute().locale(locale)))
-                        .font(.quartet(.compact).monospacedDigit())
-                        .foregroundStyle(QuartetTheme.secondaryText)
-                    if !snapshot.isRead(message) {
-                        QuartetRecordStatus(title: "未读".localizedForApp, tint: QuartetTheme.accentDeep)
-                    }
-                }
+                Text(message.date.formatted(.dateTime.hour().minute().locale(locale)))
+                    .font(.quartet(.compact).monospacedDigit())
+                    .foregroundStyle(QuartetTheme.secondaryText)
+                    .accessibilityLabel(Text(message.date.formatted(.dateTime.month().day().hour().minute().locale(locale))))
                 if snapshot.bodies[message.id] == nil {
                     Text("正文尚未下载")
                         .font(.quartet(.compact))
@@ -115,13 +134,18 @@ struct PushMessagesView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Image(systemName: "chevron.right")
-                .font(.quartet(.compact, weight: .semibold))
-                .foregroundStyle(QuartetTheme.secondaryText)
-                .accessibilityHidden(true)
+            HStack(spacing: 8) {
+                if unread {
+                    QuartetRecordStatus(title: "未读".localizedForApp, tint: QuartetTheme.accentDeep)
+                }
+                Image(systemName: "chevron.right")
+                    .font(.quartet(.compact, weight: .semibold))
+                    .foregroundStyle(QuartetTheme.secondaryText)
+                    .accessibilityHidden(true)
+            }
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        .padding(.vertical, 10)
         .frame(minHeight: 44)
         .contentShape(Rectangle())
     }
@@ -157,6 +181,7 @@ struct PushMessagesView: View {
 
 private struct PushMessageDetailView: View {
     @ObservedObject var archive: PushArchive
+    @Environment(\.mainTabBarInset) private var mainTabBarInset
     let id: String
     @State private var result: (request: Request, value: Result<PushMessage, Error>)?
     @State private var revision = 0
@@ -178,9 +203,12 @@ private struct PushMessageDetailView: View {
             if let account = request.account, let result, result.request.account == account,
                case .success(let message) = result.value, message.createdAt == request.createdAt {
                 VStack(spacing: 0) {
-                    readStatus(for: message, account: account)
                     PushMessageArticle(message: message)
+                    Divider().overlay(QuartetTheme.divider)
+                    readStatus(for: message, account: account)
                 }
+                .background(QuartetTheme.surface)
+                .mainTabBarBottomInset(mainTabBarInset)
             } else if let result, result.request == request, case .failure(let error) = result.value {
                 AgentSettingsLoadFailure(detail: (error as? APIError)?.detail ?? String(reflecting: error)) { revision += 1 }
             } else if request.account == nil {
@@ -192,6 +220,8 @@ private struct PushMessageDetailView: View {
             }
         }
         .background(QuartetTheme.canvas)
+        .quartetNavigationTitle("推送正文")
+        .quartetPlainNavigationBackButton()
         .sheet(item: $presentedError) { ErrorDetailView(error: $0) }
         .task(id: request) {
             guard let account = request.account else { return }
@@ -210,7 +240,7 @@ private struct PushMessageDetailView: View {
 
     private func readStatus(for message: PushMessage, account: PushArchiveAccount) -> some View {
         let summary = archive.snapshot?.messages[id] ?? message.summary
-        return HStack {
+        return Group {
             if archive.snapshot?.isRead(summary) == true {
                 let pending = archive.snapshot?.pendingReads[id]?.createdAt == summary.createdAt
                 Label(LocalizedStringKey(pending ? "已读状态等待同步" : "已读"), systemImage: "checkmark.circle.fill")
@@ -243,9 +273,8 @@ private struct PushMessageDetailView: View {
                 .disabled(isMarkingRead)
                 .accessibilityIdentifier("push-message-mark-read")
             }
-            Spacer()
         }
-        .frame(minHeight: 44)
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .trailing)
         .padding(.horizontal, 16)
     }
 }
@@ -264,6 +293,9 @@ struct PushArchiveSheet: View {
         NavigationStack(path: $path) {
             PushMessagesView(archive: archive)
                 .quartetNavigationTitle("推送消息")
+                .navigationDestination(for: PushArticleRoute.self) { route in
+                    PushMessageDetailView(archive: archive, id: route.id)
+                }
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
                         Button("关闭") { dismiss() }
@@ -290,7 +322,6 @@ private struct PushMessageArticle: View {
             readingSize: readingSize,
             titleSize: titleSize
         )
-        .background(QuartetTheme.canvas)
         .accessibilityIdentifier("push-message-content")
     }
 }
@@ -336,26 +367,32 @@ private struct PushMessageWebContent: UIViewRepresentable {
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src https: http: data:">
         <style>
-        :root { color-scheme: light dark; --divider: color-mix(in srgb, CanvasText 18%, transparent); }
-        body { margin: 8px auto 24px; padding: 0 16px; max-width: 740px; color: CanvasText;
+        :root { color-scheme: light dark; --divider: color-mix(in srgb, CanvasText 18%, transparent);
+          --inset: color-mix(in srgb, CanvasText 4%, transparent); }
+        body { margin: 0 auto; padding: 18px 20px 24px; max-width: 740px; color: CanvasText;
           font-family: -apple-system, "PingFang SC", sans-serif; font-size: \(readingSize)px;
-          line-height: 1.65; overflow-wrap: anywhere; }
-        header { border-bottom: 1px solid var(--divider); padding-block-end: .55em; }
-        header h1 { font-size: \(titleSize)px; margin: 0; }
+          line-height: 1.7; overflow-wrap: anywhere; }
+        header { border-bottom: 1px solid var(--divider); padding-block-end: .8em; }
+        header h1 { font-size: \(titleSize)px; margin: 0 0 .15em; }
         time { font-size: .8em; color: GrayText; }
-        details { margin: .7em 0; border: 1px solid var(--divider); border-radius: 8px; padding-inline: .65em; }
-        details ul { list-style: none; padding: 0; margin: 0; }
+        details { margin: .8em 0; border: 1px solid var(--divider); border-radius: 10px;
+          padding-inline: .7em; background: var(--inset); }
+        details ul { list-style: none; padding: .2em 0; margin: 0; border-block-start: 1px solid var(--divider); }
         details li { margin-inline-start: calc(var(--depth) * .8em); }
         details summary, details a { box-sizing: border-box; min-height: 44px; padding: 10px 0; }
         details a { display: block; }
-        article { margin-block-start: .7em; }
-        article > * { margin-block: .55em; }
+        article { margin-block-start: 1em; }
+        article > * { margin-block: .7em; }
         article :is(ul, ol) { padding-inline-start: 1.5em; }
         h1, h2, h3, h4, h5, h6 { line-height: 1.35; }
+        article > * + :is(h1, h2, h3, h4, h5, h6) { margin-block-start: 1.35em; }
         h1 { font-size: 1.2em; } h2 { font-size: 1.1em; } h3, h4, h5, h6 { font-size: 1em; }
         pre, table { display: block; overflow-x: auto; }
         pre, td, th { border: 1px solid var(--divider); padding: .45em; }
+        pre { border-radius: 8px; background: var(--inset); }
+        :not(pre) > code { padding-inline: .25em; border-radius: 4px; background: var(--inset); }
         table { border-collapse: collapse; }
+        th { background: var(--inset); }
         img { max-width: 100%; height: auto; }
         blockquote { margin-inline: 0; border-inline-start: .2em solid var(--divider); padding-inline-start: .8em; }
         </style></head><body><header><h1>\(escaped(title))</h1><time>\(escaped(date))</time></header>

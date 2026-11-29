@@ -216,15 +216,21 @@ export default function TimerManagement({ permissions }: { permissions: string[]
   const showRows = !loading && hasRecords;
   const emptyMessageKey = isExecutionDetail ? 'timers.executionMissing'
     : showHistoryList && hasFilters ? 'timers.filters.noMatches' : `timers.emptyState.${view}`;
+  const addTimerButton = (
+    <button type="button" className="timer-button timer-button-primary" onClick={() => setEditor(null)}>
+      <TimerIcon name="plus" />{t('timers.add')}
+    </button>
+  );
   const recordState = loading ? (
     <div className="timer-state" role="status">
       <span className="timer-spinner" aria-hidden="true" />
       {t('common.loading')}
     </div>
   ) : !hasRecords && !(view === 'plans' ? planError : historyError) && (
-    <div className="timer-state">
+    <div className={`timer-state${showHistoryList ? '' : ' record-list-surface'}`}>
       <span className="record-list-icon"><TimerIcon name={viewIcons[view]} /></span>
       <p>{t(emptyMessageKey)}</p>
+      {view === 'plans' && canWrite && addTimerButton}
     </div>
   );
   const refreshButton = (
@@ -239,15 +245,11 @@ export default function TimerManagement({ permissions }: { permissions: string[]
         <nav className="timer-tabs" aria-label={t('timers.title')}>
           {views.map(tab => (
             <button className="timer-tab" type="button" key={tab} aria-current={view === tab ? 'page' : undefined} onClick={() => navigate(tab)}>
-              {t(`timers.${tab}`)}
+              <TimerIcon name={viewIcons[tab]} />{t(`timers.${tab}`)}
             </button>
           ))}
         </nav>
-        {canWrite && view === 'plans' && (
-          <button type="button" className="timer-button timer-add" onClick={() => setEditor(null)}>
-            <TimerIcon name="plus" />{t('timers.add')}
-          </button>
-        )}
+        {canWrite && view === 'plans' && (loading || hasRecords || planError) && addTimerButton}
       </div>
 
       <div className="timer-scroll" ref={scrollRef} tabIndex={-1}>
@@ -288,7 +290,7 @@ export default function TimerManagement({ permissions }: { permissions: string[]
                     actions={
                       <>
                         <div className="timer-actions">
-                          <button className="timer-button" type="button" onClick={() => navigate('executions', timer.id)}>{t('timers.executions')}</button>
+                          <button className="timer-button" type="button" onClick={() => navigate('executions', timer.id)}><TimerIcon name="history" />{t('timers.executions')}</button>
                         </div>
                         {(canWrite || canRun) && (
                           <div className="timer-actions">

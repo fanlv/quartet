@@ -1,11 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { loadPushMessage, loadPushMessages, markPushMessageRead } from '../api/pushMessages';
 import type { PushMessage, PushMessagePage, PushMessageSummary } from '../api/pushMessages';
 import { assignMarkdownHeadingIds, type MarkdownOutlineItem } from '../utils/markdownOutline';
-import { BackButton } from './BackButton';
 import './RecordList.css';
 import './PushMessagesPage.css';
 
@@ -21,6 +20,7 @@ export default function PushMessagesPage({ refreshKey }: { refreshKey: number })
   const [selectedId, setSelectedId] = useState<string>();
   const [readReceipts, setReadReceipts] = useState<Record<string, number>>({});
   const listRequest = useRef<AbortController | null>(null);
+  const selectedButton = useRef<HTMLButtonElement>(null);
 
   const recordRead = useCallback((message: PushMessageSummary, readAt: number) => {
     const key = messageVersion(message);
@@ -54,40 +54,64 @@ export default function PushMessagesPage({ refreshKey }: { refreshKey: number })
     return () => listRequest.current?.abort();
   }, [fetchList, refreshKey]);
 
+  useEffect(() => {
+    if (!selectedId) selectedButton.current?.focus({ preventScroll: true });
+  }, [selectedId]);
+
   const dateTime = new Intl.DateTimeFormat(i18n.resolvedLanguage, { dateStyle: 'medium', timeStyle: 'short' });
+  const dayLabel = new Intl.DateTimeFormat(i18n.resolvedLanguage, { dateStyle: 'medium' });
+  const clock = new Intl.DateTimeFormat(i18n.resolvedLanguage, { timeStyle: 'short' });
+  const days = new Map<string, PushMessageSummary[]>();
+  for (const message of page?.messages ?? []) {
+    const day = dayLabel.format(message.createdAt);
+    const group = days.get(day);
+    if (group) group.push(message);
+    else days.set(day, [message]);
+  }
 
   return (
     <main className={'push-messages-page' + (selectedId ? ' is-reading' : '')}>
-      <aside className="push-message-library" aria-label={t('pushMessages.title')}>
+      <aside className="push-message-library record-list-surface" aria-label={t('pushMessages.inbox')}>
         <div className="push-message-controls">
+          <h2>{t('pushMessages.inbox')}</h2>
           <button type="button" disabled={loading} onClick={() => void fetchList()}>{t('pushMessages.refresh')}</button>
         </div>
         <div className="push-message-list-scroll">
-          {!!page?.messages.length && (
-            <ul className="push-message-list">
-              {page.messages.map(item => (
-                <li key={item.id}>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedId(item.id)}
-                    aria-current={selectedId === item.id ? 'true' : undefined}
-                  >
-                    <span className="push-message-title">{item.title}</span>
-                    <span className="push-message-metadata">
-                      <time dateTime={new Date(item.createdAt).toISOString()}>{dateTime.format(item.createdAt)}</time>
-                      {!item.readAt && !readReceipts[messageVersion(item)] && (
-                        <span className="push-message-unread">{t('pushMessages.unread')}</span>
-                      )}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
+          {[...days].map(([day, messages]) => (
+            <section className="push-message-day" key={day}>
+              <h3>{day}</h3>
+              <ul className="push-message-list">
+                {messages.map(item => {
+                  const unread = !item.readAt && !readReceipts[messageVersion(item)];
+                  return (
+                    <li key={item.id}>
+                      <button
+                        type="button"
+                        onClick={event => {
+                          selectedButton.current = event.currentTarget;
+                          setSelectedId(item.id);
+                        }}
+                        aria-current={selectedId === item.id ? 'true' : undefined}
+                        data-unread={unread || undefined}
+                      >
+                        <span className="push-message-summary">
+                          <span className="push-message-title">{item.title}</span>
+                          <time dateTime={new Date(item.createdAt).toISOString()} aria-label={dateTime.format(item.createdAt)}>{clock.format(item.createdAt)}</time>
+                        </span>
+                        {unread && (
+                          <span className="push-message-unread">{t('pushMessages.unread')}</span>
+                        )}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ))}
           {loading && <p className="push-message-status" role="status">{t('common.loading')}</p>}
           {error && <pre className="push-message-status push-message-error" role="alert">{error}</pre>}
           {!loading && !error && page?.messages.length === 0 && (
-            <p className="push-message-status">{t('pushMessages.empty')}</p>
+            <PushMessageNotice>{t('pushMessages.empty')}</PushMessageNotice>
           )}
           {page?.nextCursor && (
             <button
@@ -108,10 +132,25 @@ export default function PushMessagesPage({ refreshKey }: { refreshKey: number })
           onRead={recordRead}
           onBack={() => setSelectedId(undefined)}
         />
-      ) : !!page?.messages.length && (
-        <p className="push-message-unselected">{t('pushMessages.select')}</p>
+      ) : days.size > 0 && (
+        <div className="push-message-unselected record-list-surface">
+          <PushMessageNotice>{t('pushMessages.select')}</PushMessageNotice>
+        </div>
       )}
     </main>
+  );
+}
+
+function PushMessageNotice({ children }: { children: ReactNode }) {
+  return (
+    <div className="push-message-notice">
+      <span className="record-list-icon">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" />
+        </svg>
+      </span>
+      <p>{children}</p>
+    </div>
   );
 }
 
@@ -128,6 +167,11 @@ function PushMessageDetail({ id, dateTime, readReceipts, onRead, onBack }: {
   const [readError, setReadError] = useState('');
   const [saving, setSaving] = useState(false);
   const [revision, setRevision] = useState(0);
+  const backToolbar = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    backToolbar.current?.querySelector('button')?.focus({ preventScroll: true });
+  }, []);
 
   useEffect(() => {
     const request = new AbortController();
@@ -156,12 +200,12 @@ function PushMessageDetail({ id, dateTime, readReceipts, onRead, onBack }: {
   const isRead = !!message && !!(message.readAt || readReceipts[messageVersion(message)]);
 
   return (
-    <section className="push-message-reader">
-      <div className="push-message-toolbar">
-        <BackButton label={t('pushMessages.back')} onClick={onBack} />
+    <section className="push-message-reader record-list-surface" aria-label={message?.title}>
+      <div className="push-message-toolbar" ref={backToolbar}>
+        <button type="button" onClick={onBack}>{t('pushMessages.back')}</button>
       </div>
       {message && (
-        <PushMessageArticle message={message} dateTime={dateTime}>
+        <PushMessageArticle message={message} dateTime={dateTime} readError={readError}>
           {isRead ? (
             <span className="push-message-read-state" role="status">{t('pushMessages.read')}</span>
           ) : (
@@ -169,11 +213,10 @@ function PushMessageDetail({ id, dateTime, readReceipts, onRead, onBack }: {
               {t('pushMessages.markRead')}
             </button>
           )}
-          {readError && <pre className="push-message-error" role="alert">{readError}</pre>}
         </PushMessageArticle>
       )}
       {error ? (
-        <div className="push-message-error" role="alert">
+        <div className="push-message-status push-message-error" role="alert">
           <pre>{error}</pre>
           <button type="button" onClick={() => { setError(''); setRevision(value => value + 1); }}>{t('common.retry')}</button>
         </div>
@@ -182,10 +225,11 @@ function PushMessageDetail({ id, dateTime, readReceipts, onRead, onBack }: {
   );
 }
 
-function PushMessageArticle({ message, dateTime, children }: {
+function PushMessageArticle({ message, dateTime, readError, children }: {
   message: PushMessage;
   dateTime: Intl.DateTimeFormat;
-  children: React.ReactNode;
+  readError: string;
+  children: ReactNode;
 }) {
   const { t } = useTranslation();
   const body = useRef<HTMLDivElement>(null);
@@ -196,14 +240,17 @@ function PushMessageArticle({ message, dateTime, children }: {
   }, [message.content]);
 
   return (
-    <article className="push-message-article record-list-surface">
+    <article className="push-message-article">
       <header>
-        <h2>{message.title}</h2>
-        <div className="push-message-metadata">
+        <div className="push-message-heading">
+          <h2>{message.title}</h2>
           <time dateTime={new Date(message.createdAt).toISOString()}>{dateTime.format(message.createdAt)}</time>
+        </div>
+        <div className="push-message-read-action">
           {children}
         </div>
       </header>
+      {readError && <pre className="push-message-error" role="alert">{readError}</pre>}
       {!!outline.length && (
         <details className="push-message-outline">
           <summary>{t('filePreview.outline')}</summary>

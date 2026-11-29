@@ -282,8 +282,10 @@ final class ChatViewModel: ObservableObject {
         thoughtLevelID = displayValue(refreshedThoughtLevelID)
     }
 
-    func start(route: ChatRoute, client: APIClient) async {
+    func start(route: ChatRoute, client: APIClient, initialDetail: JobDetail? = nil) async {
+        guard !Task.isCancelled else { return }
         stopStreaming()
+        let generation = streamGeneration
         historyGeneration &+= 1
         historyPrefetchTask?.cancel()
         historyPrefetchTask = nil
@@ -332,7 +334,13 @@ final class ChatViewModel: ObservableObject {
         let seededInitialDraftID = seedInitialDraftIfNeeded(route: route)
 
         do {
-            let detail = try await client.job(id: jobID)
+            let detail: JobDetail
+            if let initialDetail, initialDetail.id == jobID {
+                detail = initialDetail
+            } else {
+                detail = try await client.job(id: jobID)
+            }
+            guard generation == streamGeneration, !Task.isCancelled else { return }
             updateServerClock(detail.serverTime)
             if !isGraph {
                 do {
@@ -400,12 +408,14 @@ final class ChatViewModel: ObservableObject {
             }
             if !isGraph { applyServerQueue(serverQueue) }
 
+            guard generation == streamGeneration, !Task.isCancelled else { return }
             loading = false
             if isTurnRunning || sessionID != nil || route.initialMessage != nil || !(route.initialAttachments ?? []).isEmpty || route.initialImagePaths != nil || route.initialFileAttachments != nil {
                 startStreaming()
             }
             scheduleOutboxProcessing()
         } catch {
+            guard generation == streamGeneration, !Task.isCancelled else { return }
             loading = false
             let detail = errorText(error)
             errorDetail = detail

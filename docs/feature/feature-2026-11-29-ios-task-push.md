@@ -55,7 +55,7 @@ sequenceDiagram
 ### FR-3 展示提醒与打开任务
 
 - 锁屏通知以 Job 名称为标题，正文显示「任务已完成」或「任务执行失败」等执行结果。点按通知后，App 完成鉴权再读取对话和错误详情。 [Apple 通知格式](https://developer.apple.com/documentation/usernotifications/generating-a-remote-notification)
-- 点击通知时，App 按持久保存的绑定找到服务器和账号，必要时提示切换服务器或登录。冷启动时等到连接和鉴权完成，再打开对应对话或 Graph 运行。服务器不可用、权限不足或任务已删除时提示原因。
+- 点击通知时，App 按已保存的绑定定位服务器和账号，并直接打开目标 Job 的页面。连接和鉴权完成后，页面加载最新对话或 Graph 运行，同时刷新任务列表。连接中断时可在页面重试，登录失效时返回登录页。权限不足或任务已删除时可查看完整错误。
 - App 在前台时直接刷新任务界面，当前设备静默处理提醒。同一账号的其他后台设备仍可接收。远程登记成功后以 APNs 作为唯一完成提醒来源。旧版或未配置 APNs 的后端可继续为已授权用户提供本地提醒。用户关闭任务提醒时停用该设备上的两种提醒。 [Apple 前台通知和点击处理](https://developer.apple.com/documentation/usernotifications/handling-notifications-and-notification-related-actions)
 
 ### FR-4 重试与诊断

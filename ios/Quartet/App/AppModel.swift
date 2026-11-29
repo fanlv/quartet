@@ -12,9 +12,14 @@ struct NewConversationConfiguration {
     let thoughtLevelID: String
 }
 
-struct TaskPushDestination: Identifiable {
+struct TaskPushDestination: Identifiable, Hashable {
     let id = UUID()
-    let route: ChatRoute
+    let bindingID: String
+    let serverAddress: String
+    let userID: String
+    let jobID: String
+    let sessionID: String?
+    let graphRunID: String?
 }
 
 struct PushArchivePresentation: Identifiable {
@@ -81,6 +86,9 @@ final class AppModel: ObservableObject {
             csrfToken = ""
             permissions = []
             signedInUserID = nil
+            if taskPushDestination?.serverAddress != StorageKey.connectionIdentity(for: serverAddress) {
+                taskPushDestination = nil
+            }
             presentedPushArchive = nil
             configurePushArchive(nil)
             taskPush.disconnect()
@@ -156,6 +164,7 @@ final class AppModel: ObservableObject {
     private let networkMonitor = NWPathMonitor()
     private var networkAvailable: Bool?
     private var isInForeground = true
+    private var hasBecomeActive = false
     private var pushReconnectTask: Task<Void, Never>?
     private var isLeavingConnection = false
 
@@ -254,7 +263,7 @@ final class AppModel: ObservableObject {
     }
 
     var canPresentDashboard: Bool {
-        phase == .connected || hasDashboardContent || hasPushArchiveAccess
+        phase == .connected || hasDashboardContent || hasPushArchiveAccess || taskPushDestination != nil
     }
 
     var canBrowsePushArchive: Bool { isRunningUITests || hasPushArchiveAccess }
@@ -309,12 +318,17 @@ final class AppModel: ObservableObject {
         } else {
             await cacheStore.clear()
         }
-        guard hasValidatedConnection else {
+        if let destination = taskPushDestination,
+           destination.serverAddress != StorageKey.connectionIdentity(for: serverAddress) {
+            await prepareTaskPushConnection(destination)
+            return
+        }
+        guard hasValidatedConnection || hasTaskPushForCurrentServer else {
             phase = .disconnected
             await openPendingTaskPush()
             return
         }
-        restorePushArchiveAccount()
+        if hasValidatedConnection { restorePushArchiveAccount() }
         if networkAvailable == false {
             phase = .disconnected
             await openPendingTaskPush()
@@ -338,6 +352,8 @@ final class AppModel: ObservableObject {
         let requestedServerAddress = serverAddress
         let requestedUsername = username.trimmingCharacters(in: .whitespacesAndNewlines)
         let hadRequestedCredentials = !requestedUsername.isEmpty && !password.isEmpty
+        let previousUserID = signedInUserID ?? pushArchive.account?.userID
+        let requiresHealthCheck = !defaults.bool(forKey: StorageKey.connectionValidated) || hadRequestedCredentials
         configurePushArchive(hadRequestedCredentials ? nil : pushArchive.account)
         phase = .connecting
         hasPendingSync = true
@@ -371,27 +387,29 @@ final class AppModel: ObservableObject {
                 serverAddress: resolvedBaseURL.absoluteString,
                 notifyUnauthorized: false
             )
-            let health = try await client.health()
-            guard isCurrentConnectionRequest(
-                generation: generation,
-                requestedServerAddress: requestedServerAddress,
-                requestedUsername: requestedUsername
-            ) else {
-                finishSupersededConnectionIfNeeded(generation: generation)
-                return
-            }
-            guard health.authState == "ready" else {
-                let stateDetail = health.authError.flatMap { $0.isEmpty ? nil : $0 }.map { "\n\n\($0)" } ?? ""
-                throw APIError(
-                    summary: health.authState == "uninitialized" ? "Quartet 尚未初始化" : "认证配置需要恢复",
-                    detail: "请先在 Web 页面完成管理员初始化或恢复认证配置。\(stateDetail)"
-                )
+            async let healthRequest = client.health()
+            let validatedHealth = requiresHealthCheck ? try await healthRequest : nil
+            if let validatedHealth {
+                try validateHealth(validatedHealth)
             }
             let principal: AuthPrincipal
             do {
                 principal = try await client.currentUser()
             } catch {
-                guard !requestedUsername.isEmpty, !password.isEmpty else { throw error }
+                guard hadRequestedCredentials else {
+                    if (error as? APIError)?.httpStatusCode == 503 {
+                        try validateHealth(try await healthRequest)
+                    }
+                    throw error
+                }
+                guard isCurrentConnectionRequest(
+                    generation: generation,
+                    requestedServerAddress: requestedServerAddress,
+                    requestedUsername: requestedUsername
+                ) else {
+                    finishSupersededConnectionIfNeeded(generation: generation)
+                    return
+                }
                 principal = try await client.login(username: requestedUsername, password: password)
             }
             guard isCurrentConnectionRequest(
@@ -404,6 +422,17 @@ final class AppModel: ObservableObject {
             }
             if principal.user.mustChangePassword {
                 throw APIError(summary: "需要修改密码", detail: "该账号使用临时密码，请先在 Web 页面修改密码后再连接 iOS。")
+            }
+            if let previousUserID, previousUserID != principal.user.id {
+                workspaces = []
+                jobs = []
+                agentCatalogSnapshot = []
+                graphJobStates = [:]
+                optimisticJobExecutions = [:]
+                nextCursor = nil
+                hasMoreJobs = false
+                isUsingCachedData = false
+                rotateCredentialCacheNamespace()
             }
             serverAddress = entryClient.baseURL.absoluteString
             resolvedServerAddress = client.baseURL.absoluteString
@@ -422,9 +451,8 @@ final class AppModel: ObservableObject {
             defaults.set(username, forKey: StorageKey.username)
             defaults.set(true, forKey: StorageKey.connectionValidated)
             recordCurrentServerBookmark()
-            self.health = health
+            if let validatedHealth { health = validatedHealth }
             lastSyncFailureMessage = nil
-            connectionRevision &+= 1
             if !isRunningUITests {
                 if permissions.contains("job.read") {
                     let account = PushArchiveAccount(serverAddress: serverAddress, userID: principal.user.id)
@@ -439,13 +467,31 @@ final class AppModel: ObservableObject {
                     client: try makeClient(notifyUnauthorized: false), language: AppLanguage.currentLocale.identifier
                 )
             }
-            await refreshDashboard(
+            phase = .connected
+            connectionRevision &+= 1
+            async let dashboardSync: Void = refreshDashboard(
                 userInitiated: false,
                 presentFailure: true,
                 disconnectOnFailure: false
             )
+            if !requiresHealthCheck {
+                do {
+                    let response = try await healthRequest
+                    guard generation == connectionGeneration, !Task.isCancelled else { return }
+                    try validateHealth(response)
+                    health = response
+                } catch {
+                    guard generation == connectionGeneration, !Task.isCancelled else { return }
+                    present(error)
+                }
+            }
+            await dashboardSync
         } catch {
             guard generation == connectionGeneration else { return }
+            if Task.isCancelled {
+                finishSupersededConnectionIfNeeded(generation: generation)
+                return
+            }
             if let apiError = error as? APIError,
                apiError.httpStatusCode == 401,
                !hadRequestedCredentials {
@@ -460,11 +506,20 @@ final class AppModel: ObservableObject {
             let retryable = (error as? APIError)?.isRetryableConnectionFailure == true
             await handleSyncFailure(
                 error,
-                presentToUser: !hasDashboardContent && !(retryable && hasPushArchiveAccess),
+                presentToUser: taskPushDestination == nil && !hasDashboardContent && !(retryable && hasPushArchiveAccess),
                 disconnect: true
             )
             if retryable { schedulePushReconnect() }
         }
+    }
+
+    private func validateHealth(_ health: HealthResponse) throws {
+        guard health.authState != "ready" else { return }
+        let stateDetail = health.authError.flatMap { $0.isEmpty ? nil : $0 }.map { "\n\n\($0)" } ?? ""
+        throw APIError(
+            summary: health.authState == "uninitialized" ? "Quartet 尚未初始化" : "认证配置需要恢复",
+            detail: "请先在 Web 页面完成管理员初始化或恢复认证配置。\(stateDetail)"
+        )
     }
 
     func refreshDashboard(
@@ -568,7 +623,7 @@ final class AppModel: ObservableObject {
                   !Task.isCancelled else { return }
             await handleSyncFailure(
                 error,
-                presentToUser: presentFailure,
+                presentToUser: presentFailure && taskPushDestination == nil,
                 disconnect: disconnectOnFailure
             )
         }
@@ -615,7 +670,7 @@ final class AppModel: ObservableObject {
 
     func reloadJobs() async {
         guard !isRunningUITests else { return }
-        guard phase == .connected else { return }
+        guard phase == .connected, !isRefreshing else { return }
         await refreshDashboard(userInitiated: false)
     }
 
@@ -1691,16 +1746,27 @@ final class AppModel: ObservableObject {
         pushArchive.setNetworkAvailable(available)
         guard available, previous != true, isInForeground,
               phase == .disconnected || (phase == .connected && previous == false),
-              defaults.bool(forKey: StorageKey.connectionValidated) else { return }
+              shouldRestoreConnection else { return }
         await connect(refreshEntryAddress: true)
     }
 
+    private var hasTaskPushForCurrentServer: Bool {
+        guard let destination = taskPushDestination else { return false }
+        return destination.serverAddress == StorageKey.connectionIdentity(for: serverAddress)
+    }
+
+    private var shouldRestoreConnection: Bool {
+        defaults.bool(forKey: StorageKey.connectionValidated) || hasTaskPushForCurrentServer
+    }
+
     private func schedulePushReconnect() {
-        guard pushReconnectTask == nil, hasPushArchiveAccess, isInForeground, networkAvailable != false else { return }
+        guard pushReconnectTask == nil, hasPushArchiveAccess || hasTaskPushForCurrentServer,
+              isInForeground, networkAvailable != false else { return }
         pushReconnectTask = Task {
             do { try await Task.sleep(for: .seconds(30)) } catch { return }
             pushReconnectTask = nil
-            guard hasPushArchiveAccess, isInForeground, networkAvailable != false, phase == .disconnected else { return }
+            guard hasPushArchiveAccess || hasTaskPushForCurrentServer,
+                  isInForeground, networkAvailable != false, phase == .disconnected else { return }
             await connect(refreshEntryAddress: true)
         }
     }
@@ -1905,13 +1971,16 @@ final class AppModel: ObservableObject {
         guard !isRunningUITests else { return }
         switch phase {
         case .active:
+            let resumedFromBackground = !isInForeground
+            let shouldReconnect = hasBecomeActive || resumedFromBackground
+            hasBecomeActive = true
             isInForeground = true
             pushArchive.setForeground(true)
             taskPush.retryOtherRevocations()
-            if networkAvailable != false, defaults.bool(forKey: StorageKey.connectionValidated) {
+            if shouldReconnect, networkAvailable != false, shouldRestoreConnection {
                 if self.phase == .connecting {
-                    // A connection started before suspension may still be resolving the old target.
-                    // Supersede it so this foreground transition always owns a fresh entry lookup.
+                    // An .inactive transition on launch does not invalidate the ongoing connection.
+                    guard resumedFromBackground else { return }
                     connectionGeneration &+= 1
                     self.phase = .disconnected
                 }
@@ -1950,7 +2019,8 @@ final class AppModel: ObservableObject {
 
     private func leaveConnection(
         revokeServerSession: Bool = true,
-        clearingSessionCookies: Bool = true
+        clearingSessionCookies: Bool = true,
+        keepingTaskPushDestination: Bool = false
     ) async {
         guard !isLeavingConnection else { return }
         isLeavingConnection = true
@@ -2007,7 +2077,7 @@ final class AppModel: ObservableObject {
         password = ""
         csrfToken = ""
         signedInUserID = nil
-        taskPushDestination = nil
+        if !keepingTaskPushDestination { taskPushDestination = nil }
         presentedPushArchive = nil
         permissions = []
         rotateCredentialCacheNamespace()
@@ -2036,7 +2106,7 @@ final class AppModel: ObservableObject {
 
     /// 切到清单里的另一台后端。不撤销当前服务器的服务端会话、也不清它的 Cookie，
     /// 切回来时会话若仍有效就能免密直连。
-    func switchServer(to bookmark: ServerBookmark) async {
+    func switchServer(to bookmark: ServerBookmark, keepingTaskPushDestination: Bool = false) async {
         let currentIdentity = StorageKey.connectionIdentity(for: serverAddress)
         guard !isLeavingConnection else { return }
         guard bookmark.id != currentIdentity || phase != .connected else { return }
@@ -2047,7 +2117,10 @@ final class AppModel: ObservableObject {
             phase = .connected
             return
         }
-        await leaveConnection(revokeServerSession: false, clearingSessionCookies: false)
+        await leaveConnection(
+            revokeServerSession: false, clearingSessionCookies: false,
+            keepingTaskPushDestination: keepingTaskPushDestination
+        )
         // 先改地址：`serverAddress` 的 didSet 会推进世代并清空用户名，之后才能回填上次登录的用户名。
         serverAddress = bookmark.id
         username = bookmark.username
@@ -2534,7 +2607,7 @@ final class AppModel: ObservableObject {
         requestedServerAddress: String,
         requestedUsername: String
     ) -> Bool {
-        generation == connectionGeneration
+        !Task.isCancelled && generation == connectionGeneration
             && StorageKey.connectionIdentity(for: serverAddress)
                 == StorageKey.connectionIdentity(for: requestedServerAddress)
             && username.trimmingCharacters(in: .whitespacesAndNewlines) == requestedUsername
@@ -2601,8 +2674,31 @@ final class AppModel: ObservableObject {
 
     func openTaskPush(_ route: TaskPushRoute) {
         guard !isRunningUITests else { return }
-        pendingTaskPush = route
-        Task { await openPendingTaskPush() }
+        switch route.destination {
+        case .message:
+            pendingTaskPush = route
+            Task { await openPendingTaskPush() }
+        case .job(let jobID, let sessionID, let graphRunID):
+            pendingTaskPush = nil
+            guard let source = taskPush.source(for: route.bindingID) else {
+                present(APIError(summary: "任务提醒已失效", detail: "这条提醒的设备绑定已失效。".localizedForApp))
+                return
+            }
+            guard source.serverAddress == StorageKey.connectionIdentity(for: serverAddress)
+                    || serverBookmarks.contains(where: { $0.id == source.serverAddress }) else {
+                present(APIError(summary: "任务提醒已失效", detail: "此提醒来自已删除的服务器。".localizedForApp))
+                return
+            }
+            let destination = TaskPushDestination(
+                bindingID: route.bindingID, serverAddress: source.serverAddress, userID: source.userID,
+                jobID: jobID, sessionID: sessionID, graphRunID: graphRunID
+            )
+            presentedPushArchive = nil
+            taskPushDestination = destination
+            if phase != .booting {
+                Task { await prepareTaskPushConnection(destination) }
+            }
+        }
     }
 
     func receiveTaskPush(_ route: TaskPushRoute) {
@@ -2613,25 +2709,92 @@ final class AppModel: ObservableObject {
             }
             return
         }
-        guard phase == .connected, let source = taskPush.source(for: route.bindingID),
+        guard phase == .connected, !isRefreshing, let source = taskPush.source(for: route.bindingID),
               source.serverAddress == serverAddress, source.userID == signedInUserID else { return }
         Task { await refreshDashboard(userInitiated: false, disconnectOnFailure: false) }
     }
 
-    func takeTaskPushDestination() -> ChatRoute? {
-        defer { taskPushDestination = nil }
-        return taskPushDestination?.route
+    func dismissTaskPushDestination(_ destination: TaskPushDestination) {
+        guard taskPushDestination?.id == destination.id else { return }
+        taskPushDestination = nil
+    }
+
+    func prepareTaskPushConnection(_ destination: TaskPushDestination) async {
+        guard taskPushDestination?.id == destination.id, !isLeavingConnection else { return }
+        if destination.serverAddress != StorageKey.connectionIdentity(for: serverAddress) {
+            guard let bookmark = serverBookmarks.first(where: { $0.id == destination.serverAddress }) else {
+                dismissTaskPushDestination(destination)
+                present(APIError(summary: "任务提醒已失效", detail: "此提醒来自已删除的服务器。".localizedForApp))
+                return
+            }
+            await switchServer(to: bookmark, keepingTaskPushDestination: true)
+        } else if phase == .disconnected {
+            await connect(refreshEntryAddress: true)
+        }
+    }
+
+    func isTaskPushAccountCurrent(_ destination: TaskPushDestination) -> Bool {
+        destination.serverAddress == StorageKey.connectionIdentity(for: serverAddress)
+            && destination.userID == signedInUserID && permissions.contains("job.read")
+    }
+
+    func cachedTaskPushJobTitle(_ destination: TaskPushDestination) -> String? {
+        guard destination.serverAddress == StorageKey.connectionIdentity(for: serverAddress),
+              isTaskPushAccountCurrent(destination)
+                || (signedInUserID == nil && destination.userID == pushArchive.account?.userID) else { return nil }
+        return jobSummary(id: destination.jobID)?.displayTitle
+    }
+
+    func loadTaskPushJob(_ destination: TaskPushDestination) async throws -> (route: ChatRoute, detail: JobDetail) {
+        let generation = connectionGeneration
+        guard phase == .connected, taskPushDestination?.id == destination.id,
+              destination.serverAddress == StorageKey.connectionIdentity(for: serverAddress) else { throw CancellationError() }
+        guard signedInUserID == destination.userID else {
+            throw APIError(summary: "账号与任务提醒不匹配", detail: "请登录接收这条提醒的账号后重新打开。".localizedForApp)
+        }
+        guard permissions.contains("job.read") else {
+            throw APIError(summary: "权限不足", detail: "当前账号没有读取任务的权限。".localizedForApp)
+        }
+        guard taskPush.source(for: destination.bindingID) != nil else {
+            throw APIError(summary: "任务提醒已失效", detail: "这条提醒的设备绑定已失效。".localizedForApp)
+        }
+        let detail = try await jobDetail(id: destination.jobID)
+        guard generation == connectionGeneration, taskPushDestination?.id == destination.id,
+              isTaskPushAccountCurrent(destination), taskPush.source(for: destination.bindingID) != nil,
+              !Task.isCancelled else { throw CancellationError() }
+        if let runID = destination.graphRunID, runID != detail.graphRunId {
+            throw APIError(summary: "工作流运行已不可用", detail: "此任务当前关联的工作流运行已变更。".localizedForApp)
+        }
+        if let sessionID = destination.sessionID,
+           !(detail.sessionIds ?? []).contains(sessionID), !(detail.graphSessionIds ?? []).contains(sessionID) {
+            throw APIError(summary: "任务会话已不可用", detail: "此提醒对应的会话已无法打开。".localizedForApp)
+        }
+        let format = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
+        let created = (try? format.parse(detail.createdAt)) ?? (try? Date.ISO8601FormatStyle().parse(detail.createdAt))
+        let updated = (try? format.parse(detail.updatedAt)) ?? (try? Date.ISO8601FormatStyle().parse(detail.updatedAt))
+        let summary = JobSummary(
+            id: detail.id, title: detail.title, modelId: detail.firstModelId, status: detail.status,
+            mode: detail.mode, workspaceId: detail.workspaceId, workdir: detail.workdir,
+            createdAt: Int64((created?.timeIntervalSince1970 ?? 0) * 1_000),
+            updatedAt: Int64((updated?.timeIntervalSince1970 ?? 0) * 1_000), pinnedAt: nil,
+            sessionCount: detail.sessionCount, scheduleId: detail.scheduleId, shareToken: nil,
+            agentId: detail.initialAgentId, acpMode: detail.initialAcpMode, acpThoughtLevel: detail.initialAcpThoughtLevel
+        )
+        return (ChatRoute(
+            summary: summary, agentType: summary.agentId, modelID: summary.modelId, modeID: summary.acpMode,
+            thoughtLevelID: summary.acpThoughtLevel, targetSessionID: destination.sessionID
+        ), detail)
     }
 
     private func openPendingTaskPush() async {
-        guard !isOpeningTaskPush, phase != .booting, let route = pendingTaskPush else { return }
+        guard !isOpeningTaskPush, phase != .booting, let route = pendingTaskPush,
+              case .message(let id) = route.destination else { return }
         guard let source = taskPush.source(for: route.bindingID) else {
             pendingTaskPush = nil
             present(APIError(summary: "任务提醒已失效", detail: "这条提醒的设备绑定已失效。".localizedForApp))
             return
         }
-        if case .message(let id) = route.destination,
-           pushArchive.account == PushArchiveAccount(serverAddress: source.serverAddress, userID: source.userID) {
+        if pushArchive.account == PushArchiveAccount(serverAddress: source.serverAddress, userID: source.userID) {
             pendingTaskPush = nil
             presentedPushArchive = PushArchivePresentation(messageID: id)
             pushArchive.refresh(afterCurrent: true)
@@ -2663,55 +2826,16 @@ final class AppModel: ObservableObject {
             return
         }
 
-        let generation = connectionGeneration
-        if case .message(let id) = route.destination {
-            guard hasPushArchiveAccess else {
-                pendingTaskPush = nil
-                present(APIError(summary: "权限不足", detail: "当前账号没有读取推送消息的权限。".localizedForApp))
-                return
-            }
-            guard taskPush.source(for: route.bindingID) != nil else {
-                pendingTaskPush = nil
-                present(APIError(summary: "任务提醒已失效", detail: "这条提醒的设备绑定已失效。".localizedForApp))
-                return
-            }
-            pendingTaskPush = nil
-            presentedPushArchive = PushArchivePresentation(messageID: id)
+        pendingTaskPush = nil
+        guard hasPushArchiveAccess else {
+            present(APIError(summary: "权限不足", detail: "当前账号没有读取推送消息的权限。".localizedForApp))
             return
         }
-        do {
-            guard case .job(let jobID, let sessionID, let graphRunID) = route.destination else { return }
-            let detail = try await jobDetail(id: jobID)
-            guard generation == connectionGeneration, pendingTaskPush == route,
-                  source.userID == signedInUserID, taskPush.source(for: route.bindingID) != nil else { return }
-            if let runID = graphRunID, runID != detail.graphRunId {
-                throw APIError(summary: "工作流运行已不可用", detail: "此任务当前关联的工作流运行已变更。".localizedForApp)
-            }
-            if let sessionID,
-               !(detail.sessionIds ?? []).contains(sessionID), !(detail.graphSessionIds ?? []).contains(sessionID) {
-                throw APIError(summary: "任务会话已不可用", detail: "此提醒对应的会话已无法打开。".localizedForApp)
-            }
-            let format = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
-            let created = (try? format.parse(detail.createdAt)) ?? (try? Date.ISO8601FormatStyle().parse(detail.createdAt))
-            let updated = (try? format.parse(detail.updatedAt)) ?? (try? Date.ISO8601FormatStyle().parse(detail.updatedAt))
-            let summary = JobSummary(
-                id: detail.id, title: detail.title, modelId: detail.firstModelId, status: detail.status,
-                mode: detail.mode, workspaceId: detail.workspaceId, workdir: detail.workdir,
-                createdAt: Int64((created?.timeIntervalSince1970 ?? 0) * 1_000),
-                updatedAt: Int64((updated?.timeIntervalSince1970 ?? 0) * 1_000), pinnedAt: nil,
-                sessionCount: detail.sessionCount, scheduleId: detail.scheduleId, shareToken: nil,
-                agentId: detail.initialAgentId, acpMode: detail.initialAcpMode, acpThoughtLevel: detail.initialAcpThoughtLevel
-            )
-            pendingTaskPush = nil
-            taskPushDestination = TaskPushDestination(route: ChatRoute(
-                summary: summary, agentType: summary.agentId, modelID: summary.modelId, modeID: summary.acpMode,
-                thoughtLevelID: summary.acpThoughtLevel, targetSessionID: sessionID
-            ))
-        } catch {
-            guard generation == connectionGeneration, pendingTaskPush == route else { return }
-            pendingTaskPush = nil
-            present(error)
+        guard taskPush.source(for: route.bindingID) != nil else {
+            present(APIError(summary: "任务提醒已失效", detail: "这条提醒的设备绑定已失效。".localizedForApp))
+            return
         }
+        presentedPushArchive = PushArchivePresentation(messageID: id)
     }
 
     private func notifyAboutFinishedJobs(from previousJobs: [JobSummary], to currentJobs: [JobSummary]) {

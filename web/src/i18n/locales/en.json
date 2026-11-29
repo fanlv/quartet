@@ -27,6 +27,7 @@
   },
   "pushMessages": {
     "title": "Push messages",
+    "inbox": "Inbox",
     "back": "Back to push messages",
     "empty": "No push messages",
     "select": "Select a push message to read.",

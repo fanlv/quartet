@@ -2,11 +2,16 @@ import SwiftUI
 import UIKit
 
 struct JobsView: View {
+    private enum Destination: Hashable {
+        case job(ChatRoute)
+        case taskPush(TaskPushDestination)
+    }
+
     @EnvironmentObject private var model: AppModel
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.mainTabBarInset) private var mainTabBarInset
     @Binding private var showsMainTabBar: Bool
-    @State private var path = NavigationPath()
+    @State private var path: [Destination]
     @State private var presentsNewConversation = false
     /// Route the new-conversation sheet asked to open, parked until the sheet has actually gone away.
     /// Dismissing and pushing in the same state update is the classic way to lose the push.
@@ -16,8 +21,9 @@ struct JobsView: View {
     @State private var presentsWorkspaceSelector = false
     @State private var showsOnlyActiveJobs = false
 
-    init(showsMainTabBar: Binding<Bool>) {
+    init(showsMainTabBar: Binding<Bool>, taskPushDestination: TaskPushDestination?) {
         _showsMainTabBar = showsMainTabBar
+        _path = State(initialValue: taskPushDestination.map { [.taskPush($0)] } ?? [])
     }
 
     var body: some View {
@@ -42,11 +48,17 @@ struct JobsView: View {
                 guard model.connectionState.isConnected else { return }
                 await model.refreshAgentCatalog()
             }
-            .navigationDestination(for: ChatRoute.self) { route in
-                if route.summary.mode == "graph", route.targetSessionID == nil {
-                    GraphRunView(summary: route.summary)
-                } else {
-                    JobChatView(route: route)
+            .navigationDestination(for: Destination.self) { destination in
+                switch destination {
+                case .job(let route):
+                    if route.summary.mode == "graph", route.targetSessionID == nil {
+                        GraphRunView(summary: route.summary)
+                    } else {
+                        JobChatView(route: route)
+                    }
+                case .taskPush(let destination):
+                    TaskPushJobView(destination: destination)
+                        .id(destination.id)
                 }
             }
             .toolbar {
@@ -76,7 +88,7 @@ struct JobsView: View {
             .sheet(isPresented: $presentsNewConversation, onDismiss: {
                 guard let route = pendingRoute else { return }
                 pendingRoute = nil
-                path.append(route)
+                path.append(.job(route))
             }) {
                 NewConversationView { route in
                     pendingRoute = route
@@ -151,15 +163,24 @@ struct JobsView: View {
             }
         }
         .onAppear { setMainTabBarVisible(path.isEmpty) }
-        .task(id: model.taskPushDestination?.id) {
-            guard let route = model.takeTaskPushDestination() else { return }
-            path = NavigationPath()
-            path.append(route)
-            setMainTabBarVisible(false)
+        .onChange(of: model.taskPushDestination) { _, destination in
+            if let destination {
+                pendingRoute = nil
+                presentsNewConversation = false
+                presentsConnectionStatus = false
+                presentsWorkspaceSelector = false
+                actionPresentation = nil
+                path = [.taskPush(destination)]
+            } else if case .taskPush = path.first {
+                path = []
+            }
         }
-        .onChange(of: path.isEmpty) { wasAtRoot, isAtRoot in
-            setMainTabBarVisible(isAtRoot)
-            guard !wasAtRoot, isAtRoot else { return }
+        .onChange(of: path) { previous, current in
+            setMainTabBarVisible(current.isEmpty)
+            guard !previous.isEmpty, current.isEmpty else { return }
+            if case .taskPush(let destination) = previous.first {
+                model.dismissTaskPushDestination(destination)
+            }
             // Web remounts the home list and immediately fetches it after leaving a chat. This
             // NavigationStack keeps its root alive, so explicitly refresh when a destination is
             // popped to avoid showing the pre-chat terminal snapshot.
@@ -433,13 +454,13 @@ struct JobsView: View {
 
     private func openJob(_ job: JobSummary) {
         setMainTabBarVisible(false)
-        path.append(ChatRoute(
+        path.append(.job(ChatRoute(
             summary: job,
             agentType: job.agentId,
             modelID: job.modelId,
             modeID: job.acpMode,
             thoughtLevelID: job.acpThoughtLevel
-        ))
+        )))
     }
 
     private func setMainTabBarVisible(_ isVisible: Bool) {
@@ -524,6 +545,86 @@ struct JobsView: View {
         if !state.isConnected { return "连接中断，查看连接状态".localizedForApp }
         if state.isStale || state.hasPendingSync { return "数据待同步，查看连接状态".localizedForApp }
         return "连接正常，查看连接状态".localizedForApp
+    }
+}
+
+private struct TaskPushJobView: View {
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.scenePhase) private var scenePhase
+    let destination: TaskPushDestination
+
+    @State private var job: (route: ChatRoute, detail: JobDetail)?
+    @State private var loadError: Error?
+    @State private var retryCount = 0
+
+    private struct LoadRequest: Equatable {
+        let connectionRevision: UInt64
+        let retryCount: Int
+    }
+
+    var body: some View {
+        let request = scenePhase == .active && model.phase == .connected
+            ? LoadRequest(connectionRevision: model.connectionRevision, retryCount: retryCount)
+            : nil
+        Group {
+            if let job, model.isTaskPushAccountCurrent(destination) {
+                if job.route.summary.mode == "graph", job.route.targetSessionID == nil {
+                    GraphRunView(summary: job.route.summary)
+                } else {
+                    JobChatView(route: job.route, initialDetail: job.detail)
+                }
+            } else {
+                connectionStatus
+                    .quartetNavigationTitle(model.cachedTaskPushJobTitle(destination) ?? "Job 详情".localizedForApp)
+                    .quartetPlainNavigationBackButton()
+            }
+        }
+        .task(id: request) {
+            guard request != nil, job == nil || !model.isTaskPushAccountCurrent(destination) else { return }
+            loadError = nil
+            do {
+                job = try await model.loadTaskPushJob(destination)
+            } catch is CancellationError {
+                return
+            } catch {
+                guard !Task.isCancelled else { return }
+                loadError = error
+            }
+        }
+    }
+
+    private var connectionStatus: some View {
+        VStack(spacing: 12) {
+            if loadError != nil || model.phase == .disconnected {
+                let error = loadError ?? model.lastSyncFailureMessage.map { APIError(summary: "连接中断", detail: $0) }
+                Label(
+                    ((error as? APIError)?.summary ?? (model.phase == .disconnected ? "连接中断" : "操作失败")).localizedForApp,
+                    systemImage: "exclamationmark.circle"
+                )
+                    .font(.quartet(.control, weight: .semibold))
+                if let error {
+                    Button("查看错误详情") { model.present(error) }
+                        .frame(minHeight: 44)
+                        .accessibilityIdentifier("task-push-job-error")
+                }
+                Button("重试") {
+                    if model.phase == .connected {
+                        retryCount &+= 1
+                    } else {
+                        Task { await model.prepareTaskPushConnection(destination) }
+                    }
+                }
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("task-push-job-retry")
+            } else {
+                ProgressView(model.phase == .connected ? "正在加载 Job 详情…".localizedForApp : "正在重新连接".localizedForApp)
+                    .foregroundStyle(QuartetTheme.secondaryText)
+                    .accessibilityIdentifier("task-push-job-loading")
+            }
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(QuartetTheme.canvas)
     }
 }
 

@@ -59,6 +59,7 @@ struct JobChatView: View {
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var chat = ChatViewModel()
     let route: ChatRoute
+    @State private var initialDetail: JobDetail?
 
     @State private var draft = ""
     @State private var restoredPersistentDraftJobID: String?
@@ -109,6 +110,11 @@ struct JobChatView: View {
     @State private var linkOpener = ChatLinkOpener()
     @State private var webDestination: ChatWebDestination?
     @FocusState private var composerFocused: Bool
+
+    init(route: ChatRoute, initialDetail: JobDetail? = nil) {
+        self.route = route
+        _initialDetail = State(initialValue: initialDetail)
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -172,6 +178,7 @@ struct JobChatView: View {
             appModel.saveJobConversationDraft(content, jobID: route.summary.id)
         }
         .task(id: route.summary.id) {
+            guard scenePhase == .active else { return }
             if appModel.isRunningUITests {
                 chat.startUITestPreview(
                     route: route,
@@ -181,7 +188,9 @@ struct JobChatView: View {
             }
             do {
                 let client = try appModel.apiClient()
-                await chat.start(route: route, client: client)
+                let detail = initialDetail
+                initialDetail = nil
+                await chat.start(route: route, client: client, initialDetail: detail)
             } catch {
                 appModel.present(error)
             }

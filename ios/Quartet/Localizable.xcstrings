@@ -7,6 +7,15 @@
     "正在同步推送消息…": {
       "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Syncing push messages…" } } }
     },
+    "正在加载 Job 详情…": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Loading job details…" } } }
+    },
+    "权限不足": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Permission denied" } } }
+    },
+    "当前账号没有读取任务的权限。": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "This account doesn’t have permission to read jobs." } } }
+    },
     "正在浏览本地推送归档": {
       "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Viewing the local push archive" } } }
     },

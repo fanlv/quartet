@@ -19,18 +19,14 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 8px;
-  padding-block: 8px;
+  padding-block: 12px;
 }
 
 .timer-tabs {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   max-width: 100%;
-  gap: 2px;
-  padding: 2px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  background: var(--elevated);
+  gap: 4px;
 }
 
 .timer-tabs .timer-tab,
@@ -42,20 +38,18 @@
   font-size: var(--text-control);
 }
 
-.timer-tabs .timer-tab {
-  padding-inline: 8px;
+.timer-tabs .timer-tab:hover {
+  background: var(--elevated);
 }
 
-.timer-toolbar .timer-add {
-  margin-inline-start: auto;
+.timer-tabs .timer-tab[aria-current='page'] {
   border-color: var(--accent-border);
   color: var(--accent-deep);
   background: var(--accent-soft);
 }
 
-.timer-toolbar .timer-add:hover:not(:disabled) {
-  color: var(--accent-deep);
-  background: var(--accent-soft-strong);
+.timer-toolbar > .timer-button-primary {
+  margin-inline-start: auto;
 }
 
 .timer-scroll {
@@ -69,7 +63,7 @@
 .timer-content {
   display: grid;
   align-content: start;
-  gap: 10px;
+  gap: 12px;
   padding-block-end: max(24px, env(safe-area-inset-bottom));
 }
 
@@ -84,8 +78,8 @@
 
 .timer-list-toolbar {
   align-items: flex-start;
-  gap: 6px 8px;
-  padding: 6px 8px;
+  gap: 8px;
+  padding: 10px 14px;
 }
 
 .timer-list-toolbar:not(:last-child) {
@@ -167,8 +161,7 @@
   cursor: pointer;
 }
 
-.timer-content .timer-button .timer-icon,
-.timer-add .timer-icon {
+.timer-page :is(.timer-button, .timer-tab) .timer-icon {
   width: 14px;
   height: 14px;
 }
@@ -191,23 +184,16 @@
   overflow: hidden;
 }
 
-.timer-records {
-  border-inline: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-}
-
 .timer-records[data-view='plans'] {
-  --record-list-columns: minmax(0, 2fr) minmax(0, 1.35fr) minmax(0, 1.3fr) minmax(0, .85fr) minmax(0, 1fr) 16px;
+  --record-list-columns: minmax(0, 2fr) minmax(0, 1.45fr) minmax(0, 1.3fr) minmax(0, .8fr) minmax(0, 1.15fr) 16px;
 }
 
 .timer-records[data-view='executions'] {
-  --record-list-columns: minmax(0, 2.3fr) var(--timer-job-column,) minmax(0, 1.4fr) minmax(0, .95fr) minmax(0, 1.05fr) 16px;
+  --record-list-columns: minmax(0, 2.3fr) minmax(0, 1.5fr) minmax(0, .9fr) minmax(0, 1fr) var(--timer-job-column,) 16px;
 }
 
 .timer-records[data-job-column] {
-  --timer-job-column: 6.5rem;
+  --timer-job-column: 7rem;
 }
 
 .timer-record + .timer-record {
@@ -217,6 +203,19 @@
 .timer-entry .timer-job-action {
   position: relative;
   z-index: 1;
+  border-color: transparent;
+  color: var(--accent-deep);
+  background: var(--accent-soft);
+}
+
+.timer-entry .timer-job-action:hover:not(:disabled) {
+  color: var(--accent-deep);
+  background: var(--accent-soft-strong);
+}
+
+.timer-entry .timer-job-action:disabled {
+  color: var(--muted);
+  background: var(--elevated);
 }
 
 .timer-execution-row > .timer-job-action {
@@ -233,19 +232,13 @@
 
 .timer-columns,
 .timer-entry {
-  gap: 10px;
-  padding-inline: 8px;
-}
-
-.timer-columns {
-  min-height: 32px;
-  padding-block: 6px;
-  background: transparent;
+  gap: 12px;
+  padding-inline: 14px;
 }
 
 .timer-entry {
-  min-height: 48px;
-  padding-block: 6px;
+  min-height: 56px;
+  padding-block: 8px;
   font-size: var(--text-caption);
   font-weight: 400;
   line-height: 1.4;
@@ -253,31 +246,32 @@
   overflow-wrap: anywhere;
 }
 
-.timer-records .timer-entry:has(> .record-list-row-target:hover) {
-  background: var(--elevated);
-}
-
 .timer-record-title,
 .timer-detail-title {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   min-width: 0;
 }
 
 .timer-page .record-list-icon {
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
   border: 0;
   border-radius: 8px;
   color: var(--muted);
   background: var(--elevated);
 }
 
+.timer-page .record-list-icon[data-kind='graph'],
+.timer-state .record-list-icon {
+  color: var(--accent-deep);
+  background: var(--accent-soft);
+}
+
 .timer-page .record-list-status {
   min-height: 20px;
   padding: 2px 6px;
-  border-radius: 7px;
 }
 
 .timer-record-text,
@@ -288,8 +282,9 @@
   min-width: 0;
 }
 
-.timer-record-text strong {
-  font-weight: 500;
+.timer-record-text strong,
+.timer-next-run time {
+  font-weight: 600;
 }
 
 .timer-meta,
@@ -332,7 +327,7 @@
 }
 
 .timer-record-panel {
-  background: var(--surface);
+  background: color-mix(in srgb, var(--surface) 64%, var(--canvas));
 }
 
 .timer-detail-header {
@@ -453,9 +448,9 @@
   align-items: center;
   justify-content: center;
   flex-direction: column;
-  gap: 6px;
-  min-height: 112px;
-  padding: 16px;
+  gap: 12px;
+  min-height: 144px;
+  padding: 24px;
   color: var(--muted);
   font-size: var(--text-control);
   text-align: center;
@@ -487,8 +482,8 @@
   .timer-entry {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     align-items: start;
-    gap: 8px 12px;
-    padding-block: 8px;
+    gap: 10px 12px;
+    padding-block: 12px;
   }
 
   .timer-entry > .timer-record-title {
@@ -496,20 +491,10 @@
     padding-inline-end: 20px;
   }
 
-  .timer-records[data-job-column] .timer-entry {
-    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-  }
-
-  .timer-records[data-job-column] .timer-entry > .timer-record-title {
-    grid-column: 1;
-    align-self: center;
-    padding-inline-end: 0;
-  }
-
   .timer-row-chevron {
     position: absolute;
     top: 20px;
-    inset-inline-end: 8px;
+    inset-inline-end: 14px;
   }
 
   .timer-cell-label {
@@ -525,9 +510,6 @@
 
   .timer-execution-row > .timer-job-action {
     align-self: center;
-    justify-self: end;
-    max-width: calc(100% - 20px);
-    margin-inline-end: 20px;
   }
 
   .timer-details {
@@ -562,8 +544,18 @@
 }
 
 @media (max-width: 768px), (pointer: coarse) {
+  .timer-tabs .timer-tab,
+  :is(.timer-toolbar, .timer-content) .timer-button,
+  .timer-filter {
+    min-height: 44px;
+  }
+
   /* iOS browsers zoom on focus when a native control is smaller than 16px. */
   .timer-filter > select {
     font-size: var(--text-reading);
   }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .timer-spinner { animation: none; }
 }

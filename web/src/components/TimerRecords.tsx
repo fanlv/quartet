@@ -25,8 +25,8 @@ export interface TimerExecution {
 }
 
 const columns = {
-  plans: ['name', 'plan', 'nextRun', 'state', 'lastStatus'],
-  executions: ['name', 'job', 'triggered', 'trigger', 'state'],
+  plans: ['name', 'nextRun', 'plan', 'state', 'lastStatus'],
+  executions: ['name', 'triggered', 'trigger', 'state', 'job'],
 };
 
 export function TimerRecords({ view, toolbar, showColumns = true, showJobColumn = false, children }: {
@@ -53,7 +53,7 @@ export function TimerRecords({ view, toolbar, showColumns = true, showJobColumn 
 function RecordTitle({ title, meta, icon, labelId }: { title: string; meta?: string; icon: 'graph' | 'prompt'; labelId?: string }) {
   return (
     <span className="timer-record-title" id={labelId} aria-hidden={labelId ? true : undefined}>
-      <span className="record-list-icon"><TimerIcon name={icon} /></span>
+      <span className="record-list-icon" data-kind={icon}><TimerIcon name={icon} /></span>
       <span className="timer-record-text">
         <strong>{title}</strong>
         {meta && <span className="timer-meta">{meta}</span>}
@@ -62,9 +62,9 @@ function RecordTitle({ title, meta, icon, labelId }: { title: string; meta?: str
   );
 }
 
-function RecordCell({ label, children }: { label: string; children: ReactNode }) {
+function RecordCell({ label, children, className = '' }: { label: string; children: ReactNode; className?: string }) {
   return (
-    <span className="timer-cell">
+    <span className={`timer-cell ${className}`}>
       <span className="timer-cell-label">{label}</span>
       {children}
     </span>
@@ -83,18 +83,19 @@ export function TimerPlanRow({ timer, workspaceName, workflowName, canReadJobs, 
   const { t } = useTranslation();
   const kind = timer.kind || 'graph';
   const titleId = useId();
+  const detailId = `${titleId}-details`;
   const latestJob = canReadJobs ? timer.latestJob : undefined;
 
   return (
     <article className="timer-record">
       <div className="timer-entry record-list-row record-list-grid">
-        <button type="button" className="record-list-row-target" aria-labelledby={titleId} aria-expanded={expanded} onClick={onToggle} />
+        <button type="button" className="record-list-row-target" aria-labelledby={titleId} aria-controls={expanded ? detailId : undefined} aria-expanded={expanded} onClick={onToggle} />
         <RecordTitle title={timer.name} meta={[t(`timers.${kind}`), workspaceName].filter(Boolean).join(' · ')} icon={kind} labelId={titleId} />
+        <RecordCell label={t('timers.nextRun')} className="timer-next-run"><TimerTime value={timer.nextRunAt} zone={timer.timeZone} /></RecordCell>
         <RecordCell label={t('timers.plan')}>
           <TimerSchedule timer={timer} />
           <span className="timer-meta">{[t(timer.runAt ? 'timers.single' : 'timers.repeat'), timer.timeZone].filter(Boolean).join(' · ')}</span>
         </RecordCell>
-        <RecordCell label={t('timers.nextRun')}><TimerTime value={timer.nextRunAt} zone={timer.timeZone} /></RecordCell>
         <RecordCell label={t('timers.state')}><TimerStatus value={timer.planState || (timer.enabled ? 'enabled' : 'disabled')} /></RecordCell>
         <RecordCell label={t('timers.lastStatus')}>
           <span className="timer-latest-result">
@@ -117,16 +118,19 @@ export function TimerPlanRow({ timer, workspaceName, workflowName, canReadJobs, 
         <TimerIcon name="chevron" className="timer-row-chevron record-list-chevron" />
       </div>
       {expanded && (
-        <div className="timer-record-panel">
+        <div className="timer-record-panel" id={detailId}>
+          <div className="timer-actions timer-actions-split">{actions}</div>
           {timer.stateReason && <p className="timer-feedback">{timer.stateReason}</p>}
           {timer.lastTriggerError && <pre className="timer-feedback timer-feedback-error">{timer.lastTriggerError}</pre>}
-          <TimerConfiguration timer={timer} workspaceName={workspaceName} workflowName={workflowName}>
-            <TimerField label={t('timers.runCount')}>{timer.runCount}</TimerField>
-            <TimerField label={t('timers.created')}><TimerTime value={timer.createdAt} zone={timer.timeZone} /></TimerField>
-            <TimerField label={t('timers.updated')}><TimerTime value={timer.updatedAt} zone={timer.timeZone} /></TimerField>
-            <TimerField label={t('timers.identifier')} wide><code>{timer.id}</code></TimerField>
-          </TimerConfiguration>
-          <div className="timer-actions timer-actions-split">{actions}</div>
+          <section className="timer-detail-section">
+            <h3>{t('timers.configuration')}</h3>
+            <TimerConfiguration timer={timer} workspaceName={workspaceName} workflowName={workflowName}>
+              <TimerField label={t('timers.runCount')}>{timer.runCount}</TimerField>
+              <TimerField label={t('timers.created')}><TimerTime value={timer.createdAt} zone={timer.timeZone} /></TimerField>
+              <TimerField label={t('timers.updated')}><TimerTime value={timer.updatedAt} zone={timer.timeZone} /></TimerField>
+              <TimerField label={t('timers.identifier')} wide><code>{timer.id}</code></TimerField>
+            </TimerConfiguration>
+          </section>
         </div>
       )}
     </article>
@@ -165,10 +169,10 @@ export function TimerExecutionRow({ record, workspaceName, onOpen, canReadJobs }
     <article className="timer-record timer-entry timer-execution-row record-list-row record-list-grid">
       <button type="button" className="record-list-row-target" aria-labelledby={titleId} onClick={onOpen} />
       <RecordTitle title={record.name} meta={[t(`timers.${record.kind}`, { defaultValue: record.kind }), workspaceName].filter(Boolean).join(' · ')} icon={record.kind === 'prompt' ? 'prompt' : 'graph'} labelId={titleId} />
-      {canReadJobs && <TimerJobAction record={record} />}
       <RecordCell label={t('timers.triggered')}><TimerTime value={record.triggeredAt || record.scheduledAt} zone={record.configuration?.timeZone} /></RecordCell>
       <RecordCell label={t('timers.trigger')}>{t(`timers.${record.trigger}`, { defaultValue: record.trigger })}</RecordCell>
       <RecordCell label={t('timers.state')}><TimerStatus value={record.status} /></RecordCell>
+      {canReadJobs && <TimerJobAction record={record} />}
       <TimerIcon name="chevron" className="timer-row-chevron record-list-chevron" />
     </article>
   );

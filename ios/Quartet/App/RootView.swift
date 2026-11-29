@@ -17,7 +17,7 @@ struct RootView: View {
             case .disconnected, .connecting:
                 ConnectionView()
             case .connected:
-                MainView(selectedTab: $selectedTab)
+                MainView(selectedTab: $selectedTab, taskPushDestination: model.taskPushDestination)
             }
         }
         .tint(QuartetTheme.accent)
@@ -134,11 +134,14 @@ extension View {
 
 private struct MainView: View {
     @Binding var selectedTab: Int
+    let taskPushDestination: TaskPushDestination?
     @State private var showsTabBar = true
     @State private var keyboardIsVisible = false
     @ScaledMetric(relativeTo: .caption2) private var tabBarContentHeight = MainTabBar.standardContentHeight
 
-    private var displaysTabBar: Bool { showsTabBar && !keyboardIsVisible }
+    private var displaysTabBar: Bool {
+        showsTabBar && !keyboardIsVisible && (selectedTab != 0 || taskPushDestination == nil)
+    }
 
     var body: some View {
         GeometryReader { proxy in
@@ -162,7 +165,7 @@ private struct MainView: View {
                     case 4:
                         SettingsView()
                     default:
-                        JobsView(showsMainTabBar: $showsTabBar)
+                        JobsView(showsMainTabBar: $showsTabBar, taskPushDestination: taskPushDestination)
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
