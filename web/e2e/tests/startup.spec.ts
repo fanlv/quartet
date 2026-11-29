@@ -31,7 +31,7 @@ import {
 // Fault links that a real agent cannot trigger (HTTP send failure, SSE auth
 // rejection, resume 410 recovery, event-buffer GC) are covered at the
 // component layer (web/src/utils/sse-client.test.ts) and in Go unit tests
-// (services/job/event_buffer_test.go), not here.
+// (backend/services/job/event_buffer_test.go), not here.
 
 const MODEL_ID = e2eModelID
 

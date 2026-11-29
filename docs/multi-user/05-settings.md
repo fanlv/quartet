@@ -29,7 +29,7 @@
 
 ### 现有 settings.json（单用户）
 
-包含以下字段（参考 `repository/settings.go` 的 `Settings` 结构体）：
+包含以下字段（参考 `backend/repository/settings.go` 的 `Settings` 结构体）：
 
 | 字段 | 说明 |
 |---|---|

@@ -4,7 +4,7 @@
 
 ## 1. Workspace 自身的 workdir 校验
 
-位置：`services/workspace/service.go`（`Create` / `Update` 分支）。
+位置：`backend/services/workspace/service.go`（`Create` / `Update` 分支）。
 
 规则：
 
@@ -19,13 +19,13 @@
 
 ## 2. `TrustedFileWorkspaceRoots()`
 
-位置：`services/workspace/service.go` 中的 `TrustedFileWorkspaceRoots()`。
+位置：`backend/services/workspace/service.go` 中的 `TrustedFileWorkspaceRoots()`。
 
 行为：把当前所有 workspace 过滤一遍（非删除、`Workdir` 非空、绝对路径），排序后返回。专门给文件白名单用。**不会**自动加 `$HOME`。
 
 ## 3. `$HOME` 默认在白名单内
 
-`cmd/web/handler/file_rw.go` 的 `allowedRoots()` 默认就把本地文件服务解析出的用户目录加进白名单，所以：
+`backend/cmd/web/handler/file_rw.go` 的 `allowedRoots()` 默认就把本地文件服务解析出的用户目录加进白名单，所以：
 
 - 用户可以把 workspace 落在家目录任意子树上（`~/dev/myproject` 等），不需要任何环境变量开关。
 - "Select Working Directory" 浏览框可以从家目录起步浏览整棵子树。
@@ -45,7 +45,7 @@
 
 ## 5. Job 的 workdir 校验
 
-位置：`cmd/web/handler/job.go`。
+位置：`backend/cmd/web/handler/job.go`。
 
 两道关：
 
@@ -68,13 +68,13 @@
 
 ## 6. Scheduled Task 的 workdir 校验
 
-位置：`cmd/web/handler/handler.go`（schedule 派发到 Job 的链路里）。
+位置：`backend/cmd/web/handler/handler.go`（schedule 派发到 Job 的链路里）。
 
 复用上述两个函数：先 `validateWorkdir`，再 `ensureWorkdirWithinWorkspace`，错误前缀加上 `schedule <id>:`。
 
 ## 7. 默认 workdir 解析 —— `resolveDefaultWorkdir`
 
-位置：`services/workspace/service.go` 中的 `resolveDefaultWorkdir()`。
+位置：`backend/services/workspace/service.go` 中的 `resolveDefaultWorkdir()`。
 
 优先级：文件服务解析出的用户目录 → `$HOME` → 文件服务解析出的临时目录。
 

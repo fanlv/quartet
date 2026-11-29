@@ -16,7 +16,7 @@ import type { GraphEvent } from '../types/graph';
 
 // translateGraphEvent maps a graph run's agent-level GraphEvent (the
 // agentMessage* / agentThought* / agentTool* token stream the backend writes to
-// the run's event JSONL — see services/graph/runtime.go graphEventHandler) into
+// the run's event JSONL — see backend/services/graph/runtime.go graphEventHandler) into
 // the generic AgentEvent shape that useJobChat's handleEvent already knows how
 // to render. Feeding the translated event through handleEvent reuses the entire
 // agent streaming pipeline (per-id bubble creation, thinking vs. content

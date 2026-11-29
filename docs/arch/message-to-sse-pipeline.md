@@ -51,32 +51,32 @@
 
 | 步骤 | 位置 | 职责 |
 |---|---|---|
-| 路由注册 | `cmd/web/api.go` | `POST /:jobId/message` → `Handler.JobMessage` |
-| Handler | `cmd/web/handler/job_message.go` `JobMessage` | 解析请求、`/command` 快速路径分流、把消息落入 `user_input` 仓库 |
+| 路由注册 | `backend/cmd/web/api.go` | `POST /:jobId/message` → `Handler.JobMessage` |
+| Handler | `backend/cmd/web/handler/job_message.go` `JobMessage` | 解析请求、`/command` 快速路径分流、把消息落入 `user_input` 仓库 |
 | 参数构造 | `job_message.go` `prepareJobSend → prepareJobMessage → prepareInteractiveRun` | 拼装发送参数：agentType / modelId / acpMode / sessionId / 多模态消息 |
-| 构造 runner | `cmd/web/handler/job_runner.go` `newJobRunner` | 把 Handler 包装成 service 层依赖的 `JobRunner` 接口 |
+| 构造 runner | `backend/cmd/web/handler/job_runner.go` `newJobRunner` | 把 Handler 包装成 service 层依赖的 `JobRunner` 接口 |
 | 触发执行 | `jobService.SendMessage` | **此时 HTTP 已可返回 200** |
 
 ### ② Service 异步调度
 
 | 步骤 | 位置 | 职责 |
 |---|---|---|
-| 入口 | `services/job/executor_run.go` `SendMessage` | 校验 Job 状态、置 Running、按写入顺序契约先落 `job.json` 再发布 `JOB_STARTED` |
+| 入口 | `backend/services/job/executor_run.go` `SendMessage` | 校验 Job 状态、置 Running、按写入顺序契约先落 `job.json` 再发布 `JOB_STARTED` |
 | 起 goroutine | `runInteractive` | 真正的 agent 执行从这里开始 **异步运行** |
-| 单轮执行 | `services/job/executor_step.go` `executeAgentTurn` | 执行一次 Agent turn，按写入顺序契约维护 `job.json` 与事件 buffer |
+| 单轮执行 | `backend/services/job/executor_step.go` `executeAgentTurn` | 执行一次 Agent turn，按写入顺序契约维护 `job.json` 与事件 buffer |
 
 ### ③ Iteration 收敛到 ACP
 
 | 步骤 | 位置 | 职责 |
 |---|---|---|
-| 入口 | `cmd/web/handler/job_runner.go` `RunIteration` | 取 Session（必要时从磁盘 reload），统一走 ACP 路径 |
-| ACP 执行 | `cmd/web/handler/agent_run.go` `runACPInternal` | 取 ACP agent lease → 按 modelId / acpMode / jobId 执行 |
+| 入口 | `backend/cmd/web/handler/job_runner.go` `RunIteration` | 取 Session（必要时从磁盘 reload），统一走 ACP 路径 |
+| ACP 执行 | `backend/cmd/web/handler/agent_run.go` `runACPInternal` | 取 ACP agent lease → 按 modelId / acpMode / jobId 执行 |
 
 **关键约定**：所有 agent（含 eino-cli）都是 ACP 子进程，注入同一个 `agentEventHandler` 实例，产出的事件 schema 完全一致，前端无需区分 agent 类型。
 
 ### ④ eino-cli 子进程内部（参考）
 
-eino-cli 是仓库内自带的 ACP agent（入口 `cmd/eino-cli`，实现集中在 `einocli/`，与 quartet 后端零依赖）。quartet 侧对它无任何特判；其内部推理链路为：
+eino-cli 是仓库内自带的 ACP agent（入口 `cmd/eino-cli`，实现集中在 `cmd/eino-cli/internal/`，与 quartet 后端零依赖）。quartet 侧对它无任何特判；其内部推理链路为：
 
 1. `BeginRun` 持久化用户消息
 2. 装载历史上下文供 LLM 使用
@@ -87,7 +87,7 @@ eino-cli 是仓库内自带的 ACP agent（入口 `cmd/eino-cli`，实现集中�
 
 ### ⑤ EventHandler → model.Event
 
-`services/job/agent_event_handler.go` 实现 `agui.EventHandler` 接口，把回调转换成统一的 `model.Event`：
+`backend/services/job/agent_event_handler.go` 实现 `agui.EventHandler` 接口，把回调转换成统一的 `model.Event`：
 
 | EventHandler 回调 | 对应 model.Event 类型 |
 |---|---|
@@ -100,7 +100,7 @@ eino-cli 是仓库内自带的 ACP agent（入口 `cmd/eino-cli`，实现集中�
 
 ### ⑥ Event Buffer（per-job in-memory，append-only）
 
-`services/job/event_buffer.go` 与 `services/job/executor_pubsub.go`：
+`backend/services/job/event_buffer.go` 与 `backend/services/job/executor_pubsub.go`：
 
 1. **入 buffer**：`Publish` 单写者串行追加，分配单调递增的序号，唤醒所有阻塞中的 reader；写入后永不修改。
 2. **订阅者**：`Subscribe(jobID, startSeq)` 注册一个独占 reader，仅持有一个 cursor；不再为每个订阅者准备独立队列。`startSeq` 不在 `[headSeq, nextSeq]` 区间时返回 `ErrSeqGone`，handler 映射为 410。
@@ -113,7 +113,7 @@ eino-cli 是仓库内自带的 ACP agent（入口 `cmd/eino-cli`，实现集中�
 
 ### ⑦ SSE Handler 写回
 
-`cmd/web/handler/job_lifecycle.go` `JobEvents`：
+`backend/cmd/web/handler/job_lifecycle.go` `JobEvents`：
 
 1. 解析请求头 `Last-Event-ID`（缺省 / 非数字 / `0` 都解析为 0），调 `Subscribe(jobID, startSeq)` 拿到 reader。
 2. 序号超出 buffer 区间时 buffer 返回 `ErrSeqGone`，handler 直接以 **410 Gone** 响应，错误信息全量返回给客户端，触发前端走"重新拉首屏"路径。
@@ -159,19 +159,19 @@ eino-cli 是仓库内自带的 ACP agent（入口 `cmd/eino-cli`，实现集中�
 
 | 角色 | 文件 |
 |---|---|
-| 路由 | `cmd/web/api.go` |
-| 发送消息 Handler | `cmd/web/handler/job_message.go` |
-| 首屏快照 Handler | `cmd/web/handler/job_lifecycle.go` |
-| Job Runner 适配 | `cmd/web/handler/job_runner.go` |
-| Agent 入口 | `cmd/web/handler/agent_run.go` |
-| Job Service - 异步调度 | `services/job/executor_run.go` |
-| Job Service - Agent turn | `services/job/executor_step.go` |
-| ACP Agent 会话与运行 | `services/agent/acp/` |
-| eino-cli（自带 ACP agent） | `cmd/eino-cli` + `einocli/` |
-| EventHandler 实现 | `services/job/agent_event_handler.go` |
-| Event Buffer / 分类 GC | `services/job/event_buffer.go` |
-| EventBus / Pub/Sub | `services/job/executor_pubsub.go` |
-| SSE Handler | `cmd/web/handler/job_lifecycle.go` |
-| 事件类型定义 | `types/model/event.go` |
+| 路由 | `backend/cmd/web/api.go` |
+| 发送消息 Handler | `backend/cmd/web/handler/job_message.go` |
+| 首屏快照 Handler | `backend/cmd/web/handler/job_lifecycle.go` |
+| Job Runner 适配 | `backend/cmd/web/handler/job_runner.go` |
+| Agent 入口 | `backend/cmd/web/handler/agent_run.go` |
+| Job Service - 异步调度 | `backend/services/job/executor_run.go` |
+| Job Service - Agent turn | `backend/services/job/executor_step.go` |
+| ACP Agent 会话与运行 | `backend/services/agent/acp/` |
+| eino-cli（自带 ACP agent） | `cmd/eino-cli` + `cmd/eino-cli/internal/` |
+| EventHandler 实现 | `backend/services/job/agent_event_handler.go` |
+| Event Buffer / 分类 GC | `backend/services/job/event_buffer.go` |
+| EventBus / Pub/Sub | `backend/services/job/executor_pubsub.go` |
+| SSE Handler | `backend/cmd/web/handler/job_lifecycle.go` |
+| 事件类型定义 | `backend/types/model/event.go` |
 | 前端 SSE 客户端 | `web/src/utils/sse-client.ts` |
 | 前端集成 Hook | `web/src/hooks/useJobChat.ts` |

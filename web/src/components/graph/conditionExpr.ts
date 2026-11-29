@@ -3,7 +3,7 @@
 //
 // The single source of truth on the wire is still the condition STRING stored
 // in GraphNodeConfig.condition / .untilCondition; the backend validates it with
-// services/graph.ParseCondition. This module only converts between that string
+// backend/services/graph.ParseCondition. This module only converts between that string
 // and a flat, builder-friendly shape — it deliberately mirrors the backend
 // grammar so a round-trip never changes meaning:
 //
@@ -63,7 +63,7 @@ export interface SimpleCondition {
 
 const VAR_NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
-// Mirrors services/graph.isValidVarName.
+// Mirrors backend/services/graph.isValidVarName.
 export function isValidVarName(name: string): boolean {
   return VAR_NAME_RE.test(name);
 }
@@ -115,7 +115,7 @@ export function isSimpleConditionComplete(cond: SimpleCondition): boolean {
   );
 }
 
-// ---- tokenizer (faithful subset of services/graph.tokenizeCondition) ----
+// ---- tokenizer (faithful subset of backend/services/graph.tokenizeCondition) ----
 
 type Tok =
   | { k: 'var'; v: string }

@@ -2073,7 +2073,7 @@ export function GraphWorkflowPage({
   // The inspector disables their config fields; the backend still enforces.
   // Exception: a node inside a loop container re-runs each round against the
   // latest version, so its config stays editable mid-run (the loop container node
-  // itself stays frozen). Mirrors nodeInsideLoop in services/graph/version.go.
+  // itself stays frozen). Mirrors nodeInsideLoop in backend/services/graph/version.go.
   const frozenRunNodeIds = useMemo(() => {
     if (!editingRun) return undefined;
     const byId = new Map(nodes.map((n) => [n.id, n]));

@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fanlv/quartet/types/model"
+	"github.com/fanlv/quartet/backend/types/model"
 )
 
 const scheduleUsage = `quartet-cli schedule — manage Prompt and Graph timers

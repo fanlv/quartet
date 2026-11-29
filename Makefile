@@ -41,6 +41,7 @@ BUILD_TIME ?= $(shell date -u '+%Y-%m-%dT%H:%M:%SZ')
 GIT_COMMIT ?= $(shell git rev-parse --short=12 HEAD 2>/dev/null || echo unknown)
 GIT_DIRTY ?= $(shell if [ -n "$$(git status --porcelain 2>/dev/null)" ]; then echo true; else echo false; fi)
 WEB_LDFLAGS := -X main.buildTime=$(BUILD_TIME) -X main.buildCommit=$(GIT_COMMIT) -X main.buildDirty=$(GIT_DIRTY)
+BACKEND_PACKAGE := ./backend/cmd/web
 IOS_TEST_DESTINATION ?= platform=iOS Simulator,name=iPhone 17 Pro,OS=latest
 IOS_DERIVED_DATA ?= /tmp/quartet-ios-derived
 
@@ -172,7 +173,7 @@ install-eino-cli: build-eino-cli
 # prompts (Documents/Desktop/Downloads) even after the user allowed them.
 build-web:
 	@mkdir -p bin
-	go build -ldflags "$(WEB_LDFLAGS)" -o bin/quartet-web ./cmd/web
+	go build -ldflags "$(WEB_LDFLAGS)" -o bin/quartet-web $(BACKEND_PACKAGE)
 	@bash "$(CURDIR)/scripts/codesign-darwin.sh" bin/quartet-web
 
 # Build only the frontend SPA into static/ (no backend build, no restart). Safe
@@ -206,12 +207,12 @@ stage-web:
 	test -f "$(WEB_STAGE_DIR)/static/index.html" || { echo "❌ Candidate frontend is missing index.html"; exit 1; }; \
 	echo "✅ Candidate frontend built successfully"
 	@echo "📦 Building candidate backend..."; \
-	go build -ldflags "$(WEB_LDFLAGS)" -o "$(WEB_STAGE_DIR)/quartet-web" ./cmd/web || exit 1; \
+	go build -ldflags "$(WEB_LDFLAGS)" -o "$(WEB_STAGE_DIR)/quartet-web" $(BACKEND_PACKAGE) || exit 1; \
 	test -x "$(WEB_STAGE_DIR)/quartet-web" || { echo "❌ Candidate backend is not executable"; exit 1; }; \
 	bash "$(CURDIR)/scripts/codesign-darwin.sh" "$(WEB_STAGE_DIR)/quartet-web"; \
 	echo "✅ Candidate backend built successfully"
 
-# Internal hand-off used only by services/runtime after stage-web and the
+# Internal hand-off used only by backend/services/runtime after stage-web and the
 # candidate startup check have completed. It never compiles source and rolls
 # back to the running release if the promoted process cannot bind the port.
 activate-web-stage:
@@ -253,7 +254,7 @@ run-cli:
 	go run ./cmd/quartet-cli
 
 run-backend:
-	go run ./cmd/web
+	go run $(BACKEND_PACKAGE)
 
 run-frontend:
 	@bash "$(FRONTEND_ENV_CHECK)" "$(CURDIR)/web"
@@ -282,7 +283,7 @@ web:
 	@$(MAKE) build-frontend
 	@echo "📦 Building backend..."; \
 	mkdir -p bin; \
-	go build -ldflags "$(WEB_LDFLAGS)" -o bin/quartet-web ./cmd/web || exit 1; \
+	go build -ldflags "$(WEB_LDFLAGS)" -o bin/quartet-web $(BACKEND_PACKAGE) || exit 1; \
 	bash "$(CURDIR)/scripts/codesign-darwin.sh" bin/quartet-web; \
 	echo "✅ Backend built successfully"
 	@bash "$(CURDIR)/scripts/web-serve.sh" "$(CURDIR)" "$(BACKEND_PORT)" "$(SUDO)" "$(BACKEND_PROTO)"

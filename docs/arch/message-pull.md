@@ -136,11 +136,11 @@ Web 与 iOS 的回灌走同一套拼接语义。iOS 只在「这一页属于当�
 
 | 角色 | 文件 |
 |------|------|
-| 路由 | `cmd/web/api.go` |
-| 历史消息 Handler | `cmd/web/handler/session.go` |
-| 快照 / 列表 Handler | `cmd/web/handler/job.go` |
-| 发消息 / 打稳定 ID | `cmd/web/handler/job_message.go` |
-| 公开分享 Handler | `cmd/web/handler/job_public.go` |
+| 路由 | `backend/cmd/web/api.go` |
+| 历史消息 Handler | `backend/cmd/web/handler/session.go` |
+| 快照 / 列表 Handler | `backend/cmd/web/handler/job.go` |
+| 发消息 / 打稳定 ID | `backend/cmd/web/handler/job_message.go` |
+| 公开分享 Handler | `backend/cmd/web/handler/job_public.go` |
 | 前端集成 Hook | `web/src/hooks/useJobChat.ts` |
 | 合并去重 | `web/src/utils/mergeMessages.ts` |
 | 前端 SSE 客户端 | `web/src/utils/sse-client.ts` |

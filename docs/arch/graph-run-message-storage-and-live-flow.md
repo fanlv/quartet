@@ -23,27 +23,27 @@
 
 一个 agent 节点跑起来后，一轮回答结束时由 round.Builder 把合并后的完整消息 flush 出去：
 
-- `services/agent/round/flush.go:29` `FlushPending` → 经 onFlush 回调
-- → `repository/chat_context.go:346` `AppendMessages` 写入 `{sessionDir}/.meta/messages.jsonl`（`types/path/path.go:28` `messagesFile`）
-- 消息带 `msg_id` / `thought_msg_id`（见 `services/graph/runtime.go:1137-1149` 关于 `lastStartedID` 的说明），保证直播气泡与刷新后历史条目**同一个 id**，可去重。
+- `backend/services/agent/round/flush.go:29` `FlushPending` → 经 onFlush 回调
+- → `backend/repository/chat_context.go:346` `AppendMessages` 写入 `{sessionDir}/.meta/messages.jsonl`（`backend/types/path/path.go:28` `messagesFile`）
+- 消息带 `msg_id` / `thought_msg_id`（见 `backend/services/graph/runtime.go:1137-1149` 关于 `lastStartedID` 的说明），保证直播气泡与刷新后历史条目**同一个 id**，可去重。
 
 > 这是唯一权威、完整的对话副本。刷新页面看到的全部内容都来自它。
 
 ### 2. 直播事件：结构事件落盘，agent 逐 token 只进内存
 
-Graph 事件分两类，分界点是 `isPersistableGraphEvent`（`services/graph/runtime.go:980`）：
+Graph 事件分两类，分界点是 `isPersistableGraphEvent`（`backend/services/graph/runtime.go:980`）：
 
 **结构事件**（instance 生命周期、edge、progress、loop、hook、error）
-- `appendEvent`（`services/graph/runtime.go:830`）走**双路径**：既 `runRepo.AppendEvent` 落盘 `events.jsonl`，又 `buf.Publish` 进内存 buffer。
+- `appendEvent`（`backend/services/graph/runtime.go:830`）走**双路径**：既 `runRepo.AppendEvent` 落盘 `events.jsonl`，又 `buf.Publish` 进内存 buffer。
 
 **agent 流式内容**（`agentMessage*` / `agentThought*` / `agentTool*` / `agentTokenUsage`）
-- 由 graphEventHandler 钩子 `OnMessageStart/Delta/End`、`OnThought*`、`OnToolCall*` 产生（`services/graph/runtime.go:1215-1369`）
-- 全部走 `appendEventLocked`（`services/graph/runtime.go:1194`）→ **只 `buf.Publish`，从不落盘**
+- 由 graphEventHandler 钩子 `OnMessageStart/Delta/End`、`OnThought*`、`OnToolCall*` 产生（`backend/services/graph/runtime.go:1215-1369`）
+- 全部走 `appendEventLocked`（`backend/services/graph/runtime.go:1194`）→ **只 `buf.Publish`，从不落盘**
 - `isPersistableGraphEvent` 对这些类型返回 `false`，刻意不写 `events.jsonl`，避免事件文件随轮数无限膨胀。
 
 所以 `events.jsonl` 里**只有结构事件，没有任何 agent 对话内容**。
 
-### 3. 内存 ring buffer（`services/graph/event_buffer.go`）
+### 3. 内存 ring buffer（`backend/services/graph/event_buffer.go`）
 
 - `Publish` 分配单调 `seq`（从 1 开始），入 ring，唤醒 reader。
 - reader 有 cursor，`Ack` 才前移——「至少一次 + 可回退」语义。
@@ -58,7 +58,7 @@ Graph 事件分两类，分界点是 `isPersistableGraphEvent`（`services/graph
 前端有**两条 SSE**（`web/src/hooks/useJobChat.ts`）：
 
 1. `/job/:id/events` —— interactive Job 事件流
-2. `/job/:id/graph-run/events` —— **graph 专用**（后端 `cmd/web/handler/graph.go:392` `JobGraphRunEvents`）
+2. `/job/:id/graph-run/events` —— **graph 专用**（后端 `backend/cmd/web/handler/graph.go:392` `JobGraphRunEvents`）
 
 Graph SSE 前端消费逻辑（`web/src/hooks/useJobChat.ts:2415-2443`）：
 
@@ -74,24 +74,24 @@ Graph SSE 前端消费逻辑（`web/src/hooks/useJobChat.ts:2415-2443`）：
 刷新后**完整内容靠历史 REST API，不靠 SSE 回放**。三步接力：
 
 ### 1. 加载历史（完整对话来源）
-`loadHistory(sid)`（`web/src/hooks/useJobChat.ts:1523`）→ `GET /sessions/:sid/messages`（路由 `cmd/web/api.go:42` → `GetSessionMessages`）→ 从 `messages.jsonl` 读该 session 完整对话。thought 条目在有 `thought_msg_id` 时被单独拆出。
+`loadHistory(sid)`（`web/src/hooks/useJobChat.ts:1523`）→ `GET /sessions/:sid/messages`（路由 `backend/cmd/web/api.go:42` → `GetSessionMessages`）→ 从 `messages.jsonl` 读该 session 完整对话。thought 条目在有 `thought_msg_id` 时被单独拆出。
 
 ### 2. reconcile：重建节点/session 列表
 `reconcile`（`web/src/hooks/useJobChat.ts:2315`）→ `GET /job/:id/graph-run` 拉运行快照 → 重建 session 侧边栏、按 `startedAt` 排序、**follow-latest** 选中最新启动节点的 session → 重载当前 active session 历史并 `mergeMessages` 去重。
 
 ### 3. 建立 graph SSE（`initialLastEventId: '0'`）
-后端 `startSeq=0` 的处理（`cmd/web/handler/graph.go:416-420`）：
+后端 `startSeq=0` 的处理（`backend/cmd/web/handler/graph.go:416-420`）：
 - **有 live buffer**：remap 到 `SnapshotSeq`（buffer 尾部）→ 直接接实时 tail。
-- **无 buffer**（重启后 / 已终态且 buffer 已释放）：走 `graphRunEventsReplayFromDisk`（`cmd/web/handler/graph.go:542`）→ **只回放 `events.jsonl` 的结构事件**，然后 keep-alive 挂着。对话内容不在这条路上补——因为 agent 内容压根没落盘。
+- **无 buffer**（重启后 / 已终态且 buffer 已释放）：走 `graphRunEventsReplayFromDisk`（`backend/cmd/web/handler/graph.go:542`）→ **只回放 `events.jsonl` 的结构事件**，然后 keep-alive 挂着。对话内容不在这条路上补——因为 agent 内容压根没落盘。
 
-> 脆弱点：`startSeq` 在 live 路径里是 **seq**，在 disk-replay 路径里被当成**行号**（`cmd/web/handler/graph.go:543` `startLine := int(startSeq)`）。同一参数两种语义，这是根治方案要统一成纯 seq 的原因之一。
+> 脆弱点：`startSeq` 在 live 路径里是 **seq**，在 disk-replay 路径里被当成**行号**（`backend/cmd/web/handler/graph.go:543` `startLine := int(startSeq)`）。同一参数两种语义，这是根治方案要统一成纯 seq 的原因之一。
 
 ## 四、重连 / 漏消息根因
 
 SSE 断开重连会带 `Last-Event-ID`（= seq）：
 
 - buffer 能服务（seq 在 `[headSeq, nextSeq]` 且 gap ≤ 1000）→ 从该 seq 续，无缝。
-- 否则返回 **410 Gone**（`cmd/web/handler/graph.go:437-443`）→ 前端 `onResumePointGone`。
+- 否则返回 **410 Gone**（`backend/cmd/web/handler/graph.go:437-443`）→ 前端 `onResumePointGone`。
 
 **关键差异**：
 - 主 job SSE 的 410 处理会**重建流 + 从磁盘重载消息**，能恢复。

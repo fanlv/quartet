@@ -7,7 +7,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/fanlv/quartet/types/model"
+	"github.com/fanlv/quartet/backend/types/model"
 )
 
 // agentType is the library tag this CLI manages. create forces it; update and

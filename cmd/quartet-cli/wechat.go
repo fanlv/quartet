@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fanlv/quartet/types/model"
+	"github.com/fanlv/quartet/backend/types/model"
 )
 
 const wechatUsage = `quartet-cli wechat — WeChat (iLink) helpers

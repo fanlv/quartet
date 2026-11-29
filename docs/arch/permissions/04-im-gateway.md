@@ -1,6 +1,6 @@
 # 04 · IM 网关（飞书 / 企微）的接入控制
 
-> 范围：`cmd/web/handler/im_gateway.go`。
+> 范围：`backend/cmd/web/handler/im_gateway.go`。
 
 ## 1. 准入流程
 

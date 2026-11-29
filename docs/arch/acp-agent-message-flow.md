@@ -24,7 +24,7 @@
                               NewACPAgent（初始化 acpSession）────────────┘
                               agent.Run（单轮 prompt）
                                  │
-                          pkg/acp：NewConn(子进程+initialize) → session/new|load|resume
+                          backend/pkg/acp：NewConn(子进程+initialize) → session/new|load|resume
                                    AcquirePromptSlot → SendPrompt(session/prompt)
                                    子进程回发 session/update → StreamHandler
                                  │
@@ -49,23 +49,23 @@
 
 ### ② 后端路由与 ACP / eino 判定 ⭐
 
-`JobMessage`（`cmd/web/handler/job_message.go`）：校验 job、解析请求、`/command` 快速路径分流（命令直接执行、不落库不转发 Agent），`prepareJobSend → prepareInteractiveRun` 构建运行参数并做 `resolveSessionID`——**若已有 session 的 `Type` 与本次 `agentType` 不一致，则新建 session 让新类型生效**。随后落 `user_input`，调 `jobService.SendMessage`。
+`JobMessage`（`backend/cmd/web/handler/job_message.go`）：校验 job、解析请求、`/command` 快速路径分流（命令直接执行、不落库不转发 Agent），`prepareJobSend → prepareInteractiveRun` 构建运行参数并做 `resolveSessionID`——**若已有 session 的 `Type` 与本次 `agentType` 不一致，则新建 session 让新类型生效**。随后落 `user_input`，调 `jobService.SendMessage`。
 
-`jobService.SendMessage`（`services/job/executor_run.go`）置 `Status=Running`、持久化 job，异步 `runInteractive` → `executeAgentTurn` → `JobRunner.RunIteration`。
+`jobService.SendMessage`（`backend/services/job/executor_run.go`）置 `Status=Running`、持久化 job，异步 `runInteractive` → `executeAgentTurn` → `JobRunner.RunIteration`。
 
-**判定 ACP 还是 eino 的唯一依据是 `session.Type`**（`cmd/web/handler/job_runner.go` `RunIteration`）：等于 `consts.AgentTypeEino`（`"eino"`）走内置 runner，其它一律走 `runACPInternal`。session 的 `Type` 就是创建时传入的 `agentType`；ACP agent 的 `agentType` 是它的 **serve 命令字符串**（如 `claude-agent-acp` / `codex-acp`，来自 agent 列表探测）。
+**判定 ACP 还是 eino 的唯一依据是 `session.Type`**（`backend/cmd/web/handler/job_runner.go` `RunIteration`）：等于 `consts.AgentTypeEino`（`"eino"`）走内置 runner，其它一律走 `runACPInternal`。session 的 `Type` 就是创建时传入的 `agentType`；ACP agent 的 `agentType` 是它的 **serve 命令字符串**（如 `claude-agent-acp` / `codex-acp`，来自 agent 列表探测）。
 
 ### ③ ACP session 初始化 ⭐
 
-`runACPInternal`（`cmd/web/handler/agent_run.go`）→ `acpAgentService.GetOrCreate(...)`（`services/agent/acp/manager.go`）：
+`runACPInternal`（`backend/cmd/web/handler/agent_run.go`）→ `acpAgentService.GetOrCreate(...)`（`backend/services/agent/acp/manager.go`）：
 
-- **缓存 key = `wsID/jobID/sessionID`**，基于带 lease + singleflight 的泛型 LRU（`services/agent/internal/sessioncache`），容量由 `QUARTET_MAX_ACP_AGENTS`（默认 64）控制。
+- **缓存 key = `wsID/jobID/sessionID`**，基于带 lease + singleflight 的泛型 LRU（`backend/services/agent/internal/sessioncache`），容量由 `QUARTET_MAX_ACP_AGENTS`（默认 64）控制。
 - **命中且无需重建 → 直接复用**已有 `ACPAgent` 实例（同一 session 后续消息都复用）。
 - `RequiresRebuild(agentType, workdir)` 为真（agentType / workdir 变了，二者烘焙进子进程不能热切换）→ 丢弃重建；旧 agent 正在运行则拒绝并返回「busy, rebuild required」错误。
 
-缓存未命中时调 `NewACPAgent`（`services/agent/acp/agent.go`）真正初始化，关键步骤：
+缓存未命中时调 `NewACPAgent`（`backend/services/agent/acp/agent.go`）真正初始化，关键步骤：
 
-1. **启动子进程连接**（`pkg/acp` `NewConn` / `NewTrackedConn`）：校验 agentType 在白名单 → 启动子进程、注入子进程标记与配置的额外 env → 建 stdio 传输（缓冲上限提高以容纳大 tool result）→ 发 `initialize` 握手（ClientInfo="quartet"），读取子进程能力 `LoadSession` / `Resume`。连接注册进全局池，有创建超时与空闲回收（默认 30 分钟）。
+1. **启动子进程连接**（`backend/pkg/acp` `NewConn` / `NewTrackedConn`）：校验 agentType 在白名单 → 启动子进程、注入子进程标记与配置的额外 env → 建 stdio 传输（缓冲上限提高以容纳大 tool result）→ 发 `initialize` 握手（ClientInfo="quartet"），读取子进程能力 `LoadSession` / `Resume`。连接注册进全局池，有创建超时与空闲回收（默认 30 分钟）。
 2. **读持久化状态**：从 SessionStore 取上次的 ACP session id 与消息指纹 `{Count, Hash}`。
 3. **冷启动漂移检测**：磁盘 `messages.jsonl` 当前指纹与持久化指纹不一致（说明 eino Run / 摘要压缩 / 外部编辑改过磁盘）时记录告警，随后照常恢复持久化的 ACP session（子进程 session 是上下文的事实来源），恢复成功后把同步基线重对齐到当前磁盘快照。
 4. **恢复 / 新建 acpSession**：有旧 id 优先 `ResumeSession`，不支持 resume 则 `LoadSession`，失败则报错；无旧 id 才 `NewSession` 并持久化新 id + 指纹。恢复只依赖 ACP 原生的 session/resume 与 session/load，不再新建替代 session、也不把磁盘历史作为文本前缀重放。
@@ -75,7 +75,7 @@
 
 ### ④ 单轮 prompt 运行
 
-`agent.Run`（`services/agent/acp/agent.go`）：
+`agent.Run`（`backend/services/agent/acp/agent.go`）：
 
 1. 抢占并取消上一轮 Run → 用信号量串行化 → `reconnectIfNeeded`（子进程死亡时透明重连：优先 session/resume，不支持则 session/load）。上一轮被取消过（session 可能被 cancel 污染）时，先经 session/resume 或 session/load 重恢复 session 再发 prompt。
 2. 提取 prompt 文本（ACP 目前只支持纯文本，带附件报错）。
@@ -85,8 +85,8 @@
 
 ### ⑤ 事件两跳翻译 → agui
 
-- **第一跳**（`pkg/acp` `client.go`）：子进程回发的 `session/update` 按 SessionID 找到注册的 `StreamHandler`，分派为 chunk 级回调——message chunk、thought chunk、tool call / tool call update、usage。
-- **第二跳**（`services/agent/round` `builder.go`）：`round.Builder` 既实现 `agentstream.StreamHandler`，又持有 `agui.EventHandler`；把 chunk 聚合成「消息轮次」并转成 UI 事件（消息起止 / 思考起止 / 工具调用起止与结果 / token usage），含迟到 terminal 缝合逻辑保证 tool_use 与 tool_result 成对，同时增量落盘到 `messages.jsonl`。
+- **第一跳**（`backend/pkg/acp` `client.go`）：子进程回发的 `session/update` 按 SessionID 找到注册的 `StreamHandler`，分派为 chunk 级回调——message chunk、thought chunk、tool call / tool call update、usage。
+- **第二跳**（`backend/services/agent/round` `builder.go`）：`round.Builder` 既实现 `agentstream.StreamHandler`，又持有 `agui.EventHandler`；把 chunk 聚合成「消息轮次」并转成 UI 事件（消息起止 / 思考起止 / 工具调用起止与结果 / token usage），含迟到 terminal 缝合逻辑保证 tool_use 与 tool_result 成对，同时增量落盘到 `messages.jsonl`。
 
 此后 agui 事件经 `Publish` 进入每 job 的事件 buffer，再由 SSE handler 推回前端——这段与 Eino 分支完全一致，细节见 [message-to-sse-pipeline.md](./message-to-sse-pipeline.md)。
 
@@ -121,17 +121,17 @@
 | 首条消息自动发送 | `web/src/components/JobChat.tsx` |
 | 发送消息 / SSE 订阅（前端） | `web/src/hooks/useJobChat.ts`、`web/src/utils/sse-client.ts` |
 | ACP 配置切换（前端） | `web/src/utils/acpConfig.ts` |
-| 路由注册 | `cmd/web/api.go` |
-| 发送消息 Handler | `cmd/web/handler/job_message.go` |
-| Job Runner 适配 / ACP·eino 分流 | `cmd/web/handler/job_runner.go` |
-| Agent 分流（ACP / eino 执行） | `cmd/web/handler/agent_run.go` |
-| Job Service - 异步调度 | `services/job/executor_run.go` |
-| ACP Service - 缓存 / 取建 | `services/agent/acp/manager.go` |
-| ACP Agent - 初始化 / 单轮运行 | `services/agent/acp/agent.go` |
-| ACP session 缓存（泛型 LRU + lease） | `services/agent/internal/sessioncache` |
-| ACP 子进程连接 / initialize 握手 | `pkg/acp/conn.go` |
-| ACP 连接池 / 空闲回收 | `pkg/acp/pool.go` |
-| ACP session 方法（new / load / resume / prompt） | `pkg/acp/session.go` |
-| ACP session/update 分派 | `pkg/acp/client.go` |
-| 事件聚合 → agui | `services/agent/round/builder.go` |
-| 事件契约 | `types/agentstream/handler.go`、`types/agui/handler.go` |
+| 路由注册 | `backend/cmd/web/api.go` |
+| 发送消息 Handler | `backend/cmd/web/handler/job_message.go` |
+| Job Runner 适配 / ACP·eino 分流 | `backend/cmd/web/handler/job_runner.go` |
+| Agent 分流（ACP / eino 执行） | `backend/cmd/web/handler/agent_run.go` |
+| Job Service - 异步调度 | `backend/services/job/executor_run.go` |
+| ACP Service - 缓存 / 取建 | `backend/services/agent/acp/manager.go` |
+| ACP Agent - 初始化 / 单轮运行 | `backend/services/agent/acp/agent.go` |
+| ACP session 缓存（泛型 LRU + lease） | `backend/services/agent/internal/sessioncache` |
+| ACP 子进程连接 / initialize 握手 | `backend/pkg/acp/conn.go` |
+| ACP 连接池 / 空闲回收 | `backend/pkg/acp/pool.go` |
+| ACP session 方法（new / load / resume / prompt） | `backend/pkg/acp/session.go` |
+| ACP session/update 分派 | `backend/pkg/acp/client.go` |
+| 事件聚合 → agui | `backend/services/agent/round/builder.go` |
+| 事件契约 | `backend/types/agentstream/handler.go`、`backend/types/agui/handler.go` |

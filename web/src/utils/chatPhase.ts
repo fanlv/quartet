@@ -4,7 +4,7 @@
 //   - Backend "agent_phase" custom events cover the silent preparation
 //     window before any content streams (subprocess launch / reconnect /
 //     history replay / waiting for the first token). See
-//     types/model/event.go AgentPhase*.
+//     backend/types/model/event.go AgentPhase*.
 //   - The frontend derives the streaming phases (reasoning / replying /
 //     tool) directly from the message/tool events it already receives, so
 //     no extra backend event is needed for those.

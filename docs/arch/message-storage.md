@@ -14,7 +14,7 @@
 
 ## 磁盘布局
 
-根目录由环境变量 `LOCAL_MEMORY` 决定（必须绝对路径），所有路径拼接集中在唯一文件 `types/path/path.go`。与消息相关的关键路径：
+根目录由环境变量 `LOCAL_MEMORY` 决定（必须绝对路径），所有路径拼接集中在唯一文件 `backend/types/path/path.go`。与消息相关的关键路径：
 
 ```
 {LOCAL_MEMORY}/quartet/data/workspaces/{wsID}/jobs/{jobID}/
@@ -25,7 +25,7 @@
     └── .meta/messages.jsonl                聊天消息（追加为主 / 重写时整写）★核心
 ```
 
-| 实体 | 路径 API（`types/path/path.go`） | 格式 | 写方式 |
+| 实体 | 路径 API（`backend/types/path/path.go`） | 格式 | 写方式 |
 |------|------|------|------|
 | 聊天消息 | `MessagesFilePath` | JSONL，一行一条 `schema.Message` | 追加为主；截断/缝合整写 |
 | Session 元数据 | Session `.meta/meta.json` | 单文件 JSON | 原子整写 |
@@ -41,9 +41,9 @@
 
 ```
 Agent 执行器（acp / shell）
-  → services/agent/chatctx.ChatContextManager        编排：截断孤儿尾、追加、缝合占位
-    → repository/chat_context.go（chatContextRepo）   仓库：JSONL 追加 / 整文件重写
-      → repository/atomic.go AtomicWriteFile          原子整写（元数据 / 重写路径）
+  → backend/services/agent/chatctx.ChatContextManager        编排：截断孤儿尾、追加、缝合占位
+    → backend/repository/chat_context.go（chatContextRepo）   仓库：JSONL 追加 / 整文件重写
+      → backend/repository/atomic.go AtomicWriteFile          原子整写（元数据 / 重写路径）
       → JSONL 追加原语（O_APPEND + fsync）             追加路径
 ```
 
@@ -57,13 +57,13 @@ Job / Session 元数据写：各自 `Save` 做 `json.Marshal` → `AtomicWriteFi
 
 ## 原子性与并发锁
 
-**原子整写**（`repository/atomic.go:27` `AtomicWriteFile`）：同目录建临时文件 → 写 → fsync → rename → 再 fsync 父目录。crash 后要么旧要么新，无中间态。JSONL 追加靠 `O_APPEND` + fsync，单进程内不会撕裂行（但不是「整批多行」原子，靠上层 session 锁串行化）。
+**原子整写**（`backend/repository/atomic.go:27` `AtomicWriteFile`）：同目录建临时文件 → 写 → fsync → rename → 再 fsync 父目录。crash 后要么旧要么新，无中间态。JSONL 追加靠 `O_APPEND` + fsync，单进程内不会撕裂行（但不是「整批多行」原子，靠上层 session 锁串行化）。
 
 **三层锁，粒度不同：**
 
-1. **聊天上下文文件锁（最关键）** — `repository/session_locks.go`。进程级全局注册表 `sessionFileLocks`，**按 sessionDir 分键**（`session_locks.go:33`）。原因：acp / shell / web-reload 会各建不同的 `chatContextRepo` 实例但指向同一目录，per-instance 锁无法串行化跨实例的「读-改-写」，会丢消息。锁体是 **ctx 感知的读写锁** `ctxRWMutex`（`session_locks.go:72`）：读用 `RLock`，追加/重写/缝合用 `Lock`；`acquireLock`（`session_locks.go:98`）让加锁与 `ctx.Done()` 竞争，persist 超时能及时解绑而不是无限阻塞在慢盘上。`WithLock`（`chat_context.go:153`）暴露免重复加锁的句柄，让「截断→追加」在一把写锁内原子完成。锁永不回收（单用户，泄漏可忽略）。
+1. **聊天上下文文件锁（最关键）** — `backend/repository/session_locks.go`。进程级全局注册表 `sessionFileLocks`，**按 sessionDir 分键**（`session_locks.go:33`）。原因：acp / shell / web-reload 会各建不同的 `chatContextRepo` 实例但指向同一目录，per-instance 锁无法串行化跨实例的「读-改-写」，会丢消息。锁体是 **ctx 感知的读写锁** `ctxRWMutex`（`session_locks.go:72`）：读用 `RLock`，追加/重写/缝合用 `Lock`；`acquireLock`（`session_locks.go:98`）让加锁与 `ctx.Done()` 竞争，persist 超时能及时解绑而不是无限阻塞在慢盘上。`WithLock`（`chat_context.go:153`）暴露免重复加锁的句柄，让「截断→追加」在一把写锁内原子完成。锁永不回收（单用户，泄漏可忽略）。
 2. **每实体 Save 分片锁** — Session / Job 仓库各用 64 路 `sync.Mutex`（FNV(id) 取模），让不同实体 Save 互不阻塞、同一实体 Save 串行。
-3. **Job service 持久化分片锁** — `services/job` 用 64 路分片锁串行化「DeepCopy + Save」，并有严格锁序（persist 分片锁 → `s.mu` → run-resource 锁，禁止反向嵌套）。
+3. **Job service 持久化分片锁** — `backend/services/job` 用 64 路分片锁串行化「DeepCopy + Save」，并有严格锁序（persist 分片锁 → `s.mu` → run-resource 锁，禁止反向嵌套）。
 
 ## 去重与幂等
 
@@ -81,7 +81,7 @@ Job / Session 元数据写：各自 `Save` 做 `json.Marshal` → `AtomicWriteFi
 
 ## 内存缓存
 
-`repository/chat_context_cache.go` 是进程级、字节受限的 LRU（`globalMessagesCache`，`chat_context_cache.go:64`），缓存已解析的 `[]*schema.Message`：
+`backend/repository/chat_context_cache.go` 是进程级、字节受限的 LRU（`globalMessagesCache`，`chat_context_cache.go:64`），缓存已解析的 `[]*schema.Message`：
 
 - 键 = 文件绝对路径；有效性用 `(size, mtime)` 校验，不匹配即 miss，绝不返回过期内容。
 - 默认预算 64MiB（`QUARTET_MESSAGES_CACHE_BYTES` 可覆盖，设 0 关闭）；单会话超预算不缓存。
@@ -99,11 +99,11 @@ Job / Session 元数据写：各自 `Save` 做 `json.Marshal` → `AtomicWriteFi
 
 | 角色 | 文件 |
 |------|------|
-| 路径规则 | `types/path/path.go` |
-| 原子写 | `repository/atomic.go` |
-| 聊天上下文仓库 | `repository/chat_context.go` |
-| Session 锁 | `repository/session_locks.go` |
-| 消息缓存 | `repository/chat_context_cache.go` |
-| 编排层 | `services/agent/chatctx/manager.go` |
-| Session / Job 仓库 | `repository/session.go`、`repository/job.go` |
-| Job service 持久化 | `services/job/executor_store.go`、`executor_persist.go` |
+| 路径规则 | `backend/types/path/path.go` |
+| 原子写 | `backend/repository/atomic.go` |
+| 聊天上下文仓库 | `backend/repository/chat_context.go` |
+| Session 锁 | `backend/repository/session_locks.go` |
+| 消息缓存 | `backend/repository/chat_context_cache.go` |
+| 编排层 | `backend/services/agent/chatctx/manager.go` |
+| Session / Job 仓库 | `backend/repository/session.go`、`backend/repository/job.go` |
+| Job service 持久化 | `backend/services/job/executor_store.go`、`executor_persist.go` |

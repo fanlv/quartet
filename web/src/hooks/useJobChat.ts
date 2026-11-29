@@ -161,7 +161,7 @@ function mapGraphInstanceStatus(status: GraphInstanceStatus): GraphSessionEntry[
   }
 }
 
-// instanceKeyString mirrors the backend (services/graph/runtime.go): a
+// instanceKeyString mirrors the backend (backend/services/graph/runtime.go): a
 // main-scope key is just the node id; a loop-scoped key prefixes each iteration
 // as "loopNodeId#index/" ahead of the node id. Used to dedup archived instances
 // (keyed by this string on the run) against the live instance set.

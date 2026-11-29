@@ -14,8 +14,8 @@ import (
 	"io"
 	"os"
 
-	"github.com/fanlv/quartet/einocli/app"
-	"github.com/fanlv/quartet/einocli/config"
+	"github.com/fanlv/quartet/cmd/eino-cli/internal/app"
+	"github.com/fanlv/quartet/cmd/eino-cli/internal/config"
 )
 
 // version is reported in the ACP initialize handshake's agentInfo. Override
@@ -88,7 +88,7 @@ func runACP(args []string) error {
 
 // runPrint implements `eino-cli -p <prompt>`: a headless one-shot run that
 // prints the assistant text to stdout. quartet's title / IM-reply flows exec
-// this form (see cmd/web/handler/text_generator.go).
+// this form (see backend/cmd/web/handler/text_generator.go).
 func runPrint(args []string) error {
 	fs := flag.NewFlagSet("print", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)

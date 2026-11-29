@@ -26,16 +26,16 @@ export const BUILTIN_VARS = ['Code', 'Doc'] as const;
 const BUILTIN_VAR_SET = new Set<string>(BUILTIN_VARS);
 
 // Reserved variable always available to a condition: the upstream node's raw
-// final assistant message. Mirrors services/graph reservedLastAssistant.
+// final assistant message. Mirrors backend/services/graph reservedLastAssistant.
 const RESERVED_LAST_ASSISTANT = '_last_assistant_msg';
 
 // Engine-injected runtime variable always available to any node / condition:
 // the current timestamp (RFC3339), stamped at dispatch / eval time. Mirrors
-// services/graph consts.VarCurrentTime (loopvars.go runtimeVars).
+// backend/services/graph consts.VarCurrentTime (loopvars.go runtimeVars).
 const RESERVED_CURRENT_TIME = '_current_time';
 
 // Engine-injected loop iteration variables, available to any node inside a loop
-// body (and to the loop's own "until" condition). Mirrors services/graph
+// body (and to the loop's own "until" condition). Mirrors backend/services/graph
 // loopvars.go QUARTET_LOOP_* names.
 const LOOP_ITERATION_VARS = ['QUARTET_LOOP_INDEX', 'QUARTET_LOOP_FIXED_COUNT', 'QUARTET_LOOP_MAX_ITERS'];
 

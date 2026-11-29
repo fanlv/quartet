@@ -2,7 +2,7 @@
 
 ## 1. 私域 SSE —— `JobEvents`
 
-位置：`cmd/web/handler/job_lifecycle.go` 中的 `JobEvents`。
+位置：`backend/cmd/web/handler/job_lifecycle.go` 中的 `JobEvents`。
 
 挂在 `/api/v1/job/:jobId/events`，前置校验登录 Cookie 和 `job.read` 权限。
 
@@ -16,7 +16,7 @@
 
 ## 2. 公域 SSE —— `Public Job Events`
 
-位置：`cmd/web/api.go` 中的 `pub.GET("/job/:jobId/events", h.JobEvents)`。
+位置：`backend/cmd/web/api.go` 中的 `pub.GET("/job/:jobId/events", h.JobEvents)`。
 
 挂在 `shareTokenMiddleware` 之下：
 

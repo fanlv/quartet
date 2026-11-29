@@ -163,7 +163,7 @@ func TestExistingChatCanSwitchModelAndThoughtLevelAndShowsWorkspaceContext(t *te
 }
 
 func TestJobRouteAndIdempotentSendUsePersistedServerState(t *testing.T) {
-	handler := chatSource(t, "../cmd/web/handler/job.go")
+	handler := chatSource(t, "../backend/cmd/web/handler/job.go")
 	models := chatSource(t, "Quartet/Core/Models/APIModels.swift")
 	client := chatSource(t, "Quartet/Core/Networking/APIClient.swift")
 	jobsView := chatSource(t, "Quartet/Features/Jobs/JobsView.swift")

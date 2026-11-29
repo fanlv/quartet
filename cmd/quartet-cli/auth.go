@@ -12,7 +12,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/fanlv/quartet/types/model"
+	"github.com/fanlv/quartet/backend/types/model"
 	"golang.org/x/term"
 )
 

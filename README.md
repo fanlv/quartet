@@ -487,19 +487,20 @@ flowchart LR
 ```
 
 HTTP handlers validate and authorize requests, business services own behavior,
-repositories own persistence, and `types/path` owns the storage layout. All
-agents, including Eino, enter through the same ACP session and event pipeline.
+repositories own persistence, and `backend/types/path` owns the storage layout.
+All agents, including Eino, enter through the same ACP session and event pipeline.
+The root `go.mod` covers the backend, both CLIs, and the iOS Go contract tests.
 
 | Path | Purpose |
 |---|---|
-| `cmd/web` | Web server, API routes, middleware, and application assembly |
+| `backend/cmd/web` | Web server, API routes, middleware, and application assembly |
+| `backend/services` | Auth, agent, job, graph, schedule, workspace, IM, skills, and statistics behavior |
+| `backend/repository` | Local persistence |
+| `backend/pkg` | ACP, messaging, file storage, logging, and common infrastructure |
+| `backend/types/model` | Shared request, response, and domain models |
+| `backend/types/path` | Canonical paths for configuration, business data, and runtime state |
 | `cmd/quartet-cli` | Authenticated workflow, schedule, workspace, job, agent, and WeChat CLI |
-| `cmd/eino-cli`, `einocli` | Bundled standalone Eino ACP agent |
-| `types/model` | Shared request, response, and domain models |
-| `types/path` | Canonical paths for configuration, business data, and runtime state |
-| `repository` | Local persistence |
-| `services` | Auth, agent, job, graph, schedule, workspace, IM, skills, and statistics behavior |
-| `pkg` | ACP, messaging, file storage, logging, and common infrastructure |
+| `cmd/eino-cli` | Bundled standalone Eino ACP agent with its implementation under `internal/` |
 | `web` | React frontend |
 | `ios` | Native SwiftUI client (Sophia) for personal LAN use |
 | `skill` | Workflow, schedule, and WeChat skills driven by `quartet-cli` |

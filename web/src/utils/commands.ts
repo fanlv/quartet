@@ -2,7 +2,7 @@
 // MessageItem's system bubble (which uses `commandSource` to decide whether
 // to turn /ws list / /job list rows into clickable links).
 //
-// NOTE: this must stay in sync with services/command/command.go's
+// NOTE: this must stay in sync with backend/services/command/command.go's
 // Definitions() on the backend. Adding a command means editing both places.
 // If this pair drifts we'll accept the mismatch at the boundary: the backend
 // is authoritative (it runs Execute), the frontend list only controls
@@ -59,7 +59,7 @@ export function isReadOnlyCommand(text: string): boolean {
 }
 
 // Resolves an alias/canonical name to its canonical form, or empty if the
-// text doesn't match a known command. Mirrors services/command.ResolveName.
+// text doesn't match a known command. Mirrors backend/services/command.ResolveName.
 export function resolveCommandName(raw: string): string {
   const head = raw.trim().toLowerCase();
   if (!head) return '';

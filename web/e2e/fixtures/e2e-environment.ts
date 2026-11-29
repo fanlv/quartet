@@ -473,7 +473,7 @@ async function globalSetup() {
   // binary for the primary server and any replay server a spec needs. Keeping
   // GOCACHE out of the per-run artifact directory avoids a cold ~600 MiB cache
   // on every invocation and keeps retained failure artifacts small.
-  execFileSync('go', ['build', '-o', backendBinary, './cmd/web'], {
+  execFileSync('go', ['build', '-o', backendBinary, './backend/cmd/web'], {
     cwd: repoRoot,
     env: { ...process.env, GOTMPDIR: goTmp },
     stdio: 'inherit',

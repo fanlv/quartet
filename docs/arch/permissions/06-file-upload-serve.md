@@ -1,6 +1,6 @@
 # 06 · 文件上传与 ServeFile
 
-> 范围：`cmd/web/handler/file_rw.go` 中的 `UploadFile` 与 `ServeFile`。
+> 范围：`backend/cmd/web/handler/file_rw.go` 中的 `UploadFile` 与 `ServeFile`。
 
 ## 1. 上传 —— `UploadFile`
 

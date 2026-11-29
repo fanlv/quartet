@@ -52,7 +52,7 @@
 
 ## 6. 监控与日志
 
-- 项目使用 `pkg/logger`（基于 Go 标准库 `log/slog`）
+- 项目使用 `backend/pkg/logger`（基于 Go 标准库 `log/slog`）
 - 多用户下日志 message 中包含 user_id（当前 logger 为纯文本格式，不支持结构化字段；user_id 通过字符串拼接写入 message，如 `"job created, user_id=xxx"`）
 - 如需按 user_id 检索或接入 log pipeline，后续可扩展 logger 支持 slog attrs 结构化输出
 - 可接入 Prometheus metrics（可选 Phase 2）：

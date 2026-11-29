@@ -27,7 +27,7 @@ const GraphRunProgress = lazy(() =>
   import('./GraphRunProgress').then((module) => ({ default: module.GraphRunProgress })),
 );
 
-// Must match the backend limit in cmd/web/handler/job.go (jobTitleMaxLen).
+// Must match the backend limit in backend/cmd/web/handler/job.go (jobTitleMaxLen).
 const JOB_TITLE_MAX_LEN = 200;
 
 async function fetchAgentList(): Promise<{ agents: AgentInfo[]; workdir: string; jobEnable: boolean; error?: string }> {

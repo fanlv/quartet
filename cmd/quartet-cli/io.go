@@ -8,7 +8,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/fanlv/quartet/types/model"
+	"github.com/fanlv/quartet/backend/types/model"
 )
 
 // readConfigInput reads a GraphConfig JSON document from a file (when path is

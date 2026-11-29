@@ -403,19 +403,19 @@ flowchart LR
 ```
 
 HTTP handler 只负责参数校验、鉴权与服务编排，业务规则由 service 维护，repository 负责
-持久化，`types/path` 统一管理存储布局。包括 Eino 在内的所有 Agent 都通过同一套 ACP 会话与
-事件链路接入。
+持久化，`backend/types/path` 统一管理存储布局。包括 Eino 在内的所有 Agent 都通过同一套 ACP
+会话与事件链路接入。根目录的 `go.mod` 管理后端、两个 CLI 和 iOS Go 契约测试。
 
 | 路径 | 作用 |
 |---|---|
-| `cmd/web` | Web 服务、API 路由、中间件和应用装配 |
+| `backend/cmd/web` | Web 服务、API 路由、中间件和应用装配 |
+| `backend/services` | 认证、Agent、任务、Graph、调度、工作区、IM、Skill 与统计业务逻辑 |
+| `backend/repository` | 本地数据持久化 |
+| `backend/pkg` | ACP、即时通讯、文件存储、日志和通用基础设施 |
+| `backend/types/model` | 共享请求、响应与领域模型 |
+| `backend/types/path` | 配置、业务数据和运行状态的统一路径规则 |
 | `cmd/quartet-cli` | 通过认证 API 管理工作流、定时任务、工作区、Job、Agent 与微信 |
-| `cmd/eino-cli`、`einocli` | 内置的独立 Eino ACP Agent |
-| `types/model` | 共享请求、响应与领域模型 |
-| `types/path` | 配置、业务数据和运行状态的统一路径规则 |
-| `repository` | 本地数据持久化 |
-| `services` | 认证、Agent、任务、Graph、调度、工作区、IM、Skill 与统计业务逻辑 |
-| `pkg` | ACP、即时通讯、文件存储、日志和通用基础设施 |
+| `cmd/eino-cli` | 内置的独立 Eino ACP Agent，实现位于 `internal/` |
 | `web` | React 前端 |
 | `ios` | 面向个人局域网使用的原生 SwiftUI 客户端（Sophia） |
 | `skill` | 由 `quartet-cli` 驱动的工作流、定时任务与微信 Skill |

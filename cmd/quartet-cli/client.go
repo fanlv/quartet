@@ -14,8 +14,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fanlv/quartet/types/consts"
-	"github.com/fanlv/quartet/types/model"
+	"github.com/fanlv/quartet/backend/types/consts"
+	"github.com/fanlv/quartet/backend/types/model"
 )
 
 const defaultBaseURL = "http://127.0.0.1:8090"
