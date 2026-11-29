@@ -24,7 +24,7 @@ type PushMessageRecord struct {
 }
 
 // PushMessageRepo keeps the archive separate from the expiring delivery queue.
-// Each message is immutable, and reading a list never opens the message bodies.
+// Message bodies are immutable, and listing the archive reads only metadata.
 type PushMessageRepo struct {
 	dir string
 	mu  sync.Mutex
@@ -49,6 +49,26 @@ func (r *PushMessageRepo) Record(userID, id string) (*PushMessageRecord, error) 
 
 func (r *PushMessageRepo) Content(userID, id string) ([]byte, error) {
 	return os.ReadFile(filepath.Join(r.accountDir(userID), id, "content.md"))
+}
+
+func (r *PushMessageRepo) MarkRead(userID, id string, read model.PushMessageReadRequest) (int64, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	record, err := r.Record(userID, id)
+	if err != nil {
+		return 0, err
+	}
+	if record.CreatedAt != read.CreatedAt {
+		return 0, os.ErrNotExist
+	}
+	if record.ReadAt != 0 && record.ReadAt <= read.ReadAt {
+		return record.ReadAt, nil
+	}
+	record.ReadAt = read.ReadAt
+	if err := writeJSONFile(filepath.Join(r.accountDir(userID), id, "message.json"), record, 0o600); err != nil {
+		return 0, err
+	}
+	return record.ReadAt, nil
 }
 
 // Store publishes metadata and body together. A concurrent retry gets the

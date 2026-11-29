@@ -31,17 +31,10 @@ export function TimerIcon({ name, className = 'timer-icon' }: {
   );
 }
 
-const statusTones: Record<string, string> = {
-  enabled: 'success', completed: 'success',
-  accepted: 'active', dispatching: 'active', pending: 'active', running: 'active', recovering: 'active',
-  pendingApproval: 'warning', awaitingInput: 'warning', skipped: 'warning', missed: 'warning',
-  failed: 'danger', timedOut: 'danger', interrupted: 'danger',
-};
-
 export function TimerStatus({ value }: { value?: string }) {
   const { t } = useTranslation();
   if (!value) return <span className="timer-muted">—</span>;
-  return <span className="timer-status" data-tone={statusTones[value] || 'neutral'}>{t(`timers.status.${value}`, { defaultValue: value })}</span>;
+  return <span className="record-list-status" data-status={value}>{t(`timers.status.${value}`, { defaultValue: value })}</span>;
 }
 
 export function TimerTime({ value, zone, seconds }: { value?: string | number; zone?: string; seconds?: boolean }) {

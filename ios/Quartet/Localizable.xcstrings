@@ -1,15 +1,47 @@
 {
   "sourceLanguage" : "zh-Hans",
   "strings" : {
-    "搜索标题或日期": {
-      "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Search by title or date" } }
-      }
+    "下载推送消息": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Download push messages" } } }
     },
-    "没有符合条件的推送消息。": {
-      "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "No push messages match your search." } }
-      }
+    "正在同步推送消息…": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Syncing push messages…" } } }
+    },
+    "正在浏览本地推送归档": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Viewing the local push archive" } } }
+    },
+    "推送消息已下载": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Push messages downloaded" } } }
+    },
+    "正文尚未下载": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Message body not downloaded" } } }
+    },
+    "联网后即可下载这条推送消息。": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Connect to download this push message." } } }
+    },
+    "已读状态等待同步": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Read · Waiting to sync" } } }
+    },
+    "未读": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Unread" } } }
+    },
+    "已读": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Read" } } }
+    },
+    "标记为已读": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Mark as read" } } }
+    },
+    "无法标记已读": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Couldn’t mark the message as read" } } }
+    },
+    "推送同步失败": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Couldn’t sync push messages" } } }
+    },
+    "无法下载推送图片": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Couldn’t download an image in a push message" } } }
+    },
+    "当前账号没有读取推送消息的权限。": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "This account doesn’t have permission to read push messages." } } }
     },
     "按日期清理推送消息": {
       "localizations": {
@@ -31,9 +63,9 @@
         "en": { "stringUnit": { "state": "translated", "value": "Matching push messages" } }
       }
     },
-    "确认后将永久删除这些推送及其原文。对应的 iOS 通知将无法再打开正文。": {
+    "确认后将永久删除服务端的推送及其原文。iOS 会在下次同步时移除离线副本。": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "This permanently deletes the selected messages and their full text. The corresponding iOS notifications will no longer open the message." } }
+        "en": { "stringUnit": { "state": "translated", "value": "This permanently deletes the selected messages and their full text from the server. iOS removes offline copies at the next sync." } }
       }
     },
     "已清理的推送消息": {
@@ -22603,22 +22635,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "查看用量详情"
-          }
-        }
-      }
-    },
-    "剩余额度": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Remaining quota"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "剩余额度"
           }
         }
       }

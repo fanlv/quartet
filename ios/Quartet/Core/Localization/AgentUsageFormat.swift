@@ -36,6 +36,20 @@ enum AgentUsageFormat {
         return trimmed(plan(planType))
     }
 
+    static func percent(_ value: Double, locale: Locale) -> String {
+        (min(100, max(0, value)) / 100).formatted(.percent.precision(.fractionLength(0...1)).locale(locale))
+    }
+
+    static func usedLabel(_ value: String, locale: Locale) -> String {
+        String(format: "已用 %@".localized(in: locale), locale: locale, value)
+    }
+
+    static func codexSpendUsed(_ spend: CodexAgentSpendLimit) -> Double? {
+        if let used = spend.used { return used }
+        guard let limit = spend.limit, let remaining = spend.remaining, remaining <= limit else { return nil }
+        return limit - remaining
+    }
+
     static func codexSpendAmount(_ amount: Double, unit: String?, locale: Locale) -> String {
         let unit = trimmed(unit)
         let kind = unit?.lowercased()
@@ -46,6 +60,43 @@ enum AgentUsageFormat {
         guard let unit else { return value }
         let label = kind == "credit" || kind == "credits" ? "积分".localized(in: locale) : unit
         return "\(value) \(label)"
+    }
+
+    static func quotaDate(_ seconds: Int64, includesDate: Bool) -> String {
+        let formatter = includesDate ? dateTimeFormatter : timeOnlyFormatter
+        return formatter.string(from: Date(timeIntervalSince1970: TimeInterval(seconds)))
+    }
+
+    private static let dateTimeFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "zh_CN")
+        formatter.dateFormat = "MM-dd HH:mm"
+        return formatter
+    }()
+
+    private static let timeOnlyFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "zh_CN")
+        formatter.dateFormat = "HH:mm"
+        return formatter
+    }()
+}
+
+extension AgentUsageWindow {
+    var durationLabel: String {
+        guard limitWindowSeconds > 0 else { return "" }
+        if limitWindowSeconds % 86_400 == 0 { return "\(limitWindowSeconds / 86_400)d" }
+        if limitWindowSeconds % 3_600 == 0 { return "\(limitWindowSeconds / 3_600)h" }
+        if limitWindowSeconds % 60 == 0 { return "\(limitWindowSeconds / 60)m" }
+        return "\(limitWindowSeconds)s"
+    }
+
+    var percentLabel: String { "\(Int(usedPercent.rounded()))%" }
+
+    var resetTimestamp: Int64? {
+        if resetAt > 0 { return resetAt }
+        guard resetAfterSeconds > 0 else { return nil }
+        return Int64(Date().timeIntervalSince1970) + resetAfterSeconds
     }
 }
 
@@ -58,8 +109,16 @@ struct CodexSpendDisplay {
 
     init(_ spend: CodexAgentSpendLimit, locale: Locale) {
         title = (spend.reached == true ? "已达支出上限" : "个人支出额度").localized(in: locale)
-        usedPercent = spend.usedPercent.map { min(100, max(0, $0)) }
-        percentLabel = usedPercent.map { ($0 / 100).formatted(.percent.precision(.fractionLength(0)).locale(locale)) }
+        let used = AgentUsageFormat.codexSpendUsed(spend)
+        let percent: Double? = if let percentage = spend.usedPercent {
+            percentage
+        } else if let used, let limit = spend.limit, limit > 0 {
+            used / limit * 100
+        } else {
+            spend.reached == true ? 100 : nil
+        }
+        usedPercent = percent
+        percentLabel = percent.map { AgentUsageFormat.percent($0, locale: locale) }
 
         func amount(_ value: Double) -> String {
             AgentUsageFormat.codexSpendAmount(value, unit: spend.unit, locale: locale)
@@ -68,25 +127,20 @@ struct CodexSpendDisplay {
             String(format: key.localized(in: locale), locale: locale, value)
         }
 
-        let usedLine = spend.used.map { localized("已用 %@", amount($0)) }
+        let usedLine = used.map { AgentUsageFormat.usedLabel(amount($0), locale: locale) }
         let limitLine = spend.limit.map { localized("上限 %@", amount($0)) }
-        let remainingLine = spend.remaining.map { localized("剩余 %@", amount($0)) }
         let resetLine = spend.resetAt.flatMap { seconds -> String? in
             guard seconds > 0 else { return nil }
-            let date = Date(timeIntervalSince1970: TimeInterval(seconds))
-                .formatted(.dateTime.month(.twoDigits).day(.twoDigits).hour().minute().locale(locale))
-            return localized("%@ 重置", date)
+            return localized("%@ 重置", AgentUsageFormat.quotaDate(seconds, includesDate: true))
         }
-        lines = [usedLine, limitLine, remainingLine, resetLine].compactMap { $0 }
+        lines = [usedLine, limitLine, resetLine].compactMap { $0 }
 
-        if spend.reached == true {
-            summary = title
-        } else if let used = spend.used, let limit = spend.limit {
-            let currency = AgentUsageFormat.trimmed(spend.unit)?.lowercased() == "usd" ? spend.unit : nil
-            let usedAmount = AgentUsageFormat.codexSpendAmount(used, unit: currency, locale: locale)
+        if let used, let limit = spend.limit {
+            let numeratorUnit = AgentUsageFormat.trimmed(spend.unit)?.lowercased() == "usd" ? spend.unit : nil
+            let usedAmount = AgentUsageFormat.codexSpendAmount(used, unit: numeratorUnit, locale: locale)
             summary = "\(usedAmount) / \(amount(limit))"
         } else {
-            summary = usedLine ?? limitLine ?? remainingLine ?? title
+            summary = usedLine ?? limitLine ?? "个人支出".localized(in: locale)
         }
     }
 }

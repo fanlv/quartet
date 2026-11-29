@@ -499,6 +499,25 @@ enum QuartetRunningMotion {
     }
 }
 
+struct QuartetRecordStatus: View {
+    let title: String
+    let tint: Color
+    var isRunning = false
+
+    var body: some View {
+        HStack(spacing: 4) {
+            RunningBreathDot(color: tint, diameter: 5, active: isRunning)
+            Text(title)
+                .font(.quartet(.compact, weight: .semibold))
+                .foregroundStyle(QuartetTheme.primaryText)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, 7)
+        .padding(.vertical, 3)
+        .background(tint.opacity(0.12), in: Capsule())
+    }
+}
+
 /// A status dot that breathes while a run is in flight, for the places where one small mark stands in for a
 /// whole list or card. Scale and opacity carry the motion, so the dot keeps the layout footprint of the
 /// static dot it replaces and nothing beside it shifts as it moves.
@@ -677,6 +696,13 @@ extension View {
 
     func quartetAdaptiveSegmentedPicker() -> some View {
         modifier(QuartetAdaptiveSegmentedPickerModifier())
+    }
+
+    func quartetRecordListStyle() -> some View {
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        return background(QuartetTheme.surface, in: shape)
+            .clipShape(shape)
+            .overlay { shape.strokeBorder(QuartetTheme.divider).allowsHitTesting(false) }
     }
 }
 

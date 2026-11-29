@@ -1,9 +1,11 @@
+import { getCSRFToken } from '../auth';
 import { readAPIResponse } from './response';
 
 export interface PushMessageSummary {
   id: string;
   title: string;
   createdAt: number;
+  readAt?: number;
 }
 
 export interface PushMessage extends PushMessageSummary {
@@ -17,15 +19,36 @@ export interface PushMessagePage {
 
 const endpoint = '/api/v1/push/messages';
 
-export async function loadPushMessages(query: string, cursor: string | undefined, signal: AbortSignal) {
-  const params = new URLSearchParams();
-  if (query) params.set('q', query);
-  if (cursor) params.set('cursor', cursor);
-  const response = await fetch(endpoint + '?' + params, { cache: 'no-store', signal });
+export async function loadPushMessages(cursor: string | undefined, signal: AbortSignal) {
+  const url = cursor ? `${endpoint}?${new URLSearchParams({ cursor })}` : endpoint;
+  const response = await fetch(url, { cache: 'no-store', signal });
   return readAPIResponse<PushMessagePage>(response);
 }
 
 export async function loadPushMessage(id: string, signal: AbortSignal) {
   const response = await fetch(endpoint + '/' + encodeURIComponent(id), { cache: 'no-store', signal });
   return readAPIResponse<PushMessage>(response);
+}
+
+export async function markPushMessageRead({ id, createdAt }: PushMessageSummary): Promise<number> {
+  const url = new URL(`${endpoint}/${encodeURIComponent(id)}/read`, window.location.origin);
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': getCSRFToken() },
+      body: JSON.stringify({ createdAt, readAt: Date.now() }),
+    });
+  } catch (error) {
+    throw new Error(`PUT ${url}\n\n${String(error)}`);
+  }
+  const original = response.clone();
+  try {
+    const receipt = await readAPIResponse<{ readAt: number }>(response);
+    if (!Number.isSafeInteger(receipt.readAt) || receipt.readAt <= 0) throw new Error('Invalid push message read timestamp');
+    return receipt.readAt;
+  } catch (error) {
+    const raw = await original.text().catch(cause => String(cause));
+    throw new Error(`PUT ${url}\nHTTP ${response.status}\n\n${String(error)}\n\n${raw}`);
+  }
 }

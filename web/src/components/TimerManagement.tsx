@@ -169,7 +169,7 @@ export default function TimerManagement({ permissions }: { permissions: string[]
     void load();
     const poll = window.setInterval(() => { if (!document.hidden) void load(); }, 8000);
     return () => { controller.abort(); window.clearInterval(poll); };
-  }, [revision]);
+  }, [revision, view]);
 
   const doAction = async (timer: ScheduleInfo, action: 'enable' | 'disable' | 'delete' | 'run') => {
     if (busy) return;
@@ -223,7 +223,7 @@ export default function TimerManagement({ permissions }: { permissions: string[]
     </div>
   ) : !hasRecords && !(view === 'plans' ? planError : historyError) && (
     <div className="timer-state">
-      <span className="timer-state-icon"><TimerIcon name={viewIcons[view]} /></span>
+      <span className="record-list-icon"><TimerIcon name={viewIcons[view]} /></span>
       <p>{t(emptyMessageKey)}</p>
     </div>
   );
@@ -282,6 +282,7 @@ export default function TimerManagement({ permissions }: { permissions: string[]
                     timer={timer}
                     workspaceName={workspaceName(timer.workspaceId)}
                     workflowName={workflowName(timer.graphWorkflowId)}
+                    canReadJobs={canReadJobs}
                     expanded={expanded}
                     onToggle={() => setSelection(expanded ? '' : timer.id)}
                     actions={

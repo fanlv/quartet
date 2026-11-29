@@ -23,7 +23,8 @@ func scheduleToInfo(t *model.ScheduledTask) model.ScheduleInfo {
 		ID: t.ID, Name: t.Name, Enabled: t.Enabled, CronExpr: t.CronExpr, GraphWorkflowID: t.GraphWorkflowID,
 		WorkspaceID: t.WorkspaceID, Workdir: t.Workdir, MaxConcurrent: t.MaxConcurrent, Timeout: t.Timeout,
 		LastRunJobID: t.LastRunJobID, LastStatus: t.LastStatus, LastTriggerError: t.LastTriggerError,
-		RunCount: t.RunCount, CreatedAt: t.CreatedAt.UnixMilli(), UpdatedAt: t.UpdatedAt.UnixMilli(),
+		LatestJob: t.LatestJob,
+		RunCount:  t.RunCount, CreatedAt: t.CreatedAt.UnixMilli(), UpdatedAt: t.UpdatedAt.UnixMilli(),
 	}
 	if t.LastRunAt != nil {
 		ms := t.LastRunAt.UnixMilli()

@@ -61,6 +61,7 @@ func (s *serviceImpl) SetEndHookPolicyProvider(fn func() EndHookPolicy) {
 type interactiveRound struct {
 	sessionID     string
 	assistantText string
+	terminal      terminalSnapshot
 }
 
 // fireEndHook launches the global default end hook for a just-terminated
@@ -102,13 +103,7 @@ func (s *serviceImpl) fireEndHook(ctx context.Context, job *model.Job, round int
 	}
 	title := job.Title
 	mode := job.Mode
-	status := job.Status
-	outcome := job.LastRunOutcome
 	workdir := job.Workdir
-	errMessage := ""
-	if outcome == model.RunOutcomeFailed && job.Progress != nil {
-		errMessage = job.Progress.LastError
-	}
 	s.mu.RUnlock()
 	if queuedMessages > 0 {
 		logger.Infof(ctx, "[hook] skipped (job has queued messages): source=%s jobId=%s sessionId=%s queued=%d",
@@ -120,6 +115,7 @@ func (s *serviceImpl) fireEndHook(ctx context.Context, job *model.Job, round int
 	if watchers > 0 {
 		watched = "1"
 	}
+	outcome := round.terminal.runOutcome
 	req := shellhook.Request{
 		Script:  policy.Script,
 		Workdir: workdir,
@@ -128,11 +124,11 @@ func (s *serviceImpl) fireEndHook(ctx context.Context, job *model.Job, round int
 			"QUARTET_JOB_TITLE":      title,
 			"QUARTET_JOB_ID":         job.ID,
 			"QUARTET_JOB_MODE":       string(mode),
-			"QUARTET_JOB_STATUS":     string(status),
+			"QUARTET_JOB_STATUS":     string(round.terminal.finalStatus),
 			"QUARTET_RUN_OUTCOME":    string(outcome),
 			"QUARTET_SESSION_ID":     round.sessionID,
 			"QUARTET_LAST_ASSISTANT": strutil.TruncateRunesWithEllipsis(round.assistantText, endHookAssistantMaxRunes),
-			"QUARTET_ERROR_MESSAGE":  errMessage,
+			"QUARTET_ERROR_MESSAGE":  round.terminal.failMessage,
 			"QUARTET_JOB_WATCHED":    watched,
 		},
 		LogFields: fmt.Sprintf("source=%s jobId=%s sessionId=%s runOutcome=%s watched=%s",

@@ -10,10 +10,9 @@ import (
 	"github.com/fanlv/quartet/backend/types/model"
 )
 
-// executeAgentTurn runs one agent round and returns the assistant text it
-// accumulated, which the caller hands to the round's end hook
-// ($QUARTET_LAST_ASSISTANT).
-func (s *serviceImpl) executeAgentTurn(ctx context.Context, job *model.Job, runner JobRunner, msg string, sessionID string, opts *SendMessageOptions) string {
+// executeAgentTurn runs one agent round and returns its accumulated assistant
+// text and error for the caller to finalize the job.
+func (s *serviceImpl) executeAgentTurn(ctx context.Context, job *model.Job, runner JobRunner, msg string, sessionID string, opts *SendMessageOptions) (string, error) {
 	logger.Debugf(ctx, "[step] run: jobId=%s msg=%s", job.ID, strutil.TruncateRunesWithEllipsis(msg, 200))
 
 	clientMessageID := ""
@@ -28,9 +27,11 @@ func (s *serviceImpl) executeAgentTurn(ctx context.Context, job *model.Job, runn
 	// An interactive send treats RUN_STARTED as the run's semantic boundary
 	// used by the UI for per-round duration. It MUST share the same clock read
 	// as the persisted job.StartedAt to keep live vs reload consistent.
-	runStartedAt := s.nowMillis()
-	if job.StartedAt > 0 {
-		runStartedAt = job.StartedAt
+	s.mu.RLock()
+	runStartedAt := job.StartedAt
+	s.mu.RUnlock()
+	if runStartedAt <= 0 {
+		runStartedAt = s.nowMillis()
 	}
 	s.Publish(job.ID, &model.RunStartedEvent{
 		BaseEvent: model.BaseEvent{
@@ -68,10 +69,10 @@ func (s *serviceImpl) executeAgentTurn(ctx context.Context, job *model.Job, runn
 	}
 	if isInterruptedRun(err) {
 		s.finalizeInterruptedAgentTurn(fin)
-		return handler.AccumulatedContent()
+	} else {
+		s.finalizeAgentTurn(fin)
 	}
-	s.finalizeAgentTurn(fin)
-	return handler.AccumulatedContent()
+	return handler.AccumulatedContent(), err
 }
 
 type agentTurnFinalization struct {
@@ -116,15 +117,6 @@ func (s *serviceImpl) finalizeAgentTurn(fin agentTurnFinalization) {
 	// Record per-turn usage stats; the run-finished timestamp doubles as the
 	// finalize moment.
 	s.recordUsageSnapshot(fin.job, fin.handler, fin.stepModelID, runFinishedAt, fin.duration.Milliseconds())
-
-	// On failure, drive the terminal state through failJob rather than falling
-	// through to finishJob. Without this, an interactive send on a job with no
-	// prior terminal status would be finished as Completed even though the run
-	// errored. failJob already restores the prior terminal status when one was
-	// recorded, so Completed/Failed/Stopped jobs continue to be preserved.
-	if fin.err != nil {
-		s.failJob(fin.ctx, fin.job, fin.err.Error())
-	}
 }
 
 func resolveUsageSessionModelID(runner JobRunner, sessionID string) string {

@@ -1,8 +1,9 @@
-import { useState, useEffect, useRef, useCallback, useMemo, memo } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo, memo, useId } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useConnectionStatus } from '../contexts/ConnectionStatus';
 import { useAuthPrincipal } from '../auth';
+import './RecordList.css';
 import './ChatPage.css';
 import './JobChat.css';
 import './ChatInput.css';
@@ -205,19 +206,16 @@ type JobInfo = JobSummary;
 // ---- Pure helpers (module-scope so they're stable references) ----
 
 function getJobTitle(job: JobInfo): string {
-  const title = job.title?.trim();
-  return title ? title : 'undefined title';
+  return job.title?.trim() || '';
 }
 
 function formatJobTime(updatedAt: number, locale?: string): string {
-  if (!updatedAt) return 'Unknown time';
+  if (!updatedAt) return '—';
   return new Date(updatedAt).toLocaleString(locale || undefined, {
     hour: '2-digit',
     minute: '2-digit',
   });
 }
-
-
 
 function getJobDayKey(updatedAt: number): string {
   if (!updatedAt) return 'unknown';
@@ -229,7 +227,7 @@ function getJobDayKey(updatedAt: number): string {
 }
 
 function formatJobDayLabel(dayKey: string, locale?: string): string {
-  if (dayKey === 'unknown') return 'Unknown Date';
+  if (dayKey === 'unknown') return '—';
   const date = new Date(`${dayKey}T00:00:00`);
   return date.toLocaleDateString(locale || undefined, {
     year: 'numeric',
@@ -261,62 +259,6 @@ function getJobIcon(job: JobInfo) {
   return CHAT_ICON;
 }
 
-const STATUS_ICON_RUNNING = (
-  <svg className="status-icon-spinning" width="18" height="18" viewBox="0 0 24 24" fill="none" strokeWidth="2.5" strokeLinecap="round">
-    <path d="M12 2a10 10 0 0 1 10 10" stroke="#16a34a" />
-    <path d="M12 2a10 10 0 0 0-10 10" stroke="#b7dfc1" />
-    <path d="M2 12a10 10 0 0 0 10 10" stroke="#9bd3aa" />
-    <path d="M22 12a10 10 0 0 1-10 10" stroke="#34d399" />
-  </svg>
-);
-
-const STATUS_ICON_COMPLETED = (
-  <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
-    <circle cx="12" cy="12" r="10" fill="#dcfce7" stroke="#22c55e" strokeWidth="1.5" />
-    <path d="M8 12.5l2.5 2.5 5-5" stroke="#16a34a" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" fill="none" />
-  </svg>
-);
-
-const STATUS_ICON_FAILED = (
-  <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
-    <circle cx="12" cy="12" r="10" fill="#fee2e2" stroke="#ef4444" strokeWidth="1.5" />
-    <path d="M15 9l-6 6M9 9l6 6" stroke="#dc2626" strokeWidth="2.5" strokeLinecap="round" />
-  </svg>
-);
-
-const STATUS_ICON_STOPPED = (
-  <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
-    <circle cx="12" cy="12" r="10" fill="#f3f4f6" stroke="#9ca3af" strokeWidth="1.5" />
-    <rect x="8.5" y="8.5" width="7" height="7" rx="1" fill="#9ca3af" />
-  </svg>
-);
-
-const STATUS_ICON_PENDING = (
-  <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
-    <circle cx="12" cy="12" r="10" fill="#fef9c3" stroke="#eab308" strokeWidth="1.5" />
-    <circle cx="12" cy="12" r="1.5" fill="#a16207" />
-    <path d="M12 7v4.5" stroke="#a16207" strokeWidth="2" strokeLinecap="round" />
-    <path d="M12 12.5l3 1.5" stroke="#a16207" strokeWidth="2" strokeLinecap="round" />
-  </svg>
-);
-
-const STATUS_ICON_DEFAULT = (
-  <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
-    <circle cx="12" cy="12" r="10" fill="#f1f5f9" stroke="#cbd5e1" strokeWidth="1.5" />
-  </svg>
-);
-
-function getJobStatusIcon(status: string) {
-  switch (status) {
-    case 'running': return STATUS_ICON_RUNNING;
-    case 'completed': return STATUS_ICON_COMPLETED;
-    case 'failed': return STATUS_ICON_FAILED;
-    case 'stopped': return STATUS_ICON_STOPPED;
-    case 'pending': return STATUS_ICON_PENDING;
-    default: return STATUS_ICON_DEFAULT;
-  }
-}
-
 // ---- Memoized job history row ----
 
 interface JobHistoryRowProps {
@@ -329,85 +271,82 @@ interface JobHistoryRowProps {
 }
 
 const JobHistoryRow = memo(function JobHistoryRow({ job, modelLabel, workspaceName, onSelect, onPin, onDelete }: JobHistoryRowProps) {
-  const { i18n } = useTranslation();
-  const wsColor = job.workspaceId ? workspaceColor(job.workspaceId) : undefined;
-  const title = getJobTitle(job);
+  const { t, i18n } = useTranslation();
+  const titleId = useId();
+  const title = getJobTitle(job) || t('home.untitledJob');
+  const metadata = [t(job.mode === 'graph' ? 'home.graphJob' : 'home.chatJob'), workspaceName].filter(Boolean).join(' · ');
   const isPinned = (job.pinnedAt ?? 0) > 0;
-  const jobUrl = (() => {
-    const url = new URL(window.location.href);
-    url.searchParams.delete('sessionId');
-    url.searchParams.delete('view');
-    url.searchParams.set('jobId', job.id);
-    if (job.workspaceId) url.searchParams.set('workspaceId', job.workspaceId);
-    return url.toString();
-  })();
+  const pinLabel = t(isPinned ? 'home.unpinJob' : 'home.pinJob');
+  const jobUrl = new URL(window.location.href);
+  jobUrl.searchParams.delete('sessionId');
+  jobUrl.searchParams.delete('view');
+  jobUrl.searchParams.set('jobId', job.id);
+  if (job.workspaceId) jobUrl.searchParams.set('workspaceId', job.workspaceId);
+
   return (
-    <a
-      className={`home-job-history-row ${job.status === 'running' ? 'running' : ''}`}
+    <article
+      className="home-job-history-row record-list-row record-list-grid"
       data-testid="home-job-history-row"
       data-job-id={job.id}
       data-job-mode={job.mode || 'interactive'}
       data-job-status={job.status}
       data-pinned={isPinned ? 'true' : 'false'}
-      href={jobUrl}
-      onClick={(e) => {
-        if (e.metaKey || e.ctrlKey) {
-          e.stopPropagation();
-          return;
-        }
-        e.preventDefault();
-        onSelect(job.id, job.workspaceId);
-      }}
-      onAuxClick={(e) => {
-        if (e.button === 1) e.stopPropagation();
-      }}
     >
-      <span className="home-job-history-row-icon">{getJobIcon(job)}</span>
-      <span className={`home-job-history-row-status-icon ${job.status}`}>{getJobStatusIcon(job.status)}</span>
-      <span className="home-job-history-row-title" title={title}>{title}</span>
-      <div className="home-job-history-row-meta">
-        {job.scheduleId && (
-          <span className="home-job-history-row-sched" title="定时任务触发" aria-label="定时任务触发">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <circle cx="12" cy="13" r="8" />
-              <path d="M12 9v4l2.5 2.5" />
-              <path d="M5 3 2 6M22 6l-3-3" />
-            </svg>
+      <a
+        className="record-list-row-target"
+        href={jobUrl.toString()}
+        aria-labelledby={titleId}
+        aria-describedby={`${titleId}-metadata ${titleId}-status`}
+        onClick={event => {
+          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+          event.preventDefault();
+          onSelect(job.id, job.workspaceId);
+        }}
+      />
+      <div className="home-job-history-row-identity">
+        <span className="record-list-icon" aria-hidden="true">{getJobIcon(job)}</span>
+        <div className="home-job-history-row-text">
+          <strong className="home-job-history-row-title" id={titleId} title={title}>{title}</strong>
+          <span className="home-job-history-row-meta" id={`${titleId}-metadata`}>
+            <span className="home-job-history-row-description" title={metadata}>{metadata}</span>
+            {job.scheduleId && <span className="home-job-history-row-sched" title={t('home.scheduledJob')}>
+              <ClockIcon className="home-job-history-row-scheduled-icon" />
+              <span className="home-job-history-row-scheduled-label">{t('home.scheduledJob')}</span>
+            </span>}
           </span>
-        )}
-        {workspaceName && (
-          <span
-            className="home-job-history-row-ws"
-            title={workspaceName}
-            style={wsColor ? ({ '--ws-color': wsColor } as React.CSSProperties) : undefined}
-          >
-            {workspaceName}
-          </span>
-        )}
-        {modelLabel && <span className="home-job-history-row-model" title={modelLabel}>{modelLabel}</span>}
-        <span className="home-job-history-row-time">
-          <ClockIcon className="home-job-history-row-time-icon" />
-          {formatJobTime(job.updatedAt, i18n.language)}
-        </span>
+        </div>
       </div>
-      {onPin && <button
-        className={`home-job-history-row-pin ${isPinned ? 'pinned' : ''}`}
-        onClick={(e) => { e.preventDefault(); onPin(e, job); }}
-        title={isPinned ? 'Unpin' : 'Pin'}
-        aria-label={isPinned ? 'Unpin job' : 'Pin job'}
-        data-testid="home-job-history-row-pin"
-      >
-        ★
-      </button>}
-      {onDelete && <button
-        className="home-job-history-row-delete"
-        onClick={(e) => { e.preventDefault(); onDelete(e, job); }}
-        title="Delete"
-        data-testid="home-job-history-row-delete"
-      >
-        ×
-      </button>}
-    </a>
+      <span className="home-job-history-row-model" title={modelLabel ?? undefined}>{modelLabel ?? '—'}</span>
+      <span className="home-job-history-row-time">{formatJobTime(job.updatedAt, i18n.resolvedLanguage || i18n.language)}</span>
+      <span className="record-list-status home-job-history-row-status" id={`${titleId}-status`} data-status={job.status}>
+        {t([`timers.status.${job.status}`, `graph.status.${job.status}`], { defaultValue: job.status })}
+      </span>
+      <div className="home-job-history-row-actions">
+        {onPin && <button
+          type="button"
+          className="home-job-history-row-pin"
+          onClick={event => onPin(event, job)}
+          title={pinLabel}
+          aria-label={pinLabel}
+          data-testid="home-job-history-row-pin"
+        >
+          {isPinned ? '★' : '☆'}
+        </button>}
+        {onDelete && <button
+          type="button"
+          className="home-job-history-row-delete"
+          onClick={event => onDelete(event, job)}
+          title={t('sidebar.deleteJob')}
+          aria-label={t('sidebar.deleteJob')}
+          data-testid="home-job-history-row-delete"
+        >
+          ×
+        </button>}
+        <svg className="record-list-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="m9 6 6 6-6 6" />
+        </svg>
+      </div>
+    </article>
   );
 });
 
@@ -880,8 +819,8 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
 
   const handleJobDeleteClick = useCallback((e: React.MouseEvent, job: JobInfo) => {
     e.stopPropagation();
-    setDeleteConfirm({ jobId: job.id, title: getJobTitle(job) });
-  }, []);
+    setDeleteConfirm({ jobId: job.id, title: getJobTitle(job) || t('home.untitledJob') });
+  }, [t]);
 
   const handleJobPinClick = useCallback(async (e: React.MouseEvent, job: JobInfo) => {
     e.stopPropagation();
@@ -1230,16 +1169,16 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
                 : 'ready'
         }
       >
-        <div className={`home-job-list ${jobHistoryExpanded ? 'expanded' : 'collapsed'}`} data-testid="home-job-history" data-expanded={jobHistoryExpanded ? 'true' : 'false'}>
-          <div className="home-job-list-header" onClick={() => setJobHistoryExpanded(!jobHistoryExpanded)} style={{ cursor: 'pointer' }} data-testid="home-job-history-header">
-              <div className="home-job-list-title">
-                <svg className={`home-job-list-chevron ${jobHistoryExpanded ? 'open' : ''}`} width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+        <div className={`home-job-list ${jobHistoryExpanded ? 'expanded' : 'collapsed'}`} data-testid="home-job-history" data-expanded={jobHistoryExpanded ? 'true' : 'false'} data-empty={jobs.length === 0 || undefined}>
+          <div className="home-job-list-header" data-testid="home-job-history-header">
+              <button type="button" className="home-job-list-heading" aria-expanded={jobHistoryExpanded} onClick={() => setJobHistoryExpanded(expanded => !expanded)}>
+                <svg className="home-job-list-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true">
                   <path d="M9 18l6-6-6-6" />
                 </svg>
-                Job History
-              </div>
-              <div className="home-job-list-count" data-testid="home-job-history-count">{jobs.length} JOBS</div>
-              <div className="home-job-list-filter" onClick={(e) => e.stopPropagation()}>
+                {t('home.jobHistory')}
+                <span className="home-job-list-count" data-testid="home-job-history-count">{t('home.jobCount', { count: jobs.length })}</span>
+              </button>
+              <div className="home-job-list-filter">
                 {allWorkspaces.length > 0 && (
                   <div className="home-job-ws-filter" ref={wsFilterRef}>
                     <span className="home-job-filter-label">{isMobile ? t('home.filterByWorkspaceShort') : t('home.filterByWorkspace')}</span>
@@ -1313,39 +1252,42 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
                     {t('home.noJobsInWorkspace')}
                   </div>
                 )}
-                {jobsByDay.map((group) => {
-                  const dayStats = dailyStats[group.dayKey];
-                  const dayStatsLabel =
-                    dayStats && (dayStats.totalMs > 0 || dayStats.turnCount > 0)
-                      ? `${formatStatsDuration(dayStats.totalMs)} · ${t('home.dayStatsTurns', { count: dayStats.turnCount })}`
-                      : '';
-                  return (
-                  <section key={group.dayKey} className="home-job-day-group">
-                    <div className="home-job-day-divider">
-                      <span className="home-job-day-divider-text">{formatJobDayLabel(group.dayKey, i18n.resolvedLanguage || i18n.language)}</span>
-                      {dayStatsLabel ? (
-                        <span className="home-job-day-divider-stats" title={dayStatsLabel}>
-                          {dayStatsLabel}
-                        </span>
-                      ) : null}
-                      <span className="home-job-day-divider-count">{group.items.length}</span>
+                {jobsByDay.length > 0 && (
+                  <div className="home-job-history-table record-list-surface" data-manage={canManageJobs || undefined}>
+                    <div className="home-job-history-columns record-list-columns record-list-grid" aria-hidden="true">
+                      <span>{t('home.jobColumns.name')}</span>
+                      <span>{t('home.jobColumns.model')}</span>
+                      <span>{t('home.jobColumns.updated')}</span>
+                      <span>{t('home.jobColumns.status')}</span>
                     </div>
-                    <div className="home-job-history-rows">
-                      {group.items.map((job) => (
-                        <JobHistoryRow
-                          key={job.id}
-                          job={job}
-                          modelLabel={getJobModelLabel(job)}
-                          workspaceName={job.workspaceId ? (wsNameById.get(job.workspaceId) || undefined) : undefined}
-                          onSelect={handleJobSelect}
-                          onPin={canManageJobs ? handleJobPinClick : undefined}
-                          onDelete={canManageJobs ? handleJobDeleteClick : undefined}
-                        />
-                      ))}
-                    </div>
-                  </section>
-                  );
-                })}
+                    {jobsByDay.map(group => {
+                      const dayStats = dailyStats[group.dayKey];
+                      const dayStatsLabel = dayStats && (dayStats.totalMs > 0 || dayStats.turnCount > 0)
+                        ? `${formatStatsDuration(dayStats.totalMs)} · ${t('home.dayStatsTurns', { count: dayStats.turnCount })}`
+                        : '';
+                      return (
+                        <section key={group.dayKey} className="home-job-day-group">
+                          <div className="home-job-day-divider">
+                            <span className="home-job-day-divider-text">{formatJobDayLabel(group.dayKey, i18n.resolvedLanguage || i18n.language)}</span>
+                            {dayStatsLabel && <span className="home-job-day-divider-stats">{dayStatsLabel}</span>}
+                            <span className="home-job-day-divider-count">{group.items.length}</span>
+                          </div>
+                          {group.items.map(job => (
+                            <JobHistoryRow
+                              key={job.id}
+                              job={job}
+                              modelLabel={getJobModelLabel(job)}
+                              workspaceName={job.workspaceId ? wsNameById.get(job.workspaceId) || job.workspaceId : undefined}
+                              onSelect={handleJobSelect}
+                              onPin={canManageJobs ? handleJobPinClick : undefined}
+                              onDelete={canManageJobs ? handleJobDeleteClick : undefined}
+                            />
+                          ))}
+                        </section>
+                      );
+                    })}
+                  </div>
+                )}
                 {hasMoreJobs && (
                   <div className="home-job-loadmore" ref={loadMoreSentinelRef}>
                     {isLoadingMoreJobs && (

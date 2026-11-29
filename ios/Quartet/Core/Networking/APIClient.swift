@@ -61,7 +61,8 @@ struct APIClient: @unchecked Sendable {
         } catch {
             throw APIError(
                 summary: "无法解析服务地址",
-                detail: "GET \(baseURL.absoluteString)\n\n\(String(describing: error))"
+                detail: "GET \(baseURL.absoluteString)\n\n\(String(describing: error))",
+                transportFailure: error is URLError
             )
         }
 
@@ -164,18 +165,70 @@ struct APIClient: @unchecked Sendable {
         try await request(path: "api/v1/push/registrations/\(installationID)", timeout: 8)
     }
 
-    func pushMessages(search: String, cursor: String?) async throws -> PushMessagePage {
-        var query: [URLQueryItem] = []
-        if !search.isEmpty { query.append(URLQueryItem(name: "q", value: search)) }
-        if let cursor { query.append(URLQueryItem(name: "cursor", value: cursor)) }
-        return try await request(path: "api/v1/push/messages", query: query)
+    func pushMessages(cursor: String?) async throws -> PushMessagePage {
+        let query = cursor.map { [URLQueryItem(name: "cursor", value: $0)] } ?? []
+        return try await request(path: "api/v1/push/messages", query: query) { page in
+            guard page.messages.allSatisfy({ UUID(uuidString: $0.id) != nil && $0.createdAt > 0 }) else {
+                return "push message list contains an invalid ID or creation timestamp"
+            }
+            return nil
+        }
     }
 
     func pushMessage(id: String) async throws -> PushMessage {
         try await request(
             path: "api/v1/push/messages/\(id)",
             query: [URLQueryItem(name: "format", value: "html")]
-        )
+        ) { message in
+            guard message.id == id, message.createdAt > 0 else {
+                return "push message ID or creation timestamp does not match the request"
+            }
+            return nil
+        }
+    }
+
+    func markPushMessageRead(id: String, receipt: PushMessageReadRequest) async throws -> Int64 {
+        let response: PushMessageReadResponse = try await request(
+            path: "api/v1/push/messages/\(id)/read", method: "PUT", body: receipt
+        ) { response in
+            response.code == 0 && response.readAt > 0 ? nil : "invalid push message read receipt"
+        }
+        return response.readAt
+    }
+
+    private static let publicPushImageSession: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.httpShouldSetCookies = false
+        configuration.httpCookieStorage = nil
+        configuration.urlCredentialStorage = nil
+        return URLSession(configuration: configuration)
+    }()
+
+    func pushMessageImage(at url: URL) async throws -> String {
+        let isSameOrigin = baseURL.scheme == url.scheme && baseURL.host == url.host && baseURL.port == url.port
+        let imageSession = isSameOrigin ? session : Self.publicPushImageSession
+        var request = URLRequest(url: url)
+        if isSameOrigin { request.setValue("ios", forHTTPHeaderField: "X-Quartet-Client") }
+        let detail = "GET \(url.absoluteString)"
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await imageSession.data(for: request)
+        } catch {
+            throw APIError(summary: "无法下载推送图片", detail: "\(detail)\n\n\(String(describing: error))",
+                           transportFailure: error is URLError)
+        }
+        guard let http = response as? HTTPURLResponse else {
+            throw APIError(summary: "无法下载推送图片", detail: "\(detail)\n\n\("响应无效".localizedForApp)")
+        }
+        let mimeType = http.mimeType?.lowercased() ?? ""
+        guard (200..<300).contains(http.statusCode), !data.isEmpty,
+              mimeType.range(of: #"^image/[a-z0-9][a-z0-9.+-]*$"#, options: .regularExpression) != nil else {
+            let body = String(data: data, encoding: .utf8) ?? "<\(data.count) bytes of non-UTF-8 data>"
+            throw APIError(summary: "无法下载推送图片", detail: "\(detail)\nHTTP \(http.statusCode)\nContent-Type: \(mimeType)\n\n\(body)",
+                           httpStatusCode: http.statusCode)
+        }
+        return "data:\(mimeType);base64,\(data.base64EncodedString())"
     }
 
     func apnsDeviceSettings() async throws -> APNSDeviceSettings {
@@ -1499,7 +1552,8 @@ struct APIClient: @unchecked Sendable {
         } catch {
             throw APIError(
                 summary: "无法连接 Quartet",
-                detail: "\(method) \(endpoint.absoluteString)\n\n\(String(describing: error))"
+                detail: "\(method) \(endpoint.absoluteString)\n\n\(String(describing: error))",
+                transportFailure: error is URLError
             )
         }
 
@@ -1626,13 +1680,24 @@ struct APIError: Error, Sendable {
     let detail: String
     let requestWasRejected: Bool
     let httpStatusCode: Int?
+    let transportFailure: Bool
 
-    init(summary: String, detail: String, requestWasRejected: Bool = false, httpStatusCode: Int? = nil) {
+    init(summary: String, detail: String, requestWasRejected: Bool = false, httpStatusCode: Int? = nil, transportFailure: Bool = false) {
         self.summary = summary
         self.detail = detail
         self.requestWasRejected = requestWasRejected
         self.httpStatusCode = httpStatusCode
+        self.transportFailure = transportFailure
     }
+
+    var isRetryableConnectionFailure: Bool {
+        transportFailure || httpStatusCode == 429 || (httpStatusCode.map { (500..<600).contains($0) } ?? false)
+    }
+}
+
+private struct PushMessageReadResponse: Decodable, Sendable {
+    let code: Int
+    let readAt: Int64
 }
 
 private struct StatusResponse: Decodable, Sendable {

@@ -130,21 +130,6 @@ enum AgentUsageCache {
     }
 }
 
-/// 用量窗口的短标签：聊天页用量条、“选择 Agent”弹窗和统计页共用同一套推导规则。
-extension AgentUsageWindow {
-    /// 窗口长度（5h / 7d）。上游没给窗口长度（如 Kimi 的累计额度池）时返回空串，
-    /// 由调用方决定怎么退化。
-    var durationLabel: String {
-        guard limitWindowSeconds > 0 else { return "" }
-        if limitWindowSeconds % 86_400 == 0 { return "\(limitWindowSeconds / 86_400)d" }
-        if limitWindowSeconds % 3_600 == 0 { return "\(limitWindowSeconds / 3_600)h" }
-        if limitWindowSeconds % 60 == 0 { return "\(limitWindowSeconds / 60)m" }
-        return "\(limitWindowSeconds)s"
-    }
-
-    var percentLabel: String { "\(Int(usedPercent.rounded()))%" }
-}
-
 /// “选择 Agent”弹窗里一行的用量摘要：`text` 是单行文本（有数据时是版本号，
 /// 没有数据时是“正在读取 / 读取失败”），`badges` 是额度类信息，单独占一行并自动折行。
 /// `isFailure` 时 `text` 按警示色渲染。
@@ -926,44 +911,25 @@ struct AgentUsageStrip: View {
         Group {
             if let version = displayValue(value.version) { versionLabel(version) }
             if let plan = AgentUsageFormat.codexPlan(value.planType, locale: locale) { planLabel(plan) }
-            if let spend = value.spendLimit { codexSpendPill(spend) }
-            if let window = value.primaryWindow { usageRing(label: windowLabel(window), window: window) }
-            if let window = value.secondaryWindow { usageRing(label: windowLabel(window), window: window) }
+            CodexUsageRings(usage: value, identifierPrefix: "chat-codex", spendIdentifier: "chat-codex-spend-limit")
             if !value.hasQuotaDetails {
                 Text("暂未提供用量".localized(in: locale))
                     .font(.chat(.compact))
                     .foregroundStyle(QuartetTheme.secondaryText)
             }
             if value.showsResetCredits {
-                usageRing(
+                UsageRing(
                     label: String(value.resetCredits),
                     percent: value.resetCredits > 0 ? 100 : 0,
-                    color: value.resetCredits > 0 ? QuartetTheme.accentDeep : QuartetTheme.secondaryText.opacity(0.55),
-                    detail: AgentUsageDetail(
-                        title: AppLanguage.localizedFormat("重置卡 %d 张", value.resetCredits),
-                        lines: (value.resetCreditExpiries ?? []).map {
-                            AppLanguage.localizedFormat("%@ 到期", formatDate($0, includesDate: true))
-                        }
-                    )
+                    title: AppLanguage.localizedFormat("重置卡 %d 张", value.resetCredits),
+                    lines: (value.resetCreditExpiries ?? []).map {
+                        AppLanguage.localizedFormat("%@ 到期", AgentUsageFormat.quotaDate($0, includesDate: true))
+                    },
+                    isResetCredit: true,
+                    identifier: "chat-codex-reset-credits"
                 )
             }
         }
-    }
-
-    private func codexSpendPill(_ spend: CodexAgentSpendLimit) -> some View {
-        let display = CodexSpendDisplay(spend, locale: locale)
-        let badge = display.badge
-        return Button {
-            detail = AgentUsageDetail(title: display.title, lines: display.lines)
-        } label: {
-            QuartetUsageBadgeRow(badges: [badge], scale: .chat)
-                .frame(minWidth: 44, minHeight: 44)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(display.title)
-        .accessibilityValue(badge.accessibilityText)
-        .accessibilityIdentifier("chat-codex-spend-limit")
     }
 
     private func claudeContent(_ value: ClaudeAgentUsage) -> some View {
@@ -1027,7 +993,7 @@ struct AgentUsageStrip: View {
                     lines.append(plan.split(separator: "_").map { $0.capitalized }.joined(separator: " "))
                 }
                 if let expiresAt = value.expiresAt, expiresAt > 0 {
-                    lines.append("\(formatDate(expiresAt, includesDate: true)) 到期")
+                    lines.append(AppLanguage.localizedFormat("%@ 到期", AgentUsageFormat.quotaDate(expiresAt, includesDate: true)))
                 }
                 if value.quotaExceeded { lines.append("额度已用尽") }
                 detail = AgentUsageDetail(
@@ -1104,9 +1070,6 @@ struct AgentUsageStrip: View {
                     var lines: [String] = []
                     if let quota {
                         lines.append("\("本月已用".localizedForApp) \(cost) / \(quota)")
-                    }
-                    if let remaining = value.remaining {
-                        lines.append("\("剩余".localizedForApp) \(AgentUsageFormat.cny(remaining))")
                     }
                     // 额度为 “-” 之类的特殊状态：说明清楚为什么只有已用金额、没有百分比。
                     if value.quota == nil {
@@ -1274,7 +1237,7 @@ struct AgentUsageStrip: View {
             percent: window.usedPercent,
             color: usageColor(window.usedPercent),
             detail: AgentUsageDetail(
-                title: "\(label) \(window.percentLabel)",
+                title: "\(label) · \(AgentUsageFormat.usedLabel(window.percentLabel, locale: locale))",
                 lines: resetLines(window)
             )
         )
@@ -1385,38 +1348,14 @@ struct AgentUsageStrip: View {
     }
 
     private func formatReset(_ window: AgentUsageWindow) -> String {
-        let seconds = window.resetAt > 0
-            ? TimeInterval(window.resetAt)
-            : Date().timeIntervalSince1970 + TimeInterval(window.resetAfterSeconds)
-        return formatDate(Int64(seconds), includesDate: window.limitWindowSeconds >= 86_400)
+        let seconds = window.resetTimestamp ?? Int64(Date().timeIntervalSince1970)
+        return AgentUsageFormat.quotaDate(seconds, includesDate: window.limitWindowSeconds >= 86_400)
     }
 
     /// 浮层里的重置时间。窗口本身没有重置语义（累计额度池）时没有这一行。
     private func resetLines(_ window: AgentUsageWindow) -> [String] {
         guard window.resetAt > 0 || window.resetAfterSeconds > 0 else { return [] }
         return ["\(formatReset(window)) \("重置".localizedForApp)"]
-    }
-
-    /// 两个 formatter 复用，不再每次调用新建 —— 用量胶囊会随 composer 一起频繁重排。
-    @MainActor
-    private static let dateTimeFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "zh_CN")
-        formatter.dateFormat = "MM-dd HH:mm"
-        return formatter
-    }()
-
-    @MainActor
-    private static let timeOnlyFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "zh_CN")
-        formatter.dateFormat = "HH:mm"
-        return formatter
-    }()
-
-    private func formatDate(_ unixSeconds: Int64, includesDate: Bool) -> String {
-        let formatter = includesDate ? Self.dateTimeFormatter : Self.timeOnlyFormatter
-        return formatter.string(from: Date(timeIntervalSince1970: TimeInterval(unixSeconds)))
     }
 
     private func credits(_ value: Double) -> String { AgentUsageFormat.credits(value) }

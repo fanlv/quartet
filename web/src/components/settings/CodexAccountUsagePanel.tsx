@@ -1,7 +1,8 @@
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import type { CodexAccountUsageResponse, CodexResetCard } from '../../api/codexAccounts';
-import type { CodexUsage } from '../../utils/agentUsage';
+import { codexSpendUsed, formatCodexSpendAmount, type CodexUsage } from '../../utils/agentUsage';
+import { CodexUsageRings } from '../CodexUsageRings';
 
 const usageKey = 'settings.codexAccounts';
 
@@ -11,50 +12,14 @@ function windowLabel(seconds: number, t: TFunction) {
   return unit ? t(`${usageKey}.window${unit[1]}`, { count: seconds / unit[0] }) : t(`${usageKey}.window`);
 }
 
-function QuotaMeter({ label, usedPercent, value }: { label: string; usedPercent?: number; value?: string }) {
-  const { t, i18n } = useTranslation();
-  const remaining = usedPercent == null ? undefined : Math.max(0, Math.min(100, 100 - usedPercent));
-  const remainingLabel = remaining == null ? undefined : t(`${usageKey}.remainingPercent`, {
-    percent: new Intl.NumberFormat(i18n.resolvedLanguage, { style: 'percent', maximumFractionDigits: 1 }).format(remaining / 100),
-  });
-
-  return <div className="codex-usage-window">
-    <div className="codex-quota-caption"><span>{label}</span><strong>{value ?? remainingLabel}</strong></div>
-    {remaining != null && <meter min={0} max={100} value={remaining} aria-label={label} aria-valuetext={remainingLabel}
-      className={remaining <= 20 ? 'low-quota' : undefined} />}
-  </div>;
-}
-
-function spendAmount(value: number, unit: string | undefined, locale: string | undefined, t: TFunction) {
-  const kind = unit?.toLowerCase();
-  const amount = new Intl.NumberFormat(locale, kind === 'usd'
-    ? { style: 'currency', currency: 'USD', currencyDisplay: 'narrowSymbol' }
-    : { maximumFractionDigits: 2 }).format(value);
-  const suffix = kind === 'credit' || kind === 'credits' ? t('agentUsage.codexCredits') : unit;
-  return kind === 'usd' || !suffix ? amount : `${amount} ${suffix}`;
-}
-
 export function CodexAccountQuota({ usage, formatTime }: { usage: CodexUsage; formatTime: (unix: number) => string }) {
-  const { t, i18n } = useTranslation();
-  const spend = usage.spend_limit;
+  const { t } = useTranslation();
   const firstExpiry = usage.reset_credit_expiries?.[0];
   const expiryLabel = usage.reset_credits > 1 ? 'earliestExpiry' : 'resetExpiry';
 
-  let spendLabel: string | undefined;
-  if (spend) {
-    const amount = (value: number) => spendAmount(value, spend.unit, i18n.resolvedLanguage, t);
-    if (spend.reached) spendLabel = t('agentUsage.codexSpendReached');
-    else if (spend.remaining != null) spendLabel = t('agentUsage.codexSpendRemaining', { amount: amount(spend.remaining) });
-    else if (spend.used_percent == null && spend.limit != null) spendLabel = t('agentUsage.codexSpendCap', { amount: amount(spend.limit) });
-    else if (spend.used_percent == null && spend.used != null) spendLabel = t('agentUsage.codexSpendUsed', { amount: amount(spend.used) });
-  }
-
   return <>
-    {usage.primary_window || usage.secondary_window || spend ? <div className="codex-usage-grid">
-      {[usage.primary_window, usage.secondary_window].map((window, index) => window && (
-        <QuotaMeter key={index} label={windowLabel(window.limit_window_seconds, t)} usedPercent={window.used_percent} />
-      ))}
-      {spend && <QuotaMeter label={t(`${usageKey}.spend`)} usedPercent={spend.used_percent} value={spendLabel} />}
+    {usage.primary_window || usage.secondary_window || usage.spend_limit ? <div className="codex-usage-rings">
+      <CodexUsageRings usage={usage} showsPercent />
     </div> : <span className="codex-account-detail">{t('agentUsage.codexUsageUnavailable')}</span>}
     {!!firstExpiry && <p className="codex-account-detail">{t(`${usageKey}.${expiryLabel}`, { time: formatTime(firstExpiry) })}</p>}
   </>;
@@ -73,11 +38,10 @@ export function CodexAccountUsagePanel({ snapshot, formatTime, disabled, onRedee
   const spend = usage.spend_limit;
   const cards: CodexResetCard[] = snapshot.reset_cards ?? (usage.reset_credit_expiries ?? []).map((expires_at) => ({ id: '', expires_at }));
   const windows = [usage.primary_window, usage.secondary_window].flatMap((window) => window && window.reset_at > 0 ? [window] : []);
-  const amount = (value?: number) => value == null ? undefined : spendAmount(value, spend?.unit, i18n.resolvedLanguage, t);
+  const amount = (value?: number) => value == null ? undefined : formatCodexSpendAmount(value, spend?.unit, i18n.resolvedLanguage, t);
   const spendDetails = [
-    { label: 'spendUsed', value: amount(spend?.used) },
+    { label: 'spendUsed', value: amount(spend && codexSpendUsed(spend)) },
     { label: 'spendCap', value: amount(spend?.limit) },
-    { label: 'spendRemaining', value: amount(spend?.remaining) },
     { label: 'resetTime', value: spend?.reset_at ? formatTime(spend.reset_at) : undefined },
   ].filter(({ value }) => value !== undefined);
 

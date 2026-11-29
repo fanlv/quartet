@@ -1,0 +1,123 @@
+:where(.record-list-surface) {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--fg) 3%, transparent);
+}
+
+:where(.record-list-grid) {
+  display: grid;
+  grid-template-columns: var(--record-list-columns);
+  align-items: center;
+  gap: 12px;
+  padding-inline: 16px;
+}
+
+:where(.record-list-columns) {
+  min-height: 37px;
+  padding-block: 8px;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  background: color-mix(in srgb, var(--elevated) 48%, var(--surface));
+  font-size: var(--text-caption);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+:where(.record-list-row) {
+  position: relative;
+  width: 100%;
+  min-height: 63px;
+  padding-block: 12px;
+  color: var(--fg);
+  font-size: var(--text-small);
+  line-height: 1.5;
+  transition: background var(--motion-fast);
+}
+
+.record-list-row:has(> .record-list-row-target:is(:hover, [aria-expanded='true'])) {
+  background: color-mix(in srgb, var(--accent-soft-surface) 74%, var(--surface));
+}
+
+.record-list-row-target {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.record-list-row-target:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+:where(.record-list-icon) {
+  display: grid;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border: 1px solid color-mix(in srgb, var(--accent-border) 65%, var(--border));
+  border-radius: var(--radius-control);
+  color: var(--accent-deep);
+  background: var(--accent-soft-surface);
+}
+
+:where(.record-list-chevron) {
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.record-list-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 23px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  color: var(--muted);
+  background: var(--elevated);
+  font-size: var(--text-caption);
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.record-list-status::before {
+  content: '';
+  flex: none;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.record-list-status:is([data-status='enabled'], [data-status='completed']) {
+  color: var(--accent-deep);
+  background: var(--success-soft);
+}
+
+.record-list-status:is(
+  [data-status='accepted'], [data-status='dispatching'], [data-status='pending'],
+  [data-status='running'], [data-status='recovering']
+) {
+  color: var(--chart-blue);
+  background: color-mix(in srgb, var(--chart-blue) 9%, var(--surface));
+}
+
+.record-list-status:is([data-status='pendingApproval'], [data-status='awaitingInput'], [data-status='skipped'], [data-status='missed']) {
+  color: var(--warn);
+  background: var(--warn-soft);
+}
+
+.record-list-status:is([data-status='failed'], [data-status='timedOut'], [data-status='interrupted']) {
+  color: var(--danger);
+  background: var(--danger-soft);
+}

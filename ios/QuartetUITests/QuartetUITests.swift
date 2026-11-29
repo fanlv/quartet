@@ -35,6 +35,7 @@ final class QuartetUITests: XCTestCase {
 
         XCTAssertTrue(app.buttons["new-conversation-button"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["dashboard-new-conversation"].exists)
+        XCTAssertFalse(app.buttons["jobs-push-messages"].exists)
         XCTAssertFalse(app.searchFields.firstMatch.exists)
         XCTAssertTrue(app.staticTexts["优化 iOS 交互体验"].exists)
         XCTAssertTrue(app.staticTexts["发布前检查流水线"].exists)
@@ -65,9 +66,11 @@ final class QuartetUITests: XCTestCase {
     func testDashboardCompactJobRowActions() {
         launchDashboard()
 
-        XCTAssertFalse(app.buttons["job-more-job-chat-running"].exists)
-        XCTAssertTrue(app.buttons["job-time-job-chat-running"].exists)
-        app.buttons["job-time-job-chat-running"].tap()
+        let row = app.buttons["job-job-chat-running"]
+        XCTAssertTrue(row.label.contains("运行中"))
+        let more = app.buttons["job-more-job-chat-running"]
+        XCTAssertTrue(more.exists)
+        more.tap()
         XCTAssertTrue(app.buttons["job-action-pin"].waitForExistence(timeout: 2))
         XCTAssertTrue(app.buttons["job-action-rename"].exists)
         XCTAssertTrue(app.buttons["job-action-delete"].exists)
@@ -109,6 +112,12 @@ final class QuartetUITests: XCTestCase {
         app.buttons["main-tab-4"].tap()
         XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.staticTexts["https://quartet.example.test/"].exists)
+        app.buttons["settings-push-messages"].tap()
+        XCTAssertTrue(app.navigationBars["推送消息"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["暂无推送消息"].exists)
+        XCTAssertFalse(app.searchFields.firstMatch.exists)
+        app.navigationBars.buttons["返回"].tap()
+        XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 3))
         app.buttons["settings-logout"].tap()
         app.alerts.buttons["退出"].tap()
         XCTAssertTrue(app.buttons["connection-submit"].waitForExistence(timeout: 3))
@@ -658,7 +667,7 @@ final class QuartetUITests: XCTestCase {
         }
 
         let jobButtons = app.buttons.matching(
-            NSPredicate(format: "identifier BEGINSWITH 'job-' AND NOT identifier BEGINSWITH 'job-time-'")
+            NSPredicate(format: "identifier BEGINSWITH 'job-' AND NOT identifier BEGINSWITH 'job-more-'")
         )
         XCTAssertTrue(jobButtons.firstMatch.waitForExistence(timeout: 30))
 
@@ -757,6 +766,13 @@ final class QuartetUITests: XCTestCase {
         let planAction = app.buttons["schedule-more-Native timer E2E"]
         XCTAssertTrue(planAction.waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["timer-all-sessions"].exists)
+
+        let latestJob = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "schedule-latest-job-")).firstMatch
+        XCTAssertTrue(latestJob.waitForExistence(timeout: 5))
+        latestJob.tap()
+        XCTAssertTrue(app.buttons["graph-workspace-files"].waitForExistence(timeout: 10))
+        app.navigationBars.buttons["返回"].tap()
+        XCTAssertTrue(latestJob.waitForExistence(timeout: 5))
 
         let tabs = app.segmentedControls["timer-tabs"]
         let plans = tabs.buttons["定时器"]
@@ -1121,7 +1137,7 @@ final class QuartetScreenshotCapture: XCTestCase {
 
         // First interactive chat in the list.
         let jobButtons = app.buttons.matching(
-            NSPredicate(format: "identifier BEGINSWITH 'job-' AND NOT identifier BEGINSWITH 'job-time-'")
+            NSPredicate(format: "identifier BEGINSWITH 'job-' AND NOT identifier BEGINSWITH 'job-more-'")
         )
         var openedChat = false
         for index in 0..<min(jobButtons.count, 6) {
@@ -1154,7 +1170,7 @@ final class QuartetScreenshotCapture: XCTestCase {
             Thread.sleep(forTimeInterval: 2)
         }
         let graphJobs = app.buttons.matching(
-            NSPredicate(format: "identifier BEGINSWITH 'job-' AND NOT identifier BEGINSWITH 'job-time-'")
+            NSPredicate(format: "identifier BEGINSWITH 'job-' AND NOT identifier BEGINSWITH 'job-more-'")
         )
         for index in 0..<min(graphJobs.count, 8) {
             let job = graphJobs.element(boundBy: index)

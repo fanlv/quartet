@@ -56,8 +56,8 @@ final class TaskPushDelegate: NSObject, UIApplicationDelegate, UNUserNotificatio
             return [.banner, .list, .sound]
         }
         if let route = TaskPushRoute(payload) {
-            if case .message = route.destination { return [.banner, .list, .sound] }
             await MainActor.run { received = route }
+            if case .message = route.destination { return [.banner, .list, .sound] }
         }
         return []
     }

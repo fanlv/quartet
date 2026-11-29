@@ -4,7 +4,7 @@
 .codex-accounts h4 { font-size: var(--text-body); overflow-wrap: anywhere; }
 .codex-accounts-heading, .codex-account-dialog-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .codex-accounts-heading { flex-wrap: wrap; }
-.codex-accounts button { font: inherit; font-size: var(--text-control); font-weight: 600; border: 1px solid var(--border-strong); border-radius: var(--radius-control); background: var(--surface); color: inherit; padding: 5px 11px; cursor: pointer; min-height: 34px; }
+.codex-accounts button:where(:not(.usage-tip-anchor)) { font: inherit; font-size: var(--text-control); font-weight: 600; border: 1px solid var(--border-strong); border-radius: var(--radius-control); background: var(--surface); color: inherit; padding: 5px 11px; cursor: pointer; min-height: 34px; }
 .codex-accounts button:not(:disabled):hover { border-color: var(--accent); }
 .codex-accounts button:disabled { opacity: .5; cursor: default; }
 .codex-accounts :is(button, input, textarea, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
@@ -122,35 +122,12 @@ details.codex-account-error[open] { padding-bottom: 10px; }
 .codex-account-error pre, pre.codex-account-error { white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.6 ui-monospace, SFMono-Regular, Consolas, monospace; }
 .codex-account-error pre { margin: 0 0 10px; color: var(--fg); }
 .codex-account-notice { color: var(--accent-deep); background: var(--accent-soft); padding: 10px 12px; border-radius: var(--radius-control); font-size: var(--text-control); white-space: pre-wrap; }
-.codex-usage-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 116px), 1fr));
-  gap: 8px 12px;
+.codex-usage-rings {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 4px 10px;
 }
-.codex-usage-window {
-  display: grid;
-  gap: 4px;
-  align-content: start;
-  min-width: 0;
-}
-.codex-quota-caption { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 6px; font-size: var(--text-caption); line-height: 1.4; overflow-wrap: anywhere; }
-.codex-quota-caption span { color: var(--muted); }
-.codex-quota-caption strong { font-variant-numeric: tabular-nums; font-weight: 600; }
-.codex-usage-window meter {
-  --meter: var(--accent);
-  appearance: none;
-  display: block;
-  width: 100%;
-  height: 4px;
-  border: 0;
-  border-radius: 999px;
-  background: var(--border-strong);
-  overflow: hidden;
-}
-.codex-usage-window meter.low-quota { --meter: var(--warn); }
-.codex-usage-window meter::-webkit-meter-bar { border: 0; border-radius: 999px; background: var(--border-strong); }
-.codex-usage-window meter::-webkit-meter-optimum-value { background: var(--meter); }
-.codex-usage-window meter::-moz-meter-bar { background: var(--meter); }
 .codex-reset-cards {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));

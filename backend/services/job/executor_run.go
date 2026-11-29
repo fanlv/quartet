@@ -13,21 +13,9 @@ import (
 	"github.com/fanlv/quartet/backend/types/model"
 )
 
-// SendMessage sends a message to an existing job session.
-//
-// Interactive messages on an existing terminal Job preserve the Job's prior
-// lifecycle state while recording the outcome of the new turn separately:
-//
-//	Scenario                              | Status after
-//	---                                   | ---
-//	Completed → send → any outcome        | completed
-//	Failed → send → any outcome           | failed
-//	Pending (never ran) → send → msg done | completed
-//	Pending (never ran) → send → Stop msg | stopped
-//
-// Core rule: a pre-existing Completed/Failed status is restored when the
-// interactive run ends so an ad-hoc message never regresses it. A Stopped
-// interactive Job can be advanced by a new send.
+// SendMessage starts a turn in an existing job. Interactive jobs take the
+// outcome of each turn as their terminal status. Discussion turns on Graph
+// jobs restore the workflow status when the turn ends.
 func (s *serviceImpl) SendMessage(ctx context.Context, jobID string, runner JobRunner, opts *SendMessageOptions) (SendMessageResult, error) {
 	var result SendMessageResult
 	if runner == nil {
@@ -89,7 +77,8 @@ func (s *serviceImpl) SendMessage(ctx context.Context, jobID string, runner JobR
 			}
 		}
 	}
-	if job.Status == model.JobStatusRunning {
+	_, discussingGraph := s.interactivePriorStatus[jobID]
+	if job.Status == model.JobStatusRunning || discussingGraph {
 		s.mu.Unlock()
 		return result, ErrJobRunning
 	}
@@ -111,10 +100,8 @@ func (s *serviceImpl) SendMessage(ctx context.Context, jobID string, runner JobR
 			queuedClaim = true
 		}
 	}
-	// Remember the prior status so that terminal states (Completed/Failed/
-	// Stopped) are restored when the interactive run ends, instead of being
-	// overwritten by the interactive run's outcome.
 	priorStatus := job.Status
+	isGraph := job.Mode == model.JobModeGraph
 	job.Status = model.JobStatusRunning
 	job.StartedAt = s.nowMillis()
 	job.FinishedAt = 0
@@ -168,15 +155,7 @@ func (s *serviceImpl) SendMessage(ctx context.Context, jobID string, runner JobR
 	// terminal status, MarkTerminal disabled GC; flip it back so the
 	// interactive run's events get reclaimed.
 	s.bus.resumeGC(job.ID)
-	// A stopped chat has no separate resumable workflow state; let the new
-	// send's outcome drive its next status.
-	//
-	// A graph job is the exception: its status is owned by the graph run
-	// lifecycle (SetGraphRunState), so an interactive discussion turn in one of
-	// its node sessions must be status-neutral — always remember the prior
-	// status so the terminal path restores it instead of promoting the parked
-	// run to Completed (which would desync job.status from the still-running /
-	if job.Mode == model.JobModeGraph || shouldPreservePriorStatus(priorStatus) {
+	if isGraph {
 		s.setInteractivePriorStatus(job.ID, priorStatus)
 	}
 
@@ -266,49 +245,23 @@ func duplicateSendMessageResult(clientMessageID string, receipt model.ClientMess
 	}
 }
 
-// runInteractive executes a single user-initiated message round against the
-// job's existing session (or a freshly created one). The prior terminal status
-// (if any) is restored by the deferred
-// finish/stop/fail path.
+// runInteractive executes one turn in an existing or newly created session.
 func (s *serviceImpl) runInteractive(ctx context.Context, job *model.Job, runner JobRunner, opts *SendMessageOptions, cancelEntry *cancelEntry) {
 	if prepared, ok := runner.(PreparedExecutionReleaser); ok {
 		defer prepared.ReleasePreparedExecution()
 	}
 	defer s.clearCancel(job.ID, cancelEntry)
-	// Registered BEFORE the terminal defer below so it runs AFTER it: the end
-	// hook must observe the round's final status / outcome. Every exit path
-	// (success, failure, panic recovery, early return) reaches it, so a
-	// configured hook fires exactly once per interactive round.
 	var round interactiveRound
 	defer func() {
 		s.fireEndHook(ctx, job, round)
 	}()
-	defer func() {
-		// Read Status under the lock — failJob / stopJob may have already
-		// flipped it in this goroutine, and a concurrent handler-side
-		// SendMessage that observes a terminal status could be
-		// writing it back to Running on another goroutine. The lock pairs
-		// with those writes for visibility and silences the race detector.
-		s.mu.RLock()
-		status := job.Status
-		s.mu.RUnlock()
-		if status != model.JobStatusRunning {
-			return
-		}
-		if ctx.Err() != nil {
-			s.stopJob(ctx, job)
-			return
-		}
-
-		s.finishJob(ctx, job)
-	}()
-	defer s.recoverRunPanic(ctx, job, jobRunSourceInteractive)
+	defer s.recoverRunPanic(ctx, job, jobRunSourceInteractive, &round.terminal)
 
 	logger.Debugf(ctx, "[interactive] start: jobId=%s", job.ID)
 	if preparer, ok := runner.(AcceptedMessagePreparer); ok {
 		if err := preparer.PrepareAcceptedMessage(ctx, job.ID); err != nil {
 			logger.Errorf(ctx, "[interactive] prepare accepted message failed: jobId=%s err=%v", job.ID, err)
-			s.failJob(ctx, job, err.Error())
+			round.terminal = s.failJob(ctx, job, err.Error())
 			return
 		}
 	}
@@ -332,7 +285,7 @@ func (s *serviceImpl) runInteractive(ctx context.Context, job *model.Job, runner
 			logger.Errorf(ctx, "[interactive] init session failed: jobId=%s err=%v", job.ID, err)
 			// Interactive runs never write Progress.Results — failJob persists
 			// the error on Progress.LastError and publishes JOB_FAILED.
-			s.failJob(ctx, job, err.Error())
+			round.terminal = s.failJob(ctx, job, err.Error())
 			return
 		}
 		sessionID = sid
@@ -351,12 +304,24 @@ func (s *serviceImpl) runInteractive(ctx context.Context, job *model.Job, runner
 		}
 	}
 
-	round.assistantText = s.executeAgentTurn(ctx, job, runner, msg, sessionID, opts)
+	assistantText, err := s.executeAgentTurn(ctx, job, runner, msg, sessionID, opts)
+	round.assistantText = assistantText
+	switch {
+	case ctx.Err() != nil && (err == nil || isInterruptedRun(err)):
+		round.terminal = s.stopJob(ctx, job)
+	case err != nil:
+		round.terminal = s.failJob(ctx, job, err.Error())
+	default:
+		round.terminal = s.finishJob(ctx, job)
+	}
 }
 
 func (s *serviceImpl) publishJobStarted(job *model.Job) {
+	s.mu.RLock()
+	startedAt := job.StartedAt
+	s.mu.RUnlock()
 	s.Publish(job.ID, &model.JobStartedEvent{
-		BaseEvent: model.BaseEvent{Type: model.EventTypeJobStarted, JobID: job.ID, Timestamp: job.StartedAt},
+		BaseEvent: model.BaseEvent{Type: model.EventTypeJobStarted, JobID: job.ID, Timestamp: startedAt},
 	})
 }
 

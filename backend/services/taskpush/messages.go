@@ -85,7 +85,7 @@ func (s *Service) SendMessage(userID string, req model.PushMessageSendRequest) (
 	return response, nil
 }
 
-func (s *Service) ListMessages(ctx context.Context, userID, cursor, query string) (model.PushMessagePage, error) {
+func (s *Service) ListMessages(ctx context.Context, userID, cursor string) (model.PushMessagePage, error) {
 	if err := s.messageArchiveError(); err != nil {
 		return model.PushMessagePage{}, err
 	}
@@ -121,12 +121,8 @@ func (s *Service) ListMessages(ctx context.Context, userID, cursor, query string
 		}
 		records = records[index+1:]
 	}
-	terms := strings.Fields(strings.ToLower(query))
 	page := model.PushMessagePage{Messages: make([]model.PushMessageSummary, 0, min(messagePageSize, len(records)))}
 	for _, record := range records {
-		if !matchesMessageSearch(record.PushMessageSummary, terms) {
-			continue
-		}
 		if len(page.Messages) == messagePageSize {
 			last := page.Messages[len(page.Messages)-1]
 			page.NextCursor = strconv.FormatInt(last.CreatedAt, 10) + ":" + last.ID
@@ -147,19 +143,6 @@ func compareMessageOrder(a, b model.PushMessageSummary) int {
 	return strings.Compare(b.ID, a.ID)
 }
 
-func matchesMessageSearch(message model.PushMessageSummary, terms []string) bool {
-	if len(terms) == 0 {
-		return true
-	}
-	haystack := strings.ToLower(message.Title) + " " + time.UnixMilli(message.CreatedAt).Local().Format(time.DateOnly)
-	for _, term := range terms {
-		if !strings.Contains(haystack, term) && !strings.Contains(haystack, strings.ReplaceAll(term, "/", "-")) {
-			return false
-		}
-	}
-	return true
-}
-
 func (s *Service) GetMessage(userID, id string) (model.PushMessage, error) {
 	if err := s.messageArchiveError(); err != nil {
 		return model.PushMessage{}, err
@@ -175,6 +158,18 @@ func (s *Service) GetMessage(userID, id string) (model.PushMessage, error) {
 		return model.PushMessage{}, err
 	}
 	return model.PushMessage{PushMessageSummary: record.PushMessageSummary, Content: string(content)}, nil
+}
+
+func (s *Service) MarkMessageRead(userID, id string, read model.PushMessageReadRequest) (int64, error) {
+	if err := s.messageArchiveError(); err != nil {
+		return 0, err
+	}
+	if read.CreatedAt <= 0 || read.ReadAt <= 0 {
+		return 0, fmt.Errorf("%w: createdAt and readAt must be positive millisecond timestamps", ErrInvalidMessage)
+	}
+	s.messagesMu.RLock()
+	defer s.messagesMu.RUnlock()
+	return s.messages.MarkRead(userID, id, read)
 }
 
 func (s *Service) messageArchiveError() error {

@@ -1986,10 +1986,8 @@ export function useJobChat(options: UseJobChatOptions = {}) {
         // Started/Processing state because the real-time terminal SSE event
         // was missed (e.g. idle-watchdog recovery path).
         //
-        // Use lastRunOutcome (persisted by backend) instead of job.status to
-        // determine how to finalize. For interactive sends on an already-terminal
-        // job, job.status is the restored prior status while lastRunOutcome
-        // reflects the actual outcome of the most recent send.
+        // Use the persisted turn outcome. For Graph discussions, job.status
+        // describes the workflow and lastRunOutcome describes the turn.
         const runOutcome = (job.lastRunOutcome as string) || status;
         console.debug(`[JobEvents] syncJobState: job terminal (status=${status}, lastRunOutcome=${runOutcome}), finalizing in-flight messages jobId=${id} metadataOnly=${metadataOnly}`);
         const ts = job.finishedAt || Date.now();

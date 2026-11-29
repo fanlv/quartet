@@ -41,6 +41,8 @@ type ScheduledTask struct {
 	LastRunAt    *time.Time `json:"lastRunAt,omitempty"`
 	LastRunJobID string     `json:"lastRunJobID,omitempty"`
 	LastStatus   JobStatus  `json:"lastStatus,omitempty"`
+	// LatestJob is derived from the execution ledger for schedule responses.
+	LatestJob *TimerJobReference `json:"-"`
 	// LastTriggerError stores the full error text for failures that happen while
 	// trying to create/start the scheduled run, before the run can report its own
 	// terminal error.

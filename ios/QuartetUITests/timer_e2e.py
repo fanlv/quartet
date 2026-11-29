@@ -86,7 +86,7 @@ def main():
         binary = sandbox / "quartet-web"
         certs = sandbox / "certs"
         certs.mkdir()
-        subprocess.run(["go", "build", "-o", str(binary), "./cmd/web"], cwd=repo, check=True)
+        subprocess.run(["go", "build", "-o", str(binary), "./backend/cmd/web"], cwd=repo, check=True)
         port = available_port()
         address = f"http://127.0.0.1:{port}"
         backend_env = {

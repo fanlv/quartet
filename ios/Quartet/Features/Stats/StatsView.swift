@@ -1041,15 +1041,6 @@ private struct StatsAgentUsageRow: View {
             },
             locale: locale
         )
-        HStack {
-            Text("剩余".localized(in: locale))
-            Spacer(minLength: 8)
-            Text(AgentUsageFormat.credits(value.remaining))
-                .fontWeight(.semibold)
-                .monospacedDigit()
-        }
-        .font(.quartet(.detail))
-        .foregroundStyle(value.quotaExceeded ? QuartetTheme.failed : QuartetTheme.secondaryText)
         if value.quotaExceeded {
             Label("额度已用尽", systemImage: "exclamationmark.octagon.fill")
                 .font(.quartet(.detail, weight: .semibold))
@@ -1093,13 +1084,7 @@ private struct StatsAgentUsageRow: View {
                 // 额度是 “-” 这类特殊状态时没有百分比，进度条按 0 画，只把金额说清楚。
                 usedPercent: value.usedPercent ?? 0,
                 value: quota.map { "\(cost) / \($0)" } ?? cost,
-                detail: value.remaining.map {
-                    String(
-                        format: "剩余 %@".localized(in: locale),
-                        locale: locale,
-                        AgentUsageFormat.cny($0)
-                    )
-                },
+                detail: nil,
                 locale: locale
             )
         }

@@ -6,149 +6,178 @@ private struct PushArticleRoute: Hashable {
 }
 
 struct PushMessagesView: View {
-    @EnvironmentObject private var model: AppModel
+    @ObservedObject var archive: PushArchive
     @Environment(\.locale) private var locale
     @Environment(\.mainTabBarInset) private var mainTabBarInset
-    @State private var messages: [PushMessageSummary] = []
-    @State private var nextCursor: String?
-    @State private var search = ""
-    @State private var loadedScope: Scope?
-    @State private var requestID = UUID()
-    @State private var loading = false
-    @State private var failure: (scope: Scope, detail: String)?
-
-    private struct Scope: Equatable {
-        let connection: UInt64
-        let archive: UInt64
-        let query: String
-    }
-
-    private var scope: Scope {
-        Scope(
-            connection: model.connectionRevision,
-            archive: model.pushArchiveRevision,
-            query: search.trimmingCharacters(in: .whitespacesAndNewlines)
-        )
-    }
+    @State private var presentedError: PresentedError?
 
     var body: some View {
         Group {
-            if let failure, failure.scope == scope {
-                AgentSettingsLoadFailure(detail: failure.detail) { Task { await load(for: scope) } }
-            } else if loadedScope != scope {
+            if let snapshot = archive.snapshot {
+                messageList(snapshot)
+            } else if let failure = archive.syncError {
+                AgentSettingsLoadFailure(detail: failure.detail) { archive.refresh() }
+            } else if archive.account != nil {
                 AgentSettingsLoadingView(title: "正在加载推送消息…")
             } else {
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 8) {
-                        if messages.isEmpty {
-                            Text(LocalizedStringKey(scope.query.isEmpty ? "暂无推送消息" : "没有符合条件的推送消息。"))
-                                .font(.quartet(.regular))
-                                .foregroundStyle(QuartetTheme.secondaryText)
-                        }
-                        ForEach(messages) { message in
-                            NavigationLink(value: PushArticleRoute(id: message.id)) {
-                                HStack {
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        Text(message.title)
-                                            .font(.quartet(.regular, weight: .semibold))
-                                            .foregroundStyle(QuartetTheme.primaryText)
-                                            .lineLimit(2)
-                                        Text(message.date.formatted(.dateTime.month().day().hour().minute().locale(locale)))
-                                            .font(.quartet(.detail))
-                                            .foregroundStyle(QuartetTheme.secondaryText)
-                                    }
-                                    Spacer(minLength: 8)
-                                    Image(systemName: "chevron.right")
-                                        .foregroundStyle(QuartetTheme.secondaryText)
-                                        .accessibilityHidden(true)
-                                }
-                                .padding(12)
-                                .frame(minHeight: 44)
-                                .background(QuartetTheme.surface, in: RoundedRectangle(cornerRadius: 12))
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityIdentifier("push-message-\(message.id)")
-                        }
-                        if let nextCursor {
-                            Button("加载更多") { Task { await load(for: scope, cursor: nextCursor) } }
-                                .font(.quartet(.control, weight: .semibold))
-                                .frame(minHeight: 44)
-                                .disabled(loading)
-                                .accessibilityIdentifier("push-messages-load-more")
-                        }
-                    }
-                    .padding(20)
-                }
-                .mainTabBarBottomInset(mainTabBarInset)
-                .refreshable { await load(for: scope) }
+                messageList(PushArchiveSnapshot())
             }
         }
         .background(QuartetTheme.canvas)
         .navigationDestination(for: PushArticleRoute.self) { route in
-            PushMessageDetailView(id: route.id)
+            PushMessageDetailView(archive: archive, id: route.id)
                 .quartetNavigationTitle("推送正文")
                 .quartetPlainNavigationBackButton()
         }
-        .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "搜索标题或日期")
-        .accessibilityIdentifier("push-message-library")
-        .task(id: scope) { [scope = scope] in
-            if !scope.query.isEmpty { try? await Task.sleep(for: .milliseconds(180)) }
-            guard !Task.isCancelled else { return }
-            await load(for: scope)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { archive.refresh() } label: {
+                    Image(systemName: "arrow.down.circle")
+                        .font(.quartet(.control, weight: .semibold))
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(QuartetTheme.accent)
+                .disabled(!archive.canSync || archive.isSyncing)
+                .accessibilityLabel("下载推送消息")
+                .accessibilityIdentifier("push-messages-download")
+            }
+            .sharedBackgroundVisibility(.hidden)
         }
+        .accessibilityIdentifier("push-message-library")
+        .task { archive.refresh() }
+        .sheet(item: $presentedError) { ErrorDetailView(error: $0) }
     }
 
-    private func load(for requestedScope: Scope, cursor: String? = nil) async {
-        let id = UUID()
-        requestID = id
-        loading = true
-        failure = nil
-        defer { if requestID == id { loading = false } }
-        do {
-            let page = try await model.pushMessages(search: requestedScope.query, cursor: cursor)
-            guard requestID == id, scope == requestedScope, !Task.isCancelled else { return }
-            messages = (cursor == nil ? [] : messages) + page.messages
-            nextCursor = page.nextCursor
-            loadedScope = requestedScope
-        } catch is CancellationError {
-            return
-        } catch {
-            guard requestID == id, scope == requestedScope, !Task.isCancelled else { return }
-            failure = (requestedScope, (error as? APIError)?.detail ?? String(reflecting: error))
+    private func messageList(_ snapshot: PushArchiveSnapshot) -> some View {
+        let messages = snapshot.messages.values.sorted { ($0.createdAt, $0.id) > ($1.createdAt, $1.id) }
+
+        return ScrollView {
+            LazyVStack(alignment: .leading, spacing: 8) {
+                syncStatus(snapshot)
+                if messages.isEmpty, !archive.isSyncing {
+                    Text("暂无推送消息")
+                        .font(.quartet(.regular))
+                        .foregroundStyle(QuartetTheme.secondaryText)
+                }
+                ForEach(messages) { message in
+                    NavigationLink(value: PushArticleRoute(id: message.id)) {
+                        messageRow(message, snapshot: snapshot)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("push-message-\(message.id)")
+                }
+            }
+            .padding(20)
         }
+        .mainTabBarBottomInset(mainTabBarInset)
+        .refreshable { await archive.refresh()?.value }
+    }
+
+    private func messageRow(_ message: PushMessageSummary, snapshot: PushArchiveSnapshot) -> some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(message.title)
+                    .font(.quartet(.regular, weight: .semibold))
+                    .foregroundStyle(QuartetTheme.primaryText)
+                    .lineLimit(2)
+                Text(message.date.formatted(.dateTime.month().day().hour().minute().locale(locale)))
+                    .font(.quartet(.detail))
+                    .foregroundStyle(QuartetTheme.secondaryText)
+                if !snapshot.isRead(message) {
+                    Text("未读")
+                        .font(.quartet(.detail, weight: .semibold))
+                        .foregroundStyle(QuartetTheme.accentDeep)
+                }
+                if snapshot.bodies[message.id] == nil {
+                    Text("正文尚未下载")
+                        .font(.quartet(.detail))
+                        .foregroundStyle(QuartetTheme.secondaryText)
+                }
+            }
+            Spacer(minLength: 8)
+            Image(systemName: "chevron.right")
+                .foregroundStyle(QuartetTheme.secondaryText)
+                .accessibilityHidden(true)
+        }
+        .padding(12)
+        .frame(minHeight: 44)
+        .background(QuartetTheme.surface, in: RoundedRectangle(cornerRadius: 12))
+        .contentShape(Rectangle())
+    }
+
+    private func syncStatus(_ snapshot: PushArchiveSnapshot) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if archive.isSyncing {
+                ProgressView("正在同步推送消息…")
+            } else if archive.account != nil, !archive.canSync {
+                Label("正在浏览本地推送归档", systemImage: "wifi.slash")
+            } else if snapshot.hasFullList, !snapshot.messages.isEmpty,
+                      snapshot.messages.keys.allSatisfy({ snapshot.bodies[$0] == .complete }) {
+                Label("推送消息已下载", systemImage: "checkmark.circle")
+            }
+            if !snapshot.pendingReads.isEmpty {
+                Text("已读状态等待同步")
+            }
+            if let failure = archive.syncError {
+                Button { presentedError = failure } label: {
+                    Label(failure.title.localizedForApp, systemImage: "exclamationmark.circle")
+                        .frame(minHeight: 44)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(QuartetTheme.failed)
+                .accessibilityIdentifier("push-archive-sync-error")
+            }
+        }
+        .font(.quartet(.detail))
+        .foregroundStyle(QuartetTheme.secondaryText)
+        .accessibilityIdentifier("push-archive-sync-status")
     }
 }
 
 private struct PushMessageDetailView: View {
-    @EnvironmentObject private var model: AppModel
+    @ObservedObject var archive: PushArchive
     let id: String
     @State private var result: (request: Request, value: Result<PushMessage, Error>)?
     @State private var revision = 0
+    @State private var isMarkingRead = false
+    @State private var presentedError: PresentedError?
 
     private struct Request: Equatable {
-        let connection: UInt64
-        let archive: UInt64
+        let account: PushArchiveAccount?
+        let createdAt: Int64?
+        let body: PushArchiveSnapshot.Body?
+        let canSync: Bool
         let revision: Int
     }
 
     var body: some View {
-        let request = Request(connection: model.connectionRevision, archive: model.pushArchiveRevision, revision: revision)
+        let request = Request(account: archive.account, createdAt: archive.snapshot?.messages[id]?.createdAt,
+                              body: archive.snapshot?.bodies[id], canSync: archive.canSync, revision: revision)
         Group {
-            if let result, result.request == request {
-                switch result.value {
-                case .success(let message):
+            if let account = request.account, let result, result.request.account == account,
+               case .success(let message) = result.value, message.createdAt == request.createdAt {
+                VStack(spacing: 0) {
+                    readStatus(for: message, account: account)
                     PushMessageArticle(message: message)
-                case .failure(let error):
-                    AgentSettingsLoadFailure(detail: (error as? APIError)?.detail ?? String(reflecting: error)) { revision += 1 }
                 }
+            } else if let result, result.request == request, case .failure(let error) = result.value {
+                AgentSettingsLoadFailure(detail: (error as? APIError)?.detail ?? String(reflecting: error)) { revision += 1 }
+            } else if request.account == nil {
+                Text("正文尚未下载")
+                    .font(.quartet(.regular))
+                    .foregroundStyle(QuartetTheme.secondaryText)
             } else {
                 AgentSettingsLoadingView(title: "正在加载推送消息…")
             }
         }
+        .background(QuartetTheme.canvas)
+        .sheet(item: $presentedError) { ErrorDetailView(error: $0) }
         .task(id: request) {
+            guard let account = request.account else { return }
             do {
-                let value = try await model.pushMessage(id: id)
+                let value = try await archive.article(id: id, account: account)
                 guard !Task.isCancelled else { return }
                 result = (request, .success(value))
             } catch is CancellationError {
@@ -159,19 +188,59 @@ private struct PushMessageDetailView: View {
             }
         }
     }
+
+    private func readStatus(for message: PushMessage, account: PushArchiveAccount) -> some View {
+        let summary = archive.snapshot?.messages[id] ?? message.summary
+        return HStack {
+            if archive.snapshot?.isRead(summary) == true {
+                let pending = archive.snapshot?.pendingReads[id]?.createdAt == summary.createdAt
+                Label(LocalizedStringKey(pending ? "已读状态等待同步" : "已读"), systemImage: "checkmark.circle.fill")
+                    .font(.quartet(.detail))
+                    .foregroundStyle(QuartetTheme.secondaryText)
+                    .accessibilityIdentifier("push-message-read-status")
+            } else {
+                Button {
+                    isMarkingRead = true
+                    Task {
+                        defer { isMarkingRead = false }
+                        do {
+                            try await archive.markRead(message, account: account)
+                        } catch {
+                            guard archive.account == account else { return }
+                            presentedError = PresentedError(title: "无法标记已读", detail: String(reflecting: error))
+                        }
+                    }
+                } label: {
+                    Label("标记为已读", systemImage: "checkmark.circle")
+                        .font(.quartet(.control, weight: .semibold))
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(QuartetTheme.accentDeep)
+                .disabled(isMarkingRead)
+                .accessibilityIdentifier("push-message-mark-read")
+            }
+            Spacer()
+        }
+        .frame(minHeight: 44)
+        .padding(.horizontal, 20)
+    }
 }
 
 struct PushArchiveSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var path: [PushArticleRoute]
+    let archive: PushArchive
 
-    init(messageID: String?) {
-        _path = State(initialValue: messageID.map { [PushArticleRoute(id: $0)] } ?? [])
+    init(messageID: String, archive: PushArchive) {
+        self.archive = archive
+        _path = State(initialValue: [PushArticleRoute(id: messageID)])
     }
 
     var body: some View {
         NavigationStack(path: $path) {
-            PushMessagesView()
+            PushMessagesView(archive: archive)
                 .quartetNavigationTitle("推送消息")
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
@@ -240,7 +309,7 @@ private struct PushMessageWebContent: UIViewRepresentable {
         let document = """
         <!doctype html><html><head><meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
-        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src https: http:">
+        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src https: http: data:">
         <style>
         :root { color-scheme: light dark; }
         body { margin: 20px auto; padding: 0 20px; max-width: 740px; color: CanvasText;

@@ -32,6 +32,51 @@ export interface CodexSpendLimit {
   reached?: boolean;
 }
 
+export function formatWindowLabel(windowSeconds: number): string {
+  const day = 24 * 60 * 60;
+  const hour = 60 * 60;
+  const minute = 60;
+  if (windowSeconds > 0 && windowSeconds % day === 0) return `${windowSeconds / day}d`;
+  if (windowSeconds > 0 && windowSeconds % hour === 0) return `${windowSeconds / hour}h`;
+  if (windowSeconds > 0 && windowSeconds % minute === 0) return `${windowSeconds / minute}m`;
+  return `${Math.max(0, windowSeconds)}s`;
+}
+
+const pad = (n: number): string => String(n).padStart(2, '0');
+
+export function formatResetAt(
+  window: UsageWindow,
+  withDate = window.limit_window_seconds >= 24 * 60 * 60,
+): string {
+  const date = window.reset_at > 0
+    ? new Date(window.reset_at * 1000)
+    : new Date(Date.now() + window.reset_after_seconds * 1000);
+  const time = `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  return withDate ? `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${time}` : time;
+}
+
+export function formatQuotaDate(unixSeconds: number): string {
+  const date = new Date(unixSeconds * 1000);
+  return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+export function codexSpendUsed(spend: CodexSpendLimit): number | undefined {
+  if (spend.used != null) return spend.used;
+  if (spend.limit != null && spend.remaining != null && spend.remaining <= spend.limit) {
+    return spend.limit - spend.remaining;
+  }
+}
+
+export function formatCodexSpendAmount(value: number, unit: string | undefined, locale: string | undefined, t: TFunction) {
+  const trimmedUnit = unit?.trim();
+  const kind = trimmedUnit?.toLowerCase();
+  const amount = new Intl.NumberFormat(locale, kind === 'usd'
+    ? { style: 'currency', currency: 'USD', currencyDisplay: 'narrowSymbol' }
+    : { maximumFractionDigits: 2 }).format(value);
+  const suffix = kind === 'credit' || kind === 'credits' ? t('agentUsage.codexCredits') : trimmedUnit;
+  return kind === 'usd' || !suffix ? amount : `${amount} ${suffix}`;
+}
+
 export function prettifyPlan(plan?: string): string {
   return (plan ?? '').split('_').filter(Boolean).map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
 }

@@ -4,6 +4,7 @@ type PushMessageSummary struct {
 	ID        string `json:"id"`
 	Title     string `json:"title"`
 	CreatedAt int64  `json:"createdAt"`
+	ReadAt    int64  `json:"readAt,omitempty"`
 }
 
 type PushMessage struct {
@@ -23,6 +24,16 @@ type PushMessagePage struct {
 	Code       int                  `json:"code"`
 	Messages   []PushMessageSummary `json:"messages"`
 	NextCursor string               `json:"nextCursor,omitempty"`
+}
+
+type PushMessageReadRequest struct {
+	CreatedAt int64 `json:"createdAt"`
+	ReadAt    int64 `json:"readAt"`
+}
+
+type PushMessageReadResponse struct {
+	Code   int   `json:"code"`
+	ReadAt int64 `json:"readAt"`
 }
 
 type PushMessageSendRequest struct {

@@ -97,6 +97,12 @@ export interface RunAgentInput {
   state?: Record<string, unknown>;
 }
 
+export interface TimerJobReference {
+  jobId: string;
+  executionId: string;
+  workspaceId?: string;
+}
+
 export interface ScheduleInfo {
   kind?: 'graph' | 'prompt';
   prompt?: string;
@@ -122,6 +128,7 @@ export interface ScheduleInfo {
   lastRunAt?: number;
   lastRunJobID?: string;
   lastStatus?: string;
+  latestJob?: TimerJobReference;
   lastTriggerError?: string;
   nextRunAt?: number;
   runCount: number;

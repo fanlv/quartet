@@ -1,5 +1,6 @@
 import Foundation
 import Combine
+import Network
 import SwiftUI
 import UIKit
 import UserNotifications
@@ -18,7 +19,7 @@ struct TaskPushDestination: Identifiable {
 
 struct PushArchivePresentation: Identifiable {
     let id = UUID()
-    let messageID: String?
+    let messageID: String
 }
 
 @MainActor
@@ -81,6 +82,7 @@ final class AppModel: ObservableObject {
             permissions = []
             signedInUserID = nil
             presentedPushArchive = nil
+            configurePushArchive(nil)
             taskPush.disconnect()
             agentCatalogSnapshot = []
         }
@@ -113,9 +115,10 @@ final class AppModel: ObservableObject {
     @Published private(set) var serverBookmarks: [ServerBookmark] = []
     @Published private(set) var taskPushDestination: TaskPushDestination?
     @Published var presentedPushArchive: PushArchivePresentation?
-    @Published private(set) var pushArchiveRevision: UInt64 = 0
+    @Published private(set) var hasPushArchiveAccess = false
 
     let taskPush: TaskPushController
+    let pushArchive: PushArchive
     private let defaults: UserDefaults
     private let cacheStore: DashboardCacheStore
     private let sentMessageHistoryStore: SentMessageHistoryStore
@@ -150,6 +153,11 @@ final class AppModel: ObservableObject {
     private var optimisticJobExecutions: [String: OptimisticJobExecution] = [:]
     private var pendingTaskPush: TaskPushRoute?
     private var isOpeningTaskPush = false
+    private let networkMonitor = NWPathMonitor()
+    private var networkAvailable: Bool?
+    private var isInForeground = true
+    private var pushReconnectTask: Task<Void, Never>?
+    private var isLeavingConnection = false
 
     init(
         defaults: UserDefaults = .standard,
@@ -171,6 +179,7 @@ final class AppModel: ObservableObject {
         }
         self.defaults = effectiveDefaults
         taskPush = TaskPushController(defaults: effectiveDefaults)
+        pushArchive = PushArchive(directoryName: detectedUITestScenario == nil ? "Quartet" : "QuartetUITests")
         sentMessageHistoryStore = SentMessageHistoryStore(
             defaults: effectiveDefaults,
             directoryName: detectedUITestScenario == nil ? "Quartet" : "QuartetUITests"
@@ -245,8 +254,10 @@ final class AppModel: ObservableObject {
     }
 
     var canPresentDashboard: Bool {
-        phase == .connected || hasDashboardContent
+        phase == .connected || hasDashboardContent || hasPushArchiveAccess
     }
+
+    var canBrowsePushArchive: Bool { isRunningUITests || hasPushArchiveAccess }
 
     var isRunningUITests: Bool { uiTestScenario != nil && uiTestScenario != "--ui-testing-live-onboarding" }
 
@@ -291,6 +302,7 @@ final class AppModel: ObservableObject {
             return
         }
         taskPush.retryOtherRevocations()
+        startNetworkMonitor()
         let hasValidatedConnection = defaults.bool(forKey: StorageKey.connectionValidated)
         if hasValidatedConnection {
             await loadCachedDashboardIfNeeded()
@@ -302,11 +314,19 @@ final class AppModel: ObservableObject {
             await openPendingTaskPush()
             return
         }
+        restorePushArchiveAccount()
+        if networkAvailable == false {
+            phase = .disconnected
+            await openPendingTaskPush()
+            return
+        }
         await connect(refreshEntryAddress: true)
     }
 
     func connect(refreshEntryAddress: Bool = false) async {
-        guard phase != .connecting else { return }
+        guard phase != .connecting, !isLeavingConnection else { return }
+        pushReconnectTask?.cancel()
+        pushReconnectTask = nil
         connectionGeneration &+= 1
         let generation = connectionGeneration
         defer {
@@ -318,8 +338,10 @@ final class AppModel: ObservableObject {
         let requestedServerAddress = serverAddress
         let requestedUsername = username.trimmingCharacters(in: .whitespacesAndNewlines)
         let hadRequestedCredentials = !requestedUsername.isEmpty && !password.isEmpty
+        configurePushArchive(hadRequestedCredentials ? nil : pushArchive.account)
         phase = .connecting
         hasPendingSync = true
+        if pendingTaskPush != nil { Task { await openPendingTaskPush() } }
         do {
             let entryClient = try APIClient(serverAddress: requestedServerAddress)
             let resolvedBaseURL: URL
@@ -404,6 +426,14 @@ final class AppModel: ObservableObject {
             lastSyncFailureMessage = nil
             connectionRevision &+= 1
             if !isRunningUITests {
+                if permissions.contains("job.read") {
+                    let account = PushArchiveAccount(serverAddress: serverAddress, userID: principal.user.id)
+                    defaults.set(try JSONEncoder().encode(account), forKey: StorageKey.pushArchiveAccount)
+                    configurePushArchive(account, client: try makeClient())
+                } else {
+                    defaults.removeObject(forKey: StorageKey.pushArchiveAccount)
+                    configurePushArchive(nil)
+                }
                 taskPush.connect(
                     serverAddress: serverAddress, userID: principal.user.id,
                     client: try makeClient(notifyUnauthorized: false), language: AppLanguage.currentLocale.identifier
@@ -427,11 +457,13 @@ final class AppModel: ObservableObject {
                 return
             }
             phase = .disconnected
+            let retryable = (error as? APIError)?.isRetryableConnectionFailure == true
             await handleSyncFailure(
                 error,
-                presentToUser: !hasDashboardContent,
+                presentToUser: !hasDashboardContent && !(retryable && hasPushArchiveAccess),
                 disconnect: true
             )
+            if retryable { schedulePushReconnect() }
         }
     }
 
@@ -1627,19 +1659,50 @@ final class AppModel: ObservableObject {
         return APNSDeviceSettings(devices: [], configurationError: nil)
     }
 
-    func pushMessages(search: String, cursor: String?) async throws -> PushMessagePage {
-        guard !isRunningUITests else { return PushMessagePage(messages: [], nextCursor: nil) }
-        let generation = connectionGeneration
-        let page = try await makeClient().pushMessages(search: search, cursor: cursor)
-        guard generation == connectionGeneration, !Task.isCancelled else { throw CancellationError() }
-        return page
+    private func configurePushArchive(_ account: PushArchiveAccount?, client: APIClient? = nil) {
+        if pushArchive.account != account { presentedPushArchive = nil }
+        hasPushArchiveAccess = account != nil
+        pushArchive.useAccount(account, client: client)
     }
 
-    func pushMessage(id: String) async throws -> PushMessage {
-        let generation = connectionGeneration
-        let message = try await makeClient().pushMessage(id: id)
-        guard generation == connectionGeneration, !Task.isCancelled else { throw CancellationError() }
-        return message
+    private func restorePushArchiveAccount() {
+        guard let data = defaults.data(forKey: StorageKey.pushArchiveAccount) else { return }
+        do {
+            let account = try JSONDecoder().decode(PushArchiveAccount.self, from: data)
+            if account.serverAddress == StorageKey.connectionIdentity(for: serverAddress) {
+                configurePushArchive(account)
+            }
+        } catch {
+            present(error)
+        }
+    }
+
+    private func startNetworkMonitor() {
+        networkMonitor.pathUpdateHandler = { [weak self] path in
+            let available = path.status == .satisfied
+            Task { await self?.handleNetworkChange(available) }
+        }
+        networkMonitor.start(queue: DispatchQueue(label: "quartet.network-monitor"))
+    }
+
+    private func handleNetworkChange(_ available: Bool) async {
+        let previous = networkAvailable
+        networkAvailable = available
+        pushArchive.setNetworkAvailable(available)
+        guard available, previous != true, isInForeground,
+              phase == .disconnected || (phase == .connected && previous == false),
+              defaults.bool(forKey: StorageKey.connectionValidated) else { return }
+        await connect(refreshEntryAddress: true)
+    }
+
+    private func schedulePushReconnect() {
+        guard pushReconnectTask == nil, hasPushArchiveAccess, isInForeground, networkAvailable != false else { return }
+        pushReconnectTask = Task {
+            do { try await Task.sleep(for: .seconds(30)) } catch { return }
+            pushReconnectTask = nil
+            guard hasPushArchiveAccess, isInForeground, networkAvailable != false, phase == .disconnected else { return }
+            await connect(refreshEntryAddress: true)
+        }
     }
 
     func storageOverview(refresh: Bool = false) async throws -> StorageOverview {
@@ -1697,7 +1760,7 @@ final class AppModel: ObservableObject {
                 hasPendingSync = true
                 await reloadJobs()
             } else if request.target == .pushMessages {
-                pushArchiveRevision &+= 1
+                pushArchive.refresh(afterCurrent: true)
             }
         }
         return result
@@ -1842,8 +1905,10 @@ final class AppModel: ObservableObject {
         guard !isRunningUITests else { return }
         switch phase {
         case .active:
+            isInForeground = true
+            pushArchive.setForeground(true)
             taskPush.retryOtherRevocations()
-            if defaults.bool(forKey: StorageKey.connectionValidated) {
+            if networkAvailable != false, defaults.bool(forKey: StorageKey.connectionValidated) {
                 if self.phase == .connecting {
                     // A connection started before suspension may still be resolving the old target.
                     // Supersede it so this foreground transition always owns a fresh entry lookup.
@@ -1857,6 +1922,10 @@ final class AppModel: ObservableObject {
                 }
             }
         case .background:
+            isInForeground = false
+            pushArchive.setForeground(false)
+            pushReconnectTask?.cancel()
+            pushReconnectTask = nil
             hasPendingSync = self.phase == .connected && (isDataStale || hasPendingSync || activeJobCount > 0)
         default:
             break
@@ -1883,6 +1952,15 @@ final class AppModel: ObservableObject {
         revokeServerSession: Bool = true,
         clearingSessionCookies: Bool = true
     ) async {
+        guard !isLeavingConnection else { return }
+        isLeavingConnection = true
+        defer { isLeavingConnection = false }
+        connectionGeneration &+= 1
+        defaults.set(false, forKey: StorageKey.connectionValidated)
+        defaults.removeObject(forKey: StorageKey.pushArchiveAccount)
+        configurePushArchive(nil)
+        pushReconnectTask?.cancel()
+        pushReconnectTask = nil
         let pushError: APIError?
         if clearingSessionCookies, let signedInUserID, !isRunningUITests {
             pushError = await taskPush.leaveAccount(serverAddress: serverAddress, userID: signedInUserID)
@@ -1899,7 +1977,6 @@ final class AppModel: ObservableObject {
             }
         }
         let generation = invalidateDashboardRequests()
-        connectionGeneration &+= 1
         // 切换服务器时保留当前服务器的 Cookie：切回来时若会话仍有效就不必再输密码。
         if clearingSessionCookies {
             clearSessionCookies(for: serverAddress)
@@ -1911,7 +1988,6 @@ final class AppModel: ObservableObject {
         hasResolvedServerAddress = false
         defaults.removeObject(forKey: StorageKey.resolvedServerAddress)
         defaults.removeObject(forKey: StorageKey.resolvedServerAddressEntryIdentity)
-        defaults.set(false, forKey: StorageKey.connectionValidated)
         defaults.removeObject(forKey: StorageKey.selectedWorkspaceID)
         defaults.removeObject(forKey: StorageKey.lastSuccessfulSyncAt)
         health = nil
@@ -1962,6 +2038,7 @@ final class AppModel: ObservableObject {
     /// 切回来时会话若仍有效就能免密直连。
     func switchServer(to bookmark: ServerBookmark) async {
         let currentIdentity = StorageKey.connectionIdentity(for: serverAddress)
+        guard !isLeavingConnection else { return }
         guard bookmark.id != currentIdentity || phase != .connected else { return }
         guard !isRunningUITests else {
             // 预置数据模式不做网络：只换地址和用户名，界面保持在固定数据上。
@@ -2083,7 +2160,7 @@ final class AppModel: ObservableObject {
         requestGeneration: UInt64,
         requestConnectionIdentity: String?
     ) async {
-        guard requestGeneration == connectionGeneration,
+        guard !isLeavingConnection, requestGeneration == connectionGeneration,
               requestConnectionIdentity == StorageKey.connectionIdentity(for: serverAddress) else {
             return
         }
@@ -2529,6 +2606,13 @@ final class AppModel: ObservableObject {
     }
 
     func receiveTaskPush(_ route: TaskPushRoute) {
+        if case .message = route.destination {
+            if let source = taskPush.source(for: route.bindingID),
+               pushArchive.account == PushArchiveAccount(serverAddress: source.serverAddress, userID: source.userID) {
+                pushArchive.refresh(afterCurrent: true)
+            }
+            return
+        }
         guard phase == .connected, let source = taskPush.source(for: route.bindingID),
               source.serverAddress == serverAddress, source.userID == signedInUserID else { return }
         Task { await refreshDashboard(userInitiated: false, disconnectOnFailure: false) }
@@ -2540,12 +2624,20 @@ final class AppModel: ObservableObject {
     }
 
     private func openPendingTaskPush() async {
-        guard !isOpeningTaskPush, phase != .booting, phase != .connecting, let route = pendingTaskPush else { return }
+        guard !isOpeningTaskPush, phase != .booting, let route = pendingTaskPush else { return }
         guard let source = taskPush.source(for: route.bindingID) else {
             pendingTaskPush = nil
             present(APIError(summary: "任务提醒已失效", detail: "这条提醒的设备绑定已失效。".localizedForApp))
             return
         }
+        if case .message(let id) = route.destination,
+           pushArchive.account == PushArchiveAccount(serverAddress: source.serverAddress, userID: source.userID) {
+            pendingTaskPush = nil
+            presentedPushArchive = PushArchivePresentation(messageID: id)
+            pushArchive.refresh(afterCurrent: true)
+            return
+        }
+        guard phase != .connecting else { return }
         isOpeningTaskPush = true
         let openingGeneration = connectionGeneration
         defer {
@@ -2573,6 +2665,11 @@ final class AppModel: ObservableObject {
 
         let generation = connectionGeneration
         if case .message(let id) = route.destination {
+            guard hasPushArchiveAccess else {
+                pendingTaskPush = nil
+                present(APIError(summary: "权限不足", detail: "当前账号没有读取推送消息的权限。".localizedForApp))
+                return
+            }
             guard taskPush.source(for: route.bindingID) != nil else {
                 pendingTaskPush = nil
                 present(APIError(summary: "任务提醒已失效", detail: "这条提醒的设备绑定已失效。".localizedForApp))
@@ -2910,6 +3007,7 @@ final class AppModel: ObservableObject {
         static let resolvedServerAddressEntryIdentity = "quartet.resolvedServerAddressEntryIdentity"
         static let username = "quartet.username"
         static let connectionValidated = "quartet.connectionValidated"
+        static let pushArchiveAccount = "quartet.pushArchive.account"
         static let selectedWorkspaceID = "quartet.selectedWorkspaceID"
         static let hideScheduledJobs = "quartet.hideScheduledJobs"
         static let appLanguage = "quartet.appLanguage"

@@ -180,11 +180,8 @@ export interface JobStartedEvent extends BaseEvent {
   type: EventTypeEnum.JOB_STARTED;
 }
 
-// RunOutcome describes what actually happened in the run that just
-// ended. Distinct from the event type
-// because an interactive send on an already-terminal job restores the
-// prior job status, so JOB_* may reflect prior-state; runOutcome
-// always reflects this run's actual result.
+// RunOutcome describes the turn that just ended. In Graph discussions
+// the JOB_* event type describes the workflow status.
 export type RunOutcome = 'completed' | 'stopped' | 'failed';
 
 export interface JobCompletedEvent extends BaseEvent {

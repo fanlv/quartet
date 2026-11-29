@@ -18,6 +18,8 @@ var (
 	ErrTimerInvalid   = errors.New("invalid timer configuration")
 )
 
+const singleRunRetention = 24 * time.Hour
+
 type TimerJobs struct {
 	Resolve  func(context.Context, *model.ScheduledTask) (*model.TimerTarget, error)
 	Validate func(context.Context, *model.TimerTarget) error
@@ -281,6 +283,7 @@ func (m *TimerManager) List(ctx context.Context, workspace string) ([]*model.Sch
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	now := time.Now()
+	cutoff := now.Add(-singleRunRetention)
 	tasks, err := m.definitions.List(ctx)
 	if err != nil {
 		return nil, err
@@ -290,6 +293,9 @@ func (m *TimerManager) List(ctx context.Context, workspace string) ([]*model.Sch
 		ledger, err := m.loadLedger(ctx, task, now)
 		if err != nil {
 			return nil, err
+		}
+		if m.singleRunExpired(task, ledger, cutoff) {
+			continue
 		}
 		_, preview, err := m.inspect(ctx, task, ledger)
 		if err != nil {
@@ -301,6 +307,43 @@ func (m *TimerManager) List(ctx context.Context, workspace string) ([]*model.Sch
 		}
 	}
 	return out, nil
+}
+
+func (m *TimerManager) singleRunExpired(task *model.ScheduledTask, ledger *model.TimerLedger, cutoff time.Time) bool {
+	if task.RunAt == "" {
+		return false
+	}
+	hasExecution := false
+	for _, entry := range ledger.Entries {
+		if entry.TriggeredAt == nil {
+			continue
+		}
+		hasExecution = true
+		if entry.TriggeredAt.After(cutoff) {
+			return false
+		}
+		record := m.executionRecord(entry)
+		if record.FinishedAt == nil || record.FinishedAt.After(cutoff) {
+			return false
+		}
+		// Paused or resumed workflows can still carry a previous finish time.
+		switch record.Status {
+		case string(model.JobStatusCompleted), string(model.JobStatusFailed), string(model.JobStatusStopped),
+			string(model.GraphRunStatusStepStopped), string(model.GraphRunStatusSessionStopped), string(model.GraphRunStatusTimedOut),
+			model.TimerInterrupted, string(model.ClientMessageStateDeleted):
+		default:
+			return false
+		}
+	}
+	if hasExecution {
+		return true
+	}
+	location, err := timerLocation(task.TimeZone)
+	if err != nil {
+		return false
+	}
+	when, err := timerInstant(task.RunAt, location)
+	return err == nil && !when.After(cutoff)
 }
 
 func (m *TimerManager) load(ctx context.Context, id string, now time.Time) (*model.ScheduledTask, *model.TimerLedger, error) {
@@ -444,11 +487,26 @@ func (m *TimerManager) present(task *model.ScheduledTask, ledger *model.TimerLed
 			out.NextRunAt = nextTimerTime(task, now)
 		}
 	}
-	for _, entry := range ledger.Entries {
-		if entry.TriggeredAt == nil || out.LastRunAt != nil && out.LastRunAt.After(*entry.TriggeredAt) {
+	var lastRun *model.TimerEntry
+	var latestJobAt *time.Time
+	for i := len(ledger.Entries) - 1; i >= 0; i-- {
+		entry := &ledger.Entries[i]
+		if entry.TriggeredAt == nil {
 			continue
 		}
-		record := m.executionRecord(entry)
+		if lastRun == nil || entry.TriggeredAt.After(*lastRun.TriggeredAt) {
+			lastRun = entry
+		}
+		if entry.JobID == "" || latestJobAt != nil && !entry.TriggeredAt.After(*latestJobAt) {
+			continue
+		}
+		if job, ok := m.jobs.Find(entry.JobID); ok && !job.Deleted {
+			latestJobAt = entry.TriggeredAt
+			out.LatestJob = &model.TimerJobReference{JobID: job.ID, ExecutionID: entry.ID, WorkspaceID: job.WorkspaceID}
+		}
+	}
+	if lastRun != nil && (out.LastRunAt == nil || !out.LastRunAt.After(*lastRun.TriggeredAt)) {
+		record := m.executionRecord(*lastRun)
 		out.LastRunAt, out.LastRunJobID, out.LastStatus, out.LastTriggerError = record.TriggeredAt, record.JobID, model.JobStatus(record.Status), record.Error
 	}
 	return &out

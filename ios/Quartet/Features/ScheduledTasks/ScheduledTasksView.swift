@@ -94,7 +94,9 @@ struct ScheduledTasksView: View {
         .onChange(of: path.isEmpty) { _, isAtRoot in
             setMainTabBarVisible(isAtRoot)
         }
-        .task { await load() }
+        .task(id: selectedTab) {
+            if selectedTab == .plans { await load() }
+        }
         .task(id: openingJobID) {
             if let openingJobID { await openTimerJob(openingJobID) }
         }
@@ -239,9 +241,13 @@ struct ScheduledTasksView: View {
                     .padding(.bottom, 10)
 
                     ForEach(schedules) { schedule in
+                        let latestJobID = model.can("job.read") ? schedule.latestJob?.jobId : nil
                         ScheduleCard(
                             schedule: schedule,
                             workflowName: workflowName(for: schedule),
+                            latestJobID: latestJobID,
+                            isOpeningLatestJob: latestJobID != nil && openingJobID == latestJobID,
+                            onOpenJob: requestTimerJob,
                             onShowActions: { actionSchedule = schedule }
                         )
                         if schedule.id != schedules.last?.id {
@@ -299,6 +305,7 @@ struct ScheduledTasksView: View {
                 agents = response.agentList
             }
         } catch {
+            guard !Task.isCancelled else { return }
             present(error, summary: "定时任务加载失败")
         }
     }
@@ -379,6 +386,7 @@ struct ScheduledTasksView: View {
 
     private func openTimerJob(_ jobID: String) async {
         let originDepth = path.count
+        let originTab = selectedTab
         let connectionRevision = model.connectionRevision
         defer { openingJobID = nil }
         do {
@@ -407,7 +415,7 @@ struct ScheduledTasksView: View {
                     acpThoughtLevel: detail.initialAcpThoughtLevel
                 )
             }
-            guard !Task.isCancelled, path.count == originDepth, selectedTab == .executions,
+            guard !Task.isCancelled, path.count == originDepth, selectedTab == originTab,
                   model.connectionRevision == connectionRevision else { return }
             setMainTabBarVisible(false)
             if summary.mode == "graph" {
@@ -416,7 +424,7 @@ struct ScheduledTasksView: View {
                 path.append(ChatRoute(summary: summary))
             }
         } catch {
-            guard !Task.isCancelled, path.count == originDepth, selectedTab == .executions,
+            guard !Task.isCancelled, path.count == originDepth, selectedTab == originTab,
                   model.connectionRevision == connectionRevision else { return }
             present(error, summary: "最近执行 Job 加载失败".localizedForApp)
         }
@@ -447,6 +455,9 @@ private struct ScheduleCard: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let schedule: ScheduleInfo
     let workflowName: String
+    let latestJobID: String?
+    let isOpeningLatestJob: Bool
+    let onOpenJob: (String) -> Void
     let onShowActions: () -> Void
 
     var body: some View {
@@ -524,7 +535,27 @@ private struct ScheduleCard: View {
                 .accessibilityLabel("\(schedule.name) 的任务操作")
                 .accessibilityIdentifier("schedule-more-\(schedule.name)")
 
-
+                if let latestJobID {
+                    Button { onOpenJob(latestJobID) } label: {
+                        Group {
+                            if isOpeningLatestJob {
+                                ProgressView()
+                                    .controlSize(.small)
+                                    .tint(QuartetTheme.accentDeep)
+                            } else {
+                                Image(systemName: "arrow.up.right.square")
+                                    .font(.quartet(.control, weight: .semibold))
+                                    .foregroundStyle(QuartetTheme.accentDeep)
+                            }
+                        }
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(isOpeningLatestJob)
+                    .accessibilityLabel(AppLanguage.localizedFormat("查看%@最近执行的 Job", schedule.name))
+                    .accessibilityIdentifier("schedule-latest-job-\(schedule.id)")
+                }
             }
         }
         .padding(.leading, 16)
@@ -1595,8 +1626,7 @@ private struct TimerHistoryView: View {
                 }
             }
         }
-        .background(QuartetTheme.surface, in: RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(QuartetTheme.divider))
+        .quartetRecordListStyle()
     }
 
     @MainActor
@@ -1842,16 +1872,11 @@ private struct TimerExecutionBadge: View {
     let status: String
 
     var body: some View {
-        let color = QuartetTheme.statusColor(status)
-        HStack(spacing: 4) {
-            RunningBreathDot(color: color, diameter: 5, active: status == "running")
-            Text(timerExecutionStatus(status))
-                .font(.quartet(.compact, weight: .semibold))
-                .foregroundStyle(QuartetTheme.primaryText)
-        }
-        .padding(.horizontal, 7)
-        .padding(.vertical, 3)
-        .background(color.opacity(0.12), in: Capsule())
+        QuartetRecordStatus(
+            title: timerExecutionStatus(status),
+            tint: QuartetTheme.statusColor(status),
+            isRunning: status == "running"
+        )
         .layoutPriority(1)
     }
 }

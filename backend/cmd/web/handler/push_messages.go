@@ -61,7 +61,7 @@ func (h *Handler) PushMessageSend(ctx context.Context, c *app.RequestContext) {
 
 func (h *Handler) PushMessageList(ctx context.Context, c *app.RequestContext) {
 	principal, _ := CurrentPrincipal(c)
-	page, err := h.taskPush.ListMessages(ctx, principal.User.ID, c.Query("cursor"), c.Query("q"))
+	page, err := h.taskPush.ListMessages(ctx, principal.User.ID, c.Query("cursor"))
 	if err != nil {
 		writePushMessageError(ctx, c, err)
 		return
@@ -90,6 +90,31 @@ func (h *Handler) PushMessageGet(ctx context.Context, c *app.RequestContext) {
 	}
 	c.Header("Cache-Control", "no-store")
 	c.JSON(http.StatusOK, message)
+}
+
+func (h *Handler) PushMessageMarkRead(ctx context.Context, c *app.RequestContext) {
+	id, err := uuid.Parse(c.Param("messageId"))
+	if err != nil || id == uuid.Nil {
+		httputil.BadRequest(c, "invalid push message ID")
+		return
+	}
+	var req model.PushMessageReadRequest
+	if err := json.Unmarshal(c.Request.Body(), &req); err != nil {
+		httputil.BadRequest(c, "invalid push message read receipt: "+err.Error())
+		return
+	}
+	principal, _ := CurrentPrincipal(c)
+	readAt, err := h.taskPush.MarkMessageRead(principal.User.ID, id.String(), req)
+	if errors.Is(err, os.ErrNotExist) {
+		c.JSON(http.StatusGone, httputil.ErrResponse{Code: -1, Msg: "this push message is no longer in the archive"})
+		return
+	}
+	if err != nil {
+		writePushMessageError(ctx, c, err)
+		return
+	}
+	c.Header("Cache-Control", "no-store")
+	c.JSON(http.StatusOK, model.PushMessageReadResponse{ReadAt: readAt})
 }
 
 func renderPushMessage(message *model.PushMessage) error {

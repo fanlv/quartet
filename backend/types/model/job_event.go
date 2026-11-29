@@ -4,13 +4,9 @@ type JobStartedEvent struct {
 	BaseEvent
 }
 
-// RunOutcome describes the actual result of the run that just ended (an
-// interactive send). Distinct from the job's overall status because an
-// interactive send on an already-terminal job restores the prior status on
-// the Job record — but the run itself may have completed/stopped/failed
-// independently. Consumers that want to finalise in-flight UI state (tool
-// bubbles, streaming messages) should use RunOutcome; consumers that display
-// job-level status should use the event type as before.
+// RunOutcome records the result of the turn that just ended. In a Graph
+// discussion the event type describes the workflow status, while RunOutcome
+// describes the discussion turn.
 type RunOutcome string
 
 const (

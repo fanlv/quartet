@@ -318,25 +318,28 @@ struct APNSSettingsResponse: Decodable, Sendable {
     let status: APNSDeviceSettings
 }
 
-struct PushMessageSummary: Decodable, Identifiable, Sendable {
+struct PushMessageSummary: Codable, Equatable, Identifiable, Sendable {
     let id: String
     let title: String
     let createdAt: Int64
+    var readAt: Int64?
 
     var date: Date { Date(timeIntervalSince1970: Double(createdAt) / 1_000) }
 }
 
-struct PushMessage: Decodable, Identifiable, Sendable {
+struct PushMessage: Codable, Identifiable, Sendable {
     let id: String
     let title: String
     let createdAt: Int64
-    let content: String
+    var content: String
     let outline: [PushMessageHeading]?
+    var readAt: Int64?
 
     var date: Date { Date(timeIntervalSince1970: Double(createdAt) / 1_000) }
+    var summary: PushMessageSummary { PushMessageSummary(id: id, title: title, createdAt: createdAt, readAt: readAt) }
 }
 
-struct PushMessageHeading: Decodable, Sendable {
+struct PushMessageHeading: Codable, Sendable {
     let id: String
     let title: String
     let level: Int
@@ -345,6 +348,11 @@ struct PushMessageHeading: Decodable, Sendable {
 struct PushMessagePage: Decodable, Sendable {
     let messages: [PushMessageSummary]
     let nextCursor: String?
+}
+
+struct PushMessageReadRequest: Codable, Equatable, Sendable {
+    let createdAt: Int64
+    let readAt: Int64
 }
 
 struct LoginRequest: Encodable, Sendable {
@@ -682,6 +690,12 @@ struct FileContentResponse: Decodable, Sendable {
     }
 }
 
+struct TimerJobReference: Codable, Hashable, Sendable {
+    let jobId: String
+    let executionId: String
+    let workspaceId: String?
+}
+
 struct ScheduleInfo: Codable, Identifiable, Hashable, Sendable {
     let id: String
     var name: String
@@ -707,6 +721,7 @@ struct ScheduleInfo: Codable, Identifiable, Hashable, Sendable {
     var lastRunAt: Int64?
     var lastRunJobID: String?
     var lastStatus: String?
+    var latestJob: TimerJobReference?
     var lastTriggerError: String?
     var nextRunAt: Int64?
     var runCount: Int

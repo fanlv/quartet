@@ -125,7 +125,9 @@ test('creates and runs a Prompt timer in Web and opens its archived Job from the
   await modal.getByRole('button', { name: 'Confirm and enable' }).click()
   const { schedule } = await (await creation).json() as { schedule: Schedule }
   const plan = page.getByRole('button', { name: new RegExp(name) })
-  await expect(plan).toContainText('Enabled')
+  const latestJob = page.getByTestId(`schedule-latest-job-${schedule.id}`)
+  await expect(page.locator('.timer-entry').filter({ has: plan })).toContainText('Enabled')
+  await expect(latestJob).toHaveCount(0)
 
   await page.getByRole('button', { name: 'New timer' }).click()
   await modal.getByLabel('Execution type').selectOption('prompt')
@@ -147,6 +149,13 @@ test('creates and runs a Prompt timer in Web and opens its archived Job from the
   expect(results[0].jobId).not.toBe(results[1].jobId)
   const saved = await json<Schedule>(request.get(`${endpoint}/${schedule.id}`))
   expect(saved).toMatchObject({ planState: 'ended', runCount: 2 })
+
+  await page.getByRole('button', { name: 'Timers', exact: true }).click()
+  await expect(latestJob).toHaveAttribute('href', new RegExp(`jobId=${results[1].jobId}&`))
+  const [latestJobPage] = await Promise.all([page.waitForEvent('popup'), latestJob.click()])
+  await expect(latestJobPage.getByTestId('job-chat')).toHaveAttribute('data-job-id', results[1].jobId!)
+  await expect(latestJobPage.getByText('Timer received: Summarize the timer test', { exact: false }).last()).toBeVisible()
+  await latestJobPage.close()
 
   await json(request.delete(`${endpoint}/${schedule.id}`))
   await page.goto(`/?view=timers&timerTab=executions&timerScheduleId=${schedule.id}`)

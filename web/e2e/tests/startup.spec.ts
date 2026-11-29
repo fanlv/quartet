@@ -522,10 +522,13 @@ test('home job history lists real jobs and navigates into a selected job', async
 
   await openAppWithAuth(page, '/?workspaceId=ws-1')
   await expect(page.getByTestId('home-job-history')).toBeVisible()
+  await expect(page.locator('.home-job-history-columns > span')).toHaveText(['Name', 'Model', 'Updated', 'Status'])
 
   for (const job of [first, second]) {
     const item = page.locator(`[data-testid="home-job-history-row"][data-job-id="${job.jobId}"]`)
     await expect(item).toBeVisible()
+    await expect(item.getByRole('link')).toHaveAttribute('href', new RegExp(`jobId=${job.jobId}(?:&|$)`))
+    await expect(item.locator('.record-list-status')).toBeVisible()
   }
 
   await page.locator(`[data-testid="home-job-history-row"][data-job-id="${second.jobId}"]`).click()
@@ -896,7 +899,8 @@ test('scheduled graph workflow triggers, releases concurrency, and records missi
 
   const secondRunRes = await request.post(`/api/v1/schedule/${scheduleId}/run`, { headers: scheduleHeaders, data: { clientRequestId: 'second' } })
   expect(secondRunRes.ok(), `second schedule run should prove concurrency was released: ${secondRunRes.status()} ${await secondRunRes.text()}`).toBeTruthy()
-  const secondJobID = await waitForTimerJob(request, scheduleId, (await secondRunRes.json()).id)
+  const secondExecutionID = (await secondRunRes.json()).id
+  const secondJobID = await waitForTimerJob(request, scheduleId, secondExecutionID)
   await waitForJobStatus(request, secondJobID, scheduleHeaders, 'completed')
   await waitForScheduleStatus(request, scheduleId, 'completed')
   const afterSecondRes = await request.get(`/api/v1/schedule/${scheduleId}`, { headers: scheduleHeaders })
@@ -925,6 +929,7 @@ test('scheduled graph workflow triggers, releases concurrency, and records missi
   const failedSchedule = await failedScheduleRes.json()
   expect(failedSchedule.lastStatus).toBe('failed')
   expect(failedSchedule.lastRunJobID).toBeUndefined()
+  expect(failedSchedule.latestJob).toEqual({ jobId: secondJobID, executionId: secondExecutionID, workspaceId: workspace.workspaceId })
   expect(failedSchedule.lastTriggerError).toContain(workflow.id)
   expect(failedSchedule.lastTriggerError).toContain('workflow')
   expect(failedSchedule.runCount).toBe(afterSecond.runCount + 1)

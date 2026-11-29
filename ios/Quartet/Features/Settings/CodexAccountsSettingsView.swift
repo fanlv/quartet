@@ -218,25 +218,16 @@ struct CodexAccountsSettingsView: View {
         let active = snapshot.accounts.first { $0.id == activeID }
         let inactive = snapshot.accounts.filter { $0.id != activeID }
         let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
-        return VStack(spacing: 6) {
-            if usageRequest(for: .current) != nil || inactive.contains(where: { $0.authType == "chatgpt" }) {
-                Text("剩余额度")
-                    .font(.quartet(.compact))
-                    .foregroundStyle(QuartetTheme.secondaryText)
-                    .frame(maxWidth: .infinity, alignment: dynamicTypeSize.isAccessibilitySize ? .leading : .trailing)
-                    .padding(.horizontal, 14)
+        return VStack(alignment: .leading, spacing: 0) {
+            accountRow(active ?? snapshot.current.account, target: .current, in: snapshot)
+            ForEach(inactive) { account in
+                agentSettingsDivider().padding(.horizontal, 14)
+                accountRow(account, target: .saved(account.id), in: snapshot)
             }
-            VStack(alignment: .leading, spacing: 0) {
-                accountRow(active ?? snapshot.current.account, target: .current, in: snapshot)
-                ForEach(inactive) { account in
-                    agentSettingsDivider().padding(.horizontal, 14)
-                    accountRow(account, target: .saved(account.id), in: snapshot)
-                }
-            }
-            .background(QuartetTheme.surface)
-            .clipShape(shape)
-            .overlay(shape.stroke(QuartetTheme.divider.opacity(0.8)))
         }
+        .background(QuartetTheme.surface)
+        .clipShape(shape)
+        .overlay(shape.stroke(QuartetTheme.divider.opacity(0.8)))
     }
 
     private func usageRead(for request: UsageRequest) -> UsageRead? {
@@ -249,16 +240,8 @@ struct CodexAccountsSettingsView: View {
     private func usageSummary(for request: UsageRequest, read: UsageRead?, rowID: String) -> some View {
         if let usage = read?.response?.usage {
             if usage.hasQuotaDetails {
-                WrappingHStack(spacing: 10) {
-                    if let window = usage.primaryWindow {
-                        windowRing(window, identifier: "codex-account-quota-\(rowID)-primary")
-                    }
-                    if let window = usage.secondaryWindow {
-                        windowRing(window, identifier: "codex-account-quota-\(rowID)-secondary")
-                    }
-                    if let spend = usage.spendLimit {
-                        spendRing(spend, identifier: "codex-account-quota-\(rowID)-spend")
-                    }
+                WrappingHStack(spacing: 10, rowAlignment: .center) {
+                    CodexUsageRings(usage: usage, identifierPrefix: "codex-account-quota-\(rowID)", showsPercent: true)
                 }
             } else {
                 Text("暂未提供用量")
@@ -279,32 +262,12 @@ struct CodexAccountsSettingsView: View {
         }
     }
 
-    private func windowRing(_ window: AgentUsageWindow, identifier: String) -> some View {
-        CodexQuotaRing(
-            title: windowTitle(window.limitWindowSeconds),
-            usedPercent: window.usedPercent,
-            lines: window.resetAt > 0 ? [AppLanguage.localizedFormat("%@ 重置", usageDate(window.resetAt))] : [],
-            identifier: identifier
-        )
-    }
-
-    private func spendRing(_ spend: CodexAgentSpendLimit, identifier: String) -> some View {
-        let display = CodexSpendDisplay(spend, locale: locale)
-        return CodexQuotaRing(
-            title: "个人支出".localizedForApp,
-            detailTitle: display.title,
-            usedPercent: spend.reached == true ? 100 : display.usedPercent,
-            lines: display.lines,
-            identifier: identifier
-        )
-    }
-
     @ViewBuilder
     private func usageDetails(_ response: CodexAccountUsageResponse, request: UsageRequest, current: CodexAccountCurrent?, isUpdating: Bool) -> some View {
         let usage = response.usage
         let windows = [usage.primaryWindow, usage.secondaryWindow].compactMap { $0 }.filter { $0.resetAt > 0 }
         let spend = usage.spendLimit
-        let amounts = [("已用", spend?.used), ("上限", spend?.limit), ("剩余", spend?.remaining)].compactMap { label, value in
+        let amounts = [("已用", spend.flatMap(AgentUsageFormat.codexSpendUsed)), ("上限", spend?.limit)].compactMap { label, value in
             value.map { (label, AgentUsageFormat.codexSpendAmount($0, unit: spend?.unit, locale: locale)) }
         }
         let spendReset = spend?.resetAt.flatMap { $0 > 0 ? usageDate($0) : nil }
@@ -1164,94 +1127,5 @@ struct CodexAccountsSettingsView: View {
         case "unavailable": "不可用"
         default: "待检查"
         }
-    }
-}
-
-private struct CodexQuotaRing: View {
-    let title: String
-    var detailTitle: String? = nil
-    let usedPercent: Double?
-    let lines: [String]
-    let identifier: String
-
-    @Environment(\.locale) private var locale
-    @ScaledMetric(relativeTo: .caption2) private var diameter: CGFloat = 48
-    @State private var showsTip = false
-
-    var body: some View {
-        let remaining = usedPercent.map { min(1, max(0, 1 - $0 / 100)) }
-        let percent = remaining.map { $0.formatted(.percent.precision(.fractionLength(0...1)).locale(locale)) }
-        let remainingLabel = percent.map { AppLanguage.localizedFormat("剩余 %@", $0) }
-        let isLow = remaining.map { $0 <= 0.2 } ?? false
-        let stroke = StrokeStyle(lineWidth: diameter / 16, lineCap: .round)
-
-        Button { showsTip = true } label: {
-            VStack(spacing: 3) {
-                ZStack {
-                    Circle().strokeBorder(QuartetTheme.divider, lineWidth: stroke.lineWidth)
-                    if let remaining, remaining > 0 {
-                        Circle()
-                            .trim(from: 0, to: remaining)
-                            .stroke(isLow ? QuartetTheme.warning : QuartetTheme.accent, style: stroke)
-                            .rotationEffect(.degrees(-90))
-                            .padding(stroke.lineWidth / 2)
-                    }
-                    if let percent {
-                        Text(percent)
-                            .font(.quartet(.compact, weight: .semibold))
-                            .monospacedDigit()
-                            .foregroundStyle(isLow ? QuartetTheme.warning : QuartetTheme.primaryText)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                            .padding(.horizontal, 5)
-                    } else {
-                        Image(systemName: "creditcard")
-                            .font(.quartet(.detail))
-                            .foregroundStyle(QuartetTheme.secondaryText)
-                    }
-                }
-                .frame(width: diameter, height: diameter)
-                Text(title)
-                    .font(.quartet(.compact))
-                    .foregroundStyle(QuartetTheme.secondaryText)
-                    .multilineTextAlignment(.center)
-            }
-            .frame(minWidth: 44, minHeight: 44)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(detailTitle ?? title)
-        .accessibilityValue(remainingLabel ?? lines.first ?? "")
-        .accessibilityHint("查看用量详情".localizedForApp)
-        .accessibilityIdentifier(identifier)
-        .popover(isPresented: $showsTip, attachmentAnchor: .rect(.bounds)) {
-            quotaTip(remainingLabel: remainingLabel)
-        }
-    }
-
-    private func quotaTip(remainingLabel: String?) -> some View {
-        let detailLines = lines.isEmpty ? [remainingLabel].compactMap { $0 } : lines
-        let content = VStack(alignment: .leading, spacing: 6) {
-            Text(detailTitle ?? title)
-                .font(.quartet(.detail, weight: .semibold))
-                .foregroundStyle(QuartetTheme.primaryText)
-            ForEach(Array(detailLines.enumerated()), id: \.offset) { _, line in
-                Text(line)
-                    .font(.quartet(.detail))
-                    .foregroundStyle(QuartetTheme.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .textSelection(.enabled)
-
-        return ViewThatFits(in: .vertical) {
-            content
-            ScrollView { content }
-        }
-        .frame(width: 220)
-        .presentationCompactAdaptation(.popover)
-        .presentationBackground(QuartetTheme.surface)
     }
 }

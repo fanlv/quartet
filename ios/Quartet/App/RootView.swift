@@ -35,7 +35,7 @@ struct RootView: View {
             ErrorDetailView(error: error)
         }
         .sheet(item: $model.presentedPushArchive) { archive in
-            PushArchiveSheet(messageID: archive.messageID)
+            PushArchiveSheet(messageID: archive.messageID, archive: model.pushArchive)
                 .id(archive.id)
                 .quartetSheetStyle()
         }

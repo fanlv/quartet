@@ -38,20 +38,17 @@ func (s *serviceImpl) publishRunOutcome(jobID, sessionID string, runID string, e
 	})
 }
 
-func (s *serviceImpl) finishJob(ctx context.Context, job *model.Job) {
+func (s *serviceImpl) finishJob(ctx context.Context, job *model.Job) terminalSnapshot {
 	lock := s.persistLock(job.ID)
 	lock.Lock()
 	defer lock.Unlock()
 	s.mu.Lock()
 	resolution := s.applyTerminalStatusLocked(job, model.JobStatusCompleted)
-	snap := captureTerminalSnapshotLocked(job, model.RunOutcomeCompleted, s.nowMillis)
+	snap := captureTerminalSnapshotLocked(job, model.RunOutcomeCompleted, "", s.nowMillis)
 	s.mu.Unlock()
-	// Publish the terminal event that matches the final status; runOutcome
-	// records that *this* run (the interactive send) actually
-	// completed successfully, regardless of whether finalStatus is a
-	// restored prior status.
-	finalStatus := s.persistAndPublishTerminalUnderPersistLock(ctx, job, snap, jobRunActionFinish, "", model.RunOutcomeCompleted)
-	logLifecycleTerminal(ctx, job.ID, jobRunActionFinish, finalStatus, model.RunOutcomeCompleted, resolution, "")
+	s.persistAndPublishTerminalUnderPersistLock(ctx, job, snap, jobRunActionFinish)
+	logLifecycleTerminal(ctx, job.ID, jobRunActionFinish, snap.finalStatus, snap.runOutcome, resolution, snap.failMessage)
+	return snap
 }
 
 func (s *serviceImpl) clearCancel(jobID string, entry *cancelEntry) {
@@ -70,20 +67,21 @@ func (s *serviceImpl) clearCancel(jobID string, entry *cancelEntry) {
 	s.cancelMu.Unlock()
 }
 
-func (s *serviceImpl) stopJob(ctx context.Context, job *model.Job) {
+func (s *serviceImpl) stopJob(ctx context.Context, job *model.Job) terminalSnapshot {
 	lock := s.persistLock(job.ID)
 	lock.Lock()
 	defer lock.Unlock()
 	s.mu.Lock()
 	resolution := s.applyTerminalStatusLocked(job, model.JobStatusStopped)
-	snap := captureTerminalSnapshotLocked(job, model.RunOutcomeStopped, s.nowMillis)
+	snap := captureTerminalSnapshotLocked(job, model.RunOutcomeStopped, "", s.nowMillis)
 	s.mu.Unlock()
-	finalStatus := s.persistAndPublishTerminalUnderPersistLock(ctx, job, snap, jobRunActionStop, "", model.RunOutcomeStopped)
-	logLifecycleTerminal(ctx, job.ID, jobRunActionStop, finalStatus, model.RunOutcomeStopped, resolution, "")
+	s.persistAndPublishTerminalUnderPersistLock(ctx, job, snap, jobRunActionStop)
+	logLifecycleTerminal(ctx, job.ID, jobRunActionStop, snap.finalStatus, snap.runOutcome, resolution, snap.failMessage)
+	return snap
 }
 
 // failJob marks a job as failed and publishes the matching terminal event.
-func (s *serviceImpl) failJob(ctx context.Context, job *model.Job, message string) {
+func (s *serviceImpl) failJob(ctx context.Context, job *model.Job, message string) terminalSnapshot {
 	lock := s.persistLock(job.ID)
 	lock.Lock()
 	defer lock.Unlock()
@@ -101,10 +99,11 @@ func (s *serviceImpl) failJob(ctx context.Context, job *model.Job, message strin
 	if message != "" {
 		job.Progress.LastError = message
 	}
-	snap := captureTerminalSnapshotLocked(job, model.RunOutcomeFailed, s.nowMillis)
+	snap := captureTerminalSnapshotLocked(job, model.RunOutcomeFailed, message, s.nowMillis)
 	s.mu.Unlock()
-	finalStatus := s.persistAndPublishTerminalUnderPersistLock(ctx, job, snap, jobRunActionFail, message, model.RunOutcomeFailed)
-	logLifecycleTerminal(ctx, job.ID, jobRunActionFail, finalStatus, model.RunOutcomeFailed, resolution, message)
+	s.persistAndPublishTerminalUnderPersistLock(ctx, job, snap, jobRunActionFail)
+	logLifecycleTerminal(ctx, job.ID, jobRunActionFail, snap.finalStatus, snap.runOutcome, resolution, snap.failMessage)
+	return snap
 }
 
 type terminalStatusResolution struct {
@@ -114,22 +113,14 @@ type terminalStatusResolution struct {
 	restoredPriorStatus bool
 }
 
-// applyTerminalStatusLocked decides and writes the final job.Status for a
-// terminal transition. Caller MUST hold s.mu.
-//
-// Resolution order:
-//  1. A stored prior status recorded by SendMessage → restore it. For
-//     interactive jobs this only fires for a terminal prior
-//     (Completed/Failed/Stopped); for graph jobs it fires for ANY prior, because
-//     a graph job's status is owned by the graph run lifecycle and an
-//     interactive discussion turn must never write it.
-//  2. otherwise → targetStatus.
+// applyTerminalStatusLocked applies the turn outcome or restores the workflow
+// status saved at the start of a Graph discussion. Caller must hold s.mu.
 func (s *serviceImpl) applyTerminalStatusLocked(job *model.Job, targetStatus model.JobStatus) terminalStatusResolution {
 	resolution := terminalStatusResolution{
 		targetStatus: targetStatus,
 		statusReason: "target_status",
 	}
-	if prior, ok := s.consumeInteractivePriorStatusLocked(job.ID); ok && (isTerminalJobStatus(prior) || job.Mode == model.JobModeGraph) {
+	if prior, ok := s.consumeInteractivePriorStatusLocked(job.ID); ok {
 		job.Status = prior
 		resolution.priorStatus = prior
 		resolution.restoredPriorStatus = true
@@ -199,13 +190,12 @@ func statusLogValue(status model.JobStatus) model.JobStatus {
 	return status
 }
 
-// terminalSnapshot captures the fields needed to publish a terminal event after
-// s.mu has been released. captureTerminalSnapshotLocked builds it under the lock
-// (and stamps FinishedAt as a side effect when missing); persistAndPublishTerminal
-// consumes it without touching s.mu.
+// terminalSnapshot is the result of one turn for the terminal event and end hook.
 type terminalSnapshot struct {
 	terminalAt          int64
 	finalStatus         model.JobStatus
+	runOutcome          model.RunOutcome
+	failMessage         string
 	totalTurnDurationMs int64
 }
 
@@ -215,7 +205,7 @@ type terminalSnapshot struct {
 // concurrent locked readers (Get / DeepCopy / saveJobWithRetry) that share the
 // same Job pointer — persistAndPublishTerminal runs after s.mu is released and
 // must not touch the field itself. Caller MUST hold s.mu.
-func captureTerminalSnapshotLocked(job *model.Job, runOutcome model.RunOutcome, nowMillis func() int64) terminalSnapshot {
+func captureTerminalSnapshotLocked(job *model.Job, runOutcome model.RunOutcome, failMessage string, nowMillis func() int64) terminalSnapshot {
 	// Defensive: a malformed Job (e.g. loaded from disk with a corrupted
 	// payload) could reach a terminal transition with nil Progress. Avoid a
 	// nil-pointer panic here so finishJob / stopJob / failJob can still
@@ -223,9 +213,7 @@ func captureTerminalSnapshotLocked(job *model.Job, runOutcome model.RunOutcome, 
 	if job.Progress == nil {
 		job.Progress = &model.JobProgress{}
 	}
-	// Persist the actual run outcome so snapshot-based recovery (syncJobState)
-	// can finalize in-flight UI correctly even when job.Status is a restored
-	// prior status (interactive sends on already-terminal jobs).
+	// Graph discussions have their own outcome while the job reflects the workflow.
 	job.LastRunOutcome = runOutcome
 	terminalAt := job.FinishedAt
 	if terminalAt <= 0 {
@@ -238,6 +226,8 @@ func captureTerminalSnapshotLocked(job *model.Job, runOutcome model.RunOutcome, 
 	return terminalSnapshot{
 		terminalAt:          terminalAt,
 		finalStatus:         job.Status,
+		runOutcome:          runOutcome,
+		failMessage:         failMessage,
 		totalTurnDurationMs: job.TotalTurnDurationMs,
 	}
 }
@@ -289,7 +279,7 @@ func finishActiveClientMessageLocked(job *model.Job, runOutcome model.RunOutcome
 // postamble while the caller holds persistLock(job.ID). This keeps the terminal
 // mutation, persistence/journal record and SSE publish ahead of any next run.
 // Caller MUST have released s.mu before calling.
-func (s *serviceImpl) persistAndPublishTerminalUnderPersistLock(ctx context.Context, job *model.Job, snap terminalSnapshot, action string, failMessage string, runOutcome model.RunOutcome) model.JobStatus {
+func (s *serviceImpl) persistAndPublishTerminalUnderPersistLock(ctx context.Context, job *model.Job, snap terminalSnapshot, action string) {
 	// job.LastRunOutcome was already stamped under s.mu by
 	// captureTerminalSnapshotLocked — don't write it here (this runs after the
 	// lock is released and would race the locked readers).
@@ -311,8 +301,7 @@ func (s *serviceImpl) persistAndPublishTerminalUnderPersistLock(ctx context.Cont
 	// a subsequent SendMessage cannot overtake this append. Successful saves
 	// already recorded the same fingerprint and are de-duplicated here.
 	s.recordCurrentJobObservation(job.ID)
-	s.publishTerminalEvent(job.ID, snap.finalStatus, failMessage, runOutcome, snap.terminalAt, snap.totalTurnDurationMs)
-	return snap.finalStatus
+	s.publishTerminalEvent(job.ID, snap.finalStatus, snap.failMessage, snap.runOutcome, snap.terminalAt, snap.totalTurnDurationMs)
 }
 
 // recordTerminalPersistError annotates the in-memory job progress with a
@@ -338,17 +327,17 @@ func (s *serviceImpl) recordTerminalPersistError(job *model.Job, err error) bool
 	return false
 }
 
-// publishTerminalEvent publishes the SSE event matching a job's final
-// status. runOutcome carries the actual outcome of the run that just
-// ended — for interactive sends on an already-terminal job the final status
-// is the restored prior status, while runOutcome reflects what actually
-// happened in this send. Frontends that finalise in-flight UI state
-// (tool bubbles, streaming bubbles) should key off runOutcome.
+// publishTerminalEvent uses the final job status for the SSE event type and
+// carries the outcome of the turn that ended for clients rendering the turn.
 func (s *serviceImpl) publishTerminalEvent(jobID string, status model.JobStatus, failMessage string, runOutcome model.RunOutcome, terminalAt, totalTurnDurationMs int64) {
 	base := func(t model.EventType) model.BaseEvent {
 		return model.BaseEvent{Type: t, JobID: jobID, Timestamp: terminalAt}
 	}
 	switch status {
+	case model.JobStatusRunning:
+		// The workflow resumed before the discussion ended. The RUN event
+		// closes the discussion while the workflow is still running.
+		return
 	case model.JobStatusCompleted:
 		s.Publish(jobID, &model.JobCompletedEvent{
 			BaseEvent:           base(model.EventTypeJobCompleted),

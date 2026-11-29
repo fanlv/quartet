@@ -38,6 +38,12 @@ type TimerTarget struct {
 	AgentRevision string         `json:"agentRevision,omitempty"`
 }
 
+type TimerJobReference struct {
+	JobID       string `json:"jobId"`
+	ExecutionID string `json:"executionId"`
+	WorkspaceID string `json:"workspaceId,omitempty"`
+}
+
 type TimerExecution struct {
 	ID            string         `json:"id"`
 	ScheduleID    string         `json:"scheduleId"`

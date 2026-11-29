@@ -1,0 +1,123 @@
+.usage-tip-anchor {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.usage-tip-anchor:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.usage-ring {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  text-align: center;
+}
+
+.usage-ring-label-outside {
+  flex-direction: row;
+  gap: 4px;
+}
+
+.usage-ring svg {
+  display: block;
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.usage-ring-track {
+  stroke: var(--border-strong);
+}
+
+.usage-ring-arc {
+  stroke: var(--success);
+  transition: stroke-dashoffset 0.35s ease;
+}
+
+.usage-ring.pct-mid .usage-ring-arc { stroke: var(--warn); }
+.usage-ring.pct-hi .usage-ring-arc { stroke: var(--danger); }
+.usage-ring.credit .usage-ring-arc { stroke: var(--accent); }
+
+.usage-ring-label {
+  fill: currentColor;
+  color: var(--muted);
+  font-size: 8px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.usage-ring.pct-hi .usage-ring-label { color: var(--danger); }
+.usage-ring.credit .usage-ring-label { color: var(--accent-deep); }
+
+.usage-ring-caption {
+  color: var(--muted);
+  font-size: var(--text-caption);
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+
+.usage-ring-tip {
+  position: fixed;
+  transform: translate(-50%, -100%);
+  box-sizing: border-box;
+  width: max-content;
+  max-width: calc(100vw - 16px);
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: #1c2b21;
+  color: #f8fbf8;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.18);
+  pointer-events: none;
+  z-index: 3000;
+}
+
+.usage-ring-tip::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: calc(50% + var(--usage-tip-arrow-offset, 0px));
+  transform: translateX(-50%);
+  border: 4px solid transparent;
+  border-top-color: #1c2b21;
+}
+
+.usage-tip-line {
+  display: block;
+  text-align: left;
+}
+
+.usage-tip-head {
+  font-weight: 700;
+  margin-bottom: 2px;
+}
+
+@media (pointer: coarse) {
+  .usage-tip-anchor:has(.usage-ring) {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .usage-ring-arc { transition: none; }
+}

@@ -358,6 +358,11 @@ func (s *serviceImpl) SetGraphRunState(_ context.Context, jobID, graphRunID stri
 		existing.StartedAt = cp.StartedAt
 		existing.FinishedAt = cp.FinishedAt
 		existing.UpdatedAt = cp.UpdatedAt
+		// A discussion may still be finishing when the workflow resumes.
+		// Its terminal write must preserve the newest workflow status.
+		if _, discussing := s.interactivePriorStatus[jobID]; discussing {
+			s.interactivePriorStatus[jobID] = cp.Status
+		}
 	}
 	s.mu.Unlock()
 

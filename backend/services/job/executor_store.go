@@ -135,15 +135,8 @@ type serviceImpl struct {
 	dones  map[string]chan struct{}
 	doneMu sync.Mutex
 
-	// Tracks the job status prior to an interactive SendMessage flipping it to
-	// Running. When the interactive run terminates (stop/finish/fail), the
-	// prior terminal state is restored so an ad-hoc message cannot regress a
-	// Completed/Failed/Stopped job into a different state.
-	//
-	// Protected by s.mu — the consume path is reached from
-	// applyTerminalStatusLocked which already holds s.mu, and folding this
-	// rarely-touched map into s.mu avoids an mu→other nested-lock that the
-	// "must NEVER be nested" invariant on this struct otherwise forbids.
+	// Workflow status to restore after an interactive turn in a Graph job.
+	// Protected by s.mu.
 	interactivePriorStatus map[string]model.JobStatus
 
 	// optional callback when a job finishes
@@ -240,8 +233,8 @@ func (t *listVersionTracker) current(wsID string) int64 {
 	return v
 }
 
-// setInteractivePriorStatus records the job status before an interactive
-// SendMessage flipped it to Running.
+// setInteractivePriorStatus records the workflow status before a Graph job
+// enters a discussion turn.
 func (s *serviceImpl) setInteractivePriorStatus(jobID string, status model.JobStatus) {
 	s.mu.Lock()
 	s.interactivePriorStatus[jobID] = status
@@ -258,18 +251,9 @@ func (s *serviceImpl) consumeInteractivePriorStatusLocked(jobID string) (model.J
 	return prior, ok
 }
 
-// isTerminalJobStatus reports whether the status represents a non-running
-// final state (Completed/Failed/Stopped) that should be preserved across
-// interactive message runs.
+// isTerminalJobStatus reports whether the status is completed, failed, or stopped.
 func isTerminalJobStatus(s model.JobStatus) bool {
 	return s == model.JobStatusCompleted || s == model.JobStatusFailed || s == model.JobStatusStopped
-}
-
-// shouldPreservePriorStatus reports whether an interactive send should restore
-// the Job's prior terminal status. A stopped chat can start a new turn, while
-// completed and failed records remain historical terminal outcomes.
-func shouldPreservePriorStatus(s model.JobStatus) bool {
-	return s == model.JobStatusCompleted || s == model.JobStatusFailed
 }
 
 func (s *serviceImpl) SetOnJobDone(fn func(job *model.Job)) {
@@ -406,10 +390,22 @@ func (s *serviceImpl) reconcileLoadedJob(ctx context.Context, repo repository.Jo
 	// Establish the in-memory invariant: every Job in s.jobs has a non-nil
 	// Progress so every other access path can dereference it without a guard.
 	ensureProgress(j)
-	// Reset running jobs to failed on startup (they were interrupted)
+	// Recover interrupted turns while preserving the workflow's settled state.
 	if j.Status == model.JobStatusRunning {
 		interruptedAt := s.nowMillis()
 		j.Status = model.JobStatusFailed
+		if j.Mode == model.JobModeGraph && j.TurnDurationPending {
+			switch j.GraphStatus {
+			case model.GraphRunStatusCompleted:
+				j.Status = model.JobStatusCompleted
+			case model.GraphRunStatusStopped, model.GraphRunStatusStepStopped, model.GraphRunStatusSessionStopped,
+				model.GraphRunStatusAwaitingInput, model.GraphRunStatusRecovering:
+				j.Status = model.JobStatusStopped
+			}
+		}
+		if j.Mode == model.JobModeInteractive || j.TurnDurationPending {
+			j.LastRunOutcome = model.RunOutcomeFailed
+		}
 		j.FinishedAt = interruptedAt
 		// The process crash time is unknown. Do not count the server's offline
 		// interval as turn execution time when repairing the stale run.
@@ -427,7 +423,17 @@ func (s *serviceImpl) reconcileLoadedJob(ctx context.Context, repo repository.Jo
 		completeTaskPushLocked(j, model.RunOutcomeFailed, interruptedAt)
 		if err := repo.Save(j.ID, j); err != nil {
 			j.TaskPushResults = previousPushResults
-			logger.Errorf(ctx, "[job.Service] reset running->failed persist failed: workspace=%s jobId=%s err=%v", j.WorkspaceID, j.ID, err)
+			logger.Errorf(ctx, "[job.Service] persist interrupted job state failed: workspace=%s jobId=%s status=%s err=%v", j.WorkspaceID, j.ID, j.Status, err)
+		}
+	} else if j.Mode == model.JobModeInteractive && isTerminalJobStatus(j.Status) {
+		// Older versions kept the first terminal status. The recorded turn
+		// outcome can recover the latest status without changing its timestamp.
+		latestStatus := model.JobStatus(j.LastRunOutcome)
+		if isTerminalJobStatus(latestStatus) && latestStatus != j.Status {
+			j.Status = latestStatus
+			if err := repo.Save(j.ID, j); err != nil {
+				logger.Errorf(ctx, "[job.Service] persist latest turn status failed: workspace=%s jobId=%s err=%v", j.WorkspaceID, j.ID, err)
+			}
 		}
 	}
 	// Prefill FirstModelID for legacy jobs so the list endpoint never

@@ -64,22 +64,6 @@ struct JobsView: View {
                     .accessibilityIdentifier("connection-status-button")
                 }
                 .sharedBackgroundVisibility(.hidden)
-                if model.can("job.read") {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button {
-                            model.presentedPushArchive = PushArchivePresentation(messageID: nil)
-                        } label: {
-                            Image(systemName: "bell")
-                                .font(.quartet(.control, weight: .semibold))
-                                .frame(minWidth: 44, minHeight: 44)
-                        }
-                        .buttonStyle(.plain)
-                        .foregroundStyle(QuartetTheme.accent)
-                        .accessibilityLabel("推送消息")
-                        .accessibilityIdentifier("jobs-push-messages")
-                    }
-                    .sharedBackgroundVisibility(.hidden)
-                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { presentsNewConversation = true } label: {
                         Image(systemName: "plus")
@@ -284,12 +268,20 @@ struct JobsView: View {
             .frame(maxWidth: .infinity)
             .padding(.top, 54)
         } else {
-            ForEach(visibleJobs) { job in
+            jobRecords
+        }
+    }
+
+    private var jobRecords: some View {
+        let jobs = visibleJobs
+        return LazyVStack(spacing: 0) {
+            ForEach(jobs) { job in
                 VStack(spacing: 0) {
                     JobRow(
                         job: job,
                         workspace: workspace(for: job),
                         displayedStatus: model.displayedStatus(for: job),
+                        statusLabel: model.displayedStatusLabel(for: job),
                         agentName: agentName(for: job.agentId),
                         modelName: AgentConfigurationDisplay.modelName(
                             job.modelId,
@@ -299,8 +291,6 @@ struct JobsView: View {
                         onOpen: { openJob(job) },
                         onShowActions: { presentActions(for: job) }
                     )
-                    // Replacing the swipe gesture with the timestamp button left VoiceOver users with
-                    // no rotor entries for these three, only the sheet behind that button.
                     .accessibilityAction(named: (job.pinnedAt ?? 0) > 0 ? "取消置顶" : "置顶") {
                         togglePinned(job)
                     }
@@ -311,35 +301,28 @@ struct JobsView: View {
                         presentActions(for: job, initialContent: .deleteConfirmation)
                     }
 
-                    // Keep the final separator when another page is available so the loading
-                    // indicator does not run directly into the last row.
-                    if job.id != visibleJobs.last?.id || showsLoadMoreJobs {
-                        Divider()
-                            .overlay(QuartetTheme.divider)
-                            .padding(.leading, 60)
+                    if job.id != jobs.last?.id || showsLoadMoreJobs {
+                        Rectangle()
+                            .fill(QuartetTheme.divider)
+                            .frame(height: 1)
                     }
                 }
-                .background(QuartetTheme.surface)
                 .task(id: GraphStatusRefreshKey(job: job)) {
                     await model.refreshGraphStatusIfNeeded(for: job)
                 }
                 .onAppear {
-                    guard job.id == visibleJobs.last?.id, showsLoadMoreJobs else { return }
+                    guard job.id == jobs.last?.id, showsLoadMoreJobs else { return }
                     Task { await model.loadMoreJobs() }
                 }
             }
             if model.isLoadingMore && !showsOnlyActiveJobs {
-                HStack {
-                    Spacer()
-                    ProgressView()
-                    Spacer()
-                }
-                .frame(height: 60)
-                .background(QuartetTheme.surface)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("加载更多")
+                ProgressView()
+                    .frame(maxWidth: .infinity, minHeight: 60)
+                    .accessibilityLabel("加载更多")
             }
         }
+        .quartetRecordListStyle()
+        .padding(.horizontal, 16)
     }
 
     private var sectionHeader: some View {
@@ -402,10 +385,7 @@ struct JobsView: View {
                 }
             } label: {
                 HStack(spacing: 6) {
-                    // Breathes on the same rhythm as the running tiles it counts, and takes their hue rather
-                    // than `QuartetTheme.running` — the theme green would leave the dot a different colour
-                    // from the very rows it is summarising.
-                    RunningBreathDot(color: JobStatusPalette.runningAccent)
+                    RunningBreathDot(color: QuartetTheme.chartBlue)
                     Text("\(model.activeJobCount) 个进行中")
                     if showsOnlyActiveJobs {
                         Image(systemName: "checkmark")
@@ -413,11 +393,11 @@ struct JobsView: View {
                     }
                 }
                 .font(.quartet(.detail, weight: .medium))
-                .foregroundStyle(showsOnlyActiveJobs ? JobStatusPalette.runningAccent : QuartetTheme.secondaryText)
+                .foregroundStyle(showsOnlyActiveJobs ? QuartetTheme.chartBlue : QuartetTheme.secondaryText)
                 .padding(.horizontal, 9)
                 .padding(.vertical, 6)
                 .background(
-                    showsOnlyActiveJobs ? JobStatusPalette.runningAccent.opacity(0.1) : Color.clear,
+                    showsOnlyActiveJobs ? QuartetTheme.chartBlue.opacity(0.1) : Color.clear,
                     in: Capsule()
                 )
                 .contentShape(Capsule())
@@ -877,91 +857,119 @@ private struct JobRow: View {
     let job: JobSummary
     let workspace: WorkspaceSummary?
     let displayedStatus: String
+    let statusLabel: String
     let agentName: String?
     let modelName: String?
     let onOpen: () -> Void
     let onShowActions: () -> Void
 
     var body: some View {
-        HStack(alignment: .top, spacing: 8) {
-            Button(action: handleOpen) {
-                HStack(alignment: .top, spacing: 12) {
-                    JobModeIcon(mode: job.mode, status: displayedStatus)
-                        .frame(width: 34, height: 34)
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("\(modeText)，\(statusText)")
-                        .padding(.top, 1)
+        HStack(spacing: 0) {
+            Button(action: onOpen) {
+                HStack(spacing: 8) {
+                    HStack(alignment: .top, spacing: 11) {
+                        JobModeIcon(mode: job.mode, isRunning: isRunning)
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel(Text(modeText))
 
-                    VStack(alignment: .leading, spacing: 7) {
-                        HStack(alignment: .firstTextBaseline, spacing: 7) {
-                            Text(job.displayTitle)
-                                .font(.quartet(.control, weight: .semibold))
-                                .foregroundStyle(QuartetTheme.primaryText)
-                                .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-
-                            if isPinned {
-                                Image(systemName: "pin.fill")
-                                    .font(.quartet(.compact, weight: .bold))
-                                    .foregroundStyle(QuartetTheme.accent)
-                                    .accessibilityHidden(true)
-                            }
+                        VStack(alignment: .leading, spacing: 4) {
+                            title
+                            metadata
+                            statusAndTime
                         }
-
-                        Group {
-                            if dynamicTypeSize.isAccessibilitySize {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    workspaceMetadata
-                                    agentMetadata(showSeparator: false)
-                                    metadataBottomLine
-                                }
-                            } else {
-                                HStack(spacing: 6) {
-                                    workspaceMetadata
-                                    agentMetadata(showSeparator: true)
-                                    metadataSeparator
-                                    metadataBottomLine
-                                }
-                            }
-                        }
-                        .font(.quartet(.compact))
-                        .foregroundStyle(QuartetTheme.secondaryText)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
+
+                    Image(systemName: "chevron.right")
+                        .font(.quartet(.compact, weight: .semibold))
+                        .foregroundStyle(QuartetTheme.secondaryText)
+                        .accessibilityHidden(true)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.leading, 12)
+                .padding(.vertical, 10)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityIdentifier("job-\(job.id)")
 
-            timeButton
+            Button(action: onShowActions) {
+                Image(systemName: "ellipsis")
+                    .font(.quartet(.control, weight: .semibold))
+                    .foregroundStyle(QuartetTheme.secondaryText)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(job.displayTitle) 的任务操作")
+            .accessibilityIdentifier("job-more-\(job.id)")
         }
-        .padding(.leading, 16)
-        .padding(.trailing, 12)
-        .padding(.vertical, 12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(QuartetTheme.surface)
+        .padding(.trailing, 4)
     }
 
-    private var timeButton: some View {
-        Button(action: onShowActions) {
-            JobSentTime(timestamp: job.updatedAt)
-                .foregroundStyle(QuartetTheme.secondaryText)
-                .fixedSize(horizontal: true, vertical: true)
-                .contentShape(Rectangle())
+    private var title: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(job.displayTitle)
+                .font(.quartet(.control, weight: .semibold))
+                .foregroundStyle(QuartetTheme.primaryText)
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+
+            if isPinned {
+                Image(systemName: "pin.fill")
+                    .font(.quartet(.compact, weight: .bold))
+                    .foregroundStyle(QuartetTheme.accent)
+                    .accessibilityHidden(true)
+            }
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel("\(job.displayTitle) 的任务操作")
-        // The timestamp this button renders is the row's only copy of the update time, and the button's
-        // own label would otherwise swallow it, leaving VoiceOver no way to hear when the Job changed.
-        .accessibilityValue("更新于 \(FormattedJobTime.make(timestamp: job.updatedAt, relativeTo: .now).accessibility)")
-        .accessibilityHint("点按打开任务操作")
-        .accessibilityIdentifier("job-time-\(job.id)")
     }
 
-    private func handleOpen() {
-        onOpen()
+    private var metadata: some View {
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 4) {
+                    workspaceMetadata
+                    agentMetadata(showSeparator: false)
+                    metadataBottomLine
+                }
+            } else {
+                HStack(spacing: 6) {
+                    workspaceMetadata
+                    agentMetadata(showSeparator: true)
+                    metadataSeparator
+                    metadataBottomLine
+                }
+            }
+        }
+        .font(.quartet(.compact))
+        .foregroundStyle(QuartetTheme.secondaryText)
+    }
+
+    private var statusAndTime: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                statusBadge
+                updateTime
+            }
+            .fixedSize(horizontal: true, vertical: false)
+
+            VStack(alignment: .leading, spacing: 3) {
+                statusBadge
+                updateTime
+            }
+        }
+    }
+
+    private var statusBadge: some View {
+        QuartetRecordStatus(
+            title: statusLabel,
+            tint: isRunning ? QuartetTheme.chartBlue : QuartetTheme.statusColor(displayedStatus),
+            isRunning: isRunning
+        )
+    }
+
+    private var updateTime: some View {
+        JobUpdatedTime(timestamp: job.updatedAt)
+            .foregroundStyle(QuartetTheme.secondaryText)
     }
 
     private var workspaceMetadata: some View {
@@ -1011,11 +1019,8 @@ private struct JobRow: View {
             .accessibilityHidden(true)
     }
 
-    private var modeText: String {
-        switch job.mode {
-        case "graph": "Graph 工作流"
-        default: "交互任务"
-        }
+    private var modeText: LocalizedStringKey {
+        job.mode == "graph" ? "图工作流" : "交互任务"
     }
 
     private var workspaceName: String {
@@ -1056,28 +1061,11 @@ private struct JobRow: View {
     }
 
     private var workspaceColor: Color {
-        workspace.map(QuartetTheme.workspaceTint) ?? modeColor
+        workspace.map(QuartetTheme.workspaceTint) ?? QuartetTheme.accent
     }
 
-    private var modeColor: Color {
-        switch job.mode {
-        case "graph": QuartetTheme.terminalGreen
-        default: QuartetTheme.accent
-        }
-    }
-
-    private var statusText: String {
-        switch displayedStatus {
-        case "pending": "等待运行"
-        case "running": "运行中"
-        case "awaitingInput": "等待人工"
-        case "stepStopping", "sessionStopping": "停止中"
-        case "stepStopped", "sessionStopped", "stopped": "已停止"
-        case "completed": "运行成功"
-        case "failed": "运行失败"
-        case "timedOut": "运行超时"
-        default: displayedStatus
-        }
+    private var isRunning: Bool {
+        ["running", "stepStopping", "sessionStopping"].contains(displayedStatus)
     }
 
     private var isPinned: Bool {
@@ -1118,208 +1106,25 @@ private struct JobMetadataLabel: View {
 
 private struct JobModeIcon: View {
     let mode: String?
-    let status: String
-
-    private static let cornerRadius: CGFloat = 8
+    let isRunning: Bool
 
     var body: some View {
-        TimelineView(.animation(
-            minimumInterval: QuartetRunningMotion.minimumFrameInterval,
-            paused: !animates
-        )) { context in
-            icon(at: context.date)
-        }
-    }
+        let tint = isRunning ? QuartetTheme.chartBlue : QuartetTheme.accentDeep
+        let border = tint.opacity(0.28)
+        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
 
-    private func icon(at date: Date) -> some View {
-        let breath = animates ? QuartetRunningMotion.breathProgress(at: date) : 0
-
-        return ZStack {
-            RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
-                .fill(palette.fill)
-
-            if animates {
-                // The border sweep alone lights a 1.5pt hairline, which on a 34pt tile is a shimmer you have
-                // to be looking for. Breathing the tint gives the same motion the tile's whole area, so a
-                // running row is legible while scrolling past — and it breathes in the fill's own hue instead
-                // of introducing a second colour.
-                RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
-                    .fill(palette.primary.opacity(0.03 + 0.19 * breath))
-            }
-
-            modeSymbol
-                .frame(width: 18, height: 18)
-                .foregroundStyle(palette.primary)
-        }
-        .overlay {
-            // A live run animates the tile's own border; every other status keeps the plain hairline.
-            if isLive {
-                RunningBorderSweep(
-                    color: palette.primary,
-                    track: palette.border,
-                    cornerRadius: Self.cornerRadius,
-                    timelineDate: date
-                )
-            } else {
-                RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
-                    .strokeBorder(palette.border, lineWidth: 1)
-            }
-        }
-        // The halo breathes with the tint, which puts a trace of the motion outside the tile's own bounds —
-        // enough for the row to register in peripheral vision, and it costs nothing on resting rows.
-        .shadow(
-            color: animates ? palette.primary.opacity(0.04 + 0.3 * breath) : .clear,
-            radius: 3 + 2 * breath
-        )
-        .overlay(alignment: .bottomTrailing) {
-            if let badgeSymbol {
-                ZStack {
-                    Circle()
-                        .fill(QuartetTheme.surface)
-                    Circle()
-                        .fill(palette.primary)
-                        .padding(1.5)
-                    Image(systemName: badgeSymbol)
-                        .font(.quartet(.micro, weight: .bold))
-                        .foregroundStyle(palette.badgeForeground)
-                }
-                .frame(width: 13, height: 13)
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var modeSymbol: some View {
         JobModeGlyph(mode: mode)
-            .stroke(
-                palette.primary,
-                style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round)
-            )
-    }
-
-    private var isLive: Bool {
-        normalizedStatus == "running" || normalizedStatus == "stepstopping"
-    }
-
-    private var animates: Bool {
-        isLive
-    }
-
-    private var badgeSymbol: String? {
-        if isLive {
-            return nil
-        }
-        return statusSymbol
-    }
-
-    private var statusSymbol: String? {
-        switch normalizedStatus {
-        case "completed": "checkmark"
-        case "failed": "xmark"
-        case "timedout", "pending": "clock"
-        case "awaitinginput": "pause.fill"
-        case "stepstopped", "stopped": "stop.fill"
-        default: nil
-        }
-    }
-
-    private var palette: JobStatusPalette {
-        JobStatusPalette(status: normalizedStatus)
-    }
-
-    private var normalizedStatus: String {
-        status.lowercased()
-    }
-}
-
-/// Job status hues for the dashboard rows. These deliberately do NOT come from
-/// `QuartetTheme.statusColor`: the theme's `running` is the ambient app green, and a green tile reads as
-/// "nothing to see here" for the one status that most needs to stand out — worse, it would collide with
-/// `completed`, which is also green, and cost the list its at-a-glance running/finished distinction.
-/// `completed` and `pending` already match `QuartetTheme.success`/`warning` exactly; only `running` and
-/// the two neutrals diverge, and that divergence is the point.
-private struct JobStatusPalette {
-    let fill: Color
-    let border: Color
-    let primary: Color
-    let badgeForeground: Color
-
-    /// The "a run is in flight" hue, exposed so chrome outside the tiles can match them.
-    static var runningAccent: Color { running.primary }
-
-    init(status: String) {
-        switch status {
-        case "running", "stepstopping":
-            self = .running
-        case "completed":
-            self = .completed
-        case "failed", "timedout":
-            self = .failed
-        case "pending", "awaitinginput":
-            self = .pending
-        case "stepstopped", "stopped":
-            self = .stopped
-        default:
-            self = .unknown
-        }
-    }
-
-    private init(
-        fillLight: UInt32, fillDark: UInt32,
-        borderLight: UInt32, borderDark: UInt32,
-        primaryLight: UInt32, primaryDark: UInt32
-    ) {
-        fill = Self.dynamic(light: fillLight, dark: fillDark)
-        border = Self.dynamic(light: borderLight, dark: borderDark)
-        primary = Self.dynamic(light: primaryLight, dark: primaryDark)
-        // The status glyph sits on a `primary` disc, which is a deep hue in light mode and a bright one
-        // in dark mode, so the glyph has to flip with it to stay readable.
-        badgeForeground = Self.dynamic(light: 0xFFFFFF, dark: 0x07120B)
-    }
-
-    // Every state has an explicit light/dark palette so the tiles retain their semantic hue without
-    // becoming pastel blocks on a near-black row.
-    private static let running = JobStatusPalette(
-        fillLight: 0xF3E8FF, fillDark: 0x251238,
-        borderLight: 0xD8B4FE, borderDark: 0x6B3FA0,
-        primaryLight: 0x7C3AED, primaryDark: 0xC084FC
-    )
-    private static let completed = JobStatusPalette(
-        fillLight: 0xDCFCE7, fillDark: 0x0E2A19,
-        borderLight: 0x86EFAC, borderDark: 0x1E5B34,
-        primaryLight: 0x16A34A, primaryDark: 0x4ADE80
-    )
-    private static let failed = JobStatusPalette(
-        fillLight: 0xFEE2E2, fillDark: 0x341315,
-        borderLight: 0xFCA5A5, borderDark: 0x7F2A2E,
-        primaryLight: 0xDC2626, primaryDark: 0xFF6B6B
-    )
-    private static let pending = JobStatusPalette(
-        fillLight: 0xFEF9C3, fillDark: 0x2E2708,
-        borderLight: 0xFDE68A, borderDark: 0x6B5410,
-        primaryLight: 0xA16207, primaryDark: 0xFACC15
-    )
-    private static let stopped = JobStatusPalette(
-        fillLight: 0xF3F4F6, fillDark: 0x1C211E,
-        borderLight: 0xD1D5DB, borderDark: 0x39413B,
-        primaryLight: 0x6B7280, primaryDark: 0x9AA3A0
-    )
-    private static let unknown = JobStatusPalette(
-        fillLight: 0xF1F5F9, fillDark: 0x1A1F24,
-        borderLight: 0xCBD5E1, borderDark: 0x39424B,
-        primaryLight: 0x64748B, primaryDark: 0x94A3B8
-    )
-
-    private static func dynamic(light: UInt32, dark: UInt32) -> Color {
-        Color(uiColor: UIColor { traits in
-            let rgb = traits.userInterfaceStyle == .dark ? dark : light
-            return UIColor(
-                red: CGFloat((rgb >> 16) & 0xff) / 255,
-                green: CGFloat((rgb >> 8) & 0xff) / 255,
-                blue: CGFloat(rgb & 0xff) / 255,
-                alpha: 1
-            )
-        })
+            .stroke(tint, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+            .frame(width: 18, height: 18)
+            .frame(width: 34, height: 34)
+            .background(tint.opacity(0.11), in: shape)
+            .overlay {
+                if isRunning {
+                    RunningBorderSweep(color: tint, track: border, cornerRadius: 8)
+                } else {
+                    shape.strokeBorder(border)
+                }
+            }
     }
 }
 
@@ -1380,56 +1185,27 @@ private struct JobModeGlyph: Shape {
     }
 }
 
-private struct JobSentTime: View {
+private struct JobUpdatedTime: View {
     let timestamp: Int64
-    /// Lifts the clock down onto the row's metadata line. `@ScaledMetric` because the line it has to
-    /// meet is laid out from the title and metadata fonts, so the offset has to grow with Dynamic Type
-    /// too — a fixed 25pt collides with the title at the larger accessibility text sizes.
-    @ScaledMetric(relativeTo: .subheadline) private var clockTopPadding: CGFloat = 25
 
     var body: some View {
-        // `.everyMinute` rather than `.periodic(from: .now, by: 60)`: the rendered text can only change
-        // when the day rolls over, and a `.now` anchor restarts the schedule on every re-render — which
-        // is every 5 seconds while the dashboard is polling active jobs.
         TimelineView(.everyMinute) { context in
-            let time = FormattedJobTime.make(timestamp: timestamp, relativeTo: context.date)
-            ZStack(alignment: .topTrailing) {
-                if let date = time.date {
-                    Text(date)
-                }
-
-                Text(time.clock)
-                    .padding(.top, clockTopPadding)
-            }
+            let label = timeLabel(relativeTo: context.date)
+            Text(label)
                 .font(.quartet(.compact).monospacedDigit())
+                .accessibilityLabel("更新于 \(label)")
         }
-        // The enclosing button owns the accessibility element, so an inner label here would be dropped.
-        .accessibilityHidden(true)
-    }
-}
-
-private struct FormattedJobTime {
-    let date: String?
-    let clock: String
-
-    var accessibility: String {
-        if let date {
-            return "\(date) \(clock)"
-        }
-        return clock
     }
 
-    static func make(timestamp: Int64, relativeTo now: Date) -> FormattedJobTime {
-        let sentAt = timestamp.quartetDate
+    private func timeLabel(relativeTo now: Date) -> String {
+        guard timestamp > 0 else { return "—" }
+        let updatedAt = timestamp.quartetDate
         let calendar = Calendar.autoupdatingCurrent
-        let components = calendar.dateComponents([.month, .day, .hour, .minute], from: sentAt)
-        let clock = String(format: "%02d:%02d", components.hour ?? 0, components.minute ?? 0)
-        if calendar.isDate(sentAt, inSameDayAs: now) {
-            return FormattedJobTime(date: nil, clock: clock)
-        }
-
-        let date = String(format: "%02d-%02d", components.month ?? 0, components.day ?? 0)
-        return FormattedJobTime(date: date, clock: clock)
+        let parts = calendar.dateComponents([.month, .day, .hour, .minute], from: updatedAt)
+        let clock = String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0)
+        if calendar.isDate(updatedAt, inSameDayAs: now) { return clock }
+        let date = String(format: "%02d-%02d", parts.month ?? 0, parts.day ?? 0)
+        return "\(date) \(clock)"
     }
 }
 

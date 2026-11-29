@@ -47,36 +47,6 @@
   color: #dc2626;
 }
 
-.agent-usage-inline .usage-ring {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  min-height: 20px;
-  flex-shrink: 0;
-  cursor: pointer;
-}
-
-.agent-usage-inline .usage-ring svg {
-  display: block;
-}
-
-.agent-usage-inline .usage-ring .usage-ring-track {
-  stroke: #dbe4dd;
-}
-
-.agent-usage-inline .usage-ring .usage-ring-arc {
-  transition: stroke-dashoffset 0.35s ease;
-}
-
-.agent-usage-inline .usage-ring .usage-ring-label {
-  font-size: 8px;
-  font-weight: 600;
-  line-height: 1.3;
-  font-variant-numeric: tabular-nums;
-  color: var(--muted);
-  white-space: nowrap;
-}
-
 .agent-usage-inline .usage-antigravity {
   display: inline-flex;
   align-items: center;
@@ -247,21 +217,6 @@
 .agent-usage-inline .usage-lane-value.pct-mid { color: var(--warn); }
 .agent-usage-inline .usage-lane-value.pct-hi { color: var(--danger); }
 
-/* Inline-flex wrapper that gives arbitrary content (e.g. the QoderCN credits
- * meter) the same hover/click tooltip behaviour the rings have. */
-.agent-usage-inline .usage-tip-anchor {
-  display: inline-flex;
-  align-items: center;
-  cursor: pointer;
-  min-width: 0;
-  border-radius: 7px;
-  outline: none;
-}
-
-.agent-usage-inline .usage-tip-anchor:focus-visible {
-  box-shadow: 0 0 0 3px var(--accent-ring);
-}
-
 /* QoderCN credits meter: coin icon + used/total numbers + a slim progress bar.
  * Reads at a glance (no hover needed) unlike a bare number inside a ring. */
 .agent-usage-inline .usage-qoder {
@@ -300,80 +255,6 @@
 }
 .agent-usage-inline .usage-qoder-fill.pct-hi {
   background: #dc2626;
-}
-
-.agent-usage-inline .usage-ring.pct-lo .usage-ring-arc {
-  stroke: #16a34a;
-}
-.agent-usage-inline .usage-ring.pct-mid .usage-ring-arc {
-  stroke: #d97706;
-}
-.agent-usage-inline .usage-ring.pct-hi .usage-ring-arc {
-  stroke: #dc2626;
-}
-
-.agent-usage-inline .usage-ring.pct-hi .usage-ring-label {
-  color: #dc2626;
-}
-
-/* Reset-credit ring uses the product accent; `credit-empty` stays muted. */
-.agent-usage-inline .usage-ring.credit .usage-ring-arc {
-  stroke: var(--accent);
-}
-.agent-usage-inline .usage-ring.credit .usage-ring-label {
-  color: var(--accent-deep);
-}
-.agent-usage-inline .usage-ring.credit-empty .usage-ring-label {
-  color: var(--muted);
-}
-
-/* Portaled to document.body and positioned via fixed coords computed from the
- * ring's bounding box, so no ancestor's overflow can clip it. Shown on hover
- * or when the ring is clicked (pinned). */
-.usage-ring-tip {
-  position: fixed;
-  transform: translate(-50%, -100%);
-  white-space: nowrap;
-  padding: 4px 8px;
-  border-radius: 6px;
-  background: #1c2b21;
-  color: #f8fbf8;
-  font-size: 11px;
-  font-weight: 500;
-  line-height: 1.3;
-  font-variant-numeric: tabular-nums;
-  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.18);
-  pointer-events: none;
-  z-index: 3000;
-}
-
-.usage-ring-tip.usage-hover-tip {
-  box-sizing: border-box;
-  width: max-content;
-  max-width: calc(100vw - 16px);
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-.usage-ring-tip::after {
-  content: '';
-  position: absolute;
-  top: 100%;
-  left: calc(50% + var(--usage-tip-arrow-offset, 0px));
-  transform: translateX(-50%);
-  border: 4px solid transparent;
-  border-top-color: #1c2b21;
-}
-
-/* Multi-line tooltip body (reset-credit ring): each entry on its own line,
- * left-aligned; the header carries the count. */
-.usage-ring-tip .usage-tip-line {
-  display: block;
-  text-align: left;
-}
-.usage-ring-tip .usage-tip-head {
-  font-weight: 700;
-  margin-bottom: 2px;
 }
 
 .usage-ring-tip .usage-error-detail {

@@ -364,6 +364,9 @@ type ScheduleInfo struct {
 	RunCount         int       `json:"runCount"`
 	CreatedAt        int64     `json:"createdAt"`
 	UpdatedAt        int64     `json:"updatedAt"`
+
+	// LatestJob links to the most recent execution with a Job that still exists.
+	LatestJob *TimerJobReference `json:"latestJob,omitempty"`
 }
 
 type CreateScheduleResponse struct {

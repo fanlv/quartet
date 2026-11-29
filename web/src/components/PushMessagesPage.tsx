@@ -2,30 +2,41 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { loadPushMessage, loadPushMessages } from '../api/pushMessages';
-import type { PushMessage, PushMessagePage } from '../api/pushMessages';
+import { loadPushMessage, loadPushMessages, markPushMessageRead } from '../api/pushMessages';
+import type { PushMessage, PushMessagePage, PushMessageSummary } from '../api/pushMessages';
 import { assignMarkdownHeadingIds, type MarkdownOutlineItem } from '../utils/markdownOutline';
 import { BackButton } from './BackButton';
 import './PushMessagesPage.css';
 
+function messageVersion({ id, createdAt }: PushMessageSummary) {
+  return `${id}:${createdAt}`;
+}
+
 export default function PushMessagesPage({ refreshKey }: { refreshKey: number }) {
   const { t, i18n } = useTranslation();
-  const [query, setQuery] = useState('');
   const [page, setPage] = useState<PushMessagePage>();
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [selectedId, setSelectedId] = useState<string>();
+  const [readReceipts, setReadReceipts] = useState<Record<string, number>>({});
   const listRequest = useRef<AbortController | null>(null);
 
-  const fetchList = useCallback(async (query: string, cursor?: string) => {
+  const recordRead = useCallback((message: PushMessageSummary, readAt: number) => {
+    const key = messageVersion(message);
+    setReadReceipts(previous => previous[key] ? previous : { ...previous, [key]: readAt });
+  }, []);
+
+  const fetchList = useCallback(async (cursor?: string) => {
     listRequest.current?.abort();
     const request = new AbortController();
     listRequest.current = request;
     setLoading(true);
     setError('');
     try {
-      const next = await loadPushMessages(query, cursor, request.signal);
+      const next = await loadPushMessages(cursor, request.signal);
       if (request.signal.aborted) return;
+      const receipts = next.messages.flatMap(item => item.readAt ? [[messageVersion(item), item.readAt] as const] : []);
+      if (receipts.length) setReadReceipts(previous => ({ ...previous, ...Object.fromEntries(receipts) }));
       setPage(previous => ({
         ...next,
         messages: cursor ? [...(previous?.messages ?? []), ...next.messages] : next.messages,
@@ -38,34 +49,17 @@ export default function PushMessagesPage({ refreshKey }: { refreshKey: number })
   }, []);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => void fetchList(query), query ? 180 : 0);
-    return () => {
-      window.clearTimeout(timer);
-      listRequest.current?.abort();
-    };
-  }, [fetchList, query, refreshKey]);
+    void fetchList();
+    return () => listRequest.current?.abort();
+  }, [fetchList, refreshKey]);
 
   const dateTime = new Intl.DateTimeFormat(i18n.resolvedLanguage, { dateStyle: 'medium', timeStyle: 'short' });
-  const updateQuery = (value: string) => {
-    listRequest.current?.abort();
-    setQuery(value);
-    setPage(undefined);
-    setError('');
-    setLoading(true);
-  };
 
   return (
     <main className={'push-messages-page' + (selectedId ? ' is-reading' : '')}>
       <aside className="push-message-library" aria-label={t('pushMessages.title')}>
         <div className="push-message-controls">
-          <input
-            type="search"
-            value={query}
-            onChange={event => updateQuery(event.target.value)}
-            placeholder={t('pushMessages.search')}
-            aria-label={t('pushMessages.search')}
-          />
-          <button type="button" disabled={loading} onClick={() => void fetchList(query)}>{t('pushMessages.refresh')}</button>
+          <button type="button" disabled={loading} onClick={() => void fetchList()}>{t('pushMessages.refresh')}</button>
         </div>
         <div className="push-message-list-scroll">
           {!!page?.messages.length && (
@@ -77,8 +71,13 @@ export default function PushMessagesPage({ refreshKey }: { refreshKey: number })
                     onClick={() => setSelectedId(item.id)}
                     aria-current={selectedId === item.id ? 'true' : undefined}
                   >
-                    <span>{item.title}</span>
-                    <time dateTime={new Date(item.createdAt).toISOString()}>{dateTime.format(item.createdAt)}</time>
+                    <span className="push-message-title">{item.title}</span>
+                    <span className="push-message-metadata">
+                      <time dateTime={new Date(item.createdAt).toISOString()}>{dateTime.format(item.createdAt)}</time>
+                      {!item.readAt && !readReceipts[messageVersion(item)] && (
+                        <span className="push-message-unread">{t('pushMessages.unread')}</span>
+                      )}
+                    </span>
                   </button>
                 </li>
               ))}
@@ -87,14 +86,14 @@ export default function PushMessagesPage({ refreshKey }: { refreshKey: number })
           {loading && <p className="push-message-status" role="status">{t('common.loading')}</p>}
           {error && <pre className="push-message-status push-message-error" role="alert">{error}</pre>}
           {!loading && !error && page?.messages.length === 0 && (
-            <p className="push-message-status">{t(query.trim() ? 'pushMessages.noResults' : 'pushMessages.empty')}</p>
+            <p className="push-message-status">{t('pushMessages.empty')}</p>
           )}
           {page?.nextCursor && (
             <button
               type="button"
               className="push-message-more"
               disabled={loading}
-              onClick={() => void fetchList(query, page.nextCursor)}
+              onClick={() => void fetchList(page.nextCursor)}
             >{t('pushMessages.loadMore')}</button>
           )}
         </div>
@@ -104,6 +103,8 @@ export default function PushMessagesPage({ refreshKey }: { refreshKey: number })
           key={selectedId + ':' + refreshKey}
           id={selectedId}
           dateTime={dateTime}
+          readReceipts={readReceipts}
+          onRead={recordRead}
           onBack={() => setSelectedId(undefined)}
         />
       ) : (
@@ -113,28 +114,63 @@ export default function PushMessagesPage({ refreshKey }: { refreshKey: number })
   );
 }
 
-function PushMessageDetail({ id, dateTime, onBack }: { id: string; dateTime: Intl.DateTimeFormat; onBack: () => void }) {
+function PushMessageDetail({ id, dateTime, readReceipts, onRead, onBack }: {
+  id: string;
+  dateTime: Intl.DateTimeFormat;
+  readReceipts: Record<string, number>;
+  onRead: (message: PushMessageSummary, readAt: number) => void;
+  onBack: () => void;
+}) {
   const { t } = useTranslation();
   const [message, setMessage] = useState<PushMessage>();
   const [error, setError] = useState('');
+  const [readError, setReadError] = useState('');
+  const [saving, setSaving] = useState(false);
   const [revision, setRevision] = useState(0);
 
   useEffect(() => {
     const request = new AbortController();
     void loadPushMessage(id, request.signal).then(value => {
-      if (!request.signal.aborted) setMessage(value);
+      if (request.signal.aborted) return;
+      setMessage(value);
+      if (value.readAt) onRead(value, value.readAt);
     }).catch(cause => {
       if (!request.signal.aborted) setError(String(cause));
     });
     return () => request.abort();
-  }, [id, revision]);
+  }, [id, revision, onRead]);
+
+  const markRead = async (message: PushMessage) => {
+    setSaving(true);
+    setReadError('');
+    try {
+      onRead(message, await markPushMessageRead(message));
+    } catch (cause) {
+      setReadError(String(cause));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const isRead = !!message && !!(message.readAt || readReceipts[messageVersion(message)]);
 
   return (
     <section className="push-message-reader">
       <div className="push-message-toolbar">
         <BackButton label={t('pushMessages.back')} onClick={onBack} />
       </div>
-      {message && <PushMessageArticle message={message} dateTime={dateTime} />}
+      {message && (
+        <PushMessageArticle message={message} dateTime={dateTime}>
+          {isRead ? (
+            <span className="push-message-read-state" role="status">{t('pushMessages.read')}</span>
+          ) : (
+            <button type="button" className="push-message-mark-read" disabled={saving} onClick={() => void markRead(message)}>
+              {t('pushMessages.markRead')}
+            </button>
+          )}
+          {readError && <pre className="push-message-error" role="alert">{readError}</pre>}
+        </PushMessageArticle>
+      )}
       {error ? (
         <div className="push-message-error" role="alert">
           <pre>{error}</pre>
@@ -145,7 +181,11 @@ function PushMessageDetail({ id, dateTime, onBack }: { id: string; dateTime: Int
   );
 }
 
-function PushMessageArticle({ message, dateTime }: { message: PushMessage; dateTime: Intl.DateTimeFormat }) {
+function PushMessageArticle({ message, dateTime, children }: {
+  message: PushMessage;
+  dateTime: Intl.DateTimeFormat;
+  children: React.ReactNode;
+}) {
   const { t } = useTranslation();
   const body = useRef<HTMLDivElement>(null);
   const [outline, setOutline] = useState<MarkdownOutlineItem[]>([]);
@@ -158,7 +198,10 @@ function PushMessageArticle({ message, dateTime }: { message: PushMessage; dateT
     <article className="push-message-article">
       <header>
         <h2>{message.title}</h2>
-        <time dateTime={new Date(message.createdAt).toISOString()}>{dateTime.format(message.createdAt)}</time>
+        <div className="push-message-metadata">
+          <time dateTime={new Date(message.createdAt).toISOString()}>{dateTime.format(message.createdAt)}</time>
+          {children}
+        </div>
       </header>
       {!!outline.length && (
         <details className="push-message-outline">

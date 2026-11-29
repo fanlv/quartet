@@ -187,12 +187,9 @@ type Job struct {
 	GraphSessionIDs []string     `json:"graphSessionIds,omitempty"`
 	Progress        *JobProgress `json:"progress,omitempty"`
 
-	// LastRunOutcome records the actual outcome of the most recent interactive
-	// send. For interactive sends on an
-	// already-terminal job, job.Status is the restored prior status while
-	// LastRunOutcome reflects what actually happened in the send. Frontends
-	// that recover from a missed terminal SSE event should use this field
-	// instead of job.Status to finalize in-flight UI state.
+	// LastRunOutcome records the result of the most recent conversation turn.
+	// In a Graph job this is the discussion outcome, while Status represents
+	// the workflow. Clients use LastRunOutcome to recover missed turn events.
 	LastRunOutcome RunOutcome `json:"lastRunOutcome,omitempty"`
 
 	// Idempotency metadata is persisted by repository.JobRepo but hidden from

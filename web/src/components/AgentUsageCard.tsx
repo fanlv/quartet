@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { copyToClipboard } from '../utils/clipboard';
 import { showToast } from '../utils/toast';
@@ -10,13 +9,15 @@ import {
   codexPlanLabel,
   fetchAgentUsage,
   fetchAgentVersion,
+  formatQuotaDate,
+  formatResetAt,
+  formatWindowLabel,
   getCachedUsage,
   getCachedVersion,
   prettifyPlan,
   setCachedUsage,
   setCachedVersion,
   type AgentUsageProvider,
-  type CodexSpendLimit,
   type CodexUsage,
   type ClaudeUsage,
   type AntigravityUsage,
@@ -26,6 +27,8 @@ import {
   type CodeBuddyUsage,
   type UsageWindow,
 } from '../utils/agentUsage';
+import { CodexUsageRings } from './CodexUsageRings';
+import { HoverTip, UsageRing } from './UsageRing';
 import './AgentUsageCard.css';
 
 interface AgentUsageCardProps {
@@ -52,202 +55,6 @@ function formatCNY(n: number): string {
   return Number.isInteger(n)
     ? n.toLocaleString()
     : n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-}
-
-/** Tiny circular progress icon for a usage window. The arc fills to
- *  `percent` and is colored by usage tier (or by an explicit `tone` class, used
- *  by the reset-credit ring whose color semantics differ); the short label (5h
- *  / 7d / a count) sits in the center so each ring stays identifiable, and the
- *  full detail lives in the tooltip. The tooltip shows on hover and can also be
- *  pinned open by clicking the ring (click again, or click outside, to hide).
- *  It is rendered in a portal with fixed positioning so no ancestor's
- *  `overflow: hidden` (the composer footer clips its content) can cut it off. */
-function UsageRing({
-  percent,
-  label,
-  title,
-  tone,
-}: {
-  percent: number;
-  label: string;
-  title: ReactNode;
-  tone?: string;
-}) {
-  const pct = Math.max(0, Math.min(100, percent));
-  const [hover, setHover] = useState(false);
-  const [pinned, setPinned] = useState(false);
-  const [pos, setPos] = useState({ left: 0, top: 0 });
-  const ref = useRef<HTMLSpanElement>(null);
-  const size = 20;
-  const stroke = 3;
-  const r = (size - stroke) / 2;
-  const c = 2 * Math.PI * r;
-  const offset = c * (1 - pct / 100);
-  const visible = hover || pinned;
-  const colorClass = tone ?? pctClass(pct);
-
-  const updatePos = useCallback(() => {
-    const el = ref.current;
-    if (!el) return;
-    const box = el.getBoundingClientRect();
-    setPos({ left: box.left + box.width / 2, top: box.top - 6 });
-  }, []);
-
-  // Keep the portal tooltip anchored to the ring while it is visible, even as
-  // the page scrolls or resizes.
-  useLayoutEffect(() => {
-    if (!visible) return;
-    updatePos();
-    const onMove = () => updatePos();
-    window.addEventListener('scroll', onMove, true);
-    window.addEventListener('resize', onMove);
-    return () => {
-      window.removeEventListener('scroll', onMove, true);
-      window.removeEventListener('resize', onMove);
-    };
-  }, [visible, updatePos]);
-
-  // While pinned, a click anywhere outside the ring dismisses the tooltip.
-  useEffect(() => {
-    if (!pinned) return;
-    const onDocClick = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setPinned(false);
-    };
-    document.addEventListener('mousedown', onDocClick);
-    return () => document.removeEventListener('mousedown', onDocClick);
-  }, [pinned]);
-
-  return (
-    <span
-      ref={ref}
-      className={`usage-ring ${colorClass}${pinned ? ' pinned' : ''}`}
-      onClick={() => setPinned((v) => !v)}
-      onMouseEnter={() => setHover(true)}
-      onMouseLeave={() => setHover(false)}
-    >
-      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
-        <circle className="usage-ring-track" cx={size / 2} cy={size / 2} r={r} strokeWidth={stroke} fill="none" />
-        <circle
-          className="usage-ring-arc"
-          cx={size / 2}
-          cy={size / 2}
-          r={r}
-          strokeWidth={stroke}
-          fill="none"
-          strokeDasharray={c}
-          strokeDashoffset={offset}
-          strokeLinecap="round"
-          transform={`rotate(-90 ${size / 2} ${size / 2})`}
-        />
-      </svg>
-      <span className="usage-ring-label">{label}</span>
-      {visible &&
-        createPortal(
-          <span className="usage-ring-tip" role="tooltip" style={{ left: pos.left, top: pos.top }}>
-            {title}
-          </span>,
-          document.body,
-        )}
-    </span>
-  );
-}
-
-/** Wraps arbitrary content with the same hover/click-to-pin portaled tooltip
- *  the usage rings use, so non-ring content (e.g. the QoderCN credits meter)
- *  can carry a rich multi-line tooltip without duplicating the positioning
- *  logic. The tooltip reuses the `.usage-ring-tip` style. */
-function HoverTip({
-  tip,
-  children,
-  ariaLabel,
-  onActivate,
-}: {
-  tip: ReactNode;
-  children: ReactNode;
-  ariaLabel?: string;
-  onActivate?: () => void;
-}) {
-  const [hover, setHover] = useState(false);
-  const [pinned, setPinned] = useState(false);
-  const [pos, setPos] = useState({ left: 0, top: 0, arrowOffset: 0 });
-  const ref = useRef<HTMLSpanElement>(null);
-  const tipRef = useRef<HTMLSpanElement>(null);
-  const tipId = useId();
-  const visible = hover || pinned;
-
-  const updatePos = useCallback(() => {
-    const el = ref.current;
-    const tooltip = tipRef.current;
-    if (!el || !tooltip) return;
-    const box = el.getBoundingClientRect();
-    const center = box.left + box.width / 2;
-    const inset = tooltip.getBoundingClientRect().width / 2 + 8;
-    const left = Math.max(inset, Math.min(center, document.documentElement.clientWidth - inset));
-    setPos({ left, top: box.top - 6, arrowOffset: center - left });
-  }, []);
-
-  useLayoutEffect(() => {
-    if (!visible) return;
-    updatePos();
-    const onMove = () => updatePos();
-    window.addEventListener('scroll', onMove, true);
-    window.addEventListener('resize', onMove);
-    return () => {
-      window.removeEventListener('scroll', onMove, true);
-      window.removeEventListener('resize', onMove);
-    };
-  }, [visible, updatePos, tip]);
-
-  useEffect(() => {
-    if (!pinned) return;
-    const onDocClick = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setPinned(false);
-    };
-    document.addEventListener('mousedown', onDocClick);
-    return () => document.removeEventListener('mousedown', onDocClick);
-  }, [pinned]);
-
-  return (
-    <span
-      ref={ref}
-      className="usage-tip-anchor"
-      role="button"
-      tabIndex={0}
-      aria-label={ariaLabel}
-      aria-describedby={visible ? tipId : undefined}
-      onClick={() => {
-        setPinned((v) => !v);
-        onActivate?.();
-      }}
-      onKeyDown={(event) => {
-        if (event.key === 'Escape') {
-          setPinned(false);
-          setHover(false);
-        } else if (event.key === 'Enter' || event.key === ' ') {
-          event.preventDefault();
-          setPinned((value) => !value);
-          onActivate?.();
-        }
-      }}
-      onMouseEnter={() => setHover(true)}
-      onMouseLeave={() => setHover(false)}
-    >
-      {children}
-      {visible &&
-        createPortal(
-          <span
-            ref={tipRef}
-            id={tipId}
-            className="usage-ring-tip usage-hover-tip"
-            role="tooltip"
-            style={{ left: pos.left, top: pos.top, '--usage-tip-arrow-offset': `${pos.arrowOffset}px` } as CSSProperties}
-          >
-            {tip}
-          </span>,
-          document.body,
-        )}
-    </span>
-  );
 }
 
 function UsageErrorIndicator({ message }: { message: string }) {
@@ -385,84 +192,7 @@ function RefreshButton({ loading, onClick }: { loading: boolean; onClick: () => 
   );
 }
 
-const pad = (n: number): string => String(n).padStart(2, '0');
-
-// Short label derived from the actual window length returned by the provider.
-// Codex's primary / secondary field names do not imply a fixed duration.
-function formatWindowLabel(windowSeconds: number): string {
-  const day = 24 * 60 * 60;
-  const hour = 60 * 60;
-  const minute = 60;
-  if (windowSeconds > 0 && windowSeconds % day === 0) return `${windowSeconds / day}d`;
-  if (windowSeconds > 0 && windowSeconds % hour === 0) return `${windowSeconds / hour}h`;
-  if (windowSeconds > 0 && windowSeconds % minute === 0) return `${windowSeconds / minute}m`;
-  return `${Math.max(0, windowSeconds)}s`;
-}
-
-// Absolute reset time for a window. Codex returns reset_at (unix seconds); fall
-// back to now + reset_after_seconds when the API omits it. Multi-day windows
-// include the MM-dd prefix; shorter windows show only HH:mm.
-function formatResetAt(
-  w: UsageWindow,
-  withDate = w.limit_window_seconds >= 24 * 60 * 60,
-): string {
-  const d = w.reset_at > 0 ? new Date(w.reset_at * 1000) : new Date(Date.now() + w.reset_after_seconds * 1000);
-  const hm = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
-  return withDate
-    ? `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${hm}`
-    : hm;
-}
-
-// Local "MM-dd HH:mm" for a quota timestamp (unix seconds).
-function formatQuotaDate(unixSec: number): string {
-  const d = new Date(unixSec * 1000);
-  return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-
-function CodexSpendLimitPill({ limit }: { limit: CodexSpendLimit }) {
-  const { t, i18n } = useTranslation();
-  const unit = limit.unit?.toLowerCase();
-  const formatter = new Intl.NumberFormat(i18n.resolvedLanguage, unit === 'usd'
-    ? { style: 'currency', currency: 'USD', currencyDisplay: 'narrowSymbol' }
-    : { maximumFractionDigits: 2 });
-  const unitLabel = unit === 'credit' || unit === 'credits' ? t('agentUsage.codexCredits') : limit.unit;
-  const withUnit = (amount: string) => unit === 'usd' || !unitLabel ? amount : `${amount} ${unitLabel}`;
-  const used = limit.used == null ? '' : formatter.format(limit.used);
-  const total = limit.limit == null ? '' : formatter.format(limit.limit);
-  const ratio = used && total ? withUnit(`${used} / ${total}`) : '';
-  const usedLine = used && t('agentUsage.codexSpendUsed', { amount: ratio || withUnit(used) });
-  const limitLine = total && !used && t('agentUsage.codexSpendCap', { amount: withUnit(total) });
-  const balance = limit.remaining == null ? '' : t('agentUsage.codexSpendRemaining', {
-    amount: withUnit(formatter.format(limit.remaining)),
-  });
-  const heading = t(limit.reached ? 'agentUsage.codexSpendReached' : 'agentUsage.codexSpendLimit');
-
-  return (
-    <UsageLanePill
-      label={ratio || usedLine || limitLine || balance || heading}
-      usedPercent={limit.used_percent}
-      emphasis
-      tip={
-        <>
-          <span className="usage-tip-line usage-tip-head">{heading}</span>
-          {usedLine && <span className="usage-tip-line">{usedLine}</span>}
-          {limitLine && <span className="usage-tip-line">{limitLine}</span>}
-          {balance && <span className="usage-tip-line">{balance}</span>}
-          {limit.reset_at != null && limit.reset_at > 0 && (
-            <span className="usage-tip-line">
-              {t('agentUsage.resetAt', { time: formatQuotaDate(limit.reset_at) })}
-            </span>
-          )}
-        </>
-      }
-    />
-  );
-}
-
-function CodexQuotaDetails({ value, ringTitle }: {
-  value: CodexUsage;
-  ringTitle: (label: string, window: UsageWindow) => string;
-}) {
+function CodexQuotaDetails({ value }: { value: CodexUsage }) {
   const { t } = useTranslation();
   const planLabel = codexPlanLabel(value.plan_type, t);
   const email = value.email?.trim();
@@ -474,12 +204,7 @@ function CodexQuotaDetails({ value, ringTitle }: {
     <>
       {value.version && <span className="usage-inline-ver">{value.version}</span>}
       {email ? <HoverTip tip={email}>{planChip}</HoverTip> : planLabel && planChip}
-      {value.spend_limit && <CodexSpendLimitPill limit={value.spend_limit} />}
-      {[value.primary_window, value.secondary_window].map((window, index) => {
-        if (!window) return null;
-        const label = formatWindowLabel(window.limit_window_seconds);
-        return <UsageRing key={index} percent={window.used_percent} label={label} title={ringTitle(label, window)} />;
-      })}
+      <CodexUsageRings usage={value} />
       {!hasRateWindow && !value.spend_limit && (
         <span className="usage-lane-label">{t('agentUsage.codexUsageUnavailable')}</span>
       )}
@@ -488,10 +213,11 @@ function CodexQuotaDetails({ value, ringTitle }: {
           percent={value.reset_credits > 0 ? 100 : 0}
           label={String(value.reset_credits)}
           tone={value.reset_credits > 0 ? 'credit' : 'credit-empty'}
+          ariaLabel={t('settings.codexAccounts.resetCardSummary', { count: value.reset_credits })}
           title={
             <>
               <span className="usage-tip-line usage-tip-head">
-                {t('agentUsage.resetCreditsLeft', { count: value.reset_credits })}
+                {t('settings.codexAccounts.resetCardSummary', { count: value.reset_credits })}
               </span>
               {(value.reset_credit_expiries ?? []).map((expiry, index) => (
                 <span key={index} className="usage-tip-line">
@@ -626,9 +352,8 @@ function AgentQuotaCard({ provider, command, refreshKey }: { provider: AgentUsag
     };
   }, [provider, load]);
 
-  // Tooltip for a usage ring, e.g. "5h 1% · 15:30 重置".
   const ringTitle = (label: string, w: UsageWindow, withDate?: boolean) => {
-    const usage = `${label} ${Math.round(w.used_percent)}%`;
+    const usage = `${label} · ${t('agentUsage.usedAmount', { amount: `${Math.round(w.used_percent)}%` })}`;
     if (w.reset_at <= 0 && w.reset_after_seconds <= 0) return usage;
     return `${usage} · ${t('agentUsage.resetAt', { time: formatResetAt(w, withDate) })}`;
   };
@@ -661,7 +386,7 @@ function AgentQuotaCard({ provider, command, refreshKey }: { provider: AgentUsag
       {loading && !current ? (
         <span className="usage-spin" aria-label={t('agentUsage.loading')} />
       ) : provider === 'codex' && codex ? (
-        <CodexQuotaDetails value={codex} ringTitle={ringTitle} />
+        <CodexQuotaDetails value={codex} />
       ) : provider === 'claude' && claude ? (
         <>
           {claude.version && <span className="usage-inline-ver">{claude.version}</span>}
@@ -678,6 +403,7 @@ function AgentQuotaCard({ provider, command, refreshKey }: { provider: AgentUsag
                 key={`${label}-${index}`}
                 percent={window.used_percent}
                 label={label}
+                labelOutside
                 title={ringTitle(label, window)}
               />
             );
@@ -796,11 +522,6 @@ function AgentQuotaCard({ provider, command, refreshKey }: { provider: AgentUsag
                     total: codebuddy.quota != null ? `¥${formatCNY(codebuddy.quota)}` : codebuddy.quota_text,
                   })}
                 </span>
-                {codebuddy.remaining != null && (
-                  <span className="usage-tip-line">
-                    {t('agentUsage.codebuddyRemaining', { remaining: `¥${formatCNY(codebuddy.remaining)}` })}
-                  </span>
-                )}
                 {codebuddy.quota == null && (
                   <span className="usage-tip-line">{t('agentUsage.codebuddyQuotaUnavailable')}</span>
                 )}
@@ -829,6 +550,7 @@ function AgentQuotaCard({ provider, command, refreshKey }: { provider: AgentUsag
                 key={index}
                 percent={window.used_percent}
                 label={label}
+                labelOutside
                 title={ringTitle(label, window)}
               />
             );
@@ -837,10 +559,12 @@ function AgentQuotaCard({ provider, command, refreshKey }: { provider: AgentUsag
             <UsageRing
               percent={kimi.total.used_percent}
               label="Σ"
+              labelOutside
+              ariaLabel={ringTitle(t('agentUsage.kimiTotal'), kimi.total)}
               title={
                 <>
                   <span className="usage-tip-line usage-tip-head">
-                    {t('agentUsage.kimiTotal')} {Math.round(kimi.total.used_percent)}%
+                    {ringTitle(t('agentUsage.kimiTotal'), kimi.total)}
                   </span>
                   {kimi.parallel_limit ? (
                     <span className="usage-tip-line">

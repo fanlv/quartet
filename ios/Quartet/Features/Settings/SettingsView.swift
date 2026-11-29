@@ -108,11 +108,13 @@ struct SettingsView: View {
             if model.can("job.read") {
                 TaskPushSettingsRow(push: model.taskPush)
                 settingsDivider
+            }
+            if model.canBrowsePushArchive {
                 settingsLink(
                     title: "推送消息",
                     icon: "bell",
                     identifier: "settings-push-messages"
-                ) { PushMessagesView() }
+                ) { PushMessagesView(archive: model.pushArchive) }
                 settingsDivider
             }
             Button(role: .destructive) { confirmsLogout = true } label: {
