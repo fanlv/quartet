@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -30,6 +31,8 @@ func (s *Service) SendMessage(userID string, req model.PushMessageSendRequest) (
 	if strings.TrimSpace(req.Content) == "" {
 		return model.PushMessageSendResponse{}, fmt.Errorf("%w: content is required", ErrInvalidMessage)
 	}
+	s.messagesMu.RLock()
+	defer s.messagesMu.RUnlock()
 	id := uuid.New()
 	if key := strings.TrimSpace(req.IdempotencyKey); key != "" {
 		id = uuid.NewSHA1(uuid.NameSpaceURL, []byte("quartet/push/messages\x00"+userID+"\x00"+key))
@@ -82,45 +85,87 @@ func (s *Service) SendMessage(userID string, req model.PushMessageSendRequest) (
 	return response, nil
 }
 
-func (s *Service) ListMessages(userID, cursor string) (model.PushMessagePage, error) {
+func (s *Service) ListMessages(ctx context.Context, userID, cursor, query string) (model.PushMessagePage, error) {
 	if err := s.messageArchiveError(); err != nil {
 		return model.PushMessagePage{}, err
 	}
-	records, err := s.messages.List(userID)
+	s.messagesMu.RLock()
+	defer s.messagesMu.RUnlock()
+	records, err := s.messages.List(ctx, userID)
 	if err != nil {
 		return model.PushMessagePage{}, err
 	}
 	slices.SortFunc(records, func(a, b repository.PushMessageRecord) int {
-		if a.CreatedAt != b.CreatedAt {
-			if a.CreatedAt > b.CreatedAt {
-				return -1
-			}
-			return 1
-		}
-		return strings.Compare(b.ID, a.ID)
+		return compareMessageOrder(a.PushMessageSummary, b.PushMessageSummary)
 	})
-	if cursor != "" {
+	if timestamp, id, ok := strings.Cut(cursor, ":"); ok {
+		createdAt, parsed := strconv.ParseInt(timestamp, 10, 64)
+		messageID, idErr := uuid.Parse(id)
+		if parsed != nil || idErr != nil || messageID.String() != id {
+			return model.PushMessagePage{}, fmt.Errorf("%w: invalid cursor", ErrInvalidMessage)
+		}
+		anchor := model.PushMessageSummary{ID: id, CreatedAt: createdAt}
+		index, exists := slices.BinarySearchFunc(records, anchor, func(record repository.PushMessageRecord, key model.PushMessageSummary) int {
+			return compareMessageOrder(record.PushMessageSummary, key)
+		})
+		if exists {
+			index++
+		}
+		records = records[index:]
+	} else if cursor != "" {
+		// Older clients can still continue from a UUID issued before the
+		// archive supported deletion.
 		index := slices.IndexFunc(records, func(record repository.PushMessageRecord) bool { return record.ID == cursor })
 		if index < 0 {
 			return model.PushMessagePage{}, fmt.Errorf("%w: unknown cursor", ErrInvalidMessage)
 		}
 		records = records[index+1:]
 	}
+	terms := strings.Fields(strings.ToLower(query))
 	page := model.PushMessagePage{Messages: make([]model.PushMessageSummary, 0, min(messagePageSize, len(records)))}
-	if len(records) > messagePageSize {
-		records = records[:messagePageSize]
-		page.NextCursor = records[len(records)-1].ID
-	}
 	for _, record := range records {
+		if !matchesMessageSearch(record.PushMessageSummary, terms) {
+			continue
+		}
+		if len(page.Messages) == messagePageSize {
+			last := page.Messages[len(page.Messages)-1]
+			page.NextCursor = strconv.FormatInt(last.CreatedAt, 10) + ":" + last.ID
+			break
+		}
 		page.Messages = append(page.Messages, record.PushMessageSummary)
 	}
 	return page, nil
+}
+
+func compareMessageOrder(a, b model.PushMessageSummary) int {
+	if a.CreatedAt > b.CreatedAt {
+		return -1
+	}
+	if a.CreatedAt < b.CreatedAt {
+		return 1
+	}
+	return strings.Compare(b.ID, a.ID)
+}
+
+func matchesMessageSearch(message model.PushMessageSummary, terms []string) bool {
+	if len(terms) == 0 {
+		return true
+	}
+	haystack := strings.ToLower(message.Title) + " " + time.UnixMilli(message.CreatedAt).Local().Format(time.DateOnly)
+	for _, term := range terms {
+		if !strings.Contains(haystack, term) && !strings.Contains(haystack, strings.ReplaceAll(term, "/", "-")) {
+			return false
+		}
+	}
+	return true
 }
 
 func (s *Service) GetMessage(userID, id string) (model.PushMessage, error) {
 	if err := s.messageArchiveError(); err != nil {
 		return model.PushMessage{}, err
 	}
+	s.messagesMu.RLock()
+	defer s.messagesMu.RUnlock()
 	record, err := s.messages.Record(userID, id)
 	if err != nil {
 		return model.PushMessage{}, err
@@ -147,7 +192,9 @@ func (s *Service) recoverMessages(ctx context.Context) {
 	if !s.Available() || s.messages == nil {
 		return
 	}
-	records, err := s.messages.Recent(time.Now().Add(-model.TaskPushLifetime))
+	s.messagesMu.RLock()
+	defer s.messagesMu.RUnlock()
+	records, err := s.messages.Recent(ctx, time.Now().Add(-model.TaskPushLifetime))
 	if err != nil {
 		logger.Warnf(ctx, "[apns] recover push messages: %v", err)
 		return
@@ -172,6 +219,9 @@ func (s *Service) deliveryPayload(item deliveryItem) (apnsPayload, error) {
 	record, err := s.messages.Record(event.UserID, event.MessageID)
 	if err != nil {
 		return apnsPayload{}, err
+	}
+	if record.CreatedAt != event.FinishedAt {
+		return apnsPayload{}, errors.New("push message no longer matches this delivery")
 	}
 	return messagePayload(item.device.ID, event.MessageID, apnsAlert{Title: record.AlertTitle, Body: record.AlertBody}), nil
 }

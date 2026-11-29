@@ -195,6 +195,14 @@ func TaskPushStateDir() (string, error) {
 	return filepath.Join(dir, "apns"), nil
 }
 
+func PushMessagesDir() (string, error) {
+	dir, err := TaskPushStateDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "messages"), nil
+}
+
 func TaskPushConfigFile() (string, error) {
 	dir, err := QuartetConfigDir()
 	if err != nil {

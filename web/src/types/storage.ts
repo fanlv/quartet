@@ -33,7 +33,7 @@ export interface StorageCleanupResult {
   error?: string;
 }
 
-export type StorageHistoryTarget = 'tasks' | 'uploads';
+export type StorageHistoryTarget = 'tasks' | 'uploads' | 'push-messages';
 
 export interface StorageHistoryFilter {
   target: StorageHistoryTarget;

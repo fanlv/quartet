@@ -94,7 +94,7 @@ func (h *Handler) StorageHistoryPreview(ctx context.Context, c *app.RequestConte
 	if !h.authorizeStorageHistory(c, filter) {
 		return
 	}
-	preview, err := h.storage.PreviewHistory(ctx, filter, h.jobService)
+	preview, err := h.storage.PreviewHistory(ctx, filter, h.jobService, h.taskPush)
 	if err != nil {
 		httputil.MapError(c, err, storageHistoryErrors)
 		return
@@ -112,7 +112,7 @@ func (h *Handler) StorageHistoryCleanup(ctx context.Context, c *app.RequestConte
 	if !h.authorizeStorageHistory(c, request.StorageHistoryFilter) {
 		return
 	}
-	result, err := h.storage.CleanupHistory(ctx, request, h.jobService, h.deleteMarkedJob)
+	result, err := h.storage.CleanupHistory(ctx, request, h.jobService, h.taskPush, h.deleteMarkedJob)
 	if err != nil {
 		httputil.MapError(c, err, storageHistoryErrors)
 		return
@@ -141,6 +141,8 @@ func (h *Handler) authorizeStorageHistory(c *app.RequestContext, filter model.St
 		permission = auth.PermissionJobManage
 	case storage.UploadsID:
 		permission = auth.PermissionFileWrite
+	case storage.PushMessagesID:
+		permission = auth.PermissionSystemManage
 	default:
 		httputil.BadRequest(c, "unknown history cleanup target: "+filter.Target)
 		return false

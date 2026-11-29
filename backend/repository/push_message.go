@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/fanlv/quartet/backend/types/model"
 	typepath "github.com/fanlv/quartet/backend/types/path"
+	"github.com/google/uuid"
 )
 
 type PushMessageRecord struct {
@@ -29,11 +31,11 @@ type PushMessageRepo struct {
 }
 
 func NewPushMessageRepo() (*PushMessageRepo, error) {
-	dir, err := typepath.TaskPushStateDir()
+	dir, err := typepath.PushMessagesDir()
 	if err != nil {
 		return nil, err
 	}
-	return &PushMessageRepo{dir: filepath.Join(dir, "messages")}, nil
+	return &PushMessageRepo{dir: dir}, nil
 }
 
 func (r *PushMessageRepo) accountDir(userID string) string {
@@ -85,13 +87,13 @@ func (r *PushMessageRepo) Store(record PushMessageRecord, content string) (*Push
 	return &record, nil
 }
 
-func (r *PushMessageRepo) List(userID string) ([]PushMessageRecord, error) {
-	return readPushMessageRecords(r.accountDir(userID), time.Time{})
+func (r *PushMessageRepo) List(ctx context.Context, userID string) ([]PushMessageRecord, error) {
+	return r.readRecords(ctx, r.accountDir(userID), time.Time{})
 }
 
 // Recent recovers messages if the process stopped after archiving one and
 // before persisting its delivery queue entry.
-func (r *PushMessageRepo) Recent(after time.Time) ([]PushMessageRecord, error) {
+func (r *PushMessageRepo) Recent(ctx context.Context, after time.Time) ([]PushMessageRecord, error) {
 	accounts, err := os.ReadDir(r.dir)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
@@ -101,10 +103,10 @@ func (r *PushMessageRepo) Recent(after time.Time) ([]PushMessageRecord, error) {
 	}
 	var records []PushMessageRecord
 	for _, account := range accounts {
-		if !account.IsDir() {
+		if !account.IsDir() || len(account.Name()) != sha256.Size*2 {
 			continue
 		}
-		items, err := readPushMessageRecords(filepath.Join(r.dir, account.Name()), after)
+		items, err := r.readRecords(ctx, filepath.Join(r.dir, account.Name()), after)
 		if err != nil {
 			return nil, err
 		}
@@ -113,7 +115,7 @@ func (r *PushMessageRepo) Recent(after time.Time) ([]PushMessageRecord, error) {
 	return records, nil
 }
 
-func readPushMessageRecords(account string, after time.Time) ([]PushMessageRecord, error) {
+func (r *PushMessageRepo) readRecords(ctx context.Context, account string, after time.Time) ([]PushMessageRecord, error) {
 	dirs, err := os.ReadDir(account)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
@@ -123,7 +125,11 @@ func readPushMessageRecords(account string, after time.Time) ([]PushMessageRecor
 	}
 	var records []PushMessageRecord
 	for _, dir := range dirs {
-		if !dir.IsDir() || len(dir.Name()) != 36 {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		id, parseErr := uuid.Parse(dir.Name())
+		if !dir.IsDir() || parseErr != nil || id.String() != dir.Name() {
 			continue
 		}
 		if !after.IsZero() {
@@ -138,6 +144,9 @@ func readPushMessageRecords(account string, after time.Time) ([]PushMessageRecor
 		record, err := readJSONFile[PushMessageRecord](filepath.Join(account, dir.Name(), "message.json"))
 		if err != nil {
 			return nil, err
+		}
+		if record.ID != dir.Name() || r.accountDir(record.UserID) != account {
+			return nil, errors.New("push message record does not match its archive location: " + filepath.Join(account, dir.Name()))
 		}
 		records = append(records, *record)
 	}

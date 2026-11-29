@@ -16,6 +16,11 @@ struct TaskPushDestination: Identifiable {
     let route: ChatRoute
 }
 
+struct PushArchivePresentation: Identifiable {
+    let id = UUID()
+    let messageID: String?
+}
+
 @MainActor
 final class AppModel: ObservableObject {
     enum ConnectionPhase: Equatable, Sendable {
@@ -75,7 +80,7 @@ final class AppModel: ObservableObject {
             csrfToken = ""
             permissions = []
             signedInUserID = nil
-            presentedPushMessage = nil
+            presentedPushArchive = nil
             taskPush.disconnect()
             agentCatalogSnapshot = []
         }
@@ -107,7 +112,8 @@ final class AppModel: ObservableObject {
     /// 本机保存的服务地址清单，供设置页和连接页快速切换后端。
     @Published private(set) var serverBookmarks: [ServerBookmark] = []
     @Published private(set) var taskPushDestination: TaskPushDestination?
-    @Published var presentedPushMessage: PushMessage?
+    @Published var presentedPushArchive: PushArchivePresentation?
+    @Published private(set) var pushArchiveRevision: UInt64 = 0
 
     let taskPush: TaskPushController
     private let defaults: UserDefaults
@@ -131,7 +137,7 @@ final class AppModel: ObservableObject {
     private var dashboardPollScope: DashboardPollScope?
     private var uiTestJobs: [JobSummary] = []
     private var uiTestStorageCacheBytes: Int64 = 4_096
-    private var uiTestStorageHistoryBytes: [StorageHistoryTarget: Int64] = [.tasks: 32_768, .uploads: 65_536]
+    private var uiTestStorageHistoryBytes: [StorageHistoryTarget: Int64] = [.tasks: 32_768, .uploads: 65_536, .pushMessages: 16_384]
 #if DEBUG
     private var uiTestUpgradedAgentIDs: Set<String> = []
 #endif
@@ -1621,10 +1627,10 @@ final class AppModel: ObservableObject {
         return APNSDeviceSettings(devices: [], configurationError: nil)
     }
 
-    func pushMessages(cursor: String?) async throws -> PushMessagePage {
+    func pushMessages(search: String, cursor: String?) async throws -> PushMessagePage {
         guard !isRunningUITests else { return PushMessagePage(messages: [], nextCursor: nil) }
         let generation = connectionGeneration
-        let page = try await makeClient().pushMessages(cursor: cursor)
+        let page = try await makeClient().pushMessages(search: search, cursor: cursor)
         guard generation == connectionGeneration, !Task.isCancelled else { throw CancellationError() }
         return page
     }
@@ -1644,9 +1650,13 @@ final class AppModel: ObservableObject {
             bytes: uiTestStorageCacheBytes, cleanupBytes: uiTestStorageCacheBytes, missing: nil,
             pathOnly: nil, cachedAt: nil, error: nil
         )
-        let history = [(StorageHistoryTarget.tasks, "/workspaces"), (.uploads, "/uploads")].map { target, directory in
+        let history = [
+            (StorageHistoryTarget.tasks, "/quartet/data/workspaces"),
+            (.uploads, "/quartet/data/uploads"),
+            (.pushMessages, "/var/quartet/state/apns/messages")
+        ].map { target, directory in
             StorageItem(
-                id: target.id, kind: "quartet", name: nil, path: root + "/quartet/data" + directory,
+                id: target.id, kind: "quartet", name: nil, path: root + directory,
                 resolvedPath: nil, bytes: uiTestStorageHistoryBytes[target], cleanupBytes: nil, missing: nil,
                 pathOnly: nil, cachedAt: nil, error: nil
             )
@@ -1682,9 +1692,13 @@ final class AppModel: ObservableObject {
         }
         let generation = connectionGeneration
         let result = try await makeClient().cleanStorageHistory(request)
-        if request.target == .tasks, generation == connectionGeneration, !Task.isCancelled {
-            hasPendingSync = true
-            await reloadJobs()
+        if generation == connectionGeneration, !Task.isCancelled {
+            if request.target == .tasks {
+                hasPendingSync = true
+                await reloadJobs()
+            } else if request.target == .pushMessages {
+                pushArchiveRevision &+= 1
+            }
         }
         return result
     }
@@ -1918,7 +1932,7 @@ final class AppModel: ObservableObject {
         csrfToken = ""
         signedInUserID = nil
         taskPushDestination = nil
-        presentedPushMessage = nil
+        presentedPushArchive = nil
         permissions = []
         rotateCredentialCacheNamespace()
         Task { await cacheStore.advanceGeneration(to: generation, clearingExistingCache: true) }
@@ -2558,15 +2572,17 @@ final class AppModel: ObservableObject {
         }
 
         let generation = connectionGeneration
-        do {
-            if case .message(let id) = route.destination {
-                let message = try await pushMessage(id: id)
-                guard generation == connectionGeneration, pendingTaskPush == route,
-                      source.userID == signedInUserID, taskPush.source(for: route.bindingID) != nil else { return }
+        if case .message(let id) = route.destination {
+            guard taskPush.source(for: route.bindingID) != nil else {
                 pendingTaskPush = nil
-                presentedPushMessage = message
+                present(APIError(summary: "任务提醒已失效", detail: "这条提醒的设备绑定已失效。".localizedForApp))
                 return
             }
+            pendingTaskPush = nil
+            presentedPushArchive = PushArchivePresentation(messageID: id)
+            return
+        }
+        do {
             guard case .job(let jobID, let sessionID, let graphRunID) = route.destination else { return }
             let detail = try await jobDetail(id: jobID)
             guard generation == connectionGeneration, pendingTaskPush == route,

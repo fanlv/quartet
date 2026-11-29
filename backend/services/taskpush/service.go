@@ -31,6 +31,7 @@ type Service struct {
 	repoErr        error
 	messages       *repository.PushMessageRepo
 	messagesErr    error
+	messagesMu     sync.RWMutex
 	authorize      func(sessionHash, userID string) (bool, error)
 	lookupJobTitle func(jobID string) (string, bool)
 
@@ -251,6 +252,11 @@ func (s *Service) Run(ctx context.Context) {
 	if err := errors.Join(s.repoErr, s.runtime.Load().err); err != nil {
 		logger.Warnf(ctx, "[apns] unable to enable task push: %v", err)
 	}
+	if s.messages != nil {
+		if err := s.messages.FinishHistoryCleanup(ctx); err != nil {
+			logger.Warnf(ctx, "[apns] finish push message cleanup: %v", err)
+		}
+	}
 	if s.repo == nil {
 		return
 	}
@@ -373,6 +379,10 @@ type deliveryResult struct {
 }
 
 func (s *Service) deliver(ctx context.Context, item deliveryItem) *deliveryResult {
+	if item.event.MessageID != "" {
+		s.messagesMu.RLock()
+		defer s.messagesMu.RUnlock()
+	}
 	now := time.Now().UTC()
 	runtime := s.runtime.Load()
 	if !runtime.accepts(item.event, now) {
@@ -452,7 +462,7 @@ func (s *Service) saveDelivery(result deliveryResult) error {
 	return s.repo.Update(func(state *model.PushState) bool {
 		changed := recordSendResult(state, result.send)
 		dispatch, ok := state.Dispatches[result.event.ID]
-		if !ok {
+		if !ok || dispatch.Event != result.event || dispatch.Deliveries[result.bindingID].ID != result.delivery.ID {
 			return changed
 		}
 		dispatch.Deliveries[result.bindingID] = result.delivery

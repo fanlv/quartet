@@ -997,7 +997,7 @@ function WorkspaceApp() {
               <StatsPage currentWorkspaceId={currentWorkspace?.id} onJumpToWorkspace={handleJumpToWorkspace} />
             )}
             {workspaceView === 'timers' && <TimerManagement permissions={principal.permissions} />}
-            {workspaceView === 'pushMessages' && <PushMessagesPage key={principal.user.id} />}
+            {workspaceView === 'pushMessages' && <PushMessagesPage key={principal.user.id} refreshKey={homeRefreshKey} />}
             {workspaceView === 'graph' && (
               <GraphWorkflowPage
                 workspaceId={currentWorkspace?.id}

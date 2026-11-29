@@ -14,13 +14,15 @@ import (
 	"time"
 
 	"github.com/fanlv/quartet/backend/pkg/fileserver"
+	"github.com/fanlv/quartet/backend/repository"
 	"github.com/fanlv/quartet/backend/types/model"
 	typepath "github.com/fanlv/quartet/backend/types/path"
 )
 
 const (
-	TasksID   = "tasks"
-	UploadsID = "uploads"
+	TasksID        = "tasks"
+	UploadsID      = "uploads"
+	PushMessagesID = "push-messages"
 )
 
 var (
@@ -33,12 +35,18 @@ type HistoryJobs interface {
 	MarkHistoryDeleted(preview *model.Job, before time.Time) (bool, error)
 }
 
+type HistoryPushMessages interface {
+	HistoryMessageCandidates(context.Context, time.Time) ([]repository.PushMessageHistoryEntry, error)
+	RemoveHistoryMessage(repository.PushMessageHistoryEntry, time.Time) (bool, error)
+}
+
 type historyPlan struct {
 	preview model.StorageHistoryPreview
 	before  time.Time
 	memory  string
 	jobs    []historyJob
 	files   []historyFile
+	pushes  []repository.PushMessageHistoryEntry
 }
 
 type historyJob struct {
@@ -52,15 +60,15 @@ type historyFile struct {
 	info fs.FileInfo
 }
 
-func (s *Service) PreviewHistory(ctx context.Context, filter model.StorageHistoryFilter, jobs HistoryJobs) (model.StorageHistoryPreview, error) {
+func (s *Service) PreviewHistory(ctx context.Context, filter model.StorageHistoryFilter, jobs HistoryJobs, messages HistoryPushMessages) (model.StorageHistoryPreview, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	plan, err := planHistory(ctx, filter, jobs)
+	plan, err := planHistory(ctx, filter, jobs, messages)
 	return plan.preview, err
 }
 
 func (s *Service) CleanupHistory(
-	ctx context.Context, request model.StorageHistoryCleanupRequest, jobs HistoryJobs,
+	ctx context.Context, request model.StorageHistoryCleanupRequest, jobs HistoryJobs, messages HistoryPushMessages,
 	deleteMarkedJob func(context.Context, *model.Job) error,
 ) (model.StorageHistoryCleanupResult, error) {
 	var result model.StorageHistoryCleanupResult
@@ -73,7 +81,7 @@ func (s *Service) CleanupHistory(
 	defer s.cleanupMu.Unlock()
 
 	scanCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	plan, err := planHistory(scanCtx, request.StorageHistoryFilter, jobs)
+	plan, err := planHistory(scanCtx, request.StorageHistoryFilter, jobs, messages)
 	cancel()
 	if err != nil {
 		return result, err
@@ -83,10 +91,13 @@ func (s *Service) CleanupHistory(
 	}
 	result.SkippedCount = plan.preview.SkippedCount
 
-	if request.Target == TasksID {
+	switch request.Target {
+	case TasksID:
 		err = plan.removeJobs(ctx, jobs, deleteMarkedJob, &result)
-	} else {
+	case UploadsID:
 		err = plan.removeAttachments(ctx, &result)
+	case PushMessagesID:
+		err = plan.removePushMessages(ctx, messages, &result)
 	}
 	if err != nil {
 		result.Error = err.Error()
@@ -94,9 +105,9 @@ func (s *Service) CleanupHistory(
 	return result, nil
 }
 
-func planHistory(ctx context.Context, filter model.StorageHistoryFilter, jobs HistoryJobs) (historyPlan, error) {
+func planHistory(ctx context.Context, filter model.StorageHistoryFilter, jobs HistoryJobs, messages HistoryPushMessages) (historyPlan, error) {
 	var plan historyPlan
-	if (filter.Target != TasksID && filter.Target != UploadsID) ||
+	if (filter.Target != TasksID && filter.Target != UploadsID && filter.Target != PushMessagesID) ||
 		(filter.WorkspaceID != "" && (filter.Target != TasksID || !storageID(filter.WorkspaceID))) {
 		return plan, fmt.Errorf("%w: %s workspace %q", ErrInvalidHistoryFilter, filter.Target, filter.WorkspaceID)
 	}
@@ -113,10 +124,13 @@ func planHistory(ctx context.Context, filter model.StorageHistoryFilter, jobs Hi
 	}
 	plan.memory, plan.before = memory, before
 
-	if filter.Target == TasksID {
+	switch filter.Target {
+	case TasksID:
 		err = plan.scanJobs(ctx, filter.WorkspaceID, jobs)
-	} else {
+	case UploadsID:
 		err = plan.scanAttachments(ctx)
+	case PushMessagesID:
+		plan.pushes, err = messages.HistoryMessageCandidates(ctx, before)
 	}
 	if err != nil {
 		return plan, err
@@ -136,9 +150,34 @@ func planHistory(ctx context.Context, filter model.StorageHistoryFilter, jobs Hi
 		fmt.Fprintf(hash, "%q %d %d\n", file.name, file.info.ModTime().UnixNano(), file.info.Size())
 		plan.preview.Bytes += file.info.Size()
 	}
-	plan.preview.Count = len(plan.jobs) + len(plan.files)
+	for _, entry := range plan.pushes {
+		fmt.Fprintf(hash, "%q %q %d %q %d %d %d\n", entry.UserID, entry.ID, entry.CreatedAt, entry.Fingerprint,
+			entry.Bytes, entry.MetadataAt, entry.ContentAt)
+		plan.preview.Bytes += entry.Bytes
+	}
+	plan.preview.Count = len(plan.jobs) + len(plan.files) + len(plan.pushes)
 	plan.preview.Snapshot = hex.EncodeToString(hash.Sum(nil))
 	return plan, nil
+}
+
+func (p *historyPlan) removePushMessages(ctx context.Context, messages HistoryPushMessages, result *model.StorageHistoryCleanupResult) error {
+	var failures []error
+	for _, message := range p.pushes {
+		if err := ctx.Err(); err != nil {
+			return errors.Join(append(failures, err)...)
+		}
+		removed, err := messages.RemoveHistoryMessage(message, p.before)
+		switch {
+		case err != nil:
+			failures = append(failures, fmt.Errorf("push message %s: %w", message.ID, err))
+		case !removed:
+			result.SkippedCount++
+		default:
+			result.RemovedCount++
+			result.RemovedBytes += message.Bytes
+		}
+	}
+	return errors.Join(failures...)
 }
 
 func storageID(id string) bool {

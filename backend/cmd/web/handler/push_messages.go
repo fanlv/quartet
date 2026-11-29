@@ -5,9 +5,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
+	"strings"
 
 	"github.com/cloudwego/hertz/pkg/app"
 	"github.com/fanlv/quartet/backend/pkg/httputil"
@@ -15,8 +17,10 @@ import (
 	"github.com/fanlv/quartet/backend/types/model"
 	"github.com/google/uuid"
 	"github.com/yuin/goldmark"
+	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/extension"
 	markdownhtml "github.com/yuin/goldmark/renderer/html"
+	"github.com/yuin/goldmark/text"
 )
 
 var pushMessageMarkdown = goldmark.New(
@@ -57,7 +61,7 @@ func (h *Handler) PushMessageSend(ctx context.Context, c *app.RequestContext) {
 
 func (h *Handler) PushMessageList(ctx context.Context, c *app.RequestContext) {
 	principal, _ := CurrentPrincipal(c)
-	page, err := h.taskPush.ListMessages(principal.User.ID, c.Query("cursor"))
+	page, err := h.taskPush.ListMessages(ctx, principal.User.ID, c.Query("cursor"), c.Query("q"))
 	if err != nil {
 		writePushMessageError(ctx, c, err)
 		return
@@ -79,15 +83,37 @@ func (h *Handler) PushMessageGet(ctx context.Context, c *app.RequestContext) {
 		return
 	}
 	if c.Query("format") == "html" {
-		var document bytes.Buffer
-		if err := pushMessageMarkdown.Convert([]byte(message.Content), &document); err != nil {
+		if err := renderPushMessage(&message); err != nil {
 			writePushMessageError(ctx, c, err)
 			return
 		}
-		message.Content = document.String()
 	}
 	c.Header("Cache-Control", "no-store")
 	c.JSON(http.StatusOK, message)
+}
+
+func renderPushMessage(message *model.PushMessage) error {
+	source := []byte(message.Content)
+	tree := pushMessageMarkdown.Parser().Parse(text.NewReader(source))
+	err := ast.Walk(tree, func(node ast.Node, entering bool) (ast.WalkStatus, error) {
+		if heading, ok := node.(*ast.Heading); entering && ok {
+			if label := strings.TrimSpace(string(heading.Text(source))); label != "" {
+				id := fmt.Sprintf("section-%d", len(message.Outline)+1)
+				heading.SetAttributeString("id", []byte(id))
+				message.Outline = append(message.Outline, model.PushMessageHeading{ID: id, Title: label, Level: heading.Level})
+			}
+		}
+		return ast.WalkContinue, nil
+	})
+	if err != nil {
+		return err
+	}
+	var document bytes.Buffer
+	if err := pushMessageMarkdown.Renderer().Render(&document, source, tree); err != nil {
+		return err
+	}
+	message.Content = document.String()
+	return nil
 }
 
 func writePushMessageError(ctx context.Context, c *app.RequestContext, err error) {

@@ -164,8 +164,10 @@ struct APIClient: @unchecked Sendable {
         try await request(path: "api/v1/push/registrations/\(installationID)", timeout: 8)
     }
 
-    func pushMessages(cursor: String?) async throws -> PushMessagePage {
-        let query = cursor.map { [URLQueryItem(name: "cursor", value: $0)] } ?? []
+    func pushMessages(search: String, cursor: String?) async throws -> PushMessagePage {
+        var query: [URLQueryItem] = []
+        if !search.isEmpty { query.append(URLQueryItem(name: "q", value: search)) }
+        if let cursor { query.append(URLQueryItem(name: "cursor", value: cursor)) }
         return try await request(path: "api/v1/push/messages", query: query)
     }
 

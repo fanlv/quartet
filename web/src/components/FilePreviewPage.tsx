@@ -15,13 +15,8 @@ import { DEFAULT_WORKSPACE_ID, getLastUsedWorkspaceId } from '../utils/workspace
 import { FileBrowser } from './FileBrowser';
 import { MermaidDiagram } from './MermaidDiagram';
 import { SourceCode } from './FileViewer/SourceCode';
+import { assignMarkdownHeadingIds, type MarkdownOutlineItem } from '../utils/markdownOutline';
 import './FilePreviewPage.css';
-
-interface MarkdownOutlineItem {
-  id: string;
-  label: string;
-  depth: number;
-}
 
 const markdownExtensions = new Set(['.md', '.markdown', '.mdown', '.mkd', '.mkdn', '.mdx']);
 const htmlExtensions = new Set(['.html', '.htm']);
@@ -130,46 +125,6 @@ function nodeText(node: ReactNode): string {
     if (isValidElement<{ children?: ReactNode }>(child)) return nodeText(child.props.children);
     return '';
   }).join('');
-}
-
-function headingSlug(label: string): string {
-  return label
-    .normalize('NFKC')
-    .trim()
-    .toLocaleLowerCase()
-    .replace(/[^\p{Letter}\p{Number}\p{Mark}_\s-]/gu, '')
-    .replace(/\s+/g, '-')
-    .replace(/-+/g, '-')
-    .replace(/^-|-$/g, '') || 'section';
-}
-
-function assignMarkdownHeadingIds(article: HTMLElement): MarkdownOutlineItem[] {
-  const usedIds = new Set<string>();
-  const headings = Array.from(article.querySelectorAll<HTMLHeadingElement>('h1, h2, h3, h4, h5, h6'))
-    .filter((heading) => heading.textContent?.trim());
-  const minimumLevel = headings.reduce((minimum, heading) => (
-    Math.min(minimum, Number(heading.tagName.slice(1)))
-  ), 6);
-
-  return headings.map((heading) => {
-    const label = heading.textContent?.trim() || '';
-    const level = Number(heading.tagName.slice(1));
-    const baseId = heading.id.trim() || headingSlug(label);
-    let id = baseId;
-    let duplicateIndex = 2;
-    while (usedIds.has(id)) {
-      id = `${baseId}-${duplicateIndex}`;
-      duplicateIndex += 1;
-    }
-    usedIds.add(id);
-    heading.id = id;
-
-    return {
-      id,
-      label,
-      depth: Math.min(4, Math.max(0, level - minimumLevel)),
-    };
-  });
 }
 
 const headingScrollKeys = new Set(['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'Home', 'End', ' ']);

@@ -29,6 +29,9 @@
     "title": "推送消息",
     "back": "返回推送列表",
     "empty": "暂无推送消息",
+    "search": "搜索标题或日期",
+    "noResults": "没有符合条件的推送消息。",
+    "select": "选择一条推送消息阅读。",
     "refresh": "刷新",
     "loadMore": "加载更多"
   },
@@ -434,12 +437,21 @@
           "effect": "确认后将永久删除这些文件。历史消息和分享链接中的相关附件将无法打开。",
           "skipped": "跳过 {{count}} 个已变化或已移除的附件。",
           "result": "已清理 {{count}} 个附件，释放 {{size}}。"
+        },
+        "push-messages": {
+          "title": "按日期清理推送消息",
+          "dateRule": "按服务端日期筛选推送记录的创建时间，保留所选当天。",
+          "estimate": "将清理 {{count}} 条推送及其 Markdown 文件，预计释放 {{size}}。",
+          "effect": "确认后将永久删除这些推送及其原文。对应的 iOS 通知将无法再打开正文。",
+          "skipped": "跳过 {{count}} 条已变化或已移除的推送。",
+          "result": "已清理 {{count}} 条推送及其 Markdown 文件，释放 {{size}}。"
         }
       },
       "items": {
         "configuration": { "name": "配置", "description": "账号与权限、Prompt、工作流、定时任务、预置消息和 Agent 配置。" },
         "tasks": { "name": "任务与会话", "description": "任务、聊天记录、工作流执行记录和工作空间配置。" },
         "uploads": { "name": "附件", "description": "聊天上传和即时通讯附件。" },
+        "push-messages": { "name": "推送消息", "description": "CLI 推送存档，每条消息的正文保存为独立的 Markdown 文件。" },
         "im": { "name": "即时通讯", "description": "消息记录和会话映射。" },
         "wechat": { "name": "微信数据", "description": "账号、同步状态和待发送消息。" },
         "user-input": { "name": "用户输入记录" },

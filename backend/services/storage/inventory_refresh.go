@@ -48,7 +48,8 @@ func (s *Service) StartInventory(ctx context.Context, dependencies func() []mode
 	}
 
 	today := time.Now().Format(time.DateOnly)
-	if cached := state.snapshot.ScannedAt; cached == nil || cached.Local().Format(time.DateOnly) != today {
+	hasPushMessages := slices.ContainsFunc(state.snapshot.Items, func(item model.StorageItem) bool { return item.ID == PushMessagesID })
+	if cached := state.snapshot.ScannedAt; cached == nil || cached.Local().Format(time.DateOnly) != today || !hasPushMessages {
 		_ = s.RefreshInventory()
 	}
 	safe.Go(ctx, func() { s.scheduleInventory(ctx, today) })

@@ -43,7 +43,7 @@ export function SettingsPanel({ activeTab, initialTab, workspaceId, onSettingsCh
     case 'im':
       return <IMSettings initialTab={initialTab === 'wechat' ? 'wechat' : 'lark'} />;
     case 'storage':
-      return <DataManagementSettings onJobsChanged={onSettingsChanged} />;
+      return <DataManagementSettings onHistoryChanged={onSettingsChanged} />;
     case 'apns':
       return <APNSSettings />;
     case 'logs':

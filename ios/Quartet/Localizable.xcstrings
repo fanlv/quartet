@@ -1,6 +1,51 @@
 {
   "sourceLanguage" : "zh-Hans",
   "strings" : {
+    "搜索标题或日期": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Search by title or date" } }
+      }
+    },
+    "没有符合条件的推送消息。": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "No push messages match your search." } }
+      }
+    },
+    "按日期清理推送消息": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Clean push messages by date" } }
+      }
+    },
+    "CLI 推送存档，每条消息的正文保存为独立的 Markdown 文件。": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Archived CLI pushes, with each full message saved as a separate Markdown file." } }
+      }
+    },
+    "按服务端日期筛选推送记录的创建时间，保留所选当天。": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "The cutoff follows the server’s calendar and the date each push was created. Messages from the selected day are kept." } }
+      }
+    },
+    "匹配的推送消息": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Matching push messages" } }
+      }
+    },
+    "确认后将永久删除这些推送及其原文。对应的 iOS 通知将无法再打开正文。": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "This permanently deletes the selected messages and their full text. The corresponding iOS notifications will no longer open the message." } }
+      }
+    },
+    "已清理的推送消息": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Deleted push messages" } }
+      }
+    },
+    "跳过已变化或已移除的推送。": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Changed or missing push messages were skipped." } }
+      }
+    },
     "推送消息": {
       "localizations": {
         "en": { "stringUnit": { "state": "translated", "value": "Push messages" } }

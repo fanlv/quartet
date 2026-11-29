@@ -29,6 +29,9 @@
     "title": "Push messages",
     "back": "Back to push messages",
     "empty": "No push messages",
+    "search": "Search by title or date",
+    "noResults": "No push messages match your search.",
+    "select": "Select a push message to read.",
     "refresh": "Refresh",
     "loadMore": "Load more"
   },
@@ -442,12 +445,24 @@
           "skipped_other": "{{count}} changed or missing attachments were skipped.",
           "result_one": "Cleaned {{count}} attachment, freeing {{size}}.",
           "result_other": "Cleaned {{count}} attachments, freeing {{size}}."
+        },
+        "push-messages": {
+          "title": "Clean push messages by date",
+          "dateRule": "The cutoff follows the server’s calendar and the date each push was created. Messages from the selected day are kept.",
+          "estimate_one": "Delete {{count}} push message and its Markdown file to free an estimated {{size}}.",
+          "estimate_other": "Delete {{count}} push messages and their Markdown files to free an estimated {{size}}.",
+          "effect": "This permanently deletes the selected messages and their full text. The corresponding iOS notifications will no longer open the message.",
+          "skipped_one": "{{count}} changed or missing push message was skipped.",
+          "skipped_other": "{{count}} changed or missing push messages were skipped.",
+          "result_one": "Deleted {{count}} push message and its Markdown file, freeing {{size}}.",
+          "result_other": "Deleted {{count}} push messages and their Markdown files, freeing {{size}}."
         }
       },
       "items": {
         "configuration": { "name": "Configuration", "description": "Accounts, permissions, prompts, workflows, timers, message presets, and agent configuration." },
         "tasks": { "name": "Tasks and sessions", "description": "Tasks, chat history, workflow runs, and workspace configuration." },
         "uploads": { "name": "Attachments", "description": "Chat uploads and instant messaging attachments." },
+        "push-messages": { "name": "Push messages", "description": "Archived CLI pushes, with each full message saved as a separate Markdown file." },
         "im": { "name": "Instant messaging", "description": "Message history and conversation mappings." },
         "wechat": { "name": "WeChat data", "description": "Accounts, sync state, and outgoing messages." },
         "user-input": { "name": "User input history" },

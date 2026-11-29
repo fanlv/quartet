@@ -64,6 +64,22 @@ struct JobsView: View {
                     .accessibilityIdentifier("connection-status-button")
                 }
                 .sharedBackgroundVisibility(.hidden)
+                if model.can("job.read") {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button {
+                            model.presentedPushArchive = PushArchivePresentation(messageID: nil)
+                        } label: {
+                            Image(systemName: "bell")
+                                .font(.quartet(.control, weight: .semibold))
+                                .frame(minWidth: 44, minHeight: 44)
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(QuartetTheme.accent)
+                        .accessibilityLabel("推送消息")
+                        .accessibilityIdentifier("jobs-push-messages")
+                    }
+                    .sharedBackgroundVisibility(.hidden)
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { presentsNewConversation = true } label: {
                         Image(systemName: "plus")

@@ -8,8 +8,15 @@ type PushMessageSummary struct {
 
 type PushMessage struct {
 	PushMessageSummary
-	Code    int    `json:"code"`
-	Content string `json:"content"`
+	Code    int                  `json:"code"`
+	Content string               `json:"content"`
+	Outline []PushMessageHeading `json:"outline,omitempty"`
+}
+
+type PushMessageHeading struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	Level int    `json:"level"`
 }
 
 type PushMessagePage struct {

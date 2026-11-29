@@ -26,6 +26,35 @@ struct StorageHistoryCleanupSheet: View {
     private var isTasks: Bool { target == .tasks }
     private var isBusy: Bool { operation != nil }
 
+    private var labels: (dateRule: String, matches: String, effect: String, removed: String, skipped: String) {
+        switch target {
+        case .tasks:
+            (
+                "按服务端日期筛选任务的最后更新时间，保留所选当天。",
+                "匹配的任务",
+                "确认后将永久删除这些任务、聊天记录和工作流执行记录。",
+                "已清理的任务",
+                "跳过运行中、排队中或已变化的任务。"
+            )
+        case .uploads:
+            (
+                "按服务端日期筛选附件的文件修改时间，保留所选当天。",
+                "匹配的附件",
+                "确认后将永久删除这些文件。历史消息和分享链接中的相关附件将无法打开。",
+                "已清理的附件",
+                "跳过已变化或已移除的附件。"
+            )
+        case .pushMessages:
+            (
+                "按服务端日期筛选推送记录的创建时间，保留所选当天。",
+                "匹配的推送消息",
+                "确认后将永久删除这些推送及其原文。对应的 iOS 通知将无法再打开正文。",
+                "已清理的推送消息",
+                "跳过已变化或已移除的推送。"
+            )
+        }
+    }
+
     private func workspaceTitle(for id: String?) -> String {
         guard let id, !id.isEmpty else { return "全部工作空间".localized(in: locale) }
         return workspaces.first { $0.id == id }?.displayName ?? id
@@ -99,9 +128,7 @@ struct StorageHistoryCleanupSheet: View {
                 .environment(\.calendar, Calendar(identifier: .gregorian))
                 .frame(minHeight: 44)
                 .accessibilityIdentifier("storage-history-date")
-            agentSettingsHint(isTasks
-                ? "按服务端日期筛选任务的最后更新时间，保留所选当天。"
-                : "按服务端日期筛选附件的文件修改时间，保留所选当天。")
+            agentSettingsHint(labels.dateRule)
         }
         .font(.quartet(.control))
     }
@@ -111,11 +138,9 @@ struct StorageHistoryCleanupSheet: View {
             if isTasks { LabeledContent("工作空间", value: workspaceTitle(for: review.request.workspaceId)) }
             Text(AppLanguage.localizedFormat("清理 %@ 之前的数据，保留当天。", review.request.beforeDate))
             if review.preview.count > 0 {
-                metric(isTasks ? "匹配的任务" : "匹配的附件", count(review.preview.count))
+                metric(labels.matches, count(review.preview.count))
                 metric("预计释放空间", size(review.preview.bytes))
-                agentSettingsHint(isTasks
-                    ? "确认后将永久删除这些任务、聊天记录和工作流执行记录。"
-                    : "确认后将永久删除这些文件。历史消息和分享链接中的相关附件将无法打开。")
+                agentSettingsHint(labels.effect)
             } else {
                 agentSettingsHint("没有符合条件的项目。")
             }
@@ -134,7 +159,7 @@ struct StorageHistoryCleanupSheet: View {
 
     private func resultCard(_ result: StorageHistoryCleanupResult) -> some View {
         AgentSettingsCard {
-            metric(isTasks ? "已清理的任务" : "已清理的附件", count(result.removedCount))
+            metric(labels.removed, count(result.removedCount))
             metric("已释放空间", size(result.removedBytes))
             if result.skippedCount > 0 { skippedRows(result.skippedCount) }
             if let detail = result.error {
@@ -155,7 +180,7 @@ struct StorageHistoryCleanupSheet: View {
     @ViewBuilder
     private func skippedRows(_ skipped: Int) -> some View {
         metric("已跳过", count(skipped))
-        agentSettingsHint(isTasks ? "跳过运行中、排队中或已变化的任务。" : "跳过已变化或已移除的附件。")
+        agentSettingsHint(labels.skipped)
     }
 
     private func metric(_ title: String, _ value: String) -> some View {

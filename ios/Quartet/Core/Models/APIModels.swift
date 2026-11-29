@@ -51,6 +51,7 @@ struct StorageCleanupResponse: Decodable, Sendable {
 
 enum StorageHistoryTarget: String, Encodable, Identifiable, Sendable {
     case tasks, uploads
+    case pushMessages = "push-messages"
 
     var id: String { rawValue }
 
@@ -58,6 +59,7 @@ enum StorageHistoryTarget: String, Encodable, Identifiable, Sendable {
         switch self {
         case .tasks: "job.manage"
         case .uploads: "file.write"
+        case .pushMessages: "system.manage"
         }
     }
 
@@ -65,6 +67,7 @@ enum StorageHistoryTarget: String, Encodable, Identifiable, Sendable {
         switch self {
         case .tasks: "按日期清理会话"
         case .uploads: "按日期清理附件"
+        case .pushMessages: "按日期清理推送消息"
         }
     }
 }
@@ -328,8 +331,15 @@ struct PushMessage: Decodable, Identifiable, Sendable {
     let title: String
     let createdAt: Int64
     let content: String
+    let outline: [PushMessageHeading]?
 
     var date: Date { Date(timeIntervalSince1970: Double(createdAt) / 1_000) }
+}
+
+struct PushMessageHeading: Decodable, Sendable {
+    let id: String
+    let title: String
+    let level: Int
 }
 
 struct PushMessagePage: Decodable, Sendable {

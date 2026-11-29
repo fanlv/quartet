@@ -36,9 +36,9 @@ function StoragePath({ path }: { path: string }) {
   );
 }
 
-const historyPermissions = { tasks: 'job.manage', uploads: 'file.write' } as const;
+const historyPermissions = { tasks: 'job.manage', uploads: 'file.write', 'push-messages': 'system.manage' } as const;
 
-export function DataManagementSettings({ onJobsChanged }: { onJobsChanged?: () => void }) {
+export function DataManagementSettings({ onHistoryChanged }: { onHistoryChanged?: () => void }) {
   const { t, i18n } = useTranslation();
   const principal = useAuthPrincipal();
   const [report, setReport] = useState<StorageOverview>();
@@ -138,7 +138,7 @@ export function DataManagementSettings({ onJobsChanged }: { onJobsChanged?: () =
   const renderItem = (item: StorageItem) => {
     const title = itemTitle(item);
     const description = t(`${key}.items.${item.id}.description`, { defaultValue: '' });
-    const target = item.id === 'tasks' || item.id === 'uploads' ? item.id : null;
+    const target = item.id === 'tasks' || item.id === 'uploads' || item.id === 'push-messages' ? item.id : null;
     return (
       <li className="data-storage-item" key={item.id} data-storage-id={item.id}>
         <div>
@@ -260,7 +260,7 @@ export function DataManagementSettings({ onJobsChanged }: { onJobsChanged?: () =
           onClose={() => setHistoryTarget(undefined)}
           onApplied={() => {
             reload();
-            if (historyTarget === 'tasks') onJobsChanged?.();
+            if (historyTarget !== 'uploads') onHistoryChanged?.();
           }}
         />
       )}

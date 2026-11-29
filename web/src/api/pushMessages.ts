@@ -17,9 +17,11 @@ export interface PushMessagePage {
 
 const endpoint = '/api/v1/push/messages';
 
-export async function loadPushMessages(cursor: string | undefined, signal: AbortSignal) {
-  const query = cursor ? '?' + new URLSearchParams({ cursor }) : '';
-  const response = await fetch(endpoint + query, { cache: 'no-store', signal });
+export async function loadPushMessages(query: string, cursor: string | undefined, signal: AbortSignal) {
+  const params = new URLSearchParams();
+  if (query) params.set('q', query);
+  if (cursor) params.set('cursor', cursor);
+  const response = await fetch(endpoint + '?' + params, { cache: 'no-store', signal });
   return readAPIResponse<PushMessagePage>(response);
 }
 

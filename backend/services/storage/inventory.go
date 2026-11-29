@@ -46,6 +46,7 @@ func managedLocations() []location {
 		{"configuration", typepath.QuartetConfigDir},
 		{TasksID, func() (string, error) { return typepath.LocalWorkspacesDir(), nil }},
 		{UploadsID, typepath.UploadsDir},
+		{PushMessagesID, typepath.PushMessagesDir},
 		{"im", func() (string, error) { return filepath.Dir(typepath.IMJobMappingDir()), nil }},
 		{"wechat", func() (string, error) { return filepath.Dir(typepath.WeChatAccountsDir()), nil }},
 		{"user-input", func() (string, error) { return typepath.UserInputDir(), nil }},
@@ -67,6 +68,7 @@ func scanInventory(ctx context.Context, memory string, dependencies []model.Stor
 	managed := make([]model.StorageItem, len(locations))
 	var scans []func(context.Context)
 	dataChildren := make(map[string]bool)
+	archive, _ := typepath.PushMessagesDir()
 	for i, loc := range locations {
 		path, err := loc.resolve()
 		item := &managed[i]
@@ -83,6 +85,9 @@ func scanInventory(ctx context.Context, memory string, dependencies []model.Stor
 			switch loc.id {
 			case "data":
 				measure(ctx, item, dataChildren)
+			case "state":
+				relative, _ := filepath.Rel(item.Path, archive)
+				measure(ctx, item, map[string]bool{filepath.ToSlash(relative): true})
 			case CacheID:
 				measureCache(ctx, memory, item)
 			default:
