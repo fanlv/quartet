@@ -67,7 +67,7 @@ Sophia 是 Quartet 的原生 SwiftUI 客户端，面向个人内部分发和局�
    }
    ```
 
-4. 在 Xcode 中为 Quartet target 选择自己的签名团队和 Bundle ID。将构建设置 `QUARTET_APNS_ENTITLEMENTS` 设为 `Quartet/QuartetPush.entitlements`，将 `QUARTET_APNS_ENVIRONMENT` 设为 `development` 或 `production`，对应所用的签名，也可以在 `xcodebuild` 调用中传入这两个设置。
+4. 在 Xcode 中为 Quartet target 选择自己的签名团队和 Bundle ID，并打开 Automatically manage signing，让 Xcode 刷新包含推送权限的描述文件。真机 Debug 默认使用 `development`，Release 默认为 TestFlight 等分发场景使用 `production`。如果使用开发签名运行 Release，请将 `QUARTET_APNS_ENVIRONMENT` 覆盖为 `development`。只需本地提醒的真机构建可以将 `QUARTET_APNS_ENTITLEMENTS` 和 `QUARTET_APNS_ENVIRONMENT` 设为空，并在签名设置中关闭 Push Notifications 能力。
 5. 重启 Quartet 后端，在真机登录 Sophia，打开「设置」里的「任务提醒」。状态显示「远程任务提醒已登记」后，用同一账号在 Web 发起任务并锁屏验证。点击通知时，手机需能通过已保存的服务地址访问后端。
 
 后端未配置 APNs 时，已开启任务提醒且拥有系统权限的设备可以使用本地提醒。远程任务提醒发给本次执行的发起账号，每台设备独立开启。 [任务推送方案](../docs/feature/feature-2026-11-29-ios-task-push.md)

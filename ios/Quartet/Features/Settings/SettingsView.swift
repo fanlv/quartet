@@ -478,7 +478,7 @@ private struct TaskPushSettingsRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Toggle(isOn: Binding(get: { push.isEnabled }, set: push.setEnabled)) {
+            Toggle(isOn: Binding(get: { push.isEnabled }, set: { enabled in push.setEnabled(enabled) })) {
                 Label("任务提醒", systemImage: "bell")
                     .font(.quartet(.regular))
             }

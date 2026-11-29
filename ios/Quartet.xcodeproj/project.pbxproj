@@ -471,6 +471,11 @@
 				TargetAttributes = {
 					A50000000000000000000001 = {
 						CreatedOnToolsVersion = 26.0;
+						SystemCapabilities = {
+							com.apple.Push = {
+								enabled = 1;
+							};
+						};
 					};
 					B50000000000000000000001 = {
 						CreatedOnToolsVersion = 26.0;
@@ -678,6 +683,8 @@
 				MARKETING_VERSION = 0.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = fun.fanlv.quartet.ios;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				"QUARTET_APNS_ENTITLEMENTS[sdk=iphoneos*]" = Quartet/QuartetPush.entitlements;
+				"QUARTET_APNS_ENVIRONMENT[sdk=iphoneos*]" = development;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_STRICT_CONCURRENCY = complete;
@@ -708,6 +715,8 @@
 				MARKETING_VERSION = 0.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = fun.fanlv.quartet.ios;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				"QUARTET_APNS_ENTITLEMENTS[sdk=iphoneos*]" = Quartet/QuartetPush.entitlements;
+				"QUARTET_APNS_ENVIRONMENT[sdk=iphoneos*]" = production;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_STRICT_CONCURRENCY = complete;
