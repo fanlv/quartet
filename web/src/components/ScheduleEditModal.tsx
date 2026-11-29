@@ -113,14 +113,22 @@ export function ScheduleEditModal({ schedule, options, optionsError, permissions
       onSubmit={save}
       actions={
         <>
-          {preview ? (
-            <button type="button" className="timer-button" onClick={() => { setError(''); setConfirmation(null); }} disabled={busy}>{t('timers.edit')}</button>
-          ) : (
-            <button type="button" className="timer-button" onClick={onClose} disabled={busy}>{t('common.cancel')}</button>
+          {!preview && (
+            <label className="timer-enable">
+              <input type="checkbox" checked={canEnable ? enabled : Boolean(schedule?.enabled)} disabled={busy || !canEnable} onChange={event => setEnabled(event.target.checked)} />
+              {t('timers.enabled')}
+            </label>
           )}
-          <button className="timer-button timer-button-primary" type="submit" disabled={busy}>
-            {t(busy ? 'common.saving' : preview ? 'timers.confirmEnable' : 'timers.save')}
-          </button>
+          <div className="timer-editor-actions">
+            {preview ? (
+              <button type="button" className="timer-button" onClick={() => { setError(''); setConfirmation(null); }} disabled={busy}>{t('timers.edit')}</button>
+            ) : (
+              <button type="button" className="timer-button" onClick={onClose} disabled={busy}>{t('common.cancel')}</button>
+            )}
+            <button className="timer-button timer-button-primary" type="submit" disabled={busy}>
+              {t(busy ? 'common.saving' : preview ? 'timers.confirmEnable' : 'timers.save')}
+            </button>
+          </div>
         </>
       }
     >
@@ -163,7 +171,7 @@ export function ScheduleEditModal({ schedule, options, optionsError, permissions
               ) : (
                 <label className="timer-field-wide">
                   {t('timers.prompt')}
-                  <textarea className="timer-control" required rows={4} value={prompt} onChange={event => setPrompt(event.target.value)} />
+                  <textarea className="timer-control" required rows={3} value={prompt} onChange={event => setPrompt(event.target.value)} />
                 </label>
               )}
             </div>
@@ -185,7 +193,7 @@ export function ScheduleEditModal({ schedule, options, optionsError, permissions
                 <input className="timer-control" value={workdir} onChange={event => setWorkdir(event.target.value)} placeholder={t('timers.workspaceDefaults')} />
               </label>
               {kind === 'prompt' && (
-                <>
+                <div className="timer-picker-fields timer-field-wide">
                   <div className="timer-picker-field">
                     <span>{t('timers.agent')}</span>
                     <AgentPicker
@@ -193,7 +201,6 @@ export function ScheduleEditModal({ schedule, options, optionsError, permissions
                       value={agent}
                       agents={options.agents}
                       defaultLabel={t('timers.workspaceDefaults')}
-                      customValueLabel={t('timers.agentId')}
                       disabled={busy}
                       onChange={value => {
                         if (value !== agent) setModel('');
@@ -208,12 +215,11 @@ export function ScheduleEditModal({ schedule, options, optionsError, permissions
                       value={model}
                       models={models}
                       defaultLabel={t('timers.workspaceDefaults')}
-                      customValueLabel={t('timers.modelId')}
                       disabled={busy}
                       onChange={setModel}
                     />
                   </div>
-                </>
+                </div>
               )}
             </div>
           </fieldset>
@@ -228,45 +234,45 @@ export function ScheduleEditModal({ schedule, options, optionsError, permissions
                   <option value="single">{t('timers.single')}</option>
                 </select>
               </label>
-              <label>
-                {t('timers.zone')}
-                <input className="timer-control" value={zone} onChange={event => setZone(event.target.value)} placeholder={t('timers.backendDefault')} />
-              </label>
               {single ? (
                 <label>
                   {t('timers.runAt')}
                   <input className="timer-control" type="datetime-local" required value={runAt} onChange={event => setRunAt(event.target.value)} />
                 </label>
               ) : (
-                <>
-                  <label>
-                    {t('timers.frequency')}
-                    <select className="timer-control" value={customCron ? '' : cron} onChange={event => {
-                      setCustomCron(!event.target.value);
-                      if (event.target.value) setCron(event.target.value);
-                    }}>
-                      {repeatPresets.map(([rule, label]) => <option key={rule} value={rule}>{t(label)}</option>)}
-                      <option value="">{t('cron.tabs.custom')}</option>
-                    </select>
-                  </label>
-                  {customCron && (
-                    <label>
-                      {t('timers.cron')}
-                      <input className="timer-control timer-code-input" required value={cron} onChange={event => setCron(event.target.value)} placeholder="0 9 * * *" spellCheck={false} />
-                    </label>
-                  )}
-                  <label>
-                    {t('timers.endDate')}
-                    <input className="timer-control" type="date" value={endDate} onChange={event => setEndDate(event.target.value)} />
-                  </label>
-                </>
+                <label>
+                  {t('timers.frequency')}
+                  <select className="timer-control" value={customCron ? '' : cron} onChange={event => {
+                    setCustomCron(!event.target.value);
+                    if (event.target.value) setCron(event.target.value);
+                  }}>
+                    {repeatPresets.map(([rule, label]) => <option key={rule} value={rule}>{t(label)}</option>)}
+                    <option value="">{t('cron.tabs.custom')}</option>
+                  </select>
+                </label>
+              )}
+              {!single && customCron && (
+                <label className="timer-field-wide">
+                  {t('timers.cron')}
+                  <input className="timer-control timer-code-input" required value={cron} onChange={event => setCron(event.target.value)} placeholder="0 9 * * *" spellCheck={false} />
+                </label>
+              )}
+              <label>
+                {t('timers.zone')}
+                <input className="timer-control" value={zone} onChange={event => setZone(event.target.value)} placeholder={t('timers.backendDefault')} />
+              </label>
+              {!single && (
+                <label>
+                  {t('timers.endDate')}
+                  <input className="timer-control" type="date" value={endDate} onChange={event => setEndDate(event.target.value)} />
+                </label>
               )}
             </div>
           </fieldset>
 
           <fieldset className="timer-form-section" disabled={busy}>
             <legend>{t('timers.limits')}</legend>
-            <div className="timer-fields">
+            <div className="timer-fields timer-limit-fields">
               {!single && (
                 <label>
                   {t('timers.maxRuns')}
@@ -285,11 +291,6 @@ export function ScheduleEditModal({ schedule, options, optionsError, permissions
               )}
             </div>
           </fieldset>
-
-          <label className="timer-enable">
-            <input type="checkbox" checked={canEnable ? enabled : Boolean(schedule?.enabled)} disabled={busy || !canEnable} onChange={event => setEnabled(event.target.checked)} />
-            {t('timers.enabled')}
-          </label>
         </div>
       )}
     </TimerDialog>

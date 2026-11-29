@@ -321,22 +321,6 @@ button.model-dropdown-item:focus-visible {
   flex-shrink: 0;
 }
 
-.model-dropdown-custom-value {
-  display: block;
-  width: calc(100% - 16px);
-  margin: 8px;
-  padding: 6px 8px;
-  border: 1px solid var(--border-strong);
-  border-radius: 6px;
-  color: var(--fg);
-  background: var(--surface);
-  font-size: 13px;
-}
-
-.model-dropdown-custom-value::placeholder {
-  font-size: inherit;
-}
-
 /* Mobile bottom-sheet dropdown */
 .mobile-dropdown-overlay {
   position: fixed;
@@ -381,11 +365,5 @@ button.model-dropdown-item:focus-visible {
   .model-tag {
     max-width: 160px;
     padding: 3px 6px;
-  }
-}
-
-@media (max-width: 520px), (pointer: coarse) {
-  .model-dropdown-custom-value {
-    font-size: 16px;
   }
 }

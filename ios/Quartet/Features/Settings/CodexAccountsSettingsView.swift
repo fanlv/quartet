@@ -66,7 +66,7 @@ struct CodexAccountsSettingsView: View {
     }
 
     private enum SheetPage: Identifiable {
-        case currentDetails(CodexAccountCurrent)
+        case currentDetails
         case actions(CodexAccount)
         case form(String, CodexAccount?)
         case activate(CodexAccount, from: CodexAccountCurrent, appliesCurrentConfig: Bool)
@@ -146,7 +146,7 @@ struct CodexAccountsSettingsView: View {
             VStack(spacing: 16) {
                 if let message { AgentSettingsMessageView(message) }
                 if let snapshot {
-                    currentCard(snapshot.current)
+                    currentCard(snapshot)
                     savedAccounts(snapshot)
                 }
             }
@@ -181,9 +181,9 @@ struct CodexAccountsSettingsView: View {
             .accessibilityIdentifier("codex-account-login")
             Button { openForm("import") } label: { Label("导入账号", systemImage: "square.and.arrow.down") }
                 .accessibilityIdentifier("codex-account-import")
-            if snapshot?.current.managedId != nil {
+            if let current = snapshot?.current, current.account != nil {
                 Button { openForm("capture") } label: { Label("保存本机当前账号", systemImage: "tray.and.arrow.down") }
-                    .accessibilityIdentifier("codex-account-capture")
+                    .accessibilityIdentifier(current.managedId == nil ? "codex-account-capture-current" : "codex-account-capture")
             }
             if snapshot?.hasBackup == true {
                 Button { freezeIntent(); confirmsRestore = true } label: {
@@ -203,65 +203,122 @@ struct CodexAccountsSettingsView: View {
         .accessibilityIdentifier("codex-account-menu")
     }
 
-    private func currentCard(_ current: CodexAccountCurrent) -> some View {
+    private func currentCard(_ snapshot: CodexAccountsResponse) -> some View {
+        let current = snapshot.current
+        let savedAccount = snapshot.accounts.first { $0.id == current.managedId }
+        let showsIdentityDetails = savedAccount.map { sharesTitle($0, in: snapshot.accounts) } ?? false
         let errors = [current.error, current.blockedReason, current.validationError].compactMap { $0 }
-        return AgentSettingsCard("当前 Codex 账号", systemImage: "person.crop.circle") {
-            HStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: 4) {
-                    currentIdentity(current)
-                    if current.status == "external" { agentSettingsHint(statusTitle(current.status)) }
-                    if !current.availability.isEmpty {
-                        agentSettingsHint(availabilityTitle(current.availability))
+        return AgentSettingsCard {
+            accountRow(
+                current.account ?? savedAccount, target: .current, current: current, showsIdentityDetails: showsIdentityDetails
+            ) {
+                if let savedAccount {
+                    accountActionsButton(savedAccount)
+                } else {
+                    iconButton("ellipsis", label: "状态详情".localizedForApp, id: "codex-account-current-details") {
+                        page = .currentDetails
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                iconButton("info.circle", label: "状态详情".localizedForApp, id: "codex-account-current-details") {
-                    page = .currentDetails(current)
-                }
+            }
+            if current.status == "external" { agentSettingsHint(statusTitle(current.status)) }
+            if current.account != nil, !current.availability.isEmpty, current.availability != "available" {
+                agentSettingsHint(availabilityTitle(current.availability))
             }
             if !errors.isEmpty {
                 errorButton(errors.joined(separator: "\n\n"), title: "查看错误详情".localizedForApp)
             }
-            if current.managedId == nil && current.account != nil {
-                action("保存本机当前账号", icon: "tray.and.arrow.down", id: "codex-account-capture-current") { openForm("capture") }
+        }
+    }
+
+    private func usageRead(for request: UsageRequest) -> UsageRead? {
+        guard let read = usageReads[request.target], read.request.server == request.server,
+              read.request.revision == request.revision else { return nil }
+        return read
+    }
+
+    @ViewBuilder
+    private func usageSummary(for request: UsageRequest?, account: CodexAccount?) -> some View {
+        if let request {
+            let read = usageRead(for: request)
+            if let response = read?.response {
+                usageOverview(response.usage)
+            } else if read?.request == request, let error = read?.error {
+                usageError(error, request: request, title: "用量加载失败")
+            } else {
+                ProgressView()
+                    .controlSize(.small)
+                    .tint(QuartetTheme.accent)
+                    .accessibilityLabel("正在读取 Codex 用量…".localizedForApp)
             }
-            if current.managedId == nil {
-                agentSettingsDivider()
-                accountUsage(.current, account: current.account, current: current)
+        } else if let account, account.authType == "api_key", accountTitle(account) != "API Key 登录".localizedForApp {
+            agentSettingsHint("API Key 登录")
+        }
+    }
+
+    private func usageOverview(_ usage: CodexAgentUsage) -> some View {
+        let windows = [usage.primaryWindow, usage.secondaryWindow].compactMap { $0 }
+        var badges = windows.enumerated().map { index, window in
+            QuartetUsageBadge(
+                id: "window-\(index)", label: windowTitle(window.limitWindowSeconds, compact: true),
+                text: remainingUsage(window.usedPercent).label, percent: window.usedPercent
+            )
+        }
+        if badges.isEmpty, let limit = usage.spendLimit {
+            let remaining = limit.remaining.map { AppLanguage.localizedFormat("剩余 %@", spendAmount($0, unit: limit.unit)) }
+                ?? limit.usedPercent.map { remainingUsage($0).label }
+            if limit.reached == true {
+                badges.append(QuartetUsageBadge(id: "spend", text: "已达支出上限".localizedForApp, percent: 100))
+            } else if let remaining {
+                badges.append(QuartetUsageBadge(id: "spend", text: remaining, percent: limit.usedPercent))
+            }
+        }
+
+        return WrappingHStack(spacing: 8, rowAlignment: .center) {
+            if let plan = AgentUsageFormat.plan(usage.planType) {
+                Text(plan)
+                    .font(.quartet(.detail))
+                    .foregroundStyle(QuartetTheme.secondaryText)
+                    .accessibilityLabel(AppLanguage.localizedFormat("套餐 · %@", plan))
+            }
+            if !badges.isEmpty {
+                QuartetUsageBadgeRow(badges: badges)
+            } else if usage.spendLimit == nil {
+                Text("暂未提供用量")
+                    .font(.quartet(.detail))
+                    .foregroundStyle(QuartetTheme.secondaryText)
             }
         }
     }
 
-    private func accountUsage(_ target: UsageTarget, account: CodexAccount?, current: CodexAccountCurrent? = nil) -> some View {
+    private func usageError(_ error: String, request: UsageRequest, title: String) -> some View {
+        let identifier = switch request.target {
+        case .current: "codex-account-usage-error"
+        case .saved(let id): "codex-account-usage-error-\(id)"
+        }
+        return errorButton(error, title: title.localizedForApp, identifier: identifier)
+    }
+
+    private func accountUsageDetails(_ target: UsageTarget, account: CodexAccount?, current: CodexAccountCurrent? = nil) -> some View {
         let request = usageRequest(for: target)
-        return VStack(alignment: .leading, spacing: 8) {
-            agentSettingsFieldLabel("订阅用量")
+        return AgentSettingsCard("订阅用量") {
             if let request {
-                let read = usageReads[target]
+                let read = usageRead(for: request)
                 let isUpdating = read?.request != request
                 if isUpdating { agentSettingsHint("正在读取 Codex 用量…") }
-                if read?.request.server == request.server, read?.request.revision == request.revision {
-                    if let response = read?.response {
-                        usageContent(response.usage)
-                        if let current {
-                            resetCards(response, current: current, liveRevision: request.revision, isUpdating: isUpdating)
-                        }
+                if let response = read?.response {
+                    usageContent(response.usage)
+                    if let current {
+                        resetCards(response, current: current, liveRevision: request.revision, isUpdating: isUpdating)
                     }
-                    if !isUpdating, let error = read?.error {
-                        errorButton(
-                            error, title: "用量加载失败，查看完整错误".localizedForApp,
-                            identifier: current != nil ? "codex-account-usage-error" : "codex-account-usage-error-\(account?.id ?? "")"
-                        )
-                    }
+                }
+                if !isUpdating, let error = read?.error {
+                    usageError(error, request: request, title: "用量加载失败，查看完整错误")
                 }
             } else {
                 agentSettingsHint(current?.blockedReason != nil ? "处理账号状态问题后，即可查询用量。"
                     : account?.authType == "api_key" ? "订阅用量适用于 ChatGPT 登录。"
                     : "登录 ChatGPT 账号后可查看用量。")
             }
-        }
-        .task(id: request) {
-            if let request { await loadUsage(request) }
         }
     }
 
@@ -348,9 +405,7 @@ struct CodexAccountsSettingsView: View {
     }
 
     private func usageProgress(_ percent: Double, title: String) -> some View {
-        let remaining = min(100, max(0, 100 - percent))
-        let percentLabel = (remaining / 100).formatted(.percent.precision(.fractionLength(0...1)).locale(locale))
-        let remainingLabel = AppLanguage.localizedFormat("剩余 %@", percentLabel)
+        let (remaining, remainingLabel) = remainingUsage(percent)
         return ProgressView(value: remaining, total: 100) {
             Text(remainingLabel)
                 .font(.quartet(.detail, weight: .semibold))
@@ -361,10 +416,24 @@ struct CodexAccountsSettingsView: View {
         .accessibilityValue(remainingLabel)
     }
 
-    private func windowTitle(_ seconds: Int64) -> String {
-        let units: [(Int64, String)] = [(86_400, "%lld 天窗口"), (3_600, "%lld 小时窗口"), (60, "%lld 分钟窗口"), (1, "%lld 秒窗口")]
-        guard seconds > 0, let (size, format) = units.first(where: { seconds % $0.0 == 0 }) else { return "额度窗口".localizedForApp }
-        return AppLanguage.localizedFormat(format, seconds / size)
+    private func remainingUsage(_ usedPercent: Double) -> (percent: Double, label: String) {
+        let remaining = min(100, max(0, 100 - usedPercent))
+        let percentLabel = (remaining / 100).formatted(.percent.precision(.fractionLength(0...1)).locale(locale))
+        return (remaining, AppLanguage.localizedFormat("剩余 %@", percentLabel))
+    }
+
+    private func windowTitle(_ seconds: Int64, compact: Bool = false) -> String {
+        let units: [(size: Int64, unit: Duration.UnitsFormatStyle.Unit, format: String)] = [
+            (86_400, .days, "%lld 天窗口"), (3_600, .hours, "%lld 小时窗口"),
+            (60, .minutes, "%lld 分钟窗口"), (1, .seconds, "%lld 秒窗口")
+        ]
+        guard seconds > 0, let unit = units.first(where: { seconds % $0.size == 0 }) else {
+            return (compact ? "额度" : "额度窗口").localizedForApp
+        }
+        if compact {
+            return Duration.seconds(seconds).formatted(.units(allowed: [unit.unit], width: .abbreviated).locale(locale))
+        }
+        return AppLanguage.localizedFormat(unit.format, seconds / unit.size)
     }
 
     private func spendAmount(_ amount: Double, unit: String?) -> String {
@@ -378,7 +447,8 @@ struct CodexAccountsSettingsView: View {
     }
 
     private func usageDate(_ seconds: Int64) -> String {
-        Date(timeIntervalSince1970: Double(seconds)).formatted(.dateTime.year().month().day().hour().minute().locale(locale))
+        Date(timeIntervalSince1970: Double(seconds))
+            .formatted(.dateTime.year().month(.twoDigits).day(.twoDigits).hour().minute().locale(locale))
     }
 
     private func resetExpiry(_ card: CodexResetCard) -> String {
@@ -386,77 +456,99 @@ struct CodexAccountsSettingsView: View {
         return AppLanguage.localizedFormat("%@ 到期", usageDate(expiresAt))
     }
 
+    @ViewBuilder
     private func savedAccounts(_ snapshot: CodexAccountsResponse) -> some View {
-        let accounts = snapshot.accounts.filter { $0.id == snapshot.current.managedId }
-            + snapshot.accounts.filter { $0.id != snapshot.current.managedId }
-        return AgentSettingsCard("已保存的账号") {
-            if accounts.isEmpty {
-                agentSettingsHint("登录、导入或保存当前账号后，可在这里切换。")
-            } else {
-                VStack(spacing: 6) {
+        let accounts = snapshot.accounts.filter { $0.id != snapshot.current.managedId }
+        if !accounts.isEmpty {
+            AgentSettingsCard("其他账号") {
+                VStack(spacing: 10) {
                     ForEach(Array(accounts.enumerated()), id: \.element.id) { index, account in
                         if index > 0 { agentSettingsDivider() }
-                        accountRow(account, snapshot: snapshot)
+                        accountRow(account, target: .saved(account.id), showsIdentityDetails: sharesTitle(account, in: snapshot.accounts)) {
+                            HStack(spacing: 4) {
+                                switchButton(account, from: snapshot.current)
+                                accountActionsButton(account)
+                            }
+                        }
                     }
                 }
             }
+        } else if snapshot.accounts.isEmpty {
+            agentSettingsHint("登录、导入或保存当前账号后，可在这里切换。")
+                .padding(.horizontal, 4)
         }
     }
 
-    private func accountRow(_ account: CodexAccount, snapshot: CodexAccountsResponse) -> some View {
-        let current = account.id == snapshot.current.managedId ? snapshot.current : nil
-        return VStack(alignment: .leading, spacing: 8) {
-            accountRowHeader(account, snapshot: snapshot)
-            accountUsage(current == nil ? .saved(account.id) : .current, account: current?.account ?? account, current: current)
-        }
-    }
-
-    private func accountRowHeader(_ account: CodexAccount, snapshot: CodexAccountsResponse) -> some View {
-        let isCurrent = account.id == snapshot.current.managedId
-        let sharesNameAndEmail = snapshot.accounts.contains {
-            $0.id != account.id && $0.name == account.name && $0.email == account.email
-        }
+    private func accountRow<Trailing: View>(
+        _ account: CodexAccount?, target: UsageTarget, current: CodexAccountCurrent? = nil,
+        showsIdentityDetails: Bool = false, @ViewBuilder actions: () -> Trailing
+    ) -> some View {
+        let request = usageRequest(for: target)
         let layout = dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
             : AnyLayout(HStackLayout(spacing: 8))
 
-        return layout {
-            accountIdentity(account, showsWorkspace: sharesNameAndEmail)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            HStack(spacing: 4) {
-                if isCurrent {
-                    Label("当前使用", systemImage: "checkmark")
-                        .font(.quartet(.detail, weight: .semibold))
-                        .foregroundStyle(QuartetTheme.accent)
-                        .accessibilityIdentifier("codex-account-active-\(account.id)")
-                } else {
-                    Button {
-                        openActivation(account, from: snapshot.current)
-                    } label: {
-                        Text("切换")
-                            .font(.quartet(.control, weight: .semibold))
-                            .foregroundStyle(QuartetTheme.accent)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 6)
-                            .background(QuartetTheme.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
-                            .frame(minWidth: 44, minHeight: 44)
-                            .contentShape(Rectangle())
+        return VStack(alignment: .leading, spacing: 4) {
+            layout {
+                VStack(alignment: .leading, spacing: 4) {
+                    if let current {
+                        if account != nil {
+                            Label("当前使用", systemImage: "checkmark.circle.fill")
+                                .font(.quartet(.detail, weight: .semibold))
+                                .foregroundStyle(QuartetTheme.accentDeep)
+                                .accessibilityIdentifier("codex-account-active-\(current.managedId ?? "current")")
+                        } else {
+                            agentSettingsFieldLabel("当前账号")
+                        }
                     }
-                    .buttonStyle(.plain)
-                    .disabled(isBusy)
-                    .accessibilityLabel(AppLanguage.localizedFormat("切换到 %@", accountTitle(account)))
-                    .accessibilityIdentifier("codex-account-switch-\(account.id)")
+                    if let account {
+                        accountIdentity(account, showsEmail: showsIdentityDetails, showsWorkspace: showsIdentityDetails)
+                    } else if let current {
+                        identityTitle(statusTitle(current.status).localizedForApp)
+                    }
                 }
-                iconButton(
-                    "ellipsis",
-                    label: AppLanguage.localizedFormat("%@ 的账号操作", accountTitle(account)),
-                    id: "codex-account-actions-\(account.id)"
-                ) {
-                    freezeIntent()
-                    page = .actions(account)
-                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                actions().fixedSize(horizontal: true, vertical: false)
             }
-            .fixedSize(horizontal: true, vertical: false)
+            usageSummary(for: request, account: account)
+        }
+        .task(id: request) {
+            if let request { await loadUsage(request) }
+        }
+    }
+
+    private func sharesTitle(_ account: CodexAccount, in accounts: [CodexAccount]) -> Bool {
+        let title = accountTitle(account)
+        return accounts.contains { $0.id != account.id && title.caseInsensitiveCompare(accountTitle($0)) == .orderedSame }
+    }
+
+    private func switchButton(_ account: CodexAccount, from current: CodexAccountCurrent) -> some View {
+        Button {
+            openActivation(account, from: current)
+        } label: {
+            Text("切换")
+                .font(.quartet(.control, weight: .semibold))
+                .foregroundStyle(QuartetTheme.accent)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(QuartetTheme.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(isBusy)
+        .accessibilityLabel(AppLanguage.localizedFormat("切换到 %@", accountTitle(account)))
+        .accessibilityIdentifier("codex-account-switch-\(account.id)")
+    }
+
+    private func accountActionsButton(_ account: CodexAccount) -> some View {
+        iconButton(
+            "ellipsis",
+            label: AppLanguage.localizedFormat("%@ 的账号操作", accountTitle(account)),
+            id: "codex-account-actions-\(account.id)"
+        ) {
+            freezeIntent()
+            page = .actions(account)
         }
     }
 
@@ -469,11 +561,11 @@ struct CodexAccountsSettingsView: View {
         }
     }
 
-    private func accountIdentity(_ account: CodexAccount, showsWorkspace: Bool = false) -> some View {
+    private func accountIdentity(_ account: CodexAccount, showsEmail: Bool = true, showsWorkspace: Bool = false) -> some View {
         let title = accountTitle(account)
         return VStack(alignment: .leading, spacing: 4) {
             identityTitle(title)
-            if let email = account.email, !email.isEmpty, email.caseInsensitiveCompare(title) != .orderedSame {
+            if showsEmail, let email = account.email, !email.isEmpty, email.caseInsensitiveCompare(title) != .orderedSame {
                 agentSettingsHint(email)
             }
             if showsWorkspace {
@@ -498,13 +590,18 @@ struct CodexAccountsSettingsView: View {
 
     private func currentDetails(_ current: CodexAccountCurrent) -> some View {
         AgentSettingsCard {
-            currentIdentity(current)
-            if current.account != nil { agentSettingsHint(statusTitle(current.status)) }
-            AgentSettingsMonoRow(label: "目录", value: current.home)
-            detail("auth.json: \((current.hasAuth ? "已存在" : "缺失").localizedForApp) · config.toml: \((current.hasConfig ? "已存在" : "缺失").localizedForApp)")
-            detail("\("Agent 可用性".localizedForApp): \(availabilityTitle(current.availability).localizedForApp)")
-            agentSettingsHint("账号库由此 Quartet 后端共享。切换影响后续 Codex 执行；请先退出使用同一目录的外部 Codex CLI 或 IDE 会话。")
+            currentIdentity(current, showsWorkspace: true)
+            currentStatusDetails(current)
         }
+    }
+
+    @ViewBuilder
+    private func currentStatusDetails(_ current: CodexAccountCurrent) -> some View {
+        if current.account != nil { agentSettingsHint(statusTitle(current.status)) }
+        AgentSettingsMonoRow(label: "目录", value: current.home)
+        detail("auth.json: \((current.hasAuth ? "已存在" : "缺失").localizedForApp) · config.toml: \((current.hasConfig ? "已存在" : "缺失").localizedForApp)")
+        detail("\("Agent 可用性".localizedForApp): \(availabilityTitle(current.availability).localizedForApp)")
+        agentSettingsHint("账号库由此 Quartet 后端共享。切换影响后续 Codex 执行；请先退出使用同一目录的外部 Codex CLI 或 IDE 会话。")
     }
 
     private func accountDetails(_ account: CodexAccount) -> some View {
@@ -569,11 +666,17 @@ struct CodexAccountsSettingsView: View {
                 ScrollView {
                     VStack(spacing: 16) {
                         switch page {
-                        case .currentDetails(let current):
-                            currentDetails(current)
+                        case .currentDetails:
+                            if let current = snapshot?.current {
+                                if let account = current.account {
+                                    accountUsageDetails(.current, account: account, current: current)
+                                }
+                                currentDetails(current)
+                            }
                         case .actions(let account):
+                            let current = snapshot?.current.managedId == account.id ? snapshot?.current : nil
                             AgentSettingsCard {
-                                if let current = snapshot?.current, current.managedId == account.id, account.hasConfig {
+                                if let current, account.hasConfig {
                                     action("应用账号配置", icon: "slider.horizontal.3", id: "codex-account-activate") {
                                         openActivation(account, from: current, appliesCurrentConfig: true)
                                     }
@@ -583,7 +686,11 @@ struct CodexAccountsSettingsView: View {
                                 agentSettingsDivider()
                                 action("删除", icon: "trash", id: "codex-account-delete") { deleteAccount = account; confirmsDelete = true }
                             }
+                            accountUsageDetails(current == nil ? .saved(account.id) : .current, account: current?.account ?? account, current: current)
                             accountDetails(account)
+                            if let current {
+                                AgentSettingsCard("状态详情") { currentStatusDetails(current) }
+                            }
                         case .form(let mode, let account):
                             formContent(mode, account: account)
                         case .activate(let account, let current, let appliesCurrentConfig):
@@ -747,7 +854,9 @@ struct CodexAccountsSettingsView: View {
                 .font(.quartet(.detail))
                 .foregroundStyle(QuartetTheme.failed)
                 .multilineTextAlignment(.leading)
-        }.buttonStyle(.plain).frame(minHeight: 44).accessibilityIdentifier(identifier)
+                .frame(minWidth: 44, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityIdentifier(identifier)
     }
 
     private func showError(_ detail: String) {

@@ -20085,6 +20085,22 @@
         }
       }
     },
+    "其他账号" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Other accounts"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "其他账号"
+          }
+        }
+      }
+    },
     "导入账号" : {
       "localizations" : {
         "en" : {
@@ -21601,6 +21617,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在读取 Codex 用量…"
+          }
+        }
+      }
+    },
+    "用量加载失败": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t load usage"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用量加载失败"
           }
         }
       }

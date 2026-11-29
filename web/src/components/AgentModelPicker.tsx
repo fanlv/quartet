@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next';
 import { useIsMobile } from '../hooks/useIsMobile';
 import type { AgentInfo, ModelInfoACP } from '../types';
 import { splitFavoriteModels } from '../utils/agentPrefs';
-import { isImeComposing } from '../utils/keyboard';
 import { isImageUrl, resolveIconSrc } from '../utils/url';
 import { ConfigurationIcon } from './ComposerIcons';
 
@@ -12,7 +11,6 @@ interface SelectionProps {
   value: string;
   onChange: (value: string) => void;
   defaultLabel?: string;
-  customValueLabel?: string;
   disabled?: boolean;
 }
 
@@ -36,7 +34,7 @@ function PickerAgentIcon({ url, inMenu = false }: { url?: string; inMenu?: boole
     : <span className={`${prefix}-emoji`} aria-hidden="true">{url}</span>;
 }
 
-function ConfigurationPicker({ label, value, onChange, defaultLabel, customValueLabel, disabled, kind, groups }: SelectionProps & {
+function ConfigurationPicker({ label, value, onChange, defaultLabel, disabled, kind, groups }: SelectionProps & {
   kind: 'agent' | 'model';
   groups: PickerGroup[];
 }) {
@@ -137,21 +135,6 @@ function ConfigurationPicker({ label, value, onChange, defaultLabel, customValue
           {group.options.map(renderOption)}
         </div>
       ))}
-      {customValueLabel && (
-        <input
-          className="model-dropdown-custom-value"
-          aria-label={customValueLabel}
-          placeholder={customValueLabel}
-          value={value}
-          onChange={event => onChange(event.target.value)}
-          onKeyDown={event => {
-            if (event.key !== 'Enter' || isImeComposing(event)) return;
-            event.preventDefault();
-            closeAndFocus();
-          }}
-          spellCheck={false}
-        />
-      )}
     </>
   );
 

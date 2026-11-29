@@ -1672,8 +1672,6 @@
     "workspaceDefaults": "Workspace default",
     "agent": "Agent",
     "model": "Model",
-    "agentId": "Agent ID",
-    "modelId": "Model ID",
     "plan": "Schedule",
     "scheduleType": "Schedule type",
     "repeat": "Repeating",

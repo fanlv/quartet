@@ -1655,8 +1655,6 @@
     "workspaceDefaults": "工作区默认",
     "agent": "Agent",
     "model": "模型",
-    "agentId": "Agent ID",
-    "modelId": "模型 ID",
     "plan": "时间计划",
     "scheduleType": "计划类型",
     "repeat": "重复",

@@ -77,7 +77,6 @@ Go 最低版本见 `go.mod`。Web 开发使用 `web/.nvmrc` 指定的 Node 和 `
 
 - 组件在 `web/src/components/`，状态与数据逻辑在 `hooks/`、`contexts/` 和 `utils/`。`src/types/` 对应后端共享类型，Playwright 用例和 fixtures 在 `web/e2e/`。
 - 界面文本走 `web/src/i18n/locales/zh.json` 和 `en.json`。Web 单测就近放置。
-- Web 各页面的 Agent 和模型选择控件以首页为准，复用共享选择组件，保持触发按钮、图标、下拉菜单和选中状态的样式一致。
 - `AgentUsageCard` 先显示 CLI 版本，再显示套餐、额度或金额。用量响应应并行获取版本，缺失时使用版本探测结果。Codex 工作区可显示个人支出额度、余额和重置时间。 [Magpie 项目](https://github.com/yetone/magpie) · [Codex 工作区用量案例](https://github.com/yetone/magpie/issues/4259)
 - `agent-browser` 的每条页面调试命令都复用当前 worktree 的 session，并带 `--restore --restore-save auto`。
 
@@ -87,3 +86,10 @@ Go 最低版本见 `go.mod`。Web 开发使用 `web/.nvmrc` 指定的 Node 和 `
   ```
 
 - 登录态失效时在同一 session 使用 `auth login <profile>`。新 profile 由用户通过 `auth save` 的 `--password-stdin` 录入，也可直接通过浏览器登录。密码与会话凭据不得写入命令行、文档、代码或日志。本地自动化可复用 Playwright 的隔离后端与初始化流程。 [E2E 环境](web/e2e/fixtures/e2e-environment.ts)
+
+### Web UI 设计规范
+
+- 以「新增定时器」为紧凑配置表单的参考。桌面端单行原生控件和表单按钮以 34px 高、13px 字号为基准。弹窗标题用 17px，分组标题用 13px，字段标签用 12px，与控件间隔约 4px。
+- 相关字段宽度充足时并排对齐，Prompt 等长文本独占一行。窄屏将长字段排成单列，短字段按可读宽度换行。用小标题、细分隔线和间距组织字段组。多字段弹窗的内容区独立滚动，保存等操作始终可见。
+- 窄屏或触屏的原生输入框、选择框和文本区域使用至少 16px 字号。触屏的原生单行控件和表单按钮保留至少 44px 的操作高度，键盘焦点清晰可见。
+- Web 各页面的 Agent 和模型选择控件以首页为准，复用共享选择组件，保持触发按钮、图标、下拉菜单和选中状态的样式一致。
