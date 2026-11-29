@@ -34,8 +34,14 @@
 .usage-ring svg {
   display: block;
   flex: none;
-  width: 1.25rem;
-  height: 1.25rem;
+  width: calc(1.25rem * var(--usage-ring-scale, 1));
+  height: calc(1.25rem * var(--usage-ring-scale, 1));
+}
+
+.usage-ring svg .usage-ring-label {
+  /* Keep the label size as the ring fills more of its touch target. */
+  transform: scale(calc(1 / var(--usage-ring-scale, 1)));
+  transform-origin: center;
 }
 
 .usage-ring-track {
@@ -112,6 +118,11 @@
 }
 
 @media (pointer: coarse) {
+  .agent-usage-inline[data-provider='codex'],
+  .codex-usage-rings {
+    --usage-ring-scale: 1.6;
+  }
+
   .usage-tip-anchor:has(.usage-ring) {
     min-width: 44px;
     min-height: 44px;

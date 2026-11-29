@@ -2,29 +2,25 @@ import SwiftUI
 import UIKit
 
 struct JobsView: View {
-    private enum Destination: Hashable {
+    enum Destination: Hashable {
         case job(ChatRoute)
         case taskPush(TaskPushDestination)
+    }
+
+    private struct NewConversationPresentation: Identifiable {
+        let id = UUID()
     }
 
     @EnvironmentObject private var model: AppModel
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.mainTabBarInset) private var mainTabBarInset
-    @Binding private var showsMainTabBar: Bool
-    @State private var path: [Destination]
-    @State private var presentsNewConversation = false
-    /// Route the new-conversation sheet asked to open, parked until the sheet has actually gone away.
-    /// Dismissing and pushing in the same state update is the classic way to lose the push.
-    @State private var pendingRoute: ChatRoute?
+    @Binding var path: [Destination]
+    @Binding var pendingRoute: ChatRoute?
+    @State private var newConversationPresentation: NewConversationPresentation?
     @State private var actionPresentation: JobActionPresentation?
     @State private var presentsConnectionStatus = false
     @State private var presentsWorkspaceSelector = false
     @State private var showsOnlyActiveJobs = false
-
-    init(showsMainTabBar: Binding<Bool>, taskPushDestination: TaskPushDestination?) {
-        _showsMainTabBar = showsMainTabBar
-        _path = State(initialValue: taskPushDestination.map { [.taskPush($0)] } ?? [])
-    }
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -77,7 +73,7 @@ struct JobsView: View {
                 }
                 .sharedBackgroundVisibility(.hidden)
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button { presentsNewConversation = true } label: {
+                    Button { newConversationPresentation = NewConversationPresentation() } label: {
                         Image(systemName: "plus")
                     }
                     .accessibilityLabel("新建任务")
@@ -85,18 +81,16 @@ struct JobsView: View {
                 }
                 .sharedBackgroundVisibility(.hidden)
             }
-            .sheet(isPresented: $presentsNewConversation, onDismiss: {
+            .sheet(item: $newConversationPresentation, onDismiss: {
                 guard let route = pendingRoute else { return }
                 pendingRoute = nil
-                path.append(.job(route))
-            }) {
+                if path.isEmpty { path.append(.job(route)) }
+            }) { presentation in
                 NewConversationView { route in
+                    // The request can complete after the user has dismissed this sheet.
+                    guard newConversationPresentation?.id == presentation.id else { return }
                     pendingRoute = route
-                    // Hidden here rather than in `onDismiss`: the bar is still covered by the sheet at
-                    // this point, whereas hiding it after dismissal completes flashes it for a frame
-                    // before the push begins.
-                    setMainTabBarVisible(false)
-                    presentsNewConversation = false
+                    newConversationPresentation = nil
                 }
                 .quartetSheetStyle()
             }
@@ -162,21 +156,14 @@ struct JobsView: View {
                 await model.pollDashboard()
             }
         }
-        .onAppear { setMainTabBarVisible(path.isEmpty) }
-        .onChange(of: model.taskPushDestination) { _, destination in
-            if let destination {
-                pendingRoute = nil
-                presentsNewConversation = false
-                presentsConnectionStatus = false
-                presentsWorkspaceSelector = false
-                actionPresentation = nil
-                path = [.taskPush(destination)]
-            } else if case .taskPush = path.first {
-                path = []
-            }
+        .onChange(of: model.taskPushDestination?.id) { _, destinationID in
+            guard destinationID != nil else { return }
+            newConversationPresentation = nil
+            presentsConnectionStatus = false
+            presentsWorkspaceSelector = false
+            actionPresentation = nil
         }
         .onChange(of: path) { previous, current in
-            setMainTabBarVisible(current.isEmpty)
             guard !previous.isEmpty, current.isEmpty else { return }
             if case .taskPush(let destination) = previous.first {
                 model.dismissTaskPushDestination(destination)
@@ -453,7 +440,6 @@ struct JobsView: View {
     }
 
     private func openJob(_ job: JobSummary) {
-        setMainTabBarVisible(false)
         path.append(.job(ChatRoute(
             summary: job,
             agentType: job.agentId,
@@ -461,14 +447,6 @@ struct JobsView: View {
             modeID: job.acpMode,
             thoughtLevelID: job.acpThoughtLevel
         )))
-    }
-
-    private func setMainTabBarVisible(_ isVisible: Bool) {
-        var transaction = Transaction()
-        transaction.disablesAnimations = true
-        withTransaction(transaction) {
-            showsMainTabBar = isVisible
-        }
     }
 
     private func agentName(for reference: String?) -> String? {

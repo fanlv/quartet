@@ -1509,6 +1509,9 @@ final class AppModel: ObservableObject {
 
     func createJob(request: CreateJobRequest) async throws -> String {
         if isRunningUITests {
+            if uiTestScenario == "--ui-testing-delayed-create" {
+                try await Task.sleep(for: .seconds(6))
+            }
             hasPendingSync = true
             return "job-e2e-created"
         }

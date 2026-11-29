@@ -4,8 +4,7 @@ import UIKit
 struct ScheduledTasksView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.mainTabBarInset) private var mainTabBarInset
-    @Binding private var showsMainTabBar: Bool
-    @State private var path = NavigationPath()
+    @Binding var path: NavigationPath
     @State private var selectedTab: ScheduledTasksTab = .plans
     @State private var executionFilters = TimerHistoryFilters()
     @State private var schedules: [ScheduleInfo] = []
@@ -24,10 +23,6 @@ struct ScheduledTasksView: View {
     @State private var pendingEnable: ScheduleInfo?
     @State private var runIntents: [String: String] = [:]
 
-    init(showsMainTabBar: Binding<Bool>) {
-        _showsMainTabBar = showsMainTabBar
-    }
-
     var body: some View {
         NavigationStack(path: $path) {
             Group {
@@ -38,10 +33,7 @@ struct ScheduledTasksView: View {
                     TimerHistoryView(
                         schedules: schedules,
                         filters: $executionFilters,
-                        openExecution: { execution in
-                            setMainTabBarVisible(false)
-                            path.append(execution)
-                        },
+                        openExecution: { path.append($0) },
                         openJob: requestTimerJob
                     )
                 }
@@ -90,10 +82,6 @@ struct ScheduledTasksView: View {
         }
         .toolbarBackground(QuartetTheme.canvas, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
-        .onAppear { setMainTabBarVisible(path.isEmpty) }
-        .onChange(of: path.isEmpty) { _, isAtRoot in
-            setMainTabBarVisible(isAtRoot)
-        }
         .task(id: selectedTab) {
             if selectedTab == .plans { await load() }
         }
@@ -422,7 +410,6 @@ struct ScheduledTasksView: View {
             }
             guard !Task.isCancelled, path.count == originDepth, selectedTab == originTab,
                   model.connectionRevision == connectionRevision else { return }
-            setMainTabBarVisible(false)
             if summary.mode == "graph" {
                 path.append(summary)
             } else {
@@ -432,14 +419,6 @@ struct ScheduledTasksView: View {
             guard !Task.isCancelled, path.count == originDepth, selectedTab == originTab,
                   model.connectionRevision == connectionRevision else { return }
             present(error, summary: "最近执行 Job 加载失败".localizedForApp)
-        }
-    }
-
-    private func setMainTabBarVisible(_ isVisible: Bool) {
-        var transaction = Transaction()
-        transaction.disablesAnimations = true
-        withTransaction(transaction) {
-            showsMainTabBar = isVisible
         }
     }
 

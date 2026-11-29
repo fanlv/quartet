@@ -11,7 +11,7 @@ struct UsageRing: View {
     let identifier: String
 
     @Environment(\.locale) private var locale
-    @ScaledMetric(relativeTo: .caption2) private var diameter: CGFloat = 20
+    @ScaledMetric(relativeTo: .caption2) private var scaledDiameter: CGFloat = 20
     @State private var showsTip = false
 
     private var used: Double { min(100, max(0, percent ?? 0)) }
@@ -30,6 +30,7 @@ struct UsageRing: View {
     }
 
     var body: some View {
+        let diameter = max(32, scaledDiameter)
         let width = diameter * 3 / 20
         Button { showsTip = true } label: {
             VStack(spacing: 2) {

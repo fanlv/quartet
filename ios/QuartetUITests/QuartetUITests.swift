@@ -546,6 +546,31 @@ final class QuartetUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["14 字"].waitForExistence(timeout: 2))
     }
 
+    func testDismissingNewTaskWhileCreatingKeepsDashboardTabBar() {
+        app.launchArguments = ["--ui-testing-delayed-create"]
+        app.launch()
+        let newTask = app.buttons["new-conversation-button"]
+        XCTAssertTrue(newTask.waitForExistence(timeout: 5))
+        newTask.tap()
+
+        let message = app.textViews["new-conversation-message"]
+        XCTAssertTrue(message.waitForExistence(timeout: 5))
+        message.tap()
+        message.typeText("验证关闭新任务弹窗")
+        XCTAssertTrue(app.buttons["new-conversation-create"].waitForExistence(timeout: 3))
+        app.buttons["new-conversation-create"].tap()
+
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.35))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.35))
+        start.press(forDuration: 0.05, thenDragTo: end)
+
+        XCTAssertTrue(app.buttons["job-job-e2e-created"].waitForExistence(timeout: 10))
+        let statsTab = app.buttons["main-tab-3"]
+        XCTAssertTrue(statsTab.waitForExistence(timeout: 3), "创建请求返回后，首页应继续显示标签栏")
+        statsTab.tap()
+        XCTAssertTrue(app.navigationBars["使用统计"].waitForExistence(timeout: 3))
+    }
+
     func testImageEditorTopLeftCropHandleMovesDiagonally() {
         app.launchArguments = ["--ui-testing-image-editor"]
         app.launch()

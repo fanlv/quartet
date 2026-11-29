@@ -1,6 +1,5 @@
 import SwiftUI
 import UIKit
-import Combine
 
 struct RootView: View {
     @EnvironmentObject private var model: AppModel
@@ -27,9 +26,6 @@ struct RootView: View {
         }
         .onChange(of: scenePhase) { _, phase in
             Task { await model.handleScenePhaseChange(phase) }
-        }
-        .onChange(of: model.taskPushDestination?.id) { _, destination in
-            if destination != nil { selectedTab = 0 }
         }
         .sheet(item: $model.presentedError) { error in
             ErrorDetailView(error: error)
@@ -135,29 +131,39 @@ extension View {
 private struct MainView: View {
     @Binding var selectedTab: Int
     let taskPushDestination: TaskPushDestination?
-    @State private var showsTabBar = true
-    @State private var keyboardIsVisible = false
+    @State private var jobsPath: [JobsView.Destination]
+    // Park the route until the new-conversation sheet finishes dismissing.
+    @State private var pendingJobRoute: ChatRoute?
+    @State private var scheduledTasksPath = NavigationPath()
+    @State private var bottomWithoutKeyboard: CGFloat = 0
     @ScaledMetric(relativeTo: .caption2) private var tabBarContentHeight = MainTabBar.standardContentHeight
 
-    private var displaysTabBar: Bool {
-        showsTabBar && !keyboardIsVisible && (selectedTab != 0 || taskPushDestination == nil)
+    init(selectedTab: Binding<Int>, taskPushDestination: TaskPushDestination?) {
+        _selectedTab = selectedTab
+        self.taskPushDestination = taskPushDestination
+        _jobsPath = State(initialValue: taskPushDestination.map { [.taskPush($0)] } ?? [])
+    }
+
+    private var isAtTabRoot: Bool {
+        switch selectedTab {
+        case 1: scheduledTasksPath.isEmpty
+        case 2, 3, 4: true
+        default: jobsPath.isEmpty && pendingJobRoute == nil
+        }
     }
 
     var body: some View {
         GeometryReader { proxy in
             let bottomSafeAreaHeight = max(proxy.safeAreaInsets.bottom, 0)
+            let displaysTabBar = isAtTabRoot && proxy.frame(in: .global).maxY + 0.5 >= bottomWithoutKeyboard
             ZStack {
                 QuartetTheme.canvas.ignoresSafeArea()
 
-                // The tab bar is an overlay rather than a `VStack` sibling on purpose: keeping it out of
-                // the layout flow makes the content region a constant full-screen rect, so pushing the
-                // chat (which hides the tab bar) never resizes the region. Resizing it left the bottom
-                // strip clipped to the old height — rendered as bare canvas — until an unrelated state
-                // change re-dirtied the view a few frames later.
+                // Keep the navigation stack full height when a destination hides the tab bar.
                 Group {
                     switch selectedTab {
                     case 1:
-                        ScheduledTasksView(showsMainTabBar: $showsTabBar)
+                        ScheduledTasksView(path: $scheduledTasksPath)
                     case 2:
                         WorkspaceFilesView()
                     case 3:
@@ -165,7 +171,7 @@ private struct MainView: View {
                     case 4:
                         SettingsView()
                     default:
-                        JobsView(showsMainTabBar: $showsTabBar, taskPushDestination: taskPushDestination)
+                        JobsView(path: $jobsPath, pendingRoute: $pendingJobRoute)
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -183,35 +189,31 @@ private struct MainView: View {
                             contentHeight: tabBarContentHeight,
                             bottomSafeAreaHeight: bottomSafeAreaHeight
                         )
+                        .transition(.identity)
                     }
                 }
             }
             .ignoresSafeArea(.container, edges: .bottom)
         }
-        .onChange(of: selectedTab) { _, _ in
-            setTabBarVisible(true)
+        .background {
+            // Measure the container's bottom edge with only the keyboard safe area excluded.
+            Color.clear
+                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: {
+                    bottomWithoutKeyboard = $0
+                }
+                .ignoresSafeArea(.keyboard, edges: .bottom)
         }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
-            setKeyboardVisible(true)
+        .onChange(of: taskPushDestination, initial: true) { _, destination in
+            if let destination {
+                pendingJobRoute = nil
+                jobsPath = [.taskPush(destination)]
+                selectedTab = 0
+            } else if case .taskPush = jobsPath.first {
+                jobsPath = []
+            }
         }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
-            setKeyboardVisible(false)
-        }
-    }
-
-    private func setTabBarVisible(_ isVisible: Bool) {
-        var transaction = Transaction()
-        transaction.disablesAnimations = true
-        withTransaction(transaction) {
-            showsTabBar = isVisible
-        }
-    }
-
-    private func setKeyboardVisible(_ isVisible: Bool) {
-        var transaction = Transaction()
-        transaction.disablesAnimations = true
-        withTransaction(transaction) {
-            keyboardIsVisible = isVisible
+        .onChange(of: selectedTab) { previous, _ in
+            if previous == 1 { scheduledTasksPath = NavigationPath() }
         }
     }
 }
