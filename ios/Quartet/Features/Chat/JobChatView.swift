@@ -787,7 +787,11 @@ struct JobChatView: View {
                     .accessibilityElement(children: .combine)
                 }
 
-                TextField("继续对话…", text: $draft, axis: .vertical)
+                TextField(
+                    "继续对话…", text: $draft,
+                    prompt: Text("继续对话…").foregroundColor(QuartetTheme.secondaryText),
+                    axis: .vertical
+                )
                     .font(.chat(.reading))
                     .lineLimit(1...6)
                     .focused($composerFocused)
@@ -1080,7 +1084,8 @@ struct JobChatView: View {
                     .foregroundStyle(QuartetTheme.accent)
                     .lineLimit(1)
                     .padding(.horizontal, 8)
-                    .frame(height: 22)
+                    .padding(.vertical, 2)
+                    .frame(minHeight: 22)
                     .background(QuartetTheme.accent.opacity(0.1), in: Capsule())
             }
         }

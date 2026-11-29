@@ -42,6 +42,8 @@ type persistedJob struct {
 	MessageQueuePauseReason string                                `json:"messageQueuePauseReason,omitempty"`
 	CreationClientMessageID string                                `json:"creationClientMessageId,omitempty"`
 	CreationPayloadHash     string                                `json:"creationPayloadHash,omitempty"`
+	ActiveTaskPush          *model.TaskPushEvent                  `json:"activeTaskPush,omitempty"`
+	TaskPushResults         []model.TaskPushEvent                 `json:"taskPushResults,omitempty"`
 }
 
 type jobRepo struct {
@@ -157,6 +159,8 @@ func marshalPersistedJob(job *model.Job) ([]byte, error) {
 		MessageQueuePauseReason: job.MessageQueuePauseReason,
 		CreationClientMessageID: job.CreationClientMessageID,
 		CreationPayloadHash:     job.CreationPayloadHash,
+		ActiveTaskPush:          job.ActiveTaskPush,
+		TaskPushResults:         job.TaskPushResults,
 	})
 }
 
@@ -178,6 +182,8 @@ func unmarshalPersistedJob(data []byte) (*model.Job, error) {
 	stored.Job.MessageQueuePauseReason = stored.MessageQueuePauseReason
 	stored.Job.CreationClientMessageID = stored.CreationClientMessageID
 	stored.Job.CreationPayloadHash = stored.CreationPayloadHash
+	stored.Job.ActiveTaskPush = stored.ActiveTaskPush
+	stored.Job.TaskPushResults = stored.TaskPushResults
 	return stored.Job, nil
 }
 

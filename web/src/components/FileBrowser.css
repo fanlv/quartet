@@ -45,7 +45,7 @@
   min-width: 0;
   overflow: hidden;
   margin: 0;
-  font-size: 14px;
+  font-size: var(--text-small);
   font-weight: 600;
   color: #142019;
   text-overflow: ellipsis;
@@ -104,7 +104,7 @@
   gap: 6px;
   padding: 5px 10px;
   cursor: pointer;
-  font-size: 13px;
+  font-size: var(--text-control);
   color: #29362d;
   white-space: nowrap;
   user-select: none;
@@ -200,7 +200,7 @@
 
 .fb-tree-loading {
   padding: 6px 10px 6px 40px;
-  font-size: 12px;
+  font-size: var(--text-caption);
   color: #87958b;
 }
 
@@ -297,7 +297,7 @@
   }
 
   .filebrowser-header h3 {
-    font-size: 13px;
+    font-size: var(--text-control);
     max-width: calc(100vw - 80px);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -311,7 +311,7 @@
   /* Larger tap targets on mobile */
   .fb-tree-item {
     padding: 10px 12px;
-    font-size: 14px;
+    font-size: var(--text-small);
     gap: 8px;
     min-height: 44px;
   }
@@ -327,7 +327,7 @@
   }
 
   .fb-tree-item .fb-size {
-    font-size: 12px;
+    font-size: var(--text-caption);
   }
 
   .fb-tree-item .fb-row-action.is-hover-only {
@@ -340,7 +340,7 @@
   }
 
   .fb-tree-loading {
-    font-size: 13px;
+    font-size: var(--text-control);
     padding: 10px 12px 10px 44px;
   }
 

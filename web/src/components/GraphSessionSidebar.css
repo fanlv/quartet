@@ -17,7 +17,7 @@
 }
 
 .graph-session-sidebar-title {
-  font-size: 13px;
+  font-size: var(--text-control);
   font-weight: 600;
   color: #2d3d32;
 }
@@ -65,7 +65,7 @@
 }
 
 .graph-session-sidebar-item-icon {
-  font-size: 12px;
+  font-size: var(--text-caption);
   width: 16px;
   text-align: center;
 }
@@ -85,7 +85,7 @@
 }
 
 .graph-session-sidebar-item-label {
-  font-size: 13px;
+  font-size: var(--text-control);
   font-weight: 500;
   color: #1c2b21;
   flex: 1;
@@ -113,7 +113,7 @@
 .graph-session-sidebar-empty {
   padding: 20px 14px;
   text-align: center;
-  font-size: 12px;
+  font-size: var(--text-caption);
   color: #7a897f;
 }
 

@@ -104,7 +104,10 @@ struct ConnectionView: View {
 
             VStack(alignment: .leading, spacing: 8) {
                 fieldLabel("用户名", index: "02")
-                TextField("请输入用户名", text: $model.username)
+                TextField(
+                    "请输入用户名", text: $model.username,
+                    prompt: Text("请输入用户名").foregroundColor(QuartetTheme.secondaryText)
+                )
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .font(.quartet(.regular, design: .monospaced))
@@ -119,9 +122,9 @@ struct ConnectionView: View {
                 HStack {
                     Group {
                         if revealsPassword {
-                            TextField("请输入密码", text: $model.password)
+                            TextField("请输入密码", text: $model.password, prompt: passwordPrompt)
                         } else {
-                            SecureField("请输入密码", text: $model.password)
+                            SecureField("请输入密码", text: $model.password, prompt: passwordPrompt)
                         }
                     }
                     .textInputAutocapitalization(.never)
@@ -151,8 +154,9 @@ struct ConnectionView: View {
                 .font(.quartet(.regular, weight: .semibold))
                 .foregroundStyle(QuartetTheme.onAccent)
                 .padding(.horizontal, 18)
-                .frame(height: 54)
-                .background(QuartetTheme.accent, in: RoundedRectangle(cornerRadius: 14))
+                .padding(.vertical, 10)
+                .frame(minHeight: 54)
+                .background(QuartetTheme.accentDeep, in: RoundedRectangle(cornerRadius: 14))
             }
             .disabled(model.phase == .connecting || model.serverAddress.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             .accessibilityIdentifier("connection-submit")
@@ -160,6 +164,10 @@ struct ConnectionView: View {
         .padding(20)
         .background(QuartetTheme.surface, in: RoundedRectangle(cornerRadius: 20))
         .overlay(RoundedRectangle(cornerRadius: 20).stroke(QuartetTheme.divider, lineWidth: 1))
+    }
+
+    private var passwordPrompt: Text {
+        Text("请输入密码").foregroundColor(QuartetTheme.secondaryText)
     }
 
     private var boundaryNote: some View {

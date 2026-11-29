@@ -8,7 +8,7 @@
 // "/pptx ") — unknown slash text falls through to the agent as a regular
 // message, so no backend change is needed for skills.
 //
-// Presentational pieces (SlashFloater / SkillBackdrop) live in
+// Presentational pieces (SlashFloater / ComposerBackdrop) live in
 // components/SlashCompletion.tsx; this file holds the non-component logic.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';

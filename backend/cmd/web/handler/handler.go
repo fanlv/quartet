@@ -32,7 +32,9 @@ import (
 	"github.com/fanlv/quartet/backend/services/schedule"
 	"github.com/fanlv/quartet/backend/services/session"
 	"github.com/fanlv/quartet/backend/services/skills"
+	"github.com/fanlv/quartet/backend/services/storage"
 	"github.com/fanlv/quartet/backend/services/systemstats"
+	"github.com/fanlv/quartet/backend/services/taskpush"
 	"github.com/fanlv/quartet/backend/services/terminal"
 	"github.com/fanlv/quartet/backend/services/usagestats"
 	"github.com/fanlv/quartet/backend/services/userinput"
@@ -132,6 +134,8 @@ type Handler struct {
 	timers               *schedule.TimerManager
 	usageStats           usagestats.Service
 	systemStats          *systemstats.Service
+	storage              storage.Service
+	storageTLSFiles      []model.StorageItem
 	usageModelMu         sync.RWMutex
 	usageModelAliases    map[string]string
 	usageService         usage.Service
@@ -140,6 +144,7 @@ type Handler struct {
 	einoCLI              *einocli.Service
 	skillsService        *skills.Service
 	wechatOutbox         *wechatoutbox.Service
+	taskPush             *taskpush.Service
 	authService          *auth.Service
 	terminalService      terminal.Service
 
@@ -411,6 +416,24 @@ func newHandler(ctx context.Context, startupCheck bool) (*Handler, error) {
 	// show a Resume affordance instead of a phantom "运行中", and so an interactive
 	// chat into a finished node session cannot collide with a dead scheduler.
 	gs.SetJobStateSink(js)
+	if !startupCheck {
+		h.taskPush = taskpush.NewService(func(sessionHash, userID string) (bool, error) {
+			return authSvc.SessionHasPermission(sessionHash, userID, auth.PermissionJobRead)
+		}, func(jobID string) bool {
+			_, exists := js.Get(jobID)
+			return exists
+		})
+		setTaskPushKeyPath(h.taskPush.KeyFile())
+		if h.taskPush.Available() {
+			js.SetTaskPushSink(h.taskPush.Observe)
+			gs.SetTaskPushSink(h.taskPush.Observe)
+			for _, j := range js.List() {
+				for _, result := range j.TaskPushResults {
+					h.taskPush.Observe(result)
+				}
+			}
+		}
+	}
 	reconcileInterruptedGraphRuns(ctx, gs, js)
 
 	// Session services are created on demand via getOrCreateSessionService
@@ -454,6 +477,7 @@ func newHandler(ctx context.Context, startupCheck bool) (*Handler, error) {
 	// exits when the root ctx is cancelled (i.e. during shutdown).
 	if !startupCheck {
 		go h.evictIdleSessionServices(h.rootCtx)
+		go h.taskPush.Run(h.rootCtx)
 	}
 
 	return h, nil

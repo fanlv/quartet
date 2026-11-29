@@ -66,6 +66,7 @@ type AuthPrincipal struct {
 	User        UserView `json:"user"`
 	Permissions []string `json:"permissions"`
 	CSRFToken   string   `json:"csrfToken"`
+	SessionHash string   `json:"-"`
 }
 
 type InitAdminRequest struct {

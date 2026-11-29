@@ -1,13 +1,16 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { FileTypeIcon } from './FileTypeIcon';
 import './FileMention.css';
 
-interface FileResult {
+export interface FileResult {
   path: string;
   name: string;
   dir: string;
 }
 
 interface FileMentionProps {
+  listId?: string;
   keyword: string;
   workdir: string;
   onSelect: (file: FileResult) => void;
@@ -16,121 +19,125 @@ interface FileMentionProps {
   onActiveIndexChange: (index: number) => void;
 }
 
-function getFileIcon(name: string): string {
-  const ext = name.split('.').pop()?.toLowerCase() || '';
-  const iconMap: Record<string, string> = {
-    ts: '🟦', tsx: '⚛️', js: '🟨', jsx: '⚛️',
-    go: '🐹', py: '🐍', rs: '🦀', java: '☕',
-    css: '🎨', html: '🌐', json: '📋', md: '📝',
-    yaml: '⚙️', yml: '⚙️', toml: '⚙️',
-    sh: '💻', bash: '💻', zsh: '💻',
-    sql: '🗄️', graphql: '🔮', proto: '📡',
-    png: '🖼️', jpg: '🖼️', svg: '🖼️', gif: '🖼️',
-  };
-  return iconMap[ext] || '📄';
+async function searchFiles(keyword: string, workdir: string, signal: AbortSignal): Promise<FileResult[]> {
+  const params = new URLSearchParams({ keyword, dir: workdir });
+  const endpoint = `/api/v1/search-files?${params}`;
+  const response = await fetch(endpoint, { signal });
+  const body = await response.text();
+  if (!response.ok) throw new Error(`GET ${endpoint} returned HTTP ${response.status} ${response.statusText}\n${body}`);
+  let data: { code: number; files?: FileResult[] };
+  try {
+    data = JSON.parse(body);
+  } catch (cause) {
+    throw new Error(`GET ${endpoint} returned invalid JSON\n${body}`, { cause });
+  }
+  if (data?.code !== 0) throw new Error(`GET ${endpoint} returned code ${data?.code}\n${body}`);
+  return data.files ?? [];
 }
 
-export function FileMention({ keyword, workdir, onSelect, onClose, activeIndex, onActiveIndexChange }: FileMentionProps) {
-  const [files, setFiles] = useState<FileResult[]>([]);
+interface SearchResult {
+  keyword: string;
+  workdir: string;
+  files: FileResult[];
+  error?: string;
+}
 
-  // Clamp activeIndex to valid range
-  const clampedIndex = files.length > 0 ? Math.min(activeIndex, files.length - 1) : 0;
+const noFiles: FileResult[] = [];
 
-  // Sync clamped value back to parent so ArrowUp works correctly after overshooting
-  useEffect(() => {
-    if (clampedIndex !== activeIndex) {
-      onActiveIndexChange(clampedIndex);
-    }
-  }, [clampedIndex, activeIndex, onActiveIndexChange]);
-
-  const [loading, setLoading] = useState(false);
+export function FileMention({ listId, keyword, workdir, onSelect, onClose, activeIndex, onActiveIndexChange }: FileMentionProps) {
+  const { t } = useTranslation();
+  const fallbackId = useId();
+  const id = listId ?? fallbackId;
+  const [result, setResult] = useState<SearchResult | null>(null);
+  const current = result?.keyword === keyword && result.workdir === workdir ? result : null;
+  const files = current?.files ?? noFiles;
+  const selectedIndex = files.length ? Math.min(Math.max(activeIndex, 0), files.length - 1) : -1;
   const popupRef = useRef<HTMLDivElement>(null);
-  const debounceRef = useRef<ReturnType<typeof setTimeout>>(undefined);
-  // Monotonic request id: only the latest keyword's response may touch state,
-  // so a slow stale search can't overwrite newer results or the loading flag.
-  const requestSeqRef = useRef(0);
-
-  const fetchFiles = useCallback(async (kw: string, seq: number) => {
-    setLoading(true);
-    try {
-      const params = new URLSearchParams({ keyword: kw, dir: workdir });
-      const res = await fetch(`/api/v1/search-files?${params}`);
-      const data = await res.json();
-      if (seq !== requestSeqRef.current) return;
-      if (data.code === 0 && data.files) {
-        setFiles(data.files);
-        onActiveIndexChange(0);
-      } else {
-        setFiles([]);
-      }
-    } catch {
-      if (seq === requestSeqRef.current) setFiles([]);
-    } finally {
-      if (seq === requestSeqRef.current) setLoading(false);
-    }
-  }, [workdir, onActiveIndexChange]);
+  const listRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    // Invalidate the previous request as soon as the search inputs change,
-    // rather than waiting for the new request's debounce to expire.
-    const seq = ++requestSeqRef.current;
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    debounceRef.current = setTimeout(() => {
-      fetchFiles(keyword, seq);
+    const request = new AbortController();
+    const timer = window.setTimeout(async () => {
+      try {
+        const files = await searchFiles(keyword, workdir, request.signal);
+        if (!request.signal.aborted) setResult({ keyword, workdir, files });
+      } catch (error) {
+        if (!request.signal.aborted) setResult({ keyword, workdir, files: noFiles, error: String(error) });
+      }
     }, 200);
     return () => {
-      if (debounceRef.current) clearTimeout(debounceRef.current);
+      window.clearTimeout(timer);
+      request.abort();
     };
-  }, [keyword, fetchFiles]);
+  }, [keyword, workdir]);
 
-  // Close on outside click
   useEffect(() => {
-    const handle = (e: MouseEvent) => {
-      if (popupRef.current && !popupRef.current.contains(e.target as Node)) {
-        onClose();
-      }
+    if (activeIndex !== selectedIndex) onActiveIndexChange(selectedIndex);
+  }, [activeIndex, selectedIndex, onActiveIndexChange]);
+
+  useEffect(() => {
+    const handlePointerDown = (event: PointerEvent) => {
+      if (!popupRef.current?.contains(event.target as Node)) onClose();
     };
-    document.addEventListener('mousedown', handle);
-    return () => document.removeEventListener('mousedown', handle);
+    document.addEventListener('pointerdown', handlePointerDown);
+    return () => document.removeEventListener('pointerdown', handlePointerDown);
   }, [onClose]);
 
-  // Scroll active item into view
   useEffect(() => {
-    if (popupRef.current) {
-      const item = popupRef.current.querySelector('.file-mention-item.active');
-      if (item) {
-        item.scrollIntoView({ block: 'nearest' });
-      }
+    const list = listRef.current;
+    const item = list?.children[selectedIndex];
+    if (!list || !item) return;
+    const row = item.getBoundingClientRect();
+    const viewport = list.getBoundingClientRect();
+    if (row.top < viewport.top || row.bottom > viewport.bottom) {
+      list.scrollTop += row.top < viewport.top ? row.top - viewport.top : row.bottom - viewport.bottom;
     }
-  }, [clampedIndex]);
+  }, [files, selectedIndex]);
 
   return (
     <div className="file-mention-popup" ref={popupRef}>
-      <div className="file-mention-header">Files</div>
-      {loading && files.length === 0 && (
-        <div className="file-mention-loading">Searching...</div>
-      )}
-      {!loading && files.length === 0 && (
-        <div className="file-mention-empty">No files found</div>
-      )}
-      {files.map((file, idx) => (
-        <div
-          key={file.path}
-          className={`file-mention-item ${idx === clampedIndex ? 'active' : ''}`}
-          onMouseEnter={() => onActiveIndexChange(idx)}
-          onMouseDown={(e) => e.preventDefault()}
-          onTouchEnd={(e) => { e.preventDefault(); onSelect(file); }}
-          onClick={() => onSelect(file)}
-        >
-          <span className="file-mention-icon">{getFileIcon(file.name)}</span>
-          <div className="file-mention-info">
-            <span className="file-mention-name">{file.name}</span>
-            {file.dir && <span className="file-mention-dir">{file.dir}</span>}
-          </div>
+      <div className="file-mention-header" id={`${id}-title`}>
+        <span className="file-mention-at" aria-hidden="true">@</span>
+        {t('chat.fileMention.title')}
+      </div>
+      <div className="file-mention-body">
+        <div id={id} ref={listRef} role="listbox" aria-labelledby={`${id}-title`} aria-busy={!current}>
+          {files.map((file, index) => (
+            <button
+              key={file.path}
+              id={`${id}-option-${index}`}
+              type="button"
+              tabIndex={-1}
+              role="option"
+              aria-selected={index === selectedIndex}
+              className="file-mention-item"
+              title={file.path}
+              onMouseEnter={() => onActiveIndexChange(index)}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => onSelect(file)}
+            >
+              <FileTypeIcon name={file.name} boxed />
+              <span className="file-mention-info">
+                <span className="file-mention-name">{file.name}</span>
+                <span className="file-mention-dir">{file.dir || t('chat.fileMention.root')}</span>
+              </span>
+              <svg className="file-mention-enter" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M13 3.5v3.25A2.25 2.25 0 0 1 10.75 9H3.5m3-3-3 3 3 3" />
+              </svg>
+            </button>
+          ))}
         </div>
-      ))}
+        {current?.error ? (
+          <div className="file-mention-status file-mention-error" role="alert">
+            <strong>{t('chat.fileMention.error')}</strong>
+            <div>{current.error}</div>
+          </div>
+        ) : files.length === 0 && (
+          <div className="file-mention-status" role="status">
+            {current ? t('chat.fileMention.empty') : t('common.searching')}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
-
-export type { FileResult };

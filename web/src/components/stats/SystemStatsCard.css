@@ -70,10 +70,10 @@
 
 .system-stats-metric:first-child { padding-left: 0; border-left: 0; }
 .system-stats-metric:last-child { padding-right: 0; }
-.system-stats-label { font-size: 12px; color: var(--muted); }
+.system-stats-label { font-size: var(--text-caption); color: var(--muted); }
 
 .system-stats-value {
-  font-size: 22px;
+  font-size: 1.125rem;
   font-weight: 600;
   line-height: 1.15;
   letter-spacing: -0.025em;
@@ -120,7 +120,7 @@
 .system-stats-detail-list dd span { margin-left: 12px; }
 .system-stats-path { overflow-wrap: anywhere; }
 .system-stats-path code { margin-left: 6px; }
-.system-stats-error { margin-top: 12px; color: var(--danger); font-size: 12px; }
+.system-stats-error { margin-top: 12px; color: var(--danger); font-size: var(--text-caption); }
 .system-stats-error pre { margin: 8px 0 0; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .system-stats-placeholder { color: var(--muted); opacity: 0.35; }
 .system-stats-spinning { animation: system-stats-spin 1s linear infinite; }
@@ -133,7 +133,7 @@
   .system-stats-toggle { min-width: 44px; height: 44px; }
   .system-stats-grid { margin-top: 4px; }
   .system-stats-metric { grid-template-columns: minmax(0, 1fr); padding: 0 10px; gap: 5px; }
-  .system-stats-value { font-size: 20px; }
+  .system-stats-value { font-size: var(--text-heading); }
 }
 
 @media (prefers-reduced-motion: reduce) {

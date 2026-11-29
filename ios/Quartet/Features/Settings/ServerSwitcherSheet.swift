@@ -493,13 +493,15 @@ struct ServerSwitcherSheet: View {
     private func confirmDelete() {
         guard let bookmark = deletingBookmark else { return }
         deletingBookmark = nil
-        do {
-            try model.removeServerBookmark(id: bookmark.id)
-            step = .list
-        } catch let error as APIError {
-            sheetError = PresentedError(title: error.summary, detail: error.detail)
-        } catch {
-            sheetError = PresentedError(title: "删除服务器失败", detail: String(describing: error))
+        Task {
+            do {
+                try await model.removeServerBookmark(id: bookmark.id)
+                step = .list
+            } catch let error as APIError {
+                sheetError = PresentedError(title: error.summary, detail: error.detail)
+            } catch {
+                sheetError = PresentedError(title: "删除服务器失败", detail: String(describing: error))
+            }
         }
     }
 }

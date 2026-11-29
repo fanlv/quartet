@@ -10,7 +10,7 @@
 }
 .ws-settings-header h3 {
   margin: 0;
-  font-size: 17px;
+  font-size: var(--text-heading);
   font-weight: 600;
   color: #0f1812;
 }
@@ -29,7 +29,7 @@
   border: none;
   border-radius: 8px;
   cursor: pointer;
-  font-size: 13px;
+  font-size: var(--text-control);
   font-weight: 500;
   transition: background .15s, transform .1s;
 }
@@ -45,14 +45,14 @@
   border: 1px solid #d5dfd7;
   border-radius: 8px;
   cursor: pointer;
-  font-size: 13px;
+  font-size: var(--text-control);
   font-weight: 500;
   transition: background .15s, border-color .15s, transform .1s;
 }
 .ws-settings-regen:hover:not(:disabled) { background: #f9fafb; border-color: #cdd9d0; }
 .ws-settings-regen:active:not(:disabled) { transform: scale(0.97); }
 .ws-settings-regen:disabled { color: #89968d; cursor: not-allowed; opacity: 0.6; }
-.ws-settings-empty { padding: 40px 16px; text-align: center; color: #89968d; font-size: 14px; }
+.ws-settings-empty { padding: 40px 16px; text-align: center; color: #89968d; font-size: var(--text-small); }
 
 .ws-settings-list { display: flex; flex-direction: column; gap: 10px; }
 .ws-settings-row {
@@ -80,7 +80,7 @@
 .ws-settings-row-main { min-width: 0; }
 .ws-settings-row-title {
   font-weight: 600;
-  font-size: 14px;
+  font-size: var(--text-small);
   color: #1b2920;
   display: flex;
   align-items: center;
@@ -96,7 +96,7 @@
 }
 .ws-settings-row-path {
   font-family: ui-monospace, 'SF Mono', 'Cascadia Code', monospace;
-  font-size: 12px;
+  font-size: var(--text-caption);
   color: #66746b;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -104,7 +104,7 @@
   margin-top: 3px;
 }
 .ws-settings-row-prefs {
-  font-size: 12px;
+  font-size: var(--text-caption);
   color: #89968d;
   margin-top: 3px;
 }
@@ -130,7 +130,7 @@
   border-radius: 6px;
   color: #66746b;
   cursor: pointer;
-  font-size: 15px;
+  font-size: var(--text-body);
   line-height: 1;
   transition: background .15s, border-color .15s, color .15s;
 }
@@ -154,7 +154,7 @@
   background: var(--surface);
   border-radius: 6px;
   cursor: pointer;
-  font-size: 12px;
+  font-size: var(--text-caption);
   font-weight: 500;
   color: #4a5a4f;
   transition: background .15s, border-color .15s, color .15s;
@@ -195,8 +195,8 @@
   box-shadow: 0 20px 60px rgba(0,0,0,.15);
 }
 .ws-form-modal { width: 480px; max-width: calc(100vw - 32px); }
-.ws-settings-modal h3 { margin: 0 0 16px 0; font-size: 16px; font-weight: 600; color: #0f1812; }
-.ws-settings-modal p { color: #4a5a4f; font-size: 14px; margin: 0 0 12px; line-height: 1.5; }
+.ws-settings-modal h3 { margin: 0 0 16px 0; font-size: var(--text-reading); font-weight: 600; color: #0f1812; }
+.ws-settings-modal p { color: #4a5a4f; font-size: var(--text-small); margin: 0 0 12px; line-height: 1.5; }
 .ws-settings-modal-actions {
   display: flex;
   justify-content: flex-end;
@@ -209,7 +209,7 @@
   background: var(--surface);
   border-radius: 8px;
   cursor: pointer;
-  font-size: 13px;
+  font-size: var(--text-control);
   font-weight: 500;
   transition: background .15s, border-color .15s;
 }
@@ -232,7 +232,7 @@
 .ws-form-field { margin-bottom: 14px; }
 .ws-form-field label {
   display: block;
-  font-size: 12px;
+  font-size: var(--text-caption);
   font-weight: 500;
   color: #4a5a4f;
   margin-bottom: 5px;
@@ -244,10 +244,12 @@
   padding: 8px 12px;
   border: 1px solid #d5dfd7;
   border-radius: 8px;
-  font-size: 13px;
+  font-size: var(--text-compact-input);
   box-sizing: border-box;
   transition: border-color .15s, box-shadow .15s;
   background-color: var(--surface);
+  min-width: 0;
+  min-height: var(--compact-control-height);
 }
 .ws-form-field input:focus,
 .ws-form-field textarea:focus,
@@ -263,7 +265,7 @@
   background: var(--surface);
   border-radius: 8px;
   cursor: pointer;
-  font-size: 13px;
+  font-size: var(--text-control);
   font-weight: 500;
   transition: background .15s, border-color .15s;
 }
@@ -281,7 +283,7 @@
   background: #fef2f2;
   color: #dc2626;
   border-radius: 8px;
-  font-size: 12px;
+  font-size: var(--text-caption);
   border: 1px solid #fecaca;
 }
 
@@ -295,7 +297,7 @@
     gap: 10px;
     margin-bottom: 16px;
   }
-  .ws-settings-header h3 { font-size: 16px; }
+  .ws-settings-header h3 { font-size: var(--text-reading); }
   .ws-settings-header-actions {
     width: 100%;
     display: grid;
@@ -306,7 +308,7 @@
   .ws-settings-create {
     justify-content: center;
     padding: 9px 10px;
-    font-size: 12px;
+    font-size: var(--text-caption);
   }
 
   .ws-settings-list { gap: 8px; }
@@ -321,7 +323,7 @@
     min-height: unset;
   }
   .ws-settings-row-main { grid-column: 2; }
-  .ws-settings-row-title { font-size: 13px; }
+  .ws-settings-row-title { font-size: var(--text-control); }
   .ws-settings-row-path { font-size: 11px; }
   .ws-settings-row-order {
     grid-column: 2;

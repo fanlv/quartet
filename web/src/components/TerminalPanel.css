@@ -77,7 +77,7 @@
 
 .terminal-location h2 {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--text-small);
   font-weight: 650;
   line-height: 1.35;
   color: var(--terminal-fg);
@@ -149,7 +149,7 @@
   border-radius: 7px;
   color: var(--terminal-fg);
   background: #1d2c30;
-  font-size: 12px;
+  font-size: var(--text-caption);
   white-space: nowrap;
   cursor: pointer;
   touch-action: manipulation;
@@ -241,7 +241,7 @@
   height: 100%;
   margin: 0;
   color: var(--terminal-muted);
-  font-size: 13px;
+  font-size: var(--text-control);
 }
 
 .terminal-starting {
@@ -269,7 +269,7 @@
   border-radius: 8px;
   color: #ffc2c8;
   background: #34262d;
-  font-size: 12px;
+  font-size: var(--text-caption);
 }
 
 .terminal-error summary {

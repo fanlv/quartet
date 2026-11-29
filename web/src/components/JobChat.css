@@ -93,7 +93,7 @@
 
 .share-settings-dialog h2 {
   margin: 0;
-  font-size: 21px;
+  font-size: var(--text-heading);
   line-height: 1.25;
   letter-spacing: -0.02em;
 }
@@ -287,7 +287,7 @@
 }
 
 .header-logo {
-  font-size: 16px;
+  font-size: var(--text-reading);
   font-weight: 700;
   color: #1c2b21;
   display: flex;
@@ -302,6 +302,10 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.chatbot-container .header-logo-text {
+  font-size: var(--text-control);
 }
 
 .header-edit-title-btn {
@@ -345,9 +349,9 @@
   flex: 1 1 auto;
   min-width: 120px;
   max-width: 420px;
-  height: 28px;
+  min-height: 28px;
   padding: 0 8px;
-  font-size: 15px;
+  font-size: var(--text-control);
   font-weight: 600;
   color: #1c2b21;
   background: var(--surface);
@@ -852,7 +856,7 @@
   }
 
   .header-logo {
-    font-size: 14px;
+    font-size: var(--text-small);
   }
 
   .header-user-avatar {
@@ -862,7 +866,7 @@
 
   .header-logo-text {
     max-width: 120px;
-    font-size: 13px;
+    font-size: var(--text-control);
   }
 
   .header-edit-title-btn {
@@ -872,7 +876,6 @@
   }
 
   .header-title-input {
-    font-size: 13px;
     max-width: 180px;
     min-width: 100px;
   }

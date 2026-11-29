@@ -129,7 +129,8 @@ describe('GraphWorkflowPage JSON view lifecycle', () => {
 });
 
 describe('GraphWorkflowPage run view', () => {
-  function stubRunFetch() {
+  it('keeps completed runs read-only and clears the replay message on exit', async () => {
+    window.history.replaceState({}, '', '/?graphEditJob=job-1');
     const runConfig = makeConfig('run-node');
     const completedRun: GraphRun = {
       id: 'run-1',
@@ -153,30 +154,11 @@ describe('GraphWorkflowPage run view', () => {
       if (url.endsWith('/api/v1/job/job-1/graph-run/hooks')) return jsonResponse({ results: [] });
       return null;
     });
-  }
-
-  it('locks the view toggle in read-only replay', async () => {
-    window.history.replaceState({}, '', '/?graphEditJob=job-1');
-    stubRunFetch();
     renderPage();
 
-    // A completed run is read-only: openRunInEdit loads it and reports why.
-    const stripMessage = await screen.findByTestId('graph-run-strip-message');
-    expect(stripMessage).toHaveTextContent('This run is no longer editable.');
-
-    // Pure replay must not offer the Canvas/JSON editing views.
+    expect(await screen.findByTestId('graph-run-strip-message')).toHaveTextContent('This run is no longer editable.');
     expect(screen.getByTestId('graph-view-json')).toBeDisabled();
     expect(screen.getByTestId('graph-view-canvas')).toBeDisabled();
-  });
-
-  it('clears runMessage when exiting run replay', async () => {
-    window.history.replaceState({}, '', '/?graphEditJob=job-1');
-    stubRunFetch();
-    renderPage();
-
-    // A completed run is read-only: openRunInEdit loads it and reports why.
-    const stripMessage = await screen.findByTestId('graph-run-strip-message');
-    expect(stripMessage).toHaveTextContent('This run is no longer editable.');
 
     fireEvent.click(screen.getByTestId('graph-exit-run'));
 

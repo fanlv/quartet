@@ -18,6 +18,7 @@ func registerRoutes(s *server.Hertz, h *handler.Handler) {
 	s.GET("/api/v1/health", healthHandler(h))
 	s.POST("/api/v1/auth/init", h.AuthInit)
 	s.POST("/api/v1/auth/login", h.AuthLogin)
+	s.POST("/api/v1/push/revoke", h.TaskPushRevokeWithToken)
 
 	api := s.Group("/api/v1", sessionAuthMiddleware(h.GetAuthService()))
 	permit := func(permission auth.Permission) app.HandlerFunc {
@@ -28,6 +29,9 @@ func registerRoutes(s *server.Hertz, h *handler.Handler) {
 	api.PUT("/auth/me", h.AuthUpdateProfile)
 	api.PUT("/auth/password", h.AuthChangePassword)
 	api.POST("/auth/logout", h.AuthLogout)
+	api.GET("/push/registrations/:installationId", permit(auth.PermissionJobRead), h.TaskPushStatus)
+	api.PUT("/push/registrations/:installationId", permit(auth.PermissionJobRead), h.TaskPushRegister)
+	api.DELETE("/push/registrations/:installationId", h.TaskPushRevoke)
 
 	users := api.Group("/users")
 	users.GET("", permit(auth.PermissionUsersRead), h.UserList)
@@ -267,6 +271,8 @@ func registerRoutes(s *server.Hertz, h *handler.Handler) {
 	// System operation routes.
 	systemGroup := api.Group("/system")
 	systemGroup.POST("/restart-web", permit(auth.PermissionSystemManage), h.SystemRestartWeb)
+	systemGroup.GET("/storage", permit(auth.PermissionSystemManage), h.StorageOverview)
+	systemGroup.POST("/storage/cleanup", permit(auth.PermissionSystemManage), h.StorageCleanup)
 
 	// Schedule routes
 	schGroup := api.Group("/schedule")

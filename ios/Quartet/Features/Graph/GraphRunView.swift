@@ -161,7 +161,7 @@ struct GraphRunView: View {
                 Spacer()
                 if let progress {
                     Text("\(progress.completedCount)/\(progress.totalCount)")
-                        .font(.quartet(.large, weight: .bold, design: .rounded))
+                        .font(.quartet(.headline, weight: .bold, design: .rounded))
                 }
             }
             HStack(spacing: 10) {
@@ -632,7 +632,7 @@ private struct GraphRunConfigurationEditorView: View {
         case .loopFixedCountOnly:
             Text("仅次数")
                 .font(.quartet(.tiny, weight: .semibold))
-                .foregroundStyle(QuartetTheme.running)
+                .foregroundStyle(QuartetTheme.accentDeep)
         }
     }
 
@@ -1059,7 +1059,7 @@ private struct GraphInfoChip: View {
             Text(value)
                 .font(.quartet(.compact, weight: .semibold))
                 .foregroundStyle(QuartetTheme.primaryText)
-                .lineLimit(1)
+                .lineLimit(2)
                 .textSelection(.enabled)
         }
         .padding(.horizontal, 12)

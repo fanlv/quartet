@@ -4,8 +4,9 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import type { AgentInfo } from '../types';
 import { AgentUsageCard } from './AgentUsageCard';
-import { FileMention, FileResult } from './FileMention';
-import { SlashFloater, SkillBackdrop } from './SlashCompletion';
+import { FileMention } from './FileMention';
+import { ComposerBackdrop, SlashFloater } from './SlashCompletion';
+import { fileMentionPrompt } from '../utils/fileMentions';
 import { slashCompletionKeyDown, useSlashCompletion } from '../utils/slashCompletion';
 import { isKnownCommand, isReadOnlyCommand } from '../utils/commands';
 import { copyToClipboard } from '../utils/clipboard';
@@ -24,6 +25,7 @@ import { DurationBadge } from './DurationBadge';
 import { ClockIcon, ConfigurationIcon } from './ComposerIcons';
 import { MessagePresetHistoryMenu, type SentMessageHistoryItem } from './MessagePresetHistoryMenu';
 import { useLocalComposerDraft } from '../hooks/useLocalComposerDraft';
+import { useFileMention } from '../hooks/useFileMention';
 import { useAutosizeTextarea } from '../hooks/useAutosizeTextarea';
 import { useAttachmentDrop } from '../hooks/useAttachmentDrop';
 import './ChatInput.css';
@@ -178,6 +180,7 @@ interface ChatInputProps {
    *  Workdir(Local/sandbox) text with Workspace({name}):{path}). */
   workspaceTitle?: string;
   workspaceId?: string;
+  canReadFiles?: boolean;
   /** Path to render in the footer tag. Lets callers show the workspace
    *  path even when `workdir` points at an internal runtime location.
    *  Falls back to `workdir` when omitted. */
@@ -203,16 +206,6 @@ interface ChatInputProps {
   localHistoryKey?: string;
   /** localStorage key scope for the unsubmitted text and attachment draft. */
   localDraftKey?: string;
-}
-
-/** Check if there's an active @mention being typed at cursor position */
-function detectMention(text: string, cursorPos: number): { keyword: string; start: number } | null {
-  const before = text.slice(0, cursorPos);
-  const match = before.match(/@([^\s@]*)$/);
-  if (match) {
-    return { keyword: match[1], start: before.length - match[0].length };
-  }
-  return null;
 }
 
 export function ChatInput({
@@ -243,6 +236,7 @@ export function ChatInput({
   workdir,
   workspaceTitle,
   workspaceId,
+  canReadFiles = true,
   displayWorkdir,
   switchableWorkspaces,
   onSwitchWorkspace,
@@ -288,7 +282,6 @@ export function ChatInput({
   const modeDropdownRef = useRef<HTMLDivElement>(null);
   const thoughtLevelDropdownRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  useAutosizeTextarea(textareaRef, input);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [tabletBottomGap, setTabletBottomGap] = useState(0);
 
@@ -314,8 +307,6 @@ export function ChatInput({
   const historyDraftRef = useRef<{ input: string; pickedImageUrls: string[]; pickedFileAttachments: FileAttachment[] } | null>(null);
   const [deletingQueuedIds, setDeletingQueuedIds] = useState<Set<string>>(new Set());
 
-  const [mentionState, setMentionState] = useState<{ keyword: string; start: number } | null>(null);
-  const [mentionActiveIndex, setMentionActiveIndex] = useState(0);
   // Slash ("/") completion: grouped floater of built-in commands + installed
   // skills (chat page only). Shared implementation with the home-page input —
   // see SlashCompletion.tsx.
@@ -357,6 +348,13 @@ export function ChatInput({
   // compose and submit: the submission is queued and auto-sent when the run finishes.
   const canQueue = canQueueWhileRunning && !interactionDisabled;
   const composerLocked = interactionDisabled || (isLoading && !canQueue);
+  const fileMention = useFileMention({
+    source: input,
+    setSource: setInput,
+    textareaRef,
+    workdir: canReadFiles && !composerLocked ? workdir : undefined,
+  });
+  useAutosizeTextarea(textareaRef, fileMention.text);
   const queuedCount = queuedMessages?.length ?? 0;
   const hasQueued = queuedCount > 0 || messageQueuePaused;
   const queueBlocked = messageQueuePauseReason === 'blocked';
@@ -391,7 +389,6 @@ export function ChatInput({
     setShowModelDropdown(false);
     setShowModeDropdown(false);
     setShowThoughtLevelDropdown(false);
-    setMentionState(null);
     closeSlash();
   }, [interactionDisabled, closeSlash]);
 
@@ -479,11 +476,11 @@ export function ChatInput({
       ...uploadedFiles.filter((attachment) => !attachment.isImage).map(({ isImage: _isImage, ...attachment }) => attachment),
     ];
     imageUrls.push(...imageAttachments.map((attachment) => attachment.path));
-    const contentToSend = input.trim() || (fileAttachments.length > 0 ? '[file]' : '[image]');
+    const contentToSend = fileMentionPrompt(input, fileMention.mentions).trim() || (fileAttachments.length > 0 ? '[file]' : '[image]');
 
     // Record locally on send click, regardless of server result.
     const nextHistory = appendLocalSentMessage(localHistoryStorageKey, {
-      content: contentToSend,
+      content: input.trim() || contentToSend,
       imageUrls: imageUrls.length > 0 ? imageUrls : undefined,
       fileAttachments: fileAttachments.length > 0 ? fileAttachments : undefined,
     });
@@ -496,7 +493,7 @@ export function ChatInput({
     }
     clearComposerDraft();
     clearAttachments();
-    setMentionState(null);
+    fileMention.close();
     closeSlash();
     historyCursorRef.current = null;
     historyDraftRef.current = null;
@@ -535,42 +532,14 @@ export function ChatInput({
     }
   }, [handleImageSelect, interactionDisabled]);
 
-  const handleMentionSelect = (file: FileResult) => {
-    if (interactionDisabled) return;
-    if (!mentionState) return;
-    const before = input.slice(0, mentionState.start);
-    const after = input.slice(mentionState.start + 1 + mentionState.keyword.length); // +1 for @
-    const newInput = before + '@' + file.path + ' ' + after;
-    setInput(newInput);
-    setMentionState(null);
-    // Focus back to textarea and scroll to bottom
-    requestAnimationFrame(() => {
-      if (textareaRef.current) {
-        const pos = before.length + 1 + file.path.length + 1;
-        textareaRef.current.focus();
-        textareaRef.current.selectionStart = textareaRef.current.selectionEnd = pos;
-        textareaRef.current.scrollTop = textareaRef.current.scrollHeight;
-      }
-    });
-  };
-
   const handleInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     if (interactionDisabled) return;
-    const val = e.target.value;
-    setInput(val);
+    const { value, selectionStart } = e.currentTarget;
+    const mentionActive = fileMention.update(value, selectionStart, (e.nativeEvent as InputEvent).inputType);
     // Any manual edits exit history navigation.
     historyCursorRef.current = null;
     historyDraftRef.current = null;
-    const cursorPos = e.target.selectionStart ?? val.length;
-    const mention = detectMention(val, cursorPos);
-    setMentionState(mention);
-    if (mention) {
-      setMentionActiveIndex(0);
-    }
-
-    // Slash completion (chat page): if the value is `/xxx` with no space,
-    // show built-in commands + installed skills matching the prefix.
-    updateSlash(val, !!mention);
+    updateSlash(value, mentionActive);
   };
 
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -581,38 +550,11 @@ export function ChatInput({
     if (slashCompletionKeyDown(e, slashItems, slashActiveIdx, setSlashActiveIdx, applySlashItem, closeSlash)) {
       return;
     }
-    // If mention popup is open, handle navigation keys
-    if (mentionState) {
-      if (e.key === 'ArrowDown') {
-        e.preventDefault();
-        setMentionActiveIndex(i => i + 1);
-        return;
-      }
-      if (e.key === 'ArrowUp') {
-        e.preventDefault();
-        setMentionActiveIndex(i => Math.max(0, i - 1));
-        return;
-      }
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        setMentionState(null);
-        return;
-      }
-      // Enter or Tab selects the active item — handled via a ref trick
-      if (e.key === 'Enter' || e.key === 'Tab') {
-        e.preventDefault();
-        // Trigger selection via dispatching a custom event
-        const popup = document.querySelector('.file-mention-item.active') as HTMLElement;
-        if (popup) {
-          popup.click();
-        }
-        return;
-      }
-    }
+    if (fileMention.keyDown(e)) return;
 
     // Local sent-message history navigation (like common chat apps):
     // ArrowUp at beginning loads previous; ArrowDown restores draft.
-    if (slashPrefix == null && !mentionState && (e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
+    if (slashPrefix == null && !fileMention.open && (e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
       const textarea = e.currentTarget;
       const selStart = textarea.selectionStart ?? 0;
       const selEnd = textarea.selectionEnd ?? 0;
@@ -636,7 +578,7 @@ export function ChatInput({
             requestAnimationFrame(() => {
               textareaRef.current?.focus();
               if (textareaRef.current) {
-                const pos = (nextInput || '').length;
+                const pos = textareaRef.current.value.length;
                 textareaRef.current.selectionStart = textareaRef.current.selectionEnd = pos;
               }
             });
@@ -652,7 +594,7 @@ export function ChatInput({
             requestAnimationFrame(() => {
               textareaRef.current?.focus();
               if (textareaRef.current) {
-                const pos = (nextInput || '').length;
+                const pos = textareaRef.current.value.length;
                 textareaRef.current.selectionStart = textareaRef.current.selectionEnd = pos;
               }
             });
@@ -686,7 +628,7 @@ export function ChatInput({
           requestAnimationFrame(() => {
             textareaRef.current?.focus();
             if (textareaRef.current) {
-              const pos = (nextInput || '').length;
+              const pos = textareaRef.current.value.length;
               textareaRef.current.selectionStart = textareaRef.current.selectionEnd = pos;
             }
           });
@@ -698,13 +640,8 @@ export function ChatInput({
     if (e.key === 'Enter') {
       if (e.metaKey || e.ctrlKey) {
         e.preventDefault();
-        const textarea = e.currentTarget;
-        const { selectionStart, selectionEnd } = textarea;
-        const newValue = input.slice(0, selectionStart) + '\n' + input.slice(selectionEnd);
-        setInput(newValue);
-        requestAnimationFrame(() => {
-          textarea.selectionStart = textarea.selectionEnd = selectionStart + 1;
-        });
+        const { selectionStart, selectionEnd } = e.currentTarget;
+        fileMention.replace(selectionStart, selectionEnd, '\n');
       } else if (!e.shiftKey) {
         e.preventDefault();
         handleSend();
@@ -861,14 +798,15 @@ export function ChatInput({
             {t('chat.dropAttachment')}
           </div>
         )}
-        {mentionState && workdir && !interactionDisabled && (
+        {fileMention.open && (
           <FileMention
-            keyword={mentionState.keyword}
-            workdir={workdir}
-            onSelect={handleMentionSelect}
-            onClose={() => setMentionState(null)}
-            activeIndex={mentionActiveIndex}
-            onActiveIndexChange={setMentionActiveIndex}
+            listId={fileMention.listId}
+            keyword={fileMention.open.keyword}
+            workdir={fileMention.open.workdir}
+            onSelect={fileMention.select}
+            onClose={fileMention.close}
+            activeIndex={fileMention.activeIndex}
+            onActiveIndexChange={fileMention.setActiveIndex}
           />
         )}
         {pickedImageUrls.length > 0 && (
@@ -885,15 +823,16 @@ export function ChatInput({
         <PendingAttachmentPreviews attachments={pendingAttachments} onRemove={removeAttachment} />
         <SlashFloater items={slashItems} activeIdx={slashActiveIdx} onPick={applySlashItem} onActiveIdxChange={setSlashActiveIdx} />
         <div className={`chat-input-editor${imeComposing ? ' composing' : ''}`}>
-          <SkillBackdrop input={input} skillNameSet={skillNameSet} backdropRef={backdropRef} />
+          <ComposerBackdrop input={fileMention.text} fileMentions={fileMention.mentions} skillNameSet={skillNameSet} backdropRef={backdropRef} />
           <textarea
             ref={textareaRef}
             className="chat-input"
             data-testid="chat-input"
-            value={input}
+            value={fileMention.text}
             onChange={handleInputChange}
             onKeyDown={handleKeyDown}
             onPaste={handlePaste}
+            {...fileMention.textareaProps}
             {...compositionHandlers}
             onScroll={(e) => {
               if (backdropRef.current) {
@@ -1237,13 +1176,14 @@ export function ChatInput({
               workspaceId={workspaceId}
               disabled={interactionDisabled}
               isMobile={isMobile}
-              currentInput={input}
+              currentInput={fileMention.text}
               historyItems={historyItems}
               onApplyPreset={(content, mode) => {
                 setComposerDraft((current) => ({
                   ...current,
                   text: mode === 'append' && current.text ? `${current.text}\n\n${content}` : content,
                 }));
+                fileMention.close();
                 closeSlash();
                 historyCursorRef.current = null;
                 historyDraftRef.current = null;
@@ -1260,12 +1200,13 @@ export function ChatInput({
                   fileAttachments: item.fileAttachments || [],
                 });
                 clearAttachments();
+                fileMention.close();
                 closeSlash();
                 historyCursorRef.current = null;
                 historyDraftRef.current = null;
                 requestAnimationFrame(() => {
                   textareaRef.current?.focus();
-                  if (textareaRef.current) textareaRef.current.selectionStart = textareaRef.current.selectionEnd = nextInput.length;
+                  if (textareaRef.current) textareaRef.current.selectionStart = textareaRef.current.selectionEnd = textareaRef.current.value.length;
                 });
               }}
             />

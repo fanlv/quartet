@@ -310,7 +310,7 @@ enum MarkdownTone: Equatable {
     }
 
     var secondaryForeground: Color {
-        self == .user ? QuartetTheme.onAccent.opacity(0.68) : QuartetTheme.secondaryText
+        self == .user ? QuartetTheme.onAccent : QuartetTheme.secondaryText
     }
 
     var codeBackground: Color {
@@ -629,7 +629,7 @@ enum MarkdownRenderer {
         ChatLinkTarget.decorateFileLinks(in: &attributed)
         applyStrongEmphasisStyle(to: &attributed, role: role, tone: tone)
         applyInlineCodeStyle(to: &attributed, role: role, tone: tone)
-        applyLinkStyle(to: &attributed, tone: tone)
+        applyLinkStyle(to: &attributed, role: role, tone: tone)
         return attributed
     }
 
@@ -688,17 +688,24 @@ enum MarkdownRenderer {
     /// 链接的显式配色 + 下划线。run 上的 `foregroundColor` 优先级高于 SwiftUI 给 `.link`
     /// 套的环境 tint，这是把绿底气泡里“隐形”的链接抢回来的唯一入口；下划线负责在颜色
     /// 跟正文一致时仍然保留“可点”的暗示。在 inline code 之后跑，让链接色赢下重叠片段。
-    private static func applyLinkStyle(to attributed: inout AttributedString, tone: MarkdownTone) {
-        // 同样先收集范围：边遍历 runs 边改属性会让迭代器失效。
-        let ranges = attributed.runs.compactMap { run -> Range<AttributedString.Index>? in
-            run.link == nil ? nil : run.range
+    private static func applyLinkStyle(to attributed: inout AttributedString, role: MarkdownTextRole, tone: MarkdownTone) {
+        guard attributed.runs.contains(where: { $0.link != nil }) else { return }
+        var rendered = AttributedString()
+        for run in attributed.runs {
+            var segment = AttributedString(attributed[run.range])
+            if let link = run.link {
+                if let target = ChatLinkTarget.fileTarget(from: link) {
+                    let label = String(segment.characters)
+                    let name = ChatLinkTarget.fileDisplayLabel(label, target: target)
+                    if name != label { segment = AttributedString(name, attributes: run.attributes) }
+                    segment.backgroundColor = tone.inlineCodeBackground
+                    if role == .body { segment.font = .chat(tone.contentFontSize, weight: .semibold) }
+                }
+                segment.foregroundColor = tone.linkForeground
+                segment.underlineStyle = Text.LineStyle.single
+            }
+            rendered.append(segment)
         }
-        guard !ranges.isEmpty else { return }
-
-        let foreground = tone.linkForeground
-        for range in ranges {
-            attributed[range].foregroundColor = foreground
-            attributed[range].underlineStyle = Text.LineStyle.single
-        }
+        attributed = rendered
     }
 }

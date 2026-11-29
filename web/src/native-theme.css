@@ -96,21 +96,10 @@
   -webkit-backdrop-filter: none;
 }
 
-#root :is(.home-schedule-title-row, .home-schedule-title, .home-job-list-title) {
-  color: var(--fg);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0;
-  text-transform: none;
-}
-
 #root :is(.home-schedule-count, .home-job-list-count) {
-  height: 22px;
   color: var(--muted);
   background: var(--elevated);
   border-radius: 7px;
-  font-size: 9px;
-  font-variant-numeric: tabular-nums;
 }
 
 #root .home-schedule-add-btn {
@@ -169,27 +158,8 @@
   background: var(--elevated);
 }
 
-#root :is(.home-job-history-row-title, .home-schedule-row-title) {
-  color: var(--fg);
-  font-size: 12px;
-}
-
 #root :is(.home-job-history-row-model, .home-job-history-row-status, .home-job-history-row-ws) {
   border-radius: 7px;
-  font-size: 9px;
-}
-
-#root :is(
-  .home-schedule-row-cron,
-  .home-schedule-row-next,
-  .home-schedule-row-last,
-  .home-job-history-row-time,
-  .home-job-filter-label,
-  .home-job-day-divider-text,
-  .home-job-day-divider-count,
-  .home-job-day-divider-stats
-) {
-  font-size: 9.5px;
 }
 
 /* Keep the home composer on the same measure as the home lists. The chat
@@ -216,34 +186,6 @@
 #root :is(.home-input-wrapper, .chat-input-wrapper):focus-within {
   border-color: var(--accent);
   box-shadow: 0 10px 30px rgba(20, 32, 25, 0.075), 0 0 0 3px var(--accent-ring);
-}
-
-#root :is(.home-input, .chat-input, .home-input-backdrop, .chat-input-backdrop) {
-  color: transparent;
-  caret-color: var(--fg);
-  font-size: 15px;
-  line-height: 1.6;
-}
-
-#root :is(.home-input, .home-input-backdrop) {
-  font-size: 13px;
-}
-
-#root .home-input::placeholder {
-  font-size: 13px;
-}
-
-#root :is(.home-input-backdrop, .chat-input-backdrop) {
-  color: var(--fg);
-}
-
-/* The textarea normally stays transparent because the backdrop paints its
-   committed value. During IME composition the backdrop is hidden so iOS can
-   display the uncommitted text directly; keep this selector at least as
-   specific as the native-theme rule above. */
-#root .chat-input-editor.composing :is(.home-input, .chat-input) {
-  color: var(--fg);
-  -webkit-text-fill-color: var(--fg);
 }
 
 #root :is(.home-input-footer, .chat-input-footer) {
@@ -287,10 +229,6 @@
   margin-inline: 0;
 }
 
-#root .chatbot-container :is(.header-logo-text, .header-title-input) {
-  font-size: 13px;
-}
-
 #root .message-list {
   padding-top: 20px;
   scrollbar-color: color-mix(in srgb, var(--muted) 24%, transparent) transparent;
@@ -330,17 +268,10 @@
 }
 
 #root .assistant-bubble-header {
-  color: var(--accent);
+  color: var(--accent-deep);
   border-bottom-color: var(--border);
   margin-bottom: 8px;
   padding-bottom: 8px;
-  font-size: 12px;
-}
-
-#root :is(.markdown-content, .thinking-content) {
-  color: var(--fg);
-  font-size: 13px;
-  line-height: 1.65;
 }
 
 #root .markdown-content p {
@@ -367,35 +298,7 @@
   margin-bottom: 10px;
 }
 
-#root .markdown-h1 {
-  font-size: 21px;
-}
-
-#root .markdown-h2 {
-  font-size: 18px;
-}
-
-#root .markdown-h3 {
-  font-size: 16px;
-}
-
-#root :is(.markdown-h4, .markdown-h5, .markdown-h6) {
-  font-size: 14px;
-}
-
-#root .user-bubble .markdown-content {
-  color: var(--accent-fg);
-}
-
-#root .markdown-heading {
-  color: var(--fg);
-  letter-spacing: -0.015em;
-}
-
 #root :is(.inline-code, .markdown-code-block) {
-  color: var(--fg);
-  background: var(--canvas);
-  border-color: var(--border-strong);
   font-family: var(--font-mono);
 }
 
@@ -410,7 +313,6 @@
 #root .thinking-header {
   gap: 6px;
   margin-bottom: 6px;
-  font-size: 11px;
 }
 
 #root .tool-call-card {
@@ -429,21 +331,8 @@
   padding: 10px 12px;
 }
 
-#root .tool-name {
-  font-size: 12px;
-}
-
 #root .tool-section {
   padding: 12px;
-}
-
-#root :is(.tool-code, .tool-param-block-value, .shell-content) {
-  font-size: 12px;
-  line-height: 1.55;
-}
-
-#root :is(.message-timestamp, .user-send-status) {
-  font-size: 10px;
 }
 
 /* Settings behave like a native sheet with grouped cards. */
@@ -470,13 +359,6 @@
   background: var(--surface);
   border-bottom-color: var(--border-strong);
   border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
-}
-
-#root .settings-title {
-  color: var(--fg);
-  font-size: 20px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
 }
 
 #root .settings-close-btn {
@@ -551,11 +433,6 @@
   color: var(--fg);
 }
 
-#root .settings-section-title {
-  font-size: 17px;
-  letter-spacing: -0.01em;
-}
-
 #root :is(.settings-section-desc, .settings-switch-desc) {
   color: var(--muted);
 }
@@ -576,17 +453,16 @@
 }
 
 #root .settings-btn {
-  min-height: 40px;
   border-radius: var(--radius-control);
 }
 
 #root .settings-btn-primary {
   color: var(--accent-fg);
-  background: var(--accent);
+  background: var(--accent-deep);
 }
 
 #root .settings-btn-primary:hover {
-  background: var(--accent-hover);
+  background: color-mix(in srgb, var(--accent-deep) 88%, var(--fg));
 }
 
 #root .settings-btn-secondary {

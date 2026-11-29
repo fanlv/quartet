@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 import UIKit
 
 private let chatCollapsibleHeaderMinHeight: CGFloat = 44
@@ -720,7 +721,7 @@ struct OutboxBubble: View {
                 Text(item.statusTitle)
             }
             .font(.chat(.compact, weight: .bold, design: .monospaced))
-            .foregroundStyle(item.isFailed ? QuartetTheme.failed : QuartetTheme.onAccent.opacity(0.76))
+            .foregroundStyle(QuartetTheme.onAccent)
 
             MarkdownMessageView(text: item.displayText, tone: .user)
 
@@ -734,6 +735,8 @@ struct OutboxBubble: View {
                     .foregroundStyle(QuartetTheme.failed)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(10)
+                    .background(QuartetTheme.surface, in: RoundedRectangle(cornerRadius: 8))
             }
         }
         .padding(14)
@@ -857,30 +860,52 @@ struct AuthenticatedFile: View {
         let url: URL
     }
 
+    private var fileExtension: String {
+        (attachment.name as NSString).pathExtension
+    }
+
+    private var fileIcon: (symbol: String, color: Color) {
+        let type = UTType(filenameExtension: fileExtension) ?? attachment.mimeType.flatMap { UTType(mimeType: $0) }
+        if type?.conforms(to: .image) == true { return ("photo", QuartetTheme.chartRose) }
+        if type?.conforms(to: .spreadsheet) == true || type?.conforms(to: .json) == true {
+            return ("tablecells", QuartetTheme.chartCyan)
+        }
+        if type?.conforms(to: .sourceCode) == true { return ("chevron.left.forwardslash.chevron.right", QuartetTheme.chartBlue) }
+        if type?.conforms(to: .text) == true || type?.conforms(to: .pdf) == true {
+            return ("doc.text", QuartetTheme.chartViolet)
+        }
+        return ("doc", QuartetTheme.secondaryText)
+    }
+
     var body: some View {
+        let icon = fileIcon
         Button { Task { await openFile() } } label: {
             HStack(spacing: 10) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 8).fill(QuartetTheme.onAccent.opacity(0.12))
-                    Image(systemName: "doc.fill").font(.chat(.control, weight: .semibold))
-                }
-                .frame(width: 40, height: 44)
+                Image(systemName: icon.symbol)
+                    .font(.chat(.control, weight: .semibold))
+                    .foregroundStyle(icon.color)
+                    .frame(width: 34, height: 34)
+                    .background(icon.color.opacity(0.12), in: RoundedRectangle(cornerRadius: 9))
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(attachment.name).font(.chat(.control, weight: .semibold)).lineLimit(1)
-                    if !fileMeta.isEmpty {
-                        Text(fileMeta).font(.chat(.compact)).foregroundStyle(QuartetTheme.onAccent.opacity(0.68)).lineLimit(1)
-                    }
+                    Text(fileMeta).font(.chat(.compact)).foregroundStyle(QuartetTheme.secondaryText)
                 }
                 Spacer(minLength: 6)
-                if downloading { ProgressView().controlSize(.small).tint(QuartetTheme.onAccent) }
-                else { Image(systemName: "arrow.down.circle") }
+                Group {
+                    if downloading { ProgressView().controlSize(.small).tint(QuartetTheme.accentDeep) }
+                    else { Image(systemName: "arrow.down.to.line").font(.chat(.detail, weight: .semibold)) }
+                }
+                .foregroundStyle(QuartetTheme.secondaryText)
+                .accessibilityHidden(true)
             }
-            .padding(10)
-            .background(QuartetTheme.onAccent.opacity(0.08), in: RoundedRectangle(cornerRadius: 11))
-            .overlay(RoundedRectangle(cornerRadius: 11).stroke(QuartetTheme.onAccent.opacity(0.18), lineWidth: 1))
+            .foregroundStyle(QuartetTheme.primaryText)
+            .padding(8)
+            .background(QuartetTheme.surface, in: RoundedRectangle(cornerRadius: 11))
+            .overlay(RoundedRectangle(cornerRadius: 11).strokeBorder(QuartetTheme.divider))
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("打开文件 \(attachment.name)")
+        .accessibilityLabel(AppLanguage.localizedFormat("打开文件 %@", attachment.name))
         .disabled(downloading)
         .sheet(item: $previewDocument) { document in
             LocalFilePreview(url: document.url)
@@ -890,7 +915,8 @@ struct AuthenticatedFile: View {
 
     private var fileMeta: String {
         let size = attachment.size.map { ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) }
-        return [attachment.mimeType, size].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+        let kind = fileExtension.isEmpty || fileExtension.count > 8 ? "文件".localizedForApp : fileExtension.uppercased()
+        return [kind, size].compactMap { $0 }.joined(separator: " · ")
     }
 
     @MainActor private func openFile() async {

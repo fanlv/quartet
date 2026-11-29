@@ -39,7 +39,10 @@ func TestJobInitialInteractiveConfigurationJSONRoundTrip(t *testing.T) {
 }
 
 func TestJobDeepCopyIsIndependent(t *testing.T) {
-	assertDeepCopyFieldsCovered(t, reflect.TypeOf(Job{}), []string{"SessionIDs", "GraphSessionIDs", "Progress", "ClientMessageReceipts", "CommandReceipts", "MessageQueue"})
+	assertDeepCopyFieldsCovered(t, reflect.TypeOf(Job{}), []string{
+		"SessionIDs", "GraphSessionIDs", "Progress", "ClientMessageReceipts", "CommandReceipts", "MessageQueue",
+		"ActiveTaskPush", "TaskPushResults",
+	})
 	assertDeepCopyFieldsCovered(t, reflect.TypeOf(JobProgress{}), []string{"PersistWarnings"})
 
 	orig := &Job{
@@ -68,9 +71,17 @@ func TestJobDeepCopyIsIndependent(t *testing.T) {
 		}},
 		CreationClientMessageID: "create-client-1",
 		CreationPayloadHash:     "create-hash-1",
+		ActiveTaskPush:          &TaskPushEvent{ID: "push-active"},
+		TaskPushResults:         []TaskPushEvent{{ID: "push-completed", Outcome: "completed"}},
 	}
 
 	cp := orig.DeepCopy()
+	if cp.ActiveTaskPush == nil || *cp.ActiveTaskPush != *orig.ActiveTaskPush {
+		t.Fatalf("ActiveTaskPush changed in copy: got %+v, want %+v", cp.ActiveTaskPush, orig.ActiveTaskPush)
+	}
+	if !reflect.DeepEqual(cp.TaskPushResults, orig.TaskPushResults) {
+		t.Fatalf("TaskPushResults changed in copy: got %+v, want %+v", cp.TaskPushResults, orig.TaskPushResults)
+	}
 
 	cp.SessionIDs[0] = "copy-session"
 	cp.GraphSessionIDs[0] = "copy-graph-session"
@@ -85,6 +96,8 @@ func TestJobDeepCopyIsIndependent(t *testing.T) {
 	cp.CommandReceipts["copy-only"] = CommandReceipt{PayloadHash: "copy"}
 	cp.MessageQueue[0].Messages[0].Content = "queued copy"
 	cp.MessageQueue[0].Messages[0].ImageUrls[0] = "image-copy"
+	cp.ActiveTaskPush.ID = "push-copy"
+	cp.TaskPushResults[0].Outcome = "failed"
 
 	if orig.SessionIDs[0] != "session-1" {
 		t.Fatalf("orig SessionIDs mutated via copy: got %q", orig.SessionIDs[0])
@@ -118,6 +131,12 @@ func TestJobDeepCopyIsIndependent(t *testing.T) {
 	}
 	if got := orig.MessageQueue[0].Messages[0].ImageUrls[0]; got != "image-original" {
 		t.Fatalf("orig MessageQueue image mutated via copy: got %q", got)
+	}
+	if got := orig.ActiveTaskPush.ID; got != "push-active" {
+		t.Fatalf("orig ActiveTaskPush mutated via copy: got ID %q", got)
+	}
+	if got := orig.TaskPushResults[0].Outcome; got != "completed" {
+		t.Fatalf("orig TaskPushResults mutated via copy: got outcome %q", got)
 	}
 	if cp.CreationClientMessageID != orig.CreationClientMessageID || cp.CreationPayloadHash != orig.CreationPayloadHash {
 		t.Fatalf("creation idempotency fields changed in copy: got (%q,%q), want (%q,%q)", cp.CreationClientMessageID, cp.CreationPayloadHash, orig.CreationClientMessageID, orig.CreationPayloadHash)

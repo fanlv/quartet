@@ -13,8 +13,9 @@ function toImagePreviewUrl(path: string): string {
 }
 import { DirPicker } from './DirPicker';
 import { type AgentInfo, type FileAttachment, type WorkspaceInfo } from '../types';
-import { FileMention, FileResult } from './FileMention';
-import { SlashFloater, SkillBackdrop } from './SlashCompletion';
+import { FileMention } from './FileMention';
+import { ComposerBackdrop, SlashFloater } from './SlashCompletion';
+import { fileMentionPrompt } from '../utils/fileMentions';
 import { slashCompletionKeyDown, useSlashCompletion } from '../utils/slashCompletion';
 import { AgentUsageCard } from './AgentUsageCard';
 import { AgentPicker, ModelPicker } from './AgentModelPicker';
@@ -35,6 +36,7 @@ import { isImeComposing } from '../utils/keyboard';
 import { showToast } from '../utils/toast';
 import { fetchAvailableAgentList } from '../api/agents';
 import { useLocalComposerDraft } from '../hooks/useLocalComposerDraft';
+import { useFileMention } from '../hooks/useFileMention';
 import { useAutosizeTextarea } from '../hooks/useAutosizeTextarea';
 import { useAttachmentDrop } from '../hooks/useAttachmentDrop';
 
@@ -458,7 +460,6 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
   const modeDropdownRef = useRef<HTMLDivElement>(null);
   const thoughtLevelDropdownRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  useAutosizeTextarea(textareaRef, input);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const handleAttachmentUploaded = useCallback((attachment: UploadedAttachment) => {
     if (attachment.isImage) {
@@ -622,9 +623,14 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
     return () => observer.disconnect();
   }, [hasMoreJobs, isLoadingMoreJobs, jobHistoryExpanded, loadMoreJobs]);
 
-  // @ mention state
-  const [mentionState, setMentionState] = useState<{ keyword: string; start: number } | null>(null);
-  const [mentionActiveIndex, setMentionActiveIndex] = useState(0);
+  const composerLocked = isInitializing || !jobEnable || !connected;
+  const fileMention = useFileMention({
+    source: input,
+    setSource: setInput,
+    textareaRef,
+    workdir: canReadFiles && !composerLocked ? workdir : undefined,
+  });
+  useAutosizeTextarea(textareaRef, fileMention.text);
 
   // Slash ("/") completion on the home page: skills only (built-in commands
   // like /workspace operate on an existing chat), plus the skill-name chip
@@ -645,7 +651,7 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
   const handleImageSelect = useCallback(async (files: FileList | null) => {
     await addAttachments(files);
   }, [addAttachments]);
-  const homeAttachmentDropDisabled = !canWriteFiles || !!isInitializing || !jobEnable || !connected;
+  const homeAttachmentDropDisabled = !canWriteFiles || composerLocked;
   const { isDraggingAttachment, attachmentDropHandlers } = useAttachmentDrop(
     addAttachments,
     homeAttachmentDropDisabled,
@@ -1040,11 +1046,11 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
       ...pickedFileAttachments,
       ...uploaded.filter((attachment) => !attachment.isImage).map(({ isImage: _isImage, ...attachment }) => attachment),
     ];
-    const contentToSend = input.trim() || (fileAttachments.length > 0 ? '[file]' : '[image]');
+    const contentToSend = fileMentionPrompt(input, fileMention.mentions).trim() || (fileAttachments.length > 0 ? '[file]' : '[image]');
 
     // Record locally on send click, regardless of server result.
     const nextHistory = appendLocalSentMessage(localHistoryStorageKey, {
-      content: contentToSend,
+      content: input.trim() || contentToSend,
       imageUrls: imageUrls.length > 0 ? imageUrls : undefined,
       fileAttachments: fileAttachments.length > 0 ? fileAttachments : undefined,
     });
@@ -1062,6 +1068,7 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
       selectedAgent.thoughtLevels?.currentThoughtLevelId,
     );
     clearAttachments();
+    fileMention.close();
     closeSlash();
     historyCursorRef.current = null;
     historyDraftRef.current = null;
@@ -1075,36 +1082,13 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
     setPickedFileAttachments((previous) => previous.filter((file) => file.path !== path));
   }, [setPickedFileAttachments]);
 
-  const handleMentionSelect = (file: FileResult) => {
-    if (!mentionState) return;
-    const before = input.slice(0, mentionState.start);
-    const after = input.slice(mentionState.start + 1 + mentionState.keyword.length);
-    const newInput = before + '@' + file.path + ' ' + after;
-    setInput(newInput);
-    setMentionState(null);
-    requestAnimationFrame(() => {
-      if (textareaRef.current) {
-        const pos = before.length + 1 + file.path.length + 1;
-        textareaRef.current.focus();
-        textareaRef.current.selectionStart = textareaRef.current.selectionEnd = pos;
-        textareaRef.current.scrollTop = textareaRef.current.scrollHeight;
-      }
-    });
-  };
-
   const handleInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    const val = e.target.value;
-    setInput(val);
+    const { value, selectionStart } = e.currentTarget;
+    const mentionActive = fileMention.update(value, selectionStart, (e.nativeEvent as InputEvent).inputType);
     // Any manual edits exit history navigation.
     historyCursorRef.current = null;
     historyDraftRef.current = null;
-    const cursorPos = e.target.selectionStart ?? val.length;
-    const before = val.slice(0, cursorPos);
-    const match = before.match(/@([^\s@]*)$/);
-    setMentionState(match ? { keyword: match[1], start: before.length - match[0].length } : null);
-    if (match) setMentionActiveIndex(0);
-    // Slash completion (home page): `/xxx` with no space lists commands + skills.
-    updateSlash(val, !!match);
+    updateSlash(value, mentionActive);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -1114,21 +1098,11 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
     if (slashCompletionKeyDown(e, slashItems, slashActiveIdx, setSlashActiveIdx, applySlashItem, closeSlash)) {
       return;
     }
-    if (mentionState) {
-      if (e.key === 'ArrowDown') { e.preventDefault(); setMentionActiveIndex(i => i + 1); return; }
-      if (e.key === 'ArrowUp') { e.preventDefault(); setMentionActiveIndex(i => Math.max(0, i - 1)); return; }
-      if (e.key === 'Escape') { e.preventDefault(); setMentionState(null); return; }
-      if (e.key === 'Enter' || e.key === 'Tab') {
-        e.preventDefault();
-        const popup = document.querySelector('.file-mention-item.active') as HTMLElement;
-        if (popup) popup.click();
-        return;
-      }
-    }
+    if (fileMention.keyDown(e)) return;
 
     // Local sent-message history navigation (home page):
     // ArrowUp when empty recalls previous; ArrowDown restores draft.
-    if (slashPrefix == null && !mentionState && (e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
+    if (slashPrefix == null && !fileMention.open && (e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
       const textarea = e.currentTarget;
       const selStart = textarea.selectionStart ?? 0;
       const selEnd = textarea.selectionEnd ?? 0;
@@ -1151,7 +1125,7 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
             requestAnimationFrame(() => {
               textareaRef.current?.focus();
               if (textareaRef.current) {
-                const pos = (nextInput || '').length;
+                const pos = textareaRef.current.value.length;
                 textareaRef.current.selectionStart = textareaRef.current.selectionEnd = pos;
               }
             });
@@ -1167,7 +1141,7 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
             requestAnimationFrame(() => {
               textareaRef.current?.focus();
               if (textareaRef.current) {
-                const pos = (nextInput || '').length;
+                const pos = textareaRef.current.value.length;
                 textareaRef.current.selectionStart = textareaRef.current.selectionEnd = pos;
               }
             });
@@ -1202,7 +1176,7 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
           requestAnimationFrame(() => {
             textareaRef.current?.focus();
             if (textareaRef.current) {
-              const pos = (nextInput || '').length;
+              const pos = textareaRef.current.value.length;
               textareaRef.current.selectionStart = textareaRef.current.selectionEnd = pos;
             }
           });
@@ -1214,13 +1188,8 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
     if (e.key === 'Enter') {
       if (e.metaKey || e.ctrlKey) {
         e.preventDefault();
-        const textarea = e.currentTarget;
-        const { selectionStart, selectionEnd } = textarea;
-        const newValue = input.slice(0, selectionStart) + '\n' + input.slice(selectionEnd);
-        setInput(newValue);
-        requestAnimationFrame(() => {
-          textarea.selectionStart = textarea.selectionEnd = selectionStart + 1;
-        });
+        const { selectionStart, selectionEnd } = e.currentTarget;
+        fileMention.replace(selectionStart, selectionEnd, '\n');
       } else if (!e.shiftKey) {
         e.preventDefault();
         handleSubmit();
@@ -1440,14 +1409,15 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
               {t('chat.dropAttachment')}
             </div>
           )}
-          {canReadFiles && mentionState && workdir && (
+          {fileMention.open && (
             <FileMention
-              keyword={mentionState.keyword}
-              workdir={workdir}
-              onSelect={handleMentionSelect}
-              onClose={() => setMentionState(null)}
-              activeIndex={mentionActiveIndex}
-              onActiveIndexChange={setMentionActiveIndex}
+              listId={fileMention.listId}
+              keyword={fileMention.open.keyword}
+              workdir={fileMention.open.workdir}
+              onSelect={fileMention.select}
+              onClose={fileMention.close}
+              activeIndex={fileMention.activeIndex}
+              onActiveIndexChange={fileMention.setActiveIndex}
             />
           )}
           <PendingAttachmentPreviews attachments={pendingAttachments} onRemove={removeAttachment} />
@@ -1464,8 +1434,9 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
           <UploadedFilePreviews attachments={pickedFileAttachments} onRemove={handleRemovePickedFile} />
           <SlashFloater items={slashItems} activeIdx={slashActiveIdx} onPick={applySlashItem} onActiveIdxChange={setSlashActiveIdx} />
           <div className={`chat-input-editor${imeComposing ? ' composing' : ''}`}>
-            <SkillBackdrop
-              input={input}
+            <ComposerBackdrop
+              input={fileMention.text}
+              fileMentions={fileMention.mentions}
               skillNameSet={skillNameSet}
               className="home-input-backdrop"
               backdropRef={backdropRef}
@@ -1473,10 +1444,11 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
             <textarea
               ref={textareaRef}
               className="home-input"
-              value={input}
+              value={fileMention.text}
               onChange={handleInputChange}
               onKeyDown={handleKeyDown}
               onPaste={handlePaste}
+              {...fileMention.textareaProps}
               {...compositionHandlers}
               onScroll={(e) => {
                 if (backdropRef.current) {
@@ -1496,7 +1468,7 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
                 setTimeout(resetScroll, 150);
               }}
               placeholder="Ask anything (Press Shift + Enter for a new line)"
-              disabled={isInitializing || !jobEnable || !connected}
+              disabled={composerLocked}
               rows={1}
             />
           </div>
@@ -1705,13 +1677,14 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
                 workspaceId={workspaceId}
                 disabled={!jobEnable || isInitializing || !connected}
                 isMobile={isMobile}
-                currentInput={input}
+                currentInput={fileMention.text}
                 historyItems={historyItems}
                 onApplyPreset={(content, mode) => {
                   setComposerDraft((current) => ({
                     ...current,
                     text: mode === 'append' && current.text ? `${current.text}\n\n${content}` : content,
                   }));
+                  fileMention.close();
                   closeSlash();
                   historyCursorRef.current = null;
                   historyDraftRef.current = null;
@@ -1728,12 +1701,13 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
                     fileAttachments: item.fileAttachments || [],
                   });
                   clearAttachments();
+                  fileMention.close();
                   closeSlash();
                   historyCursorRef.current = null;
                   historyDraftRef.current = null;
                   requestAnimationFrame(() => {
                     textareaRef.current?.focus();
-                    if (textareaRef.current) textareaRef.current.selectionStart = textareaRef.current.selectionEnd = nextInput.length;
+                    if (textareaRef.current) textareaRef.current.selectionStart = textareaRef.current.selectionEnd = textareaRef.current.value.length;
                   });
                 }}
               />

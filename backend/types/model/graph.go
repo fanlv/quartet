@@ -210,7 +210,9 @@ type GraphRun struct {
 	// instance was reset for retry/resume, including failures that happened
 	// before a session was created. The next dispatch uses the same version so
 	// an Agent revision cannot change silently during recovery.
-	RetryInstanceVersions map[string]int `json:"retryInstanceVersions,omitempty"`
+	RetryInstanceVersions map[string]int  `json:"retryInstanceVersions,omitempty"`
+	ActiveTaskPush        *TaskPushEvent  `json:"-"`
+	TaskPushResults       []TaskPushEvent `json:"-"`
 }
 
 type GraphRunSnapshot struct {

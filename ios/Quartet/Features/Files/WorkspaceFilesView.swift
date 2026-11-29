@@ -591,6 +591,7 @@ struct WorkspaceBrowserLocationHeader: View {
                 Text(title.localizedForApp)
                     .font(.quartet(.detail, weight: .semibold))
                     .foregroundStyle(QuartetTheme.primaryText)
+                    .layoutPriority(1)
 
                 Spacer(minLength: 6)
 
@@ -600,7 +601,6 @@ struct WorkspaceBrowserLocationHeader: View {
                         .foregroundStyle(QuartetTheme.secondaryText)
                         .lineLimit(1)
                         .minimumScaleFactor(0.78)
-                        .layoutPriority(1)
                 }
             }
             .padding(.horizontal, 16)
@@ -754,7 +754,7 @@ struct WorkspaceBrowserRow: View {
                 Text(title)
                     .font(.quartet(.control, weight: .medium))
                     .foregroundStyle(QuartetTheme.primaryText)
-                    .lineLimit(1)
+                    .lineLimit(2)
                     .truncationMode(.middle)
 
                 if let detail, !detail.isEmpty {

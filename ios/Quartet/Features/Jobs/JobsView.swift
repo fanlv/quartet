@@ -151,6 +151,12 @@ struct JobsView: View {
             }
         }
         .onAppear { setMainTabBarVisible(path.isEmpty) }
+        .task(id: model.taskPushDestination?.id) {
+            guard let route = model.takeTaskPushDestination() else { return }
+            path = NavigationPath()
+            path.append(route)
+            setMainTabBarVisible(false)
+        }
         .onChange(of: path.isEmpty) { wasAtRoot, isAtRoot in
             setMainTabBarVisible(isAtRoot)
             guard !wasAtRoot, isAtRoot else { return }
@@ -851,6 +857,7 @@ private struct JobActionsSheet: View {
 }
 
 private struct JobRow: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let job: JobSummary
     let workspace: WorkspaceSummary?
     let displayedStatus: String
@@ -874,7 +881,7 @@ private struct JobRow: View {
                             Text(job.displayTitle)
                                 .font(.quartet(.control, weight: .semibold))
                                 .foregroundStyle(QuartetTheme.primaryText)
-                                .lineLimit(1)
+                                .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
                                 .frame(maxWidth: .infinity, alignment: .leading)
 
                             if isPinned {
@@ -885,14 +892,23 @@ private struct JobRow: View {
                             }
                         }
 
-                        HStack(alignment: .center, spacing: 6) {
-                            metadataTopLine
-                            metadataSeparator
-                            metadataBottomLine
+                        Group {
+                            if dynamicTypeSize.isAccessibilitySize {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    workspaceMetadata
+                                    agentMetadata(showSeparator: false)
+                                    metadataBottomLine
+                                }
+                            } else {
+                                HStack(spacing: 6) {
+                                    workspaceMetadata
+                                    agentMetadata(showSeparator: true)
+                                    metadataSeparator
+                                    metadataBottomLine
+                                }
+                            }
                         }
                         .font(.quartet(.compact))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.82)
                         .foregroundStyle(QuartetTheme.secondaryText)
                     }
                 }
@@ -932,27 +948,25 @@ private struct JobRow: View {
         onOpen()
     }
 
-    private var metadataTopLine: some View {
-        HStack(spacing: 6) {
+    private var workspaceMetadata: some View {
+        JobMetadataLabel(
+            text: workspaceName,
+            systemImage: nil,
+            color: workspaceColor,
+            accessibilityLabel: "工作空间，\(workspaceName)"
+        )
+    }
+
+    @ViewBuilder
+    private func agentMetadata(showSeparator: Bool) -> some View {
+        if let agentDisplayName {
+            if showSeparator { metadataSeparator }
             JobMetadataLabel(
-                text: workspaceName,
-                systemImage: nil,
-                color: workspaceColor,
-                accessibilityLabel: "工作空间，\(workspaceName)"
+                text: agentDisplayName,
+                systemImage: "command",
+                color: QuartetTheme.secondaryText,
+                accessibilityLabel: "Agent，\(agentDisplayName)"
             )
-            .layoutPriority(1)
-
-            if let agentDisplayName {
-                metadataSeparator
-
-                JobMetadataLabel(
-                    text: agentDisplayName,
-                    systemImage: "command",
-                    color: QuartetTheme.secondaryText,
-                    accessibilityLabel: "Agent，\(agentDisplayName)"
-                )
-                .layoutPriority(1)
-            }
         }
     }
 
@@ -1056,6 +1070,8 @@ private struct JobRow: View {
 }
 
 private struct JobMetadataLabel: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @ScaledMetric(relativeTo: .caption2) private var iconWidth: CGFloat = 12
     let text: String
     let systemImage: String?
     let color: Color
@@ -1067,16 +1083,16 @@ private struct JobMetadataLabel: View {
                 Image(systemName: systemImage)
                     .font(.quartet(.compact, weight: .semibold))
                     .foregroundStyle(color)
-                    .frame(width: 12)
+                    .frame(minWidth: iconWidth)
             } else {
                 Circle()
                     .fill(color)
                     .frame(width: 6, height: 6)
             }
             Text(text)
-                .lineLimit(1)
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
                 .truncationMode(.tail)
-                .minimumScaleFactor(0.82)
+                .minimumScaleFactor(dynamicTypeSize.isAccessibilitySize ? 1 : 0.82)
         }
         .frame(minWidth: 0, alignment: .leading)
         .accessibilityElement(children: .ignore)
@@ -1369,7 +1385,7 @@ private struct JobSentTime: View {
                 Text(time.clock)
                     .padding(.top, clockTopPadding)
             }
-                .font(.quartet(.detail).monospacedDigit())
+                .font(.quartet(.compact).monospacedDigit())
         }
         // The enclosing button owns the accessibility element, so an inner label here would be dropped.
         .accessibilityHidden(true)

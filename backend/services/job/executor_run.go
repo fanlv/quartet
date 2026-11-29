@@ -95,6 +95,7 @@ func (s *serviceImpl) SendMessage(ctx context.Context, jobID string, runner JobR
 	}
 
 	prevRunState := snapshotRunStateLocked(job)
+	actorID := opts.ActorID
 	queuedClaim := false
 	if opts.ClientMessageID != "" {
 		if receipt, exists := job.ClientMessageReceipts[opts.ClientMessageID]; exists && receipt.State == model.ClientMessageStateQueued {
@@ -105,6 +106,7 @@ func (s *serviceImpl) SendMessage(ctx context.Context, jobID string, runner JobR
 			}
 			job.MessageQueue[queueIndex].State = model.QueuedMessageStateProcessing
 			job.MessageQueue[queueIndex].UpdatedAt = s.nowMillis()
+			actorID = job.MessageQueue[queueIndex].ActorID
 			job.MessageQueueVersion++
 			queuedClaim = true
 		}
@@ -118,6 +120,9 @@ func (s *serviceImpl) SendMessage(ctx context.Context, jobID string, runner JobR
 	job.FinishedAt = 0
 	job.TurnDurationPending = true
 	job.LastRunOutcome = ""
+	if s.taskPushSink != nil {
+		job.ActiveTaskPush = model.NewTaskPushEvent(actorID, job.ID, opts.SessionID, "")
+	}
 	if opts.ClientMessageID != "" {
 		if job.ClientMessageReceipts == nil {
 			job.ClientMessageReceipts = make(map[string]model.ClientMessageReceipt)

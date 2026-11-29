@@ -158,6 +158,7 @@ type Service interface {
 	// ReconcileInterruptedRun) that run without a live scheduler. Set once at
 	// startup, before serving.
 	SetJobStateSink(jobs JobStateSink)
+	SetTaskPushSink(fn func(model.TaskPushEvent))
 	// ReconcileInterruptedRun repairs a run left in an in-flight status by a
 	// crash/restart: no live scheduler can exist for it after boot, so its
 	// still-running instances are marked interrupted and the run is moved to
@@ -243,7 +244,8 @@ type serviceImpl struct {
 	// must write the bound Job's status without a live scheduler carrying a
 	// per-run sink. Set once at startup via SetJobStateSink. nil disables the
 	// job-side reconcile (the GraphRun status is still repaired).
-	jobSink JobStateSink
+	jobSink      JobStateSink
+	taskPushSink func(model.TaskPushEvent)
 }
 
 type Runner interface {

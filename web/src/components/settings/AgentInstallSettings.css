@@ -71,7 +71,7 @@
 
 .agent-directory-diagnostics {
   color: var(--danger);
-  font-size: 12px;
+  font-size: var(--text-caption);
 }
 
 .agent-directory-diagnostics summary {
@@ -142,7 +142,7 @@
   border-radius: 8px;
   color: var(--upgrade-action);
   background: var(--upgrade-soft);
-  font-size: 12px;
+  font-size: var(--text-caption);
   line-height: 1.45;
 }
 
@@ -201,14 +201,14 @@
   margin: 6px 0 0;
   color: var(--danger);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--text-caption);
   white-space: pre-wrap;
   word-break: break-word;
 }
 
 .agent-directory-revisions {
   margin-top: 6px;
-  font-size: 12px;
+  font-size: var(--text-caption);
   color: var(--muted);
 }
 
@@ -246,7 +246,7 @@
   display: inline-flex;
   gap: 8px;
   align-items: center;
-  font-size: 13px;
+  font-size: var(--text-control);
 }
 
 @media (max-width: 680px) {
@@ -275,7 +275,7 @@
   padding: 24px 0;
   text-align: center;
   color: var(--muted-2);
-  font-size: 13px;
+  font-size: var(--text-control);
 }
 
 .agent-install-load-error {
@@ -283,7 +283,7 @@
   align-items: center;
   gap: 12px;
   padding: 12px;
-  font-size: 13px;
+  font-size: var(--text-control);
   color: var(--danger);
   background: var(--danger-soft);
   border: 1px solid color-mix(in srgb, var(--danger) 28%, transparent);
@@ -299,7 +299,7 @@
   border-radius: 6px;
   background: var(--surface);
   cursor: pointer;
-  font-size: 13px;
+  font-size: var(--text-control);
 }
 
 .agent-install-card {
@@ -360,7 +360,7 @@
   border-style: solid;
   border-width: 1px;
   border-radius: 7px;
-  font-size: 13px;
+  font-size: var(--text-control);
   font-weight: 600;
   white-space: nowrap;
   transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, transform 0.18s ease;
@@ -396,7 +396,7 @@
   gap: 4px;
   flex: 0 0 auto;
   color: var(--accent);
-  font-size: 12px;
+  font-size: var(--text-caption);
   font-weight: 600;
 }
 
@@ -455,7 +455,7 @@
   padding: 9px 11px;
   border-radius: 7px;
   border: 1px solid;
-  font-size: 12px;
+  font-size: var(--text-caption);
   line-height: 1.45;
 }
 
@@ -529,7 +529,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 20px;
+  font-size: var(--text-title);
 }
 
 .agent-install-card-title {
@@ -541,7 +541,7 @@
 }
 
 .agent-install-name {
-  font-size: 14px;
+  font-size: var(--text-small);
   font-weight: 600;
   color: var(--fg);
 }
@@ -577,7 +577,7 @@
   border-radius: 6px;
   background: var(--install-action);
   color: var(--on-install-action);
-  font-size: 13px;
+  font-size: var(--text-control);
   cursor: pointer;
   font-weight: 600;
   transition: background-color 0.18s ease, border-color 0.18s ease, transform 0.18s ease;
@@ -611,7 +611,7 @@
   border-radius: 8px;
   background: color-mix(in srgb, var(--surface) 76%, var(--elevated));
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--text-caption);
 }
 
 .agent-version-panel.checking {
@@ -659,7 +659,7 @@
 
 .agent-version-component code {
   color: inherit;
-  font-size: 12px;
+  font-size: var(--text-caption);
   font-weight: 600;
 }
 
@@ -695,7 +695,7 @@
   display: flex;
   align-items: baseline;
   gap: 10px;
-  font-size: 12px;
+  font-size: var(--text-caption);
 }
 
 .agent-install-label {
@@ -705,7 +705,7 @@
 }
 
 .agent-install-row code {
-  font-size: 12px;
+  font-size: var(--text-caption);
   color: var(--fg);
   background: var(--elevated);
   padding: 1px 6px;
@@ -721,7 +721,7 @@
 }
 
 .agent-install-instructions {
-  font-size: 12px;
+  font-size: var(--text-caption);
   color: var(--muted);
   line-height: 1.6;
   background: color-mix(in srgb, var(--surface) 76%, var(--elevated));
@@ -733,7 +733,7 @@
 
 .agent-install-request-error {
   margin-top: 10px;
-  font-size: 12px;
+  font-size: var(--text-caption);
   color: var(--danger);
   background: var(--danger-soft);
   border: 1px solid color-mix(in srgb, var(--danger) 28%, transparent);
@@ -752,7 +752,7 @@
   padding: 11px 12px;
   border: 1px solid;
   border-radius: 8px;
-  font-size: 12px;
+  font-size: var(--text-caption);
   line-height: 1.5;
 }
 
@@ -837,7 +837,7 @@
   border-radius: 50%;
   color: var(--on-install-action);
   background: var(--install-action);
-  font-size: 13px;
+  font-size: var(--text-control);
   font-weight: 700;
   line-height: 1;
 }
@@ -877,7 +877,7 @@
   border-radius: 5px;
   color: inherit;
   background: color-mix(in srgb, var(--surface) 78%, transparent);
-  font: 11px/1.45 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font: 11px/1.55 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   white-space: pre-wrap;
   word-break: break-word;
 }
@@ -909,7 +909,7 @@
 .agent-install-result {
   border-radius: 10px;
   padding: 10px 14px;
-  font-size: 13px;
+  font-size: var(--text-control);
   border: 1px solid;
 }
 
@@ -953,7 +953,7 @@
 .agent-install-result-dismiss {
   border: none;
   background: none;
-  font-size: 16px;
+  font-size: var(--text-reading);
   cursor: pointer;
   color: inherit;
   opacity: 0.6;
@@ -972,7 +972,7 @@
 
 .agent-install-result-details summary {
   cursor: pointer;
-  font-size: 12px;
+  font-size: var(--text-caption);
   color: var(--muted);
   user-select: none;
 }
@@ -986,7 +986,7 @@
   align-items: baseline;
   gap: 8px;
   flex-wrap: wrap;
-  font-size: 12px;
+  font-size: var(--text-caption);
 }
 
 .agent-install-step-title code {
@@ -1194,7 +1194,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 15px;
+  font-size: var(--text-body);
   margin-bottom: 4px;
 }
 

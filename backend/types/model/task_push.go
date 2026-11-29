@@ -1,0 +1,93 @@
+package model
+
+import (
+	"time"
+
+	"github.com/google/uuid"
+)
+
+const TaskPushLifetime = time.Hour
+
+// TaskPushEvent is saved with the execution result so delivery can be recovered
+// if the server stops before it hands the result to the push queue.
+type TaskPushEvent struct {
+	ID         string `json:"id"`
+	UserID     string `json:"userId"`
+	JobID      string `json:"jobId"`
+	SessionID  string `json:"sessionId,omitempty"`
+	GraphRunID string `json:"graphRunId,omitempty"`
+	Outcome    string `json:"outcome,omitempty"`
+	FinishedAt int64  `json:"finishedAt,omitempty"`
+}
+
+func NewTaskPushEvent(userID, jobID, sessionID, graphRunID string) *TaskPushEvent {
+	if userID == "" {
+		return nil
+	}
+	return &TaskPushEvent{ID: uuid.NewString(), UserID: userID, JobID: jobID, SessionID: sessionID, GraphRunID: graphRunID}
+}
+
+func (e TaskPushEvent) ExpiresAt() time.Time {
+	return time.UnixMilli(e.FinishedAt).Add(TaskPushLifetime)
+}
+
+func (e TaskPushEvent) Complete(outcome string, finishedAt int64, previous []TaskPushEvent) []TaskPushEvent {
+	e.Outcome, e.FinishedAt = outcome, finishedAt
+	cutoff := time.UnixMilli(finishedAt)
+	results := make([]TaskPushEvent, 0, len(previous)+1)
+	for _, prior := range previous {
+		if prior.ExpiresAt().After(cutoff) {
+			results = append(results, prior)
+		}
+	}
+	return append(results, e)
+}
+
+type PushRegistrationRequest struct {
+	DeviceToken string `json:"deviceToken"`
+	BundleID    string `json:"bundleId"`
+	Environment string `json:"environment"`
+	Language    string `json:"language"`
+	RevokeToken string `json:"revokeToken"`
+}
+
+type PushRegistrationStatus struct {
+	Available     bool   `json:"available"`
+	BindingID     string `json:"bindingId,omitempty"`
+	Configuration string `json:"configurationError,omitempty"`
+	DeliveryError string `json:"deliveryError,omitempty"`
+}
+
+type PushDevice struct {
+	ID              string    `json:"id"`
+	InstallationID  string    `json:"installationId"`
+	UserID          string    `json:"userId"`
+	SessionHash     string    `json:"sessionHash"`
+	RevokeTokenHash string    `json:"revokeTokenHash"`
+	DeviceToken     string    `json:"deviceToken"`
+	BundleID        string    `json:"bundleId"`
+	Environment     string    `json:"environment"`
+	Language        string    `json:"language"`
+	EnabledAt       time.Time `json:"enabledAt"`
+	UpdatedAt       time.Time `json:"updatedAt"`
+}
+
+type PushDelivery struct {
+	ID         string    `json:"id"`
+	Attempts   int       `json:"attempts"`
+	NextAt     time.Time `json:"nextAt"`
+	Finished   bool      `json:"finished"`
+	APNSStatus int       `json:"apnsStatus,omitempty"`
+	APNSID     string    `json:"apnsId,omitempty"`
+	Error      string    `json:"error,omitempty"`
+}
+
+type PushDispatch struct {
+	Event      TaskPushEvent           `json:"event"`
+	Deliveries map[string]PushDelivery `json:"deliveries"`
+}
+
+type PushState struct {
+	Devices    map[string]PushDevice   `json:"devices"`
+	Dispatches map[string]PushDispatch `json:"dispatches"`
+}

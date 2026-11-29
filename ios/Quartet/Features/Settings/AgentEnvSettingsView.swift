@@ -415,7 +415,8 @@ struct AgentEnvSettingsView: View {
                 .autocorrectionDisabled()
                 .disabled(!canWrite)
                 .padding(.horizontal, 12)
-                .frame(height: 44)
+                .padding(.vertical, 6)
+                .frame(minHeight: 44)
                 .background(QuartetTheme.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .overlay {
                     RoundedRectangle(cornerRadius: 10, style: .continuous)

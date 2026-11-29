@@ -13,7 +13,7 @@
   padding: 6px 14px;
   border-radius: 6px;
   font-family: inherit;
-  font-size: 13px;
+  font-size: var(--text-control);
   font-weight: 500;
   color: #526158;
   background: #e7eee9;
@@ -58,14 +58,14 @@
 .acp-cli-source legend {
   padding: 0 5px;
   color: #29362d;
-  font-size: 13px;
+  font-size: var(--text-control);
   font-weight: 650;
 }
 
 .acp-cli-source > p {
   margin: 0 0 10px;
   color: #68766d;
-  font-size: 12px;
+  font-size: var(--text-caption);
   line-height: 1.5;
 }
 
@@ -105,7 +105,7 @@
 
 .acp-cli-source-option strong {
   color: #29362d;
-  font-size: 13px;
+  font-size: var(--text-control);
 }
 
 .acp-cli-source-option small {
@@ -183,7 +183,7 @@
 }
 
 .acp-env-eq {
-  font-size: 16px;
+  font-size: var(--text-reading);
   font-weight: 600;
   color: #738077;
   flex-shrink: 0;
@@ -197,7 +197,7 @@
 .acp-env-remove {
   flex-shrink: 0;
   padding: 8px 10px !important;
-  font-size: 12px;
+  font-size: var(--text-caption);
   line-height: 1;
 }
 

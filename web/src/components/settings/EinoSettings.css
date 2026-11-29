@@ -70,7 +70,7 @@
 .model-name {
   font-weight: 500;
   color: #2c3e50;
-  font-size: 14px;
+  font-size: var(--text-small);
 }
 
 .model-actions {
@@ -81,7 +81,7 @@
 
 .model-action-btn {
   padding: 4px 10px;
-  font-size: 12px;
+  font-size: var(--text-caption);
   border: 1px solid #cdd9d0;
   background: var(--surface);
   border-radius: 6px;
@@ -109,7 +109,7 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
   gap: 8px;
-  font-size: 12px;
+  font-size: var(--text-caption);
   color: #344338;
 }
 
@@ -136,7 +136,7 @@
   text-align: center;
   padding: 20px;
   color: #95a5a6;
-  font-size: 13px;
+  font-size: var(--text-control);
 }
 
 .form-group {
@@ -149,7 +149,7 @@
 
 .form-label {
   display: block;
-  font-size: 13px;
+  font-size: var(--text-control);
   color: #344338;
   margin-bottom: 6px;
 }
@@ -165,10 +165,11 @@
   padding: 10px 12px;
   border: 1px solid #e1e8ed;
   border-radius: 8px;
-  font-size: 14px;
+  font-size: var(--text-compact-input);
   color: #2c3e50;
   transition: border-color 0.15s;
   box-sizing: border-box;
+  min-height: var(--compact-control-height);
 }
 
 .form-input:focus,
@@ -211,10 +212,5 @@
     width: 100%;
     justify-content: flex-start;
     flex-wrap: wrap;
-  }
-
-  .form-input,
-  .form-select {
-    font-size: 14px;
   }
 }

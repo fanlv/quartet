@@ -401,7 +401,11 @@ func (s *Service) Authenticate(token string) (*model.AuthPrincipal, error) {
 	if token == "" {
 		return nil, ErrUnauthorized
 	}
-	session, err := s.repo.LoadSession(tokenHash(token))
+	return s.authenticateSessionLocked(tokenHash(token))
+}
+
+func (s *Service) authenticateSessionLocked(hash string) (*model.AuthPrincipal, error) {
+	session, err := s.repo.LoadSession(hash)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, ErrUnauthorized
 	}
@@ -412,7 +416,33 @@ func (s *Service) Authenticate(token string) (*model.AuthPrincipal, error) {
 	if user == nil || user.Status != UserStatusActive {
 		return nil, ErrUnauthorized
 	}
-	return s.principalLocked(user, session.CSRFToken)
+	principal, err := s.principalLocked(user, session.CSRFToken)
+	if err != nil {
+		return nil, err
+	}
+	principal.SessionHash = hash
+	return principal, nil
+}
+
+// SessionHasPermission rechecks an existing binding after its original request
+// has ended, using only the server-side session reference.
+func (s *Service) SessionHasPermission(hash, userID string, permission Permission) (bool, error) {
+	if decoded, err := hex.DecodeString(hash); err != nil || len(decoded) != sha256.Size {
+		return false, nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.requireReadyLocked(); err != nil {
+		return false, err
+	}
+	principal, err := s.authenticateSessionLocked(hash)
+	if errors.Is(err, ErrUnauthorized) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return principal.User.ID == userID && !principal.User.MustChangePassword && s.HasPermission(principal, permission), nil
 }
 
 func loginFailureScopes(username, source string) []loginFailureScope {

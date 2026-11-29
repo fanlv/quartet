@@ -8,8 +8,8 @@
    * affected by dropping the clip. */
   flex-wrap: wrap;
   gap: 4px 5px;
-  font-size: 12px;
-  color: #5d6c62;
+  font-size: var(--text-caption);
+  color: var(--muted);
   min-width: 0;
 }
 
@@ -36,11 +36,11 @@
 }
 
 .agent-usage-inline .usage-inline-metric b.pct-lo {
-  color: #16a34a;
+  color: var(--accent-deep);
 }
 
 .agent-usage-inline .usage-inline-metric b.pct-mid {
-  color: #d97706;
+  color: var(--warn);
 }
 
 .agent-usage-inline .usage-inline-metric b.pct-hi {
@@ -48,12 +48,10 @@
 }
 
 .agent-usage-inline .usage-ring {
-  position: relative;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
+  gap: 4px;
+  min-height: 20px;
   flex-shrink: 0;
   cursor: pointer;
 }
@@ -71,16 +69,12 @@
 }
 
 .agent-usage-inline .usage-ring .usage-ring-label {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
   font-size: 8px;
   font-weight: 600;
-  line-height: 1;
-  letter-spacing: 0;
+  line-height: 1.3;
   font-variant-numeric: tabular-nums;
-  color: #5d6c62;
+  color: var(--muted);
+  white-space: nowrap;
 }
 
 .agent-usage-inline .usage-antigravity {
@@ -94,6 +88,7 @@
 .agent-usage-inline .usage-antigravity-groups {
   display: inline-flex;
   align-items: stretch;
+  flex-wrap: wrap;
   gap: 4px;
 }
 
@@ -120,7 +115,7 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 5px;
-  line-height: 1;
+  line-height: 1.3;
 }
 
 .agent-usage-inline .usage-provider-quota-head strong {
@@ -137,28 +132,26 @@
 
 .agent-usage-inline .usage-window-row {
   display: grid;
-  grid-template-columns: 20px 31px 1fr;
+  grid-template-columns: 2.5ch 4ch minmax(8px, 1fr);
   align-items: center;
   gap: 3px;
   min-width: 0;
   font-variant-numeric: tabular-nums;
-  line-height: 1;
+  line-height: 1.3;
+  font-family: var(--font-mono);
+  font-size: 9px;
 }
 
 .agent-usage-inline .usage-window-period {
   color: var(--muted-2);
-  font-family: var(--font-mono);
-  font-size: 9px;
 }
 
 .agent-usage-inline .usage-window-row strong {
-  font-family: var(--font-mono);
-  font-size: 9px;
   font-weight: 650;
   text-align: right;
 }
 
-.agent-usage-inline .usage-window-row strong.pct-lo { color: var(--success); }
+.agent-usage-inline .usage-window-row strong.pct-lo { color: var(--accent-deep); }
 .agent-usage-inline .usage-window-row strong.pct-mid { color: var(--warn); }
 .agent-usage-inline .usage-window-row strong.pct-hi { color: var(--danger); }
 
@@ -202,14 +195,15 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  height: 20px;
-  padding: 0 7px;
+  min-height: 22px;
+  padding: 2px 7px;
   overflow: hidden;
   border: 1px solid var(--border-strong);
   border-radius: 999px;
   background: color-mix(in srgb, var(--elevated) 55%, var(--surface));
   white-space: nowrap;
-  line-height: 1;
+  font-size: 10px;
+  line-height: 1.3;
   font-variant-numeric: tabular-nums;
   transition: border-color var(--motion-fast), background var(--motion-fast);
 }
@@ -234,7 +228,6 @@
 .agent-usage-inline .usage-lane-label {
   position: relative;
   color: var(--muted-2);
-  font-size: 10px;
   font-weight: 550;
   letter-spacing: -0.01em;
 }
@@ -247,11 +240,10 @@
 .agent-usage-inline .usage-lane-value {
   position: relative;
   font-family: var(--font-mono);
-  font-size: 10px;
   font-weight: 650;
 }
 
-.agent-usage-inline .usage-lane-value.pct-lo { color: var(--success); }
+.agent-usage-inline .usage-lane-value.pct-lo { color: var(--accent-deep); }
 .agent-usage-inline .usage-lane-value.pct-mid { color: var(--warn); }
 .agent-usage-inline .usage-lane-value.pct-hi { color: var(--danger); }
 
@@ -329,10 +321,10 @@
   stroke: var(--accent);
 }
 .agent-usage-inline .usage-ring.credit .usage-ring-label {
-  color: var(--accent);
+  color: var(--accent-deep);
 }
 .agent-usage-inline .usage-ring.credit-empty .usage-ring-label {
-  color: #7a897f;
+  color: var(--muted);
 }
 
 /* Portaled to document.body and positioned via fixed coords computed from the
@@ -404,7 +396,7 @@
 .agent-usage-inline .usage-inline-plan {
   display: inline-flex;
   align-items: center;
-  height: 20px;
+  min-height: 20px;
   padding: 0 6px;
   border-radius: 6px;
   background: var(--accent-soft);

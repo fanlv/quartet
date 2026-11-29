@@ -218,9 +218,7 @@ button.model-tag {
   padding: 6px 10px 2px;
   font-size: 11px;
   font-weight: 600;
-  color: #87958b;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  color: var(--muted);
   user-select: none;
 }
 
@@ -308,12 +306,12 @@ button.model-dropdown-item:focus-visible {
 
 .model-dropdown-provider {
   font-size: 11px;
-  color: #87958b;
+  color: var(--muted);
 }
 
 .model-dropdown-meta {
   font-size: 11px;
-  color: #7c7c7c;
+  color: var(--muted);
 }
 
 .model-dropdown-check {

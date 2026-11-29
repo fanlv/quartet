@@ -50,7 +50,7 @@
 .graph-editor-head h1 {
   margin: 2px 0 0;
   color: #101b13;
-  font-size: 17px;
+  font-size: var(--text-heading);
   line-height: 1.25;
   font-weight: 700;
 }
@@ -87,9 +87,7 @@
   color: #5d6c62;
   font-size: 11px;
   line-height: 1.3;
-  text-transform: uppercase;
-  font-weight: 700;
-  letter-spacing: 0;
+  font-weight: 600;
 }
 
 .graph-primary-icon-btn,
@@ -104,11 +102,14 @@
   height: 32px;
   padding: 0 12px;
   border-radius: 8px;
-  font-size: 13px;
+  font-size: var(--text-control);
   font-weight: 600;
   border: 1px solid transparent;
   cursor: pointer;
   transition: background 0.15s, border-color 0.15s, color 0.15s;
+  background: var(--accent-deep);
+  border-color: var(--accent-deep);
+  color: var(--accent-fg);
 }
 
 .graph-primary-icon-btn {
@@ -149,9 +150,9 @@
 }
 
 .graph-run-btn {
-  color: #fff;
-  background: var(--accent);
-  border-color: var(--accent);
+  color: var(--accent-fg);
+  background: var(--accent-deep);
+  border-color: var(--accent-deep);
 }
 
 .graph-primary-icon-btn:hover,
@@ -218,7 +219,7 @@
   border-radius: 8px;
   background: #f8fbf8;
   color: #5d6c62;
-  font-size: 12px;
+  font-size: var(--text-caption);
   font-weight: 600;
   cursor: pointer;
   transition: background 0.15s, border-color 0.15s, color 0.15s;
@@ -273,8 +274,8 @@
 
 .graph-workflow-row-title {
   color: #101b13;
-  font-size: 13px;
-  font-weight: 700;
+  font-size: var(--text-control);
+  font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -302,7 +303,7 @@
 .graph-workflow-row-date,
 .graph-empty {
   color: #5d6c62;
-  font-size: 12px;
+  font-size: var(--text-caption);
   line-height: 1.35;
 }
 
@@ -403,7 +404,7 @@
 .graph-field span,
 .graph-json-field span {
   color: #46564b;
-  font-size: 12px;
+  font-size: var(--text-caption);
   font-weight: 700;
 }
 
@@ -417,11 +418,13 @@
   color: #101b13;
   outline: none;
   font: inherit;
+  font-size: var(--text-compact-input);
 }
 
 .graph-field input {
   height: 34px;
   padding: 0 10px;
+  font-size: var(--text-compact-input);
 }
 
 .graph-json-field {
@@ -436,7 +439,7 @@
   resize: none;
   padding: 12px;
   font-family: 'SF Mono', 'Monaco', 'Menlo', 'Consolas', monospace;
-  font-size: 12px;
+  font-size: var(--text-caption);
   line-height: 1.55;
 }
 
@@ -453,7 +456,7 @@
   border-radius: 8px;
   background: var(--accent-soft-surface);
   color: var(--accent-hover);
-  font-size: 12px;
+  font-size: var(--text-caption);
   line-height: 1.45;
   max-height: 160px;
   overflow-y: auto;
@@ -476,7 +479,7 @@
 
 .graph-run-progress {
   color: #46564b;
-  font-size: 12px;
+  font-size: var(--text-caption);
   line-height: 1.35;
   text-align: right;
 }
@@ -500,7 +503,7 @@
   border-radius: 8px;
   background: var(--surface);
   color: #2d3d32;
-  font-size: 12px;
+  font-size: var(--text-caption);
   line-height: 1.4;
 }
 
@@ -593,8 +596,7 @@
   .graph-name-input {
     flex: 1 1 100%;
     min-width: 0;
-    max-width: none;
-    font-size: 16px; /* >=16px so iOS does not zoom on focus */
+    max-width: none; /* >=16px so iOS does not zoom on focus */
   }
 
   .graph-editor-actions {
@@ -702,15 +704,16 @@
   padding: 4px 8px;
   outline: none;
   min-width: 0;
+  font-size: var(--text-input);
 }
 .graph-name-input {
-  font-size: 16px;
+  font-size: var(--text-reading);
   font-weight: 700;
   flex: 0 1 360px;
   max-width: 45vw;
 }
 .graph-desc-input {
-  font-size: 12px;
+  font-size: var(--text-caption);
   color: #46564b;
 }
 
@@ -767,7 +770,7 @@
   background: rgba(248, 250, 252, 0.9);
   color: #1c2b21;
   cursor: pointer;
-  font-size: 12px;
+  font-size: var(--text-caption);
   font-weight: 600;
   transition: transform 0.15s ease, border-color 0.15s, background 0.15s, box-shadow 0.15s ease;
   white-space: nowrap;
@@ -842,7 +845,7 @@
 .graph-ws-item-title {
   flex-shrink: 0;
   color: #1c2b21;
-  font-size: 13px;
+  font-size: var(--text-control);
   font-weight: 600;
 }
 
@@ -869,7 +872,7 @@
   background: var(--surface);
   color: #46564b;
   padding: 6px 12px;
-  font-size: 12px;
+  font-size: var(--text-caption);
   cursor: pointer;
 }
 .graph-view-toggle button.active {
@@ -901,7 +904,7 @@
   border: 1px solid #dbe3ef;
   border-radius: 8px;
   font-family: 'SF Mono', 'Monaco', 'Menlo', 'Consolas', monospace;
-  font-size: 12px;
+  font-size: var(--text-caption);
   line-height: 1.55;
   outline: none;
 }
@@ -920,7 +923,7 @@
   gap: 12px;
   padding: 8px 14px;
   border-bottom: 1px solid rgba(15, 23, 42, 0.07);
-  font-size: 12px;
+  font-size: var(--text-caption);
   flex-wrap: wrap;
 }
 .graph-run-strip-error {

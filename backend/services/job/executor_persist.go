@@ -82,7 +82,14 @@ func (s *serviceImpl) saveJobWithRetryUnderPersistLock(ctx context.Context, job 
 	}
 	s.bumpListVersion(cp.WorkspaceID)
 	s.recordJobObservation(cp, "")
+	if s.taskPushSink != nil && len(cp.TaskPushResults) > 0 {
+		s.taskPushSink(cp.TaskPushResults[len(cp.TaskPushResults)-1])
+	}
 	return nil
+}
+
+func (s *serviceImpl) SetTaskPushSink(sink func(model.TaskPushEvent)) {
+	s.taskPushSink = sink
 }
 
 // recordPersistWarning leaves an in-memory breadcrumb when a non-terminal,

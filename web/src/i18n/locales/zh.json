@@ -187,6 +187,12 @@
     "otherModels": "其他",
     "slashCommands": "命令",
     "slashSkills": "Skills",
+    "fileMention": {
+      "title": "引用文件",
+      "root": "工作区根目录",
+      "empty": "未找到文件",
+      "error": "无法搜索文件"
+    },
     "cancelQueue": "取消排队",
     "queuedCount": "{{count}} 条消息待发送",
     "queuePaused": "队列已暂停",
@@ -194,6 +200,7 @@
     "continueQueue": "继续队列",
     "commandUnavailableWhileRunning": "当前消息执行中，此命令不能排队；请稍后重试。",
     "uploadAttachment": "上传图片或文件",
+    "fileAttachment": "文件",
     "dropAttachment": "松开即可上传图片或文件",
     "tokenUsageVendorHint": "厂商上报：由厂商 CLI 提供的当前会话 Token 上下文占用，非 API 计费口径。",
     "tokenUsageLocalHint": "本地估算：由本地分词器估算的当前会话 Token 上下文占用，非 API 计费口径。",

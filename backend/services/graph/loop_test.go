@@ -10,7 +10,6 @@ import (
 	"github.com/fanlv/quartet/backend/types/model"
 )
 
-// loopNode builds a loop container node.
 func loopFixed(id string, count, maxIters int) model.GraphNode {
 	return model.GraphNode{ID: id, Type: model.GraphNodeTypeLoop, Config: model.GraphNodeConfig{
 		LoopMode:      model.GraphLoopModeFixed,
@@ -149,6 +148,10 @@ func TestLoopZeroCountSkips(t *testing.T) {
 	if after.Status != model.GraphInstanceStatusSucceeded {
 		t.Fatalf("after status = %s, want succeeded", after.Status)
 	}
+	// Only the loop container and its downstream shell count toward progress.
+	if got.Progress.TotalCount != 2 || got.Progress.CompletedCount != 2 {
+		t.Fatalf("zero-count loop progress = %+v, want total=2 completed=2", got.Progress)
+	}
 }
 
 // TestLoopUntilDoWhile: an until loop runs at least once and stops when the
@@ -183,6 +186,10 @@ func TestLoopUntilDoWhile(t *testing.T) {
 	lp, _ := instByNode(got, "lp")
 	if lp.VisibleVariables["n"] != "3" {
 		t.Fatalf("loop external snapshot n = %q, want 3", lp.VisibleVariables["n"])
+	}
+	// Once the condition holds, only the container and the three executed rounds count.
+	if got.Progress.TotalCount != 4 || got.Progress.CompletedCount != 4 {
+		t.Fatalf("early-stop loop progress = %+v, want total=4 completed=4", got.Progress)
 	}
 }
 

@@ -86,7 +86,7 @@
   max-width: min(36vw, 520px);
   overflow: hidden;
   color: #0f1812;
-  font-size: 14px;
+  font-size: var(--text-small);
   font-weight: 650;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -96,7 +96,7 @@
   max-width: min(42vw, 620px);
   margin-top: 3px;
   overflow: hidden;
-  color: #8a94a3;
+  color: var(--preview-muted);
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 10px;
   text-overflow: ellipsis;
@@ -137,7 +137,6 @@
   background: #f3f7f4;
   font-size: 10px;
   font-weight: 700;
-  letter-spacing: 0.04em;
   text-transform: uppercase;
   white-space: nowrap;
 }
@@ -164,7 +163,7 @@
   color: #455166;
   background: var(--surface);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--text-caption);
   font-weight: 550;
   cursor: pointer;
 }
@@ -201,7 +200,7 @@
 
 .file-preview-edit-status {
   color: var(--preview-muted);
-  font-size: 12px;
+  font-size: var(--text-caption);
   white-space: nowrap;
 }
 
@@ -213,7 +212,7 @@
   overflow: auto;
   color: #7f1d1d;
   background: #fff1f2;
-  font: 12px/1.6 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font: var(--text-caption)/1.55 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -258,7 +257,7 @@
   border-bottom: 1px solid #f4d9a6;
   color: #7a4b00;
   background: #fff7e7;
-  font-size: 12px;
+  font-size: var(--text-caption);
   text-align: center;
 }
 
@@ -342,7 +341,7 @@
   color: #667085;
   background: transparent;
   font: inherit;
-  font-size: 12px;
+  font-size: var(--text-caption);
   line-height: 1.45;
   text-align: left;
   text-overflow: ellipsis;
@@ -378,7 +377,7 @@
   box-shadow: 0 22px 60px rgba(30, 41, 59, 0.11), 0 1px 2px rgba(30, 41, 59, 0.06);
   color: #29362d;
   font-family: Charter, 'Noto Serif SC', 'Songti SC', 'STSong', Georgia, serif;
-  font-size: 17px;
+  font-size: var(--text-heading);
   line-height: 1.82;
   overflow-wrap: anywhere;
 }
@@ -404,19 +403,19 @@
   margin: 0 0 40px;
   padding-bottom: 22px;
   border-bottom: 1px solid var(--preview-rule);
-  font-size: clamp(30px, 4vw, 42px);
+  font-size: clamp(1.5rem, 3vw, 2rem);
 }
 
 .file-preview-document h2 {
   margin: 52px 0 18px;
   padding-top: 4px;
-  font-size: 26px;
+  font-size: 1.375rem;
 }
 
-.file-preview-document h3 { margin: 36px 0 14px; font-size: 21px; }
+.file-preview-document h3 { margin: 36px 0 14px; font-size: 1.125rem; }
 .file-preview-document h4,
 .file-preview-document h5,
-.file-preview-document h6 { margin: 28px 0 12px; font-size: 17px; }
+.file-preview-document h6 { margin: 28px 0 12px; font-size: var(--text-heading); }
 .file-preview-document p { margin: 0 0 20px; }
 
 .file-preview-document ul,
@@ -483,7 +482,7 @@
   border: 0;
   color: inherit;
   background: transparent;
-  font-size: 13px;
+  font-size: var(--text-control);
 }
 
 .file-preview-document .mermaid-diagram,
@@ -502,7 +501,7 @@
   width: 100%;
   border-collapse: collapse;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans SC', sans-serif;
-  font-size: 13px;
+  font-size: var(--text-control);
   line-height: 1.55;
 }
 
@@ -540,7 +539,7 @@
   color: #667085;
   background: #f7f9fc;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans SC', sans-serif;
-  font-size: 13px;
+  font-size: var(--text-control);
   text-align: center;
 }
 
@@ -597,7 +596,7 @@
   outline: none;
   color: #253047;
   background: var(--surface);
-  font: 13px/1.72 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
+  font: var(--text-control)/1.65 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
   tab-size: 2;
   overscroll-behavior: contain;
 }
@@ -614,8 +613,8 @@
   padding: 30px 0 64px;
   color: #253047;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
-  font-size: 13px;
-  line-height: 1.72;
+  font-size: var(--text-control);
+  line-height: 1.65;
   tab-size: 2;
 }
 
@@ -748,7 +747,7 @@
   text-align: center;
 }
 
-.file-preview-state strong { color: var(--preview-ink); font-size: 17px; }
+.file-preview-state strong { color: var(--preview-ink); font-size: var(--text-heading); }
 .file-preview-state span:last-child { max-width: 100%; overflow-wrap: anywhere; }
 
 .file-preview-spinner {
@@ -765,7 +764,7 @@
 
 .file-preview-error { border-top-color: #dc2626; }
 .file-preview-error > span { color: #b42318; font-size: 11px; font-weight: 750; letter-spacing: 0.08em; text-transform: uppercase; }
-.file-preview-error h1 { margin: 10px 0 24px; font-size: 24px; overflow-wrap: anywhere; }
+.file-preview-error h1 { margin: 10px 0 24px; font-size: var(--text-title); overflow-wrap: anywhere; }
 .file-preview-error pre {
   max-height: 46vh;
   margin: 0;
@@ -775,7 +774,7 @@
   color: #7f1d1d;
   background: #fff1f2;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 12px;
+  font-size: var(--text-caption);
   line-height: 1.6;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -803,16 +802,16 @@
     min-height: calc(100% - 36px);
     margin: 18px auto;
     padding: 34px 24px 64px;
-    font-size: 16px;
+    font-size: var(--text-reading);
     line-height: 1.78;
   }
   .file-preview-document h1 { margin-bottom: 30px; padding-bottom: 18px; }
-  .file-preview-document h2 { margin-top: 42px; font-size: 23px; }
+  .file-preview-document h2 { margin-top: 42px; font-size: var(--text-title); }
   .file-preview-document pre { margin-right: -12px; margin-left: -12px; border-radius: 6px; }
   .file-preview-document .mermaid-diagram { margin-right: -12px; margin-left: -12px; }
   .file-preview-document .mermaid-diagram-canvas { padding: 20px; }
   .file-preview-source { width: calc(100% - 20px); height: calc(100% - 24px); margin: 12px auto; }
-  .file-preview-source-code { padding: 22px 0 48px; font-size: 12px; }
+  .file-preview-source-code { padding: 22px 0 48px; font-size: var(--text-caption); }
   .file-preview-source-line-number { flex-basis: calc(var(--source-line-digits, 4) * 1ch + 25px); padding: 0 12px; }
   .file-preview-source-line-content { padding: 0 14px; }
 }

@@ -65,7 +65,7 @@
   color: #fff;
 }
 .qg-node-title {
-  font-size: 13px;
+  font-size: var(--text-control);
   font-weight: 600;
   flex: 1;
   white-space: nowrap;
@@ -75,8 +75,6 @@
 .qg-node-kind {
   font-size: 10px;
   color: var(--graph-text-dim, #a3b2a7);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
 }
 .qg-node-body {
   padding: 9px 11px;
@@ -87,7 +85,7 @@
   overflow: hidden;
 }
 .qg-node-body i {
-  color: #6e7681;
+  color: var(--graph-text-dim, #a3b2a7);
 }
 .qg-mono {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -118,6 +116,7 @@
   color: #79c0ff;
   border: 1px solid #1f6feb44;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  overflow-wrap: anywhere;
 }
 .qg-var-pill.out {
   background: #2ea04322;
@@ -135,6 +134,7 @@
   font-weight: 700;
   pointer-events: none;
   right: 14px;
+  line-height: 1.2;
 }
 .qg-port-tag.yes {
   top: calc(35% - 16px);

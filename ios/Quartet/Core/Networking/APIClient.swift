@@ -160,6 +160,25 @@ struct APIClient: @unchecked Sendable {
         let _: StatusResponse = try await request(path: "api/v1/auth/logout", method: "POST")
     }
 
+    func taskPushStatus(installationID: String) async throws -> TaskPushRegistrationStatus {
+        try await request(path: "api/v1/push/registrations/\(installationID)", timeout: 8)
+    }
+
+    func registerTaskPush(
+        installationID: String,
+        registration: TaskPushRegistration
+    ) async throws -> TaskPushRegistrationStatus {
+        try await request(
+            path: "api/v1/push/registrations/\(installationID)", method: "PUT", body: registration, timeout: 8
+        )
+    }
+
+    func revokeTaskPush(token: String) async throws {
+        let _: StatusResponse = try await request(
+            path: "api/v1/push/revoke", method: "POST", body: TaskPushRevocation(token: token), authenticated: false, timeout: 8
+        )
+    }
+
     func workspaces() async throws -> WorkspacesResponse {
         try await request(path: "api/v1/workspace/list")
     }
@@ -1571,6 +1590,8 @@ private struct StatusResponse: Decodable, Sendable {
     let status: String?
     let code: Int?
 }
+
+private struct TaskPushRevocation: Encodable, Sendable { let token: String }
 
 private struct JobTitleRequest: Encodable, Sendable { let title: String }
 private struct JobTitleResponse: Decodable, Sendable { let title: String }

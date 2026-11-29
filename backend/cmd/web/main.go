@@ -76,8 +76,10 @@ var serverInstanceID = fmt.Sprintf("%d-%d", os.Getpid(), time.Now().UnixNano())
 // listenConfig is the resolved server binding: the address plus an optional TLS
 // config. tlsCfg is nil for plaintext HTTP.
 type listenConfig struct {
-	addr   string
-	tlsCfg *tls.Config
+	addr     string
+	tlsCfg   *tls.Config
+	certPath string
+	keyPath  string
 }
 
 // scheme returns "https" or "http" for logging/printing.
@@ -126,7 +128,7 @@ func resolveListenConfig() (listenConfig, error) {
 	if v := strings.TrimSpace(os.Getenv(consts.EnvKeyListenAddr)); v != "" {
 		addr = v
 	}
-	return listenConfig{addr: addr, tlsCfg: tlsCfg}, nil
+	return listenConfig{addr: addr, tlsCfg: tlsCfg, certPath: certPath, keyPath: keyPath}, nil
 }
 
 func resolveListen(ctx context.Context) listenConfig {
@@ -294,6 +296,9 @@ func main() {
 	// server construction, the pre-bind probe, and the readiness self-check —
 	// shares this single result so address/protocol is a single-point change.
 	lc := resolveListen(ctx)
+	if lc.tlsCfg != nil {
+		h.SetStorageTLSFiles(lc.certPath, lc.keyPath)
+	}
 	trustedProxies, err := resolveTrustedProxies()
 	if err != nil {
 		logger.Fatalf(ctx, "Invalid %s: %v", consts.EnvKeyTrustedProxies, err)

@@ -71,13 +71,20 @@ func cacheRoots() []string {
 		seen[root] = struct{}{}
 		roots = append(roots, root)
 	}
-	if tmpDir, err := fileserver.TempDir(); err == nil {
-		root := filepath.Join(tmpDir, tempCacheSubdir)
+	if root, err := LegacyCacheDir(); err == nil {
 		if _, ok := seen[root]; !ok {
 			roots = append(roots, root)
 		}
 	}
 	return roots
+}
+
+func LegacyCacheDir() (string, error) {
+	tmp, err := fileserver.TempDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(tmp, tempCacheSubdir), nil
 }
 
 func sweepCacheDir(root string, cutoff time.Time) error {

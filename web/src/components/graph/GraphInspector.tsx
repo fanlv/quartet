@@ -250,6 +250,7 @@ export function GraphInspector({
     if (!vv) return;
     const el = asideRef.current;
     if (!el) return;
+    const header = el.closest('.app-main')?.querySelector('.chatbot-header');
 
     // Keyboard height = how much the on-screen keyboard occludes the bottom of
     // the LAYOUT viewport (which `position: fixed; bottom` anchors to): the gap
@@ -265,6 +266,10 @@ export function GraphInspector({
     const sync = () => {
       el.style.setProperty('--gi-kb-inset', `${keyboardInset()}px`);
       el.style.setProperty('--gi-vv-height', `${Math.round(vv.height)}px`);
+      if (header) {
+        const headerInset = Math.ceil(header.getBoundingClientRect().bottom - vv.offsetTop);
+        el.style.setProperty('--gi-header-inset', `${Math.max(56, headerInset)}px`);
+      }
     };
 
     // Center the focused field in the drawer's scroll area, but only while the
@@ -297,14 +302,18 @@ export function GraphInspector({
     vv.addEventListener('resize', onResize);
     vv.addEventListener('scroll', sync);
     el.addEventListener('focusin', onFocusIn);
+    const headerObserver = header ? new ResizeObserver(sync) : undefined;
+    if (header) headerObserver?.observe(header);
     sync();
 
     return () => {
+      headerObserver?.disconnect();
       vv.removeEventListener('resize', onResize);
       vv.removeEventListener('scroll', sync);
       el.removeEventListener('focusin', onFocusIn);
       el.style.removeProperty('--gi-kb-inset');
       el.style.removeProperty('--gi-vv-height');
+      el.style.removeProperty('--gi-header-inset');
     };
   }, []);
 

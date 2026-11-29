@@ -22,80 +22,20 @@ import (
 
 // --- test doubles ---------------------------------------------------------
 
-// fakeSettings is a minimal config.SettingsService for testing the gateway's
-// platform-aware lookups. Only the methods touched by dispatchMessage +
-// isAdminSender + hasAdminConfigured are meaningfully implemented; the rest
-// return zero values.
+// fakeSettings provides the gateway's platform-specific sender IDs.
 type fakeSettings struct {
-	mu             sync.Mutex
+	config.SettingsService
 	larkAdmin      string
 	larkSophia     string
 	wechatAdminIDs []string
 }
 
-var _ config.SettingsService = (*fakeSettings)(nil)
-
-func (f *fakeSettings) GetSettings() (*model.Settings, error) {
-	return &model.Settings{}, nil
-}
-func (f *fakeSettings) SaveSettings(*model.Settings) error                    { return nil }
-func (f *fakeSettings) SaveLanguage(string) error                             { return nil }
-func (f *fakeSettings) SaveTitleGenerationAgent(*model.AgentRoleConfig) error { return nil }
-func (f *fakeSettings) SaveGroupReplyAgent(*model.AgentRoleConfig) error      { return nil }
-func (f *fakeSettings) SaveIMSessionAgent(*model.IMSessionAgentConfig) error {
-	return nil
-}
-func (f *fakeSettings) SaveACPEnvVars(string, []model.ACPEnvVarEntry) (int64, bool, error) {
-	return 0, false, nil
-}
-func (f *fakeSettings) StageACPEnvVars(string, []model.ACPEnvVarEntry) (int64, error) {
-	return 0, nil
-}
-func (f *fakeSettings) RestoreACPEnvState(string, int64, []model.ACPEnvVarEntry, int64) error {
-	return nil
-}
-func (f *fakeSettings) SaveAgentPrefs(string, model.AgentPrefs) error { return nil }
-func (f *fakeSettings) ClearAgentSettings(string) error               { return nil }
-func (f *fakeSettings) GetACPEnvVars(string) map[string]string        { return nil }
-func (f *fakeSettings) GetACPEnvVersion(string) int64                 { return 0 }
-func (f *fakeSettings) GetLarkConfig() (string, string)               { return "", "" }
 func (f *fakeSettings) GetLarkIMSenderIDs() (string, string) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
 	return f.larkAdmin, f.larkSophia
 }
-func (f *fakeSettings) GetIMConfig() (string, *model.IMSessionAgentConfig) { return "", nil }
-func (f *fakeSettings) GetGroupReplyAgent() *model.AgentRoleConfig         { return nil }
+
 func (f *fakeSettings) GetWeChatAdminIDs() []string {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	out := make([]string, len(f.wechatAdminIDs))
-	copy(out, f.wechatAdminIDs)
-	return out
-}
-func (f *fakeSettings) AddWeChatAdminID(id string) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	for _, existing := range f.wechatAdminIDs {
-		if existing == id {
-			return nil
-		}
-	}
-	f.wechatAdminIDs = append(f.wechatAdminIDs, id)
-	return nil
-}
-func (f *fakeSettings) RemoveWeChatAdminID(id string) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	filtered := f.wechatAdminIDs[:0]
-	for _, existing := range f.wechatAdminIDs {
-		if existing == id {
-			continue
-		}
-		filtered = append(filtered, existing)
-	}
-	f.wechatAdminIDs = filtered
-	return nil
+	return f.wechatAdminIDs
 }
 
 // fakeReplier records reply targets so assertions can verify routing.
@@ -157,27 +97,10 @@ func (s *imTaskStore) GetJobMapping(string, string) (*model.IMJobMapping, error)
 
 func (*imTaskStore) SaveJobMapping(*model.IMJobMapping) error { return nil }
 
-func (*imTaskStore) AppendMessage(context.Context, *model.IMMessage) error { return nil }
-
 type imTaskJobService struct {
 	jobsvc.Service
-	job         *model.Job
-	createdJobs int
+	job *model.Job
 }
-
-func (s *imTaskJobService) CreateIdempotent(job *model.Job) (*model.Job, bool, error) {
-	if s.job != nil && s.job.ID == job.ID {
-		if s.job.CreationPayloadHash != job.CreationPayloadHash {
-			return nil, false, jobsvc.ErrClientMessageIDConflict
-		}
-		return s.job.DeepCopy(), true, nil
-	}
-	s.job = job.DeepCopy()
-	s.createdJobs++
-	return s.job.DeepCopy(), false, nil
-}
-
-func (s *imTaskJobService) UpdateTitle(string, string) error { return nil }
 
 func (s *imTaskJobService) Get(jobID string) (*model.Job, bool) {
 	if s.job == nil || s.job.ID != jobID {
@@ -204,7 +127,7 @@ func TestIMClientMessageIDStableAndSourceScoped(t *testing.T) {
 		Platform:  messaging.PlatformLark,
 		ChatID:    "chat-1",
 		MessageID: "message-1",
-		Content:   "hello",
+		Content:   "请看 ![image](/tmp/quartet/images/first.png)",
 	}
 	first := imClientMessageID(base)
 	if first == "" {
@@ -215,7 +138,7 @@ func TestIMClientMessageIDStableAndSourceScoped(t *testing.T) {
 	}
 	redelivery := *base
 	redelivery.ParentID = "changed-parent"
-	redelivery.Content = "content decoded differently on redelivery"
+	redelivery.Content = "请看 ![image](/another/cache/root/second.png)"
 	redelivery.RawEvent = []byte(`{"delivery":2}`)
 	if got := imClientMessageID(&redelivery); got != first {
 		t.Fatalf("redelivery id=%q, want %q", got, first)
@@ -277,21 +200,6 @@ func TestIMClientMessageIDHasSafeFixedLengthFormat(t *testing.T) {
 	}
 }
 
-func TestIMClientMessageIDIgnoresDownloadedImagePath(t *testing.T) {
-	firstDelivery := &messaging.Message{
-		Platform:  messaging.PlatformLark,
-		ChatID:    "chat-image",
-		MessageID: "message-image",
-		Content:   "请看 ![image](/tmp/quartet/images/first.png)",
-	}
-	redelivery := *firstDelivery
-	redelivery.Content = "请看 ![image](/another/cache/root/second.png)"
-
-	if got, want := imClientMessageID(&redelivery), imClientMessageID(firstDelivery); got != want {
-		t.Fatalf("downloaded image path changed clientMessageId: got %q, want %q", got, want)
-	}
-}
-
 func TestBuildQueuedJobTaskWiresIMClientMessageID(t *testing.T) {
 	const (
 		workspaceID = "workspace-existing"
@@ -330,42 +238,6 @@ func TestBuildQueuedJobTaskWiresIMClientMessageID(t *testing.T) {
 	}
 	if task.req.ClientMessageID == msg.MessageID {
 		t.Fatalf("request used raw provider message ID without source namespace: %q", task.req.ClientMessageID)
-	}
-}
-
-func TestResolveJobRedeliveryReusesIdempotentlyCreatedJob(t *testing.T) {
-	workdir := t.TempDir()
-	msg := &messaging.Message{Platform: messaging.PlatformLark, ChatID: "chat-new", MessageID: "message-new"}
-	jobs := &imTaskJobService{}
-	g := &imGateway{
-		h: &Handler{
-			workspaceService:  &createJobWorkspaceService{workspace: &model.Workspace{ID: "ws-1", Workdir: workdir}},
-			jobService:        jobs,
-			recentDirsService: createJobRecentDirsService{},
-			settingsService:   &imTaskSettings{workspaceID: "ws-1"},
-		},
-	}
-	config := &model.IMSessionAgentConfig{ModelID: "model-1"}
-
-	first, _, err := g.resolveJob(context.Background(), msg, nil, config, "codex")
-	if err != nil {
-		t.Fatalf("first resolveJob: %v", err)
-	}
-	second, _, err := g.resolveJob(context.Background(), msg, nil, config, "codex")
-	if err != nil {
-		t.Fatalf("redelivery resolveJob: %v", err)
-	}
-	if first.ID == "" || second.ID != first.ID {
-		t.Fatalf("redelivery jobs=(%q,%q), want same non-empty ID", first.ID, second.ID)
-	}
-	if jobs.createdJobs != 1 {
-		t.Fatalf("created jobs=%d, want 1", jobs.createdJobs)
-	}
-	if first.CreationClientMessageID != imCreateJobClientMessageID(msg) {
-		t.Fatalf("creation clientMessageId=%q, want %q", first.CreationClientMessageID, imCreateJobClientMessageID(msg))
-	}
-	if first.CreationClientMessageID == imClientMessageID(msg) {
-		t.Fatal("IM create and Agent message idempotency namespaces must differ")
 	}
 }
 

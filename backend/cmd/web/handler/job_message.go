@@ -186,6 +186,9 @@ func (h *Handler) sendJobMessageDirect(ctx context.Context, c *app.RequestContex
 		mapPrepareJobSendError(c, err)
 		return
 	}
+	if principal, ok := CurrentPrincipal(c); ok {
+		opts.ActorID = principal.User.ID
+	}
 	result, err := h.jobService.SendMessage(ctx, j.ID, runner, opts)
 	if err != nil {
 		httputil.MapError(c, err, jobErrMappings)

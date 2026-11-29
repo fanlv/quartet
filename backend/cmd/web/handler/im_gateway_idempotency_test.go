@@ -9,31 +9,9 @@ import (
 	"github.com/cloudwego/eino/schema"
 	"github.com/fanlv/quartet/backend/pkg/messaging"
 	"github.com/fanlv/quartet/backend/services/job"
-	"github.com/fanlv/quartet/backend/services/workspace"
 	"github.com/fanlv/quartet/backend/types/agui"
 	"github.com/fanlv/quartet/backend/types/model"
 )
-
-type imIdempotencyWorkspaceService struct {
-	workspace.Service
-	ws *model.Workspace
-}
-
-func (s *imIdempotencyWorkspaceService) Get(id string) (*model.Workspace, bool) {
-	if s.ws == nil || s.ws.ID != id {
-		return nil, false
-	}
-	cp := *s.ws
-	return &cp, true
-}
-
-func (s *imIdempotencyWorkspaceService) List() []*model.Workspace {
-	if s.ws == nil {
-		return nil
-	}
-	cp := *s.ws
-	return []*model.Workspace{&cp}
-}
 
 type imIdempotencyRunner struct {
 	calls atomic.Int32
@@ -53,7 +31,7 @@ func (*imIdempotencyRunner) SessionModelID(string) string { return "" }
 func TestIMFirstMessageRedeliveryReusesJobAndRunsAgentOnce(t *testing.T) {
 	t.Setenv("LOCAL_MEMORY", t.TempDir())
 	ws := &model.Workspace{ID: "ws-im", Workdir: t.TempDir()}
-	workspaces := &imIdempotencyWorkspaceService{ws: ws}
+	workspaces := &createJobWorkspaceService{workspace: ws}
 	jobs, err := job.NewService(workspaces)
 	if err != nil {
 		t.Fatalf("job.NewService: %v", err)
@@ -61,25 +39,32 @@ func TestIMFirstMessageRedeliveryReusesJobAndRunsAgentOnce(t *testing.T) {
 	gateway := &imGateway{h: &Handler{
 		workspaceService:  workspaces,
 		jobService:        jobs,
+		settingsService:   &imTaskSettings{workspaceID: ws.ID},
 		recentDirsService: createJobRecentDirsService{},
 	}}
 	msg := &messaging.Message{Platform: messaging.PlatformLark, ChatID: "chat-1", MessageID: "msg-1", Content: "hello"}
 	mappingWithoutJob := &model.IMJobMapping{Platform: "lark", ChatID: "chat-1", WorkspaceID: ws.ID}
 	config := &model.IMSessionAgentConfig{ModelID: "model-1"}
 
-	first, _, err := gateway.resolveJob(context.Background(), msg, mappingWithoutJob, config, "codex")
+	first, _, err := gateway.resolveJob(context.Background(), msg, nil, config, "codex")
 	if err != nil {
 		t.Fatalf("first resolveJob: %v", err)
 	}
-	// Simulate a crash before chat->Job mapping persistence: the redelivery
-	// again reaches resolveJob with no JobID. The create key must recover the
-	// exact same durable Job instead of creating an orphan.
+	// Redelivery still has no saved JobID. Even with a workspace mapping,
+	// it must recover the durable Job created on the first delivery.
 	second, _, err := gateway.resolveJob(context.Background(), msg, mappingWithoutJob, config, "codex")
 	if err != nil {
 		t.Fatalf("redelivery resolveJob: %v", err)
 	}
-	if first.ID != second.ID {
-		t.Fatalf("redelivery created different jobs: %q != %q", first.ID, second.ID)
+	if first.ID == "" || first.ID != second.ID {
+		t.Fatalf("redelivery jobs=(%q,%q), want same non-empty ID", first.ID, second.ID)
+	}
+	if got, want := first.CreationClientMessageID, imCreateJobClientMessageID(msg); got != want {
+		t.Fatalf("creation clientMessageId=%q, want %q", got, want)
+	}
+	listed, _, _, _ := jobs.ListByWorkspacePaged(ws.ID, "", 10, false)
+	if len(listed) != 1 || listed[0].ID != first.ID {
+		t.Fatalf("listed Jobs = %+v, want only %q", listed, first.ID)
 	}
 
 	opts := &job.SendMessageOptions{

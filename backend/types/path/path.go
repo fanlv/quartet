@@ -179,6 +179,30 @@ func QuartetStateDir() (string, error) {
 	return filepath.Join(dir, stateDir), nil
 }
 
+func QuartetSecretsDir() (string, error) {
+	dir, err := QuartetRuntimeDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "secrets"), nil
+}
+
+func TaskPushStateDir() (string, error) {
+	dir, err := QuartetStateDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "apns"), nil
+}
+
+func TaskPushConfigFile() (string, error) {
+	dir, err := QuartetConfigDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "apns.json"), nil
+}
+
 // QuartetCacheDir returns {LOCAL_MEMORY}/var/quartet/cache/.
 func QuartetCacheDir() (string, error) {
 	dir, err := QuartetRuntimeDir()

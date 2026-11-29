@@ -42,7 +42,7 @@
   align-items: center;
   gap: 6px;
   padding: 6px 12px;
-  font-size: 13px;
+  font-size: var(--text-control);
   font-weight: 500;
   color: #46564b;
   background: #edf3ee;
@@ -67,7 +67,7 @@
 }
 
 .prompt-tab-pill-icon {
-  font-size: 14px;
+  font-size: var(--text-small);
   line-height: 1;
 }
 
@@ -108,13 +108,13 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 14px;
+  font-size: var(--text-small);
   font-weight: 600;
   color: #101b13;
 }
 
 .prompt-info-card-icon {
-  font-size: 16px;
+  font-size: var(--text-reading);
 }
 
 .prompt-info-card-desc {
@@ -131,7 +131,7 @@
   background: var(--surface);
   border: 1px solid #dbe4dd;
   border-radius: 6px;
-  font-size: 12px;
+  font-size: var(--text-caption);
   color: #46564b;
   flex-shrink: 0;
   max-width: 320px;
@@ -139,7 +139,7 @@
 }
 
 .prompt-info-card-path-icon {
-  font-size: 12px;
+  font-size: var(--text-caption);
   flex-shrink: 0;
 }
 
@@ -179,7 +179,7 @@
   padding: 8px 14px;
   background: #f8fbf8;
   border-bottom: 1px solid #dbe4dd;
-  font-size: 12px;
+  font-size: var(--text-caption);
 }
 
 .prompt-editor-header-label {
@@ -200,7 +200,7 @@
   background: transparent;
   color: #1c2b21;
   font-family: 'SF Mono', 'Monaco', 'Menlo', 'Consolas', monospace;
-  font-size: 13px;
+  font-size: var(--text-compact-input);
   line-height: 1.65;
   resize: none;
   min-height: 120px;
@@ -209,7 +209,7 @@
 }
 
 .prompt-textarea::placeholder {
-  color: #cdd9d0;
+  color: var(--muted-2);
 }
 
 .prompt-loading {
@@ -218,7 +218,7 @@
   align-items: center;
   justify-content: center;
   color: #7a897f;
-  font-size: 14px;
+  font-size: var(--text-small);
   flex: 1;
 }
 
@@ -246,7 +246,7 @@
 
 .prompt-variable-assist-label {
   color: #2d3d32;
-  font-size: 12px;
+  font-size: var(--text-caption);
   font-weight: 600;
 }
 
@@ -291,7 +291,7 @@
   background: var(--surface);
   color: var(--accent-deep);
   cursor: pointer;
-  font-size: 12px;
+  font-size: var(--text-caption);
   line-height: 1.4;
   transition: all 0.15s ease;
 }
@@ -438,7 +438,6 @@
     height: clamp(200px, 40dvh, 360px);
     min-height: 200px;
     flex: none;
-    font-size: 14px;
     line-height: 1.5;
   }
 

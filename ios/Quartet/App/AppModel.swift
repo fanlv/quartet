@@ -11,6 +11,11 @@ struct NewConversationConfiguration {
     let thoughtLevelID: String
 }
 
+struct TaskPushDestination: Identifiable {
+    let id = UUID()
+    let route: ChatRoute
+}
+
 @MainActor
 final class AppModel: ObservableObject {
     enum ConnectionPhase: Equatable, Sendable {
@@ -69,6 +74,8 @@ final class AppModel: ObservableObject {
             password = ""
             csrfToken = ""
             permissions = []
+            signedInUserID = nil
+            taskPush.disconnect()
             agentCatalogSnapshot = []
         }
     }
@@ -98,13 +105,16 @@ final class AppModel: ObservableObject {
     @Published private(set) var connectionRevision: UInt64 = 0
     /// 本机保存的服务地址清单，供设置页和连接页快速切换后端。
     @Published private(set) var serverBookmarks: [ServerBookmark] = []
+    @Published private(set) var taskPushDestination: TaskPushDestination?
 
+    let taskPush: TaskPushController
     private let defaults: UserDefaults
     private let cacheStore: DashboardCacheStore
     private let sentMessageHistoryStore: SentMessageHistoryStore
     private let serverBookmarkStore: ServerBookmarkStore
     private let uiTestScenario: String?
     private var csrfToken: String = ""
+    private var signedInUserID: String?
     private var resolvedServerAddress: String?
     private var hasResolvedServerAddress = false
     private var credentialCacheNamespace: String
@@ -128,7 +138,8 @@ final class AppModel: ObservableObject {
     /// UI 测试模式下的用户配置存档。
     private var uiTestUserConfig: UserConfig?
     private var optimisticJobExecutions: [String: OptimisticJobExecution] = [:]
-    private var hasPreparedJobCompletionNotifications = false
+    private var pendingTaskPush: TaskPushRoute?
+    private var isOpeningTaskPush = false
 
     init(
         defaults: UserDefaults = .standard,
@@ -149,6 +160,7 @@ final class AppModel: ObservableObject {
             effectiveDefaults = defaults
         }
         self.defaults = effectiveDefaults
+        taskPush = TaskPushController(defaults: effectiveDefaults)
         sentMessageHistoryStore = SentMessageHistoryStore(
             defaults: effectiveDefaults,
             directoryName: detectedUITestScenario == nil ? "Quartet" : "QuartetUITests"
@@ -276,6 +288,7 @@ final class AppModel: ObservableObject {
         }
         guard hasValidatedConnection else {
             phase = .disconnected
+            await openPendingTaskPush()
             return
         }
         await connect(refreshEntryAddress: true)
@@ -285,6 +298,11 @@ final class AppModel: ObservableObject {
         guard phase != .connecting else { return }
         connectionGeneration &+= 1
         let generation = connectionGeneration
+        defer {
+            if pendingTaskPush != nil, generation == connectionGeneration {
+                Task { await openPendingTaskPush() }
+            }
+        }
         _ = invalidateDashboardRequests()
         let requestedServerAddress = serverAddress
         let requestedUsername = username.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -359,6 +377,7 @@ final class AppModel: ObservableObject {
             hasResolvedServerAddress = true
             csrfToken = principal.csrfToken
             permissions = Set(principal.permissions)
+            signedInUserID = principal.user.id
             username = principal.user.username
             password = ""
             defaults.set(serverAddress, forKey: StorageKey.serverAddress)
@@ -373,8 +392,11 @@ final class AppModel: ObservableObject {
             self.health = health
             lastSyncFailureMessage = nil
             connectionRevision &+= 1
-            if uiTestScenario != "--ui-testing-live-onboarding" {
-                await prepareJobCompletionNotifications()
+            if !isRunningUITests {
+                taskPush.connect(
+                    serverAddress: serverAddress, userID: principal.user.id,
+                    client: try makeClient(notifyUnauthorized: false), language: AppLanguage.currentLocale.identifier
+                )
             }
             await refreshDashboard(
                 userInitiated: false,
@@ -545,6 +567,7 @@ final class AppModel: ObservableObject {
         guard appLanguage != language else { return }
         defaults.set(language.rawValue, forKey: StorageKey.appLanguage)
         appLanguage = language
+        taskPush.setLanguage(AppLanguage.currentLocale.identifier)
     }
 
     func reloadJobs() async {
@@ -1727,6 +1750,7 @@ final class AppModel: ObservableObject {
         guard !isRunningUITests else { return }
         switch phase {
         case .active:
+            taskPush.retryOtherRevocations()
             if defaults.bool(forKey: StorageKey.connectionValidated) {
                 if self.phase == .connecting {
                     // A connection started before suspension may still be resolving the old target.
@@ -1767,6 +1791,13 @@ final class AppModel: ObservableObject {
         revokeServerSession: Bool = true,
         clearingSessionCookies: Bool = true
     ) async {
+        let pushError: APIError?
+        if clearingSessionCookies, let signedInUserID, !isRunningUITests {
+            pushError = await taskPush.leaveAccount(serverAddress: serverAddress, userID: signedInUserID)
+        } else {
+            taskPush.disconnect()
+            pushError = nil
+        }
         var logoutError: Error?
         if revokeServerSession, phase == .connected, !isRunningUITests {
             do {
@@ -1807,11 +1838,18 @@ final class AppModel: ObservableObject {
         phase = .disconnected
         password = ""
         csrfToken = ""
+        signedInUserID = nil
+        taskPushDestination = nil
         permissions = []
         rotateCredentialCacheNamespace()
         Task { await cacheStore.advanceGeneration(to: generation, clearingExistingCache: true) }
-        if let logoutError {
+        if let logoutError, let pushError {
+            let detail = (logoutError as? APIError)?.detail ?? String(reflecting: logoutError)
+            present(APIError(summary: pushError.summary, detail: "\(pushError.detail)\n\n\(detail)"))
+        } else if let logoutError {
             present(logoutError)
+        } else if let pushError {
+            present(pushError)
         }
     }
 
@@ -1880,10 +1918,13 @@ final class AppModel: ObservableObject {
     }
 
     /// 删除一条记录，并清掉该服务器在本机的登录 Cookie。当前正在使用的服务器不允许删除。
-    func removeServerBookmark(id: String) throws {
+    func removeServerBookmark(id: String) async throws {
         guard id != StorageKey.connectionIdentity(for: serverAddress) else { return }
         clearSessionCookies(for: id)
         try persistServerBookmarks(serverBookmarks.filter { $0.id != id })
+        if !isRunningUITests, let error = await taskPush.removeServer(id) {
+            present(error)
+        }
     }
 
     /// 连接成功后把当前地址与登录用户名写回清单，并把它排到最前。
@@ -2388,25 +2429,89 @@ final class AppModel: ObservableObject {
         return lhs.id < rhs.id
     }
 
-    private func prepareJobCompletionNotifications() async {
-        guard !hasPreparedJobCompletionNotifications else { return }
-        hasPreparedJobCompletionNotifications = true
+    func openTaskPush(_ route: TaskPushRoute) {
+        guard !isRunningUITests else { return }
+        pendingTaskPush = route
+        Task { await openPendingTaskPush() }
+    }
 
-        let center = UNUserNotificationCenter.current()
-        let settings = await center.notificationSettings()
-        guard settings.authorizationStatus == .notDetermined else { return }
+    func receiveTaskPush(_ route: TaskPushRoute) {
+        guard phase == .connected, let source = taskPush.source(for: route.bindingID),
+              source.serverAddress == serverAddress, source.userID == signedInUserID else { return }
+        Task { await refreshDashboard(userInitiated: false, disconnectOnFailure: false) }
+    }
 
+    func takeTaskPushDestination() -> ChatRoute? {
+        defer { taskPushDestination = nil }
+        return taskPushDestination?.route
+    }
+
+    private func openPendingTaskPush() async {
+        guard !isOpeningTaskPush, phase != .booting, phase != .connecting, let route = pendingTaskPush else { return }
+        guard let source = taskPush.source(for: route.bindingID) else {
+            pendingTaskPush = nil
+            present(APIError(summary: "任务提醒已失效", detail: "这条提醒的设备绑定已失效。".localizedForApp))
+            return
+        }
+        isOpeningTaskPush = true
+        defer {
+            isOpeningTaskPush = false
+            if let next = pendingTaskPush, next != route {
+                Task { await openPendingTaskPush() }
+            }
+        }
+        if StorageKey.connectionIdentity(for: serverAddress) != source.serverAddress {
+            guard let bookmark = serverBookmarks.first(where: { $0.id == source.serverAddress }) else {
+                pendingTaskPush = nil
+                present(APIError(summary: "任务提醒已失效", detail: "此提醒来自已删除的服务器。".localizedForApp))
+                return
+            }
+            await switchServer(to: bookmark)
+        }
+        guard pendingTaskPush == route, phase == .connected,
+              StorageKey.connectionIdentity(for: serverAddress) == source.serverAddress else { return }
+        guard signedInUserID == source.userID else {
+            pendingTaskPush = nil
+            present(APIError(summary: "账号与任务提醒不匹配", detail: "请登录接收这条提醒的账号后重新打开。".localizedForApp))
+            return
+        }
+
+        let generation = connectionGeneration
         do {
-            _ = try await center.requestAuthorization(options: [.alert, .sound])
-        } catch {
-            present(APIError(
-                summary: "无法开启 Job 完成通知",
-                detail: "向系统申请通知权限失败。\n\n\(String(reflecting: error))"
+            let detail = try await jobDetail(id: route.jobID)
+            guard generation == connectionGeneration, pendingTaskPush == route else { return }
+            if let runID = route.graphRunID, runID != detail.graphRunId {
+                throw APIError(summary: "工作流运行已不可用", detail: "此任务当前关联的工作流运行已变更。".localizedForApp)
+            }
+            if let sessionID = route.sessionID,
+               !(detail.sessionIds ?? []).contains(sessionID), !(detail.graphSessionIds ?? []).contains(sessionID) {
+                throw APIError(summary: "任务会话已不可用", detail: "此提醒对应的会话已无法打开。".localizedForApp)
+            }
+            let format = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
+            let created = (try? format.parse(detail.createdAt)) ?? (try? Date.ISO8601FormatStyle().parse(detail.createdAt))
+            let updated = (try? format.parse(detail.updatedAt)) ?? (try? Date.ISO8601FormatStyle().parse(detail.updatedAt))
+            let summary = JobSummary(
+                id: detail.id, title: detail.title, modelId: detail.firstModelId, status: detail.status,
+                mode: detail.mode, workspaceId: detail.workspaceId, workdir: detail.workdir,
+                createdAt: Int64((created?.timeIntervalSince1970 ?? 0) * 1_000),
+                updatedAt: Int64((updated?.timeIntervalSince1970 ?? 0) * 1_000), pinnedAt: nil,
+                sessionCount: detail.sessionCount, scheduleId: detail.scheduleId, shareToken: nil,
+                agentId: detail.initialAgentId, acpMode: detail.initialAcpMode, acpThoughtLevel: detail.initialAcpThoughtLevel
+            )
+            pendingTaskPush = nil
+            taskPushDestination = TaskPushDestination(route: ChatRoute(
+                summary: summary, agentType: summary.agentId, modelID: summary.modelId, modeID: summary.acpMode,
+                thoughtLevelID: summary.acpThoughtLevel, targetSessionID: route.sessionID
             ))
+        } catch {
+            guard generation == connectionGeneration, pendingTaskPush == route else { return }
+            pendingTaskPush = nil
+            present(error)
         }
     }
 
     private func notifyAboutFinishedJobs(from previousJobs: [JobSummary], to currentJobs: [JobSummary]) {
+        guard let bindingID = taskPush.localNotificationSource else { return }
         let previousByID = Dictionary(uniqueKeysWithValues: previousJobs.map { ($0.id, $0) })
         let terminalStatuses: Set<String> = ["completed", "failed", "stopped"]
 
@@ -2414,18 +2519,18 @@ final class AppModel: ObservableObject {
             guard terminalStatuses.contains(job.status),
                   let previous = previousByID[job.id],
                   !terminalStatuses.contains(previous.status) else { continue }
-            scheduleJobCompletionNotification(for: job)
+            scheduleJobCompletionNotification(for: job, bindingID: bindingID)
         }
     }
 
-    private func scheduleJobCompletionNotification(for job: JobSummary) {
+    private func scheduleJobCompletionNotification(for job: JobSummary, bindingID: String) {
         guard UIApplication.shared.applicationState == .background else { return }
 
         let content = UNMutableNotificationContent()
         content.title = "Job 执行结束".localizedForApp
         content.body = "\(job.displayTitle) · \(job.statusLabel)"
         content.sound = .default
-        content.userInfo = ["jobId": job.id]
+        content.userInfo = ["jobId": job.id, "bindingId": bindingID]
 
         let request = UNNotificationRequest(
             identifier: "job-finished-\(job.id)-\(job.updatedAt)-\(job.status)",

@@ -29,14 +29,14 @@
 }
 
 .agent-auth-heading { justify-content: space-between; margin-bottom: 24px; }
-.agent-auth-heading h3 { margin: 0; font-size: 17px; font-weight: 600; }
-.agent-auth-panel p { margin: 12px 0; font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
+.agent-auth-heading h3 { margin: 0; font-size: var(--text-heading); font-weight: 600; }
+.agent-auth-panel p { margin: 12px 0; font-size: var(--text-control); line-height: 1.6; overflow-wrap: anywhere; }
 .agent-auth-actions { justify-content: flex-end; flex-wrap: wrap; margin-top: 24px; }
 .agent-auth-actions .settings-btn { min-width: 92px; }
-.agent-auth-note { color: var(--muted); font-size: 12px; }
-.agent-auth-method { display: flex; align-items: center; gap: 12px; margin: 20px 0; font-size: 13px; }
-.agent-auth-method select { flex: 1; min-width: 0; padding: 8px; border: 1px solid var(--border); border-radius: 6px; background-color: var(--elevated); color: var(--fg); }
-.agent-auth-output { margin: 10px 0 16px; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; font-size: 12px; line-height: 1.7; padding: 12px; border-radius: 6px; background: var(--elevated); }
+.agent-auth-note { color: var(--muted); font-size: var(--text-caption); }
+.agent-auth-method { display: flex; align-items: center; gap: 12px; margin: 20px 0; font-size: var(--text-control); }
+.agent-auth-method select { flex: 1; min-width: 0; padding: 8px; border: 1px solid var(--border); border-radius: 6px; background-color: var(--elevated); color: var(--fg); font-size: var(--text-compact-input); min-height: var(--compact-control-height); }
+.agent-auth-output { margin: 10px 0 16px; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; font-size: var(--text-caption); line-height: 1.7; padding: 12px; border-radius: 6px; background: var(--elevated); }
 .agent-auth-output.error { color: var(--danger); }
 .agent-auth-output a { color: var(--accent-deep); text-decoration: underline; text-underline-offset: 3px; }
 .agent-auth-output a:hover { color: var(--accent-hover); }
@@ -53,14 +53,14 @@
   color: var(--accent-deep);
   background: var(--accent-soft, var(--elevated));
   text-decoration: none;
-  font-size: 13px;
+  font-size: var(--text-control);
   font-weight: 500;
   transition: background 160ms;
 }
 .agent-auth-link > a:hover { background: color-mix(in srgb, var(--accent) 12%, var(--surface)); }
 .agent-auth-log { margin-top: 20px; }
 .agent-auth-help { margin-top: 16px; color: var(--muted); }
-.agent-auth-help summary, .agent-auth-log summary { width: fit-content; cursor: pointer; color: var(--muted); font-size: 12px; }
+.agent-auth-help summary, .agent-auth-log summary { width: fit-content; cursor: pointer; color: var(--muted); font-size: var(--text-caption); }
 .agent-auth-panel :is(button, select, a, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 
 .agent-auth-close {
@@ -87,15 +87,15 @@
   height: 32px;
   border-radius: 50%;
   background: color-mix(in srgb, currentColor 10%, transparent);
-  font-size: 17px;
+  font-size: var(--text-heading);
   font-weight: 600;
 }
-.agent-auth-status strong { display: block; padding-top: 4px; font-size: 14px; font-weight: 600; line-height: 1.6; }
+.agent-auth-status strong { display: block; padding-top: 4px; font-size: var(--text-small); font-weight: 600; line-height: 1.6; }
 .agent-auth-status p { margin: 3px 0 0; color: var(--muted); }
 .agent-auth-status.checking, .agent-auth-status.login, .agent-auth-status.success { color: var(--accent-deep); }
 .agent-auth-status.error { color: var(--danger); }
 
-.agent-auth-recheck { margin-right: auto; padding: 6px 0; border: none; color: var(--muted); background: transparent; font-size: 12px; cursor: pointer; }
+.agent-auth-recheck { margin-right: auto; padding: 6px 0; border: none; color: var(--muted); background: transparent; font-size: var(--text-caption); cursor: pointer; }
 .agent-auth-recheck:hover { color: var(--accent-deep); }
 #root .agent-auth-panel .settings-btn-primary:not(:disabled) { color: var(--accent-fg); background: var(--accent-deep); }
 #root .agent-auth-panel .settings-btn-primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent-deep) 92%, var(--fg)); }

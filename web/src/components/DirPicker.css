@@ -35,7 +35,7 @@
 
 .dirpicker-base-hint {
   flex: 0 0 100%;
-  font-size: 12px;
+  font-size: var(--text-caption);
   color: #738077;
   margin-top: 2px;
   overflow: hidden;
@@ -45,7 +45,7 @@
 
 .dirpicker-header h3 {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--text-reading);
   font-weight: 600;
   color: #142019;
 }
@@ -165,20 +165,22 @@
 .dirpicker-dropdown-empty {
   padding: 16px 12px;
   text-align: center;
-  font-size: 12px;
+  font-size: var(--text-caption);
   color: #87958b;
 }
 
 .dirpicker-path-input {
   flex: 1;
   font-family: 'SF Mono', 'Monaco', 'Menlo', 'Consolas', monospace;
-  font-size: 14px;
+  font-size: var(--text-small);
   padding: 6px 10px;
   border: 1px solid #e0e0e0;
   border-radius: 6px;
   outline: none;
   color: #29362d;
   transition: border-color 0.15s;
+  min-width: 0;
+  min-height: var(--compact-control-height);
 }
 
 .dirpicker-path-input:focus {
@@ -188,7 +190,7 @@
 
 .dirpicker-go-btn {
   padding: 6px 14px;
-  font-size: 13px;
+  font-size: var(--text-control);
   font-weight: 500;
   border: 1px solid #e0e0e0;
   border-radius: 6px;
@@ -208,7 +210,7 @@
   flex-wrap: wrap;
   gap: 2px;
   padding: 8px 20px;
-  font-size: 13px;
+  font-size: var(--text-control);
   color: #738077;
   border-bottom: 1px solid #e7eee9;
   min-height: 36px;
@@ -254,7 +256,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
+  font-size: var(--text-caption);
   color: #738077;
   cursor: pointer;
   user-select: none;
@@ -311,7 +313,7 @@
   padding: 24px;
   text-align: center;
   color: #87958b;
-  font-size: 13px;
+  font-size: var(--text-control);
 }
 
 .dirpicker-error {
@@ -337,14 +339,14 @@
 }
 
 .dirpicker-selected-label {
-  font-size: 12px;
+  font-size: var(--text-caption);
   color: #738077;
   flex-shrink: 0;
 }
 
 .dirpicker-selected code {
   font-family: 'SF Mono', 'Monaco', 'Menlo', 'Consolas', monospace;
-  font-size: 12px;
+  font-size: var(--text-caption);
   color: #526158;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -359,7 +361,7 @@
 
 .dirpicker-btn {
   padding: 7px 18px;
-  font-size: 13px;
+  font-size: var(--text-control);
   font-weight: 500;
   border-radius: 7px;
   cursor: pointer;
@@ -396,8 +398,8 @@
   display: flex;
   align-items: center;
   gap: 5px;
-  font-size: 12px;
-  color: var(--accent);
+  font-size: var(--text-caption);
+  color: var(--accent-deep);
   background: none;
   border: 1px solid #d0d7e3;
   border-radius: 6px;
@@ -424,7 +426,7 @@
 
 .dirpicker-newfolder-input {
   flex: 1;
-  font-size: 14px;
+  font-size: var(--text-small);
   padding: 4px 8px;
   border: 1px solid var(--accent);
   border-radius: 5px;
@@ -432,6 +434,8 @@
   background: var(--surface);
   color: #29362d;
   box-shadow: 0 0 0 2px rgba(22, 163, 74, 0.12);
+  min-width: 0;
+  min-height: var(--compact-control-height);
 }
 
 .dirpicker-newfolder-ok,
@@ -474,6 +478,6 @@
 
 .dirpicker-newfolder-error {
   padding: 4px 12px;
-  font-size: 12px;
+  font-size: var(--text-caption);
   color: #dc2626;
 }

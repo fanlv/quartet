@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   DEFAULT_WORKSPACE_ID,
   getLastUsedWorkspaceId,
@@ -14,15 +14,6 @@ import {
 } from './workspace';
 
 describe('workspace utils', () => {
-  beforeEach(() => {
-    localStorage.clear();
-    vi.restoreAllMocks();
-  });
-
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
   it('detects the fixed default workspace id', () => {
     expect(isDefaultWorkspace(DEFAULT_WORKSPACE_ID)).toBe(true);
     expect(isDefaultWorkspace('ws-other')).toBe(false);
@@ -84,7 +75,7 @@ describe('workspace utils', () => {
     expect(validWorkspaceDefaultModel(undefined, models)).toBeUndefined();
   });
 
-  it('migrates legacy local prefs to the server and removes local storage on success', async () => {
+  it('migrates legacy defaults with a versioned PATCH and clears local storage on success', async () => {
     localStorage.setItem('workspacePrefs_ws-migrate', JSON.stringify({
       defaultAgent: 'legacy-agent',
       defaultModel: 'legacy-model',
@@ -198,50 +189,6 @@ describe('workspace utils', () => {
     expect(migrated).toEqual({});
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(localStorage.getItem('workspacePrefs_ws-deleted-agent')).toBeNull();
-  });
-
-  it('migrates defaults with a versioned partial update', async () => {
-    localStorage.setItem('workspacePrefs_ws-patch', JSON.stringify({
-      defaultAgent: 'legacy-agent',
-      defaultModel: 'agent-model',
-    }));
-    const fetchMock = vi.fn()
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({
-          id: 'ws-patch',
-          version: 7,
-          title: 'Concurrent title',
-          description: 'Concurrent description',
-          workdir: '/tmp/ws-patch',
-          defaultAgent: '',
-          defaultModel: '',
-        }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({
-          id: 'ws-patch',
-          version: 8,
-          defaultAgent: 'agent-canonical',
-          defaultModel: 'agent-model',
-        }),
-      });
-    vi.stubGlobal('fetch', fetchMock);
-
-    await migrateWorkspacePrefsToServer('ws-patch', (value) => (
-      value === 'legacy-agent' ? 'agent-canonical' : undefined
-    ));
-
-    expect(fetchMock).toHaveBeenNthCalledWith(2, '/api/v1/workspace/ws-patch', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        expectedVersion: 7,
-        defaultAgent: 'agent-canonical',
-        defaultModel: 'agent-model',
-      }),
-    });
   });
 
   it('drops a default model that does not belong to the resolved Agent', async () => {

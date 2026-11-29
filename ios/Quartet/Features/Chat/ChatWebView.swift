@@ -95,6 +95,13 @@ enum ChatLinkTarget {
         return path.removingPercentEncoding ?? path
     }
 
+    static func fileDisplayLabel(_ label: String, target: String) -> String {
+        let decoded = target.removingPercentEncoding ?? target
+        guard let basename = decoded.split(separator: "/").last else { return label }
+        let name = basename.replacingOccurrences(of: #"[\r\n\t]"#, with: " ", options: .regularExpression)
+        return label == target || label == "@\(target)" || label == "@\(name)" ? name : label
+    }
+
     static func resolvedFilePath(target: String, workdir: String?) -> String? {
         let filePath = normalizeFileTarget(target).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !filePath.isEmpty else { return nil }
@@ -155,8 +162,13 @@ enum ChatLinkTarget {
         for pathRange in pathRanges {
             guard let stringRange = Range(pathRange, in: visibleText) else { continue }
             let target = String(visibleText[stringRange])
+            var start = stringRange.lowerBound
+            if target.hasPrefix("/"), start > visibleText.startIndex {
+                let previous = visibleText.index(before: start)
+                if visibleText[previous] == "@" { start = previous }
+            }
             guard isLocalFileTarget(target),
-                  let lower = AttributedString.Index(stringRange.lowerBound, within: attributed),
+                  let lower = AttributedString.Index(start, within: attributed),
                   let upper = AttributedString.Index(stringRange.upperBound, within: attributed) else {
                 continue
             }

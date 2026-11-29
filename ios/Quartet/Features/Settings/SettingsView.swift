@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct SettingsView: View {
     @EnvironmentObject private var model: AppModel
@@ -44,6 +45,10 @@ struct SettingsView: View {
                             RoundedRectangle(cornerRadius: 18, style: .continuous)
                                 .stroke(QuartetTheme.divider.opacity(0.8))
                         }
+                    }
+
+                    if model.can("job.read") {
+                        TaskPushSettingsRow(push: model.taskPush)
                     }
 
                     if model.can("agent.read") {
@@ -432,7 +437,8 @@ struct SettingsView: View {
         .font(.quartet(.regular))
         .foregroundStyle(destructive ? QuartetTheme.failed : QuartetTheme.primaryText)
         .padding(.horizontal, 16)
-        .frame(height: 54)
+        .padding(.vertical, 8)
+        .frame(minHeight: 54)
         .contentShape(Rectangle())
     }
 
@@ -453,6 +459,45 @@ struct SettingsView: View {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier(identifier)
+    }
+}
+
+private struct TaskPushSettingsRow: View {
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.locale) private var locale
+    @Environment(\.openURL) private var openURL
+    @ObservedObject var push: TaskPushController
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Toggle(isOn: Binding(get: { push.isEnabled }, set: push.setEnabled)) {
+                Label("任务提醒", systemImage: "bell")
+                    .font(.quartet(.regular))
+            }
+            .toggleStyle(QuartetCheckmarkToggleStyle())
+            .accessibilityIdentifier("settings-task-push-toggle")
+            Text(push.state.rawValue.localized(in: locale))
+                .font(.quartet(.detail))
+                .foregroundStyle(QuartetTheme.secondaryText)
+                .padding(.bottom, 12)
+                .accessibilityIdentifier("settings-task-push-status")
+
+            if push.state == .permission, let url = URL(string: UIApplication.openSettingsURLString) {
+                Button("打开系统设置") { openURL(url) }
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("settings-task-push-system-settings")
+            }
+            if let error = push.error {
+                Button("查看通知错误") { model.present(error) }
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("settings-task-push-error")
+            }
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(QuartetTheme.surface, in: RoundedRectangle(cornerRadius: 18))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(QuartetTheme.divider))
     }
 }
 

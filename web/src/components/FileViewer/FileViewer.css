@@ -81,7 +81,7 @@
 
 .file-viewer-filename {
   font-weight: 600;
-  font-size: 13px;
+  font-size: var(--text-control);
   color: #cdd6f4;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -136,7 +136,7 @@
   padding: 8px 16px;
   background: rgba(249, 226, 175, 0.08);
   color: #f9e2af;
-  font-size: 12px;
+  font-size: var(--text-caption);
   border-bottom: 1px solid rgba(249, 226, 175, 0.1);
   flex-shrink: 0;
 }
@@ -150,7 +150,7 @@
   justify-content: center;
   gap: 12px;
   color: #6c7086;
-  font-size: 14px;
+  font-size: var(--text-small);
 }
 
 .file-viewer-loading-bar {
@@ -186,7 +186,7 @@
   align-items: center;
   justify-content: center;
   color: #6c7086;
-  font-size: 14px;
+  font-size: var(--text-control);
 }
 
 .file-viewer-error {
@@ -198,7 +198,7 @@
   white-space: pre-wrap;
   word-break: break-word;
   font-family: 'SF Mono', 'Fira Code', 'JetBrains Mono', Menlo, Consolas, monospace;
-  font-size: 12px;
+  font-size: var(--text-caption);
   line-height: 1.6;
   text-align: center;
 }
@@ -250,7 +250,7 @@
   width: max-content;
   min-width: 100%;
   font-family: 'SF Mono', 'Fira Code', 'JetBrains Mono', 'Cascadia Code', Menlo, Consolas, monospace;
-  font-size: 13px;
+  font-size: var(--text-control);
   line-height: 1.65;
   -webkit-font-smoothing: antialiased;
 }
@@ -268,12 +268,13 @@
   text-align: right;
   color: #45475a;
   user-select: none;
-  font-size: 12px;
+  font-size: var(--text-caption);
   background: #181825;
   border-right: 1px solid rgba(255, 255, 255, 0.04);
   position: sticky;
   left: 0;
   z-index: 1;
+  font-variant-numeric: tabular-nums;
 }
 
 .file-viewer-row:hover .file-viewer-line-number {
@@ -361,7 +362,7 @@
   }
 
   .file-viewer-filename {
-    font-size: 12px;
+    font-size: var(--text-caption);
   }
 
   .file-viewer-size {
@@ -391,11 +392,10 @@
 
   .file-viewer-line-content {
     padding: 0 10px;
-    font-size: 12px;
   }
 
   .file-viewer-code {
-    font-size: 12px;
+    font-size: var(--text-caption);
   }
 
   .file-viewer-footer {

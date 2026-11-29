@@ -6,9 +6,9 @@ import (
 )
 
 func TestWorkspaceDefaultsUseVersionedPatchWithoutPreflightGet(t *testing.T) {
-	models := chatSource(t, "Quartet/Core/Models/APIModels.swift")
-	client := chatSource(t, "Quartet/Core/Networking/APIClient.swift")
-	appModel := chatSource(t, "Quartet/App/AppModel.swift")
+	models := iosSource(t, "Quartet/Core/Models/APIModels.swift")
+	client := iosSource(t, "Quartet/Core/Networking/APIClient.swift")
+	appModel := iosSource(t, "Quartet/App/AppModel.swift")
 
 	for _, contract := range []string{
 		"var version: UInt64",

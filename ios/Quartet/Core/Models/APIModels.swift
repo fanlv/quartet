@@ -180,6 +180,21 @@ struct AuthPrincipal: Decodable, Sendable {
     let csrfToken: String
 }
 
+struct TaskPushRegistration: Encodable, Sendable {
+    let deviceToken: String
+    let bundleId: String
+    let environment: String
+    let language: String
+    let revokeToken: String
+}
+
+struct TaskPushRegistrationStatus: Decodable, Sendable {
+    let available: Bool
+    let bindingId: String?
+    let configurationError: String?
+    let deliveryError: String?
+}
+
 struct LoginRequest: Encodable, Sendable {
     let username: String
     let password: String

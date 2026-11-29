@@ -22,8 +22,6 @@
 }
 .graph-palette h3 {
   font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
   color: var(--graph-text-dim);
   margin: 4px 0 10px;
 }
@@ -57,7 +55,7 @@
   flex-shrink: 0;
   display: grid;
   place-items: center;
-  font-size: 13px;
+  font-size: var(--text-control);
   color: #fff;
 }
 .graph-chip-text {
@@ -66,7 +64,7 @@
   line-height: 1.2;
 }
 .graph-chip-label {
-  font-size: 13px;
+  font-size: var(--text-control);
   font-weight: 500;
 }
 .graph-chip-sub {
@@ -126,7 +124,7 @@
   border-radius: 7px;
   background: var(--graph-panel-2);
   color: var(--graph-text);
-  font-size: 12px;
+  font-size: var(--text-caption);
   font-weight: 700;
   cursor: pointer;
 }
@@ -159,7 +157,7 @@
   min-width: 0;
   max-width: 220px;
   color: var(--graph-text-dim);
-  font-size: 12px;
+  font-size: var(--text-caption);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -207,7 +205,7 @@
 .graph-connect-error {
   max-width: 260px;
   color: #ffa198;
-  font-size: 12px;
+  font-size: var(--text-caption);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -252,7 +250,7 @@
     display: none;
   }
   .graph-chip-label {
-    font-size: 12px;
+    font-size: var(--text-caption);
   }
   .graph-canvas {
     flex-direction: column;

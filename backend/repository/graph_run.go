@@ -74,6 +74,12 @@ type graphRunLocation struct {
 	JobID       string `json:"jobId"`
 }
 
+type persistedGraphRun struct {
+	*model.GraphRun
+	ActiveTaskPush  *model.TaskPushEvent  `json:"activeTaskPush,omitempty"`
+	TaskPushResults []model.TaskPushEvent `json:"taskPushResults,omitempty"`
+}
+
 func (r *fileGraphRunRepo) RegisterRun(ctx context.Context, run *model.GraphRun) error {
 	return r.registerRun(run)
 }
@@ -86,7 +92,9 @@ func (r *fileGraphRunRepo) SaveRun(_ context.Context, run *model.GraphRun) error
 	if err := r.registerRun(run); err != nil {
 		return err
 	}
-	return r.writeJSONAt(run.ID, path.GraphRunFile(run.WorkspaceID, run.JobID), run)
+	return r.writeJSONAt(run.ID, path.GraphRunFile(run.WorkspaceID, run.JobID), persistedGraphRun{
+		GraphRun: run, ActiveTaskPush: run.ActiveTaskPush, TaskPushResults: run.TaskPushResults,
+	})
 }
 
 func (r *fileGraphRunRepo) registerRun(run *model.GraphRun) error {
@@ -127,11 +135,13 @@ func (r *fileGraphRunRepo) GetRun(_ context.Context, runID string) (*model.Graph
 	if err := validateGraphRunID(runID); err != nil {
 		return nil, err
 	}
-	var run model.GraphRun
-	if err := r.readJSON(path.GraphRunFile, runID, &run); err != nil {
+	stored := persistedGraphRun{GraphRun: &model.GraphRun{}}
+	if err := r.readJSON(path.GraphRunFile, runID, &stored); err != nil {
 		return nil, err
 	}
-	return &run, nil
+	stored.GraphRun.ActiveTaskPush = stored.ActiveTaskPush
+	stored.GraphRun.TaskPushResults = stored.TaskPushResults
+	return stored.GraphRun, nil
 }
 
 func (r *fileGraphRunRepo) SaveInstances(_ context.Context, runID string, instances map[string]model.GraphInstanceState) error {

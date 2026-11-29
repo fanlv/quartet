@@ -9,8 +9,18 @@
     'Noto Sans', sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol',
     'Noto Color Emoji';
   --font-mono: 'SFMono-Regular', 'SF Mono', 'Cascadia Code', 'Roboto Mono', Consolas, monospace;
+  --text-caption: 0.75rem;
+  --text-control: 0.8125rem;
+  --text-small: 0.875rem;
+  --text-body: 0.9375rem;
+  --text-reading: 1rem;
+  --text-heading: 1.0625rem;
+  --text-title: 1.25rem;
+  --text-input: var(--text-body);
+  --text-compact-input: var(--text-control);
+  --compact-control-height: 34px;
   font-family: var(--font-sans);
-  font-size: 15px;
+  font-size: 100%;
   line-height: 1.55;
   font-weight: 400;
   color-scheme: light;
@@ -36,7 +46,7 @@
   /* iOS: primaryText / secondaryText / divider */
   --fg: #142019;
   --muted: #5d6c62;
-  --muted-2: #738077;
+  --muted-2: #616f65;
   --faint: #a8b6ac;
   --border: rgba(44, 58, 48, 0.13);
   --border-strong: #cdd9d0;
@@ -144,7 +154,7 @@
   --elevated: #18221b;
   --fg: #f0f7f2;
   --muted: #a3b2a7;
-  --muted-2: #839188;
+  --muted-2: #92a197;
   --faint: #526158;
   --border: rgba(240, 247, 242, 0.10);
   --border-strong: #2c3a30;
@@ -214,18 +224,20 @@
 
 input,
 textarea,
-select,
-button {
-  font-size: 15px;
+select {
+  font-size: var(--text-input);
   font-family: inherit;
 }
 
 input::placeholder,
 textarea::placeholder {
-  font-size: 14px;
+  font-size: var(--text-small);
+  color: var(--muted-2);
+  opacity: 1;
 }
 
 body {
+  font-size: var(--text-body);
   color: var(--fg);
   background: var(--canvas);
 }
@@ -239,7 +251,16 @@ select {
 }
 
 button {
+  font-family: inherit;
+  font-size: var(--text-body);
   font-weight: 500;
+}
+
+@media (max-width: 768px), (pointer: coarse) {
+  :root {
+    --compact-control-height: 44px;
+    --control-height: 44px;
+  }
 }
 
 button:not(:disabled),

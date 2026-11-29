@@ -6,6 +6,7 @@ import type { RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { splitSkillSegments } from '../utils/slashCompletion';
 import type { SlashItem } from '../utils/slashCompletion';
+import type { FileMentionRange } from '../utils/fileMentions';
 
 /** Grouped floater listing commands + skills. Anchored above the input via
  *  .chat-slash-floater (absolute); the caller renders it inside a
@@ -64,23 +65,32 @@ export function SlashFloater({ items, activeIdx, onPick, onActiveIdxChange }: {
 /** Highlight layer under a transparent-text textarea. Must mirror the
  *  textarea's exact text metrics — page-specific padding/font-size come from
  *  `className` (e.g. .home-input-backdrop overrides). */
-export function SkillBackdrop({ input, skillNameSet, className, backdropRef }: {
+export function ComposerBackdrop({ input, skillNameSet, fileMentions, className, backdropRef }: {
   input: string;
   skillNameSet: ReadonlySet<string>;
+  fileMentions: FileMentionRange[];
   className?: string;
   backdropRef: RefObject<HTMLDivElement | null>;
 }) {
+  const renderSkills = (text: string) => splitSkillSegments(text, skillNameSet).map((segment, index) => (
+    <Fragment key={index}>
+      {segment.chip ? <span className="chat-skill-chip">{segment.text}</span> : segment.text}
+    </Fragment>
+  ));
+
   return (
     <div
       className={`chat-input-backdrop${className ? ` ${className}` : ''}`}
       ref={backdropRef}
       aria-hidden="true"
     >
-      {splitSkillSegments(input, skillNameSet).map((seg, i) => (
-        <Fragment key={i}>
-          {seg.chip ? <span className="chat-skill-chip">{seg.text}</span> : seg.text}
+      {fileMentions.map(({ start, end }, index) => (
+        <Fragment key={start}>
+          {renderSkills(input.slice(fileMentions[index - 1]?.end ?? 0, start))}
+          <span className="composer-file-mention">{input.slice(start, end)}</span>
         </Fragment>
       ))}
+      {renderSkills(input.slice(fileMentions.at(-1)?.end ?? 0))}
       {input.endsWith('\n') ? ' ' : ''}
     </div>
   );

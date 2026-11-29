@@ -1331,6 +1331,7 @@ private struct StatsKPIGrid: View {
             }
         }
         .statsCard(contentPadding: 4)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("stats-kpis")
     }
 
@@ -1446,7 +1447,7 @@ private struct StatsKPIAccessibilityRow: View {
             }
             Spacer(minLength: 12)
             Text(card.value)
-                .font(.quartet(.large, weight: .semibold))
+                .font(.quartet(.headline, weight: .semibold))
                 .monospacedDigit()
                 .foregroundStyle(QuartetTheme.primaryText)
                 .multilineTextAlignment(.trailing)
@@ -1543,7 +1544,7 @@ private struct StatsTrendCardContent: View {
                         Text(item.title.localized(in: locale)).tag(item)
                     }
                 }
-                .pickerStyle(.segmented)
+                .quartetAdaptiveSegmentedPicker()
                 .font(.quartet(.compact, weight: .semibold))
                 .frame(maxWidth: .infinity)
                 .accessibilityLabel("趋势指标")

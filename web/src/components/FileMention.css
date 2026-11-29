@@ -1,142 +1,131 @@
 .file-mention-popup {
   position: absolute;
-  bottom: 100%;
+  bottom: calc(100% + 8px);
   left: 0;
-  right: 0;
-  margin-bottom: 4px;
-  background: var(--surface);
-  border: 1px solid #cdd9d0;
-  border-radius: 10px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
-  max-height: 280px;
-  overflow-y: auto;
+  width: min(100%, 440px);
+  overflow: hidden;
   z-index: 100;
-  padding: 4px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow-raised);
 }
 
 .file-mention-header {
-  padding: 6px 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
   font-size: 11px;
-  color: #87958b;
-  font-weight: 500;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
+  font-weight: 600;
 }
 
-.file-mention-empty {
-  padding: 16px 12px;
-  text-align: center;
-  color: #9ca99f;
-  font-size: 13px;
+.file-mention-at {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: var(--accent-soft);
+  color: var(--accent-deep);
+  font-size: 14px;
+  line-height: 1;
 }
 
-.file-mention-loading {
-  padding: 16px 12px;
-  text-align: center;
-  color: #9ca99f;
-  font-size: 13px;
+.file-mention-body {
+  padding: 4px;
+}
+
+.file-mention-body [role="listbox"],
+.file-mention-status {
+  max-height: min(265px, 44dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .file-mention-item {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 7px 10px;
-  border-radius: 6px;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  padding: 6px 9px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  text-align: start;
   cursor: pointer;
-  transition: background 0.1s;
 }
 
-.file-mention-item:hover,
-.file-mention-item.active {
-  background: #e7eee9;
-}
-
-.file-mention-icon {
-  font-size: 14px;
-  flex-shrink: 0;
-  width: 20px;
-  text-align: center;
+.file-mention-item[aria-selected="true"] {
+  border-color: color-mix(in srgb, var(--accent-border) 65%, var(--border));
+  background: var(--accent-soft);
 }
 
 .file-mention-info {
   display: flex;
+  flex: 1;
   flex-direction: column;
   min-width: 0;
-  flex: 1;
+  gap: 2px;
+}
+
+.file-mention-name,
+.file-mention-dir {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .file-mention-name {
+  color: var(--fg);
   font-size: 13px;
-  font-weight: 500;
-  color: #29362d;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  font-weight: 600;
+  line-height: 1.3;
 }
 
 .file-mention-dir {
+  color: var(--muted);
   font-size: 11px;
-  color: #87958b;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.3;
 }
 
-/* @ tag display in textarea area (visual chip) */
-.mention-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  background: #e8f0fe;
-  color: var(--accent);
-  border-radius: 4px;
-  padding: 1px 6px;
+.file-mention-enter {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-inline-end: 3px;
+  color: var(--accent-deep);
+  visibility: hidden;
+}
+
+.file-mention-item[aria-selected="true"] .file-mention-enter {
+  visibility: visible;
+}
+
+.file-mention-status {
+  padding: 14px 12px;
+  color: var(--muted);
   font-size: 13px;
-  font-weight: 500;
-  line-height: 1.4;
-  vertical-align: baseline;
-  cursor: default;
 }
 
-.mention-tag .mention-icon {
-  font-size: 12px;
+.file-mention-error {
+  display: grid;
+  gap: 4px;
+  color: var(--danger);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 
-.mention-tag .mention-remove {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  font-size: 10px;
-  color: var(--accent);
-  cursor: pointer;
-  margin-left: 2px;
-}
-
-.mention-tag .mention-remove:hover {
-  background: rgba(22, 163, 74, 0.15);
-}
-
-/* Mobile adaptation */
-@media (max-width: 768px) {
-  .file-mention-popup {
-    max-height: 200px;
-    border-radius: 8px;
+@media (max-width: 768px), (pointer: coarse) {
+  .file-mention-body [role="listbox"],
+  .file-mention-status {
+    max-height: min(210px, 36dvh);
   }
 
-  .file-mention-item {
-    padding: 10px;
-    gap: 10px;
-  }
-
-  .file-mention-name {
-    font-size: 14px;
-  }
-
-  .file-mention-dir {
-    font-size: 12px;
-  }
+  .file-mention-name { font-size: 14px; }
+  .file-mention-dir { font-size: 12px; }
+  .file-mention-enter { display: none; }
 }

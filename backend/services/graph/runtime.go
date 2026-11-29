@@ -112,6 +112,7 @@ func (s *serviceImpl) StartRun(ctx context.Context, req *model.StartGraphRunRequ
 		CreatedAt:      now,
 		UpdatedAt:      now,
 	}
+	s.startTaskPush(ctx, run)
 	if wf != nil {
 		run.WorkflowID = wf.ID
 		run.WorkspaceID = firstNonEmpty(run.WorkspaceID, wf.WorkspaceID)
@@ -941,7 +942,7 @@ func (s *serviceImpl) persistRuntimeState(ctx context.Context, run *model.GraphR
 	if err := s.runRepo.SaveResume(ctx, run.ID, run.Resume); err != nil {
 		return err
 	}
-	return s.runRepo.SaveRun(ctx, run)
+	return s.saveRunResult(ctx, run)
 }
 
 // appendEvent records a structural run event (instance lifecycle, edge

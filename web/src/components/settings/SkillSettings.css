@@ -17,7 +17,7 @@
 .skill-message {
   padding: 10px 16px;
   border-radius: 8px;
-  font-size: 13px;
+  font-size: var(--text-control);
   margin-bottom: 16px;
   animation: skillMsgIn 0.25s ease;
 }
@@ -110,7 +110,7 @@
 
 .skill-scope-tab {
   padding: 5px 14px;
-  font-size: 13px;
+  font-size: var(--text-control);
   border: none;
   background: transparent;
   color: #5d6c62;
@@ -148,7 +148,7 @@
 }
 
 .skill-workspace-label {
-  font-size: 13px;
+  font-size: var(--text-control);
   color: #6c757d;
   white-space: nowrap;
 }
@@ -157,17 +157,18 @@
   flex: 1;
   min-width: 220px;
   padding: 8px 12px;
-  font-size: 13px;
+  font-size: var(--text-compact-input);
   border: 1px solid #e1e8ed;
   border-radius: 8px;
   background-color: #f8f9fa;
   color: #2c3e50;
+  min-height: var(--compact-control-height);
 }
 
 .skill-workspace-hint {
   flex-basis: 100%;
   margin: 0;
-  font-size: 12px;
+  font-size: var(--text-caption);
   color: #8a9690;
 }
 
@@ -180,7 +181,7 @@
   padding-top: 10px;
   border-top: 1px solid #f1f3f4;
   flex-wrap: wrap;
-  font-size: 12px;
+  font-size: var(--text-caption);
 }
 
 .skill-card-source a {
@@ -197,7 +198,7 @@
    truncated (AGENTS.md: errors must be shown in full). */
 .skill-error-detail {
   margin: 0 0 10px 0;
-  font-size: 12px;
+  font-size: var(--text-caption);
   white-space: pre-wrap;
   word-break: break-word;
   max-height: 160px;
@@ -207,7 +208,7 @@
 .skill-filter-input {
   width: 100%;
   padding: 8px 32px 8px 12px;
-  font-size: 13px;
+  font-size: var(--text-compact-input);
   border: 1px solid #e1e8ed;
   border-radius: 8px;
   background: #f8f9fa;
@@ -215,10 +216,11 @@
   outline: none;
   transition: border-color 0.15s, background 0.15s;
   box-sizing: border-box;
+  min-height: var(--compact-control-height);
 }
 
 .skill-filter-input::placeholder {
-  color: #95a5a6;
+  color: var(--muted-2);
 }
 
 .skill-filter-input:focus {
@@ -234,7 +236,7 @@
   background: none;
   border: none;
   color: #95a5a6;
-  font-size: 16px;
+  font-size: var(--text-reading);
   cursor: pointer;
   padding: 0 4px;
   line-height: 1;
@@ -277,7 +279,7 @@
   align-items: center;
   padding: 10px 14px;
   border-bottom: 1px solid #e1e8ed;
-  font-size: 13px;
+  font-size: var(--text-control);
   font-weight: 500;
   color: #344338;
 }
@@ -293,7 +295,7 @@
   border: none;
   color: #6c757d;
   cursor: pointer;
-  font-size: 16px;
+  font-size: var(--text-reading);
   padding: 0 4px;
   line-height: 1;
 }
@@ -305,7 +307,7 @@
 .skill-check-content {
   padding: 12px 14px;
   margin: 0;
-  font-size: 12px;
+  font-size: var(--text-caption);
   color: #344338;
   white-space: pre-wrap;
   word-break: break-all;
@@ -333,7 +335,7 @@
 }
 
 .skill-empty-hint {
-  font-size: 12px;
+  font-size: var(--text-caption);
   color: #bdc3c7;
 }
 
@@ -385,7 +387,7 @@
 .skill-card-name {
   font-weight: 600;
   color: #2c3e50;
-  font-size: 14px;
+  font-size: var(--text-small);
 }
 
 .skill-card-path {
@@ -433,7 +435,7 @@
 }
 
 .skill-agents-label {
-  font-size: 12px;
+  font-size: var(--text-caption);
   color: #6c757d;
 }
 
@@ -467,7 +469,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 13px;
+  font-size: var(--text-control);
   color: #344338;
   cursor: pointer;
   user-select: none;
@@ -493,7 +495,7 @@
   align-items: center;
   margin: 20px 0 16px;
   color: #95a5a6;
-  font-size: 12px;
+  font-size: var(--text-caption);
 }
 
 .skill-search-divider::before,
@@ -537,7 +539,7 @@
 }
 
 .skill-search-item-name {
-  font-size: 13px;
+  font-size: var(--text-control);
   font-weight: 500;
   color: #2c3e50;
   word-break: break-all;
@@ -552,7 +554,7 @@
   text-align: center;
   padding: 20px;
   color: #95a5a6;
-  font-size: 13px;
+  font-size: var(--text-control);
 }
 
 /* Responsive */

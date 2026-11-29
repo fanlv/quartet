@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -96,6 +97,25 @@ func NewService(ctx context.Context) *Service {
 	// a workspace directory that is not known until a request names one.
 	s.refreshAsync(Scope{Global: true})
 	return s
+}
+
+// GlobalStorageDirectories uses the latest global listing. Inventory does
+// not invoke npx or refresh the listing as a side effect.
+func (s *Service) GlobalStorageDirectories() []string {
+	sc := s.scope(Scope{Global: true})
+	sc.mu.Lock()
+	defer sc.mu.Unlock()
+	var dirs []string
+	for _, skill := range sc.skills {
+		if filepath.IsAbs(skill.Path) {
+			dir := filepath.Dir(skill.Path)
+			if !slices.Contains(dirs, dir) {
+				dirs = append(dirs, dir)
+			}
+		}
+	}
+	slices.Sort(dirs)
+	return dirs
 }
 
 // List returns the cached skill listing for scope. ready reports whether a

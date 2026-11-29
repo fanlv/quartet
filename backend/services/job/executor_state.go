@@ -234,10 +234,18 @@ func captureTerminalSnapshotLocked(job *model.Job, runOutcome model.RunOutcome, 
 	}
 	accumulateTurnDuration(job, terminalAt)
 	finishActiveClientMessageLocked(job, runOutcome, terminalAt)
+	completeTaskPushLocked(job, runOutcome, terminalAt)
 	return terminalSnapshot{
 		terminalAt:          terminalAt,
 		finalStatus:         job.Status,
 		totalTurnDurationMs: job.TotalTurnDurationMs,
+	}
+}
+
+func completeTaskPushLocked(job *model.Job, outcome model.RunOutcome, finishedAt int64) {
+	if job.ActiveTaskPush != nil {
+		job.TaskPushResults = job.ActiveTaskPush.Complete(string(outcome), finishedAt, job.TaskPushResults)
+		job.ActiveTaskPush = nil
 	}
 }
 

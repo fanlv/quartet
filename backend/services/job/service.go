@@ -172,6 +172,7 @@ type Service interface {
 	// edit in Settings takes effect on the next round; nil (or returning an
 	// empty script) disables the interactive end hook.
 	SetEndHookPolicyProvider(fn func() EndHookPolicy)
+	SetTaskPushSink(fn func(model.TaskPushEvent))
 }
 
 // MessageQueueService is the optional durable queue extension implemented by
@@ -195,6 +196,7 @@ type SendMessageOptions struct {
 	// change between an original delivery and a later retry.
 	IdempotencySessionID string
 	ClientMessageID      string
+	ActorID              string
 	Messages             []*schema.Message
 
 	// Agent/model configuration for this message run.

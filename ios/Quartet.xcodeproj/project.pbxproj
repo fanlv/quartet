@@ -11,6 +11,7 @@
 		A10000000000000000000071 /* QuartetWebView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000071 /* QuartetWebView.swift */; };
 		A10000000000000000000072 /* TerminalView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000072 /* TerminalView.swift */; };
 		A10000000000000000000073 /* AgentUsageFormat.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000073 /* AgentUsageFormat.swift */; };
+		A10000000000000000000074 /* TaskPush.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000074 /* TaskPush.swift */; };
 		5446DE90D6C5EE1F1AC35A2F /* Pods_Quartet.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = AA2543BC3CD90BE5E3D203F0 /* Pods_Quartet.framework */; };
 		A10000000000000000000001 /* QuartetApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000001 /* QuartetApp.swift */; };
 		A10000000000000000000002 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000002 /* AppModel.swift */; };
@@ -82,6 +83,8 @@
 		1778C73C5757B965ED76A5DB /* Pods-Quartet.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Quartet.release.xcconfig"; path = "Target Support Files/Pods-Quartet/Pods-Quartet.release.xcconfig"; sourceTree = "<group>"; };
 		A20000000000000000000001 /* QuartetApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuartetApp.swift; sourceTree = "<group>"; };
 		A20000000000000000000002 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
+		A20000000000000000000074 /* TaskPush.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskPush.swift; sourceTree = "<group>"; };
+		A20000000000000000000075 /* QuartetPush.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = QuartetPush.entitlements; sourceTree = "<group>"; };
 		A20000000000000000000003 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
 		A20000000000000000000004 /* QuartetTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuartetTheme.swift; sourceTree = "<group>"; };
 		A20000000000000000000005 /* APIModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIModels.swift; sourceTree = "<group>"; };
@@ -191,6 +194,7 @@
 			children = (
 				A20000000000000000000001 /* QuartetApp.swift */,
 				A20000000000000000000010 /* Info.plist */,
+				A20000000000000000000075 /* QuartetPush.entitlements */,
 				A20000000000000000000015 /* Assets.xcassets */,
 				A20000000000000000000037 /* Localizable.xcstrings */,
 				A20000000000000000000038 /* InfoPlist.xcstrings */,
@@ -206,6 +210,7 @@
 			isa = PBXGroup;
 			children = (
 				A20000000000000000000002 /* AppModel.swift */,
+				A20000000000000000000074 /* TaskPush.swift */,
 				A20000000000000000000003 /* RootView.swift */,
 			);
 			path = App;
@@ -542,6 +547,7 @@
 			files = (
 				A10000000000000000000001 /* QuartetApp.swift in Sources */,
 				A10000000000000000000002 /* AppModel.swift in Sources */,
+				A10000000000000000000074 /* TaskPush.swift in Sources */,
 				A10000000000000000000003 /* RootView.swift in Sources */,
 				A10000000000000000000004 /* QuartetTheme.swift in Sources */,
 				A10000000000000000000071 /* QuartetWebView.swift in Sources */,
@@ -647,6 +653,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CODE_SIGN_ENTITLEMENTS = "$(QUARTET_APNS_ENTITLEMENTS)";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_ASSET_PATHS = "";
@@ -677,6 +684,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CODE_SIGN_ENTITLEMENTS = "$(QUARTET_APNS_ENTITLEMENTS)";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 9BQ563P4RA;

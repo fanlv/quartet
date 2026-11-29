@@ -5,7 +5,7 @@
   display: flex;
   align-items: center;
   padding: 6px 14px;
-  font-size: 12px;
+  font-size: var(--text-caption);
   font-weight: 500;
   border-radius: 20px;
   z-index: 9999;

@@ -450,7 +450,7 @@ struct NewConversationView: View {
                 if message.isEmpty {
                     Text("描述你想完成的事情…")
                         .font(.quartet(.regular))
-                        .foregroundStyle(QuartetTheme.secondaryText.opacity(0.8))
+                        .foregroundStyle(QuartetTheme.secondaryText)
                         .padding(.horizontal, 5)
                         .padding(.vertical, 8)
                         .allowsHitTesting(false)

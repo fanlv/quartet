@@ -1963,7 +1963,7 @@ struct GraphNodeConfigurationView: View {
                     Text("满足条件前持续").tag("until")
                 }
                 .font(.quartet(.detail, weight: .medium))
-                .pickerStyle(.segmented)
+                .quartetAdaptiveSegmentedPicker()
                 .labelsHidden()
             }
             graphFieldDivider

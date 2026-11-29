@@ -1,0 +1,25 @@
+.file-type-icon {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  color: var(--file-icon-color, var(--muted));
+}
+
+.file-type-icon[data-kind="code"] { --file-icon-color: var(--chart-blue); }
+.file-type-icon[data-kind="document"] { --file-icon-color: var(--chart-violet); }
+.file-type-icon[data-kind="data"] { --file-icon-color: var(--chart-cyan); }
+.file-type-icon[data-kind="image"] { --file-icon-color: var(--chart-rose); }
+
+.file-type-icon svg {
+  display: block;
+  width: 1em;
+  height: 1em;
+}
+
+.file-type-icon.boxed {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: color-mix(in srgb, currentColor 11%, var(--surface));
+  font-size: 18px;
+}

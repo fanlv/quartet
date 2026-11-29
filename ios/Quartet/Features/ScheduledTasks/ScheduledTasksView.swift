@@ -482,6 +482,7 @@ private enum ScheduledTasksTab: CaseIterable {
 }
 
 private struct ScheduleCard: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let schedule: ScheduleInfo
     let workflowName: String
     let onShowActions: () -> Void
@@ -507,7 +508,7 @@ private struct ScheduleCard: View {
                         Text(schedule.name)
                             .font(.quartet(.control, weight: .semibold))
                             .foregroundStyle(QuartetTheme.primaryText)
-                            .lineLimit(1)
+                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
                             .frame(maxWidth: .infinity, alignment: .leading)
 
                         VStack(alignment: .leading, spacing: 4) {
@@ -523,7 +524,7 @@ private struct ScheduleCard: View {
 
                             HStack(spacing: 5) {
                                 Text(timerPlanStatus(schedule))
-                                    .foregroundStyle(schedule.enabled ? QuartetTheme.success : QuartetTheme.secondaryText)
+                                    .foregroundStyle(schedule.enabled ? QuartetTheme.accentDeep : QuartetTheme.secondaryText)
                                 if let nextRunAt = schedule.nextRunAt, schedule.enabled {
                                     metadataSeparator
                                     Text("下次 \(scheduleDate(nextRunAt, zone: schedule.timeZone))")
@@ -915,7 +916,7 @@ private struct ScheduleEditorView: View {
                                 Text("Graph Workflow").tag("graph")
                                 Text("Prompt").tag("prompt")
                             }
-                            .pickerStyle(.segmented)
+                            .quartetAdaptiveSegmentedPicker()
                             .accessibilityIdentifier("schedule-kind")
                             if kind == "graph" {
                                 selectionField(title: "Graph Workflow", value: selectedWorkflow?.name ?? "请选择",
@@ -949,7 +950,7 @@ private struct ScheduleEditorView: View {
                                 Text("重复").tag(false)
                                 Text("单次").tag(true)
                             }
-                            .pickerStyle(.segmented)
+                            .quartetAdaptiveSegmentedPicker()
                             .accessibilityIdentifier("schedule-timing")
                             editorTextField("时区（留空使用后端默认）", text: $timeZone, identifier: "schedule-time-zone")
                             if single {
@@ -1099,17 +1100,19 @@ private struct ScheduleEditorView: View {
     }
 
     private func editorTextField(_ title: String, text: Binding<String>, identifier: String, monospaced: Bool = false) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title.localizedForApp)
+        let localizedTitle = title.localizedForApp
+        return VStack(alignment: .leading, spacing: 6) {
+            Text(localizedTitle)
                 .font(.quartet(.detail, weight: .semibold))
                 .foregroundStyle(QuartetTheme.secondaryText)
-            TextField(title, text: text)
+            TextField(localizedTitle, text: text, prompt: Text(localizedTitle).foregroundColor(QuartetTheme.secondaryText))
                 .font(monospaced ? .quartet(.control, weight: .medium, design: .monospaced) : .quartet(.control, weight: .medium))
                 .foregroundStyle(QuartetTheme.primaryText)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .padding(.horizontal, 14)
-                .frame(height: 48)
+                .padding(.vertical, 8)
+                .frame(minHeight: 48)
                 .background(QuartetTheme.elevated, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .accessibilityIdentifier(identifier)
         }
@@ -1130,14 +1133,15 @@ private struct ScheduleEditorView: View {
                     Text(value.localizedForApp)
                         .font(.quartet(.control, weight: .medium))
                         .foregroundStyle(graphWorkflowId.isEmpty && title == "Graph Workflow" ? QuartetTheme.secondaryText : QuartetTheme.primaryText)
-                        .lineLimit(1)
+                        .lineLimit(2)
                     Spacer()
                     Image(systemName: "chevron.up.chevron.down")
                         .font(.quartet(.compact, weight: .bold))
                         .foregroundStyle(QuartetTheme.secondaryText)
                 }
                 .padding(.horizontal, 14)
-                .frame(height: 48)
+                .padding(.vertical, 8)
+                .frame(minHeight: 48)
                 .background(QuartetTheme.elevated, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
             .buttonStyle(.plain)
@@ -1784,7 +1788,7 @@ private struct TimerExecutionDetailView: View {
         return VStack(alignment: .leading, spacing: 8) {
             titleLayout {
                 Text(execution.name)
-                    .font(.quartet(.headline, weight: .semibold))
+                    .font(.quartet(.regular, weight: .semibold))
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityAddTraits(.isHeader)
                 TimerExecutionBadge(status: execution.status)

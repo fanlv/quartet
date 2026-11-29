@@ -10,7 +10,7 @@
   white-space: nowrap;
   vertical-align: middle;
   margin-left: 6px;
-  color: #8a8f99;
+  color: var(--muted);
 }
 
 .duration-badge-icon {
@@ -24,12 +24,14 @@
   padding: 4px 10px;
   border-radius: 6px;
   background: #f3f7f4;
-  color: #5d6c62;
-  font-size: 11px;
+  color: var(--muted);
 }
 
 .duration-badge--running {
-  color: var(--accent);
+  color: var(--accent-deep);
+}
+
+.duration-badge--running .duration-badge-icon {
   animation: duration-pulse 1.5s ease-in-out infinite;
 }
 
@@ -41,6 +43,5 @@
 @media (max-width: 768px) {
   .duration-badge--with-icon {
     padding: 3px 6px;
-    font-size: 11px;
   }
 }

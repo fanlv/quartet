@@ -28,6 +28,9 @@ struct RootView: View {
         .onChange(of: scenePhase) { _, phase in
             Task { await model.handleScenePhaseChange(phase) }
         }
+        .onChange(of: model.taskPushDestination?.id) { _, destination in
+            if destination != nil { selectedTab = 0 }
+        }
         .sheet(item: $model.presentedError) { error in
             ErrorDetailView(error: error)
         }
@@ -128,16 +131,13 @@ private struct MainView: View {
     @Binding var selectedTab: Int
     @State private var showsTabBar = true
     @State private var keyboardIsVisible = false
+    @ScaledMetric(relativeTo: .caption2) private var tabBarContentHeight = MainTabBar.standardContentHeight
 
     private var displaysTabBar: Bool { showsTabBar && !keyboardIsVisible }
 
     var body: some View {
         GeometryReader { proxy in
             let bottomSafeAreaHeight = max(proxy.safeAreaInsets.bottom, 0)
-            let tabBarContentInset = max(
-                MainTabBar.height(bottomSafeAreaHeight: bottomSafeAreaHeight) - bottomSafeAreaHeight,
-                0
-            )
             ZStack {
                 QuartetTheme.canvas.ignoresSafeArea()
 
@@ -166,11 +166,15 @@ private struct MainView: View {
                 // and each tab applies it to its own scrollable content via `mainTabBarInset`.
                 .environment(
                     \.mainTabBarInset,
-                    displaysTabBar ? tabBarContentInset : 0
+                    displaysTabBar ? tabBarContentHeight : 0
                 )
                 .overlay(alignment: .bottom) {
                     if displaysTabBar {
-                        MainTabBar(selection: $selectedTab, bottomSafeAreaHeight: bottomSafeAreaHeight)
+                        MainTabBar(
+                            selection: $selectedTab,
+                            contentHeight: tabBarContentHeight,
+                            bottomSafeAreaHeight: bottomSafeAreaHeight
+                        )
                     }
                 }
             }
@@ -205,7 +209,9 @@ private struct MainView: View {
 }
 
 private struct MainTabBar: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Binding var selection: Int
+    let contentHeight: CGFloat
     let bottomSafeAreaHeight: CGFloat
 
     private let items = [
@@ -215,42 +221,24 @@ private struct MainTabBar: View {
         TabItem(id: 3, title: "统计", systemImage: "chart.xyaxis.line"),
         TabItem(id: 4, title: "设置", systemImage: "slider.horizontal.3")
     ]
-    private static let contentHeight: CGFloat = 49
+    static let standardContentHeight: CGFloat = 49
     private let itemContentVerticalOffset: CGFloat = 5
-
-    static func height(bottomSafeAreaHeight: CGFloat) -> CGFloat {
-        contentHeight + max(bottomSafeAreaHeight, 0)
-    }
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 0) {
-                ForEach(items) { item in
-                    Button { selection = item.id } label: {
-                        VStack(spacing: 1) {
-                            Image(systemName: item.systemImage)
-                                .font(.quartet(.large, weight: selection == item.id ? .semibold : .regular))
-                                .symbolVariant(selection == item.id ? .fill : .none)
-                                .frame(height: 25)
-                            Text(LocalizedStringKey(item.title))
-                                .font(.quartet(.compact, weight: selection == item.id ? .semibold : .regular))
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.86)
+            if dynamicTypeSize.isAccessibilitySize {
+                GeometryReader { proxy in
+                    ScrollViewReader { scroll in
+                        ScrollView(.horizontal) {
+                            tabRow.frame(minWidth: proxy.size.width)
                         }
-                        .foregroundStyle(selection == item.id ? QuartetTheme.accent : QuartetTheme.secondaryText)
-                        .offset(y: itemContentVerticalOffset)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: Self.contentHeight)
-                        .contentShape(Rectangle())
+                        .onAppear { scroll.scrollTo(selection, anchor: .center) }
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(Text(LocalizedStringKey(item.title)))
-                    .accessibilityAddTraits(selection == item.id ? .isSelected : [])
-                    .accessibilityIdentifier("main-tab-\(item.id)")
                 }
+                .frame(height: contentHeight)
+            } else {
+                tabRow
             }
-            .frame(height: Self.contentHeight)
-            .padding(.horizontal, 4)
 
             if bottomSafeAreaHeight > 0 {
                 Color.clear
@@ -258,7 +246,7 @@ private struct MainTabBar: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .frame(height: Self.height(bottomSafeAreaHeight: bottomSafeAreaHeight))
+        .frame(height: contentHeight + bottomSafeAreaHeight)
         .background(QuartetTheme.surface)
         .overlay(alignment: .top) {
             Rectangle()
@@ -267,6 +255,37 @@ private struct MainTabBar: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("main-tab-bar")
+    }
+
+    private var tabRow: some View {
+        HStack(spacing: 0) {
+            ForEach(items) { item in
+                Button { selection = item.id } label: {
+                    VStack(spacing: 1) {
+                        Image(systemName: item.systemImage)
+                            .font(.quartet(.large, weight: selection == item.id ? .semibold : .regular))
+                            .symbolVariant(selection == item.id ? .fill : .none)
+                            .frame(minHeight: 25)
+                        Text(LocalizedStringKey(item.title))
+                            .font(.quartet(.compact, weight: selection == item.id ? .semibold : .regular))
+                            .lineLimit(1)
+                            .minimumScaleFactor(dynamicTypeSize.isAccessibilitySize ? 1 : 0.86)
+                            .fixedSize(horizontal: dynamicTypeSize.isAccessibilitySize, vertical: false)
+                    }
+                    .foregroundStyle(selection == item.id ? QuartetTheme.accentDeep : QuartetTheme.secondaryText)
+                    .offset(y: itemContentVerticalOffset)
+                    .padding(.horizontal, dynamicTypeSize.isAccessibilitySize ? 6 : 0)
+                    .frame(minWidth: 44, maxWidth: .infinity)
+                    .frame(height: contentHeight)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text(LocalizedStringKey(item.title)))
+                .accessibilityAddTraits(selection == item.id ? .isSelected : [])
+                .accessibilityIdentifier("main-tab-\(item.id)")
+            }
+        }
+        .padding(.horizontal, 4)
     }
 
     private struct TabItem: Identifiable {

@@ -85,19 +85,8 @@ func (h *Handler) serveRemoteIcon(ctx context.Context, c *app.RequestContext, ic
 	metaPath := filepath.Join(cacheDir, key+".meta")
 	dataPath := filepath.Join(cacheDir, key+".data")
 
-	if info, statErr := os.Stat(dataPath); statErr == nil && info.Size() > 0 {
-		if time.Since(info.ModTime()) < 24*time.Hour {
-			contentType := ""
-			if meta, readErr := os.ReadFile(metaPath); readErr == nil && len(meta) > 0 {
-				contentType = string(meta)
-			}
-			if strings.HasPrefix(contentType, "image/") {
-				c.Header("Content-Type", contentType)
-				c.Header("Cache-Control", "private, max-age=86400")
-				c.File(dataPath)
-				return
-			}
-		}
+	if h.serveCachedIcon(c, dataPath, metaPath) {
+		return
 	}
 
 	client := &http.Client{Timeout: 10 * time.Second}
@@ -167,12 +156,33 @@ func (h *Handler) serveRemoteIcon(ctx context.Context, c *app.RequestContext, ic
 		return
 	}
 
-	_ = os.WriteFile(dataPath, body, 0o644)
-	_ = os.WriteFile(metaPath, []byte(contentType), 0o644)
+	h.storage.WithIconCache(func() {
+		_ = os.WriteFile(dataPath, body, 0o644)
+		_ = os.WriteFile(metaPath, []byte(contentType), 0o644)
+	})
 
 	c.Header("Content-Type", contentType)
 	c.Header("Cache-Control", "private, max-age=86400")
 	c.Data(http.StatusOK, contentType, body)
+}
+
+func (h *Handler) serveCachedIcon(c *app.RequestContext, dataPath, metaPath string) bool {
+	served := false
+	h.storage.WithIconCache(func() {
+		info, err := os.Stat(dataPath)
+		if err != nil || info.Size() == 0 || time.Since(info.ModTime()) >= 24*time.Hour {
+			return
+		}
+		meta, err := os.ReadFile(metaPath)
+		if err != nil || !strings.HasPrefix(string(meta), "image/") {
+			return
+		}
+		c.Header("Content-Type", string(meta))
+		c.Header("Cache-Control", "private, max-age=86400")
+		c.File(dataPath)
+		served = true
+	})
+	return served
 }
 
 func PublicAgentIconURL(jobID, agentID string) string {

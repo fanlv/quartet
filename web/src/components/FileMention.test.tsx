@@ -20,7 +20,7 @@ function deferred<T>(): Deferred<T> {
 }
 
 function searchResponse(files: Array<{ path: string; name: string; dir: string }>) {
-  return { json: async () => ({ code: 0, files }) } as Response
+  return Response.json({ code: 0, files })
 }
 
 function renderMention(keyword: string) {

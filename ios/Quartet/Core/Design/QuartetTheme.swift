@@ -133,7 +133,7 @@ enum QuartetFontSize {
 
     fileprivate var pointSize: CGFloat {
         switch self {
-        case .display: 34
+        case .display: 28
         case .large: 20
         case .headline: 18
         case .reading: 16.5
@@ -169,7 +169,7 @@ enum QuartetTypeScale {
 
     /// 聊天页相对全局梯收掉的磅值。
     private static let chatReduction: CGFloat = 2.5
-    /// 收缩后的下限。再小时间戳和角标就不可读了，`.compact` 会撞到这个下限。
+    /// 时间戳与状态文字的最小基准字号。
     private static let chatFloor: CGFloat = 9
 
     fileprivate func pointSize(for size: QuartetFontSize) -> CGFloat {
@@ -673,6 +673,25 @@ extension View {
 
     func quartetPlainNavigationBackButton() -> some View {
         modifier(QuartetPlainNavigationBackButtonModifier())
+    }
+
+    func quartetAdaptiveSegmentedPicker() -> some View {
+        modifier(QuartetAdaptiveSegmentedPickerModifier())
+    }
+}
+
+private struct QuartetAdaptiveSegmentedPickerModifier: ViewModifier {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    func body(content: Content) -> some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            content
+                .pickerStyle(.menu)
+                .font(.quartet(.control, weight: .medium))
+                .frame(minHeight: 44, alignment: .leading)
+        } else {
+            content.pickerStyle(.segmented)
+        }
     }
 }
 

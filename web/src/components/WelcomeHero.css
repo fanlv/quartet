@@ -23,7 +23,7 @@
 }
 
 .welcome-hero-title {
-  font-size: 28px;
+  font-size: var(--text-title);
   font-weight: 600;
   color: #142019;
   margin: 0 0 8px 0;
@@ -74,7 +74,7 @@
   }
 
   .welcome-hero-title {
-    font-size: 18px;
+    font-size: var(--text-heading);
   }
 
   .welcome-hero-subtitle {

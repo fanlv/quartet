@@ -33,14 +33,12 @@
 
 .graph-inspector h3 {
   font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--graph-text-dim, #a3b2a7);
+  color: var(--graph-text);
   margin: 4px 0 10px;
 }
 
 .gi-empty-hint {
-  font-size: 13px;
+  font-size: var(--text-control);
   color: var(--graph-text-dim, #a3b2a7);
   text-align: center;
   padding: 20px 0;
@@ -52,7 +50,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
+  font-size: var(--text-caption);
   font-weight: 600;
   padding: 4px 10px;
   border-radius: 8px;
@@ -67,7 +65,7 @@
   gap: 5px;
 }
 .gi-field label {
-  font-size: 12px;
+  font-size: var(--text-caption);
   color: var(--graph-text-dim, #a3b2a7);
 }
 .gi-field input,
@@ -78,7 +76,7 @@
   border-radius: 6px;
   color: var(--graph-text, #f0f7f2);
   padding: 7px 9px;
-  font-size: 13px;
+  font-size: var(--text-compact-input);
   font-family: inherit;
   width: 100%;
   box-sizing: border-box;
@@ -132,7 +130,7 @@
   border: none;
   color: var(--graph-text-dim, #a3b2a7);
   padding: 7px 0;
-  font-size: 12px;
+  font-size: var(--text-caption);
   cursor: pointer;
 }
 .gi-seg button.active {
@@ -161,7 +159,7 @@
   color: var(--graph-text, #c9d1d9);
   padding: 8px 0;
   border-radius: 6px;
-  font-size: 13px;
+  font-size: var(--text-control);
   cursor: pointer;
 }
 .gi-dup-btn:hover {
@@ -175,7 +173,7 @@
   color: #f85149;
   padding: 8px 0;
   border-radius: 6px;
-  font-size: 13px;
+  font-size: var(--text-control);
   cursor: pointer;
   margin: 6px 0 18px;
 }
@@ -202,7 +200,7 @@
   grid-template-columns: minmax(54px, auto) 1fr auto auto;
 }
 .gi-builtin-name {
-  font-size: 12px;
+  font-size: var(--text-caption);
   font-weight: 600;
   color: var(--graph-text, #f0f7f2);
   padding: 5px 4px;
@@ -236,7 +234,7 @@
   border-radius: 6px;
   color: var(--graph-text, #f0f7f2);
   padding: 5px 7px;
-  font-size: 12px;
+  font-size: var(--text-caption);
   min-width: 0;
 }
 .gi-var-disabled {
@@ -247,7 +245,7 @@
   background: transparent;
   border: none;
   color: var(--graph-text-dim, #a3b2a7);
-  font-size: 16px;
+  font-size: var(--text-reading);
   cursor: pointer;
   line-height: 1;
 }
@@ -262,7 +260,7 @@
   color: var(--graph-text-dim, #a3b2a7);
   padding: 7px 0;
   border-radius: 6px;
-  font-size: 12px;
+  font-size: var(--text-caption);
   cursor: pointer;
 }
 .gi-add-btn:hover {
@@ -271,7 +269,7 @@
 }
 
 .gi-empty {
-  font-size: 12px;
+  font-size: var(--text-caption);
   color: var(--graph-text-dim, #a3b2a7);
   padding: 4px 0 8px;
 }
@@ -337,7 +335,7 @@
   border-radius: 6px;
   color: var(--graph-text, #f0f7f2);
   padding: 6px 7px;
-  font-size: 12px;
+  font-size: var(--text-caption);
   min-width: 0;
   box-sizing: border-box;
 }
@@ -358,7 +356,7 @@
   background: transparent;
   border: none;
   color: var(--graph-text-dim, #a3b2a7);
-  font-size: 16px;
+  font-size: var(--text-reading);
   line-height: 1;
   cursor: pointer;
   padding: 0 2px;
@@ -394,7 +392,7 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 12px;
+  font-size: var(--text-caption);
   color: var(--graph-text-dim, #a3b2a7);
   cursor: pointer;
 }
@@ -423,7 +421,7 @@
 }
 .gi-cond-preview code {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12px;
+  font-size: var(--text-caption);
   color: var(--graph-text, #f0f7f2);
   background: var(--graph-panel-2, #18221b);
   border: 1px solid var(--graph-border, #285f39);
@@ -439,7 +437,7 @@
   border-radius: 6px;
   color: var(--graph-text, #f0f7f2);
   padding: 7px 9px;
-  font-size: 13px;
+  font-size: var(--text-compact-input);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   width: 100%;
   min-height: 60px;
@@ -471,7 +469,7 @@
   color: #e3b341;
   border-radius: 6px;
   padding: 8px 10px;
-  font-size: 12px;
+  font-size: var(--text-caption);
   line-height: 1.5;
   margin: 8px 0 4px;
 }
@@ -481,7 +479,7 @@
   color: var(--graph-text-dim, #a3b2a7);
   border-radius: 6px;
   padding: 8px 10px;
-  font-size: 12px;
+  font-size: var(--text-caption);
   line-height: 1.5;
   margin-bottom: 12px;
 }
@@ -518,13 +516,9 @@
     box-shadow: 0 -8px 22px rgba(0, 0, 0, 0.3);
   }
 
-  /* Expanded drawer: near-full visible viewport (keyboard-aware via
-     --gi-vv-height), for editing long prompts on a phone. Leaves ~56px at the
-     top so the site's sticky banner never covers the drawer handle — the
-     drawer lives inside `.graph-editor` (z-index 2), so it can never out-stack
-     the banner (z-index 500) no matter how high its own z-index goes. */
+  /* Reserve the measured space above the drawer, including a wrapped header. */
   .graph-inspector.drawer-full {
-    max-height: calc(var(--gi-vv-height, 100dvh) - 56px);
+    max-height: calc(var(--gi-vv-height, 100dvh) - var(--gi-header-inset, 56px));
   }
 
   .gi-drawer-bar {
@@ -597,7 +591,7 @@
   }
 
   .gi-drawer-title span {
-    font-size: 13px;
+    font-size: var(--text-control);
     font-weight: 700;
   }
 
@@ -610,7 +604,7 @@
   .gi-drawer-chevron {
     justify-self: end;
     color: var(--graph-text-dim, #a3b2a7);
-    font-size: 18px;
+    font-size: var(--text-heading);
     line-height: 1;
   }
 
@@ -633,7 +627,7 @@
 
 .gri-status {
   display: inline-block;
-  font-size: 12px;
+  font-size: var(--text-caption);
   font-weight: 600;
   padding: 2px 10px;
   border-radius: 999px;
@@ -668,7 +662,7 @@
   margin-top: 6px;
 }
 .gri-output > summary {
-  font-size: 12px;
+  font-size: var(--text-caption);
   color: var(--graph-text-dim, #a3b2a7);
   cursor: pointer;
   user-select: none;
@@ -680,7 +674,7 @@
   border: 1px solid var(--graph-border-strong, #39764b);
   border-radius: 6px;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12px;
+  font-size: var(--text-caption);
   line-height: 1.5;
   color: var(--graph-text, #f0f7f2);
   white-space: pre-wrap;

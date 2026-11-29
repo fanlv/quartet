@@ -179,6 +179,11 @@ func (s *serviceImpl) forceTerminalNoSchedulerLocked(ctx context.Context, lifecy
 	if err != nil {
 		return nil, graphRunLoadError(runID, err)
 	}
+	if target == model.GraphRunStatusRecovering && s.taskPushSink != nil {
+		for _, result := range run.TaskPushResults {
+			s.taskPushSink(result)
+		}
+	}
 	if !isSchedulerlessInFlight(run.Status) {
 		return nil, nil
 	}
@@ -229,7 +234,8 @@ func (s *serviceImpl) forceTerminalNoSchedulerLocked(ctx context.Context, lifecy
 			updateRunProgress(run, insts)
 		}
 	}
-	if err := s.runRepo.SaveRun(ctx, run); err != nil {
+	run.ActiveTaskPush, run.TaskPushResults = latest.ActiveTaskPush, latest.TaskPushResults
+	if err := s.saveRunResult(ctx, run); err != nil {
 		return nil, err
 	}
 	logger.Infof(ctx, "[graph] reconciled schedulerless run: runId=%s jobId=%s priorStatus=%s newStatus=%s reason=%s",
@@ -508,6 +514,7 @@ func (s *serviceImpl) relaunchResumableRunLocked(ctx context.Context, lifecycle 
 	}
 	run.Status = model.GraphRunStatusRunning
 	run.LastError = nil
+	s.startTaskPush(ctx, run)
 	if run.Progress != nil {
 		run.Progress.LastError = ""
 	}

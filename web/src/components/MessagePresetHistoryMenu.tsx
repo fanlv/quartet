@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useMessagePresets } from '../hooks/useMessagePresets';
+import { projectFileMentions } from '../utils/fileMentions';
 import type { MessagePreset } from '../utils/messagePresets';
 import type { FileAttachment } from '../types';
 
@@ -24,7 +25,7 @@ interface Props {
 }
 
 function previewText(content: string) {
-  const value = content.replace(/\s+/g, ' ').trim();
+  const value = projectFileMentions(content).text.replace(/\s+/g, ' ').trim();
   return value.length > 120 ? `${value.slice(0, 120)}…` : value;
 }
 

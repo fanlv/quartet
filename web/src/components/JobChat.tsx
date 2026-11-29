@@ -1800,6 +1800,7 @@ export function JobChat(props: JobChatProps) {
             agents={agents}
             selectedAgentIndex={selectedAgentIndex}
             workdir={workdir}
+            canReadFiles={canReadFiles}
             workspaceTitle={workspaceTitle}
             workspaceId={workspaceId}
             switchableWorkspaces={canExecuteJobs ? allWorkspaces : undefined}

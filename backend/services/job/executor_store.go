@@ -93,8 +93,9 @@ func (s *serviceImpl) nowMillis() int64 {
 // jobEventBuffer — from serviceImpl's perspective the bus is a black box with
 // method calls.
 type serviceImpl struct {
-	jobs map[string]*model.Job
-	mu   sync.RWMutex
+	taskPushSink func(model.TaskPushEvent)
+	jobs         map[string]*model.Job
+	mu           sync.RWMutex
 	// persistShards serializes every job.json writer and physical Job deletion
 	// on a per-job basis.
 	// Sharded by FNV-1a(jobID) so saves on different jobs don't block each
@@ -422,7 +423,10 @@ func (s *serviceImpl) reconcileLoadedJob(ctx context.Context, repo repository.Jo
 			}
 			j.ActiveClientMessageID = ""
 		}
+		previousPushResults := j.TaskPushResults
+		completeTaskPushLocked(j, model.RunOutcomeFailed, interruptedAt)
 		if err := repo.Save(j.ID, j); err != nil {
+			j.TaskPushResults = previousPushResults
 			logger.Errorf(ctx, "[job.Service] reset running->failed persist failed: workspace=%s jobId=%s err=%v", j.WorkspaceID, j.ID, err)
 		}
 	}
@@ -482,6 +486,7 @@ type jobRunStateSnapshot struct {
 	Progress                *model.JobProgress
 	LastRunOutcome          model.RunOutcome
 	ActiveClientMessageID   string
+	ActiveTaskPush          *model.TaskPushEvent
 	ClientMessageReceipts   map[string]model.ClientMessageReceipt
 	MessageQueue            []model.QueuedJobMessage
 	MessageQueueVersion     int64
@@ -503,6 +508,7 @@ func snapshotRunStateLocked(job *model.Job) jobRunStateSnapshot {
 		Progress:                cp.Progress,
 		LastRunOutcome:          cp.LastRunOutcome,
 		ActiveClientMessageID:   cp.ActiveClientMessageID,
+		ActiveTaskPush:          cp.ActiveTaskPush,
 		ClientMessageReceipts:   cp.ClientMessageReceipts,
 		MessageQueue:            cp.MessageQueue,
 		MessageQueueVersion:     cp.MessageQueueVersion,
@@ -523,6 +529,7 @@ func restoreRunStateLocked(job *model.Job, snap jobRunStateSnapshot) {
 	job.Progress = snap.Progress
 	job.LastRunOutcome = snap.LastRunOutcome
 	job.ActiveClientMessageID = snap.ActiveClientMessageID
+	job.ActiveTaskPush = snap.ActiveTaskPush
 	job.ClientMessageReceipts = snap.ClientMessageReceipts
 	job.MessageQueue = snap.MessageQueue
 	job.MessageQueueVersion = snap.MessageQueueVersion

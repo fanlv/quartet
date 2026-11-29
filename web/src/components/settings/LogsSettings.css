@@ -62,7 +62,7 @@
 }
 
 .logs-toolbar-label {
-  font-size: 12px;
+  font-size: var(--text-caption);
   color: #66746b;
   font-weight: 500;
   white-space: nowrap;
@@ -71,13 +71,13 @@
 .logs-select,
 .logs-input {
   padding: 4px 8px;
-  height: 28px;
   border: 1px solid #e0e0e0;
   border-radius: 6px;
   font-size: 12.5px;
   background-color: var(--surface);
   color: #142019;
   box-sizing: border-box;
+  min-height: var(--compact-control-height);
 }
 
 .logs-select {
@@ -98,7 +98,7 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 13px;
+  font-size: var(--text-control);
   color: #29362d;
   cursor: pointer;
   user-select: none;
@@ -107,7 +107,6 @@
 
 .logs-btn {
   padding: 0 12px;
-  height: 28px;
   border: 1px solid #d0d7de;
   border-radius: 6px;
   background: var(--surface);
@@ -116,6 +115,7 @@
   font-size: 12.5px;
   transition: all 0.15s;
   white-space: nowrap;
+  min-height: var(--compact-control-height);
 }
 
 .logs-btn:hover {
@@ -136,7 +136,7 @@
 
 .logs-status {
   margin-left: auto;
-  font-size: 12px;
+  font-size: var(--text-caption);
   color: #66746b;
   white-space: nowrap;
 }
@@ -155,7 +155,7 @@
   color: #dbe4dd;
   overflow-y: auto;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
-  font-size: 12px;
+  font-size: var(--text-caption);
   padding: 8px 10px;
 }
 
@@ -219,7 +219,7 @@
   word-break: break-word;
   color: #edf3ee;
   font-family: inherit;
-  font-size: 12px;
+  font-size: var(--text-caption);
   line-height: 1.45;
 }
 
@@ -273,14 +273,7 @@
     font-size: 12.5px;
   }
 
-  .logs-select,
-  .logs-input {
-    font-size: 14px;
-    height: 34px;
-  }
-
   .logs-btn {
-    height: 34px;
-    font-size: 13px;
+    font-size: var(--text-control);
   }
 }

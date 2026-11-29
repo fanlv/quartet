@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/fanlv/quartet/backend/types/consts"
@@ -208,6 +209,8 @@ type Job struct {
 	MessageQueuePauseReason string                          `json:"-"`
 	CreationClientMessageID string                          `json:"-"`
 	CreationPayloadHash     string                          `json:"-"`
+	ActiveTaskPush          *TaskPushEvent                  `json:"-"`
+	TaskPushResults         []TaskPushEvent                 `json:"-"`
 
 	// FirstModelID initially records the model selected for an empty interactive
 	// Job, then represents the first non-deleted session's ModelID for listing.
@@ -257,6 +260,11 @@ func NewJob(workdir, workspaceID string) *Job {
 // When adding new slice/map/pointer fields to Job, update this method accordingly.
 func (j *Job) DeepCopy() *Job {
 	cp := *j
+	if j.ActiveTaskPush != nil {
+		active := *j.ActiveTaskPush
+		cp.ActiveTaskPush = &active
+	}
+	cp.TaskPushResults = slices.Clone(j.TaskPushResults)
 
 	// SessionIDs
 	if len(j.SessionIDs) > 0 {

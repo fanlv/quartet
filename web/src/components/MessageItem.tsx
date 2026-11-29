@@ -6,12 +6,14 @@ import remarkGfm from 'remark-gfm';
 import type { Components } from 'react-markdown';
 import { Message, UserMessage, AssistantMessage, ToolMessage, SystemMessage, MessageRoleEnum, MessageStatusEnum, ToolCallStatusEnum, type CommandSystemMessageEvent, type FileAttachment } from '../types';
 import { copyToClipboard } from '../utils/clipboard';
-import { buildFilePreviewUrl, decodePathTarget, fileNameFromPath } from '../utils/file';
+import { buildFilePreviewUrl, decodePathTarget, fileNameFromPath, formatFileSize } from '../utils/file';
+import { fileMentionLabel } from '../utils/fileMentions';
 import { formatMessageTime } from '../utils/time';
 import { showToast } from '../utils/toast';
 import { useFileViewer } from '../hooks/useFileViewer';
 import { DurationBadge } from './DurationBadge';
 import { FileViewer } from './FileViewer/FileViewer';
+import { FileTypeIcon } from './FileTypeIcon';
 import { ImageViewer } from './ImageViewer';
 import { AgentIdentityIcon } from './AgentIdentityIcon';
 import { MermaidDiagram } from './MermaidDiagram';
@@ -266,28 +268,28 @@ function buildMessageImageUrl(path: string, shareInfo: ShareInfo | null): string
 }
 
 function MessageFile({ attachment }: { attachment: FileAttachment }) {
+  const { t } = useTranslation();
   const shareInfo = useContext(ShareInfoContext);
   const baseHref = buildMessageImageUrl(attachment.path, shareInfo);
   const href = attachment.path.startsWith('http://') || attachment.path.startsWith('https://') || attachment.path.startsWith('data:')
     ? baseHref
     : `${baseHref}&name=${encodeURIComponent(attachment.name)}`;
-  const extension = attachment.name.split('.').pop();
+  const extension = /\.(\w{1,8})$/.exec(attachment.name)?.[1];
   return (
-    <a className="user-message-file" href={href} target="_blank" rel="noopener noreferrer" download={attachment.name}>
-      <span className="user-message-file-icon" aria-hidden="true">{extension && extension !== attachment.name ? extension.slice(0, 5).toUpperCase() : 'FILE'}</span>
+    <a className="user-message-file" href={href} target="_blank" rel="noopener noreferrer" download={attachment.name} title={attachment.name}>
+      <FileTypeIcon name={attachment.name} boxed />
       <span className="user-message-file-copy">
         <span className="user-message-file-name">{attachment.name}</span>
-        <span className="user-message-file-meta">{attachment.mimeType || '文件'}{attachment.size ? ` · ${formatMessageFileSize(attachment.size)}` : ''}</span>
+        <span className="user-message-file-meta" title={attachment.mimeType}>
+          {extension?.toUpperCase() ?? t('chat.fileAttachment')}
+          {attachment.size != null && ` · ${formatFileSize(attachment.size)}`}
+        </span>
       </span>
-      <span className="user-message-file-download" aria-hidden="true">↓</span>
+      <svg className="user-message-file-download" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M8 2.5v7.25m-2.75-2.5L8 10l2.75-2.75M3.5 11v2.5h9V11" />
+      </svg>
     </a>
   );
-}
-
-function formatMessageFileSize(size: number): string {
-  if (size < 1024) return `${size} B`;
-  if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
-  return `${(size / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 function readPixelCustomProperty(style: CSSStyleDeclaration, name: string, fallback: number): number {
@@ -1170,14 +1172,15 @@ function splitTextForFilePaths(text: string, keyPrefix: string): React.ReactNode
   while ((m = LOCAL_PATH_RE.exec(text)) !== null) {
     const raw = m[0];
     if (!isLocalFileTarget(raw)) continue;
-    if (m.index > lastIndex) out.push(text.slice(lastIndex, m.index));
+    const start = raw.startsWith('/') && text[m.index - 1] === '@' ? m.index - 1 : m.index;
+    if (start > lastIndex) out.push(text.slice(lastIndex, start));
     const { filePath, line, endLine } = parseLocalFileTarget(raw);
     out.push(
       <FileChip
         key={`${keyPrefix}-fpath-${chipIdx++}`}
         filePath={filePath}
         fileName={fileNameFromPath(filePath)}
-        rawText={raw}
+        rawText={text.slice(start, m.index + raw.length)}
         line={line}
         endLine={endLine}
       />,
@@ -1216,11 +1219,14 @@ const MD_COMPONENTS: Components = {
   ),
   a: ({ href, children }) => {
     const url = String(href || '').replace(/\\\//g, '/');
-    const localTarget = localFileTargetFromUrl(url) ?? (isLocalFileTarget(url) ? url : null);
+    const fileUrlTarget = localFileTargetFromUrl(url);
+    const localTarget = fileUrlTarget ?? (isLocalFileTarget(url) ? url : null);
     if (localTarget) {
       const { filePath, line, endLine } = parseLocalFileTarget(localTarget);
-      const fileName = extractLinkText(children) || fileNameFromPath(filePath);
-      return <FileChip filePath={filePath} fileName={fileName} rawText={url} line={line} endLine={endLine} />;
+      const label = extractLinkText(children);
+      const mention = fileUrlTarget !== null && label === fileMentionLabel(filePath);
+      const fileName = mention ? label.slice(1) : label || fileNameFromPath(filePath);
+      return <FileChip filePath={filePath} fileName={fileName} rawText={url} line={line} endLine={endLine} mention={mention} />;
     }
     if (!isSafeLinkUrl(url)) return <span>{children}</span>;
     return (
@@ -1278,7 +1284,14 @@ function renderMarkdown(content: string): React.ReactElement {
   );
 }
 
-function FileChip({ filePath, fileName, rawText, line, endLine }: { filePath: string; fileName: string; rawText: string; line?: number; endLine?: number }) {
+function FileChip({ filePath, fileName, rawText, line, endLine, mention }: {
+  filePath: string;
+  fileName: string;
+  rawText: string;
+  line?: number;
+  endLine?: number;
+  mention?: boolean;
+}) {
   const fileViewer = useContext(FileViewerContext);
   const workdir = useContext(WorkdirContext);
   const shareInfo = useContext(ShareInfoContext);
@@ -1296,28 +1309,34 @@ function FileChip({ filePath, fileName, rawText, line, endLine }: { filePath: st
     return () => { cancelled = true; };
   }, [resolvedPath, canCheckPath]);
 
-  // While loading, render as plain text to avoid flash; if not a file, stay as
-  // text. Render the full path the user typed (rawText), not just the basename,
-  // so a non-existent file still shows its complete relative/absolute path.
-  if (!canCheckPath || existingPath !== resolvedPath) return <>{rawText}</>;
+  const clickable = canCheckPath && existingPath === resolvedPath;
+  if (!clickable && !mention) return <>{rawText}</>;
+
+  const basename = fileNameFromPath(filePath);
+  const location = line !== undefined ? `:${line}${endLine === undefined ? '' : `–${endLine}`}` : '';
+  const title = resolvedPath + location;
+  const label = (
+    <>
+      <FileTypeIcon name={basename} />
+      <span className="file-link-label">{fileName}</span>
+      {location && fileName === basename && <span className="file-link-location">{location}</span>}
+    </>
+  );
+
+  if (!clickable) return <span className="file-link-chip" title={title}>{label}</span>;
 
   return (
     <a
       className="file-link-chip"
       href={buildFilePreviewUrl(resolvedPath, fileViewer?.jobId)}
-      title={resolvedPath}
+      title={title}
       onClick={(event) => {
         if (!fileViewer || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         event.preventDefault();
         fileViewer.open(resolvedPath, line, endLine);
       }}
     >
-      <span className="file-link-icon" aria-hidden="true">
-        <svg viewBox="0 0 16 16" width="1em" height="1em" fill="currentColor">
-          <path d="M3.5 1A1.5 1.5 0 0 0 2 2.5v11A1.5 1.5 0 0 0 3.5 15h9a1.5 1.5 0 0 0 1.5-1.5V5.414a1 1 0 0 0-.293-.707l-3.414-3.414A1 1 0 0 0 9.586 1H3.5Zm0 1h5.586L13 5.914V13.5a.5.5 0 0 1-.5.5h-9a.5.5 0 0 1-.5-.5v-11a.5.5 0 0 1 .5-.5Z"/>
-        </svg>
-      </span>
-      <span className="file-link-label">{fileName}</span>
+      {label}
     </a>
   );
 }

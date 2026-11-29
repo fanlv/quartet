@@ -1165,13 +1165,12 @@ function TrendCard({
   }
 
   const height = 240;
-  const padding = { top: 18, right: 24, bottom: 30, left: 44 };
+  const padding = { top: 25, right: 24, bottom: 30, left: 54 };
   const innerHeight = height - padding.top - padding.bottom;
   const minColWidth = 24;
   const naturalWidth = Math.max(720, filledDaily.length * 96);
   const cramWidth = padding.left + padding.right + filledDaily.length * minColWidth;
-  const fitWidth = wrapWidth > 0 ? Math.max(wrapWidth, cramWidth) : naturalWidth;
-  const virtualWidth = wrapWidth > 0 && wrapWidth < naturalWidth ? fitWidth : naturalWidth;
+  const virtualWidth = wrapWidth > 0 ? Math.max(wrapWidth, cramWidth) : naturalWidth;
   const innerWidth = virtualWidth - padding.left - padding.right;
   const colWidth = innerWidth / filledDaily.length;
   const xAt = (idx: number) => padding.left + idx * colWidth + colWidth / 2;
@@ -1189,13 +1188,9 @@ function TrendCard({
     }).filter(Boolean).join(' ');
   };
   const gridLevels = [0.25, 0.5, 0.75];
-  // Render per-point value labels on the Total line whenever columns aren't
-  // razor-thin. Labels always sit flat above each point. A "8.2M"-style label
-  // needs roughly 40px before neighbours start colliding.
-  const showPointLabels = colWidth >= 44;
-  // Same story for the x-axis: an "09-01" tick is ~30px wide, so on narrow
-  // columns only label every Nth day rather than letting them overprint.
-  const tickStep = Math.max(1, Math.ceil(36 / colWidth));
+  // Leave space between neighbouring values and date ticks at the chart's text size.
+  const showPointLabels = colWidth >= 56;
+  const tickStep = Math.max(1, Math.ceil(44 / colWidth));
   const visibleCount = allSeriesKeys.filter((k) => !effectiveHiddenModels.has(k)).length;
   const toggleModel = (model: string) => {
     setHiddenModels((prev) => {
@@ -1225,7 +1220,10 @@ function TrendCard({
   return (
     <section className="stats-card stats-trend">
       <div className="stats-card-head">
-        <h3 className="stats-card-title">{t(trendTitleKey(metric))}</h3>
+        <div>
+          <h3 className="stats-card-title">{t(trendTitleKey(metric))}</h3>
+          <p className="stats-trend-unit">{t('stats.trend.axisUnit', { unit: axisUnit })}</p>
+        </div>
         {metricSwitch}
       </div>
       {metric === 'cache' && <div className="stats-cache-note" role="note">{t('stats.tokens.cacheHitRateHint')}</div>}
@@ -1239,9 +1237,6 @@ function TrendCard({
           aria-label={t('stats.trend.chartAriaLabel')}
         >
           <text x={4} y={padding.top + 4} className="stats-trend-axis">{formatTrendValue(max, metric)}</text>
-          <text x={virtualWidth - padding.right} y={padding.top + 4} textAnchor="end" className="stats-trend-axis stats-trend-axis-unit">
-            {t('stats.trend.axisUnit', { unit: axisUnit })}
-          </text>
           <text x={4} y={padding.top + innerHeight} className="stats-trend-axis">{metric === 'cache' ? formatTrendValue(0, metric) : '0'}</text>
           {gridLevels.map((lvl) => (
             <line

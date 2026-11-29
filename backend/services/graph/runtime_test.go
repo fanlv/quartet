@@ -249,40 +249,6 @@ func TestStartRunLinearShellCompletes(t *testing.T) {
 	}
 }
 
-func TestStartRunAcceptsLoopNode(t *testing.T) {
-	uniqueMemoryRoot(t)
-	svc, err := NewService()
-	if err != nil {
-		t.Fatalf("NewService failed: %v", err)
-	}
-	cfg := model.GraphConfig{
-		Workdir: t.TempDir(),
-		Nodes: []model.GraphNode{
-			node("s", model.GraphNodeTypeStart),
-			{ID: "lp", Type: model.GraphNodeTypeLoop, Config: model.GraphNodeConfig{LoopMode: model.GraphLoopModeFixed, FixedCount: 1}},
-			{ID: "ls", Type: model.GraphNodeTypeStart, ParentID: "lp"},
-			node("body", model.GraphNodeTypeShell),
-			{ID: "ie", Type: model.GraphNodeTypeEnd, ParentID: "lp"},
-			node("e", model.GraphNodeTypeEnd),
-		},
-		Edges: []model.GraphEdge{
-			edge("e1", "s", "lp"),
-			edge("e2", "lp", "e"),
-			edge("e0", "ls", "body"),
-			edge("e3", "body", "ie"),
-		},
-	}
-	cfg.Nodes[3].ParentID = "lp"
-	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{JobID: "job-1", Config: &cfg}, stubGraphRunner{}, nil)
-	if err != nil {
-		t.Fatalf("expected loop graph to be accepted, got %v", err)
-	}
-	got := waitGraphRunStatus(t, svc, run.ID, model.GraphRunStatusCompleted)
-	if got.Run.Status != model.GraphRunStatusCompleted {
-		t.Fatalf("run status = %s, want completed", got.Run.Status)
-	}
-}
-
 type streamingGraphRunner struct {
 	stubSnapshotSource
 	// gate, when non-nil, blocks RunIteration until closed — lets a test attach

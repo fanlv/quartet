@@ -1,5 +1,54 @@
 # Web UI 设计规范
 
+## 样式变更约定
+
+界面开发沿用现有字族及其回退顺序、字号档位、组件字号和用户气泡配色。调整任一项须经项目维护者明确确认，并同步更新实现和规范。两端共有的功能同步调整对应样式。 [iOS UI 设计规范](ios-ui-design.md)
+
+## 排版与字体
+
+- 界面正文默认用 `--font-sans`，依次为 `-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji'`。 [全局样式](../web/src/index.css)
+- 共享等宽字族为 `--font-mono`，依次为 `'SFMono-Regular', 'SF Mono', 'Cascadia Code', 'Roboto Mono', Consolas, monospace`。聊天行内代码用此字族，代码块正文沿用 `'SF Mono', 'Monaco', 'Inconsolata', 'Menlo', monospace`。路径、日志、终端等已有专用字体的组件沿用各自的回退顺序。 [聊天排版](../web/src/components/MessageItem.css) · [聊天主题](../web/src/native-theme.css)
+- Markdown 文件预览正文用 `Charter, 'Noto Serif SC', 'Songti SC', 'STSong', Georgia, serif`，标题用 `-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans SC', sans-serif`。 [文件预览排版](../web/src/components/FilePreviewPage.css)
+
+根字号为浏览器字号的 100%。下表的 px 值以浏览器字号为 16px 时为基准。 [全局字号](../web/src/index.css)
+
+| 变量 | 字号 | 常见用途 |
+| --- | --- | --- |
+| `--text-caption` | 0.75rem（12px） | 字段标签、辅助文字 |
+| `--text-control` | 0.8125rem（13px） | 紧凑控件、聊天正文 |
+| `--text-small` | 0.875rem（14px） | 次级文字、默认占位提示 |
+| `--text-body` | 0.9375rem（15px） | 常规正文、默认按钮 |
+| `--text-reading` | 1rem（16px） | 阅读正文、窄屏表单输入 |
+| `--text-heading` | 1.0625rem（17px） | 弹窗标题、分区标题 |
+| `--text-title` | 1.25rem（20px） | 页面标题、统计指标值 |
+| `--text-input` | 同 `--text-body`（15px） | 默认输入框、选择框、文本区域 |
+| `--text-compact-input` | 同 `--text-control`（13px） | 桌面紧凑表单输入 |
+
+| 场景 | 基准字号 |
+| --- | --- |
+| 聊天消息正文（用户和 Agent） | 13px |
+| 聊天 Markdown 标题 | H1 19px，H2 17px，H3 15px，H4–H6 14px |
+| 聊天代码块正文 | 13px，视口宽度不超过 768px 时 12px |
+| 聊天时间戳与发送状态 | 10px |
+| 欢迎标题 | 20px，视口宽度不超过 768px 时 17px |
+| 登录标题 | 20px |
+| 设置标题和分区标题 | 分别为 17px 和 16px |
+| 定时器执行详情标题 | 17px |
+| 统计指标值 | 20px |
+| Markdown 文件预览正文 | 17px，视口宽度不超过 860px 时 16px |
+| Markdown 文件预览一级标题 | 24–32px，随视口宽度变化 |
+
+## 用户消息气泡
+
+用户消息气泡的外层背景用 `--accent`，正文用 `--accent-fg`。已发送、发送中和发送失败的气泡共用这组配色。发送状态和错误显示在气泡外的状态行。 [主题变量](../web/src/index.css) · [气泡样式](../web/src/native-theme.css) · [用户消息](../web/src/components/MessageItem.tsx)
+
+| 主题 | 气泡背景 | 正文 |
+| --- | --- | --- |
+| 浅色 | `#16A34A` | `#FFFFFF` |
+| 深色 | `#4ADE80` | `#052E16` |
+
+气泡内的 Markdown 行内代码和代码块用 `--canvas` 做底色、`--fg` 做文字色、`--border-strong` 做边框色。 [消息样式](../web/src/components/MessageItem.css)
+
 ## 表单与弹窗
 
 紧凑配置表单以「新增定时器」为参考。 [新增定时器弹窗](../web/src/components/ScheduleEditModal.tsx)

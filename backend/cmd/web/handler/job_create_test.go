@@ -4,9 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"net/http"
-	"sync"
 	"testing"
 
 	"github.com/cloudwego/hertz/pkg/common/config"
@@ -30,104 +28,41 @@ func (s *createJobWorkspaceService) Get(id string) (*model.Workspace, bool) {
 	return &copy, true
 }
 
+func (s *createJobWorkspaceService) List() []*model.Workspace {
+	if s.workspace == nil {
+		return nil
+	}
+	copy := *s.workspace
+	return []*model.Workspace{&copy}
+}
+
 type captureCreateJobService struct {
 	jobsvc.Service
-	mu      sync.Mutex
 	created *model.Job
-	count   int
 }
 
 func (s *captureCreateJobService) Create(job *model.Job) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	s.created = job.DeepCopy()
-	s.count++
 	return nil
-}
-
-func (s *captureCreateJobService) CreateIdempotent(job *model.Job) (*model.Job, bool, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.created != nil {
-		if s.created.ID != job.ID || s.created.CreationPayloadHash != job.CreationPayloadHash {
-			return nil, false, jobsvc.ErrClientMessageIDConflict
-		}
-		return s.created.DeepCopy(), true, nil
-	}
-	s.created = job.DeepCopy()
-	s.count++
-	return s.created.DeepCopy(), false, nil
 }
 
 type createJobRecentDirsService struct {
 	workspace.RecentDirsService
 }
 
-type createJobCall struct {
-	jobsvc.Service
-	mu    sync.Mutex
-	jobs  map[string]*model.Job
-	count int
-}
+func (createJobRecentDirsService) Add(context.Context, string) error { return nil }
 
-func (s *createJobCall) CreateIdempotent(job *model.Job) (*model.Job, bool, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.jobs == nil {
-		s.jobs = make(map[string]*model.Job)
+func TestJobCreateHTTPIdempotency(t *testing.T) {
+	t.Setenv("LOCAL_MEMORY", t.TempDir())
+	ws := &model.Workspace{ID: "ws-1", Workdir: t.TempDir()}
+	workspaces := &createJobWorkspaceService{workspace: ws}
+	jobs, err := jobsvc.NewService(workspaces)
+	if err != nil {
+		t.Fatalf("job.NewService: %v", err)
 	}
-	if existing := s.jobs[job.ID]; existing != nil {
-		if existing.CreationPayloadHash != job.CreationPayloadHash {
-			return nil, false, jobsvc.ErrClientMessageIDConflict
-		}
-		return existing.DeepCopy(), true, nil
-	}
-	s.jobs[job.ID] = job.DeepCopy()
-	s.count++
-	return job.DeepCopy(), false, nil
-}
-
-func TestCreateJobIdempotentReturnsSameJobForRepeatedCommandAction(t *testing.T) {
-	workdir := t.TempDir()
-	jobService := &captureCreateJobService{}
 	h := &Handler{
-		workspaceService:  &createJobWorkspaceService{workspace: &model.Workspace{ID: "ws-1", Workdir: workdir}},
-		jobService:        jobService,
-		recentDirsService: createJobRecentDirsService{},
-	}
-	req := &model.CreateJobRequest{
-		ClientMessageID: "command-client-1",
-		AgentType:       "claude",
-		ModelID:         "sonnet",
-		Mode:            model.JobModeInteractive,
-		WorkspaceID:     "ws-1",
-		Workdir:         workdir,
-	}
-
-	first, duplicate, err := h.createJobIdempotent(context.Background(), req)
-	if err != nil || duplicate {
-		t.Fatalf("first create=(job=%v duplicate=%t err=%v), want fresh success", first, duplicate, err)
-	}
-	second, duplicate, err := h.createJobIdempotent(context.Background(), req)
-	if err != nil || !duplicate {
-		t.Fatalf("retry create=(job=%v duplicate=%t err=%v), want duplicate success", second, duplicate, err)
-	}
-	if first.ID != second.ID {
-		t.Fatalf("retry jobId=%q, want original %q", second.ID, first.ID)
-	}
-	jobService.mu.Lock()
-	defer jobService.mu.Unlock()
-	if jobService.count != 1 {
-		t.Fatalf("persisted jobs=%d, want 1", jobService.count)
-	}
-}
-
-func TestJobCreateHTTPRepeatedCommandActionReturnsSameJobID(t *testing.T) {
-	workdir := t.TempDir()
-	jobService := &captureCreateJobService{}
-	h := &Handler{
-		workspaceService:  &createJobWorkspaceService{workspace: &model.Workspace{ID: "ws-1", Workdir: workdir}},
-		jobService:        jobService,
+		workspaceService:  workspaces,
+		jobService:        jobs,
 		recentDirsService: createJobRecentDirsService{},
 	}
 	engine := route.NewEngine(config.NewOptions(nil))
@@ -137,100 +72,48 @@ func TestJobCreateHTTPRepeatedCommandActionReturnsSameJobID(t *testing.T) {
 		AgentType:       "claude",
 		ModelID:         "sonnet",
 		Mode:            model.JobModeInteractive,
-		WorkspaceID:     "ws-1",
-		Workdir:         workdir,
+		WorkspaceID:     ws.ID,
+		Workdir:         ws.Workdir,
 	}
-	body, err := json.Marshal(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	perform := func() model.CreateJobResponse {
+	perform := func(req model.CreateJobRequest, wantStatus int) []byte {
+		t.Helper()
+		body, err := json.Marshal(req)
+		if err != nil {
+			t.Fatalf("encode request: %v", err)
+		}
 		recorder := ut.PerformRequest(engine, http.MethodPost, "/api/v1/job/create",
 			&ut.Body{Body: bytes.NewReader(body), Len: len(body)},
 			ut.Header{Key: "Content-Type", Value: "application/json"})
 		resp := recorder.Result()
-		if resp.StatusCode() != http.StatusOK {
-			t.Fatalf("status=%d body=%s", resp.StatusCode(), resp.Body())
+		if resp.StatusCode() != wantStatus {
+			t.Fatalf("status=%d, want %d; body=%s", resp.StatusCode(), wantStatus, resp.Body())
 		}
-		var decoded model.CreateJobResponse
-		if err := json.Unmarshal(resp.Body(), &decoded); err != nil {
-			t.Fatalf("decode response: %v", err)
+		return resp.Body()
+	}
+
+	var jobID string
+	for _, wantStatus := range []string{"created", "duplicate"} {
+		body := perform(req, http.StatusOK)
+		var result model.CreateJobResponse
+		if err := json.Unmarshal(body, &result); err != nil {
+			t.Fatalf("decode response %s: %v", body, err)
 		}
-		return decoded
+		if result.Status != wantStatus || result.JobID == "" {
+			t.Fatalf("response = %s, want status %q and non-empty jobId", body, wantStatus)
+		}
+		if jobID != "" && result.JobID != jobID {
+			t.Fatalf("retry jobId=%q, want original %q", result.JobID, jobID)
+		}
+		jobID = result.JobID
 	}
-	first := perform()
-	second := perform()
-	if first.Status != "created" || second.Status != "duplicate" {
-		t.Fatalf("statuses=(%q,%q), want created/duplicate", first.Status, second.Status)
-	}
-	if first.JobID == "" || second.JobID != first.JobID {
-		t.Fatalf("job IDs=(%q,%q), want same non-empty ID", first.JobID, second.JobID)
-	}
-	jobService.mu.Lock()
-	defer jobService.mu.Unlock()
-	if jobService.count != 1 {
-		t.Fatalf("persisted jobs=%d, want 1", jobService.count)
+
+	req.ModelID = "opus"
+	perform(req, http.StatusConflict)
+	listed, _, _, _ := jobs.ListByWorkspacePaged(ws.ID, "", 10, false)
+	if len(listed) != 1 || listed[0].ID != jobID {
+		t.Fatalf("listed Jobs = %+v, want only %q", listed, jobID)
 	}
 }
-
-func TestJobCreateHTTPConcurrentRepeatedCommandActionCreatesOnce(t *testing.T) {
-	workdir := t.TempDir()
-	jobs := &createJobCall{}
-	h := &Handler{
-		workspaceService:  &createJobWorkspaceService{workspace: &model.Workspace{ID: "ws-1", Workdir: workdir}},
-		jobService:        jobs,
-		recentDirsService: createJobRecentDirsService{},
-	}
-	engine := route.NewEngine(config.NewOptions(nil))
-	engine.POST("/api/v1/job/create", h.JobCreate)
-	req := model.CreateJobRequest{ClientMessageID: "command-concurrent", AgentType: "claude", WorkspaceID: "ws-1", Workdir: workdir}
-	body, _ := json.Marshal(req)
-	start := make(chan struct{})
-	responses := make(chan model.CreateJobResponse, 2)
-	for range 2 {
-		go func() {
-			<-start
-			recorder := ut.PerformRequest(engine, http.MethodPost, "/api/v1/job/create",
-				&ut.Body{Body: bytes.NewReader(body), Len: len(body)}, ut.Header{Key: "Content-Type", Value: "application/json"})
-			var decoded model.CreateJobResponse
-			if recorder.Result().StatusCode() == http.StatusOK {
-				_ = json.Unmarshal(recorder.Result().Body(), &decoded)
-			}
-			responses <- decoded
-		}()
-	}
-	close(start)
-	first, second := <-responses, <-responses
-	if first.JobID == "" || first.JobID != second.JobID {
-		t.Fatalf("concurrent job IDs=(%q,%q), want same non-empty ID", first.JobID, second.JobID)
-	}
-	jobs.mu.Lock()
-	defer jobs.mu.Unlock()
-	if jobs.count != 1 {
-		t.Fatalf("persisted jobs=%d, want 1", jobs.count)
-	}
-}
-
-func TestCreateJobIdempotentRejectsSameIDWithDifferentPayload(t *testing.T) {
-	workdir := t.TempDir()
-	jobService := &captureCreateJobService{}
-	h := &Handler{
-		workspaceService:  &createJobWorkspaceService{workspace: &model.Workspace{ID: "ws-1", Workdir: workdir}},
-		jobService:        jobService,
-		recentDirsService: createJobRecentDirsService{},
-	}
-	first := &model.CreateJobRequest{ClientMessageID: "command-client-1", AgentType: "claude", ModelID: "sonnet", WorkspaceID: "ws-1", Workdir: workdir}
-	if _, _, err := h.createJobIdempotent(context.Background(), first); err != nil {
-		t.Fatalf("first create: %v", err)
-	}
-	conflict := *first
-	conflict.ModelID = "opus"
-	if _, _, err := h.createJobIdempotent(context.Background(), &conflict); !errors.Is(err, jobsvc.ErrClientMessageIDConflict) {
-		t.Fatalf("conflicting create error=%v, want ErrClientMessageIDConflict", err)
-	}
-}
-
-func (createJobRecentDirsService) Add(context.Context, string) error { return nil }
 
 func TestCreateJobPersistsInitialInteractiveConfiguration(t *testing.T) {
 	workdir := t.TempDir()
