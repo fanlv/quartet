@@ -10,6 +10,7 @@
 		A10000000000000000000070 /* CodexAccountsSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000070 /* CodexAccountsSettingsView.swift */; };
 		A10000000000000000000071 /* QuartetWebView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000071 /* QuartetWebView.swift */; };
 		A10000000000000000000072 /* TerminalView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000072 /* TerminalView.swift */; };
+		A10000000000000000000073 /* AgentUsageFormat.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000073 /* AgentUsageFormat.swift */; };
 		5446DE90D6C5EE1F1AC35A2F /* Pods_Quartet.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = AA2543BC3CD90BE5E3D203F0 /* Pods_Quartet.framework */; };
 		A10000000000000000000001 /* QuartetApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000001 /* QuartetApp.swift */; };
 		A10000000000000000000002 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000002 /* AppModel.swift */; };
@@ -77,6 +78,7 @@
 		A20000000000000000000070 /* CodexAccountsSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodexAccountsSettingsView.swift; sourceTree = "<group>"; };
 		A20000000000000000000071 /* QuartetWebView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuartetWebView.swift; sourceTree = "<group>"; };
 		A20000000000000000000072 /* TerminalView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalView.swift; sourceTree = "<group>"; };
+		A20000000000000000000073 /* AgentUsageFormat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentUsageFormat.swift; sourceTree = "<group>"; };
 		1778C73C5757B965ED76A5DB /* Pods-Quartet.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Quartet.release.xcconfig"; path = "Target Support Files/Pods-Quartet/Pods-Quartet.release.xcconfig"; sourceTree = "<group>"; };
 		A20000000000000000000001 /* QuartetApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuartetApp.swift; sourceTree = "<group>"; };
 		A20000000000000000000002 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
@@ -237,6 +239,7 @@
 			isa = PBXGroup;
 			children = (
 				A20000000000000000000036 /* AppLanguage.swift */,
+				A20000000000000000000073 /* AgentUsageFormat.swift */,
 			);
 			path = Localization;
 			sourceTree = "<group>";
@@ -568,6 +571,7 @@
 				A10000000000000000000033 /* ChatComposerChips.swift in Sources */,
 				A10000000000000000000034 /* ChatImageLoader.swift in Sources */,
 				A10000000000000000000036 /* AppLanguage.swift in Sources */,
+				A10000000000000000000073 /* AgentUsageFormat.swift in Sources */,
 				A10000000000000000000035 /* ChatWebView.swift in Sources */,
 				A1000000000000000000003D /* MessageImageViewer.swift in Sources */,
 				A10000000000000000000010 /* ChatAttachmentSupport.swift in Sources */,

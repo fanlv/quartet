@@ -82,20 +82,6 @@ enum AgentUsageProvider: String {
 }
 
 extension AgentUsageResponse {
-    /// 请求成功但没带上快照：provider 侧属于“未开启”的正常状态（例如 CodeBuddy 的额度看板
-    /// 需要用户自己配 PAT），不是错误，调用方应退回版本探测。
-    func hasPayload(for provider: AgentUsageProvider) -> Bool {
-        switch provider {
-        case .codex: codex != nil
-        case .claude: claude != nil
-        case .antigravity: antigravity != nil
-        case .kimi: kimi != nil
-        case .qoder: qoder != nil
-        case .cursor: cursor != nil
-        case .codebuddy: codebuddy != nil
-        }
-    }
-
     /// 快照里自带的 CLI 版本号。
     func version(for provider: AgentUsageProvider) -> String? {
         let raw: String?
@@ -157,30 +143,6 @@ extension AgentUsageWindow {
     }
 
     var percentLabel: String { "\(Int(usedPercent.rounded()))%" }
-}
-
-/// 用量数字的统一格式化入口。
-enum AgentUsageFormat {
-    static func credits(_ value: Double) -> String {
-        value.rounded() == value ? String(Int64(value)) : String(format: "%.1f", value)
-    }
-
-    /// 人民币金额：整数保持干净（¥1400），小数保留两位（¥625.80）。
-    static func cny(_ value: Double) -> String {
-        value.rounded() == value ? "¥\(Int64(value))" : String(format: "¥%.2f", value)
-    }
-
-    /// 去掉首尾空白，空串按“没有值”处理。
-    static func trimmed(_ value: String?) -> String? {
-        guard let value = value?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else { return nil }
-        return value
-    }
-
-    /// 接口给的套餐 ID（`personal_professional_trial`）转成可读标签（`Personal Professional Trial`）。
-    static func plan(_ value: String?) -> String? {
-        guard let value = trimmed(value) else { return nil }
-        return value.split(separator: "_").map { $0.capitalized }.joined(separator: " ")
-    }
 }
 
 /// “选择 Agent”弹窗里一行的用量摘要：`text` 是单行文本（有数据时是版本号，
@@ -596,13 +558,13 @@ final class AgentUsageSummaryStore: ObservableObject {
             if let provider = job.provider {
                 do {
                     let response = try await client.agentUsage(provider: provider.rawValue)
-                    guard response.hasPayload(for: provider) else {
-                        // 额度看板未开启（如 CodeBuddy 没配 PAT）：不是错误，但行里得留下本机 CLI 版本。
-                        let version = try? await client.agentVersion(command: job.versionCommand).version
+                    guard response.version(for: provider) != nil else {
+                        // 用量快照可能缺少版本号，单独尝试读取 CLI 版本。
+                        let probe = try? await client.agentVersion(command: job.versionCommand)
                         return ProbeResult(
                             job: job,
                             usage: response,
-                            version: version?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "",
+                            version: probe.map { AgentUsageFormat.trimmed($0.version) ?? "" },
                             failure: nil
                         )
                     }
@@ -664,8 +626,17 @@ final class AgentUsageSummaryStore: ObservableObject {
         case .codex:
             guard let value = usage.codex else { return [] }
             var badges: [QuartetUsageBadge] = []
+            if let plan = AgentUsageFormat.codexPlan(value.planType) {
+                badges.append(QuartetUsageBadge(id: "codex.plan", text: plan))
+            }
+            if let spend = value.spendLimit {
+                badges.append(CodexSpendDisplay(spend, locale: AppLanguage.currentLocale).badge)
+            }
             if let window = value.primaryWindow { badges.append(windowBadge(id: "codex.primary", window: window)) }
             if let window = value.secondaryWindow { badges.append(windowBadge(id: "codex.secondary", window: window)) }
+            if !value.hasQuotaDetails {
+                badges.append(QuartetUsageBadge(id: "codex.unavailable", text: "暂未提供用量".localizedForApp))
+            }
             if value.resetCredits > 0 {
                 badges.append(QuartetUsageBadge(
                     id: "codex.reset",
@@ -823,8 +794,19 @@ struct AgentUsageDetail: Identifiable {
     let lines: [String]
 }
 
+private extension CodexSpendDisplay {
+    var badge: QuartetUsageBadge {
+        var items = [QuartetUsageBadge.Item(summary)]
+        if let percentLabel {
+            items.append(QuartetUsageBadge.Item(percentLabel, percent: usedPercent))
+        }
+        return QuartetUsageBadge(id: "codex.spend", items: items)
+    }
+}
+
 struct AgentUsageStrip: View {
     @EnvironmentObject private var appModel: AppModel
+    @Environment(\.locale) private var locale
 
     let command: String
     let displayName: String
@@ -846,7 +828,10 @@ struct AgentUsageStrip: View {
     var body: some View {
         Group {
             if provider != nil || !version.isEmpty || requestError != nil {
-                HStack(spacing: 5) {
+                let layout = provider == .codex
+                    ? AnyLayout(WrappingHStack(spacing: 5, rowAlignment: .center))
+                    : AnyLayout(HStackLayout(spacing: 5))
+                layout {
                     usageContent
 
                     if loading {
@@ -913,6 +898,9 @@ struct AgentUsageStrip: View {
     @ViewBuilder
     private var usageContent: some View {
         if let provider, let usage {
+            if usage.version(for: provider) == nil, !version.isEmpty {
+                versionLabel(version)
+            }
             switch provider {
             case .codex:
                 if let value = usage.codex { codexContent(value) }
@@ -929,9 +917,6 @@ struct AgentUsageStrip: View {
             case .codebuddy:
                 if let value = usage.codebuddy { codebuddyContent(value) }
             }
-            if usage.version(for: provider) == nil, !version.isEmpty {
-                versionLabel(version)
-            }
         } else if !version.isEmpty {
             versionLabel(version)
         }
@@ -940,18 +925,45 @@ struct AgentUsageStrip: View {
     private func codexContent(_ value: CodexAgentUsage) -> some View {
         Group {
             if let version = displayValue(value.version) { versionLabel(version) }
+            if let plan = AgentUsageFormat.codexPlan(value.planType, locale: locale) { planLabel(plan) }
+            if let spend = value.spendLimit { codexSpendPill(spend) }
             if let window = value.primaryWindow { usageRing(label: windowLabel(window), window: window) }
             if let window = value.secondaryWindow { usageRing(label: windowLabel(window), window: window) }
-            usageRing(
-                label: String(value.resetCredits),
-                percent: value.resetCredits > 0 ? 100 : 0,
-                color: value.resetCredits > 0 ? QuartetTheme.accentDeep : QuartetTheme.secondaryText.opacity(0.55),
-                detail: AgentUsageDetail(
-                    title: "剩余 \(value.resetCredits) 次重置额度",
-                    lines: (value.resetCreditExpiries ?? []).map { "\(formatDate($0, includesDate: true)) 到期" }
+            if !value.hasQuotaDetails {
+                Text("暂未提供用量".localized(in: locale))
+                    .font(.chat(.compact))
+                    .foregroundStyle(QuartetTheme.secondaryText)
+            }
+            if value.showsResetCredits {
+                usageRing(
+                    label: String(value.resetCredits),
+                    percent: value.resetCredits > 0 ? 100 : 0,
+                    color: value.resetCredits > 0 ? QuartetTheme.accentDeep : QuartetTheme.secondaryText.opacity(0.55),
+                    detail: AgentUsageDetail(
+                        title: AppLanguage.localizedFormat("重置卡 %d 张", value.resetCredits),
+                        lines: (value.resetCreditExpiries ?? []).map {
+                            AppLanguage.localizedFormat("%@ 到期", formatDate($0, includesDate: true))
+                        }
+                    )
                 )
-            )
+            }
         }
+    }
+
+    private func codexSpendPill(_ spend: CodexAgentSpendLimit) -> some View {
+        let display = CodexSpendDisplay(spend, locale: locale)
+        let badge = display.badge
+        return Button {
+            detail = AgentUsageDetail(title: display.title, lines: display.lines)
+        } label: {
+            QuartetUsageBadgeRow(badges: [badge], scale: .chat)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(display.title)
+        .accessibilityValue(badge.accessibilityText)
+        .accessibilityIdentifier("chat-codex-spend-limit")
     }
 
     private func claudeContent(_ value: ClaudeAgentUsage) -> some View {
@@ -1309,9 +1321,8 @@ struct AgentUsageStrip: View {
                 guard requestIdentity == identity else { return }
                 usage = response
                 AgentUsageCache.setUsage(response, provider: provider, namespace: appModel.serverAddress)
-                // 额度看板未开启（如 CodeBuddy 没配 PAT）：接口正常但没有快照，退回版本探测。
-                // 版本探测本身是补充信息，失败不该把这次成功的用量请求报成错误。
-                if !response.hasPayload(for: provider) {
+                // 用量快照可能缺少版本号，单独尝试读取 CLI 版本。
+                if response.version(for: provider) == nil {
                     try? await refreshVersionOnly()
                 }
             } else {

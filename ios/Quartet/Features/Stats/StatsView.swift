@@ -891,7 +891,7 @@ private struct StatsAgentUsageRow: View {
 
     @ViewBuilder
     private func codexUsage(_ value: CodexAgentUsage) -> some View {
-        let plan = AgentUsageFormat.trimmed(value.planType).map { prettyPlan($0) }
+        let plan = AgentUsageFormat.codexPlan(value.planType, locale: locale)
         let email = AgentUsageFormat.trimmed(value.email)
         if plan != nil || email != nil {
             StatsAgentMetadataRow(items: [
@@ -899,28 +899,57 @@ private struct StatsAgentUsageRow: View {
                 email.map { ("账号".localized(in: locale), $0) }
             ].compactMap { $0 })
         }
+        if let spend = value.spendLimit {
+            codexSpend(spend)
+        }
         ForEach(Array([value.primaryWindow, value.secondaryWindow].compactMap { $0 }.enumerated()), id: \.offset) { _, window in
             StatsAgentQuotaMeter(label: window.durationLabel, window: window, locale: locale)
         }
-        HStack(spacing: 7) {
-            Image(systemName: "arrow.counterclockwise.circle")
-                .foregroundStyle(value.resetCredits > 0 ? QuartetTheme.accentDeep : QuartetTheme.secondaryText)
-            Text("重置额度".localized(in: locale))
-            Spacer(minLength: 8)
-            Text(String(value.resetCredits))
-                .fontWeight(.bold)
-                .monospacedDigit()
+        if !value.hasQuotaDetails {
+            Text("暂未提供用量".localized(in: locale))
+                .font(.quartet(.detail))
+                .foregroundStyle(QuartetTheme.secondaryText)
         }
-        .font(.quartet(.detail))
-        .foregroundStyle(QuartetTheme.secondaryText)
-        if let expiries = value.resetCreditExpiries, !expiries.isEmpty {
-            Text(String(
-                format: "到期：%@".localized(in: locale),
-                locale: locale,
-                expiries.map { formattedDate($0, includesDate: true) }.joined(separator: " · ")
-            ))
-                .font(.quartet(.compact, design: .monospaced))
-                .foregroundStyle(QuartetTheme.secondaryText.opacity(0.82))
+        if value.showsResetCredits {
+            HStack(spacing: 7) {
+                Image(systemName: "arrow.counterclockwise.circle")
+                    .foregroundStyle(value.resetCredits > 0 ? QuartetTheme.accentDeep : QuartetTheme.secondaryText)
+                Text("重置额度".localized(in: locale))
+                Spacer(minLength: 8)
+                Text(String(value.resetCredits))
+                    .fontWeight(.bold)
+                    .monospacedDigit()
+            }
+            .font(.quartet(.detail))
+            .foregroundStyle(QuartetTheme.secondaryText)
+            if let expiries = value.resetCreditExpiries, !expiries.isEmpty {
+                Text(String(
+                    format: "到期：%@".localized(in: locale),
+                    locale: locale,
+                    expiries.map { formattedDate($0, includesDate: true) }.joined(separator: " · ")
+                ))
+                    .font(.quartet(.compact, design: .monospaced))
+                    .foregroundStyle(QuartetTheme.secondaryText.opacity(0.82))
+            }
+        }
+    }
+
+    private func codexSpend(_ spend: CodexAgentSpendLimit) -> some View {
+        let display = CodexSpendDisplay(spend, locale: locale)
+        return VStack(alignment: .leading, spacing: 4) {
+            if let percent = display.usedPercent, let percentLabel = display.percentLabel {
+                StatsAgentQuotaMeter(label: display.title, usedPercent: percent, value: percentLabel, detail: nil, locale: locale)
+            } else {
+                Text(display.title)
+                    .font(.quartet(.detail, weight: .semibold))
+                    .foregroundStyle(spend.reached == true ? QuartetTheme.failed : QuartetTheme.primaryText)
+            }
+            if !display.lines.isEmpty {
+                Text(display.lines.joined(separator: " · "))
+                    .font(.quartet(.detail))
+                    .foregroundStyle(QuartetTheme.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 

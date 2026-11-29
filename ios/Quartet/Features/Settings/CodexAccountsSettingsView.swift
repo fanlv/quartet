@@ -9,6 +9,7 @@ struct CodexAccountsSettingsView: View {
     @Environment(\.locale) private var locale
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ScaledMetric(relativeTo: .subheadline) private var summaryIdentityWidth: CGFloat = 144
     @State private var snapshot: CodexAccountsResponse?
     @State private var snapshotServer: String?
     @State private var scrollPosition = ScrollPosition()
@@ -216,16 +217,25 @@ struct CodexAccountsSettingsView: View {
         let active = snapshot.accounts.first { $0.id == activeID }
         let inactive = snapshot.accounts.filter { $0.id != activeID }
         let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
-        return VStack(alignment: .leading, spacing: 0) {
-            accountRow(active ?? snapshot.current.account, target: .current, in: snapshot)
-            ForEach(inactive) { account in
-                agentSettingsDivider().padding(.horizontal, 14)
-                accountRow(account, target: .saved(account.id), in: snapshot)
+        return VStack(spacing: 6) {
+            if usageRequest(for: .current) != nil || inactive.contains(where: { $0.authType == "chatgpt" }) {
+                Text("剩余额度")
+                    .font(.quartet(.compact))
+                    .foregroundStyle(QuartetTheme.secondaryText)
+                    .frame(maxWidth: .infinity, alignment: dynamicTypeSize.isAccessibilitySize ? .leading : .trailing)
+                    .padding(.horizontal, 14)
             }
+            VStack(alignment: .leading, spacing: 0) {
+                accountRow(active ?? snapshot.current.account, target: .current, in: snapshot)
+                ForEach(inactive) { account in
+                    agentSettingsDivider().padding(.horizontal, 14)
+                    accountRow(account, target: .saved(account.id), in: snapshot)
+                }
+            }
+            .background(QuartetTheme.surface)
+            .clipShape(shape)
+            .overlay(shape.stroke(QuartetTheme.divider.opacity(0.8)))
         }
-        .background(QuartetTheme.surface)
-        .clipShape(shape)
-        .overlay(shape.stroke(QuartetTheme.divider.opacity(0.8)))
     }
 
     private func usageRead(for request: UsageRequest) -> UsageRead? {
@@ -235,29 +245,25 @@ struct CodexAccountsSettingsView: View {
     }
 
     @ViewBuilder
-    private func usageSummary(for request: UsageRequest, read: UsageRead?) -> some View {
+    private func usageSummary(for request: UsageRequest, read: UsageRead?, rowID: String) -> some View {
         if let usage = read?.response?.usage {
-            let windows = [usage.primaryWindow, usage.secondaryWindow].compactMap { $0 }
-            let columns = [GridItem(dynamicTypeSize.isAccessibilitySize ? .flexible() : .adaptive(minimum: 140), spacing: 14, alignment: .topLeading)]
-            if !windows.isEmpty || usage.spendLimit != nil {
-                LazyVGrid(columns: columns, alignment: .leading, spacing: 8) {
-                    ForEach(Array(windows.enumerated()), id: \.offset) { _, window in
-                        quotaMeter(windowTitle(window.limitWindowSeconds), usedPercent: window.usedPercent)
+            if usage.hasQuotaDetails {
+                WrappingHStack(spacing: 10) {
+                    if let window = usage.primaryWindow {
+                        windowRing(window, identifier: "codex-account-quota-\(rowID)-primary")
+                    }
+                    if let window = usage.secondaryWindow {
+                        windowRing(window, identifier: "codex-account-quota-\(rowID)-secondary")
                     }
                     if let spend = usage.spendLimit {
-                        quotaMeter("个人支出".localizedForApp, usedPercent: spend.usedPercent, value: spendSummary(spend))
+                        spendRing(spend, identifier: "codex-account-quota-\(rowID)-spend")
                     }
                 }
             } else {
                 Text("暂未提供用量")
-                    .font(.quartet(.detail))
+                    .font(.quartet(.compact))
                     .foregroundStyle(QuartetTheme.secondaryText)
             }
-            let count = AppLanguage.localizedFormat("重置卡 %d 张", usage.resetCredits)
-            let nextExpiry = usage.resetCreditExpiries?.first.map { expiry in
-                AppLanguage.localizedFormat(usage.resetCredits > 1 ? "最早 %@ 到期" : "%@ 到期", usageDate(expiry))
-            }
-            agentSettingsHint([count, nextExpiry].compactMap { $0 }.joined(separator: " · "))
         } else if read?.request == request, let error = read?.error {
             let identifier = switch request.target {
             case .current: "codex-account-usage-error"
@@ -272,64 +278,24 @@ struct CodexAccountsSettingsView: View {
         }
     }
 
-    private func quotaMeter(_ title: String, usedPercent: Double?, value: String? = nil) -> some View {
-        let remaining = usedPercent.map { min(100, max(0, 100 - $0)) }
-        let percentLabel = remaining.map {
-            AppLanguage.localizedFormat("剩余 %@", ($0 / 100).formatted(.percent.precision(.fractionLength(0...1)).locale(locale)))
-        }
-        let text = value ?? percentLabel ?? ""
-        return VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(title)
-                    .foregroundStyle(QuartetTheme.secondaryText)
-                Spacer(minLength: 0)
-                Text(text)
-                    .font(.quartet(.detail, weight: .semibold))
-                    .foregroundStyle(QuartetTheme.primaryText)
-                    .monospacedDigit()
-            }
-            .font(.quartet(.detail))
-            .fixedSize(horizontal: false, vertical: true)
-            if let remaining {
-                ProgressView(value: remaining, total: 100)
-                    .progressViewStyle(.linear)
-                    .tint(remaining <= 20 ? QuartetTheme.warning : QuartetTheme.accent)
-                    .accessibilityHidden(true)
-            }
-        }
-        .accessibilityElement(children: .combine)
+    private func windowRing(_ window: AgentUsageWindow, identifier: String) -> some View {
+        CodexQuotaRing(
+            title: windowTitle(window.limitWindowSeconds),
+            usedPercent: window.usedPercent,
+            lines: window.resetAt > 0 ? [AppLanguage.localizedFormat("%@ 重置", usageDate(window.resetAt))] : [],
+            identifier: identifier
+        )
     }
 
-    private func spendSummary(_ spend: CodexAgentSpendLimit) -> String? {
-        if spend.reached == true { return "已达支出上限".localizedForApp }
-        if let remaining = spend.remaining {
-            return AppLanguage.localizedFormat("剩余 %@", spendAmount(remaining, unit: spend.unit))
-        }
-        guard spend.usedPercent == nil else { return nil }
-        if let limit = spend.limit { return AppLanguage.localizedFormat("上限 %@", spendAmount(limit, unit: spend.unit)) }
-        return spend.used.map { AppLanguage.localizedFormat("已用 %@", spendAmount($0, unit: spend.unit)) }
-    }
-
-    @ViewBuilder
-    private func usageDetails(_ usage: CodexAgentUsage) -> some View {
-        let windows = [usage.primaryWindow, usage.secondaryWindow].compactMap { $0 }
-        ForEach(Array(windows.enumerated()), id: \.offset) { _, window in
-            if window.resetAt > 0 {
-                let reset = AppLanguage.localizedFormat("%@ 重置", usageDate(window.resetAt))
-                detail("\(windowTitle(window.limitWindowSeconds)) · \(reset)")
-            }
-        }
-        if let spend = usage.spendLimit {
-            let amounts = [
-                spend.used.map { AppLanguage.localizedFormat("已用 %@", spendAmount($0, unit: spend.unit)) },
-                spend.limit.map { AppLanguage.localizedFormat("上限 %@", spendAmount($0, unit: spend.unit)) },
-                spend.remaining.map { AppLanguage.localizedFormat("剩余 %@", spendAmount($0, unit: spend.unit)) },
-                spend.resetAt.flatMap { $0 > 0 ? AppLanguage.localizedFormat("%@ 重置", usageDate($0)) : nil }
-            ].compactMap { $0 }
-            if !amounts.isEmpty {
-                detail((["个人支出额度".localizedForApp] + amounts).joined(separator: " · "))
-            }
-        }
+    private func spendRing(_ spend: CodexAgentSpendLimit, identifier: String) -> some View {
+        let display = CodexSpendDisplay(spend, locale: locale)
+        return CodexQuotaRing(
+            title: "个人支出".localizedForApp,
+            detailTitle: display.title,
+            usedPercent: spend.reached == true ? 100 : display.usedPercent,
+            lines: display.lines,
+            identifier: identifier
+        )
     }
 
     @ViewBuilder
@@ -337,7 +303,7 @@ struct CodexAccountsSettingsView: View {
         let cards = response.resetCards ?? []
         let expiries = response.usage.resetCreditExpiries ?? []
         if response.usage.resetCredits > 0 {
-            agentSettingsFieldLabel("重置卡")
+            agentSettingsFieldLabel(AppLanguage.localizedFormat("重置卡 %d 张", response.usage.resetCredits))
             if let current, request.target == .current {
                 let layout = dynamicTypeSize.isAccessibilitySize
                     ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
@@ -383,16 +349,6 @@ struct CodexAccountsSettingsView: View {
         return Duration.seconds(seconds).formatted(.units(allowed: [unit.unit], width: .abbreviated).locale(locale))
     }
 
-    private func spendAmount(_ amount: Double, unit: String?) -> String {
-        if unit?.lowercased() == "usd" {
-            return amount.formatted(.currency(code: "USD").locale(locale))
-        }
-        let value = amount.formatted(.number.precision(.fractionLength(0...2)).locale(locale))
-        guard let unit, !unit.isEmpty else { return value }
-        let label = ["credit", "credits"].contains(unit.lowercased()) ? "积分".localizedForApp : unit
-        return "\(value) \(label)"
-    }
-
     private func usageDate(_ seconds: Int64) -> String {
         Date(timeIntervalSince1970: Double(seconds))
             .formatted(.dateTime.year().month(.twoDigits).day(.twoDigits).hour().minute().locale(locale))
@@ -411,39 +367,60 @@ struct CodexAccountsSettingsView: View {
         let request = usageRequest(for: target)
         let read = request.flatMap(usageRead(for:))
         let showsCurrentBadge = account != nil && current != nil && current?.blockedReason == nil
-        let showsWorkspace = account.map { account in
-            account.workspaceId != nil && snapshot.accounts.contains {
-                $0.id != account.id && $0.email == account.email && accountTitle($0) == accountTitle(account)
+        let matchingNames: [CodexAccount] = account.map { account in
+            let title = accountTitle(account)
+            let peers = snapshot.accounts + [snapshot.current.account].compactMap { $0 }
+            return peers.filter {
+                $0.id != account.id && accountTitle($0).caseInsensitiveCompare(title) == .orderedSame
             }
-        } ?? false
-        let layout = dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
-            : AnyLayout(HStackLayout(alignment: .top, spacing: 8))
+        } ?? []
+        let showsEmail = matchingNames.contains { $0.email != account?.email }
+        let showsWorkspace = account?.workspaceId != nil && matchingNames.contains { $0.email == account?.email }
+
+        let identity = VStack(alignment: .leading, spacing: 0) {
+            if let account {
+                rowIdentity(
+                    account, planType: read?.response?.usage.planType, activeID: showsCurrentBadge ? rowID : nil,
+                    showsEmail: showsEmail, showsWorkspace: showsWorkspace, expanded: expanded
+                )
+            } else if let current {
+                identityTitle(statusTitle(current.status).localizedForApp)
+            }
+            WrappingHStack(spacing: 6, rowAlignment: .center) {
+                if let account, current == nil {
+                    rowAction("切换", id: "codex-account-switch-\(account.id)") {
+                        openActivation(account, from: snapshot.current)
+                    }
+                    .accessibilityLabel(AppLanguage.localizedFormat("切换到 %@", accountTitle(account)))
+                } else if current?.account != nil, savedID == nil {
+                    rowAction("保存", id: "codex-account-capture-current") { openForm("capture") }
+                        .accessibilityLabel("保存本机当前账号".localizedForApp)
+                }
+                detailsButton(account: account, rowID: rowID, savedID: savedID, expanded: expanded)
+            }
+        }
 
         return VStack(alignment: .leading, spacing: 8) {
-            layout {
-                if let account {
-                    rowIdentity(account, planType: read?.response?.usage.planType, activeID: showsCurrentBadge ? rowID : nil, showsWorkspace: showsWorkspace)
-                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                } else if let current {
-                    identityTitle(statusTitle(current.status).localizedForApp)
-                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            if let request {
+                let usage = usageSummary(for: request, read: read, rowID: rowID)
+                let stacked = VStack(alignment: .leading, spacing: 4) {
+                    identity
+                    usage
                 }
-                HStack(spacing: 4) {
-                    if let account, current == nil {
-                        rowAction("切换", id: "codex-account-switch-\(account.id)") {
-                            openActivation(account, from: snapshot.current)
+                if dynamicTypeSize.isAccessibilitySize {
+                    stacked
+                } else {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 12) {
+                            identity.frame(idealWidth: summaryIdentityWidth, maxWidth: .infinity, alignment: .leading)
+                            usage.fixedSize(horizontal: true, vertical: false)
                         }
-                        .accessibilityLabel(AppLanguage.localizedFormat("切换到 %@", accountTitle(account)))
-                    } else if current?.account != nil, savedID == nil {
-                        rowAction("保存", id: "codex-account-capture-current") { openForm("capture") }
-                            .accessibilityLabel("保存本机当前账号".localizedForApp)
+                        stacked
                     }
-                    detailsButton(account: account, rowID: rowID, savedID: savedID, expanded: expanded)
                 }
-                .fixedSize(horizontal: true, vertical: false)
+            } else {
+                identity
             }
-            if let request { usageSummary(for: request, read: read) }
             if let current {
                 let errors = [current.error, current.blockedReason, current.validationError].compactMap { $0 }
                 if !errors.isEmpty {
@@ -455,6 +432,7 @@ struct CodexAccountsSettingsView: View {
                 accountDetails(account, current: current, isSaved: savedID != nil, request: request, read: read)
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .background(showsCurrentBadge ? QuartetTheme.accent.opacity(0.07) : Color.clear)
@@ -463,25 +441,36 @@ struct CodexAccountsSettingsView: View {
         }
     }
 
-    private func rowIdentity(_ account: CodexAccount, planType: String?, activeID: String?, showsWorkspace: Bool) -> some View {
+    private func rowIdentity(
+        _ account: CodexAccount, planType: String?, activeID: String?, showsEmail: Bool, showsWorkspace: Bool, expanded: Bool
+    ) -> some View {
         let title = accountTitle(account)
-        let email = account.email.flatMap { $0.caseInsensitiveCompare(title) == .orderedSame ? nil : $0 }
-        let plan = AgentUsageFormat.plan(planType) ?? (account.authType == "api_key" ? "API Key 登录".localizedForApp : nil)
-        let subtitle = [email, plan].compactMap { $0 }.filter { !$0.isEmpty && $0 != title }.joined(separator: " · ")
+        let formattedPlan = AgentUsageFormat.codexPlan(planType, locale: locale) ?? (account.authType == "api_key" ? "API Key 登录".localizedForApp : nil)
+        let plan = formattedPlan == title ? nil : formattedPlan
         return VStack(alignment: .leading, spacing: 3) {
-            WrappingHStack(spacing: 6, rowAlignment: .center) {
-                identityTitle(title)
-                if let activeID {
-                    Text("当前使用")
-                        .font(.quartet(.compact, weight: .semibold))
-                        .foregroundStyle(QuartetTheme.accentDeep)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 2)
-                        .background(QuartetTheme.accent.opacity(0.12), in: Capsule())
-                        .accessibilityIdentifier("codex-account-active-\(activeID)")
+            identityTitle(title)
+                .lineLimit(expanded || dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                .truncationMode(.middle)
+                .minimumScaleFactor(0.95)
+            if plan != nil || activeID != nil {
+                WrappingHStack(spacing: 6, rowAlignment: .center) {
+                    if let plan {
+                        Text(plan)
+                            .font(.quartet(.detail))
+                            .foregroundStyle(QuartetTheme.secondaryText)
+                    }
+                    if let activeID {
+                        Text("当前使用")
+                            .font(.quartet(.compact, weight: .semibold))
+                            .foregroundStyle(QuartetTheme.accentDeep)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 2)
+                            .background(QuartetTheme.accent.opacity(0.12), in: Capsule())
+                            .accessibilityIdentifier("codex-account-active-\(activeID)")
+                    }
                 }
             }
-            if !subtitle.isEmpty { agentSettingsHint(subtitle) }
+            if showsEmail, let email = accountEmail(account) { agentSettingsHint(email) }
             if showsWorkspace, let workspace = account.workspaceId {
                 Text(workspace)
                     .font(.quartet(.compact, design: .monospaced))
@@ -530,7 +519,7 @@ struct CodexAccountsSettingsView: View {
         let title = accountTitle(account)
         return VStack(alignment: .leading, spacing: 4) {
             identityTitle(title)
-            if let email = account.email, !email.isEmpty, email.caseInsensitiveCompare(title) != .orderedSame {
+            if let email = accountEmail(account) {
                 agentSettingsHint(email)
             }
             if showsWorkspace {
@@ -544,6 +533,12 @@ struct CodexAccountsSettingsView: View {
         if !account.name.isEmpty { return account.name }
         if let email = account.email, !email.isEmpty { return email }
         return (account.authType == "api_key" ? "API Key 登录" : "ChatGPT 登录").localizedForApp
+    }
+
+    private func accountEmail(_ account: CodexAccount) -> String? {
+        guard let email = AgentUsageFormat.trimmed(account.email),
+              email.caseInsensitiveCompare(accountTitle(account)) != .orderedSame else { return nil }
+        return email
     }
 
     private func identityTitle(_ title: String) -> some View {
@@ -567,11 +562,13 @@ struct CodexAccountsSettingsView: View {
         _ account: CodexAccount?, current: CodexAccountCurrent?, isSaved: Bool, request: UsageRequest?, read: UsageRead?
     ) -> some View {
         if let request, let response = read?.response {
-            usageDetails(response.usage)
             resetCards(response, request: request, current: current, isUpdating: read?.request != request)
         }
-        if let workspace = account?.workspaceId {
-            AgentSettingsMonoRow(label: "ChatGPT 工作空间", value: workspace)
+        if let account {
+            if let email = accountEmail(account) { detail(email) }
+            if let workspace = account.workspaceId {
+                AgentSettingsMonoRow(label: "ChatGPT 工作空间", value: workspace)
+            }
         }
         if isSaved, let account {
             if !account.note.isEmpty { detail(account.note) }
@@ -1063,5 +1060,94 @@ struct CodexAccountsSettingsView: View {
         case "unavailable": "不可用"
         default: "待检查"
         }
+    }
+}
+
+private struct CodexQuotaRing: View {
+    let title: String
+    var detailTitle: String? = nil
+    let usedPercent: Double?
+    let lines: [String]
+    let identifier: String
+
+    @Environment(\.locale) private var locale
+    @ScaledMetric(relativeTo: .caption2) private var diameter: CGFloat = 48
+    @State private var showsTip = false
+
+    var body: some View {
+        let remaining = usedPercent.map { min(1, max(0, 1 - $0 / 100)) }
+        let percent = remaining.map { $0.formatted(.percent.precision(.fractionLength(0...1)).locale(locale)) }
+        let remainingLabel = percent.map { AppLanguage.localizedFormat("剩余 %@", $0) }
+        let isLow = remaining.map { $0 <= 0.2 } ?? false
+        let stroke = StrokeStyle(lineWidth: diameter / 16, lineCap: .round)
+
+        Button { showsTip = true } label: {
+            VStack(spacing: 3) {
+                ZStack {
+                    Circle().strokeBorder(QuartetTheme.divider, lineWidth: stroke.lineWidth)
+                    if let remaining, remaining > 0 {
+                        Circle()
+                            .trim(from: 0, to: remaining)
+                            .stroke(isLow ? QuartetTheme.warning : QuartetTheme.accent, style: stroke)
+                            .rotationEffect(.degrees(-90))
+                            .padding(stroke.lineWidth / 2)
+                    }
+                    if let percent {
+                        Text(percent)
+                            .font(.quartet(.compact, weight: .semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(isLow ? QuartetTheme.warning : QuartetTheme.primaryText)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                            .padding(.horizontal, 5)
+                    } else {
+                        Image(systemName: "creditcard")
+                            .font(.quartet(.detail))
+                            .foregroundStyle(QuartetTheme.secondaryText)
+                    }
+                }
+                .frame(width: diameter, height: diameter)
+                Text(title)
+                    .font(.quartet(.compact))
+                    .foregroundStyle(QuartetTheme.secondaryText)
+                    .multilineTextAlignment(.center)
+            }
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(detailTitle ?? title)
+        .accessibilityValue(remainingLabel ?? lines.first ?? "")
+        .accessibilityHint("查看用量详情".localizedForApp)
+        .accessibilityIdentifier(identifier)
+        .popover(isPresented: $showsTip, attachmentAnchor: .rect(.bounds)) {
+            quotaTip(remainingLabel: remainingLabel)
+        }
+    }
+
+    private func quotaTip(remainingLabel: String?) -> some View {
+        let detailLines = lines.isEmpty ? [remainingLabel].compactMap { $0 } : lines
+        let content = VStack(alignment: .leading, spacing: 6) {
+            Text(detailTitle ?? title)
+                .font(.quartet(.detail, weight: .semibold))
+                .foregroundStyle(QuartetTheme.primaryText)
+            ForEach(Array(detailLines.enumerated()), id: \.offset) { _, line in
+                Text(line)
+                    .font(.quartet(.detail))
+                    .foregroundStyle(QuartetTheme.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .textSelection(.enabled)
+
+        return ViewThatFits(in: .vertical) {
+            content
+            ScrollView { content }
+        }
+        .frame(width: 220)
+        .presentationCompactAdaptation(.popover)
+        .presentationBackground(QuartetTheme.surface)
     }
 }

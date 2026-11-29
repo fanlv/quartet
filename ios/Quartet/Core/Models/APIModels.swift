@@ -903,6 +903,10 @@ struct CodexAgentUsage: Codable, Hashable, Sendable {
     let resetCredits: Int
     let resetCreditExpiries: [Int64]?
 
+    var hasQuotaDetails: Bool { primaryWindow != nil || secondaryWindow != nil || spendLimit != nil }
+
+    var showsResetCredits: Bool { resetCredits > 0 || (hasQuotaDetails && spendLimit == nil) }
+
     enum CodingKeys: String, CodingKey {
         case email
         case planType = "plan_type"

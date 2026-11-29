@@ -21733,6 +21733,36 @@
         }
       }
     },
+    "企业版": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "Enterprise" }
+        },
+        "zh-Hans": {
+          "stringUnit": { "state": "translated", "value": "企业版" }
+        }
+      }
+    },
+    "商业版": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "Business" }
+        },
+        "zh-Hans": {
+          "stringUnit": { "state": "translated", "value": "商业版" }
+        }
+      }
+    },
+    "教育版": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "Education" }
+        },
+        "zh-Hans": {
+          "stringUnit": { "state": "translated", "value": "教育版" }
+        }
+      }
+    },
     "暂未提供用量": {
       "localizations": {
         "en": {
@@ -21745,6 +21775,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "暂未提供用量"
+          }
+        }
+      }
+    },
+    "查看用量详情": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show usage details"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看用量详情"
+          }
+        }
+      }
+    },
+    "剩余额度": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remaining quota"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "剩余额度"
           }
         }
       }
