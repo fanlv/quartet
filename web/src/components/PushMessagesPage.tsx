@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -167,11 +167,46 @@ function PushMessageDetail({ id, dateTime, readReceipts, onRead, onBack }: {
   const [readError, setReadError] = useState('');
   const [saving, setSaving] = useState(false);
   const [revision, setRevision] = useState(0);
-  const backToolbar = useRef<HTMLDivElement>(null);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const backButton = useRef<HTMLButtonElement>(null);
+  const fullscreenButton = useRef<HTMLButtonElement>(null);
+  const readerScroll = useRef<HTMLDivElement>(null);
+  const readingAnchor = useRef<{ element: Element; offset: number } | null>(null);
 
   useEffect(() => {
-    backToolbar.current?.querySelector('button')?.focus({ preventScroll: true });
+    backButton.current?.focus({ preventScroll: true });
   }, []);
+
+  const changeFullscreen = useCallback((fullscreen: boolean) => {
+    const scroll = readerScroll.current;
+    if (scroll?.scrollTop) {
+      const top = scroll.getBoundingClientRect().top;
+      const blocks = scroll.querySelectorAll('.push-message-article > :not(.push-message-markdown), .push-message-markdown > *');
+      const element = Array.from(blocks).find(block => block.getBoundingClientRect().bottom > top);
+      if (element) readingAnchor.current = { element, offset: element.getBoundingClientRect().top - top };
+    }
+    setIsFullscreen(fullscreen);
+    fullscreenButton.current?.focus({ preventScroll: true });
+  }, []);
+
+  useLayoutEffect(() => {
+    const anchor = readingAnchor.current;
+    const scroll = readerScroll.current;
+    if (!anchor || !scroll) return;
+    scroll.scrollTop += anchor.element.getBoundingClientRect().top - scroll.getBoundingClientRect().top - anchor.offset;
+    readingAnchor.current = null;
+  }, [isFullscreen]);
+
+  useEffect(() => {
+    if (!isFullscreen) return;
+    const exitOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      event.preventDefault();
+      changeFullscreen(false);
+    };
+    document.addEventListener('keydown', exitOnEscape);
+    return () => document.removeEventListener('keydown', exitOnEscape);
+  }, [isFullscreen, changeFullscreen]);
 
   useEffect(() => {
     const request = new AbortController();
@@ -200,27 +235,43 @@ function PushMessageDetail({ id, dateTime, readReceipts, onRead, onBack }: {
   const isRead = !!message && !!(message.readAt || readReceipts[messageVersion(message)]);
 
   return (
-    <section className="push-message-reader record-list-surface" aria-label={message?.title}>
-      <div className="push-message-toolbar" ref={backToolbar}>
-        <button type="button" onClick={onBack}>{t('pushMessages.back')}</button>
+    <section className={'push-message-reader record-list-surface' + (isFullscreen ? ' is-fullscreen' : '')} aria-label={message?.title}>
+      <div className="push-message-toolbar">
+        {!isFullscreen && (
+          <button type="button" className="push-message-back" ref={backButton} onClick={onBack}>{t('pushMessages.back')}</button>
+        )}
+        <button
+          type="button"
+          className="push-message-fullscreen-toggle"
+          ref={fullscreenButton}
+          onClick={() => changeFullscreen(!isFullscreen)}
+          aria-keyshortcuts={isFullscreen ? 'Escape' : undefined}
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d={isFullscreen ? 'M3 9h6V3m6 0v6h6M3 15h6v6m6 0v-6h6' : 'M9 3H3v6m12-6h6v6M3 15v6h6m12 0h6v-6'} />
+          </svg>
+          {t(isFullscreen ? 'pushMessages.exitFullscreen' : 'pushMessages.fullscreen')}
+        </button>
       </div>
-      {message && (
-        <PushMessageArticle message={message} dateTime={dateTime} readError={readError}>
-          {isRead ? (
-            <span className="push-message-read-state" role="status">{t('pushMessages.read')}</span>
-          ) : (
-            <button type="button" className="push-message-mark-read" disabled={saving} onClick={() => void markRead(message)}>
-              {t('pushMessages.markRead')}
-            </button>
-          )}
-        </PushMessageArticle>
-      )}
-      {error ? (
-        <div className="push-message-status push-message-error" role="alert">
-          <pre>{error}</pre>
-          <button type="button" onClick={() => { setError(''); setRevision(value => value + 1); }}>{t('common.retry')}</button>
-        </div>
-      ) : !message && <p className="push-message-status" role="status">{t('common.loading')}</p>}
+      <div className="push-message-reader-scroll" ref={readerScroll} tabIndex={0}>
+        {message && (
+          <PushMessageArticle message={message} dateTime={dateTime} readError={readError}>
+            {isRead ? (
+              <span className="push-message-read-state" role="status">{t('pushMessages.read')}</span>
+            ) : (
+              <button type="button" className="push-message-mark-read" disabled={saving} onClick={() => void markRead(message)}>
+                {t('pushMessages.markRead')}
+              </button>
+            )}
+          </PushMessageArticle>
+        )}
+        {error ? (
+          <div className="push-message-status push-message-error" role="alert">
+            <pre>{error}</pre>
+            <button type="button" onClick={() => { setError(''); setRevision(value => value + 1); }}>{t('common.retry')}</button>
+          </div>
+        ) : !message && <p className="push-message-status" role="status">{t('common.loading')}</p>}
+      </div>
     </section>
   );
 }

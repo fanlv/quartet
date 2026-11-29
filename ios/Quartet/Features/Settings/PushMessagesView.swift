@@ -187,6 +187,9 @@ private struct PushMessageDetailView: View {
     @State private var revision = 0
     @State private var isMarkingRead = false
     @State private var presentedError: PresentedError?
+    @State private var fullScreenError: PresentedError?
+    @State private var readingPosition = PushMessageReadingPosition()
+    @State private var fullScreenPosition: PushMessageReadingPosition?
 
     private struct Request: Equatable {
         let account: PushArchiveAccount?
@@ -202,13 +205,43 @@ private struct PushMessageDetailView: View {
         Group {
             if let account = request.account, let result, result.request.account == account,
                case .success(let message) = result.value, message.createdAt == request.createdAt {
-                VStack(spacing: 0) {
-                    PushMessageArticle(message: message)
-                    Divider().overlay(QuartetTheme.divider)
-                    readStatus(for: message, account: account)
-                }
-                .background(QuartetTheme.surface)
-                .mainTabBarBottomInset(mainTabBarInset)
+                reader(message, account: account, position: readingPosition)
+                    .mainTabBarBottomInset(mainTabBarInset)
+                    .toolbar {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button {
+                                fullScreenPosition = PushMessageReadingPosition(offset: readingPosition.currentOffset)
+                            } label: {
+                                Image(systemName: "arrow.up.left.and.arrow.down.right")
+                                    .font(.quartet(.control, weight: .semibold))
+                                    .frame(minWidth: 44, minHeight: 44)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .foregroundStyle(QuartetTheme.accent)
+                            .accessibilityLabel("全屏阅读")
+                            .accessibilityIdentifier("push-message-full-screen")
+                        }
+                        .sharedBackgroundVisibility(.hidden)
+                    }
+                    .fullScreenCover(item: $fullScreenPosition) { position in
+                        NavigationStack {
+                            reader(message, account: account, position: position)
+                                .quartetNavigationTitle("推送正文")
+                                .toolbar {
+                                    ToolbarItem(placement: .topBarLeading) {
+                                        Button("关闭") {
+                                            readingPosition.restore(position.currentOffset)
+                                            fullScreenPosition = nil
+                                        }
+                                        .keyboardShortcut(.cancelAction)
+                                        .accessibilityIdentifier("push-message-close-full-screen")
+                                    }
+                                    .sharedBackgroundVisibility(.hidden)
+                                }
+                        }
+                        .sheet(item: $fullScreenError) { ErrorDetailView(error: $0) }
+                    }
             } else if let result, result.request == request, case .failure(let error) = result.value {
                 AgentSettingsLoadFailure(detail: (error as? APIError)?.detail ?? String(reflecting: error)) { revision += 1 }
             } else if request.account == nil {
@@ -223,6 +256,11 @@ private struct PushMessageDetailView: View {
         .quartetNavigationTitle("推送正文")
         .quartetPlainNavigationBackButton()
         .sheet(item: $presentedError) { ErrorDetailView(error: $0) }
+        .onChange(of: request) { previous, current in
+            if previous.account != current.account || previous.createdAt != current.createdAt {
+                fullScreenPosition = nil
+            }
+        }
         .task(id: request) {
             guard let account = request.account else { return }
             do {
@@ -236,6 +274,15 @@ private struct PushMessageDetailView: View {
                 result = (request, .failure(error))
             }
         }
+    }
+
+    private func reader(_ message: PushMessage, account: PushArchiveAccount, position: PushMessageReadingPosition) -> some View {
+        VStack(spacing: 0) {
+            PushMessageArticle(message: message, position: position)
+            Divider().overlay(QuartetTheme.divider)
+            readStatus(for: message, account: account)
+        }
+        .background(QuartetTheme.surface)
     }
 
     private func readStatus(for message: PushMessage, account: PushArchiveAccount) -> some View {
@@ -256,7 +303,12 @@ private struct PushMessageDetailView: View {
                             try await archive.markRead(message, account: account)
                         } catch {
                             guard archive.account == account else { return }
-                            presentedError = PresentedError(title: "无法标记已读", detail: String(reflecting: error))
+                            let failure = PresentedError(title: "无法标记已读", detail: String(reflecting: error))
+                            if fullScreenPosition == nil {
+                                presentedError = failure
+                            } else {
+                                fullScreenError = failure
+                            }
                         }
                     }
                 } label: {
@@ -306,11 +358,40 @@ struct PushArchiveSheet: View {
     }
 }
 
+@MainActor
+private final class PushMessageReadingPosition: Identifiable {
+    private weak var scrollView: UIScrollView?
+    private var offset: CGFloat
+
+    init(offset: CGFloat = 0) { self.offset = offset }
+
+    var currentOffset: CGFloat {
+        guard let scrollView else { return offset }
+        return max(0, scrollView.contentOffset.y + scrollView.adjustedContentInset.top)
+    }
+
+    func attach(_ scrollView: UIScrollView) {
+        guard self.scrollView !== scrollView else { return }
+        self.scrollView = scrollView
+        restore(offset)
+    }
+
+    func restore(_ offset: CGFloat) {
+        self.offset = offset
+        guard let scrollView else { return }
+        let inset = scrollView.adjustedContentInset
+        let bottom = max(-inset.top, scrollView.contentSize.height - scrollView.bounds.height + inset.bottom)
+        let point = CGPoint(x: scrollView.contentOffset.x, y: min(offset - inset.top, bottom))
+        scrollView.setContentOffset(point, animated: false)
+    }
+}
+
 private struct PushMessageArticle: View {
     @Environment(\.locale) private var locale
     @ScaledMetric(relativeTo: .body) private var readingSize = QuartetFontSize.regular.pointSize
     @ScaledMetric(relativeTo: .title3) private var titleSize = QuartetFontSize.headline.pointSize
     let message: PushMessage
+    let position: PushMessageReadingPosition
 
     var body: some View {
         PushMessageWebContent(
@@ -320,7 +401,8 @@ private struct PushMessageArticle: View {
             outline: message.outline ?? [],
             outlineLabel: "目录".localized(in: locale),
             readingSize: readingSize,
-            titleSize: titleSize
+            titleSize: titleSize,
+            position: position
         )
         .accessibilityIdentifier("push-message-content")
     }
@@ -334,9 +416,17 @@ private struct PushMessageWebContent: UIViewRepresentable {
     let outlineLabel: String
     let readingSize: CGFloat
     let titleSize: CGFloat
+    let position: PushMessageReadingPosition
 
     final class Coordinator: NSObject, WKNavigationDelegate {
+        let position: PushMessageReadingPosition
         var document: String?
+
+        init(position: PushMessageReadingPosition) { self.position = position }
+
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            position.attach(webView.scrollView)
+        }
 
         func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
             guard let url = action.request.url else { return .cancel }
@@ -347,7 +437,7 @@ private struct PushMessageWebContent: UIViewRepresentable {
         }
     }
 
-    func makeCoordinator() -> Coordinator { Coordinator() }
+    func makeCoordinator() -> Coordinator { Coordinator(position: position) }
 
     func makeUIView(context: Context) -> WKWebView {
         let configuration = WKWebViewConfiguration()

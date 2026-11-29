@@ -42,6 +42,14 @@ export function formatWindowLabel(windowSeconds: number): string {
   return `${Math.max(0, windowSeconds)}s`;
 }
 
+export function formatCodexWindowLabel(seconds: number, t: TFunction) {
+  const units = [[86400, 'Days'], [3600, 'Hours'], [60, 'Minutes'], [1, 'Seconds']] as const;
+  const unit = units.find(([size]) => seconds > 0 && seconds % size === 0);
+  return unit
+    ? t(`settings.codexAccounts.window${unit[1]}`, { count: seconds / unit[0] })
+    : t('settings.codexAccounts.window');
+}
+
 const pad = (n: number): string => String(n).padStart(2, '0');
 
 export function formatResetAt(

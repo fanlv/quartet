@@ -44,6 +44,16 @@ enum AgentUsageFormat {
         String(format: "已用 %@".localized(in: locale), locale: locale, value)
     }
 
+    static func codexWindowLabel(_ seconds: Int64, locale: Locale) -> String {
+        let units: [(size: Int64, unit: Duration.UnitsFormatStyle.Unit)] = [
+            (86_400, .days), (3_600, .hours), (60, .minutes), (1, .seconds)
+        ]
+        guard seconds > 0, let unit = units.first(where: { seconds % $0.size == 0 }) else {
+            return "额度窗口".localized(in: locale)
+        }
+        return Duration.seconds(seconds).formatted(.units(allowed: [unit.unit], width: .abbreviated).locale(locale))
+    }
+
     static func codexSpendUsed(_ spend: CodexAgentSpendLimit) -> Double? {
         if let used = spend.used { return used }
         guard let limit = spend.limit, let remaining = spend.remaining, remaining <= limit else { return nil }

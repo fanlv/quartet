@@ -1,16 +1,9 @@
 import { useTranslation } from 'react-i18next';
-import type { TFunction } from 'i18next';
 import type { CodexAccountUsageResponse, CodexResetCard } from '../../api/codexAccounts';
-import { codexSpendUsed, formatCodexSpendAmount, type CodexUsage } from '../../utils/agentUsage';
-import { CodexUsageRings } from '../CodexUsageRings';
+import { codexSpendUsed, formatCodexSpendAmount, formatCodexWindowLabel, type CodexUsage } from '../../utils/agentUsage';
+import { CodexUsageIndicators } from '../CodexUsageIndicators';
 
 const usageKey = 'settings.codexAccounts';
-
-function windowLabel(seconds: number, t: TFunction) {
-  const units = [[86400, 'Days'], [3600, 'Hours'], [60, 'Minutes'], [1, 'Seconds']] as const;
-  const unit = units.find(([size]) => seconds > 0 && seconds % size === 0);
-  return unit ? t(`${usageKey}.window${unit[1]}`, { count: seconds / unit[0] }) : t(`${usageKey}.window`);
-}
 
 export function CodexAccountQuota({ usage, formatTime }: { usage: CodexUsage; formatTime: (unix: number) => string }) {
   const { t } = useTranslation();
@@ -18,8 +11,8 @@ export function CodexAccountQuota({ usage, formatTime }: { usage: CodexUsage; fo
   const expiryLabel = usage.reset_credits > 1 ? 'earliestExpiry' : 'resetExpiry';
 
   return <>
-    {usage.primary_window || usage.secondary_window || usage.spend_limit ? <div className="codex-usage-rings">
-      <CodexUsageRings usage={usage} showsPercent />
+    {usage.primary_window || usage.secondary_window || usage.spend_limit ? <div className="codex-usage-bars">
+      <CodexUsageIndicators usage={usage} display="bar" />
     </div> : <span className="codex-account-detail">{t('agentUsage.codexUsageUnavailable')}</span>}
     {!!firstExpiry && <p className="codex-account-detail">{t(`${usageKey}.${expiryLabel}`, { time: formatTime(firstExpiry) })}</p>}
   </>;
@@ -52,7 +45,7 @@ export function CodexAccountUsagePanel({ snapshot, formatTime, disabled, onRedee
       <h5>{t(`${usageKey}.quotaReset`)}</h5>
       <dl className="codex-detail-fields">
         {windows.map((window, index) => <div key={index}>
-          <dt>{windowLabel(window.limit_window_seconds, t)}</dt>
+          <dt>{formatCodexWindowLabel(window.limit_window_seconds, t)}</dt>
           <dd>{formatTime(window.reset_at)}</dd>
         </div>)}
       </dl>

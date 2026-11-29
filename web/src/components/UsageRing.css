@@ -118,8 +118,7 @@
 }
 
 @media (pointer: coarse) {
-  .agent-usage-inline[data-provider='codex'],
-  .codex-usage-rings {
+  .agent-usage-inline[data-provider='codex'] {
     --usage-ring-scale: 1.6;
   }
 

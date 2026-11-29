@@ -29,6 +29,8 @@
     "title": "Push messages",
     "inbox": "Inbox",
     "back": "Back to push messages",
+    "fullscreen": "Read fullscreen",
+    "exitFullscreen": "Exit fullscreen",
     "empty": "No push messages",
     "select": "Select a push message to read.",
     "refresh": "Refresh",

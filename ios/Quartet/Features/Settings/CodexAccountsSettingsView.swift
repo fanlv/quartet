@@ -11,6 +11,7 @@ struct CodexAccountsSettingsView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .subheadline) private var summaryIdentityWidth: CGFloat = 144
+    @ScaledMetric(relativeTo: .caption2) private var summaryQuotaWidth: CGFloat = 124
     @ScaledMetric(relativeTo: .footnote) private var detailFieldWidth: CGFloat = 122
     @State private var snapshot: CodexAccountsResponse?
     @State private var snapshotServer: String?
@@ -240,9 +241,10 @@ struct CodexAccountsSettingsView: View {
     private func usageSummary(for request: UsageRequest, read: UsageRead?, rowID: String) -> some View {
         if let usage = read?.response?.usage {
             if usage.hasQuotaDetails {
-                WrappingHStack(spacing: 10, rowAlignment: .center) {
-                    CodexUsageRings(usage: usage, identifierPrefix: "codex-account-quota-\(rowID)", showsPercent: true)
+                VStack(alignment: .leading, spacing: 4) {
+                    CodexUsageIndicators(usage: usage, identifierPrefix: "codex-account-quota-\(rowID)", style: .bar)
                 }
+                .frame(idealWidth: summaryQuotaWidth, maxWidth: .infinity, alignment: .leading)
             } else {
                 Text("暂未提供用量")
                     .font(.quartet(.compact))
@@ -280,7 +282,10 @@ struct CodexAccountsSettingsView: View {
                         detailHeading("额度重置")
                         detailGrid {
                             ForEach(Array(windows.enumerated()), id: \.offset) { _, window in
-                                detailField(windowTitle(window.limitWindowSeconds), value: usageDate(window.resetAt))
+                                detailField(
+                                    AgentUsageFormat.codexWindowLabel(window.limitWindowSeconds, locale: locale),
+                                    value: usageDate(window.resetAt)
+                                )
                             }
                         }
                     }
@@ -341,16 +346,6 @@ struct CodexAccountsSettingsView: View {
         } else if cards.count < response.usage.resetCredits {
             agentSettingsHint("重置卡详情暂不可用")
         }
-    }
-
-    private func windowTitle(_ seconds: Int64) -> String {
-        let units: [(size: Int64, unit: Duration.UnitsFormatStyle.Unit)] = [
-            (86_400, .days), (3_600, .hours), (60, .minutes), (1, .seconds)
-        ]
-        guard seconds > 0, let unit = units.first(where: { seconds % $0.size == 0 }) else {
-            return "额度窗口".localizedForApp
-        }
-        return Duration.seconds(seconds).formatted(.units(allowed: [unit.unit], width: .abbreviated).locale(locale))
     }
 
     private func usageDate(_ seconds: Int64) -> String {

@@ -911,14 +911,14 @@ struct AgentUsageStrip: View {
         Group {
             if let version = displayValue(value.version) { versionLabel(version) }
             if let plan = AgentUsageFormat.codexPlan(value.planType, locale: locale) { planLabel(plan) }
-            CodexUsageRings(usage: value, identifierPrefix: "chat-codex", spendIdentifier: "chat-codex-spend-limit")
+            CodexUsageIndicators(usage: value, identifierPrefix: "chat-codex", spendIdentifier: "chat-codex-spend-limit")
             if !value.hasQuotaDetails {
                 Text("暂未提供用量".localized(in: locale))
                     .font(.chat(.compact))
                     .foregroundStyle(QuartetTheme.secondaryText)
             }
             if value.showsResetCredits {
-                UsageRing(
+                UsageIndicator(
                     label: String(value.resetCredits),
                     percent: value.resetCredits > 0 ? 100 : 0,
                     title: AppLanguage.localizedFormat("重置卡 %d 张", value.resetCredits),

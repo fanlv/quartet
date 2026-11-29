@@ -271,12 +271,18 @@ func (s *serviceImpl) DeleteQueuedMessage(ctx context.Context, jobID, clientMess
 		job.MessageQueuePaused = false
 		job.MessageQueuePauseReason = ""
 	}
+	// Deleting the last waiting message can release a finished turn's push.
+	if job.Mode == model.JobModeInteractive && isTerminalJobStatus(job.Status) {
+		completeTaskPushLocked(job, job.LastRunOutcome, job.FinishedAt)
+	}
 	job.UpdatedAt = time.Now()
 	snapshot := messageQueueSnapshotLocked(job)
 	s.mu.Unlock()
 	if err := s.saveJobWithRetryUnderPersistLock(ctx, job, "message_queue_delete"); err != nil {
 		s.mu.Lock()
 		restoreMessageQueueState(job, previous)
+		job.ActiveTaskPush = previous.ActiveTaskPush
+		job.TaskPushResults = previous.TaskPushResults
 		s.mu.Unlock()
 		return model.MessageQueueSnapshot{}, err
 	}

@@ -29,6 +29,8 @@
     "title": "推送消息",
     "inbox": "收件箱",
     "back": "返回推送列表",
+    "fullscreen": "全屏阅读",
+    "exitFullscreen": "退出全屏",
     "empty": "暂无推送消息",
     "select": "选择一条推送消息阅读。",
     "refresh": "刷新",

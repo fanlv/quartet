@@ -122,12 +122,40 @@ details.codex-account-error[open] { padding-bottom: 10px; }
 .codex-account-error pre, pre.codex-account-error { white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.6 ui-monospace, SFMono-Regular, Consolas, monospace; }
 .codex-account-error pre { margin: 0 0 10px; color: var(--fg); }
 .codex-account-notice { color: var(--accent-deep); background: var(--accent-soft); padding: 10px 12px; border-radius: var(--radius-control); font-size: var(--text-control); white-space: pre-wrap; }
-.codex-usage-rings {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 4px 10px;
+.codex-usage-bars {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 144px), 1fr));
+  gap: 6px 12px;
 }
+.codex-usage-bars .usage-tip-anchor { align-items: start; text-align: start; }
+.codex-quota-bar {
+  display: grid;
+  width: 100%;
+  gap: 4px;
+  font-size: var(--text-caption);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.codex-quota-caption { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 6px; }
+.codex-quota-caption span, .codex-quota-amount { color: var(--muted); }
+.codex-quota-caption strong, .codex-quota-amount { font-variant-numeric: tabular-nums; }
+.codex-quota-caption strong { font-weight: 600; }
+.codex-quota-bar meter {
+  --meter-fill: var(--success);
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 4px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--border-strong);
+  overflow: hidden;
+}
+.codex-quota-bar meter[data-tone='warning'] { --meter-fill: var(--warn); }
+.codex-quota-bar meter[data-tone='danger'] { --meter-fill: var(--danger); }
+.codex-quota-bar meter::-webkit-meter-bar { border: 0; background: var(--border-strong); }
+.codex-quota-bar meter::-webkit-meter-optimum-value { background: var(--meter-fill); }
+.codex-quota-bar meter::-moz-meter-bar { background: var(--meter-fill); }
 .codex-reset-cards {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));

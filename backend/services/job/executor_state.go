@@ -233,10 +233,16 @@ func captureTerminalSnapshotLocked(job *model.Job, runOutcome model.RunOutcome, 
 }
 
 func completeTaskPushLocked(job *model.Job, outcome model.RunOutcome, finishedAt int64) {
-	if job.ActiveTaskPush != nil {
-		job.TaskPushResults = job.ActiveTaskPush.Complete(string(outcome), finishedAt, job.TaskPushResults)
-		job.ActiveTaskPush = nil
+	if job.ActiveTaskPush == nil {
+		return
 	}
+	// The current queue item stays in processing until the run exits. Only
+	// messages still waiting to run defer the push.
+	if job.Mode == model.JobModeInteractive && firstWaitingQueueIndex(job.MessageQueue) >= 0 {
+		return
+	}
+	job.TaskPushResults = job.ActiveTaskPush.Complete(string(outcome), finishedAt, job.TaskPushResults)
+	job.ActiveTaskPush = nil
 }
 
 func accumulateTurnDuration(job *model.Job, terminalAt int64) {

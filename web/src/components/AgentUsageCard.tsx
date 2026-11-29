@@ -27,7 +27,7 @@ import {
   type CodeBuddyUsage,
   type UsageWindow,
 } from '../utils/agentUsage';
-import { CodexUsageRings } from './CodexUsageRings';
+import { CodexUsageIndicators } from './CodexUsageIndicators';
 import { HoverTip, UsageRing } from './UsageRing';
 import './AgentUsageCard.css';
 
@@ -204,7 +204,7 @@ function CodexQuotaDetails({ value }: { value: CodexUsage }) {
     <>
       {value.version && <span className="usage-inline-ver">{value.version}</span>}
       {email ? <HoverTip tip={email}>{planChip}</HoverTip> : planLabel && planChip}
-      <CodexUsageRings usage={value} />
+      <CodexUsageIndicators usage={value} />
       {!hasRateWindow && !value.spend_limit && (
         <span className="usage-lane-label">{t('agentUsage.codexUsageUnavailable')}</span>
       )}

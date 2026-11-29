@@ -86,7 +86,7 @@
 
 用量卡片先显示 CLI 版本，再显示套餐、额度或金额。 [AgentUsageCard](../web/src/components/AgentUsageCard.tsx)
 
-用量统一展示已用比例或金额。Web 和 iOS 的 Codex 聊天栏与账号页使用同款圆环，窗口时长放在环内，圆弧随已用比例增长。账号页同时显示已用百分比。 [Codex 用量圆环](../web/src/components/CodexUsageRings.tsx)
+用量统一展示已用比例或金额。Web 和 iOS 的 Codex 账号页使用横向进度条展示已用比例，并显示百分比和已有的支出金额。聊天栏使用圆环，窗口时长放在环内，圆弧随已用比例增长。 [Codex 用量组件](../web/src/components/CodexUsageIndicators.tsx)
 
 Codex 工作区可显示个人支出额度、已用金额和重置时间。 [Magpie 项目](https://github.com/yetone/magpie) · [Codex 工作区用量案例](https://github.com/yetone/magpie/issues/4259)
 

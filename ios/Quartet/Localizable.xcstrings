@@ -97,6 +97,9 @@
         "en": { "stringUnit": { "state": "translated", "value": "Push message" } }
       }
     },
+    "全屏阅读": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Read fullscreen" } } }
+    },
     "暂无推送消息": {
       "localizations": {
         "en": { "stringUnit": { "state": "translated", "value": "No push messages" } }
