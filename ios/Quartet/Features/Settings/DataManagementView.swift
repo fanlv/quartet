@@ -5,10 +5,12 @@ import UIKit
 struct DataManagementView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.locale) private var locale
+    @Environment(\.scenePhase) private var scenePhase
 
     @State private var report: StorageOverview?
     @State private var reportConnection: Connection?
     @State private var revision = 0
+    @State private var refreshRequested = false
     @State private var isLoading = true
     @State private var loadError = ""
     @State private var cleanupNotice: AgentSettingsMessage?
@@ -16,6 +18,7 @@ struct DataManagementView: View {
     @State private var confirmsCleanup = false
     @State private var cleaningIDs: [String] = []
     @State private var copiedPath: String?
+    @State private var historyTarget: StorageHistoryTarget?
 
     private struct Connection: Equatable {
         let address: String
@@ -25,21 +28,23 @@ struct DataManagementView: View {
     private struct Scan: Equatable {
         let connection: Connection
         let revision: Int
+        let phase: ScenePhase
     }
 
     private var connection: Connection {
         Connection(address: model.serverAddress, revision: model.connectionRevision)
     }
 
-    private var scanRequest: Scan { Scan(connection: connection, revision: revision) }
+    private var scanRequest: Scan { Scan(connection: connection, revision: revision, phase: scenePhase) }
     private var isCleaning: Bool { !cleaningIDs.isEmpty }
+    private var isRefreshing: Bool { reportConnection == connection && report?.refreshing == true && loadError.isEmpty }
 
     var body: some View {
         Group {
             if let report, reportConnection == connection {
                 content(report)
             } else if !loadError.isEmpty && reportConnection == connection {
-                AgentSettingsLoadFailure(detail: loadError, onRetry: refresh)
+                AgentSettingsLoadFailure(detail: loadError) { reload() }
             } else {
                 AgentSettingsLoadingView(title: "正在统计存储占用…")
             }
@@ -47,14 +52,14 @@ struct DataManagementView: View {
         .background(QuartetTheme.canvas)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button(action: refresh) {
+                Button { reload(refresh: report?.refreshing != nil && reportConnection == connection) } label: {
                     Image(systemName: "arrow.clockwise")
                         .font(.quartet(.control, weight: .semibold))
                         .frame(minWidth: 44, minHeight: 44)
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(QuartetTheme.accent)
-                .disabled(isLoading || isCleaning)
+                .disabled(isLoading || isRefreshing || isCleaning)
                 .accessibilityLabel("刷新占用")
                 .accessibilityIdentifier("storage-refresh")
             }
@@ -67,6 +72,11 @@ struct DataManagementView: View {
             if !ids.isEmpty { await cleanup(ids, from: source) }
         }
         .onDisappear { cleaningIDs = [] }
+        .sheet(item: $historyTarget) { target in
+            StorageHistoryCleanupSheet(target: target, workspaces: report?.workspaces ?? []) { reload() }
+                .presentationDetents([.medium, .large])
+                .quartetSheetStyle()
+        }
         .alert("清理所选数据？", isPresented: $confirmsCleanup, presenting: confirmation) { items in
             Button("关闭", role: .cancel) {}
             Button("清理", role: .destructive) {
@@ -87,23 +97,13 @@ struct DataManagementView: View {
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: 12) {
                 overview(report: report, items: managed)
-                if !loadError.isEmpty {
-                    Button {
-                        model.present(APIError(summary: "读取存储占用失败", detail: loadError))
-                    } label: {
-                        Label("读取存储占用失败", systemImage: "exclamationmark.triangle")
-                            .frame(minHeight: 44)
-                    }
-                    .buttonStyle(.plain)
-                    .font(.quartet(.detail, weight: .semibold))
-                    .foregroundStyle(QuartetTheme.failed)
-                    .accessibilityIdentifier("storage-load-error")
-                }
+                if let error = report.error { errorButton("更新存储缓存失败", detail: error, identifier: "storage-cache-error") }
+                if !loadError.isEmpty { errorButton("读取存储占用失败", detail: loadError, identifier: "storage-load-error") }
                 if let cleanupNotice {
                     AgentSettingsMessageView(cleanupNotice)
                         .accessibilityIdentifier("storage-cleanup-feedback")
                 }
-                storageGroup("Quartet 数据", items: managed)
+                if !managed.isEmpty { storageGroup("Quartet 数据", items: managed) }
                 if !dependencies.isEmpty {
                     storageGroup("外部存储依赖", items: dependencies)
                 }
@@ -112,40 +112,65 @@ struct DataManagementView: View {
         }
     }
 
+    private func errorButton(_ title: String, detail: String, identifier: String) -> some View {
+        Button {
+            model.present(APIError(summary: title, detail: detail))
+        } label: {
+            Label(title.localized(in: locale), systemImage: "exclamationmark.triangle")
+                .frame(minHeight: 44)
+        }
+        .buttonStyle(.plain)
+        .font(.quartet(.detail, weight: .semibold))
+        .foregroundStyle(QuartetTheme.failed)
+        .accessibilityIdentifier(identifier)
+    }
+
     private func overview(report: StorageOverview, items: [StorageItem]) -> some View {
         let cleanable = items.filter { ($0.cleanupBytes ?? 0) > 0 }
         let used = items.reduce(Int64(0)) { $0 + ($1.bytes ?? 0) }
         let reclaimable = cleanable.reduce(Int64(0)) { $0 + ($1.cleanupBytes ?? 0) }
-        let hasPartial = items.contains { $0.error != nil }
+        let hasCachedSizes = items.contains { $0.cachedAt != nil }
+        let usedLabel = (!hasCachedSizes && items.contains { $0.error != nil } ? "≥ " : "") + size(used)
 
         return AgentSettingsCard("服务存储") {
+            if let date = report.scannedAt {
+                agentSettingsHint(AppLanguage.localizedFormat("上次扫描 %@", formatDate(date)))
+                    .accessibilityIdentifier("storage-last-scan")
+            }
+            if isRefreshing {
+                agentSettingsHint("正在后台统计存储占用…")
+                    .accessibilityIdentifier("storage-refreshing")
+            }
             agentSettingsFieldLabel("本地文件（LOCAL_MEMORY）")
             pathRow(report.root, identifier: "root")
-            agentSettingsDivider()
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .top, spacing: 24) {
-                    usageMetric("Quartet 数据占用", value: (hasPartial ? "≥ " : "") + size(used))
-                    usageMetric("可清理大小", value: size(reclaimable))
+            if report.hasMeasurements {
+                agentSettingsDivider()
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .top, spacing: 24) {
+                        usageMetric("Quartet 数据占用", value: usedLabel)
+                        usageMetric("可快速清理大小", value: size(reclaimable))
+                    }
+                    VStack(alignment: .leading, spacing: 12) {
+                        usageMetric("Quartet 数据占用", value: usedLabel)
+                        usageMetric("可快速清理大小", value: size(reclaimable))
+                    }
                 }
-                VStack(alignment: .leading, spacing: 12) {
-                    usageMetric("Quartet 数据占用", value: (hasPartial ? "≥ " : "") + size(used))
-                    usageMetric("可清理大小", value: size(reclaimable))
+                agentSettingsHint("占用按普通文件大小汇总。工作空间和工具目录单独统计。")
+                if hasCachedSizes { agentSettingsHint("部分目录沿用上次成功统计的大小。") }
+                Button {
+                    selectForCleanup(cleanable)
+                } label: {
+                    Label((isCleaning ? "正在清理…" : "快速清理").localized(in: locale), systemImage: "trash")
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background(QuartetTheme.elevated, in: RoundedRectangle(cornerRadius: 12))
+                        .foregroundStyle(QuartetTheme.failed)
                 }
+                .buttonStyle(.plain)
+                .font(.quartet(.control, weight: .semibold))
+                .disabled(cleanable.isEmpty || isLoading || isCleaning)
+                .opacity(cleanable.isEmpty || isLoading ? 0.55 : 1)
+                .accessibilityIdentifier("storage-clean-all")
             }
-            agentSettingsHint("占用按普通文件大小汇总。工作空间和工具目录单独统计。")
-            Button {
-                selectForCleanup(cleanable)
-            } label: {
-                Label((isCleaning ? "正在清理…" : "快速清理").localized(in: locale), systemImage: "trash")
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .background(QuartetTheme.elevated, in: RoundedRectangle(cornerRadius: 12))
-                    .foregroundStyle(QuartetTheme.failed)
-            }
-            .buttonStyle(.plain)
-            .font(.quartet(.control, weight: .semibold))
-            .disabled(cleanable.isEmpty || isLoading || isCleaning)
-            .opacity(cleanable.isEmpty || isLoading ? 0.55 : 1)
-            .accessibilityIdentifier("storage-clean-all")
         }
     }
 
@@ -192,6 +217,9 @@ struct DataManagementView: View {
                 agentSettingsFieldLabel("实际路径")
                 pathRow(resolvedPath, identifier: "\(item.id)-resolved")
             }
+            if let date = item.cachedAt {
+                agentSettingsHint(AppLanguage.localizedFormat("沿用 %@ 的占用", formatDate(date)))
+            }
             if let error = item.error {
                 Button("查看扫描错误") {
                     model.present(APIError(summary: "读取存储占用失败", detail: error))
@@ -216,7 +244,22 @@ struct DataManagementView: View {
                 .accessibilityLabel(AppLanguage.localizedFormat("清理%@", itemTitle(item)))
                 .accessibilityIdentifier("storage-clean-\(item.id)")
             }
+            if report?.workspaces != nil, let target = StorageHistoryTarget(rawValue: item.id), model.can(target.permission) {
+                Button {
+                    historyTarget = target
+                } label: {
+                    Label("按日期清理", systemImage: "calendar")
+                        .frame(minHeight: 44)
+                }
+                .buttonStyle(.plain)
+                .font(.quartet(.control, weight: .semibold))
+                .foregroundStyle(QuartetTheme.failed)
+                .disabled(isLoading || isCleaning)
+                .accessibilityLabel(target.actionTitle.localized(in: locale))
+                .accessibilityIdentifier("storage-history-\(item.id)")
+            }
         }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("storage-item-\(item.id)")
     }
 
@@ -230,10 +273,12 @@ struct DataManagementView: View {
 
     private func rowUsage(_ item: StorageItem) -> some View {
         let value: String
-        if item.missing == true {
+        if item.pathOnly == true {
+            value = "仅显示路径".localized(in: locale)
+        } else if item.missing == true {
             value = "尚未创建".localized(in: locale)
         } else if let bytes = item.bytes {
-            value = (item.error == nil ? "" : "≥ ") + size(bytes)
+            value = (item.error != nil && item.cachedAt == nil ? "≥ " : "") + size(bytes)
         } else {
             value = "未知".localized(in: locale)
         }
@@ -272,12 +317,14 @@ struct DataManagementView: View {
         confirmsCleanup = true
     }
 
-    private func refresh() {
+    private func reload(refresh: Bool = false) {
+        refreshRequested = refresh
         isLoading = true
         revision += 1
     }
 
     private func load(_ request: Scan) async {
+        guard !Task.isCancelled, scanRequest == request else { return }
         if reportConnection != request.connection {
             report = nil
             reportConnection = request.connection
@@ -286,18 +333,35 @@ struct DataManagementView: View {
             confirmsCleanup = false
             cleaningIDs = []
             copiedPath = nil
+            historyTarget = nil
+            refreshRequested = false
+            loadError = ""
         }
+        guard request.phase == .active else { return }
         isLoading = true
-        loadError = ""
-        do {
-            let next = try await model.storageOverview()
-            guard !Task.isCancelled, scanRequest == request else { return }
-            report = next
-        } catch {
-            guard !Task.isCancelled, scanRequest == request else { return }
-            loadError = (error as? APIError)?.detail ?? String(describing: error)
-        }
-        isLoading = false
+        var refresh = refreshRequested
+        refreshRequested = false
+        repeat {
+            var delay = Duration.seconds(60)
+            do {
+                let next = try await model.storageOverview(refresh: refresh)
+                guard !Task.isCancelled, scanRequest == request else { return }
+                report = next
+                loadError = ""
+                if next.refreshing == nil {
+                    // Older servers scan on GET.
+                    isLoading = false
+                    return
+                }
+                if next.refreshing == true { delay = .seconds(2) }
+            } catch {
+                guard !Task.isCancelled, scanRequest == request else { return }
+                loadError = (error as? APIError)?.detail ?? String(describing: error)
+            }
+            isLoading = false
+            refresh = false
+            try? await Task.sleep(for: delay)
+        } while !Task.isCancelled && scanRequest == request
     }
 
     private func cleanup(_ ids: [String], from source: Connection) async {
@@ -322,11 +386,16 @@ struct DataManagementView: View {
             model.present(error)
         }
         cleaningIDs = []
-        refresh()
+        reload()
     }
 
     private func size(_ bytes: Int64) -> String {
         bytes.formatted(.byteCount(style: .binary).locale(locale))
+    }
+
+    private func formatDate(_ value: String) -> String {
+        guard let date = try? Date.ISO8601FormatStyle().parse(value) else { return value }
+        return date.formatted(.dateTime.year().month().day().hour().minute().locale(locale))
     }
 
     private func itemTitle(_ item: StorageItem) -> String {

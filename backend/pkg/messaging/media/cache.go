@@ -1,6 +1,6 @@
-// Package media owns platform-agnostic IM attachment directories. Media that
-// is referenced by a persisted message is stored under Quartet data and is
-// never swept. Disposable processing files use a separate runtime cache.
+// Package media owns platform-agnostic IM attachment directories. Persistent
+// message media lives with uploads, where it can be removed by manual data
+// cleanup. The automatic sweeper handles disposable processing files.
 package media
 
 import (

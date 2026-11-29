@@ -269,15 +269,15 @@ func loggerMiddleware() app.HandlerFunc {
 			return
 		}
 
-		reqBody := truncate(string(c.Request.Body()), 500)
-		responseRedacted := false
-		if strings.HasPrefix(reqPath, "/api/v1/auth/") || strings.HasPrefix(reqPath, "/api/v1/push/") || strings.HasPrefix(reqPath, "/api/v1/agent/codex/accounts") || reqPath == "/api/v1/users" || strings.HasSuffix(reqPath, "/reset-password") {
+		var reqBody, respBody string
+		if strings.HasPrefix(reqPath, "/api/v1/auth/") || strings.HasPrefix(reqPath, "/api/v1/push/") ||
+			strings.HasPrefix(reqPath, "/api/v1/system/apns") || strings.HasPrefix(reqPath, "/api/v1/agent/codex/accounts") ||
+			reqPath == "/api/v1/users" || strings.HasSuffix(reqPath, "/reset-password") {
 			reqBody = "[redacted authentication payload]"
-			responseRedacted = true
-		}
-		respBody := truncate(string(c.Response.Body()), 500)
-		if responseRedacted {
 			respBody = "[redacted authentication response]"
+		} else {
+			reqBody = truncate(string(c.Request.Body()), 500)
+			respBody = truncate(string(c.Response.Body()), 500)
 		}
 		if respBody == "" {
 			ct := strings.ToLower(string(c.Response.Header.ContentType()))

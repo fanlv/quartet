@@ -90,6 +90,14 @@ func (s *serviceImpl) updateJobField(jobID string, mutate, mirror func(j *model.
 // snapshot. Callers should still wait for the run to exit before cleaning up
 // on-disk artefacts.
 func (s *serviceImpl) MarkDeleted(jobID string) error {
+	_, err := s.markDeleted(jobID, nil)
+	return err
+}
+
+// eligible, when supplied, runs under the shard and job locks before any
+// persistent mutation. A history cleanup keeps the original timestamp on
+// its tombstone so retrying a partial deletion can find it by the same date.
+func (s *serviceImpl) markDeleted(jobID string, eligible func(*model.Job) bool) (bool, error) {
 	lock := s.persistLock(jobID)
 	lock.Lock()
 	defer lock.Unlock()
@@ -98,23 +106,29 @@ func (s *serviceImpl) MarkDeleted(jobID string) error {
 	existing, ok := s.jobs[jobID]
 	if !ok {
 		s.mu.Unlock()
-		return ErrJobNotFound
+		return false, ErrJobNotFound
+	}
+	if eligible != nil && !eligible(existing) {
+		s.mu.Unlock()
+		return false, nil
 	}
 	if existing.Deleted {
 		s.mu.Unlock()
-		return nil
+		return true, nil
 	}
 	cp := existing.DeepCopy()
 	cp.Deleted = true
-	cp.UpdatedAt = time.Now()
+	if eligible == nil {
+		cp.UpdatedAt = time.Now()
+	}
 	s.mu.Unlock()
 
 	repo, err := s.getOrCreateRepo(cp.WorkspaceID)
 	if err != nil {
-		return fmt.Errorf("get repo for workspace %s failed: %w", cp.WorkspaceID, err)
+		return false, fmt.Errorf("get repo for workspace %s failed: %w", cp.WorkspaceID, err)
 	}
 	if err := repo.Save(cp.ID, cp); err != nil {
-		return err
+		return false, err
 	}
 
 	s.mu.Lock()
@@ -124,7 +138,7 @@ func (s *serviceImpl) MarkDeleted(jobID string) error {
 	}
 	s.mu.Unlock()
 	s.bumpListVersion(cp.WorkspaceID)
-	return nil
+	return true, nil
 }
 
 func (s *serviceImpl) UpdateTitle(jobID string, title string) error {

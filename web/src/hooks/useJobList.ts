@@ -53,6 +53,8 @@ interface UseJobListOptions {
   // When true, all fetching is completely disabled. Useful for share/readonly
   // pages where the job list is not needed.
   disabled?: boolean;
+  // Bump when an external action changes the list, such as bulk deletion.
+  refreshKey?: number;
 }
 
 interface UseJobListReturn {
@@ -120,6 +122,7 @@ export function useJobList(options: UseJobListOptions = {}): UseJobListReturn {
     activePollIntervalMs = DEFAULT_ACTIVE_POLL_INTERVAL_MS,
     refetchOnFocus = true,
     disabled = false,
+    refreshKey,
   } = options;
 
   const [jobs, setJobs] = useState<JobSummary[]>([]);
@@ -337,11 +340,11 @@ export function useJobList(options: UseJobListOptions = {}): UseJobListReturn {
     setJobs((prev) => prev.map((j) => (j.id === jobId ? { ...j, ...patch } : j)).sort(compareJobs));
   }, []);
 
-  // Initial load + workspace changes reset the list.
+  // Initial load, workspace changes, and explicit invalidations reset the list.
   useEffect(() => {
     if (disabled) return;
     void refresh();
-  }, [refresh, disabled]);
+  }, [refresh, disabled, refreshKey]);
 
   // Polling + focus refetch. Poll interval adapts to whether anything is
   // running.

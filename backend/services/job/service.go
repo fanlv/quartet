@@ -3,6 +3,7 @@ package job
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/cloudwego/eino/schema"
 	"github.com/fanlv/quartet/backend/pkg/fileserver"
@@ -31,6 +32,12 @@ type Service interface {
 	GetWithSnapshotSeq(jobID string) (*model.Job, uint64, bool)
 	List() []*model.Job
 	ListByWorkspace(wsID string) []*model.Job
+	// HistoryCleanupCandidates returns old, idle records in a workspace and
+	// the number of matching records still running or holding queued messages.
+	HistoryCleanupCandidates(wsID string, before time.Time) ([]*model.Job, int)
+	// MarkHistoryDeleted installs the usual deletion tombstone only if the
+	// previewed record is still eligible under the job's persistence lock.
+	MarkHistoryDeleted(preview *model.Job, before time.Time) (bool, error)
 	// ListByWorkspacePaged returns a slice of JobSummary for a workspace (or all
 	// workspaces when wsID is empty), ordered by pinned jobs first, then
 	// UpdatedAt DESC with ID as tiebreaker. Cursor is an opaque string returned by a previous call's

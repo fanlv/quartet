@@ -56,7 +56,7 @@ func measureCache(ctx context.Context, memory string, item *model.StorageItem) {
 		item.Error = err.Error()
 		return
 	}
-	root, err := openCacheRoot(memory, item.Path)
+	root, err := openStorageRoot(memory, item.Path)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			setScanError(item, err)
@@ -85,20 +85,19 @@ func measureCache(ctx context.Context, memory string, item *model.StorageItem) {
 	}
 }
 
-// Open the configured cache one component at a time. Cache directories must
-// be real directories inside LOCAL_MEMORY. Verify their identities after
-// opening so a concurrent rename or link replacement cannot retarget cleanup.
-func openCacheRoot(memory, cache string) (*os.Root, error) {
-	relative, err := filepath.Rel(memory, cache)
+// Managed cleanup opens each component as a real directory and pins it by
+// identity, so a symlink or concurrent replacement cannot retarget a sweep.
+func openStorageRoot(memory, dir string) (*os.Root, error) {
+	relative, err := filepath.Rel(memory, dir)
 	if err != nil || relative == "." || !filepath.IsLocal(relative) {
-		return nil, fmt.Errorf("cache path %s is outside %s", cache, memory)
+		return nil, fmt.Errorf("cleanup path %s is outside %s", dir, memory)
 	}
 	root, err := os.OpenRoot(memory)
 	if err != nil {
 		return nil, err
 	}
 	for _, part := range strings.Split(relative, string(os.PathSeparator)) {
-		child, err := openCacheChild(root, part)
+		child, err := openStorageChild(root, part)
 		root.Close()
 		if err != nil {
 			return nil, err
@@ -108,7 +107,7 @@ func openCacheRoot(memory, cache string) (*os.Root, error) {
 	return root, nil
 }
 
-func openCacheChild(parent *os.Root, name string) (*os.Root, error) {
+func openStorageChild(parent *os.Root, name string) (*os.Root, error) {
 	expected, err := parent.Lstat(name)
 	if err != nil {
 		return nil, err
@@ -123,7 +122,7 @@ func openCacheChild(parent *os.Root, name string) (*os.Root, error) {
 	}
 	actual, err := child.Stat(".")
 	if err == nil && !os.SameFile(expected, actual) {
-		err = fmt.Errorf("cache directory changed while opening %s", path)
+		err = fmt.Errorf("cleanup directory changed while opening %s", path)
 	}
 	if err != nil {
 		child.Close()
@@ -184,7 +183,7 @@ func (s *Service) clearCache(ctx context.Context, result *model.StorageCleanupRe
 	if err != nil {
 		return err
 	}
-	root, err := openCacheRoot(memory, cache)
+	root, err := openStorageRoot(memory, cache)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}

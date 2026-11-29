@@ -52,6 +52,8 @@ Sophia 是 Quartet 的原生 SwiftUI 客户端，面向个人内部分发和局�
 
 ## 配置任务推送
 
+已有 Apple Developer 的 `.p8` 后，具备系统管理权限的账号可在 Quartet Web 的「设置 → APNs 推送」上传并启用密钥。页面会显示原有手工配置，支持即时切换、停用、删除本地密钥或向自己已登记的匹配设备发送测试。
+
 1. 在自己的 Apple Developer Team 下注册 App ID，开启 Push Notifications 并创建授权该 Bundle ID 的 APNs 密钥。开发签名使用沙箱，TestFlight 构建使用生产环境。 [Apple 令牌认证](https://developer.apple.com/documentation/usernotifications/establishing-a-token-based-connection-to-apns) · [签名环境](https://developer.apple.com/documentation/bundleresources/entitlements/aps-environment)
 2. 以 Quartet 后端运行账号创建 `$LOCAL_MEMORY/var/quartet/secrets/apns/`，将下载的 `.p8` 放入其中。在 macOS 和 Linux 上设置目录权限 `0700`、私钥权限 `0600`。默认文件名为 `AuthKey_<Key ID>.p8`。将私钥目录和 `$LOCAL_MEMORY/var/quartet/state/apns/` 排除在 Git 和跨机器同步之外。
 3. 在 `$LOCAL_MEMORY/quartet/config/apns.json` 写入部署参数。以下值是占位符，每个后端配置一套 Bundle ID 和环境。可选的 `keyFile` 使用私钥目录中的文件名或绝对路径。

@@ -603,6 +603,7 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
     workspaceId: filterWorkspaceId || undefined,
     excludeScheduled: true,
     disabled: !canReadJobs,
+    refreshKey,
   });
   const [jobHistoryExpanded, setJobHistoryExpanded] = useState(true);
   const loadMoreSentinelRef = useRef<HTMLDivElement>(null);

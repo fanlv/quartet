@@ -7,7 +7,7 @@ const SettingsPanel = lazy(() =>
   import('./SettingsPanel').then((module) => ({ default: module.SettingsPanel })),
 );
 
-export type SettingsTab = 'general' | 'workspace' | 'message-presets' | 'account' | 'users' | 'roles' | 'eino' | 'prompt' | 'skill' | 'agents' | 'im' | 'lark' | 'wechat' | 'storage' | 'logs';
+export type SettingsTab = 'general' | 'workspace' | 'message-presets' | 'account' | 'users' | 'roles' | 'eino' | 'prompt' | 'skill' | 'agents' | 'im' | 'lark' | 'wechat' | 'storage' | 'apns' | 'logs';
 export type SettingsNavTab = Exclude<SettingsTab, 'users' | 'roles' | 'lark' | 'wechat'>;
 
 interface SettingsProps {
@@ -23,6 +23,7 @@ const tabDefs: { key: SettingsNavTab; labelKey: string; icon: string; permission
   { key: 'general', labelKey: 'settings.tabs.general', icon: '⚙️', permission: 'config.write' },
   { key: 'workspace', labelKey: 'settings.tabs.workspace', icon: '🗂️', permission: 'workspace.write' },
   { key: 'storage', labelKey: 'settings.tabs.storage', icon: '💾', permission: 'system.manage' },
+  { key: 'apns', labelKey: 'settings.tabs.apns', icon: '🔔', permission: 'system.manage' },
   { key: 'message-presets', labelKey: 'settings.tabs.messagePresets', icon: '💬', anyPermissions: ['config.read', 'workspace.read'] },
   { key: 'account', labelKey: 'settings.tabs.accountManagement', icon: '👤' },
   { key: 'eino', labelKey: 'settings.tabs.eino', icon: '🤖', permission: 'config.write' },

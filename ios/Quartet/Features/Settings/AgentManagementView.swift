@@ -325,6 +325,7 @@ struct AgentSettingsSaveBar: View {
     let isEnabled: Bool
     let message: AgentSettingsMessage?
     let identifier: String
+    let destructive: Bool
     let action: () -> Void
 
     init(
@@ -334,6 +335,7 @@ struct AgentSettingsSaveBar: View {
         isEnabled: Bool,
         message: AgentSettingsMessage? = nil,
         identifier: String,
+        destructive: Bool = false,
         action: @escaping () -> Void
     ) {
         self.title = title
@@ -342,6 +344,7 @@ struct AgentSettingsSaveBar: View {
         self.isEnabled = isEnabled
         self.message = message
         self.identifier = identifier
+        self.destructive = destructive
         self.action = action
     }
 
@@ -353,19 +356,19 @@ struct AgentSettingsSaveBar: View {
                     .accessibilityIdentifier("\(identifier)-feedback")
             }
 
-            Button {
+            Button(role: destructive ? .destructive : nil) {
                 quartetDismissKeyboard()
                 action()
             } label: {
                 HStack(spacing: 8) {
-                    if isSaving { ProgressView().tint(QuartetTheme.onAccent) }
+                    if isSaving { ProgressView().tint(destructive ? QuartetTheme.onDanger : QuartetTheme.onAccent) }
                     Text(LocalizedStringKey(isSaving ? savingTitle : title))
                         .font(.quartet(.control, weight: .semibold))
                 }
-                .foregroundStyle(QuartetTheme.onAccent)
+                .foregroundStyle(destructive ? QuartetTheme.onDanger : QuartetTheme.onAccent)
                 .frame(maxWidth: .infinity)
                 .frame(height: 50)
-                .background(QuartetTheme.accent, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .background(destructive ? QuartetTheme.failed : QuartetTheme.accent, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
             .buttonStyle(.plain)
             .disabled(isSaving || !isEnabled)

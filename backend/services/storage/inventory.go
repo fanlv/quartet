@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"os/user"
 	"path/filepath"
 	"sync"
 	"time"
@@ -22,6 +23,7 @@ const (
 )
 
 type Service struct {
+	inventory inventoryState
 	cleanupMu sync.Mutex
 	iconMu    sync.RWMutex
 }
@@ -42,8 +44,8 @@ func managedLocations() []location {
 	return []location{
 		{CacheID, typepath.QuartetCacheDir},
 		{"configuration", typepath.QuartetConfigDir},
-		{"tasks", func() (string, error) { return typepath.LocalWorkspacesDir(), nil }},
-		{"uploads", typepath.UploadsDir},
+		{TasksID, func() (string, error) { return typepath.LocalWorkspacesDir(), nil }},
+		{UploadsID, typepath.UploadsDir},
 		{"im", func() (string, error) { return filepath.Dir(typepath.IMJobMappingDir()), nil }},
 		{"wechat", func() (string, error) { return filepath.Dir(typepath.WeChatAccountsDir()), nil }},
 		{"user-input", func() (string, error) { return typepath.UserInputDir(), nil }},
@@ -58,94 +60,160 @@ func managedLocations() []location {
 	}
 }
 
-// Overview scans only the server's configured storage. Other directories can
-// overlap the managed locations, so they remain separate from Quartet's total.
-func (s *Service) Overview(ctx context.Context, dependencies []model.StorageItem) (model.StorageOverview, error) {
-	memory, err := typepath.LocalMemoryDir()
-	if err != nil {
-		return model.StorageOverview{}, err
-	}
-	report := model.StorageOverview{Root: memory, Items: make([]model.StorageItem, 0)}
-	managedCtx, cancel := context.WithTimeout(ctx, 12*time.Second)
-	defer cancel()
+// scanInventory keeps dependency sizes separate from Quartet's total because
+// dependency directories can overlap the managed locations.
+func scanInventory(ctx context.Context, memory string, dependencies []model.StorageItem) model.StorageInventory {
+	locations := managedLocations()
+	managed := make([]model.StorageItem, len(locations))
+	var scans []func(context.Context)
 	dataChildren := make(map[string]bool)
-	for _, loc := range managedLocations() {
+	for i, loc := range locations {
 		path, err := loc.resolve()
-		item := model.StorageItem{ID: loc.id, Kind: managedStorage, Path: path}
+		item := &managed[i]
+		*item = model.StorageItem{ID: loc.id, Kind: managedStorage, Path: path}
 		if err != nil {
 			item.Error = err.Error()
-		} else {
-			switch loc.id {
-			case "tasks", "uploads", "im", "wechat", "user-input":
-				dataChildren[filepath.Base(path)] = true
-				measure(managedCtx, &item, nil)
-			case "data":
-				measure(managedCtx, &item, dataChildren)
-			case CacheID:
-				measureCache(managedCtx, memory, &item)
-			default:
-				measure(managedCtx, &item, nil)
-			}
+			continue
 		}
-		report.Items = append(report.Items, item)
+		switch loc.id {
+		case TasksID, UploadsID, "im", "wechat", "user-input":
+			dataChildren[filepath.Base(path)] = true
+		}
+		scans = append(scans, func(ctx context.Context) {
+			switch loc.id {
+			case "data":
+				measure(ctx, item, dataChildren)
+			case CacheID:
+				measureCache(ctx, memory, item)
+			default:
+				measure(ctx, item, nil)
+			}
+		})
 	}
-	log, launcherLogs := logInventory()
-	report.Items = append(report.Items, log)
-	report.Items = append(report.Items, launcherLogs...)
+	scans = append(scans, dependencyScans(dependencies)...)
+	runInventoryScans(ctx, scans)
 
-	// A workspace can be an entire home directory or a mounted volume.
-	// Bound optional scans independently so that they cannot crowd out the
-	// inventory of the instance itself.
-	dependencyCtx, cancelDependencies := context.WithTimeout(ctx, 4*time.Second)
-	defer cancelDependencies()
-	measureDependencies(dependencyCtx, dependencies)
-	report.Items = append(report.Items, dependencies...)
-	return report, nil
+	log, launcherLogs := logInventory()
+	items := append(managed, log)
+	items = append(items, launcherLogs...)
+	items = append(items, dependencies...)
+	finished := time.Now().UTC().Truncate(time.Second)
+	return model.StorageInventory{Root: memory, Items: items, ScannedAt: &finished}
 }
 
-func measureDependencies(ctx context.Context, items []model.StorageItem) {
-	var scans sync.WaitGroup
-	scans.Add(min(4, len(items)))
-	jobs := make(chan *model.StorageItem)
-	for range min(4, len(items)) {
+func runInventoryScans(ctx context.Context, scans []func(context.Context)) {
+	var workers sync.WaitGroup
+	jobs := make(chan func(context.Context))
+	for range min(4, len(scans)) {
+		workers.Add(1)
 		go func() {
-			defer scans.Done()
-			for item := range jobs {
-				if item.Path == "" || item.Error != "" {
-					continue
-				}
-				scanCtx, cancel := context.WithTimeout(ctx, 1500*time.Millisecond)
-				measure(scanCtx, item, nil)
+			defer workers.Done()
+			for scan := range jobs {
+				scanCtx, cancel := context.WithTimeout(ctx, time.Minute)
+				scan(scanCtx)
 				cancel()
 			}
 		}()
 	}
-	for i := range items {
-		items[i].Kind = dependencyStorage
-		jobs <- &items[i]
+	defer workers.Wait()
+	defer close(jobs)
+	for _, scan := range scans {
+		select {
+		case <-ctx.Done():
+			return
+		case jobs <- scan:
+		}
 	}
-	close(jobs)
-	scans.Wait()
 }
 
-func measure(ctx context.Context, item *model.StorageItem, excluded map[string]bool) {
-	if err := ctx.Err(); err != nil {
-		item.Error = fmt.Errorf("scan %s: %w", item.Path, err).Error()
-		return
+func dependencyScans(items []model.StorageItem) []func(context.Context) {
+	home, _ := os.UserHomeDir()
+	homePaths := []string{home}
+	if account, err := user.Current(); err == nil && account.HomeDir != home {
+		homePaths = append(homePaths, account.HomeDir)
 	}
+	var homes []string
+	for _, home := range homePaths {
+		if filepath.IsAbs(home) {
+			if resolved, err := filepath.EvalSymlinks(home); err == nil {
+				homes = append(homes, resolved)
+			}
+		}
+	}
+
+	var scans []func(context.Context)
+	byPath := make(map[string][]*model.StorageItem)
+	for i := range items {
+		item := &items[i]
+		item.Kind = dependencyStorage
+		if item.Path == "" || item.Error != "" {
+			continue
+		}
+		realPath := resolveStoragePath(item)
+		if realPath == "" {
+			continue
+		}
+		// The default workspace points at the user's home. Walking that
+		// folder or its ancestors would include unrelated personal files.
+		if isBroadStoragePath(realPath, homes) {
+			item.PathOnly = true
+			continue
+		}
+		if len(byPath[realPath]) == 0 {
+			scans = append(scans, func(ctx context.Context) {
+				group := byPath[realPath]
+				first := group[0]
+				measureResolved(ctx, first, realPath, nil)
+				for _, alias := range group[1:] {
+					alias.Bytes, alias.Missing, alias.Error = first.Bytes, first.Missing, first.Error
+				}
+			})
+		}
+		byPath[realPath] = append(byPath[realPath], item)
+	}
+	return scans
+}
+
+func isBroadStoragePath(path string, homes []string) bool {
+	if filepath.Dir(path) == path {
+		return true
+	}
+	for _, home := range homes {
+		if rel, err := filepath.Rel(path, home); err == nil && filepath.IsLocal(rel) {
+			return true
+		}
+	}
+	return false
+}
+
+func resolveStoragePath(item *model.StorageItem) string {
 	absolute, err := filepath.Abs(item.Path)
 	if err != nil {
 		item.Error = err.Error()
-		return
+		return ""
 	}
 	item.Path = absolute
 	realPath, err := filepath.EvalSymlinks(absolute)
 	if err != nil {
 		setScanError(item, err)
-		return
+		return ""
 	}
 	if realPath != absolute {
 		item.ResolvedPath = realPath
+	}
+	return realPath
+}
+
+func measure(ctx context.Context, item *model.StorageItem, excluded map[string]bool) {
+	if realPath := resolveStoragePath(item); realPath != "" {
+		measureResolved(ctx, item, realPath, excluded)
+	}
+}
+
+func measureResolved(ctx context.Context, item *model.StorageItem, realPath string, excluded map[string]bool) {
+	if err := ctx.Err(); err != nil {
+		item.Error = fmt.Errorf("scan %s: %w", realPath, err).Error()
+		return
 	}
 	info, err := os.Stat(realPath)
 	if err != nil {

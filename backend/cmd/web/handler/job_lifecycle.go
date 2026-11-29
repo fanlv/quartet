@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"hash/fnv"
 	"io"
 	"net/http"
 	"strconv"
@@ -172,12 +173,21 @@ func (h *Handler) deleteMarkedJob(ctx context.Context, job *model.Job) error {
 	if job == nil {
 		return errors.New("job is required")
 	}
+	hash := fnv.New32a()
+	_, _ = hash.Write([]byte(job.ID))
+	lock := &h.jobDeleteLocks[hash.Sum32()%uint32(len(h.jobDeleteLocks))]
+	lock.Lock()
+	defer lock.Unlock()
+
 	// MarkDeleted is serialized with SetGraphRunState. Refresh after that
 	// barrier so a graph run bound between the caller's initial Get and the
 	// tombstone write cannot be mistaken for an interactive-only Job.
-	if updated, ok := h.jobService.Get(job.ID); ok {
-		job = updated
+	updated, ok := h.jobService.Get(job.ID)
+	if !ok || !updated.Deleted {
+		// Another delete may have finished while this request waited.
+		return nil
 	}
+	job = updated
 
 	if err := h.stopAndWait(ctx, job); err != nil {
 		return fmt.Errorf("stop interactive job run before deleting job: %w", err)

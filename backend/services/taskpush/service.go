@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/fanlv/quartet/backend/pkg/logger"
@@ -27,11 +28,18 @@ var (
 
 type Service struct {
 	repo      *repository.TaskPushRepo
-	apns      *apnsClient
-	keyFile   string
-	setupErr  error
+	repoErr   error
 	authorize func(sessionHash, userID string) (bool, error)
 	jobExists func(jobID string) bool
+
+	// Job callbacks use the atomic snapshot so credential writes and in-flight
+	// HTTP requests never delay job completion. The management lock protects
+	// key changes and pins the current client for the duration of each send.
+	managementMu sync.RWMutex
+	keys         *repository.TaskPushKeyRepo
+	keysErr      error
+	keyring      repository.APNSKeyring
+	runtime      atomic.Pointer[apnsRuntime]
 
 	mu       sync.Mutex
 	observed map[string]model.TaskPushEvent
@@ -40,25 +48,29 @@ type Service struct {
 
 func NewService(authorize func(string, string) (bool, error), jobExists func(string) bool) *Service {
 	repo, repoErr := repository.NewTaskPushRepo()
-	apns, keyFile, configErr := loadAPNS()
-	return &Service{
-		repo: repo, apns: apns, keyFile: keyFile, setupErr: errors.Join(repoErr, configErr),
+	service := &Service{
+		repo: repo, repoErr: repoErr,
 		authorize: authorize, jobExists: jobExists,
 		observed: make(map[string]model.TaskPushEvent), wake: make(chan struct{}, 1),
 	}
+	service.initializeKeys()
+	return service
 }
 
-func (s *Service) Available() bool { return s != nil && s.apns != nil && s.setupErr == nil }
+func (s *Service) Available() bool { return s != nil && s.available(s.runtime.Load()) }
 
-func (s *Service) KeyFile() string { return s.keyFile }
+func (s *Service) available(runtime *apnsRuntime) bool {
+	return s.repo != nil && runtime != nil && runtime.client != nil
+}
 
 func (s *Service) Status(installationID string, principal *model.AuthPrincipal) model.PushRegistrationStatus {
-	status := model.PushRegistrationStatus{Available: s.Available()}
 	if s == nil {
-		return status
+		return model.PushRegistrationStatus{}
 	}
-	if s.setupErr != nil {
-		status.Configuration = s.setupErr.Error()
+	runtime := s.runtime.Load()
+	status := model.PushRegistrationStatus{Available: s.available(runtime)}
+	if err := errors.Join(s.repoErr, runtime.err); err != nil {
+		status.Configuration = err.Error()
 	}
 	if !status.Available {
 		return status
@@ -67,7 +79,7 @@ func (s *Service) Status(installationID string, principal *model.AuthPrincipal) 
 	now := time.Now()
 	for _, device := range state.Devices {
 		if device.InstallationID == installationID && device.UserID == principal.User.ID &&
-			device.SessionHash == principal.SessionHash && s.matches(device, now) {
+			device.SessionHash == principal.SessionHash && matchesAPNSDevice(runtime.client.config, device, now) {
 			status.BindingID = device.ID
 			break
 		}
@@ -83,16 +95,19 @@ func (s *Service) Status(installationID string, principal *model.AuthPrincipal) 
 }
 
 func (s *Service) Register(installationID string, principal *model.AuthPrincipal, req model.PushRegistrationRequest) (model.PushRegistrationStatus, error) {
-	if !s.Available() {
-		var err error
-		if s != nil {
-			err = s.setupErr
-		}
-		return model.PushRegistrationStatus{}, errors.Join(ErrUnavailable, err)
+	if s == nil {
+		return model.PushRegistrationStatus{}, ErrUnavailable
 	}
-	if req.BundleID != s.apns.config.BundleID || req.Environment != s.apns.config.Environment {
+	s.managementMu.RLock()
+	defer s.managementMu.RUnlock()
+	runtime := s.runtime.Load()
+	if !s.available(runtime) {
+		return model.PushRegistrationStatus{}, errors.Join(ErrUnavailable, s.repoErr, runtime.err)
+	}
+	config := runtime.client.config
+	if req.BundleID != config.BundleID || req.Environment != config.Environment {
 		return model.PushRegistrationStatus{}, fmt.Errorf("%w: server expects bundleId %q in %s, app provided %q in %s",
-			ErrInvalid, s.apns.config.BundleID, s.apns.config.Environment, req.BundleID, req.Environment)
+			ErrInvalid, config.BundleID, config.Environment, req.BundleID, req.Environment)
 	}
 	token := strings.ToLower(req.DeviceToken)
 	if _, err := hex.DecodeString(token); err != nil || len(token) == 0 || len(token) > 512 {
@@ -110,7 +125,7 @@ func (s *Service) Register(installationID string, principal *model.AuthPrincipal
 	err = s.repo.Update(func(state *model.PushState) bool {
 		enabledAt := now
 		for key, existing := range state.Devices {
-			if existing.InstallationID == installationID && existing.UserID == principal.User.ID && s.matches(existing, now) {
+			if existing.InstallationID == installationID && existing.UserID == principal.User.ID && matchesAPNSDevice(config, existing, now) {
 				id, enabledAt = key, existing.EnabledAt
 				continue
 			}
@@ -175,7 +190,7 @@ func (s *Service) removeBinding(matches func(model.PushDevice) bool) error {
 		return nil
 	}
 	if s.repo == nil {
-		return s.setupErr
+		return s.repoErr
 	}
 	return s.repo.Update(func(state *model.PushState) bool {
 		changed := false
@@ -189,20 +204,29 @@ func (s *Service) removeBinding(matches func(model.PushDevice) bool) error {
 	})
 }
 
-func (s *Service) matches(device model.PushDevice, now time.Time) bool {
-	return device.BundleID == s.apns.config.BundleID && device.Environment == s.apns.config.Environment &&
+func sameAPNSScope(a, b model.APNSKeyMetadata) bool {
+	return a.BundleID == b.BundleID && a.Environment == b.Environment
+}
+
+func matchesAPNSDevice(cfg model.APNSKeyMetadata, device model.PushDevice, now time.Time) bool {
+	return device.BundleID == cfg.BundleID && device.Environment == cfg.Environment &&
 		device.UpdatedAt.Add(deviceLifetime).After(now)
 }
 
 // Observe runs after the execution result is durable. The worker handles all
 // writes and network requests outside the task's execution lifecycle.
 func (s *Service) Observe(event model.TaskPushEvent) {
-	if !s.Available() || event.UserID == "" || !event.ExpiresAt().After(time.Now()) {
+	runtime := s.runtime.Load()
+	if !s.available(runtime) || event.UserID == "" || !runtime.accepts(event, time.Now()) {
 		return
 	}
 	s.mu.Lock()
 	s.observed[event.ID] = event
 	s.mu.Unlock()
+	s.notifyWorker()
+}
+
+func (s *Service) notifyWorker() {
 	select {
 	case s.wake <- struct{}{}:
 	default:
@@ -210,13 +234,17 @@ func (s *Service) Observe(event model.TaskPushEvent) {
 }
 
 func (s *Service) Run(ctx context.Context) {
-	if !s.Available() {
-		if s.setupErr != nil {
-			logger.Warnf(ctx, "[apns] unable to enable task push: %v", s.setupErr)
-		}
+	if err := errors.Join(s.repoErr, s.runtime.Load().err); err != nil {
+		logger.Warnf(ctx, "[apns] unable to enable task push: %v", err)
+	}
+	if s.repo == nil {
 		return
 	}
-	defer s.apns.http.CloseIdleConnections()
+	defer func() {
+		if client := s.runtime.Load().client; client != nil {
+			client.http.CloseIdleConnections()
+		}
+	}()
 	ticker := time.NewTicker(2 * time.Second)
 	defer ticker.Stop()
 	var pending *deliveryResult
@@ -230,8 +258,10 @@ func (s *Service) Run(ctx context.Context) {
 					if !ok {
 						break
 					}
-					result := s.deliver(ctx, item)
-					pending = &result
+					pending = s.deliver(ctx, item)
+					if pending == nil {
+						break
+					}
 				}
 				if err := s.saveDelivery(*pending); err != nil {
 					logger.Errorf(ctx, "[apns] save delivery %s: %v", pending.delivery.ID, err)
@@ -249,6 +279,12 @@ func (s *Service) Run(ctx context.Context) {
 }
 
 func (s *Service) enqueue(now time.Time) error {
+	s.managementMu.RLock()
+	defer s.managementMu.RUnlock()
+	runtime := s.runtime.Load()
+	if runtime.client == nil {
+		return nil
+	}
 	s.mu.Lock()
 	events := s.observed
 	s.observed = make(map[string]model.TaskPushEvent)
@@ -263,12 +299,12 @@ func (s *Service) enqueue(now time.Time) error {
 		})
 		changed := refs != len(state.Devices)+len(state.Dispatches)
 		for id, event := range events {
-			if _, exists := state.Dispatches[id]; exists || !event.ExpiresAt().After(now) {
+			if _, exists := state.Dispatches[id]; exists || !runtime.accepts(event, now) {
 				continue
 			}
 			deliveries := make(map[string]model.PushDelivery)
 			for bindingID, device := range state.Devices {
-				if device.UserID == event.UserID && s.matches(device, now) && device.EnabledAt.UnixMilli() <= event.FinishedAt {
+				if device.UserID == event.UserID && matchesAPNSDevice(runtime.client.config, device, now) && device.EnabledAt.UnixMilli() <= event.FinishedAt {
 					deliveries[bindingID] = model.PushDelivery{ID: uuid.NewString(), NextAt: now}
 				}
 			}
@@ -293,9 +329,13 @@ type deliveryItem struct {
 }
 
 func (s *Service) nextDelivery(now time.Time) (deliveryItem, bool) {
+	runtime := s.runtime.Load()
+	if runtime.client == nil {
+		return deliveryItem{}, false
+	}
 	state := s.repo.Snapshot()
 	for _, dispatch := range state.Dispatches {
-		if !dispatch.Event.ExpiresAt().After(now) {
+		if !runtime.accepts(dispatch.Event, now) {
 			continue
 		}
 		for bindingID, delivery := range dispatch.Deliveries {
@@ -310,17 +350,22 @@ func (s *Service) nextDelivery(now time.Time) (deliveryItem, bool) {
 type deliveryResult struct {
 	deliveryItem
 	invalidatedAt int64
+	send          model.APNSSendResult
 }
 
-func (s *Service) deliver(ctx context.Context, item deliveryItem) deliveryResult {
+func (s *Service) deliver(ctx context.Context, item deliveryItem) *deliveryResult {
 	now := time.Now().UTC()
-	result := deliveryResult{deliveryItem: item}
+	runtime := s.runtime.Load()
+	if !runtime.accepts(item.event, now) {
+		return nil
+	}
+	result := &deliveryResult{deliveryItem: item}
 	delivery := &result.delivery
 	delivery.Attempts++
 	delivery.LastAttemptAt = now
 	delivery.Finished = true
 	delivery.NextAt = now
-	if !s.matches(item.device, now) || item.device.UserID != item.event.UserID || !s.jobExists(item.event.JobID) {
+	if !matchesAPNSDevice(runtime.client.config, item.device, now) || item.device.UserID != item.event.UserID || !s.jobExists(item.event.JobID) {
 		delivery.Error = "device binding or task is no longer available"
 		return result
 	}
@@ -334,20 +379,25 @@ func (s *Service) deliver(ctx context.Context, item deliveryItem) deliveryResult
 		delivery.Error = "device session no longer has task read permission"
 		return result
 	}
+	s.managementMu.RLock()
+	defer s.managementMu.RUnlock()
+	runtime = s.runtime.Load()
+	if !runtime.accepts(item.event, time.Now()) {
+		return nil
+	}
+	if !matchesAPNSDevice(runtime.client.config, item.device, time.Now()) {
+		delivery.Error = "device binding is no longer available for the active APNs configuration"
+		return result
+	}
 	current := s.repo.Snapshot().Devices[item.bindingID]
 	if current != item.device {
 		result.delivery = item.delivery
 		return result
 	}
-	resp, err := s.apns.send(ctx, item.event, item.device, delivery.ID, now)
+	resp, err := runtime.client.sendTask(ctx, item.event, item.device, delivery.ID)
 	delivery.APNSStatus, delivery.APNSID = resp.Status, resp.ID
-	delivery.Error = ""
-	switch {
-	case err != nil:
-		delivery.Error = err.Error()
-	case resp.Status != http.StatusOK:
-		delivery.Error = fmt.Sprintf("APNs HTTP %d: %s", resp.Status, resp.Reason)
-	}
+	result.send = newSendResult(runtime.client.config.KeyID, resp, err)
+	delivery.Error = result.send.Error
 	if resp.Status == http.StatusGone {
 		result.invalidatedAt = resp.Timestamp
 	}
@@ -376,9 +426,10 @@ func scheduleRetry(delivery *model.PushDelivery, expiresAt time.Time, minimum ti
 
 func (s *Service) saveDelivery(result deliveryResult) error {
 	return s.repo.Update(func(state *model.PushState) bool {
+		changed := recordSendResult(state, result.send)
 		dispatch, ok := state.Dispatches[result.event.ID]
 		if !ok {
-			return false
+			return changed
 		}
 		dispatch.Deliveries[result.bindingID] = result.delivery
 		if result.delivery.APNSStatus == http.StatusGone && result.device == state.Devices[result.bindingID] &&

@@ -9,6 +9,8 @@ struct StorageItem: Decodable, Identifiable, Sendable {
     let bytes: Int64?
     let cleanupBytes: Int64?
     let missing: Bool?
+    let pathOnly: Bool?
+    let cachedAt: String?
     let error: String?
 }
 
@@ -16,6 +18,19 @@ struct StorageOverview: Decodable, Sendable {
     let code: Int
     let root: String
     let items: [StorageItem]
+    let workspaces: [StorageCleanupWorkspace]?
+    let scannedAt: String?
+    let refreshing: Bool?
+    let error: String?
+
+    var hasMeasurements: Bool { scannedAt != nil || refreshing == nil }
+}
+
+struct StorageCleanupWorkspace: Decodable, Identifiable, Sendable {
+    let id: String
+    let title: String
+
+    var displayName: String { title.isEmpty ? id : title }
 }
 
 struct StorageCleanupRequest: Encodable, Sendable {
@@ -32,6 +47,49 @@ struct StorageCleanupResult: Decodable, Identifiable, Sendable {
 struct StorageCleanupResponse: Decodable, Sendable {
     let code: Int
     let results: [StorageCleanupResult]
+}
+
+enum StorageHistoryTarget: String, Encodable, Identifiable, Sendable {
+    case tasks, uploads
+
+    var id: String { rawValue }
+
+    var permission: String {
+        switch self {
+        case .tasks: "job.manage"
+        case .uploads: "file.write"
+        }
+    }
+
+    var actionTitle: String {
+        switch self {
+        case .tasks: "按日期清理会话"
+        case .uploads: "按日期清理附件"
+        }
+    }
+}
+
+struct StorageHistoryRequest: Encodable, Sendable {
+    let target: StorageHistoryTarget
+    let workspaceId: String?
+    let beforeDate: String
+    var snapshot: String?
+}
+
+struct StorageHistoryPreview: Decodable, Sendable {
+    let code: Int
+    let count: Int
+    let bytes: Int64
+    let skippedCount: Int
+    let snapshot: String
+}
+
+struct StorageHistoryCleanupResult: Decodable, Sendable {
+    let code: Int
+    let removedCount: Int
+    let removedBytes: Int64
+    let skippedCount: Int
+    let error: String?
 }
 
 struct CodexAccount: Decodable, Identifiable, Sendable {

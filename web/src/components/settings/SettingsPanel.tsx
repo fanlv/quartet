@@ -8,6 +8,7 @@ import { IMSettings } from './IMSettings';
 import { WorkspacesSettings } from './WorkspacesSettings';
 import { LogsSettings } from './LogsSettings';
 import { DataManagementSettings } from './DataManagementSettings';
+import { APNSSettings } from './APNSSettings';
 import { MessagePresetSettings } from './MessagePresetSettings';
 import type { SettingsNavTab, SettingsTab } from './Settings';
 import './WeChatSettings.css';
@@ -42,7 +43,9 @@ export function SettingsPanel({ activeTab, initialTab, workspaceId, onSettingsCh
     case 'im':
       return <IMSettings initialTab={initialTab === 'wechat' ? 'wechat' : 'lark'} />;
     case 'storage':
-      return <DataManagementSettings />;
+      return <DataManagementSettings onJobsChanged={onSettingsChanged} />;
+    case 'apns':
+      return <APNSSettings />;
     case 'logs':
       return <LogsSettings />;
   }

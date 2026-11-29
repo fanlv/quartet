@@ -1,0 +1,138 @@
+.apns-settings {
+  display: grid;
+  gap: 16px;
+}
+
+.apns-header,
+.apns-actions,
+.apns-key-heading,
+.apns-result-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.apns-header {
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.apns-header .settings-section-title,
+.apns-availability,
+.apns-empty {
+  margin: 0;
+}
+
+.apns-availability,
+.apns-empty,
+.apns-result-summary {
+  color: var(--muted);
+  font-size: var(--text-control);
+}
+
+.apns-availability[data-available] {
+  color: var(--accent);
+}
+
+.apns-key-list {
+  display: grid;
+  gap: 12px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.apns-key {
+  display: grid;
+  gap: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 14px;
+  background: var(--surface);
+}
+
+.apns-key-heading code {
+  font-size: var(--text-body);
+  font-weight: 600;
+}
+
+.apns-key-state {
+  color: var(--muted);
+  font-size: var(--text-caption);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 2px 6px;
+}
+
+.apns-key-state[data-active] {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.apns-key-details {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(130px, 100%), 1fr));
+  gap: 8px 14px;
+  margin: 0;
+}
+
+.apns-key-details dt {
+  color: var(--muted);
+  font-size: var(--text-caption);
+}
+
+.apns-key-details dd {
+  font-size: var(--text-control);
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.apns-result {
+  display: grid;
+  gap: 6px;
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+
+.apns-result h4,
+.apns-result p {
+  margin: 0;
+  font-size: var(--text-control);
+}
+
+.apns-result-summary code {
+  overflow-wrap: anywhere;
+}
+
+.apns-error {
+  color: var(--danger);
+  font-size: var(--text-control);
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.apns-apple-link {
+  justify-self: start;
+  color: var(--accent);
+  font-size: var(--text-control);
+}
+
+.timer-fields.apns-upload-fields {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.apns-file-field {
+  grid-column: 1 / -1;
+}
+
+.apns-file-field input {
+  padding-block: 4px;
+}
+
+@media (max-width: 560px) {
+  .timer-fields.apns-upload-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

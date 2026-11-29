@@ -1,6 +1,167 @@
 {
   "sourceLanguage" : "zh-Hans",
   "strings" : {
+    "可快速清理大小": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "Available for quick cleanup" }
+        }
+      }
+    },
+    "按日期清理": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "Clean by date" }
+        }
+      }
+    },
+    "按日期清理会话": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "Clean conversations by date" }
+        }
+      }
+    },
+    "按日期清理附件": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "Clean attachments by date" }
+        }
+      }
+    },
+    "截止日期": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "Cutoff date" }
+        }
+      }
+    },
+    "预览清理": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "Preview cleanup" }
+        }
+      }
+    },
+    "清理 %@ 之前的数据，保留当天。": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "Clean data before %@. Data from that day is kept." }
+        }
+      }
+    },
+    "确认清理": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "Confirm cleanup" }
+        }
+      }
+    },
+    "正在预览…": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "Preparing preview…" }
+        }
+      }
+    },
+    "返回修改": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "Back to edit" }
+        }
+      }
+    },
+    "没有符合条件的项目。": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "No items match these criteria." }
+        }
+      }
+    },
+    "按服务端日期筛选任务的最后更新时间，保留所选当天。": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "The cutoff follows the server’s calendar and each task’s last update. Tasks updated on the selected day are kept." }
+        }
+      }
+    },
+    "按服务端日期筛选附件的文件修改时间，保留所选当天。": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "The cutoff follows the server’s calendar and each file’s last modification time. Files modified on the selected day are kept." }
+        }
+      }
+    },
+    "确认后将永久删除这些任务、聊天记录和工作流执行记录。": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "This permanently deletes the selected tasks, chat history, and workflow runs." }
+        }
+      }
+    },
+    "确认后将永久删除这些文件。历史消息和分享链接中的相关附件将无法打开。": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "This permanently deletes the selected files. References to them in earlier messages and share links will stop working." }
+        }
+      }
+    },
+    "匹配的任务": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "Matching tasks" }
+        }
+      }
+    },
+    "匹配的附件": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "Matching attachments" }
+        }
+      }
+    },
+    "预计释放空间": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "Estimated space freed" }
+        }
+      }
+    },
+    "已清理的任务": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "Tasks cleaned" }
+        }
+      }
+    },
+    "已清理的附件": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "Attachments cleaned" }
+        }
+      }
+    },
+    "已释放空间": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "Space freed" }
+        }
+      }
+    },
+    "跳过运行中、排队中或已变化的任务。": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "Running, queued, or changed tasks are skipped." }
+        }
+      }
+    },
+    "跳过已变化或已移除的附件。": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "Changed or missing attachments are skipped." }
+        }
+      }
+    },
     "数据管理": {
       "localizations": {
         "en": {
@@ -522,6 +683,40 @@
         }
       }
     },
+    "上次扫描 %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Last scan %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上次扫描 %@"
+          }
+        }
+      }
+    },
+    "仅显示路径" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Path only"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仅显示路径"
+          }
+        }
+      }
+    },
     "执行记录" : {
       "localizations" : {
         "en" : {
@@ -538,6 +733,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sessions"
+          }
+        }
+      }
+    },
+    "更新存储缓存失败" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not update the storage cache"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更新存储缓存失败"
           }
         }
       }
@@ -568,6 +780,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Schedule a prompt or Graph workflow."
+          }
+        }
+      }
+    },
+    "正在后台统计存储占用…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Measuring storage usage in the background…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在后台统计存储占用…"
+          }
+        }
+      }
+    },
+    "沿用 %@ 的占用" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Using the size measured on %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "沿用 %@ 的占用"
           }
         }
       }
@@ -658,6 +904,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Model ID (workspace default available)"
+          }
+        }
+      }
+    },
+    "部分目录沿用上次成功统计的大小。" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Some directories use sizes from a previous scan."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "部分目录沿用上次成功统计的大小。"
           }
         }
       }

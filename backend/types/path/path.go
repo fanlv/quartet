@@ -212,6 +212,14 @@ func QuartetCacheDir() (string, error) {
 	return filepath.Join(dir, cacheDir), nil
 }
 
+func StorageInventoryCacheFile() (string, error) {
+	dir, err := QuartetCacheDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "storage-inventory.json"), nil
+}
+
 // QuartetTmpDir returns {LOCAL_MEMORY}/var/quartet/tmp/.
 func QuartetTmpDir() (string, error) {
 	dir, err := QuartetRuntimeDir()

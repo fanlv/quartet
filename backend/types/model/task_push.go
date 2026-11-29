@@ -70,6 +70,35 @@ type PushRegistrationStatus struct {
 	DeliveryError string `json:"deliveryError,omitempty"`
 }
 
+type APNSKeyMetadata struct {
+	TeamID      string `json:"teamId"`
+	KeyID       string `json:"keyId"`
+	BundleID    string `json:"bundleId"`
+	Environment string `json:"environment"`
+}
+
+type APNSKeyStatus struct {
+	APNSKeyMetadata
+	Enabled  bool `json:"enabled"`
+	External bool `json:"external,omitempty"`
+}
+
+type APNSSendResult struct {
+	KeyID      string    `json:"keyId,omitempty"`
+	At         time.Time `json:"at"`
+	Test       bool      `json:"test,omitempty"`
+	APNSStatus int       `json:"apnsStatus,omitempty"`
+	APNSID     string    `json:"apnsId,omitempty"`
+	Error      string    `json:"error,omitempty"`
+}
+
+type APNSSettingsStatus struct {
+	Available     bool            `json:"available"`
+	Keys          []APNSKeyStatus `json:"keys"`
+	Configuration string          `json:"configurationError,omitempty"`
+	LastResult    *APNSSendResult `json:"lastResult,omitempty"`
+}
+
 type PushDevice struct {
 	ID              string    `json:"id"`
 	InstallationID  string    `json:"installationId"`
@@ -103,4 +132,5 @@ type PushDispatch struct {
 type PushState struct {
 	Devices    map[string]PushDevice   `json:"devices"`
 	Dispatches map[string]PushDispatch `json:"dispatches"`
+	LastResult APNSSendResult          `json:"lastResult,omitzero"`
 }

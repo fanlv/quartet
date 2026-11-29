@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { cleanStorage, loadStorage } from '../../api/storage';
-import type { StorageCleanupResult, StorageItem, StorageOverview } from '../../types/storage';
+import { cleanStorage, loadStorage, refreshStorage } from '../../api/storage';
+import { useAuthPrincipal } from '../../auth';
+import type { StorageCleanupResult, StorageHistoryTarget, StorageItem, StorageOverview } from '../../types/storage';
 import { formatBytes } from '../../utils/bytes';
 import { copyToClipboard } from '../../utils/clipboard';
 import { TimerDialog } from '../TimerDialog';
+import { StorageHistoryCleanupDialog } from './StorageHistoryCleanupDialog';
 import './DataManagementSettings.css';
 
 const key = 'settings.storage';
@@ -34,35 +36,61 @@ function StoragePath({ path }: { path: string }) {
   );
 }
 
-export function DataManagementSettings() {
+const historyPermissions = { tasks: 'job.manage', uploads: 'file.write' } as const;
+
+export function DataManagementSettings({ onJobsChanged }: { onJobsChanged?: () => void }) {
   const { t, i18n } = useTranslation();
+  const principal = useAuthPrincipal();
   const [report, setReport] = useState<StorageOverview>();
-  const [revision, setRevision] = useState(0);
+  const [request, setRequest] = useState({ refresh: false });
   const [loading, setLoading] = useState(true);
   const [scanError, setScanError] = useState('');
   const [cleanupError, setCleanupError] = useState('');
   const [cleanupResults, setCleanupResults] = useState<StorageCleanupResult[]>([]);
   const [confirmation, setConfirmation] = useState<StorageItem[]>([]);
+  const [historyTarget, setHistoryTarget] = useState<StorageHistoryTarget>();
   const [cleaning, setCleaning] = useState(false);
   const cleanupRequest = useRef<AbortController | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
-    setLoading(true);
-    setScanError('');
-    void loadStorage(controller.signal).then((next) => {
-      if (!controller.signal.aborted) setReport(next);
-    }).catch((error) => {
-      if (!controller.signal.aborted) setScanError(String(error));
-    }).finally(() => {
-      if (!controller.signal.aborted) setLoading(false);
-    });
-    return () => controller.abort();
-  }, [revision]);
+    let poll: number | undefined;
+    const load = async (refresh = false) => {
+      let delay = 60_000;
+      try {
+        const next = await (refresh ? refreshStorage : loadStorage)(controller.signal);
+        if (controller.signal.aborted) return;
+        setReport(next);
+        setScanError('');
+        // Older servers scan on GET, so only poll a server with a cached inventory.
+        if (next.refreshing === undefined) return;
+        delay = next.refreshing ? 2000 : 60_000;
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        setScanError(String(error));
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
+      const schedule = () => {
+        poll = window.setTimeout(() => {
+          if (document.hidden) schedule();
+          else void load();
+        }, delay);
+      };
+      schedule();
+    };
+    void load(request.refresh);
+    return () => {
+      controller.abort();
+      window.clearTimeout(poll);
+    };
+  }, [request]);
 
   useEffect(() => () => cleanupRequest.current?.abort(), []);
 
-  const bytes = (value: number) => formatBytes(value, i18n.resolvedLanguage || i18n.language);
+  const locale = i18n.resolvedLanguage || i18n.language;
+  const bytes = (value: number) => formatBytes(value, locale);
+  const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' });
   const itemTitle = (item: Pick<StorageItem, 'id' | 'name'>) => {
     if (item.id.startsWith('workspace-')) return t(`${key}.workspace`, { name: item.name || item.id.slice(10) });
     if (item.name) return item.name;
@@ -75,11 +103,14 @@ export function DataManagementSettings() {
   const totalBytes = managed.reduce((total, item) => total + (item.bytes ?? 0), 0);
   const cleanupBytes = cleanupItems.reduce((total, item) => total + (item.cleanupBytes ?? 0), 0);
   const removedBytes = cleanupResults.reduce((total, result) => total + result.removedBytes, 0);
-  const incompleteSize = managed.some((item) => item.error);
+  const hasCachedSizes = managed.some((item) => item.cachedAt);
+  const isLowerBound = !hasCachedSizes && managed.some((item) => item.error);
+  const hasMeasurements = report && (report.scannedAt || report.refreshing === undefined);
+  const isRefreshing = Boolean(report?.refreshing && !scanError);
 
-  const refresh = () => {
+  const reload = (refresh = false) => {
     setLoading(true);
-    setRevision((current) => current + 1);
+    setRequest({ refresh });
   };
 
   const runCleanup = async () => {
@@ -99,7 +130,7 @@ export function DataManagementSettings() {
       if (!controller.signal.aborted) {
         setCleaning(false);
         setConfirmation([]);
-        refresh();
+        reload();
       }
     }
   };
@@ -107,6 +138,7 @@ export function DataManagementSettings() {
   const renderItem = (item: StorageItem) => {
     const title = itemTitle(item);
     const description = t(`${key}.items.${item.id}.description`, { defaultValue: '' });
+    const target = item.id === 'tasks' || item.id === 'uploads' ? item.id : null;
     return (
       <li className="data-storage-item" key={item.id} data-storage-id={item.id}>
         <div>
@@ -118,6 +150,7 @@ export function DataManagementSettings() {
             <StoragePath key={item.resolvedPath} path={item.resolvedPath} />
           </div>}
           {!item.path && item.id === 'backend-log' && <p>{t(`${key}.standardOutput`)}</p>}
+          {item.cachedAt && <p>{t(`${key}.cachedSize`, { date: date.format(new Date(item.cachedAt)) })}</p>}
           {item.error && <details className="data-storage-error">
             <summary>{t(`${key}.scanDetails`)}</summary>
             <pre>{item.error}</pre>
@@ -125,12 +158,19 @@ export function DataManagementSettings() {
         </div>
         <div className="data-storage-item-actions">
           <span className="data-storage-size">
-            {item.missing ? t(`${key}.missing`) : item.bytes === null ? t(`${key}.unavailable`) : `${item.error ? '≥ ' : ''}${bytes(item.bytes)}`}
+            {item.pathOnly ? t(`${key}.pathOnly`) : item.missing ? t(`${key}.missing`) : item.bytes === null
+              ? t(`${key}.unavailable`) : `${item.error && !item.cachedAt ? '≥ ' : ''}${bytes(item.bytes)}`}
           </span>
           {(item.cleanupBytes ?? 0) > 0 && (
             <button type="button" className="settings-btn settings-btn-danger" aria-label={t(`${key}.cleanItem`, { name: title })}
               disabled={loading || cleaning} onClick={() => setConfirmation([item])}>
               {t(`${key}.clean`)}
+            </button>
+          )}
+          {target && report?.workspaces && principal?.permissions.includes(historyPermissions[target]) && (
+            <button type="button" className="settings-btn settings-btn-danger" aria-label={t(`${key}.history.${target}.title`)}
+              disabled={loading || cleaning} onClick={() => setHistoryTarget(target)}>
+              {t(`${key}.history.action`)}
             </button>
           )}
         </div>
@@ -143,18 +183,23 @@ export function DataManagementSettings() {
       <section className="settings-section data-storage-summary">
         <div className="data-storage-heading">
           <h3 className="settings-section-title">{t(`${key}.overview`)}</h3>
-          <button type="button" className="settings-btn settings-btn-secondary" disabled={loading || cleaning} onClick={refresh}>
+          <button type="button" className="settings-btn settings-btn-secondary" disabled={loading || isRefreshing || cleaning}
+            onClick={() => reload(report?.refreshing !== undefined)}>
             {t(loading ? 'common.loading' : `${key}.refresh`)}
           </button>
         </div>
-        {report && <>
+        {report?.scannedAt && <p className="data-storage-note">{t(`${key}.lastScan`, { date: date.format(new Date(report.scannedAt)) })}</p>}
+        {isRefreshing && <p className="data-storage-note" role="status">{t(`${key}.refreshing`)}</p>}
+        {report?.root && (
           <div className="data-storage-root">
             <strong>{t(`${key}.localFiles`)}</strong>
             <StoragePath key={report.root} path={report.root} />
           </div>
+        )}
+        {hasMeasurements && <>
           <div className="data-storage-overview">
             <dl>
-              <div><dt>{t(`${key}.measured`)}</dt><dd>{incompleteSize ? '≥ ' : ''}{bytes(totalBytes)}</dd></div>
+              <div><dt>{t(`${key}.measured`)}</dt><dd>{isLowerBound ? '≥ ' : ''}{bytes(totalBytes)}</dd></div>
               <div><dt>{t(`${key}.reclaimable`)}</dt><dd>{bytes(cleanupBytes)}</dd></div>
             </dl>
             <button type="button" className="settings-btn settings-btn-danger" disabled={loading || cleaning || !cleanupItems.length}
@@ -163,7 +208,9 @@ export function DataManagementSettings() {
             </button>
           </div>
           <p className="data-storage-note">{t(`${key}.measurement`)}</p>
+          {hasCachedSizes && <p className="data-storage-note">{t(`${key}.cachedTotal`)}</p>}
         </>}
+        {report?.error && <pre className="data-storage-error" role="alert">{report.error}</pre>}
         {scanError && <pre className="data-storage-error" role="alert">{scanError}</pre>}
         {cleanupError && <pre className="data-storage-error" role="alert">{cleanupError}</pre>}
         {cleanupResults.length > 0 && <div className="data-storage-feedback">
@@ -173,7 +220,7 @@ export function DataManagementSettings() {
           ))}
         </div>}
       </section>
-      {report && <>
+      {hasMeasurements && <>
         <section className="settings-section data-storage-section">
           <h3 className="settings-section-title">{t(`${key}.managed`)}</h3>
           <ul>{managed.map(renderItem)}</ul>
@@ -204,6 +251,18 @@ export function DataManagementSettings() {
             ))}
           </ul>
         </TimerDialog>
+      )}
+      {historyTarget && (
+        <StorageHistoryCleanupDialog
+          key={historyTarget}
+          target={historyTarget}
+          workspaces={report?.workspaces ?? []}
+          onClose={() => setHistoryTarget(undefined)}
+          onApplied={() => {
+            reload();
+            if (historyTarget === 'tasks') onJobsChanged?.();
+          }}
+        />
       )}
     </div>
   );

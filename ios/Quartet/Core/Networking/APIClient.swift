@@ -412,14 +412,26 @@ struct APIClient: @unchecked Sendable {
 
     // MARK: - Agent 管理
 
-    func storageOverview() async throws -> StorageOverview {
-        try await request(path: "api/v1/system/storage") { response in
+    func storageOverview(refresh: Bool = false) async throws -> StorageOverview {
+        try await request(path: refresh ? "api/v1/system/storage/refresh" : "api/v1/system/storage", method: refresh ? "POST" : "GET") { response in
             response.code == 0 ? nil : "code must equal 0; received \(response.code)"
         }
     }
 
     func cleanStorage(ids: [String]) async throws -> StorageCleanupResponse {
         try await request(path: "api/v1/system/storage/cleanup", method: "POST", body: StorageCleanupRequest(ids: ids)) { response in
+            response.code == 0 ? nil : "code must equal 0; received \(response.code)"
+        }
+    }
+
+    func previewStorageHistory(_ body: StorageHistoryRequest) async throws -> StorageHistoryPreview {
+        try await request(path: "api/v1/system/storage/history-cleanup/preview", method: "POST", body: body) { response in
+            response.code == 0 ? nil : "code must equal 0; received \(response.code)"
+        }
+    }
+
+    func cleanStorageHistory(_ body: StorageHistoryRequest) async throws -> StorageHistoryCleanupResult {
+        try await request(path: "api/v1/system/storage/history-cleanup", method: "POST", body: body, timeout: 180) { response in
             response.code == 0 ? nil : "code must equal 0; received \(response.code)"
         }
     }

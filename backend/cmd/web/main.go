@@ -335,6 +335,9 @@ func main() {
 		if err := h.StartTimers(ctx); err != nil {
 			logger.Fatalf(ctx, "Initialize timers: %v", err)
 		}
+		if err := h.StartStorageInventory(ctx); err != nil {
+			logger.Fatalf(ctx, "Initialize storage inventory: %v", err)
+		}
 	}
 
 	// Spin() swallows Run() errors and then returns silently; if the listener

@@ -1,6 +1,7 @@
 import { useId, useLayoutEffect, useRef, type FormEventHandler, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { TimerIcon } from './TimerPresentation';
+import './TimerControls.css';
 import './ScheduleEditModal.css';
 
 export function TimerDialog({ title, busy, onClose, onSubmit, children, actions, compact }: {

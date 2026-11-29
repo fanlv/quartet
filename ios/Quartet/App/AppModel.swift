@@ -129,6 +129,7 @@ final class AppModel: ObservableObject {
     private var dashboardPollScope: DashboardPollScope?
     private var uiTestJobs: [JobSummary] = []
     private var uiTestStorageCacheBytes: Int64 = 4_096
+    private var uiTestStorageHistoryBytes: [StorageHistoryTarget: Int64] = [.tasks: 32_768, .uploads: 65_536]
 #if DEBUG
     private var uiTestUpgradedAgentIDs: Set<String> = []
 #endif
@@ -1613,14 +1614,26 @@ final class AppModel: ObservableObject {
         try makeClient()
     }
 
-    func storageOverview() async throws -> StorageOverview {
-        guard isRunningUITests else { return try await makeClient().storageOverview() }
+    func storageOverview(refresh: Bool = false) async throws -> StorageOverview {
+        guard isRunningUITests else { return try await makeClient().storageOverview(refresh: refresh) }
         let root = "/srv/quartet"
         let cache = StorageItem(
             id: "cache", kind: "quartet", name: nil, path: root + "/var/quartet/cache", resolvedPath: nil,
-            bytes: uiTestStorageCacheBytes, cleanupBytes: uiTestStorageCacheBytes, missing: nil, error: nil
+            bytes: uiTestStorageCacheBytes, cleanupBytes: uiTestStorageCacheBytes, missing: nil,
+            pathOnly: nil, cachedAt: nil, error: nil
         )
-        return StorageOverview(code: 0, root: root, items: [cache])
+        let history = [(StorageHistoryTarget.tasks, "/workspaces"), (.uploads, "/uploads")].map { target, directory in
+            StorageItem(
+                id: target.id, kind: "quartet", name: nil, path: root + "/quartet/data" + directory,
+                resolvedPath: nil, bytes: uiTestStorageHistoryBytes[target], cleanupBytes: nil, missing: nil,
+                pathOnly: nil, cachedAt: nil, error: nil
+            )
+        }
+        return StorageOverview(
+            code: 0, root: root, items: [cache] + history,
+            workspaces: workspaces.map { StorageCleanupWorkspace(id: $0.id, title: $0.displayName) },
+            scannedAt: ISO8601DateFormatter().string(from: Date()), refreshing: false, error: nil
+        )
     }
 
     func cleanStorage(ids: [String]) async throws -> StorageCleanupResponse {
@@ -1631,6 +1644,27 @@ final class AppModel: ObservableObject {
             code: 0,
             results: [StorageCleanupResult(id: "cache", removedBytes: removed, removedFiles: removed > 0 ? 1 : 0, error: nil)]
         )
+    }
+
+    func previewStorageHistory(_ request: StorageHistoryRequest) async throws -> StorageHistoryPreview {
+        guard isRunningUITests else { return try await makeClient().previewStorageHistory(request) }
+        let bytes = uiTestStorageHistoryBytes[request.target] ?? 0
+        return StorageHistoryPreview(code: 0, count: bytes > 0 ? 1 : 0, bytes: bytes, skippedCount: 0, snapshot: request.beforeDate)
+    }
+
+    func cleanStorageHistory(_ request: StorageHistoryRequest) async throws -> StorageHistoryCleanupResult {
+        if isRunningUITests {
+            let bytes = uiTestStorageHistoryBytes[request.target] ?? 0
+            uiTestStorageHistoryBytes[request.target] = 0
+            return StorageHistoryCleanupResult(code: 0, removedCount: bytes > 0 ? 1 : 0, removedBytes: bytes, skippedCount: 0, error: nil)
+        }
+        let generation = connectionGeneration
+        let result = try await makeClient().cleanStorageHistory(request)
+        if request.target == .tasks, generation == connectionGeneration, !Task.isCancelled {
+            hasPendingSync = true
+            await reloadJobs()
+        }
+        return result
     }
 
     func can(_ permission: String) -> Bool {

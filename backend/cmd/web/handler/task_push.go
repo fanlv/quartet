@@ -14,10 +14,10 @@ import (
 	"github.com/google/uuid"
 )
 
-var taskPushKeyPath atomic.Pointer[string]
+var taskPushKeyPaths atomic.Pointer[[]string]
 
 func (h *Handler) taskPushContext(ctx context.Context, c *app.RequestContext) context.Context {
-	if h.taskPush.Available() {
+	if h.taskPush != nil {
 		if principal, ok := CurrentPrincipal(c); ok {
 			return model.WithTaskPushActor(ctx, principal.User.ID)
 		}
@@ -25,7 +25,7 @@ func (h *Handler) taskPushContext(ctx context.Context, c *app.RequestContext) co
 	return ctx
 }
 
-func setTaskPushKeyPath(path string) { taskPushKeyPath.Store(&path) }
+func setTaskPushKeyPaths(paths []string) { taskPushKeyPaths.Store(&paths) }
 
 func isTaskPushPrivatePath(file string) bool {
 	if root, err := typepath.QuartetSecretsDir(); err == nil && hasPathPrefix(file, root) {
@@ -34,8 +34,19 @@ func isTaskPushPrivatePath(file string) bool {
 	if root, err := typepath.TaskPushStateDir(); err == nil && hasPathPrefix(file, root) {
 		return true
 	}
-	keyFile := taskPushKeyPath.Load()
-	return keyFile != nil && *keyFile != "" && hasPathPrefix(file, *keyFile)
+	if config, err := typepath.TaskPushConfigFile(); err == nil && hasPathPrefix(file, config) {
+		return true
+	}
+	// Uploaded keys are inside QuartetSecretsDir. Retain the startup list to
+	// protect custom absolute paths even after a key is deactivated.
+	if paths := taskPushKeyPaths.Load(); paths != nil {
+		for _, path := range *paths {
+			if hasPathPrefix(file, path) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func pushInstallationID(c *app.RequestContext) (string, bool) {

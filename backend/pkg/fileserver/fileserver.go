@@ -80,10 +80,22 @@ type localAdapter struct {
 	*adapter
 }
 
+const UploadTempPrefix = ".upload-"
+
 var (
-	localOnce sync.Once
-	localInst Storage
+	localOnce      sync.Once
+	localInst      Storage
+	uploadCommitMu sync.Mutex
 )
+
+// WithUploadCommitLock keeps a final upload rename from racing a cleanup
+// check and unlink of the previously committed file. Upload streaming runs
+// outside the lock.
+func WithUploadCommitLock(action func() error) error {
+	uploadCommitMu.Lock()
+	defer uploadCommitMu.Unlock()
+	return action()
+}
 
 // GetStorage returns the process-wide local Storage singleton. The local
 // client is stateless, so sharing a single instance across goroutines is safe.
@@ -229,7 +241,7 @@ func (a *localAdapter) FileUpload(filename string, reader io.Reader, destPath st
 	}
 	// Write to a temp file then rename to avoid leaving partially-written
 	// files behind if the request aborts.
-	tmp, err := os.CreateTemp(dir, ".upload-*")
+	tmp, err := os.CreateTemp(dir, UploadTempPrefix+"*")
 	if err != nil {
 		return nil, fmt.Errorf("create temp upload file: %w", err)
 	}
@@ -244,7 +256,7 @@ func (a *localAdapter) FileUpload(filename string, reader io.Reader, destPath st
 		_ = os.Remove(tmpName)
 		return nil, fmt.Errorf("close upload file: %w", closeErr)
 	}
-	if err := os.Rename(tmpName, destPath); err != nil {
+	if err := WithUploadCommitLock(func() error { return os.Rename(tmpName, destPath) }); err != nil {
 		_ = os.Remove(tmpName)
 		return nil, fmt.Errorf("finalize upload: %w", err)
 	}

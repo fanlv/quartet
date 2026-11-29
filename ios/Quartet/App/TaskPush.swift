@@ -45,7 +45,11 @@ final class TaskPushDelegate: NSObject, UIApplicationDelegate, UNUserNotificatio
     }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-        if let route = TaskPushRoute(notification.request.content.userInfo) {
+        let payload = notification.request.content.userInfo
+        if payload["quartetPushTest"] as? Bool == true {
+            return [.banner, .list, .sound]
+        }
+        if let route = TaskPushRoute(payload) {
             await MainActor.run { received = route }
         }
         return []

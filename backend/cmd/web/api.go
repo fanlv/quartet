@@ -271,8 +271,18 @@ func registerRoutes(s *server.Hertz, h *handler.Handler) {
 	// System operation routes.
 	systemGroup := api.Group("/system")
 	systemGroup.POST("/restart-web", permit(auth.PermissionSystemManage), h.SystemRestartWeb)
+	apns := systemGroup.Group("/apns", permit(auth.PermissionSystemManage))
+	apns.GET("", h.APNSSettings)
+	apns.POST("/keys", h.APNSUploadKey)
+	apns.POST("/keys/:keyId/enable", h.APNSEnableKey)
+	apns.POST("/keys/:keyId/disable", h.APNSDisableKey)
+	apns.POST("/keys/:keyId/test", h.APNSTestKey)
+	apns.DELETE("/keys/:keyId", h.APNSDeleteKey)
 	systemGroup.GET("/storage", permit(auth.PermissionSystemManage), h.StorageOverview)
+	systemGroup.POST("/storage/refresh", permit(auth.PermissionSystemManage), h.StorageRefresh)
 	systemGroup.POST("/storage/cleanup", permit(auth.PermissionSystemManage), h.StorageCleanup)
+	systemGroup.POST("/storage/history-cleanup/preview", permit(auth.PermissionSystemManage), h.StorageHistoryPreview)
+	systemGroup.POST("/storage/history-cleanup", permit(auth.PermissionSystemManage), h.StorageHistoryCleanup)
 
 	// Schedule routes
 	schGroup := api.Group("/schedule")

@@ -114,6 +114,7 @@ type Handler struct {
 	titleProbing         atomic.Bool  // CAS guard: only one goroutine may probe during half-open state
 	graphStartMu         sync.Mutex
 	graphStartLocks      map[string]*graphStartLock
+	jobDeleteLocks       [64]sync.Mutex
 	acpAgentService      acp.ACPService
 	agentCatalog         *catalog.Service
 	agentExecutions      *agentExecutionGate
@@ -423,10 +424,10 @@ func newHandler(ctx context.Context, startupCheck bool) (*Handler, error) {
 			j, exists := js.Get(jobID)
 			return exists && !j.Deleted
 		})
-		setTaskPushKeyPath(h.taskPush.KeyFile())
+		setTaskPushKeyPaths(h.taskPush.KeyFiles())
+		js.SetTaskPushSink(h.taskPush.Observe)
+		gs.SetTaskPushSink(h.taskPush.Observe)
 		if h.taskPush.Available() {
-			js.SetTaskPushSink(h.taskPush.Observe)
-			gs.SetTaskPushSink(h.taskPush.Observe)
 			for _, j := range js.List() {
 				for _, result := range j.TaskPushResults {
 					h.taskPush.Observe(result)
