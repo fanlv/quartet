@@ -375,6 +375,7 @@
         "web-restart-log": { "name": "Web restart log" },
         "tls-certificate": { "name": "HTTPS certificate" },
         "tls-key": { "name": "HTTPS private key" },
+        "push-key": { "name": "APNs push private key" },
         "skills": { "name": "Global skills" },
         "legacy-media": { "name": "Legacy instant messaging cache" }
       }

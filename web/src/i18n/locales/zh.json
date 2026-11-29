@@ -373,6 +373,7 @@
         "web-restart-log": { "name": "Web 重启日志" },
         "tls-certificate": { "name": "HTTPS 证书" },
         "tls-key": { "name": "HTTPS 私钥" },
+        "push-key": { "name": "APNs 推送私钥" },
         "skills": { "name": "全局技能" },
         "legacy-media": { "name": "旧版即时通讯缓存" }
       }

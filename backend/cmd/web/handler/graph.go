@@ -244,7 +244,7 @@ func (h *Handler) StartGraphRun(ctx context.Context, c *app.RequestContext) {
 		return
 	}
 	runner := newJobRunner(h, j)
-	run, err := h.graphService.StartRun(graphActorContext(ctx, c), &req, runner, h.jobService)
+	run, err := h.graphService.StartRun(h.taskPushContext(ctx, c), &req, runner, h.jobService)
 	if err != nil {
 		// StartRun validates the config and persists the GraphRun before binding
 		// it to the Job (SetGraphRunState). Every error path here returns before
@@ -742,7 +742,7 @@ func (h *Handler) ResumeJobGraphRun(ctx context.Context, c *app.RequestContext) 
 	var run *model.GraphRun
 	resume := func() error {
 		var err error
-		run, err = h.graphService.ResumeRun(graphActorContext(ctx, c), runID, runner, h.jobService)
+		run, err = h.graphService.ResumeRun(h.taskPushContext(ctx, c), runID, runner, h.jobService)
 		return err
 	}
 	err := h.resumeTimerGraph(ctx, j, resume)
@@ -771,7 +771,7 @@ func (h *Handler) ContinueJobGraphRun(ctx context.Context, c *app.RequestContext
 	var run *model.GraphRun
 	resume := func() error {
 		var err error
-		run, err = h.graphService.ContinueRun(graphActorContext(ctx, c), runID, runner, h.jobService)
+		run, err = h.graphService.ContinueRun(h.taskPushContext(ctx, c), runID, runner, h.jobService)
 		return err
 	}
 	err := h.resumeTimerGraph(ctx, j, resume)
@@ -785,13 +785,6 @@ func (h *Handler) ContinueJobGraphRun(ctx context.Context, c *app.RequestContext
 		return
 	}
 	c.JSON(http.StatusOK, model.GraphRunResponse{Run: run})
-}
-
-func graphActorContext(ctx context.Context, c *app.RequestContext) context.Context {
-	if principal, ok := CurrentPrincipal(c); ok {
-		return graphsvc.WithRunActor(ctx, principal.User.ID)
-	}
-	return ctx
 }
 
 // UpdateGraphRunVersion appends a new graph version after validating the edit

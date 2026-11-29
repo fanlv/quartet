@@ -152,7 +152,7 @@ func (h *Handler) ScheduleRun(ctx context.Context, c *app.RequestContext) {
 		httputil.BadRequest(c, err.Error())
 		return
 	}
-	entry, err := h.timers.Run(ctx, c.Param("scheduleId"), req.ClientRequestID, h.timerPermission(c))
+	entry, err := h.timers.Run(h.taskPushContext(ctx, c), c.Param("scheduleId"), req.ClientRequestID, h.timerPermission(c))
 	if err != nil {
 		writeTimerError(c, err)
 		return

@@ -153,19 +153,21 @@ export function Settings({ onClose, onSettingsChanged, initialTab = 'general', w
         </div>
 
         <div className="settings-body">
-          <nav className="settings-nav">
+          <nav className="settings-nav" aria-label={t('settings.title')}>
             {visibleTabs.map((tab) => (
-              <div
+              <button
+                type="button"
                 key={tab.key}
                 className={`settings-nav-item ${activeTab === tab.key ? 'active' : ''}`}
                 onClick={() => selectTab(tab.key)}
+                aria-current={activeTab === tab.key ? 'page' : undefined}
                 data-testid="settings-tab"
                 data-settings-tab={tab.key}
                 data-active={activeTab === tab.key ? 'true' : 'false'}
               >
                 <span className="settings-nav-icon">{tab.icon}</span>
                 <span className="settings-nav-label">{t(tab.labelKey)}</span>
-              </div>
+              </button>
             ))}
           </nav>
 

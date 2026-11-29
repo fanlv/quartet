@@ -62,6 +62,13 @@ func (h *Handler) StorageCleanup(ctx context.Context, c *app.RequestContext) {
 
 func (h *Handler) storageDependencies() []model.StorageItem {
 	items := append([]model.StorageItem(nil), h.storageTLSFiles...)
+	if h.taskPush != nil {
+		key := h.taskPush.KeyFile()
+		secrets, err := typepath.QuartetSecretsDir()
+		if key != "" && (err != nil || !hasPathPrefix(key, secrets)) {
+			items = append(items, model.StorageItem{ID: "push-key", Path: key})
+		}
+	}
 	workspaces := h.workspaceService.List()
 	for _, ws := range workspaces {
 		if ws.Workdir != "" {

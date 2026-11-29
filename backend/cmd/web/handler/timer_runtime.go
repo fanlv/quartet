@@ -141,7 +141,7 @@ func (h *Handler) launchTimerJob(ctx context.Context, entry *model.TimerEntry, j
 		if j.GraphRunID != "" {
 			return nil
 		}
-		_, err := h.graphService.StartRun(ctx, &model.StartGraphRunRequest{
+		_, err := h.graphService.StartRun(model.WithTaskPushActor(ctx, entry.ActorID), &model.StartGraphRunRequest{
 			JobID: j.ID, WorkspaceID: j.WorkspaceID, Workdir: j.Workdir, ScheduledWorkflow: entry.Target.Workflow,
 		}, newJobRunner(h, j), h.jobService)
 		if err != nil {
@@ -177,6 +177,7 @@ func (h *Handler) launchTimerJob(ctx context.Context, entry *model.TimerEntry, j
 	}
 	opts.AgentBinding = &binding
 	opts.TimeoutMinutes = t.Timeout
+	opts.ActorID = entry.ActorID
 	_, err = h.jobService.SendMessage(ctx, j.ID, runner, opts)
 	return err
 }

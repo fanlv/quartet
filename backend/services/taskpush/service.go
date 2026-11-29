@@ -74,8 +74,8 @@ func (s *Service) Status(installationID string, principal *model.AuthPrincipal) 
 	}
 	var latest time.Time
 	for _, dispatch := range state.Dispatches {
-		if delivery, ok := dispatch.Deliveries[status.BindingID]; ok && delivery.Attempts > 0 && delivery.NextAt.After(latest) {
-			latest = delivery.NextAt
+		if delivery, ok := dispatch.Deliveries[status.BindingID]; ok && delivery.LastAttemptAt.After(latest) {
+			latest = delivery.LastAttemptAt
 			status.DeliveryError = delivery.Error
 		}
 	}
@@ -317,6 +317,7 @@ func (s *Service) deliver(ctx context.Context, item deliveryItem) deliveryResult
 	result := deliveryResult{deliveryItem: item}
 	delivery := &result.delivery
 	delivery.Attempts++
+	delivery.LastAttemptAt = now
 	delivery.Finished = true
 	delivery.NextAt = now
 	if !s.matches(item.device, now) || item.device.UserID != item.event.UserID || !s.jobExists(item.event.JobID) {

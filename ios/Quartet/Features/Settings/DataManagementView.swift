@@ -1,0 +1,381 @@
+import SwiftUI
+import UIKit
+
+@MainActor
+struct DataManagementView: View {
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.locale) private var locale
+
+    @State private var report: StorageOverview?
+    @State private var reportConnection: Connection?
+    @State private var revision = 0
+    @State private var isLoading = true
+    @State private var loadError = ""
+    @State private var cleanupNotice: AgentSettingsMessage?
+    @State private var confirmation: [StorageItem] = []
+    @State private var confirmsCleanup = false
+    @State private var cleaningIDs: [String] = []
+    @State private var copiedPath: String?
+
+    private struct Connection: Equatable {
+        let address: String
+        let revision: UInt64
+    }
+
+    private struct Scan: Equatable {
+        let connection: Connection
+        let revision: Int
+    }
+
+    private var connection: Connection {
+        Connection(address: model.serverAddress, revision: model.connectionRevision)
+    }
+
+    private var scanRequest: Scan { Scan(connection: connection, revision: revision) }
+    private var isCleaning: Bool { !cleaningIDs.isEmpty }
+
+    var body: some View {
+        Group {
+            if let report, reportConnection == connection {
+                content(report)
+            } else if !loadError.isEmpty && reportConnection == connection {
+                AgentSettingsLoadFailure(detail: loadError, onRetry: refresh)
+            } else {
+                AgentSettingsLoadingView(title: "正在统计存储占用…")
+            }
+        }
+        .background(QuartetTheme.canvas)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button(action: refresh) {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.quartet(.control, weight: .semibold))
+                        .frame(minWidth: 44, minHeight: 44)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(QuartetTheme.accent)
+                .disabled(isLoading || isCleaning)
+                .accessibilityLabel("刷新占用")
+                .accessibilityIdentifier("storage-refresh")
+            }
+            .sharedBackgroundVisibility(.hidden)
+        }
+        .task(id: scanRequest) { [request = scanRequest] in
+            await load(request)
+        }
+        .task(id: cleaningIDs) { [ids = cleaningIDs, source = connection] in
+            if !ids.isEmpty { await cleanup(ids, from: source) }
+        }
+        .onDisappear { cleaningIDs = [] }
+        .alert("清理所选数据？", isPresented: $confirmsCleanup, presenting: confirmation) { items in
+            Button("关闭", role: .cancel) {}
+            Button("清理", role: .destructive) {
+                guard reportConnection == connection, !isLoading, !isCleaning,
+                      model.can("system.manage") else { return }
+                cleaningIDs = items.map(\.id)
+            }
+        } message: { items in
+            let sizes = items.map { "\(itemTitle($0))  \(size($0.cleanupBytes ?? 0))" }.joined(separator: "\n")
+            Text("将永久删除下列项目中的可清理文件。缓存会按需重建，服务会继续写入新日志。".localized(in: locale) + "\n\n" + sizes)
+        }
+    }
+
+    private func content(_ report: StorageOverview) -> some View {
+        let managed = report.items.filter { $0.kind == "quartet" }
+        let dependencies = report.items.filter { $0.kind == "dependency" }
+
+        return ScrollView {
+            LazyVStack(alignment: .leading, spacing: 12) {
+                overview(report: report, items: managed)
+                if !loadError.isEmpty {
+                    Button {
+                        model.present(APIError(summary: "读取存储占用失败", detail: loadError))
+                    } label: {
+                        Label("读取存储占用失败", systemImage: "exclamationmark.triangle")
+                            .frame(minHeight: 44)
+                    }
+                    .buttonStyle(.plain)
+                    .font(.quartet(.detail, weight: .semibold))
+                    .foregroundStyle(QuartetTheme.failed)
+                    .accessibilityIdentifier("storage-load-error")
+                }
+                if let cleanupNotice {
+                    AgentSettingsMessageView(cleanupNotice)
+                        .accessibilityIdentifier("storage-cleanup-feedback")
+                }
+                storageGroup("Quartet 数据", items: managed)
+                if !dependencies.isEmpty {
+                    storageGroup("外部存储依赖", items: dependencies)
+                }
+            }
+            .padding(20)
+        }
+    }
+
+    private func overview(report: StorageOverview, items: [StorageItem]) -> some View {
+        let cleanable = items.filter { ($0.cleanupBytes ?? 0) > 0 }
+        let used = items.reduce(Int64(0)) { $0 + ($1.bytes ?? 0) }
+        let reclaimable = cleanable.reduce(Int64(0)) { $0 + ($1.cleanupBytes ?? 0) }
+        let hasPartial = items.contains { $0.error != nil }
+
+        return AgentSettingsCard("服务存储") {
+            agentSettingsFieldLabel("本地文件（LOCAL_MEMORY）")
+            pathRow(report.root, identifier: "root")
+            agentSettingsDivider()
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .top, spacing: 24) {
+                    usageMetric("Quartet 数据占用", value: (hasPartial ? "≥ " : "") + size(used))
+                    usageMetric("可清理大小", value: size(reclaimable))
+                }
+                VStack(alignment: .leading, spacing: 12) {
+                    usageMetric("Quartet 数据占用", value: (hasPartial ? "≥ " : "") + size(used))
+                    usageMetric("可清理大小", value: size(reclaimable))
+                }
+            }
+            agentSettingsHint("占用按普通文件大小汇总。工作空间和工具目录单独统计。")
+            Button {
+                selectForCleanup(cleanable)
+            } label: {
+                Label((isCleaning ? "正在清理…" : "快速清理").localized(in: locale), systemImage: "trash")
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .background(QuartetTheme.elevated, in: RoundedRectangle(cornerRadius: 12))
+                    .foregroundStyle(QuartetTheme.failed)
+            }
+            .buttonStyle(.plain)
+            .font(.quartet(.control, weight: .semibold))
+            .disabled(cleanable.isEmpty || isLoading || isCleaning)
+            .opacity(cleanable.isEmpty || isLoading ? 0.55 : 1)
+            .accessibilityIdentifier("storage-clean-all")
+        }
+    }
+
+    private func usageMetric(_ title: String, value: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            agentSettingsFieldLabel(title)
+            Text(value)
+                .font(.quartet(.large, weight: .semibold))
+                .foregroundStyle(QuartetTheme.primaryText)
+                .monospacedDigit()
+        }
+    }
+
+    private func storageGroup(_ label: String, items: [StorageItem]) -> some View {
+        AgentSettingsCard(label) {
+            ForEach(items) { item in
+                storageRow(item)
+                if item.id != items.last?.id {
+                    agentSettingsDivider()
+                }
+            }
+        }
+    }
+
+    private func storageRow(_ item: StorageItem) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    rowTitle(item)
+                    rowUsage(item)
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    rowTitle(item)
+                    rowUsage(item)
+                }
+            }
+            if let description = itemDescription(item.id) { agentSettingsHint(description) }
+            if let path = item.path {
+                pathRow(path, identifier: item.id)
+            } else if item.id == "backend-log" {
+                agentSettingsHint("标准输出由启动环境管理。")
+            }
+            if let resolvedPath = item.resolvedPath {
+                agentSettingsFieldLabel("实际路径")
+                pathRow(resolvedPath, identifier: "\(item.id)-resolved")
+            }
+            if let error = item.error {
+                Button("查看扫描错误") {
+                    model.present(APIError(summary: "读取存储占用失败", detail: error))
+                }
+                .buttonStyle(.plain)
+                .font(.quartet(.detail))
+                .foregroundStyle(QuartetTheme.failed)
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("storage-error-\(item.id)")
+            }
+            if (item.cleanupBytes ?? 0) > 0 {
+                Button {
+                    selectForCleanup([item])
+                } label: {
+                    Label("清理", systemImage: "trash")
+                        .frame(minHeight: 44)
+                }
+                .buttonStyle(.plain)
+                .font(.quartet(.control, weight: .semibold))
+                .foregroundStyle(QuartetTheme.failed)
+                .disabled(isLoading || isCleaning)
+                .accessibilityLabel(AppLanguage.localizedFormat("清理%@", itemTitle(item)))
+                .accessibilityIdentifier("storage-clean-\(item.id)")
+            }
+        }
+        .accessibilityIdentifier("storage-item-\(item.id)")
+    }
+
+    private func rowTitle(_ item: StorageItem) -> some View {
+        Text(itemTitle(item))
+            .font(.quartet(.control, weight: .semibold))
+            .foregroundStyle(QuartetTheme.primaryText)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func rowUsage(_ item: StorageItem) -> some View {
+        let value: String
+        if item.missing == true {
+            value = "尚未创建".localized(in: locale)
+        } else if let bytes = item.bytes {
+            value = (item.error == nil ? "" : "≥ ") + size(bytes)
+        } else {
+            value = "未知".localized(in: locale)
+        }
+        return Text(value)
+            .font(.quartet(.detail, weight: .semibold))
+            .foregroundStyle(QuartetTheme.secondaryText)
+            .monospacedDigit()
+            .fixedSize()
+    }
+
+    private func pathRow(_ path: String, identifier: String) -> some View {
+        HStack(alignment: .center, spacing: 4) {
+            Text(path)
+                .font(.quartet(.detail, design: .monospaced))
+                .foregroundStyle(QuartetTheme.secondaryText)
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button {
+                UIPasteboard.general.string = path
+                copiedPath = path
+            } label: {
+                Image(systemName: copiedPath == path ? "checkmark" : "doc.on.doc")
+                    .font(.quartet(.detail))
+                    .foregroundStyle(QuartetTheme.accent)
+                    .frame(width: 44, height: 44)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel((copiedPath == path ? "已复制" : "复制路径").localized(in: locale))
+            .accessibilityIdentifier("storage-copy-\(identifier)")
+        }
+    }
+
+    private func selectForCleanup(_ items: [StorageItem]) {
+        confirmation = items
+        confirmsCleanup = true
+    }
+
+    private func refresh() {
+        isLoading = true
+        revision += 1
+    }
+
+    private func load(_ request: Scan) async {
+        if reportConnection != request.connection {
+            report = nil
+            reportConnection = request.connection
+            cleanupNotice = nil
+            confirmation = []
+            confirmsCleanup = false
+            cleaningIDs = []
+            copiedPath = nil
+        }
+        isLoading = true
+        loadError = ""
+        do {
+            let next = try await model.storageOverview()
+            guard !Task.isCancelled, scanRequest == request else { return }
+            report = next
+        } catch {
+            guard !Task.isCancelled, scanRequest == request else { return }
+            loadError = (error as? APIError)?.detail ?? String(describing: error)
+        }
+        isLoading = false
+    }
+
+    private func cleanup(_ ids: [String], from source: Connection) async {
+        guard source == connection, model.can("system.manage") else { return }
+        cleanupNotice = nil
+        do {
+            let results = try await model.cleanStorage(ids: ids).results
+            guard !Task.isCancelled, source == connection else { return }
+            let removed = results.reduce(Int64(0)) { $0 + $1.removedBytes }
+            let errors = results.compactMap { result in
+                result.error.map { "\(itemTitle(id: result.id))\n\($0)" }
+            }
+            cleanupNotice = AgentSettingsMessage(
+                kind: errors.isEmpty ? .success : .info,
+                text: AppLanguage.localizedFormat("已清理 %@", size(removed))
+            )
+            if !errors.isEmpty {
+                model.present(APIError(summary: "清理未全部完成", detail: errors.joined(separator: "\n\n")))
+            }
+        } catch {
+            guard !Task.isCancelled, source == connection else { return }
+            model.present(error)
+        }
+        cleaningIDs = []
+        refresh()
+    }
+
+    private func size(_ bytes: Int64) -> String {
+        bytes.formatted(.byteCount(style: .binary).locale(locale))
+    }
+
+    private func itemTitle(_ item: StorageItem) -> String {
+        if item.id.hasPrefix("workspace-") {
+            return AppLanguage.localizedFormat("工作空间 · %@", item.name ?? String(item.id.dropFirst("workspace-".count)))
+        }
+        return item.name ?? itemTitle(id: item.id)
+    }
+
+    private func itemTitle(id: String) -> String {
+        let label: String = switch id {
+        case "configuration": "配置"
+        case "tasks": "任务与会话"
+        case "uploads": "附件"
+        case "im": "即时通讯"
+        case "wechat": "微信数据"
+        case "user-input": "用户输入记录"
+        case "data": "实例数据"
+        case "usage": "用量统计"
+        case "state": "运行状态"
+        case "secrets": "服务凭据"
+        case "cache": "缓存"
+        case "temporary": "临时文件"
+        case "backend-log": "后端日志"
+        case "watchdog-log": "Watchdog 日志"
+        case "restart-log": "启动脚本日志"
+        case "web-restart-log": "Web 重启日志"
+        case "tls-certificate": "HTTPS 证书"
+        case "tls-key": "HTTPS 私钥"
+        case "push-key": "APNs 推送私钥"
+        case "legacy-media": "旧版即时通讯缓存"
+        case _ where id.hasPrefix("skills-"): "全局技能"
+        default: id
+        }
+        return label.localized(in: locale)
+    }
+
+    private func itemDescription(_ id: String) -> String? {
+        switch id {
+        case "configuration": "账号与权限、Prompt、工作流、定时任务、预置消息和 Agent 配置。"
+        case "tasks": "任务、聊天记录、工作流执行记录和工作空间配置。"
+        case "uploads": "聊天上传和即时通讯附件。"
+        case "im": "消息记录和会话映射。"
+        case "wechat": "账号、同步状态和待发送消息。"
+        case "data": "服务设置、Agent 目录及文件分享记录。"
+        case "state": "登录会话、定时任务执行记录和其他持久运行状态。"
+        case "cache": "Agent 能力探测、图标和即时通讯处理缓存。"
+        case "temporary": "脚本、登录及其他运行中的操作使用的文件。"
+        default: nil
+        }
+    }
+}

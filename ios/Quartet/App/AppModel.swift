@@ -128,6 +128,7 @@ final class AppModel: ObservableObject {
     private var dashboardPollETag: String?
     private var dashboardPollScope: DashboardPollScope?
     private var uiTestJobs: [JobSummary] = []
+    private var uiTestStorageCacheBytes: Int64 = 4_096
 #if DEBUG
     private var uiTestUpgradedAgentIDs: Set<String> = []
 #endif
@@ -280,6 +281,7 @@ final class AppModel: ObservableObject {
             seedUITestDashboard()
             return
         }
+        taskPush.retryOtherRevocations()
         let hasValidatedConnection = defaults.bool(forKey: StorageKey.connectionValidated)
         if hasValidatedConnection {
             await loadCachedDashboardIfNeeded()
@@ -1609,6 +1611,26 @@ final class AppModel: ObservableObject {
 
     func apiClient() throws -> APIClient {
         try makeClient()
+    }
+
+    func storageOverview() async throws -> StorageOverview {
+        guard isRunningUITests else { return try await makeClient().storageOverview() }
+        let root = "/srv/quartet"
+        let cache = StorageItem(
+            id: "cache", kind: "quartet", name: nil, path: root + "/var/quartet/cache", resolvedPath: nil,
+            bytes: uiTestStorageCacheBytes, cleanupBytes: uiTestStorageCacheBytes, missing: nil, error: nil
+        )
+        return StorageOverview(code: 0, root: root, items: [cache])
+    }
+
+    func cleanStorage(ids: [String]) async throws -> StorageCleanupResponse {
+        guard isRunningUITests else { return try await makeClient().cleanStorage(ids: ids) }
+        let removed = uiTestStorageCacheBytes
+        uiTestStorageCacheBytes = 0
+        return StorageCleanupResponse(
+            code: 0,
+            results: [StorageCleanupResult(id: "cache", removedBytes: removed, removedFiles: removed > 0 ? 1 : 0, error: nil)]
+        )
     }
 
     func can(_ permission: String) -> Bool {

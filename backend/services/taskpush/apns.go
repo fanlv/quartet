@@ -164,8 +164,8 @@ func (c *apnsClient) bearer(now time.Time) (string, error) {
 }
 
 type apnsResponse struct {
-	Status    int
-	ID        string
+	Status    int    `json:"-"`
+	ID        string `json:"-"`
 	Reason    string `json:"reason"`
 	Timestamp int64  `json:"timestamp"`
 }

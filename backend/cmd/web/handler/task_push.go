@@ -16,6 +16,15 @@ import (
 
 var taskPushKeyPath atomic.Pointer[string]
 
+func (h *Handler) taskPushContext(ctx context.Context, c *app.RequestContext) context.Context {
+	if h.taskPush.Available() {
+		if principal, ok := CurrentPrincipal(c); ok {
+			return model.WithTaskPushActor(ctx, principal.User.ID)
+		}
+	}
+	return ctx
+}
+
 func setTaskPushKeyPath(path string) { taskPushKeyPath.Store(&path) }
 
 func isTaskPushPrivatePath(file string) bool {

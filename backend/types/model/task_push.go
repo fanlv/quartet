@@ -1,12 +1,24 @@
 package model
 
 import (
+	"context"
 	"time"
 
 	"github.com/google/uuid"
 )
 
 const TaskPushLifetime = time.Hour
+
+type taskPushActorKey struct{}
+
+func WithTaskPushActor(ctx context.Context, userID string) context.Context {
+	return context.WithValue(ctx, taskPushActorKey{}, userID)
+}
+
+func TaskPushActor(ctx context.Context) string {
+	userID, _ := ctx.Value(taskPushActorKey{}).(string)
+	return userID
+}
 
 // TaskPushEvent is saved with the execution result so delivery can be recovered
 // if the server stops before it hands the result to the push queue.
@@ -73,13 +85,14 @@ type PushDevice struct {
 }
 
 type PushDelivery struct {
-	ID         string    `json:"id"`
-	Attempts   int       `json:"attempts"`
-	NextAt     time.Time `json:"nextAt"`
-	Finished   bool      `json:"finished"`
-	APNSStatus int       `json:"apnsStatus,omitempty"`
-	APNSID     string    `json:"apnsId,omitempty"`
-	Error      string    `json:"error,omitempty"`
+	ID            string    `json:"id"`
+	Attempts      int       `json:"attempts"`
+	LastAttemptAt time.Time `json:"lastAttemptAt"`
+	NextAt        time.Time `json:"nextAt"`
+	Finished      bool      `json:"finished"`
+	APNSStatus    int       `json:"apnsStatus,omitempty"`
+	APNSID        string    `json:"apnsId,omitempty"`
+	Error         string    `json:"error,omitempty"`
 }
 
 type PushDispatch struct {

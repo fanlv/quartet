@@ -40,6 +40,7 @@ type location struct {
 
 func managedLocations() []location {
 	return []location{
+		{CacheID, typepath.QuartetCacheDir},
 		{"configuration", typepath.QuartetConfigDir},
 		{"tasks", func() (string, error) { return typepath.LocalWorkspacesDir(), nil }},
 		{"uploads", typepath.UploadsDir},
@@ -53,7 +54,6 @@ func managedLocations() []location {
 			root, err := typepath.QuartetRuntimeDir()
 			return filepath.Join(root, "secrets"), err
 		}},
-		{CacheID, typepath.QuartetCacheDir},
 		{"temporary", typepath.QuartetTmpDir},
 	}
 }
@@ -129,6 +129,10 @@ func measureDependencies(ctx context.Context, items []model.StorageItem) {
 }
 
 func measure(ctx context.Context, item *model.StorageItem, excluded map[string]bool) {
+	if err := ctx.Err(); err != nil {
+		item.Error = fmt.Errorf("scan %s: %w", item.Path, err).Error()
+		return
+	}
 	absolute, err := filepath.Abs(item.Path)
 	if err != nil {
 		item.Error = err.Error()
@@ -164,9 +168,8 @@ func measure(ctx context.Context, item *model.StorageItem, excluded map[string]b
 	}
 	defer root.Close()
 	var size int64
-	err = walkFiles(ctx, root, excluded, func(_ string, info fs.FileInfo) error {
+	err = walkFiles(ctx, root, excluded, func(_ string, info fs.FileInfo) {
 		size += info.Size()
-		return nil
 	})
 	item.Bytes = &size
 	if err != nil {
@@ -183,7 +186,8 @@ func setScanError(item *model.StorageItem, err error) {
 	item.Error = err.Error()
 }
 
-func walkFiles(ctx context.Context, root *os.Root, excluded map[string]bool, visit func(string, fs.FileInfo) error) error {
+func walkFiles(ctx context.Context, root *os.Root, excluded map[string]bool, visit func(string, fs.FileInfo)) error {
+	var failures []error
 	err := fs.WalkDir(root.FS(), ".", func(name string, entry fs.DirEntry, err error) error {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -193,7 +197,8 @@ func walkFiles(ctx context.Context, root *os.Root, excluded map[string]bool, vis
 			return nil
 		}
 		if err != nil {
-			return err
+			failures = append(failures, fmt.Errorf("%s: %w", filepath.Join(root.Name(), filepath.FromSlash(name)), err))
+			return nil
 		}
 		if excluded[name] {
 			if entry.IsDir() {
@@ -209,14 +214,15 @@ func walkFiles(ctx context.Context, root *os.Root, excluded map[string]bool, vis
 			return nil
 		}
 		if err != nil {
-			return err
+			failures = append(failures, err)
+			return nil
 		}
 		if info.Mode().IsRegular() {
-			return visit(name, info)
+			visit(name, info)
 		}
 		return nil
 	})
-	if err != nil {
+	if err := errors.Join(append(failures, err)...); err != nil {
 		return fmt.Errorf("scan %s: %w", root.Name(), err)
 	}
 	return nil

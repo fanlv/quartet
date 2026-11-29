@@ -339,11 +339,13 @@ func TestStopRunAndWaitImmediatelyAfterStart(t *testing.T) {
 
 	const iterations = 50
 	errs := make(chan error, iterations)
+	// Limit concurrent writes to disk while repeating the start/stop race.
+	slots := make(chan struct{}, 8)
 	var wg sync.WaitGroup
-	for i := 0; i < iterations; i++ {
-		wg.Add(1)
-		go func(iteration int) {
-			defer wg.Done()
+	for iteration := range iterations {
+		slots <- struct{}{}
+		wg.Go(func() {
+			defer func() { <-slots }()
 			runner := newLifecycleBlockingRunner()
 			run, startErr := svc.StartRun(context.Background(), &model.StartGraphRunRequest{
 				JobID:  fmt.Sprintf("job-immediate-%d", iteration),
@@ -367,7 +369,7 @@ func TestStopRunAndWaitImmediatelyAfterStart(t *testing.T) {
 			if activeControl(svc, run.ID) != nil {
 				errs <- fmt.Errorf("iteration %d: control handle still registered", iteration)
 			}
-		}(i)
+		})
 	}
 	wg.Wait()
 	close(errs)

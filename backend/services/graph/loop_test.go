@@ -52,24 +52,21 @@ func mustStart(t *testing.T, svc Service, cfg model.GraphConfig, jobID string) s
 	return run.ID
 }
 
-// TestLoopFixedCountRepeats: a fixed-count loop runs its subgraph N times, each
-// round accumulating into a control file, and the downstream main node reads the
-// final accumulated variable.
+// Each round reads the previous round's variable. Nodes after the loop see
+// the accumulated result from all three rounds.
 func TestLoopFixedCountRepeats(t *testing.T) {
 	uniqueMemoryRoot(t)
-	workdir := t.TempDir()
 	svc, err := NewService()
 	if err != nil {
 		t.Fatalf("NewService failed: %v", err)
 	}
-	// Loop body appends to a file and exports its line count as `count`.
-	counter := workdir + "/counter.txt"
 	cfg := model.GraphConfig{
-		Workdir: workdir,
+		Workdir:   t.TempDir(),
+		Variables: map[string]string{"acc": ""},
 		Nodes: []model.GraphNode{
 			node("s", model.GraphNodeTypeStart),
 			loopFixed("lp", 3, 0),
-			childShell("body", "lp", "echo x >> "+counter+"; quartet_set count \"$(wc -l < "+counter+" | tr -d ' ')\"", "count"),
+			childShell("body", "lp", `quartet_set acc "{{acc}}*"`, "acc"),
 			childStart("ls", "lp"),
 			childEnd("le", "lp"),
 			shellNode("after", "echo done"),
@@ -92,16 +89,15 @@ func TestLoopFixedCountRepeats(t *testing.T) {
 	if lp.Status != model.GraphInstanceStatusSucceeded {
 		t.Fatalf("loop status = %s, want succeeded", lp.Status)
 	}
-	// After 3 rounds the accumulated count must be "3".
-	if lp.VisibleVariables["count"] != "3" {
-		t.Fatalf("loop external snapshot count = %q, want 3", lp.VisibleVariables["count"])
+	if got := lp.VisibleVariables["acc"]; got != "***" {
+		t.Fatalf("loop accumulated acc = %q, want ***", got)
 	}
 	after, _ := instByNode(got, "after")
 	if after.Status != model.GraphInstanceStatusSucceeded {
 		t.Fatalf("after status = %s, want succeeded", after.Status)
 	}
-	if after.VisibleVariables["count"] != "3" {
-		t.Fatalf("downstream count = %q, want 3", after.VisibleVariables["count"])
+	if got := after.VisibleVariables["acc"]; got != "***" {
+		t.Fatalf("downstream acc = %q, want ***", got)
 	}
 }
 
@@ -154,22 +150,20 @@ func TestLoopZeroCountSkips(t *testing.T) {
 	}
 }
 
-// TestLoopUntilDoWhile: an until loop runs at least once and stops when the
-// round-end condition becomes true; the body increments a counter file.
+// The body advances the loop variable until the round-end condition is true.
 func TestLoopUntilDoWhile(t *testing.T) {
 	uniqueMemoryRoot(t)
-	workdir := t.TempDir()
 	svc, err := NewService()
 	if err != nil {
 		t.Fatalf("NewService failed: %v", err)
 	}
-	counter := workdir + "/c.txt"
 	cfg := model.GraphConfig{
-		Workdir: workdir,
+		Workdir:   t.TempDir(),
+		Variables: map[string]string{"n": "0"},
 		Nodes: []model.GraphNode{
 			node("s", model.GraphNodeTypeStart),
-			loopUntil("lp", `{{n}} == "3"`, 100),
-			childShell("body", "lp", "echo x >> "+counter+"; quartet_set n \"$(wc -l < "+counter+" | tr -d ' ')\"", "n"),
+			loopUntil("lp", `{{n}} == "2"`, 10),
+			childShell("body", "lp", `quartet_set n "$((n + 1))"`, "n"),
 			childStart("ls", "lp"),
 			childEnd("le", "lp"),
 			node("e", model.GraphNodeTypeEnd),
@@ -184,12 +178,12 @@ func TestLoopUntilDoWhile(t *testing.T) {
 	runID := mustStart(t, svc, cfg, "job-loop-until")
 	got := waitGraphRunStatus(t, svc, runID, model.GraphRunStatusCompleted)
 	lp, _ := instByNode(got, "lp")
-	if lp.VisibleVariables["n"] != "3" {
-		t.Fatalf("loop external snapshot n = %q, want 3", lp.VisibleVariables["n"])
+	if got := lp.VisibleVariables["n"]; got != "2" {
+		t.Fatalf("loop external snapshot n = %q, want 2", got)
 	}
-	// Once the condition holds, only the container and the three executed rounds count.
-	if got.Progress.TotalCount != 4 || got.Progress.CompletedCount != 4 {
-		t.Fatalf("early-stop loop progress = %+v, want total=4 completed=4", got.Progress)
+	// Progress counts the container and the two executed rounds.
+	if got.Progress.TotalCount != 3 || got.Progress.CompletedCount != 3 {
+		t.Fatalf("early-stop loop progress = %+v, want total=3 completed=3", got.Progress)
 	}
 }
 
@@ -232,43 +226,6 @@ func TestLoopUntilMaxItersCompletes(t *testing.T) {
 	}
 	if rounds != 3 {
 		t.Fatalf("until loop ran %d rounds, want 3", rounds)
-	}
-}
-
-// TestLoopAccumulatesAcrossRounds: the next round's entry reads the previous
-// round's variables (accumulation, not isolation); same-node writes overwrite
-// across rounds.
-func TestLoopAccumulatesAcrossRounds(t *testing.T) {
-	uniqueMemoryRoot(t)
-	workdir := t.TempDir()
-	svc, err := NewService()
-	if err != nil {
-		t.Fatalf("NewService failed: %v", err)
-	}
-	// Each round appends "*" to {{acc}} (seeded empty → "*", then "**", ...).
-	cfg := model.GraphConfig{
-		Workdir:   workdir,
-		Variables: map[string]string{"acc": ""},
-		Nodes: []model.GraphNode{
-			node("s", model.GraphNodeTypeStart),
-			loopFixed("lp", 3, 0),
-			childShell("body", "lp", `quartet_set acc "{{acc}}*"`, "acc"),
-			childStart("ls", "lp"),
-			childEnd("le", "lp"),
-			node("e", model.GraphNodeTypeEnd),
-		},
-		Edges: []model.GraphEdge{
-			edge("s_lp", "s", "lp"),
-			edge("ls_body", "ls", "body"),
-			edge("body_le", "body", "le"),
-			edge("lp_e", "lp", "e"),
-		},
-	}
-	runID := mustStart(t, svc, cfg, "job-loop-accum")
-	got := waitGraphRunStatus(t, svc, runID, model.GraphRunStatusCompleted)
-	lp, _ := instByNode(got, "lp")
-	if lp.VisibleVariables["acc"] != "***" {
-		t.Fatalf("accumulated acc = %q, want ***", lp.VisibleVariables["acc"])
 	}
 }
 

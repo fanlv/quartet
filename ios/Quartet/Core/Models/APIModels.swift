@@ -1,5 +1,39 @@
 import Foundation
 
+struct StorageItem: Decodable, Identifiable, Sendable {
+    let id: String
+    let kind: String
+    let name: String?
+    let path: String?
+    let resolvedPath: String?
+    let bytes: Int64?
+    let cleanupBytes: Int64?
+    let missing: Bool?
+    let error: String?
+}
+
+struct StorageOverview: Decodable, Sendable {
+    let code: Int
+    let root: String
+    let items: [StorageItem]
+}
+
+struct StorageCleanupRequest: Encodable, Sendable {
+    let ids: [String]
+}
+
+struct StorageCleanupResult: Decodable, Identifiable, Sendable {
+    let id: String
+    let removedBytes: Int64
+    let removedFiles: Int
+    let error: String?
+}
+
+struct StorageCleanupResponse: Decodable, Sendable {
+    let code: Int
+    let results: [StorageCleanupResult]
+}
+
 struct CodexAccount: Decodable, Identifiable, Sendable {
     let id: String
     let name: String

@@ -60,6 +60,7 @@ type TimerExecution struct {
 
 type TimerEntry struct {
 	TimerExecution
+	ActorID         string       `json:"actorId,omitempty"`
 	Target          *TimerTarget `json:"target,omitempty"`
 	LastKnownStatus string       `json:"lastKnownStatus,omitempty"`
 }

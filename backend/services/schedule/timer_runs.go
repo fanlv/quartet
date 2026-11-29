@@ -67,6 +67,9 @@ func (m *TimerManager) admit(ctx context.Context, ledger *model.TimerLedger, tas
 		ID: id, ScheduleID: task.ID, Name: task.Name, Kind: task.Kind, WorkflowID: task.GraphWorkflowID, WorkspaceID: task.WorkspaceID,
 		Trigger: trigger, ScheduledAt: planned, TriggeredAt: &now, Status: model.TimerAccepted,
 	}}
+	if trigger == "manual" {
+		entry.ActorID = model.TaskPushActor(ctx)
+	}
 	if target == nil {
 		_, _, err := m.resolve(ctx, task)
 		if err == nil {

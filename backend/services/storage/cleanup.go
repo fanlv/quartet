@@ -58,35 +58,31 @@ func measureCache(ctx context.Context, memory string, item *model.StorageItem) {
 	}
 	root, err := openCacheRoot(memory, item.Path)
 	if err != nil {
-		if !errors.Is(err, fs.ErrNotExist) {
-			measure(ctx, item, nil)
-			item.Error = errors.Join(err, errorFromScan(item.Error)).Error()
-		} else {
+		if errors.Is(err, fs.ErrNotExist) {
 			setScanError(item, err)
+			return
+		}
+		measure(ctx, item, nil)
+		if item.Error == "" {
+			item.Error = err.Error()
+		} else {
+			item.Error = err.Error() + "\n" + item.Error
 		}
 		return
 	}
 	defer root.Close()
 	var size, reclaimable int64
-	err = walkFiles(ctx, root, nil, func(name string, info fs.FileInfo) error {
+	err = walkFiles(ctx, root, nil, func(name string, info fs.FileInfo) {
 		size += info.Size()
 		if files.contains(name) {
 			reclaimable += info.Size()
 		}
-		return nil
 	})
 	item.Bytes = &size
 	item.CleanupBytes = &reclaimable
 	if err != nil {
 		item.Error = err.Error()
 	}
-}
-
-func errorFromScan(detail string) error {
-	if detail == "" {
-		return nil
-	}
-	return errors.New(detail)
 }
 
 // Open the configured cache one component at a time. Cache directories must
@@ -197,9 +193,9 @@ func (s *Service) clearCache(ctx context.Context, result *model.StorageCleanupRe
 	}
 	defer root.Close()
 	var failures []error
-	err = walkFiles(ctx, root, nil, func(name string, info fs.FileInfo) error {
+	err = walkFiles(ctx, root, nil, func(name string, info fs.FileInfo) {
 		if !files.contains(name) {
-			return nil
+			return
 		}
 		remove := func() {
 			// Recheck the entry after acquiring the icon lock. Other writers
@@ -223,7 +219,6 @@ func (s *Service) clearCache(ctx context.Context, result *model.StorageCleanupRe
 		} else {
 			remove()
 		}
-		return nil
 	})
 	return errors.Join(append(failures, err)...)
 }

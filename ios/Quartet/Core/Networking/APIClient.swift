@@ -412,6 +412,18 @@ struct APIClient: @unchecked Sendable {
 
     // MARK: - Agent 管理
 
+    func storageOverview() async throws -> StorageOverview {
+        try await request(path: "api/v1/system/storage") { response in
+            response.code == 0 ? nil : "code must equal 0; received \(response.code)"
+        }
+    }
+
+    func cleanStorage(ids: [String]) async throws -> StorageCleanupResponse {
+        try await request(path: "api/v1/system/storage/cleanup", method: "POST", body: StorageCleanupRequest(ids: ids)) { response in
+            response.code == 0 ? nil : "code must equal 0; received \(response.code)"
+        }
+    }
+
     func codexAccounts() async throws -> CodexAccountsResponse {
         try await request(path: "api/v1/agent/codex/accounts") { response in
             response.code == 0 ? nil : "code must equal 0; received \(response.code)"

@@ -43,11 +43,11 @@ sequenceDiagram
 - iOS 设置提供「任务提醒」开关，首次开启时申请系统权限，已授权时直接向系统登记。设置页展示系统权限和登记结果，并在权限被关闭时提供进入系统设置的入口。 [Apple 通知权限](https://developer.apple.com/documentation/usernotifications/asking-permission-to-use-notifications)
 - App 提交本次安装的标识、设备令牌和 APNs 签名环境，使用现有 Cookie 会话和 CSRF 验证。后端用会话所属的 Quartet 用户 ID（`user.id`）建立绑定，一个账号可以登记多台设备。 [Quartet 登录会话](../../backend/cmd/web/handler/auth.go) · [Apple 设备注册](https://developer.apple.com/documentation/usernotifications/registering-your-app-with-apns)
 - 已开启提醒时，App 启动会向系统获取当前令牌，回到前台时同步系统权限及登记状态。重复登记更新这次安装的绑定，令牌改变后使用新令牌。同一后端、Bundle ID 和 APNs 环境下，一枚令牌只对应一个有效绑定。
-- 每台已保存服务器可独立开启提醒。同一 App 安装在同一后端只绑定一个账号。关闭提醒、退出账号、换账号或删除服务器记录时撤销相应绑定。离线时提示撤销待同步，长期未续期的绑定自动停用。已由 APNs 受理的提醒仍可能在发送有效期内显示。
+- 每台已保存服务器可独立开启提醒。同一 App 安装在同一后端只绑定一个账号。关闭提醒、退出账号、换账号或删除服务器记录时撤销相应绑定。离线时提示撤销待同步，等 App 重新联网后重试。30 天未续期的绑定自动停用。已由 APNs 受理的提醒仍可能在发送有效期内显示。
 
 ### FR-2 发送给发起执行的用户
 
-- 首期覆盖登录用户发起的对话和图工作流。后端在受理对话消息、Graph 启动或显式续跑时，从请求会话取得发起账号的 `user.id`，随本次执行保存。消息进入队列或后端重启时仍可查到这次执行的发起账号。 [现有对话队列的发起账号](../../backend/cmd/web/handler/job_message.go) · [Graph 续跑](../../backend/services/graph/run_control.go)
+- 首期覆盖登录用户发起的对话和图工作流，包括定时器的「立即运行」。后端在受理时从请求会话取得发起账号的 `user.id`，随本次执行保存。消息进入队列或后端重启时仍可查到发起账号。自动触发的定时器需要指定接收账号后才能接入推送。 [现有对话队列的发起账号](../../backend/cmd/web/handler/job_message.go) · [Graph 续跑](../../backend/services/graph/run_control.go)
 - 对话按该轮实际结果提醒完成、失败或停止。Graph 执行整体完成、失败、停止或超时时提醒。结果持久保存后，后端按这次执行的发起账号查询当前实例中已开启提醒的设备，逐台投递。每次发送和重试前校验设备绑定、会话和当前 Job 查看权限。 [对话轮次结果](../../backend/services/job/executor_state.go) · [Graph 控制状态](../../backend/services/graph/control.go)
 - 账号 A 在 iPhone 和 iPad 上开启提醒后，从 Web 发起一轮对话。该轮结束时，Quartet 向 A 的两台设备提交提醒。账号 B 在同一个 Job 发起下一轮时，下一轮结果发给 B 已登记的设备。
 
@@ -59,7 +59,7 @@ sequenceDiagram
 
 ### FR-4 重试与诊断
 
-- 投递异步执行，任务按自身执行结果结束。后端从已保存的结果恢复重启前尚未投递的提醒。每个结果事件对每台设备只登记一次，续跑后产生的新结果可以再发提醒。队列和 APNs 使用同一个有效期，临时网络错误、限流和 APNs 服务错误在有效期内按退避策略重试。
+- 投递异步执行，任务按自身执行结果结束。后端从已保存的结果恢复重启前尚未投递的提醒。每个结果事件对每台设备只登记一次，续跑后产生的新结果可以再发提醒。提醒从任务结果保存起保留一小时，临时网络错误、限流和 APNs 服务错误在此期间按退避策略重试。
 - APNs 返回 `410` 时作废对应登记，保留之后重新登记的令牌。密钥、环境或主题出错时结束该次投递并提供 APNs 状态和原因。投递诊断记录状态、错误原因和 `apns-id`，完整令牌保存在后端私有数据中。APNs 的 `200` 表示已受理，最终展示由 iOS 决定。 [APNs 响应处理](https://developer.apple.com/documentation/usernotifications/handling-notification-responses-from-apns)
 
 ## 验收

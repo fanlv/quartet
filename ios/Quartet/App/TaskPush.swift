@@ -93,7 +93,6 @@ final class TaskPushController: ObservableObject {
     private static let subscriptionsKey = "quartet.task-push.subscriptions"
     private static let installationKey = "quartet.task-push.installation"
     private let defaults: UserDefaults
-    private let installationID: String
     private var subscriptions: [TaskPushSubscription]
     private var connection: Connection?
     private var language = "en"
@@ -106,8 +105,6 @@ final class TaskPushController: ObservableObject {
 
     init(defaults: UserDefaults) {
         self.defaults = defaults
-        installationID = defaults.string(forKey: Self.installationKey) ?? UUID().uuidString
-        defaults.set(installationID, forKey: Self.installationKey)
         if let data = defaults.data(forKey: Self.subscriptionsKey) {
             do {
                 subscriptions = try JSONDecoder().decode([TaskPushSubscription].self, from: data)
@@ -136,6 +133,11 @@ final class TaskPushController: ObservableObject {
         self.language = language
         requestedToken = false
         if changedAccount {
+            for var previous in subscriptions where previous.serverAddress == serverAddress && previous.userID != userID && previous.enabled {
+                previous.enabled = false
+                previous.revocationPending = previous.revokeKey != nil
+                store(previous)
+            }
             error = nil
             let source = subscription(for: context)
             isEnabled = source?.enabled ?? false
@@ -262,10 +264,12 @@ final class TaskPushController: ObservableObject {
         var permission = await center.notificationSettings().authorizationStatus
         guard generation == revision else { return }
         do {
-            if promptForPermission && permission == .notDetermined {
+            if promptForPermission {
                 promptForPermission = false
-                _ = try await center.requestAuthorization(options: [.alert, .sound])
-                permission = await center.notificationSettings().authorizationStatus
+                if permission == .notDetermined {
+                    _ = try await center.requestAuthorization(options: [.alert, .sound])
+                    permission = await center.notificationSettings().authorizationStatus
+                }
             }
             guard generation == revision else { return }
             guard permission == .authorized || permission == .provisional else {
@@ -278,6 +282,7 @@ final class TaskPushController: ObservableObject {
                 error = failure
                 return
             }
+            let installationID = try installationID()
             let remoteStatus: TaskPushRegistrationStatus
             do {
                 remoteStatus = try await context.client.taskPushStatus(installationID: installationID)
@@ -331,6 +336,15 @@ final class TaskPushController: ObservableObject {
         subscriptions.first { $0.serverAddress == context.serverAddress && $0.userID == context.userID }
     }
 
+    private func installationID() throws -> String {
+        if let id = try KeychainStore.read(account: Self.installationKey), UUID(uuidString: id) != nil {
+            return id
+        }
+        let id = UUID().uuidString
+        try KeychainStore.write(id, account: Self.installationKey)
+        return id
+    }
+
     private func revocationToken(for source: inout TaskPushSubscription) throws -> String {
         if let key = source.revokeKey, let token = try KeychainStore.read(account: key) {
             return token
@@ -357,7 +371,7 @@ final class TaskPushController: ObservableObject {
                 try await server.revokeTaskPush(token: token)
                 try KeychainStore.delete(account: key)
             } else if let client {
-                try await client.revokeTaskPush(installationID: installationID)
+                try await client.revokeTaskPush(installationID: installationID())
             } else {
                 throw APIError(summary: "通知撤销待同步", detail: "请重新连接该服务器以完成撤销。".localizedForApp)
             }

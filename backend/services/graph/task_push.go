@@ -6,23 +6,14 @@ import (
 	"github.com/fanlv/quartet/backend/types/model"
 )
 
-type runActorKey struct{}
-
-// WithRunActor carries the authenticated initiator until a Graph execution is
-// committed. Callers without a Quartet account (such as timers) omit it.
-func WithRunActor(ctx context.Context, userID string) context.Context {
-	return context.WithValue(ctx, runActorKey{}, userID)
-}
-
 func (s *serviceImpl) SetTaskPushSink(sink func(model.TaskPushEvent)) {
 	s.taskPushSink = sink
 }
 
 func (s *serviceImpl) startTaskPush(ctx context.Context, run *model.GraphRun) {
-	actorID, _ := ctx.Value(runActorKey{}).(string)
 	run.ActiveTaskPush = nil
 	if s.taskPushSink != nil {
-		run.ActiveTaskPush = model.NewTaskPushEvent(actorID, run.JobID, "", run.ID)
+		run.ActiveTaskPush = model.NewTaskPushEvent(model.TaskPushActor(ctx), run.JobID, "", run.ID)
 	}
 }
 

@@ -82,8 +82,10 @@ func (s *serviceImpl) saveJobWithRetryUnderPersistLock(ctx context.Context, job 
 	}
 	s.bumpListVersion(cp.WorkspaceID)
 	s.recordJobObservation(cp, "")
-	if s.taskPushSink != nil && len(cp.TaskPushResults) > 0 {
-		s.taskPushSink(cp.TaskPushResults[len(cp.TaskPushResults)-1])
+	if s.taskPushSink != nil {
+		for _, result := range cp.TaskPushResults {
+			s.taskPushSink(result)
+		}
 	}
 	return nil
 }

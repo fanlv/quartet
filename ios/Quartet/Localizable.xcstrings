@@ -1,6 +1,377 @@
 {
   "sourceLanguage" : "zh-Hans",
   "strings" : {
+    "数据管理": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "Data Management" }
+        }
+      }
+    },
+    "服务存储": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "Server storage" }
+        }
+      }
+    },
+    "本地文件（LOCAL_MEMORY）": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "Local files (LOCAL_MEMORY)" }
+        }
+      }
+    },
+    "Quartet 数据占用": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "Quartet storage used" }
+        }
+      }
+    },
+    "可清理大小": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "Available to clean" }
+        }
+      }
+    },
+    "Quartet 数据": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "Quartet data" }
+        }
+      }
+    },
+    "外部存储依赖": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "External storage" }
+        }
+      }
+    },
+    "占用按普通文件大小汇总。工作空间和工具目录单独统计。": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "Totals use regular file sizes. Workspace and tool directories are measured separately." }
+        }
+      }
+    },
+    "工作空间 · %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "Workspace · %@" }
+        }
+      }
+    },
+    "实际路径": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "Resolved path" }
+        }
+      }
+    },
+    "标准输出由启动环境管理。": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "The launch environment manages standard output." }
+        }
+      }
+    },
+    "尚未创建": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "Not created" }
+        }
+      }
+    },
+    "查看扫描错误": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "View scan error" }
+        }
+      }
+    },
+    "刷新占用": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "Refresh usage" }
+        }
+      }
+    },
+    "正在统计存储占用…": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "Measuring storage…" }
+        }
+      }
+    },
+    "读取存储占用失败": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "Could not measure storage" }
+        }
+      }
+    },
+    "清理": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "Clean" }
+        }
+      }
+    },
+    "清理%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "Clean %@" }
+        }
+      }
+    },
+    "快速清理": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "Quick cleanup" }
+        }
+      }
+    },
+    "正在清理…": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "Cleaning…" }
+        }
+      }
+    },
+    "清理所选数据？": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "Clean selected data?" }
+        }
+      }
+    },
+    "将永久删除下列项目中的可清理文件。缓存会按需重建，服务会继续写入新日志。": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "This permanently removes the eligible files listed below. Caches rebuild as needed and new logs continue to be written." }
+        }
+      }
+    },
+    "已清理 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "Cleaned %@" }
+        }
+      }
+    },
+    "清理未全部完成": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "Cleanup incomplete" }
+        }
+      }
+    },
+    "账号与权限、Prompt、工作流、定时任务、预置消息和 Agent 配置。": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "Accounts, permissions, prompts, workflows, timers, message presets, and agent configuration." }
+        }
+      }
+    },
+    "任务与会话": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "Tasks and sessions" }
+        }
+      }
+    },
+    "任务、聊天记录、工作流执行记录和工作空间配置。": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "Tasks, chat history, workflow runs, and workspace configuration." }
+        }
+      }
+    },
+    "附件": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "Attachments" }
+        }
+      }
+    },
+    "聊天上传和即时通讯附件。": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "Chat uploads and instant messaging attachments." }
+        }
+      }
+    },
+    "即时通讯": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "Instant messaging" }
+        }
+      }
+    },
+    "消息记录和会话映射。": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "Message history and conversation mappings." }
+        }
+      }
+    },
+    "微信数据": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "WeChat data" }
+        }
+      }
+    },
+    "账号、同步状态和待发送消息。": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "Accounts, sync state, and outgoing messages." }
+        }
+      }
+    },
+    "用户输入记录": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "User input history" }
+        }
+      }
+    },
+    "实例数据": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "Instance data" }
+        }
+      }
+    },
+    "服务设置、Agent 目录及文件分享记录。": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "Server settings, agent catalog, and file-sharing records." }
+        }
+      }
+    },
+    "用量统计": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "Usage statistics" }
+        }
+      }
+    },
+    "运行状态": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "Runtime state" }
+        }
+      }
+    },
+    "登录会话、定时任务执行记录和其他持久运行状态。": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "Login sessions, timer execution records, and other persistent runtime state." }
+        }
+      }
+    },
+    "服务凭据": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "Service credentials" }
+        }
+      }
+    },
+    "Agent 能力探测、图标和即时通讯处理缓存。": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "Agent capability probes, icons, and instant messaging processing." }
+        }
+      }
+    },
+    "临时文件": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "Temporary files" }
+        }
+      }
+    },
+    "脚本、登录及其他运行中的操作使用的文件。": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "Files used by scripts, sign-in, and other running operations." }
+        }
+      }
+    },
+    "后端日志": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "Backend log" }
+        }
+      }
+    },
+    "Watchdog 日志": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "Watchdog log" }
+        }
+      }
+    },
+    "启动脚本日志": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "Launcher log" }
+        }
+      }
+    },
+    "Web 重启日志": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "Web restart log" }
+        }
+      }
+    },
+    "HTTPS 证书": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "HTTPS certificate" }
+        }
+      }
+    },
+    "HTTPS 私钥": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "HTTPS private key" }
+        }
+      }
+    },
+    "APNs 推送私钥": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "APNs push private key" }
+        }
+      }
+    },
+    "全局技能": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "Global skills" }
+        }
+      }
+    },
+    "旧版即时通讯缓存": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "Legacy instant messaging cache" }
+        }
+      }
+    },
+    "复制路径": {
+      "localizations": {
+        "en": {
+          "stringUnit": { "state": "translated", "value": "Copy path" }
+        }
+      }
+    },
     "终端": {
       "localizations": {
         "en": {
