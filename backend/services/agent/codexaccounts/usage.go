@@ -67,7 +67,9 @@ func (s *Service) SavedUsage(ctx context.Context, accountID, revision string) (*
 		return nil, err
 	}
 	// Card IDs are only needed by the live account's redemption flow.
-	result.ResetCards = nil
+	for i := range result.ResetCards {
+		result.ResetCards[i].ID = ""
+	}
 	return result, nil
 }
 

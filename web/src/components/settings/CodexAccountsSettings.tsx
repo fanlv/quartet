@@ -30,7 +30,6 @@ interface ResetIntent {
   card: CodexResetCard;
   revision: string;
   accountName: string;
-  workspaceId?: string;
   operationId: string;
 }
 
@@ -56,7 +55,6 @@ interface CodexAccountRowProps {
   current?: CodexAccountsResponse['current'];
   revision: string;
   refresh: number;
-  showWorkspace: boolean;
   disabled: boolean;
   action?: ReactNode;
   children: ReactNode;
@@ -64,7 +62,7 @@ interface CodexAccountRowProps {
   onRedeem?: (card: CodexResetCard) => void;
 }
 
-function CodexAccountRow({ account, name, current, revision, refresh, showWorkspace, disabled, action, children, formatTime, onRedeem }: CodexAccountRowProps) {
+function CodexAccountRow({ account, name, current, revision, refresh, disabled, action, children, formatTime, onRedeem }: CodexAccountRowProps) {
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState(false);
   const [usage, setUsage] = useState<AccountUsageState | null>(null);
@@ -94,6 +92,10 @@ function CodexAccountRow({ account, name, current, revision, refresh, showWorksp
   const email = account.email?.toLowerCase() === name.toLowerCase() ? undefined : account.email;
   const plan = codexPlanLabel(snapshot?.usage.plan_type, t);
   const subtitle = [email, plan || (account.auth_type === 'api_key' ? t(`${baseKey}.apiKey`) : undefined)].filter(Boolean).join(' · ');
+  const resetCount = snapshot?.usage.reset_credits ?? (account.auth_type === 'api_key' ? 0 : undefined);
+  const resetSummary = resetCount == null
+    ? t(`${baseKey}.${loading ? 'resetCountLoading' : 'resetCountUnavailable'}`)
+    : t(`${baseKey}.resetCardSummary`, { count: resetCount });
   const quotaStatus = loading ? t('agentUsage.loading') : t(`${baseKey}.${current?.blocked_reason ? 'usageBlocked'
     : account.auth_type === 'api_key' ? 'usageAPIKey' : 'quotaError'}`);
 
@@ -105,7 +107,7 @@ function CodexAccountRow({ account, name, current, revision, refresh, showWorksp
           {highlighted && <span className="codex-account-badge">{t(`${baseKey}.active`)}</span>}
         </div>
         {subtitle && <p>{subtitle}</p>}
-        {showWorkspace && <code className="codex-account-detail">{account.workspace_id}</code>}
+        <p>{resetSummary}</p>
       </div>
       <div className="codex-account-quota" aria-busy={loading}>
         {snapshot ? <CodexAccountQuota usage={snapshot.usage} formatTime={formatTime} /> : <span className="codex-account-detail">{quotaStatus}</span>}
@@ -417,7 +419,9 @@ export function CodexAccountsSettings({ onChanged }: { onChanged?: () => void })
     finally { setPending(false); }
   };
 
-  const time = (value?: number) => value ? new Date(value).toLocaleString(i18n.language) : label('never');
+  const accountTime = (value?: number) => value ? new Date(value).toLocaleString(i18n.language, {
+    month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }) : label('noTimestamp');
   const usageTime = (unix: number) => new Date(unix * 1000).toLocaleString(i18n.language, { dateStyle: 'medium', timeStyle: 'short' });
   const accountName = (account?: CodexAccount) => account?.name || account?.email || label(account?.auth_type === 'api_key' ? 'apiKey' : 'localAccount');
   const openSwitch = (account: CodexAccount, apply: boolean) => {
@@ -453,7 +457,7 @@ export function CodexAccountsSettings({ onChanged }: { onChanged?: () => void })
     <code className="codex-account-path">{current.home}</code>
     <p>auth.json · {label(current.has_auth ? 'present' : 'missing')}</p>
     <p>config.toml · {label(current.has_config ? 'present' : 'missing')}</p>
-    {!!current.validated_at && <p>{label('validatedAt')} · {time(current.validated_at)}</p>}
+    {!!current.validated_at && <p>{label('validatedAt')} · {new Date(current.validated_at).toLocaleString(i18n.language)}</p>}
     <p>{label('scopeHint')}</p>
     {currentErrors && <AccountErrorDetails detail={currentErrors} summary={label('statusError')} />}
   </>;
@@ -462,27 +466,21 @@ export function CodexAccountsSettings({ onChanged }: { onChanged?: () => void })
     if (!data || !current) return null;
     const active = !saved || current.managed_id === account.id;
     const name = accountName(account);
-    const showWorkspace = !!account.workspace_id && savedAccounts.some((item) =>
-      item.id !== account.id && accountName(item) === name && item.email === account.email);
     const action = !saved ? <button type="button" disabled={busy} aria-label={label('capture')}
       onClick={() => openForm('capture')}>{label('save')}</button> : !active ? <button type="button" disabled={busy}
       aria-label={t(`${baseKey}.switchTo`, { name })} onClick={() => openSwitch(account, false)}>{label('switch')}</button> : undefined;
 
     return <CodexAccountRow key={saved ? account.id : 'local'} account={account} name={name} current={active ? current : undefined}
-      revision={active ? data.live_revision : data.revision} refresh={usageRefresh} showWorkspace={showWorkspace}
+      revision={active ? data.live_revision : data.revision} refresh={usageRefresh}
       disabled={busy || refreshing} action={action} formatTime={usageTime} onRedeem={active && usageRevision ? (card) => {
         setDialogError('');
-        setResetIntent({
-          card, revision: usageRevision, accountName: name,
-          workspaceId: current.account?.workspace_id, operationId: newCodexOperationID(),
-        });
+        setResetIntent({ card, revision: usageRevision, accountName: name, operationId: newCodexOperationID() });
       } : undefined}>
-      {account.workspace_id && !showWorkspace && <p>{label('workspace')} · <code>{account.workspace_id}</code></p>}
       {saved && <>
         {account.note && <p className="codex-account-note">{account.note}</p>}
         <p>{label(account.has_config ? 'withConfig' : 'authOnly')}{account.model ? ` · ${account.model}` : ''}{account.provider ? ` · ${account.provider}` : ''}</p>
-        <p>{label('updated')} · {time(account.updated_at)}</p>
-        <p>{label('lastUsed')} · {time(account.last_used_at)}</p>
+        <p>{label('updated')} · {accountTime(account.updated_at)}</p>
+        <p>{label('lastActivated')} · {accountTime(account.last_used_at)}</p>
       </>}
       {active && currentDetails}
       {saved && <div className="codex-account-actions">
@@ -601,8 +599,9 @@ export function CodexAccountsSettings({ onChanged }: { onChanged?: () => void })
       </>}
       {resetIntent && <>
         <p>{t(`${baseKey}.resetConfirm`, { name: resetIntent.accountName })}</p>
-        {resetIntent.workspaceId && <p className="codex-account-detail">{label('workspace')} · <code>{resetIntent.workspaceId}</code></p>}
-        {resetIntent.card.expires_at && <p className="codex-account-detail">{t('agentUsage.creditExpiry', { time: usageTime(resetIntent.card.expires_at) })}</p>}
+        <p className="codex-account-detail">{resetIntent.card.expires_at
+          ? t(`${baseKey}.resetExpiry`, { time: usageTime(resetIntent.card.expires_at) })
+          : label(resetIntent.card.never_expires ? 'neverExpires' : 'expiryUnknown')}</p>
         {dialogError && <pre className="codex-account-error" role="alert">{dialogError}</pre>}
         <div className="codex-account-dialog-footer">
           <button type="button" disabled={busy} onClick={closeDialog}>{label('close')}</button>

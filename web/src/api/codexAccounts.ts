@@ -54,6 +54,7 @@ export interface CodexLogin {
 export interface CodexResetCard {
   id: string;
   expires_at?: number;
+  never_expires?: boolean;
 }
 
 export interface CodexAccountUsageResponse {

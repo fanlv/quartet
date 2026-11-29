@@ -63,7 +63,6 @@ struct CodexAccountsSettingsView: View {
         let card: CodexResetCard
         let liveRevision: String
         let accountName: String
-        let workspaceId: String?
         let operationId = UUID().uuidString
     }
 
@@ -300,31 +299,28 @@ struct CodexAccountsSettingsView: View {
 
     @ViewBuilder
     private func resetCards(_ response: CodexAccountUsageResponse, request: UsageRequest, current: CodexAccountCurrent?, isUpdating: Bool) -> some View {
-        let cards = response.resetCards ?? []
-        let expiries = response.usage.resetCreditExpiries ?? []
+        let cards = response.resetCards ?? (response.usage.resetCreditExpiries ?? []).map {
+            CodexResetCard(id: "", expiresAt: $0, neverExpires: nil)
+        }
         if response.usage.resetCredits > 0 {
-            agentSettingsFieldLabel(AppLanguage.localizedFormat("重置卡 %d 张", response.usage.resetCredits))
-            if let current, request.target == .current {
-                let layout = dynamicTypeSize.isAccessibilitySize
-                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
-                    : AnyLayout(HStackLayout(spacing: 8))
-                ForEach(cards) { card in
-                    let expiry = resetExpiry(card.expiresAt)
+            agentSettingsFieldLabel("重置卡")
+            let layout = dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+                : AnyLayout(HStackLayout(spacing: 8))
+            ForEach(Array(cards.enumerated()), id: \.offset) { _, card in
+                let expiry = resetExpiry(card)
+                if let current, !card.id.isEmpty {
                     layout {
                         detail(expiry)
                         rowAction("使用重置卡", id: "codex-account-use-reset-\(card.id)") {
                             let title = current.account.map(accountTitle) ?? "当前 Codex 账号".localizedForApp
-                            page = .reset(ResetIntent(
-                                card: card, liveRevision: request.revision, accountName: title, workspaceId: current.account?.workspaceId
-                            ))
+                            page = .reset(ResetIntent(card: card, liveRevision: request.revision, accountName: title))
                         }
                         .disabled(isUpdating)
                         .accessibilityValue(expiry)
                     }
-                }
-            } else {
-                ForEach(Array(expiries.enumerated()), id: \.offset) { _, expiry in
-                    detail(resetExpiry(expiry))
+                } else {
+                    detail(expiry)
                 }
             }
         }
@@ -334,7 +330,7 @@ struct CodexAccountsSettingsView: View {
             case .saved(let id): "codex-account-reset-details-error-\(id)"
             }
             errorButton(error, title: "重置卡详情暂不可用".localizedForApp, identifier: identifier)
-        } else if (current == nil ? expiries.count : cards.count) < response.usage.resetCredits {
+        } else if cards.count < response.usage.resetCredits {
             agentSettingsHint("重置卡详情暂不可用")
         }
     }
@@ -354,8 +350,10 @@ struct CodexAccountsSettingsView: View {
             .formatted(.dateTime.year().month(.twoDigits).day(.twoDigits).hour().minute().locale(locale))
     }
 
-    private func resetExpiry(_ expiresAt: Int64?) -> String {
-        guard let expiresAt, expiresAt > 0 else { return "到期时间未提供".localizedForApp }
+    private func resetExpiry(_ card: CodexResetCard) -> String {
+        guard let expiresAt = card.expiresAt, expiresAt > 0 else {
+            return (card.neverExpires == true ? "长期有效" : "到期时间未提供").localizedForApp
+        }
         return AppLanguage.localizedFormat("%@ 到期", usageDate(expiresAt))
     }
 
@@ -367,21 +365,19 @@ struct CodexAccountsSettingsView: View {
         let request = usageRequest(for: target)
         let read = request.flatMap(usageRead(for:))
         let showsCurrentBadge = account != nil && current != nil && current?.blockedReason == nil
-        let matchingNames: [CodexAccount] = account.map { account in
+        let showsEmail = account.map { account in
             let title = accountTitle(account)
             let peers = snapshot.accounts + [snapshot.current.account].compactMap { $0 }
-            return peers.filter {
-                $0.id != account.id && accountTitle($0).caseInsensitiveCompare(title) == .orderedSame
+            return peers.contains {
+                $0.id != account.id && $0.email != account.email && accountTitle($0).caseInsensitiveCompare(title) == .orderedSame
             }
-        } ?? []
-        let showsEmail = matchingNames.contains { $0.email != account?.email }
-        let showsWorkspace = account?.workspaceId != nil && matchingNames.contains { $0.email == account?.email }
+        } ?? false
 
         let identity = VStack(alignment: .leading, spacing: 0) {
             if let account {
                 rowIdentity(
-                    account, planType: read?.response?.usage.planType, activeID: showsCurrentBadge ? rowID : nil,
-                    showsEmail: showsEmail, showsWorkspace: showsWorkspace, expanded: expanded
+                    account, usage: read?.response?.usage, isUsageLoading: request != nil && read?.request != request,
+                    activeID: showsCurrentBadge ? rowID : nil, showsEmail: showsEmail, expanded: expanded
                 )
             } else if let current {
                 identityTitle(statusTitle(current.status).localizedForApp)
@@ -442,11 +438,15 @@ struct CodexAccountsSettingsView: View {
     }
 
     private func rowIdentity(
-        _ account: CodexAccount, planType: String?, activeID: String?, showsEmail: Bool, showsWorkspace: Bool, expanded: Bool
+        _ account: CodexAccount, usage: CodexAgentUsage?, isUsageLoading: Bool, activeID: String?, showsEmail: Bool, expanded: Bool
     ) -> some View {
         let title = accountTitle(account)
-        let formattedPlan = AgentUsageFormat.codexPlan(planType, locale: locale) ?? (account.authType == "api_key" ? "API Key 登录".localizedForApp : nil)
+        let isAPIKey = account.authType == "api_key"
+        let formattedPlan = AgentUsageFormat.codexPlan(usage?.planType, locale: locale) ?? (isAPIKey ? "API Key 登录".localizedForApp : nil)
         let plan = formattedPlan == title ? nil : formattedPlan
+        let resetCount = isAPIKey ? 0 : usage?.resetCredits
+        let resetSummary = resetCount.map { AppLanguage.localizedFormat("重置卡 %d 张", $0) }
+            ?? (isUsageLoading ? "正在查询重置卡…" : "重置卡数量暂不可用").localizedForApp
         return VStack(alignment: .leading, spacing: 3) {
             identityTitle(title)
                 .lineLimit(expanded || dynamicTypeSize.isAccessibilitySize ? nil : 1)
@@ -471,13 +471,7 @@ struct CodexAccountsSettingsView: View {
                 }
             }
             if showsEmail, let email = accountEmail(account) { agentSettingsHint(email) }
-            if showsWorkspace, let workspace = account.workspaceId {
-                Text(workspace)
-                    .font(.quartet(.compact, design: .monospaced))
-                    .foregroundStyle(QuartetTheme.secondaryText)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-            }
+            agentSettingsHint(resetSummary)
         }
     }
 
@@ -507,25 +501,22 @@ struct CodexAccountsSettingsView: View {
     }
 
     @ViewBuilder
-    private func currentIdentity(_ current: CodexAccountCurrent, showsWorkspace: Bool = false) -> some View {
+    private func currentIdentity(_ current: CodexAccountCurrent, showsNote: Bool) -> some View {
         if let account = current.account {
-            accountIdentity(account, showsWorkspace: showsWorkspace)
+            accountIdentity(account, showsNote: showsNote)
         } else {
             identityTitle(statusTitle(current.status).localizedForApp)
         }
     }
 
-    private func accountIdentity(_ account: CodexAccount, showsWorkspace: Bool = false) -> some View {
+    private func accountIdentity(_ account: CodexAccount, showsNote: Bool = false) -> some View {
         let title = accountTitle(account)
         return VStack(alignment: .leading, spacing: 4) {
             identityTitle(title)
             if let email = accountEmail(account) {
                 agentSettingsHint(email)
             }
-            if showsWorkspace {
-                if !account.note.isEmpty { agentSettingsHint(account.note) }
-                if let workspace = account.workspaceId { AgentSettingsMonoRow(label: "ChatGPT 工作空间", value: workspace) }
-            }
+            if showsNote, !account.note.isEmpty { agentSettingsHint(account.note) }
         }
     }
 
@@ -564,18 +555,13 @@ struct CodexAccountsSettingsView: View {
         if let request, let response = read?.response {
             resetCards(response, request: request, current: current, isUpdating: read?.request != request)
         }
-        if let account {
-            if let email = accountEmail(account) { detail(email) }
-            if let workspace = account.workspaceId {
-                AgentSettingsMonoRow(label: "ChatGPT 工作空间", value: workspace)
-            }
-        }
+        if let account, let email = accountEmail(account) { detail(email) }
         if isSaved, let account {
             if !account.note.isEmpty { detail(account.note) }
             let config = (account.hasConfig ? "附带 config.toml" : "仅登录态").localizedForApp
             detail([config, account.model, account.provider].compactMap { $0 }.joined(separator: " · "))
-            detail("\("更新时间".localizedForApp): \(formattedDate(account.updatedAt))")
-            detail("\("最近使用".localizedForApp): \(account.lastUsedAt.map(formattedDate) ?? "尚未使用".localizedForApp)")
+            detail("\("账号更新".localizedForApp) · \(accountDate(account.updatedAt))")
+            detail("\("上次启用".localizedForApp) · \(accountDate(account.lastUsedAt))")
         }
         if let current { currentStatusDetails(current) }
         if isSaved, let account {
@@ -596,7 +582,7 @@ struct CodexAccountsSettingsView: View {
     }
 
     private func activationContent(_ account: CodexAccount, from current: CodexAccountCurrent, appliesCurrentConfig: Bool) -> some View {
-        let showsWorkspace = current.account.map {
+        let showsNote = current.account.map {
             accountTitle($0) == accountTitle(account) || ($0.email != nil && $0.email == account.email)
         } ?? false
 
@@ -606,12 +592,12 @@ struct CodexAccountsSettingsView: View {
             } else {
                 VStack(alignment: .leading, spacing: 4) {
                     agentSettingsFieldLabel("当前账号")
-                    currentIdentity(current, showsWorkspace: showsWorkspace)
+                    currentIdentity(current, showsNote: showsNote)
                 }
                 agentSettingsDivider()
                 VStack(alignment: .leading, spacing: 4) {
                     agentSettingsFieldLabel("目标账号")
-                    accountIdentity(account, showsWorkspace: showsWorkspace)
+                    accountIdentity(account, showsNote: showsNote)
                 }
                 agentSettingsHint("切换后，此服务器新启动的 Codex 任务会使用所选账号。")
             }
@@ -655,10 +641,7 @@ struct CodexAccountsSettingsView: View {
                                     "将为「%@」使用这张重置卡，恢复符合条件的 Codex 额度。使用后无法撤销。",
                                     intent.accountName
                                 ))
-                                if let workspaceId = intent.workspaceId {
-                                    AgentSettingsMonoRow(label: "ChatGPT 工作空间", value: workspaceId)
-                                }
-                                detail(resetExpiry(intent.card.expiresAt))
+                                detail(resetExpiry(intent.card))
                                 primaryButton("确认使用", id: "codex-account-confirm-reset") {
                                     Task { await redeemReset(intent) }
                                 }
@@ -1029,8 +1012,10 @@ struct CodexAccountsSettingsView: View {
         }
     }
 
-    private func formattedDate(_ value: Int64) -> String {
-        Date(timeIntervalSince1970: Double(value) / 1000).formatted(date: .abbreviated, time: .shortened)
+    private func accountDate(_ value: Int64?) -> String {
+        guard let value, value > 0 else { return "无记录".localizedForApp }
+        return Date(timeIntervalSince1970: Double(value) / 1000)
+            .formatted(.dateTime.month(.abbreviated).day().hour(.twoDigits(amPM: .omitted)).minute().locale(locale))
     }
 
     private func loginLinks(_ output: String) -> [URL] {

@@ -68,9 +68,9 @@ type codexSpendControl struct {
 type codexResetCardsResponse struct {
 	AvailableCount *int `json:"available_count"`
 	Credits        []struct {
-		ID        string `json:"id"`
-		Status    string `json:"status"`     // "available" | "redeemed" | "expired" | ...
-		ExpiresAt string `json:"expires_at"` // RFC3339
+		ID        string          `json:"id"`
+		Status    string          `json:"status"`
+		ExpiresAt json.RawMessage `json:"expires_at"` // RFC3339 or null for a card without an expiry
 	} `json:"credits"`
 }
 
@@ -278,26 +278,27 @@ func (c *CodexClient) readResetCards(ctx context.Context) (codexResetCards, erro
 
 	var result codexResetCards
 	now := time.Now()
-	for _, card := range data.Credits {
-		if card.Status != "available" {
+	for _, credit := range data.Credits {
+		if credit.Status != "available" {
 			continue
 		}
-		var expiresAt int64
-		if card.ExpiresAt != "" {
-			expiry, err := time.Parse(time.RFC3339, card.ExpiresAt)
-			if err != nil {
+		card := model.CodexResetCard{ID: credit.ID}
+		if len(credit.ExpiresAt) > 0 {
+			var expiry *time.Time
+			if err := json.Unmarshal(credit.ExpiresAt, &expiry); err != nil {
 				logger.Warnf(ctx, "[agent.usage] parse reset card expiry: %v", err)
+			} else if expiry == nil {
+				card.NeverExpires = true
+			} else if !expiry.After(now) {
+				continue
 			} else {
-				if !expiry.After(now) {
-					continue
-				}
-				expiresAt = expiry.Unix()
-				result.expiries = append(result.expiries, expiresAt)
+				card.ExpiresAt = expiry.Unix()
+				result.expiries = append(result.expiries, card.ExpiresAt)
 			}
 		}
 		result.count++
 		if card.ID != "" {
-			result.cards = append(result.cards, model.CodexResetCard{ID: card.ID, ExpiresAt: expiresAt})
+			result.cards = append(result.cards, card)
 		}
 	}
 	if data.AvailableCount != nil {

@@ -62,8 +62,9 @@ type CodexAccountUsageResponse struct {
 }
 
 type CodexResetCard struct {
-	ID        string `json:"id"`
-	ExpiresAt int64  `json:"expires_at,omitempty"` // Unix seconds
+	ID           string `json:"id"`                   // empty for saved accounts
+	ExpiresAt    int64  `json:"expires_at,omitempty"` // Unix seconds
+	NeverExpires bool   `json:"never_expires,omitempty"`
 }
 
 type CodexAccountResetRequest struct {

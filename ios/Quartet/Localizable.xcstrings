@@ -20373,22 +20373,6 @@
         }
       }
     },
-    "ChatGPT 工作空间" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ChatGPT workspace"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ChatGPT 工作空间"
-          }
-        }
-      }
-    },
     "API Key 登录" : {
       "localizations" : {
         "en" : {
@@ -20469,34 +20453,50 @@
         }
       }
     },
-    "最近使用" : {
+    "账号更新" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Last used"
+            "value" : "Account updated"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "最近使用"
+            "value" : "账号更新"
           }
         }
       }
     },
-    "尚未使用" : {
+    "上次启用" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Not yet used"
+            "value" : "Last activated"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "尚未使用"
+            "value" : "上次启用"
+          }
+        }
+      }
+    },
+    "无记录" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No record"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无记录"
           }
         }
       }
@@ -21843,6 +21843,38 @@
         }
       }
     },
+    "正在查询重置卡…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking banked resets…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在查询重置卡…"
+          }
+        }
+      }
+    },
+    "重置卡数量暂不可用": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset count unavailable"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重置卡数量暂不可用"
+          }
+        }
+      }
+    },
     "最早 %@ 到期": {
       "localizations": {
         "en": {
@@ -22095,6 +22127,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "积分"
+          }
+        }
+      }
+    },
+    "长期有效": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Does not expire"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "长期有效"
           }
         }
       }

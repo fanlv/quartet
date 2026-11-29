@@ -86,13 +86,15 @@ struct CodexAccountUsageResponse: Decodable, Sendable {
     }
 }
 
-struct CodexResetCard: Decodable, Identifiable, Sendable {
+struct CodexResetCard: Decodable, Sendable {
     let id: String
     let expiresAt: Int64?
+    let neverExpires: Bool?
 
     enum CodingKeys: String, CodingKey {
         case id
         case expiresAt = "expires_at"
+        case neverExpires = "never_expires"
     }
 }
 
