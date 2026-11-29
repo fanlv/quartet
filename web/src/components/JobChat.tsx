@@ -1616,7 +1616,11 @@ export function JobChat(props: JobChatProps) {
       )}
 
       {isGraph && (
-        <Suspense fallback={<div className="jobchat-loading"><span className="jobchat-loading-text">{t('common.loading')}</span></div>}>
+        <Suspense fallback={
+          <div className="jobchat-graph-loading jobchat-loading-text" role="status">
+            {t('common.loading')}
+          </div>
+        }>
           <GraphRunProgress
             jobId={existingJobId}
             runId={graphRunId}

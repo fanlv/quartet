@@ -713,6 +713,12 @@
   letter-spacing: 0.2px;
 }
 
+.jobchat-graph-loading {
+  flex: none;
+  padding: 8px 16px;
+  text-align: center;
+}
+
 .graph-session-load-error {
   display: flex;
   flex-direction: column;

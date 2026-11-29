@@ -42,7 +42,10 @@ struct GraphRunView: View {
                 actions
                 runConfiguration
                 if loading && snapshot == nil {
-                    HStack { Spacer(); ProgressView(); Spacer() }.padding(.top, 50)
+                    ProgressView()
+                        .controlSize(.small)
+                        .tint(QuartetTheme.accent)
+                        .frame(maxWidth: .infinity)
                 } else {
                     sessions
                 }
