@@ -1,11 +1,11 @@
-export function copyToClipboard(text: string): Promise<void> {
+export function copyToClipboard(text: string, container = document.body): Promise<void> {
   if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-    return navigator.clipboard.writeText(text).catch(() => fallbackCopy(text));
+    return navigator.clipboard.writeText(text).catch(() => fallbackCopy(text, container));
   }
-  return fallbackCopy(text);
+  return fallbackCopy(text, container);
 }
 
-function fallbackCopy(text: string): Promise<void> {
+function fallbackCopy(text: string, container: HTMLElement): Promise<void> {
   return new Promise((resolve, reject) => {
     const textarea = document.createElement('textarea');
     textarea.value = text;
@@ -13,20 +13,22 @@ function fallbackCopy(text: string): Promise<void> {
     textarea.style.left = '-9999px';
     textarea.style.top = '-9999px';
     textarea.style.opacity = '0';
-    document.body.appendChild(textarea);
+    const focused = document.activeElement;
+    container.appendChild(textarea);
     textarea.focus();
     textarea.select();
     try {
       const ok = document.execCommand('copy');
-      document.body.removeChild(textarea);
       if (ok) {
         resolve();
       } else {
         reject(new Error('execCommand copy failed'));
       }
     } catch (err) {
-      document.body.removeChild(textarea);
       reject(err);
+    } finally {
+      textarea.remove();
+      if (focused instanceof HTMLElement) focused.focus();
     }
   });
 }

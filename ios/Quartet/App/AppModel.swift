@@ -42,7 +42,7 @@ final class AppModel: ObservableObject {
         let lastFailureMessage: String?
         let isStale: Bool
         let hasPendingSync: Bool
-        let isUsingCachedData: Bool
+        let isReconnecting: Bool
 
         var isConnected: Bool { phase == .connected }
     }
@@ -77,6 +77,7 @@ final class AppModel: ObservableObject {
             defaults.removeObject(forKey: StorageKey.resolvedServerAddress)
             defaults.removeObject(forKey: StorageKey.resolvedServerAddressEntryIdentity)
             connectionGeneration &+= 1
+            cancelScheduledReconnect(resetDelay: true)
             _ = invalidateDashboardRequests()
             if phase == .connecting {
                 phase = .disconnected
@@ -86,6 +87,7 @@ final class AppModel: ObservableObject {
             csrfToken = ""
             permissions = []
             signedInUserID = nil
+            lastSyncFailureMessage = nil
             if taskPushDestination?.serverAddress != StorageKey.connectionIdentity(for: serverAddress) {
                 taskPushDestination = nil
             }
@@ -112,7 +114,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var lastSyncFailureMessage: String?
     @Published private(set) var isDataStale = false
     @Published private(set) var hasPendingSync = false
-    @Published private(set) var isUsingCachedData = false
+    @Published private var isWaitingForReconnect = false
     @Published private(set) var graphJobStates: [String: GraphJobState] = [:]
     @Published private(set) var isRestartingWeb = false
     @Published var presentedError: PresentedError?
@@ -164,8 +166,8 @@ final class AppModel: ObservableObject {
     private let networkMonitor = NWPathMonitor()
     private var networkAvailable: Bool?
     private var isInForeground = true
-    private var hasBecomeActive = false
-    private var pushReconnectTask: Task<Void, Never>?
+    private var reconnectTask: Task<Void, Never>?
+    private var reconnectDelay = 1
     private var isLeavingConnection = false
 
     init(
@@ -263,7 +265,8 @@ final class AppModel: ObservableObject {
     }
 
     var canPresentDashboard: Bool {
-        phase == .connected || hasDashboardContent || hasPushArchiveAccess || taskPushDestination != nil
+        phase == .connected || (phase != .booting && hasValidatedConnection)
+            || hasDashboardContent || hasPushArchiveAccess || taskPushDestination != nil
     }
 
     var canBrowsePushArchive: Bool { isRunningUITests || hasPushArchiveAccess }
@@ -293,7 +296,7 @@ final class AppModel: ObservableObject {
             lastFailureMessage: lastSyncFailureMessage,
             isStale: isDataStale,
             hasPendingSync: hasPendingSync,
-            isUsingCachedData: isUsingCachedData
+            isReconnecting: phase == .connecting || isWaitingForReconnect
         )
     }
 
@@ -312,7 +315,7 @@ final class AppModel: ObservableObject {
         }
         taskPush.retryOtherRevocations()
         startNetworkMonitor()
-        let hasValidatedConnection = defaults.bool(forKey: StorageKey.connectionValidated)
+        let hasValidatedConnection = self.hasValidatedConnection
         if hasValidatedConnection {
             await loadCachedDashboardIfNeeded()
         } else {
@@ -329,8 +332,9 @@ final class AppModel: ObservableObject {
             return
         }
         if hasValidatedConnection { restorePushArchiveAccount() }
-        if networkAvailable == false {
+        if !isInForeground || networkAvailable == false {
             phase = .disconnected
+            scheduleReconnect()
             await openPendingTaskPush()
             return
         }
@@ -339,8 +343,7 @@ final class AppModel: ObservableObject {
 
     func connect(refreshEntryAddress: Bool = false) async {
         guard phase != .connecting, !isLeavingConnection else { return }
-        pushReconnectTask?.cancel()
-        pushReconnectTask = nil
+        cancelScheduledReconnect()
         connectionGeneration &+= 1
         let generation = connectionGeneration
         defer {
@@ -353,7 +356,7 @@ final class AppModel: ObservableObject {
         let requestedUsername = username.trimmingCharacters(in: .whitespacesAndNewlines)
         let hadRequestedCredentials = !requestedUsername.isEmpty && !password.isEmpty
         let previousUserID = signedInUserID ?? pushArchive.account?.userID
-        let requiresHealthCheck = !defaults.bool(forKey: StorageKey.connectionValidated) || hadRequestedCredentials
+        let requiresHealthCheck = !hasValidatedConnection || hadRequestedCredentials
         configurePushArchive(hadRequestedCredentials ? nil : pushArchive.account)
         phase = .connecting
         hasPendingSync = true
@@ -397,8 +400,9 @@ final class AppModel: ObservableObject {
                 principal = try await client.currentUser()
             } catch {
                 guard hadRequestedCredentials else {
-                    if (error as? APIError)?.httpStatusCode == 503 {
-                        try validateHealth(try await healthRequest)
+                    if (error as? APIError)?.httpStatusCode == 503,
+                       let response = try? await healthRequest {
+                        try validateHealth(response)
                     }
                     throw error
                 }
@@ -423,7 +427,11 @@ final class AppModel: ObservableObject {
             if principal.user.mustChangePassword {
                 throw APIError(summary: "需要修改密码", detail: "该账号使用临时密码，请先在 Web 页面修改密码后再连接 iOS。")
             }
-            if let previousUserID, previousUserID != principal.user.id {
+            let changedUser = previousUserID != nil && previousUserID != principal.user.id
+            if hadRequestedCredentials || changedUser {
+                lastSyncFailureMessage = nil
+            }
+            if changedUser {
                 workspaces = []
                 jobs = []
                 agentCatalogSnapshot = []
@@ -431,7 +439,6 @@ final class AppModel: ObservableObject {
                 optimisticJobExecutions = [:]
                 nextCursor = nil
                 hasMoreJobs = false
-                isUsingCachedData = false
                 rotateCredentialCacheNamespace()
             }
             serverAddress = entryClient.baseURL.absoluteString
@@ -452,7 +459,6 @@ final class AppModel: ObservableObject {
             defaults.set(true, forKey: StorageKey.connectionValidated)
             recordCurrentServerBookmark()
             if let validatedHealth { health = validatedHealth }
-            lastSyncFailureMessage = nil
             if !isRunningUITests {
                 if permissions.contains("job.read") {
                     let account = PushArchiveAccount(serverAddress: serverAddress, userID: principal.user.id)
@@ -482,7 +488,10 @@ final class AppModel: ObservableObject {
                     health = response
                 } catch {
                     guard generation == connectionGeneration, !Task.isCancelled else { return }
-                    present(error)
+                    recordSyncFailure(error)
+                    if (error as? APIError)?.isRetryableConnectionFailure != true {
+                        present(error)
+                    }
                 }
             }
             await dashboardSync
@@ -502,14 +511,11 @@ final class AppModel: ObservableObject {
                 )
                 return
             }
-            phase = .disconnected
-            let retryable = (error as? APIError)?.isRetryableConnectionFailure == true
-            await handleSyncFailure(
+            handleSyncFailure(
                 error,
-                presentToUser: taskPushDestination == nil && !hasDashboardContent && !(retryable && hasPushArchiveAccess),
+                presentToUser: taskPushDestination == nil && !hasDashboardContent,
                 disconnect: true
             )
-            if retryable { schedulePushReconnect() }
         }
     }
 
@@ -536,10 +542,10 @@ final class AppModel: ObservableObject {
             return
         }
         guard phase != .connecting || presentFailure else { return }
+        guard phase != .disconnected, !isLeavingConnection else { return }
         let generation = beginDashboardRequest()
         let workspaceID = selectedWorkspaceID
         let excludeScheduled = hideScheduledJobs
-        let shouldDisconnectOnFailure = disconnectOnFailure || phase == .disconnected
         isRefreshing = true
         defer {
             if dashboardGeneration == generation {
@@ -560,7 +566,7 @@ final class AppModel: ObservableObject {
                 workspaceID: workspaceID,
                 excludeScheduled: excludeScheduled,
                 presentFailure: userInitiated || presentFailure,
-                disconnectOnFailure: shouldDisconnectOnFailure
+                disconnectOnFailure: disconnectOnFailure
             )
         }
         dashboardRefreshTask = refreshTask
@@ -621,7 +627,7 @@ final class AppModel: ObservableObject {
         } catch {
             guard isCurrentDashboardRequest(generation: generation, workspaceID: failureWorkspaceID),
                   !Task.isCancelled else { return }
-            await handleSyncFailure(
+            handleSyncFailure(
                 error,
                 presentToUser: presentFailure && taskPushDestination == nil,
                 disconnect: disconnectOnFailure
@@ -677,6 +683,8 @@ final class AppModel: ObservableObject {
     func pollDashboard() async {
         guard !isRunningUITests,
               phase == .connected,
+              !isLeavingConnection,
+              !isWaitingForReconnect,
               !isRefreshing,
               !isLoadingMore,
               !isDashboardPolling else { return }
@@ -716,7 +724,7 @@ final class AppModel: ObservableObject {
         } catch {
             guard isCurrentDashboardRequest(generation: generation, workspaceID: workspaceID),
                   !Task.isCancelled else { return }
-            await handleSyncFailure(error, presentToUser: false, disconnect: false)
+            handleSyncFailure(error, presentToUser: false, disconnect: false)
         }
     }
 
@@ -996,9 +1004,11 @@ final class AppModel: ObservableObject {
     }
 
     func refreshAgentCatalog() async {
+        let generation = connectionGeneration
         do {
             _ = try await agentCatalog()
         } catch {
+            guard generation == connectionGeneration, !Task.isCancelled else { return }
             present(error)
         }
     }
@@ -1747,10 +1757,9 @@ final class AppModel: ObservableObject {
         let previous = networkAvailable
         networkAvailable = available
         pushArchive.setNetworkAvailable(available)
-        guard available, previous != true, isInForeground,
-              phase == .disconnected || (phase == .connected && previous == false),
-              shouldRestoreConnection else { return }
-        await connect(refreshEntryAddress: true)
+        guard available, previous != true,
+              phase == .disconnected || (phase == .connected && previous == false) else { return }
+        await restoreConnection()
     }
 
     private var hasTaskPushForCurrentServer: Bool {
@@ -1758,20 +1767,48 @@ final class AppModel: ObservableObject {
         return destination.serverAddress == StorageKey.connectionIdentity(for: serverAddress)
     }
 
-    private var shouldRestoreConnection: Bool {
-        defaults.bool(forKey: StorageKey.connectionValidated) || hasTaskPushForCurrentServer
+    private var hasValidatedConnection: Bool {
+        guard defaults.bool(forKey: StorageKey.connectionValidated),
+              let savedAddress = defaults.string(forKey: StorageKey.serverAddress),
+              let savedIdentity = StorageKey.connectionIdentity(for: savedAddress) else { return false }
+        return savedIdentity == StorageKey.connectionIdentity(for: serverAddress)
     }
 
-    private func schedulePushReconnect() {
-        guard pushReconnectTask == nil, hasPushArchiveAccess || hasTaskPushForCurrentServer,
-              isInForeground, networkAvailable != false else { return }
-        pushReconnectTask = Task {
-            do { try await Task.sleep(for: .seconds(30)) } catch { return }
-            pushReconnectTask = nil
-            guard hasPushArchiveAccess || hasTaskPushForCurrentServer,
-                  isInForeground, networkAvailable != false, phase == .disconnected else { return }
-            await connect(refreshEntryAddress: true)
+    private var shouldRestoreConnection: Bool {
+        !isRunningUITests && !isLeavingConnection && password.isEmpty
+            && (hasValidatedConnection || hasTaskPushForCurrentServer)
+    }
+
+    private func restoreConnection() async {
+        guard isInForeground, shouldRestoreConnection,
+              phase == .disconnected || phase == .connected else { return }
+        guard networkAvailable != false else {
+            scheduleReconnect()
+            return
         }
+        // Resolve cached redirects again so the saved entry can point to a new backend address.
+        await connect(refreshEntryAddress: true)
+    }
+
+    private func scheduleReconnect() {
+        guard isInForeground, shouldRestoreConnection else { return }
+        isWaitingForReconnect = true
+        guard reconnectTask == nil, networkAvailable != false else { return }
+        let delay = reconnectDelay
+        reconnectDelay = min(delay * 2, 30)
+        reconnectTask = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+            guard !Task.isCancelled, let self else { return }
+            self.reconnectTask = nil
+            await self.restoreConnection()
+        }
+    }
+
+    private func cancelScheduledReconnect(resetDelay: Bool = false) {
+        reconnectTask?.cancel()
+        reconnectTask = nil
+        isWaitingForReconnect = false
+        if resetDelay { reconnectDelay = 1 }
     }
 
     func storageOverview(refresh: Bool = false) async throws -> StorageOverview {
@@ -1975,30 +2012,15 @@ final class AppModel: ObservableObject {
         switch phase {
         case .active:
             let resumedFromBackground = !isInForeground
-            let shouldReconnect = hasBecomeActive || resumedFromBackground
-            hasBecomeActive = true
             isInForeground = true
             pushArchive.setForeground(true)
             taskPush.retryOtherRevocations()
-            if shouldReconnect, networkAvailable != false, shouldRestoreConnection {
-                if self.phase == .connecting {
-                    // An .inactive transition on launch does not invalidate the ongoing connection.
-                    guard resumedFromBackground else { return }
-                    connectionGeneration &+= 1
-                    self.phase = .disconnected
-                }
-                if self.phase == .disconnected || self.phase == .connected {
-                    // `serverAddress` 始终保留用户填写的入口地址。每次回到前台都绕过已缓存的
-                    // 跳转结果重新访问入口，路由器重启导致 NAT 地址变化时即可切到新目标。
-                    await connect(refreshEntryAddress: true)
-                }
-            }
+            if resumedFromBackground { await restoreConnection() }
         case .background:
             isInForeground = false
             pushArchive.setForeground(false)
-            pushReconnectTask?.cancel()
-            pushReconnectTask = nil
-            hasPendingSync = self.phase == .connected && (isDataStale || hasPendingSync || activeJobCount > 0)
+            cancelScheduledReconnect()
+            hasPendingSync = hasPendingSync || (self.phase == .connected && (isDataStale || activeJobCount > 0))
         default:
             break
         }
@@ -2032,8 +2054,7 @@ final class AppModel: ObservableObject {
         defaults.set(false, forKey: StorageKey.connectionValidated)
         defaults.removeObject(forKey: StorageKey.pushArchiveAccount)
         configurePushArchive(nil)
-        pushReconnectTask?.cancel()
-        pushReconnectTask = nil
+        cancelScheduledReconnect(resetDelay: true)
         let pushError: APIError?
         if clearingSessionCookies, let signedInUserID, !isRunningUITests {
             pushError = await taskPush.leaveAccount(serverAddress: serverAddress, userID: signedInUserID)
@@ -2073,7 +2094,6 @@ final class AppModel: ObservableObject {
         hasMoreJobs = false
         isDataStale = false
         hasPendingSync = false
-        isUsingCachedData = false
         lastSuccessfulSyncAt = nil
         lastSyncFailureMessage = nil
         phase = .disconnected
@@ -2338,7 +2358,6 @@ final class AppModel: ObservableObject {
         lastSyncFailureMessage = nil
         isDataStale = false
         hasPendingSync = false
-        isUsingCachedData = false
         if let waitingGraphJob = uiTestJobs.first(where: { $0.id == "job-graph-waiting" }) {
             graphJobStates[waitingGraphJob.id] = GraphJobState(
                 status: "awaitingInput",
@@ -2720,6 +2739,7 @@ final class AppModel: ObservableObject {
     func dismissTaskPushDestination(_ destination: TaskPushDestination) {
         guard taskPushDestination?.id == destination.id else { return }
         taskPushDestination = nil
+        if !shouldRestoreConnection { cancelScheduledReconnect(resetDelay: true) }
     }
 
     func prepareTaskPushConnection(_ destination: TaskPushDestination) async {
@@ -3003,7 +3023,6 @@ final class AppModel: ObservableObject {
         jobs = hideScheduledJobs
             ? cachedJobs.filter { $0.scheduleId?.isEmpty != false }
             : cachedJobs
-        isUsingCachedData = true
         isDataStale = true
         hasPendingSync = true
         if lastSuccessfulSyncAt == nil {
@@ -3013,20 +3032,19 @@ final class AppModel: ObservableObject {
 
     private func markSyncSucceeded() {
         phase = .connected
+        cancelScheduledReconnect(resetDelay: true)
         let now = Date()
         lastSuccessfulSyncAt = now
         defaults.set(now.timeIntervalSince1970, forKey: StorageKey.lastSuccessfulSyncAt)
-        lastSyncFailureMessage = nil
         isDataStale = false
         hasPendingSync = !optimisticJobExecutions.isEmpty
-        isUsingCachedData = false
     }
 
     private func handleSyncFailure(
         _ error: Error,
         presentToUser: Bool,
         disconnect: Bool
-    ) async {
+    ) {
         if disconnect {
             phase = .disconnected
         } else {
@@ -3036,6 +3054,17 @@ final class AppModel: ObservableObject {
             isDataStale = true
             hasPendingSync = true
         }
+        recordSyncFailure(error)
+        if (error as? APIError)?.isRetryableConnectionFailure == true, shouldRestoreConnection {
+            scheduleReconnect()
+            return
+        }
+        if presentToUser {
+            present(error)
+        }
+    }
+
+    private func recordSyncFailure(_ error: Error) {
         let failureMessage: String
         if let apiError = error as? APIError {
             failureMessage = "\(apiError.summary)\n\n\(apiError.detail)"
@@ -3043,9 +3072,6 @@ final class AppModel: ObservableObject {
             failureMessage = String(describing: error)
         }
         lastSyncFailureMessage = failureMessage
-        if presentToUser {
-            present(error)
-        }
     }
 
     private func applyGraphStatus(

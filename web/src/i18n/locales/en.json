@@ -312,8 +312,11 @@
     }
   },
   "connection": {
-    "restored": "Connection restored",
-    "disconnected": "Server disconnected, retrying..."
+    "title": "Connection status",
+    "connected": "Connected",
+    "reconnecting": "Reconnecting",
+    "lastError": "Last error",
+    "copyError": "Copy full error"
   },
   "system": {
     "restartWeb": "Restart Web",

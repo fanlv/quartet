@@ -26,7 +26,6 @@ struct JobsView: View {
         NavigationStack(path: $path) {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    connectionNotice
                     sectionHeader
                     jobList
                 }
@@ -36,10 +35,7 @@ struct JobsView: View {
             .navigationTitle("运行台")
             .navigationBarTitleDisplayMode(.inline)
             .refreshable { await model.refreshDashboard() }
-            // Keyed on connectivity rather than a bare `.task`: launching offline with cached jobs used
-            // to raise a modal error sheet for a secondary concern on top of the non-modal connection
-            // notice, and it never retried afterwards, so agent/model names stayed as raw ids for the
-            // rest of the session. The unreachable-server error itself stays visible in that notice.
+            // Load agent and model names again when an offline dashboard reconnects.
             .task(id: model.connectionState.isConnected) {
                 guard model.connectionState.isConnected else { return }
                 await model.refreshAgentCatalog()
@@ -172,45 +168,6 @@ struct JobsView: View {
             // NavigationStack keeps its root alive, so explicitly refresh when a destination is
             // popped to avoid showing the pre-chat terminal snapshot.
             Task { await model.reloadJobs() }
-        }
-    }
-
-    @ViewBuilder
-    private var connectionNotice: some View {
-        let state = model.connectionState
-        if !state.isConnected || state.isStale || state.hasPendingSync {
-            Button { presentsConnectionStatus = true } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: connectionNoticeIcon(state))
-                        .font(.quartet(.control, weight: .semibold))
-                        .foregroundStyle(connectionNoticeColor(state))
-                        .frame(width: 34, height: 34)
-                        .background(connectionNoticeColor(state).opacity(0.12), in: Circle())
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(connectionHeadline(state))
-                            .font(.quartet(.control, weight: .semibold))
-                            .foregroundStyle(QuartetTheme.primaryText)
-                        Text(connectionNoticeDetail(state))
-                            .font(.quartet(.detail))
-                            .foregroundStyle(QuartetTheme.secondaryText)
-                            .lineLimit(1)
-                    }
-
-                    Spacer(minLength: 8)
-                    Image(systemName: "chevron.right")
-                        .font(.quartet(.detail, weight: .bold))
-                        .foregroundStyle(QuartetTheme.secondaryText)
-                }
-                .padding(.horizontal, 14)
-                .frame(minHeight: 54)
-                .background(QuartetTheme.surface, in: RoundedRectangle(cornerRadius: 16))
-                .overlay(RoundedRectangle(cornerRadius: 16).stroke(connectionNoticeColor(state).opacity(0.24)))
-            }
-            .buttonStyle(.plain)
-            .padding(.horizontal, 20)
-            .padding(.top, 6)
-            .accessibilityIdentifier("connection-notice")
         }
     }
 
@@ -477,36 +434,6 @@ struct JobsView: View {
         actionPresentation = JobActionPresentation(job: job, initialContent: initialContent)
     }
 
-    private func connectionHeadline(_ state: AppModel.ConnectionState) -> String {
-        if state.phase == .connecting {
-            return "正在重新连接".localizedForApp
-        }
-        if state.isStale {
-            return (state.isConnected ? "数据可能已过期" : "连接已中断").localizedForApp
-        }
-        if state.hasPendingSync {
-            return "等待同步".localizedForApp
-        }
-        return "连接中断".localizedForApp
-    }
-
-    private func connectionNoticeDetail(_ state: AppModel.ConnectionState) -> String {
-        if state.isUsingCachedData || state.isStale {
-            return "正在展示本地缓存，点按查看详情".localizedForApp
-        }
-        return "有状态等待刷新，点按立即同步".localizedForApp
-    }
-
-    private func connectionNoticeIcon(_ state: AppModel.ConnectionState) -> String {
-        if state.phase == .connecting { return "arrow.triangle.2.circlepath" }
-        if !state.isConnected { return "wifi.slash" }
-        return "exclamationmark.arrow.triangle.2.circlepath"
-    }
-
-    private func connectionNoticeColor(_ state: AppModel.ConnectionState) -> Color {
-        state.isConnected ? QuartetTheme.warning : QuartetTheme.failed
-    }
-
     private var dashboardPollingConfiguration: DashboardPollingConfiguration {
         DashboardPollingConfiguration(
             // Navigation must not suspend dashboard synchronization. Chat/Graph screens update some
@@ -519,7 +446,8 @@ struct JobsView: View {
 
     private var connectionStatusAccessibilityLabel: String {
         let state = model.connectionState
-        if model.isRefreshing || state.phase == .connecting { return "正在同步".localizedForApp }
+        if state.isReconnecting { return "正在重新连接".localizedForApp }
+        if model.isRefreshing { return "正在同步".localizedForApp }
         if !state.isConnected { return "连接中断，查看连接状态".localizedForApp }
         if state.isStale || state.hasPendingSync { return "数据待同步，查看连接状态".localizedForApp }
         return "连接正常，查看连接状态".localizedForApp
@@ -1298,7 +1226,7 @@ private struct ConnectionBadge: View {
                 .fill(statusColor.opacity(0.12))
                 .frame(width: 30, height: 30)
 
-            if isRefreshing || state.phase == .connecting {
+            if isRefreshing || state.isReconnecting {
                 ProgressView()
                     .controlSize(.mini)
                     .tint(statusColor)
@@ -1323,7 +1251,7 @@ private struct ConnectionBadge: View {
     }
 
     private var statusColor: Color {
-        if !state.isConnected { return QuartetTheme.failed }
+        if state.isReconnecting || !state.isConnected { return QuartetTheme.failed }
         if state.isStale || state.hasPendingSync { return QuartetTheme.warning }
         return QuartetTheme.accent
     }
@@ -1361,6 +1289,9 @@ private struct DashboardConnectionView: View {
                                 Spacer()
                                 Button("复制") { UIPasteboard.general.string = failure }
                                     .font(.quartet(.detail, weight: .semibold))
+                                    .frame(minWidth: 44, minHeight: 44)
+                                    .accessibilityLabel("复制完整错误")
+                                    .accessibilityIdentifier("connection-copy-error")
                             }
                             Text(failure)
                                 .font(.quartet(.detail, design: .monospaced))
@@ -1372,23 +1303,11 @@ private struct DashboardConnectionView: View {
                         .background(QuartetTheme.failed.opacity(0.07), in: RoundedRectangle(cornerRadius: 16))
                         .overlay(RoundedRectangle(cornerRadius: 16).stroke(QuartetTheme.failed.opacity(0.24)))
                     }
-
                 }
                 .padding(20)
             }
             .background(QuartetTheme.canvas)
             .quartetNavigationTitle("连接状态")
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("重连") {
-                        Task { await synchronize() }
-                    }
-                    .font(.quartet(.control, weight: .semibold))
-                    .disabled(model.isRefreshing || model.connectionState.phase == .connecting)
-                    .accessibilityIdentifier("connection-sync-button")
-                }
-                .sharedBackgroundVisibility(.hidden)
-            }
         }
         .presentationDetents([.medium, .large])
         .quartetSheetStyle()
@@ -1420,7 +1339,8 @@ private struct DashboardConnectionView: View {
 
     private var statusTitle: String {
         let state = model.connectionState
-        if model.isRefreshing || state.phase == .connecting { return "正在同步" }
+        if state.isReconnecting { return "正在重新连接".localizedForApp }
+        if model.isRefreshing { return "正在同步" }
         if !state.isConnected { return "连接中断" }
         if state.isStale { return "当前数据可能已过期" }
         if state.hasPendingSync { return "有状态等待同步" }
@@ -1429,7 +1349,7 @@ private struct DashboardConnectionView: View {
 
     private var statusIcon: String {
         let state = model.connectionState
-        if model.isRefreshing || state.phase == .connecting { return "arrow.triangle.2.circlepath" }
+        if model.isRefreshing || state.isReconnecting { return "arrow.triangle.2.circlepath" }
         if !state.isConnected { return "wifi.slash" }
         if state.isStale || state.hasPendingSync { return "exclamationmark.arrow.triangle.2.circlepath" }
         return "checkmark"
@@ -1437,7 +1357,7 @@ private struct DashboardConnectionView: View {
 
     private var statusColor: Color {
         let state = model.connectionState
-        if !state.isConnected { return QuartetTheme.failed }
+        if state.isReconnecting || !state.isConnected { return QuartetTheme.failed }
         if state.isStale || state.hasPendingSync { return QuartetTheme.warning }
         return QuartetTheme.accent
     }
@@ -1447,13 +1367,5 @@ private struct DashboardConnectionView: View {
             return "尚未完成首次同步"
         }
         return "上次成功同步于 \(date.formatted(date: .abbreviated, time: .shortened))"
-    }
-
-    private func synchronize() async {
-        if model.connectionState.isConnected {
-            await model.refreshDashboard()
-        } else {
-            await model.connect()
-        }
     }
 }

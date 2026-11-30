@@ -310,8 +310,11 @@
     }
   },
   "connection": {
-    "restored": "连接已恢复",
-    "disconnected": "服务器断开，正在重连..."
+    "title": "连接状态",
+    "connected": "连接正常",
+    "reconnecting": "正在重新连接",
+    "lastError": "最近一次错误",
+    "copyError": "复制完整错误"
   },
   "system": {
     "restartWeb": "重启 Web",

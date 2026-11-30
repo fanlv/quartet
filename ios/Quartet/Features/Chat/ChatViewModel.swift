@@ -146,6 +146,7 @@ final class ChatViewModel: ObservableObject {
     private var lastEventID: UInt64 = 0
     private var lastGraphEventID: UInt64 = 0
     private var streamTask: Task<Void, Never>?
+    private var canStream = false
     private var streamGeneration: UInt64 = 0
     private var pendingDeltas: [PendingDelta] = []
     private var deltaFlushTask: Task<Void, Never>?
@@ -284,6 +285,7 @@ final class ChatViewModel: ObservableObject {
 
     func start(route: ChatRoute, client: APIClient, initialDetail: JobDetail? = nil) async {
         guard !Task.isCancelled else { return }
+        canStream = true
         stopStreaming()
         let generation = streamGeneration
         historyGeneration &+= 1
@@ -589,7 +591,12 @@ final class ChatViewModel: ObservableObject {
         bumpScrollAnchor()
     }
 
-    func stopStreaming() {
+    func pauseStreaming() {
+        canStream = false
+        stopStreaming()
+    }
+
+    private func stopStreaming() {
         // 先把缓冲落地再停：否则最后一个 flush 周期内到达的文本会随 flush task 一起被丢掉。
         flushPendingDeltas()
         deltaFlushTask?.cancel()
@@ -1005,7 +1012,7 @@ final class ChatViewModel: ObservableObject {
     }
 
     private func startStreaming() {
-        guard streamTask == nil, let client else { return }
+        guard canStream, streamTask == nil, let client else { return }
         let jobID = self.jobID
         streamGeneration &+= 1
         let generation = streamGeneration
@@ -1099,7 +1106,7 @@ final class ChatViewModel: ObservableObject {
 
     private func processOutboxIfPossible() async {
         guard !isProcessingOutbox else { return }
-        guard !loading, !sending else { return }
+        guard canStream, !loading, !sending else { return }
         // Graph messages retain their existing client-side serialization. The
         // durable server queue only applies to ordinary interactive Jobs.
         if isGraph && isTurnRunning { return }

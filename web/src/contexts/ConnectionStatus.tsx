@@ -3,6 +3,7 @@ import { createContext, useContext, useState, useEffect, useCallback, useRef, Re
 interface ConnectionStatusContextType {
   connected: boolean;
   buildTime: string;
+  lastError: string | null;
   /** Call when SSE stream disconnects unexpectedly */
   reportDisconnect: () => void;
   /** Call when SSE stream reconnects successfully */
@@ -12,6 +13,7 @@ interface ConnectionStatusContextType {
 const ConnectionStatusContext = createContext<ConnectionStatusContextType>({
   connected: true,
   buildTime: '',
+  lastError: null,
   reportDisconnect: () => {},
   reportReconnect: () => {},
 });
@@ -24,84 +26,98 @@ export function useConnectionStatus() {
 }
 
 const HEALTH_URL = '/api/v1/health';
-const POLL_INTERVAL = 5000;
+const HEALTH_CHECK_INTERVAL_MS = 30_000;
+const RETRY_INTERVAL_MS = 5_000;
+const HEALTH_CHECK_TIMEOUT_MS = 3_000;
 
 export function ConnectionStatusProvider({ children }: { children: ReactNode }) {
   const [connected, setConnected] = useState(true);
   const [buildTime, setBuildTime] = useState('');
-  const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const mountedRef = useRef(true);
-
-  const stopPolling = useCallback(() => {
-    if (pollingRef.current) {
-      clearInterval(pollingRef.current);
-      pollingRef.current = null;
-    }
-  }, []);
-
-  const checkHealth = useCallback(async (): Promise<boolean> => {
-    try {
-      const res = await fetch(HEALTH_URL, { method: 'GET', signal: AbortSignal.timeout(3000) });
-      if (!res.ok) return false;
-
-      try {
-        const body = await res.json() as { buildTime?: unknown };
-        if (typeof body.buildTime === 'string' && body.buildTime) {
-          setBuildTime(body.buildTime);
-        }
-      } catch {
-        // An older backend may return a non-JSON health body. It is still up.
-      }
-      return true;
-    } catch {
-      return false;
-    }
-  }, []);
-
-  const startPolling = useCallback(() => {
-    if (pollingRef.current) return;
-    pollingRef.current = setInterval(async () => {
-      const ok = await checkHealth();
-      if (!mountedRef.current) return;
-      if (ok) {
-        // Backend recovered. Let the SSE client's own reconnect drive message
-        // re-sync via syncJobState — don't reload the page (would lose the
-        // composer's draft text).
-        setConnected(true);
-        stopPolling();
-      }
-    }, POLL_INTERVAL);
-  }, [checkHealth, stopPolling]);
+  const [lastError, setLastError] = useState<string | null>(null);
+  const requestHealthCheck = useRef<(() => void) | null>(null);
 
   const reportDisconnect = useCallback(() => {
     setConnected(false);
-    startPolling();
-  }, [startPolling]);
+    requestHealthCheck.current?.();
+  }, []);
 
   const reportReconnect = useCallback(() => {
     setConnected(true);
-    stopPolling();
-    void checkHealth();
-  }, [checkHealth, stopPolling]);
+    requestHealthCheck.current?.();
+  }, []);
 
-  // Initial health check on mount
   useEffect(() => {
-    mountedRef.current = true;
-    checkHealth().then((ok) => {
-      if (!mountedRef.current) return;
-      if (!ok) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let activeProbe: AbortController | null = null;
+
+    function cancelHealthCheck() {
+      clearTimeout(timer);
+      activeProbe?.abort();
+      activeProbe = null;
+    }
+
+    async function checkHealth() {
+      cancelHealthCheck();
+      if (document.visibilityState === 'hidden') return;
+
+      const probe = new AbortController();
+      activeProbe = probe;
+      const timeout = setTimeout(() => {
+        probe.abort(new DOMException('Health check timed out', 'TimeoutError'));
+      }, HEALTH_CHECK_TIMEOUT_MS);
+      let delay = HEALTH_CHECK_INTERVAL_MS;
+      let response: Response | undefined;
+      try {
+        response = await fetch(HEALTH_URL, { cache: 'no-store', signal: probe.signal });
+        const body = await response.text();
+        if (!response.ok) throw new Error(body);
+        if (activeProbe !== probe) return;
+        setConnected(true);
+        try {
+          const health = JSON.parse(body) as { buildTime?: unknown } | null;
+          if (typeof health?.buildTime === 'string' && health.buildTime) {
+            setBuildTime(health.buildTime);
+          }
+        } catch {
+          // Older backends can return a successful non-JSON health response.
+        }
+      } catch (error) {
+        if (activeProbe !== probe) return;
         setConnected(false);
-        startPolling();
+        const request = `GET ${new URL(HEALTH_URL, window.location.origin).href}`;
+        const status = response ? `\nHTTP ${response.status} ${response.statusText}`.trimEnd() : '';
+        const detail = error instanceof Error ? error.message : String(error);
+        setLastError(`${request}${status}\n\n${detail}`);
+        delay = RETRY_INTERVAL_MS;
+      } finally {
+        clearTimeout(timeout);
+        if (activeProbe === probe) {
+          activeProbe = null;
+          timer = setTimeout(checkHealth, delay);
+        }
       }
-    });
-    return () => {
-      mountedRef.current = false;
-      stopPolling();
+    }
+
+    const onOffline = () => {
+      setConnected(false);
+      void checkHealth();
     };
-  }, [checkHealth, startPolling, stopPolling]);
+    requestHealthCheck.current = () => { void checkHealth(); };
+    window.addEventListener('online', checkHealth);
+    window.addEventListener('offline', onOffline);
+    document.addEventListener('visibilitychange', checkHealth);
+    void checkHealth();
+    return () => {
+      cancelHealthCheck();
+      requestHealthCheck.current = null;
+      window.removeEventListener('online', checkHealth);
+      window.removeEventListener('offline', onOffline);
+      document.removeEventListener('visibilitychange', checkHealth);
+    };
+  }, []);
 
   return (
-    <ConnectionStatusContext.Provider value={{ connected, buildTime, reportDisconnect, reportReconnect }}>
+    <ConnectionStatusContext.Provider value={{ connected, buildTime, lastError, reportDisconnect, reportReconnect }}>
       {children}
     </ConnectionStatusContext.Provider>
   );

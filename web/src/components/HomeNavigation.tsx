@@ -7,6 +7,7 @@ import type { WorkspaceView } from '../utils/appRoute';
 import type { TerminalTarget } from '../types/terminal';
 import { AgentsLocalEditor } from './AgentsLocalEditor';
 import { BackButton } from './BackButton';
+import { ConnectionIndicator } from './ConnectionIndicator';
 import { FileBrowser } from './FileBrowser';
 import { TerminalDialog } from './TerminalDialog';
 import { TerminalIcon } from './TerminalIcon';
@@ -246,11 +247,10 @@ export function HomeNavigation({
     <>
       <header className="chatbot-header home-navigation" data-testid={activeView ? 'home-navigation' : 'home-header'}>
         <div className="header-left">
+          {activeView && onBack && <BackButton label={returnLabel} onClick={onBack} />}
+          <ConnectionIndicator />
           {activeView ? (
-            <>
-              {onBack && <BackButton label={returnLabel} onClick={onBack} />}
-              <h1 className="home-navigation-title">{pageTitle}</h1>
-            </>
+            <h1 className="home-navigation-title">{pageTitle}</h1>
           ) : (
             <span className="header-logo">
               {navigationMark}

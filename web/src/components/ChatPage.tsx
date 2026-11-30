@@ -615,7 +615,7 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
   } = useJobList({
     workspaceId: filterWorkspaceId || undefined,
     excludeScheduled: true,
-    disabled: !canReadJobs,
+    disabled: !canReadJobs || !connected,
     refreshKey,
   });
   const [jobHistoryExpanded, setJobHistoryExpanded] = useState(true);
@@ -689,19 +689,24 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
     }
   }, [canWriteFiles, handleImageSelect]);
 
+  const loadedAgentRequest = useRef<string | null>(null);
   useEffect(() => {
     if (!canExecuteJobs || !canReadAgents) {
+      loadedAgentRequest.current = null;
       setAgents([]);
       setAgentsLoaded(true);
       setJobEnable(false);
       return;
     }
+    const request = JSON.stringify([workspaceId, workspaceWorkdir, canReadConfig, refreshKey]);
+    if (!connected || loadedAgentRequest.current === request) return;
     let cancelled = false;
     setAgentsLoaded(false);
     void migrateStoredAgentReferences(workspaceId)
       .then(() => Promise.all([fetchAgentList(), canReadConfig ? fetchAgentPrefs() : Promise.resolve({})]))
       .then(([{ agents: list, workdir: wd, jobEnable: je }, prefsMap]) => {
       if (cancelled) return;
+      loadedAgentRequest.current = request;
       setJobEnable(je);
       setAgentPrefs(prefsMap);
       setAcpConfigError(null);
@@ -782,7 +787,7 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
     return () => {
       cancelled = true;
     };
-  }, [canExecuteJobs, canReadAgents, canReadConfig, refreshKey, workspaceWorkdir, workspaceId]);
+  }, [canExecuteJobs, canReadAgents, canReadConfig, connected, refreshKey, workspaceWorkdir, workspaceId]);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -1211,10 +1216,7 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
     }
   };
 
-  // Loading (data not yet ready) or offline: drives the centered spinner that
-  // now renders below Job History, and suppresses the "no jobs" body message so
-  // the loading state doesn't read as an empty workspace.
-  const homeLoadingOrOffline = jobs.length === 0 && (isLoadingJobs || !connected);
+  const showJobsLoading = connected && jobs.length === 0 && isLoadingJobs;
   return (
     <div className="home-page" data-testid="home-page">
       <HomeNavigation
@@ -1320,7 +1322,7 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
           </div>
           {jobHistoryExpanded && (
               <div className="home-job-history-body" data-testid="home-job-history-body">
-                {jobsByDay.length === 0 && !homeLoadingOrOffline && (
+                {connected && jobsByDay.length === 0 && !showJobsLoading && (
                   <div className="home-job-history-empty">
                     {t('home.noJobsInWorkspace')}
                   </div>
@@ -1375,35 +1377,18 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
           )}
         </div>
 
-        {homeLoadingOrOffline && (
-          <div
-            className={`home-center-status ${!connected ? 'offline' : 'loading'}`}
-            data-testid="home-center-status"
-            data-home-center-status={!connected ? 'offline' : 'loading'}
-          >
-            {!connected ? (
-              <>
-                <svg className="home-center-icon" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <circle cx="12" cy="12" r="10" />
-                  <line x1="12" y1="8" x2="12" y2="12" />
-                  <line x1="12" y1="16" x2="12.01" y2="16" />
-                </svg>
-                <span className="home-center-text" data-testid="home-center-status-text">{t('connection.disconnected')}</span>
-              </>
-            ) : (
-              <>
-                <svg className="home-center-spinner" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-                  <path d="M21 12a9 9 0 11-6.219-8.56" />
-                </svg>
-                <span className="home-center-text" data-testid="home-center-status-text">{t('home.loading')}</span>
-              </>
-            )}
+        {showJobsLoading && (
+          <div className="home-center-status" data-testid="home-center-status" data-home-center-status="loading">
+            <svg className="home-center-spinner" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+              <path d="M21 12a9 9 0 11-6.219-8.56" />
+            </svg>
+            <span className="home-center-text" data-testid="home-center-status-text">{t('home.loading')}</span>
           </div>
         )}
       </div>
 
       <div className="home-input-container">
-      {acpConfigError && (
+      {connected && acpConfigError && (
         <div className="acp-config-error" data-testid="acp-config-error" role="alert">
           <span>{acpConfigError}</span>
           <button type="button" onClick={() => setAcpConfigError(null)} aria-label="dismiss">×</button>

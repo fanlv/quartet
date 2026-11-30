@@ -895,7 +895,8 @@ struct APIClient: @unchecked Sendable {
         } catch {
             throw APIError(
                 summary: "无法连接 Quartet",
-                detail: "GET \(endpoint.absoluteString)\n\n\(String(describing: error))"
+                detail: "GET \(endpoint.absoluteString)\n\n\(String(describing: error))",
+                transportFailure: error is URLError
             )
         }
 
@@ -1691,7 +1692,8 @@ struct APIError: Error, Sendable {
     }
 
     var isRetryableConnectionFailure: Bool {
-        transportFailure || httpStatusCode == 429 || (httpStatusCode.map { (500..<600).contains($0) } ?? false)
+        transportFailure || httpStatusCode == 408 || httpStatusCode == 429
+            || (httpStatusCode.map { (500..<600).contains($0) } ?? false)
     }
 }
 

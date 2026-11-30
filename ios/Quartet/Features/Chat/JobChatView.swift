@@ -55,6 +55,11 @@ private enum ChatTimelineWindow {
 }
 
 struct JobChatView: View {
+    private struct StreamRequest: Equatable {
+        let jobID: String
+        let connectionRevision: UInt64
+    }
+
     @EnvironmentObject private var appModel: AppModel
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var chat = ChatViewModel()
@@ -117,6 +122,9 @@ struct JobChatView: View {
     }
 
     var body: some View {
+        let streamRequest = scenePhase == .active && appModel.phase == .connected
+            ? StreamRequest(jobID: route.summary.id, connectionRevision: appModel.connectionRevision)
+            : nil
         VStack(spacing: 0) {
             messageList
             composer
@@ -177,8 +185,8 @@ struct JobChatView: View {
             guard restoredPersistentDraftJobID == route.summary.id else { return }
             appModel.saveJobConversationDraft(content, jobID: route.summary.id)
         }
-        .task(id: route.summary.id) {
-            guard scenePhase == .active else { return }
+        .task(id: streamRequest) {
+            guard streamRequest != nil, !Task.isCancelled else { return }
             if appModel.isRunningUITests {
                 chat.startUITestPreview(
                     route: route,
@@ -218,23 +226,12 @@ struct JobChatView: View {
         }
         .onDisappear {
             cancelEarlierPageLoad()
-            chat.stopStreaming()
+            chat.pauseStreaming()
         }
-        .onChange(of: scenePhase) { _, phase in
-            if phase != .active {
-                cancelEarlierPageLoad()
-                chat.stopStreaming()
-            }
-        }
-        .onChange(of: appModel.connectionRevision) { _, _ in
-            guard scenePhase == .active else { return }
-            Task {
-                do {
-                    await chat.start(route: route, client: try appModel.apiClient())
-                } catch {
-                    appModel.present(error)
-                }
-            }
+        .onChange(of: streamRequest) { _, request in
+            guard request == nil else { return }
+            cancelEarlierPageLoad()
+            chat.pauseStreaming()
         }
         .onChange(of: selectedPhotos) { _, items in
             guard !items.isEmpty else { return }

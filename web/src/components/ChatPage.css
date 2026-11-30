@@ -41,15 +41,6 @@
   font-size: 13px;
 }
 
-.home-center-status.offline {
-  color: #9a3412;
-}
-
-.home-center-icon {
-  color: currentColor;
-  flex-shrink: 0;
-}
-
 .home-center-spinner {
   color: var(--accent);
   animation: spin 0.9s linear infinite;
