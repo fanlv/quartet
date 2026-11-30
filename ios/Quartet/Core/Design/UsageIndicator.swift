@@ -17,22 +17,18 @@ struct UsageIndicator: View {
     var style: Style = .ring
 
     @Environment(\.locale) private var locale
-    @ScaledMetric(relativeTo: .caption2) private var scaledDiameter: CGFloat = 20
+    @ScaledMetric(relativeTo: .caption2) private var ringDiameter: CGFloat = 22
     @State private var showsTip = false
 
     private var used: Double { min(100, max(0, percent ?? 0)) }
 
     private var fillColor: Color {
-        if isResetCredit { return QuartetTheme.accent }
+        if isResetCredit {
+            return used > 0 ? QuartetTheme.accentDeep : QuartetTheme.secondaryText.opacity(0.55)
+        }
         if used >= 80 { return QuartetTheme.failed }
         if used >= 50 { return QuartetTheme.warning }
         return QuartetTheme.success
-    }
-
-    private var labelColor: Color {
-        if isResetCredit, used > 0 { return QuartetTheme.accentDeep }
-        if used >= 80 { return QuartetTheme.failed }
-        return QuartetTheme.secondaryText
     }
 
     var body: some View {
@@ -43,7 +39,7 @@ struct UsageIndicator: View {
                 case .bar: bar
                 }
             }
-            .frame(minWidth: 44, minHeight: 44)
+            .frame(minWidth: style == .bar ? 44 : nil, minHeight: 44)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -78,10 +74,8 @@ struct UsageIndicator: View {
     }
 
     private var ring: some View {
-        let diameter = max(32, scaledDiameter)
-        let width = diameter * 3 / 20
-        let touchSize = max(44, diameter + 4)
-        return HStack(spacing: 2) {
+        let width = ringDiameter * 3 / 22
+        return HStack(spacing: 5) {
             ZStack {
                 Circle().strokeBorder(QuartetTheme.divider, lineWidth: width)
                 if used > 0 {
@@ -93,13 +87,12 @@ struct UsageIndicator: View {
                 }
                 Text(label)
                     .font(.chat(.compact, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(labelColor)
+                    .foregroundStyle(fillColor)
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
-                    .frame(width: diameter - 2 * width)
+                    .frame(width: ringDiameter - 2 * width)
             }
-            .frame(width: diameter, height: diameter)
-            .frame(width: touchSize, height: touchSize)
+            .frame(width: ringDiameter, height: ringDiameter)
 
             if let caption {
                 Text(caption)
@@ -156,21 +149,12 @@ struct CodexUsageIndicators: View {
     @Environment(\.locale) private var locale
 
     var body: some View {
-        if style == .bar {
-            indicators
-        } else if usage.hasQuotaDetails || usage.showsResetCredits {
-            WrappingHStack(spacing: 0, rowAlignment: .center) {
-                indicators
-            }
+        Group {
+            if let window = usage.primaryWindow { windowIndicator(window, key: "primary") }
+            if let window = usage.secondaryWindow { windowIndicator(window, key: "secondary") }
+            if style == .ring, usage.showsResetCredits { resetCreditIndicator }
+            if let spend = usage.spendLimit { spendIndicator(spend) }
         }
-    }
-
-    @ViewBuilder
-    private var indicators: some View {
-        if let window = usage.primaryWindow { windowIndicator(window, key: "primary") }
-        if let window = usage.secondaryWindow { windowIndicator(window, key: "secondary") }
-        if style == .ring, usage.showsResetCredits { resetCreditIndicator }
-        if let spend = usage.spendLimit { spendIndicator(spend) }
     }
 
     private var resetCreditIndicator: some View {

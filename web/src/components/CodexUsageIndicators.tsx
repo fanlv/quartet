@@ -45,9 +45,8 @@ export function CodexUsageIndicators({ usage, display = 'ring' }: { usage: Codex
   const { t, i18n } = useTranslation();
   const hasRateWindow = Boolean(usage.primary_window || usage.secondary_window);
   const showResetCredits = display === 'ring' && (usage.reset_credits > 0 || (hasRateWindow && !usage.spend_limit));
-  if (!hasRateWindow && !usage.spend_limit && !showResetCredits) return null;
 
-  const indicators = <>
+  return <>
     {[usage.primary_window, usage.secondary_window].map((window, index) => {
       if (!window) return null;
       const ringLabel = window.limit_window_seconds > 0 ? formatWindowLabel(window.limit_window_seconds) : '—';
@@ -75,8 +74,6 @@ export function CodexUsageIndicators({ usage, display = 'ring' }: { usage: Codex
     {showResetCredits && <CodexResetCreditIndicator usage={usage} />}
     {usage.spend_limit && <CodexSpendIndicator spend={usage.spend_limit} display={display} />}
   </>;
-
-  return display === 'ring' ? <div className="codex-usage-rings">{indicators}</div> : indicators;
 }
 
 function CodexResetCreditIndicator({ usage }: { usage: CodexUsage }) {

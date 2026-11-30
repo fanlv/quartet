@@ -34,14 +34,8 @@
 .usage-ring svg {
   display: block;
   flex: none;
-  width: calc(1.25rem * var(--usage-ring-scale, 1));
-  height: calc(1.25rem * var(--usage-ring-scale, 1));
-}
-
-.usage-ring svg .usage-ring-label {
-  /* Keep the label size as the ring fills more of its touch target. */
-  transform: scale(calc(1 / var(--usage-ring-scale, 1)));
-  transform-origin: center;
+  width: 1.25rem;
+  height: 1.25rem;
 }
 
 .usage-ring-track {
@@ -77,20 +71,12 @@
   font-variant-numeric: tabular-nums;
 }
 
-.codex-usage-rings {
-  display: inline-flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px 3px;
-  min-width: 0;
-}
-
-.codex-usage-rings .usage-ring {
+.agent-usage-inline[data-provider='codex'] .usage-ring {
   flex-direction: row;
   text-align: start;
 }
 
-.codex-usage-rings .usage-ring-caption {
+.agent-usage-inline[data-provider='codex'] .usage-ring-caption {
   overflow-wrap: anywhere;
 }
 
@@ -135,18 +121,13 @@
 }
 
 @media (pointer: coarse) {
-  .codex-usage-rings {
-    --usage-ring-scale: 1.6;
-    column-gap: 0;
-  }
-
-  .codex-usage-rings .usage-ring {
-    padding-inline: max(2px, calc((44px - 1.25rem * var(--usage-ring-scale)) / 2));
-  }
-
   .usage-tip-anchor:has(.usage-ring) {
     min-width: 44px;
     min-height: 44px;
+  }
+
+  .agent-usage-inline[data-provider='codex'] .usage-tip-anchor:has(.usage-ring) {
+    min-width: 0;
   }
 }
 
