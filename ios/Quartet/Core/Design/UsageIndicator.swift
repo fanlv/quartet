@@ -80,7 +80,8 @@ struct UsageIndicator: View {
     private var ring: some View {
         let diameter = max(32, scaledDiameter)
         let width = diameter * 3 / 20
-        return VStack(spacing: 2) {
+        let touchSize = max(44, diameter + 4)
+        return HStack(spacing: 2) {
             ZStack {
                 Circle().strokeBorder(QuartetTheme.divider, lineWidth: width)
                 if used > 0 {
@@ -98,13 +99,13 @@ struct UsageIndicator: View {
                     .frame(width: diameter - 2 * width)
             }
             .frame(width: diameter, height: diameter)
+            .frame(width: touchSize, height: touchSize)
 
             if let caption {
                 Text(caption)
                     .font(.quartet(.compact))
                     .foregroundStyle(QuartetTheme.secondaryText)
                     .monospacedDigit()
-                    .multilineTextAlignment(.center)
             }
         }
     }
@@ -155,11 +156,34 @@ struct CodexUsageIndicators: View {
     @Environment(\.locale) private var locale
 
     var body: some View {
-        Group {
-            if let window = usage.primaryWindow { windowIndicator(window, key: "primary") }
-            if let window = usage.secondaryWindow { windowIndicator(window, key: "secondary") }
-            if let spend = usage.spendLimit { spendIndicator(spend) }
+        if style == .bar {
+            indicators
+        } else if usage.hasQuotaDetails || usage.showsResetCredits {
+            WrappingHStack(spacing: 0, rowAlignment: .center) {
+                indicators
+            }
         }
+    }
+
+    @ViewBuilder
+    private var indicators: some View {
+        if let window = usage.primaryWindow { windowIndicator(window, key: "primary") }
+        if let window = usage.secondaryWindow { windowIndicator(window, key: "secondary") }
+        if style == .ring, usage.showsResetCredits { resetCreditIndicator }
+        if let spend = usage.spendLimit { spendIndicator(spend) }
+    }
+
+    private var resetCreditIndicator: some View {
+        UsageIndicator(
+            label: String(usage.resetCredits),
+            percent: usage.resetCredits > 0 ? 100 : 0,
+            title: AppLanguage.localizedFormat("重置卡 %d 张", usage.resetCredits),
+            lines: (usage.resetCreditExpiries ?? []).map {
+                AppLanguage.localizedFormat("%@ 到期", AgentUsageFormat.quotaDate($0, includesDate: true))
+            },
+            isResetCredit: true,
+            identifier: "\(identifierPrefix)-reset-credits"
+        )
     }
 
     private func windowIndicator(_ window: AgentUsageWindow, key: String) -> some View {

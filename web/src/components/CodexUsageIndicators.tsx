@@ -43,8 +43,11 @@ function CodexUsageIndicator({ display, label, ringLabel, percent, usedLabel, ca
 
 export function CodexUsageIndicators({ usage, display = 'ring' }: { usage: CodexUsage; display?: UsageDisplay }) {
   const { t, i18n } = useTranslation();
+  const hasRateWindow = Boolean(usage.primary_window || usage.secondary_window);
+  const showResetCredits = display === 'ring' && (usage.reset_credits > 0 || (hasRateWindow && !usage.spend_limit));
+  if (!hasRateWindow && !usage.spend_limit && !showResetCredits) return null;
 
-  return <>
+  const indicators = <>
     {[usage.primary_window, usage.secondary_window].map((window, index) => {
       if (!window) return null;
       const ringLabel = window.limit_window_seconds > 0 ? formatWindowLabel(window.limit_window_seconds) : '—';
@@ -69,8 +72,30 @@ export function CodexUsageIndicators({ usage, display = 'ring' }: { usage: Codex
         </>}
       />;
     })}
+    {showResetCredits && <CodexResetCreditIndicator usage={usage} />}
     {usage.spend_limit && <CodexSpendIndicator spend={usage.spend_limit} display={display} />}
   </>;
+
+  return display === 'ring' ? <div className="codex-usage-rings">{indicators}</div> : indicators;
+}
+
+function CodexResetCreditIndicator({ usage }: { usage: CodexUsage }) {
+  const { t } = useTranslation();
+  const title = t('settings.codexAccounts.resetCardSummary', { count: usage.reset_credits });
+  return <UsageRing
+    percent={usage.reset_credits > 0 ? 100 : 0}
+    label={String(usage.reset_credits)}
+    tone={usage.reset_credits > 0 ? 'credit' : 'credit-empty'}
+    ariaLabel={title}
+    title={<>
+      <span className="usage-tip-line usage-tip-head">{title}</span>
+      {(usage.reset_credit_expiries ?? []).map((expiry, index) => (
+        <span key={index} className="usage-tip-line">
+          {t('agentUsage.creditExpiry', { time: formatQuotaDate(expiry) })}
+        </span>
+      ))}
+    </>}
+  />;
 }
 
 function CodexSpendIndicator({ spend, display }: { spend: CodexSpendLimit; display: UsageDisplay }) {

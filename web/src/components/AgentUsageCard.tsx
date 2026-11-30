@@ -198,36 +198,15 @@ function CodexQuotaDetails({ value }: { value: CodexUsage }) {
   const email = value.email?.trim();
   const planChip = <span className="usage-inline-plan">{planLabel || t('agentUsage.codexAccount')}</span>;
   const hasRateWindow = Boolean(value.primary_window || value.secondary_window);
-  const showResetCredits = value.reset_credits > 0 || (hasRateWindow && !value.spend_limit);
 
   return (
     <>
       {value.version && <span className="usage-inline-ver">{value.version}</span>}
       {email ? <HoverTip tip={email}>{planChip}</HoverTip> : planLabel && planChip}
-      <CodexUsageIndicators usage={value} />
       {!hasRateWindow && !value.spend_limit && (
         <span className="usage-lane-label">{t('agentUsage.codexUsageUnavailable')}</span>
       )}
-      {showResetCredits && (
-        <UsageRing
-          percent={value.reset_credits > 0 ? 100 : 0}
-          label={String(value.reset_credits)}
-          tone={value.reset_credits > 0 ? 'credit' : 'credit-empty'}
-          ariaLabel={t('settings.codexAccounts.resetCardSummary', { count: value.reset_credits })}
-          title={
-            <>
-              <span className="usage-tip-line usage-tip-head">
-                {t('settings.codexAccounts.resetCardSummary', { count: value.reset_credits })}
-              </span>
-              {(value.reset_credit_expiries ?? []).map((expiry, index) => (
-                <span key={index} className="usage-tip-line">
-                  {t('agentUsage.creditExpiry', { time: formatQuotaDate(expiry) })}
-                </span>
-              ))}
-            </>
-          }
-        />
-      )}
+      <CodexUsageIndicators usage={value} />
     </>
   );
 }

@@ -77,6 +77,23 @@
   font-variant-numeric: tabular-nums;
 }
 
+.codex-usage-rings {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 3px;
+  min-width: 0;
+}
+
+.codex-usage-rings .usage-ring {
+  flex-direction: row;
+  text-align: start;
+}
+
+.codex-usage-rings .usage-ring-caption {
+  overflow-wrap: anywhere;
+}
+
 .usage-ring-tip {
   position: fixed;
   transform: translate(-50%, -100%);
@@ -118,8 +135,13 @@
 }
 
 @media (pointer: coarse) {
-  .agent-usage-inline[data-provider='codex'] {
+  .codex-usage-rings {
     --usage-ring-scale: 1.6;
+    column-gap: 0;
+  }
+
+  .codex-usage-rings .usage-ring {
+    padding-inline: max(2px, calc((44px - 1.25rem * var(--usage-ring-scale)) / 2));
   }
 
   .usage-tip-anchor:has(.usage-ring) {
