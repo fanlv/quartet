@@ -22,6 +22,9 @@
     "代理不可用": {
       "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Proxy is unavailable" } } }
     },
+    "当前节点 · %@": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Current node · %@" } } }
+    },
     "订阅和 Agent 绑定会保留。": {
       "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Subscriptions and Agent bindings will be kept." } } }
     },
@@ -70,8 +73,17 @@
     "导入订阅": {
       "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Import subscription" } } }
     },
+    "正在导入订阅…": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Importing subscription…" } } }
+    },
     "暂无订阅": {
       "localizations": { "en": { "stringUnit": { "state": "translated", "value": "No subscriptions" } } }
+    },
+    "暂无节点": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "No nodes" } } }
+    },
+    "%d 个节点": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "%d nodes" } } }
     },
     "添加订阅": {
       "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Add subscription" } } }
@@ -88,6 +100,9 @@
     "新增 %d · 变更 %d · 移除 %d": {
       "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Added %d · Changed %d · Removed %d" } } }
     },
+    "跳过 %d 条": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Skipped %d" } } }
+    },
     "更新订阅": {
       "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Refresh subscription" } } }
     },
@@ -96,6 +111,9 @@
     },
     "已选中": {
       "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Selected" } } }
+    },
+    "使用中": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "In use" } } }
     },
     "测速": {
       "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Test" } } }
@@ -106,11 +124,14 @@
     "未测速": {
       "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Untested" } } }
     },
-    "%d 毫秒": {
+    "%d ms": {
       "localizations": { "en": { "stringUnit": { "state": "translated", "value": "%d ms" } } }
     },
     "连接失败": {
       "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Connection failed" } } }
+    },
+    "失败详情": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Failure details" } } }
     },
     "正在下载内核…": {
       "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Downloading the core…" } } }
@@ -126,6 +147,9 @@
     },
     "正在测速…": {
       "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Testing nodes…" } } }
+    },
+    "测速完成": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Tests complete" } } }
     },
     "操作完成": {
       "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Operation complete" } } }

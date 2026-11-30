@@ -1,236 +1,404 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   deleteProxySubscription, fetchAgentProxy, fetchProxyBinding, saveProxyBinding, startProxyOperation,
 } from '../../api/agentProxy';
 import type { AgentProxyBinding, AgentProxyStatus, ProxyAction, ProxyNode, ProxySubscription } from '../../api/agentProxy';
+import { TimerDialog } from '../TimerDialog';
 import './AgentProxySettings.css';
 
 const translation = { keyPrefix: 'settings.proxy' };
+type Operation = NonNullable<AgentProxyStatus['operation']>;
+type Mutation = ProxyAction['kind'] | 'delete';
+type Dialog =
+  | { kind: 'uninstall' }
+  | { kind: 'delete'; id: string; name: string }
+  | { kind: 'details'; error: string };
 
-function delay(node: ProxyNode) {
-  return node.test && !node.test.error ? node.test.delay_ms : Number.MAX_SAFE_INTEGER;
+function isActive(operation?: Operation) {
+  return !!operation && operation.phase !== 'done' && operation.phase !== 'failed';
+}
+
+function delayOrder(node: ProxyNode) {
+  if (!node.test) return Number.MAX_SAFE_INTEGER - 1;
+  return node.test.error ? Number.MAX_SAFE_INTEGER : node.test.delay_ms;
+}
+
+function latencyTone(test: ProxyNode['test']) {
+  if (!test) return 'neutral';
+  if (test.error) return 'red';
+  if (test.delay_ms < 200) return 'green';
+  return test.delay_ms < 500 ? 'amber' : 'orange';
+}
+
+const coreTone = {
+  ready: 'green', starting: 'amber', maintenance: 'amber', error: 'red', disabled: 'neutral', uninstalled: 'neutral',
+};
+
+function ProxyOperationStatus({ operation, pending }: { operation?: Operation; pending?: Mutation }) {
+  const { t } = useTranslation(undefined, translation);
+  const kind = operation?.kind ?? pending;
+  const phase = operation?.phase ?? 'working';
+  const active = isActive(operation) || pending !== undefined;
+  const total = operation?.total ?? 0;
+  const completed = operation?.completed ?? 0;
+  let label = t('phase.' + phase);
+  if (kind === 'test' && active) label = t('phase.testing');
+  if (kind === 'test' && phase === 'done') label = t('testComplete');
+  if (kind === 'refresh' && phase === 'working') label = t('phase.refreshing');
+  if (kind === 'add' && active) label = t('adding');
+  return (
+    <div className="agent-proxy-progress" data-active={active} data-failed={phase === 'failed'}>
+      <div className="agent-proxy-progress-label" role="status">
+        <span>{label}</span>
+        {total > 0 && <span>{completed} / {total}</span>}
+      </div>
+      {active && (
+        <progress aria-label={label} max={total || undefined} value={total ? completed : undefined} />
+      )}
+    </div>
+  );
+}
+
+function SubscriptionGroup({
+  subscription, sortByDelay, ready, busy, canTest, canDelete, onAction, onDialog,
+}: {
+  subscription: ProxySubscription;
+  sortByDelay: boolean;
+  ready: boolean;
+  busy: boolean;
+  canTest: boolean;
+  canDelete: boolean;
+  onAction: (action: ProxyAction) => void;
+  onDialog: (dialog: Dialog) => void;
+}) {
+  const { t, i18n } = useTranslation(undefined, translation);
+  const [expanded, setExpanded] = useState(true);
+  const listID = useId();
+  const { id, name, nodes, changes } = subscription;
+  const visibleNodes = expanded && sortByDelay ? [...nodes].sort((a, b) => delayOrder(a) - delayOrder(b)) : nodes;
+  return (
+    <section className="agent-proxy-subscription" aria-label={name}>
+      <div className="agent-proxy-row agent-proxy-subscription-header">
+        <button type="button" className="agent-proxy-disclosure" aria-expanded={expanded} aria-controls={listID}
+          onClick={() => setExpanded(!expanded)}>
+          <span className="agent-proxy-chevron" aria-hidden="true" />
+          <span>
+            <strong>{name}</strong>
+            <span className="agent-proxy-muted">
+              {t('nodeCount', { count: nodes.length })} · {new Date(subscription.updated_at).toLocaleString(i18n.language)}
+            </span>
+          </span>
+        </button>
+        <div className="agent-proxy-actions">
+          <button type="button" disabled={!canTest || nodes.length === 0}
+            onClick={() => onAction({ kind: 'test', subscription_id: id })}>{t('testGroup')}</button>
+          <button type="button" disabled={busy} onClick={() => onAction({ kind: 'refresh', subscription_id: id })}>
+            {t('refresh')}
+          </button>
+          <button type="button" className="agent-proxy-quiet" disabled={!canDelete}
+            onClick={() => onDialog({ kind: 'delete', id, name })}>{t('deleteSubscription')}</button>
+        </div>
+      </div>
+      {subscription.error && <pre className="agent-proxy-error agent-proxy-subscription-error" role="alert">{subscription.error}</pre>}
+      <div id={listID} hidden={!expanded}>
+        {expanded && <>
+          {(changes.added > 0 || changes.updated > 0 || changes.removed > 0 || !!subscription.issues?.length) && (
+            <div className="agent-proxy-subscription-meta agent-proxy-muted">
+              {(changes.added > 0 || changes.updated > 0 || changes.removed > 0) && <div>{t('changes', changes)}</div>}
+              {!!subscription.issues?.length && (
+                <details>
+                  <summary>{t('importIssues', { count: subscription.issues.length })}</summary>
+                  <pre className="agent-proxy-detail">{subscription.issues.join('\n')}</pre>
+                </details>
+              )}
+            </div>
+          )}
+          {nodes.length === 0 ? <p className="agent-proxy-subscription-meta agent-proxy-muted">{t('noNodes')}</p> : (
+            <ul className="agent-proxy-nodes">
+              {visibleNodes.map(node => {
+                const current = node.selected && ready;
+                const test = node.test;
+                const failure = test?.error;
+                return (
+                  <li key={node.id} className="agent-proxy-row" data-selected={node.selected || undefined}>
+                    <div className="agent-proxy-node-name">
+                      <strong>{node.name}</strong>
+                      <div className="agent-proxy-muted">
+                        {node.protocol}
+                        {node.selected && !current && <span className="agent-proxy-selected"> · {t('selected')}</span>}
+                      </div>
+                    </div>
+                    <div className="agent-proxy-node-controls">
+                      {failure ? (
+                        <button type="button" className="agent-proxy-latency agent-proxy-latency-error" data-tone="red"
+                          title={t('testError')} onClick={() => onDialog({ kind: 'details', error: failure })}>
+                          {t('testFailed')}
+                          <span className="agent-proxy-chevron" aria-hidden="true" />
+                        </button>
+                      ) : (
+                        <span className="agent-proxy-latency" data-tone={latencyTone(test)}>
+                          {test ? t('delay', { ms: test.delay_ms }) : t('untested')}
+                        </span>
+                      )}
+                      <div className="agent-proxy-actions">
+                        <button type="button" disabled={!canTest} onClick={() => onAction({ kind: 'test', node_id: node.id })}>
+                          {t('test')}
+                        </button>
+                        {current ? <span className="agent-proxy-current">{t('inUse')}</span> : (
+                          <button type="button" disabled={!canTest} onClick={() => onAction({ kind: 'select', node_id: node.id })}>
+                            {t('select')}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </>}
+      </div>
+    </section>
+  );
 }
 
 export function AgentProxySettings() {
-  const { t, i18n } = useTranslation(undefined, translation);
+  const { t } = useTranslation(undefined, translation);
   const [status, setStatus] = useState<AgentProxyStatus>();
-  const [working, setWorking] = useState(false);
-  const [error, setError] = useState('');
+  const [pending, setPending] = useState<Mutation>();
+  const [loadError, setLoadError] = useState('');
+  const [actionError, setActionError] = useState<{ kind: Mutation; detail: string }>();
   const [showForm, setShowForm] = useState(false);
   const [name, setName] = useState('');
   const [url, setURL] = useState('');
-  const [sort, setSort] = useState(false);
-  const request = useRef<AbortController | null>(null);
+  const [sortByDelay, setSortByDelay] = useState(true);
+  const [dialog, setDialog] = useState<Dialog>();
+  const formID = useId();
+  const request = useRef<{ controller: AbortController; mutation?: Mutation } | null>(null);
+  const importOperation = useRef<string | undefined>(undefined);
   const operation = status?.operation;
-  const active = Boolean(operation && operation.phase !== 'done' && operation.phase !== 'failed');
-  const busy = working || active;
+  const active = isActive(operation);
+  const busy = pending !== undefined || active;
+  const adding = pending === 'add' || (active && operation?.kind === 'add');
+
+  const closeImport = useCallback(() => {
+    setShowForm(false);
+    setName('');
+    setURL('');
+    importOperation.current = undefined;
+  }, []);
 
   const run = useCallback(async (
-    load: (signal: AbortSignal) => Promise<AgentProxyStatus>, changed = false,
+    load: (signal: AbortSignal) => Promise<AgentProxyStatus>, mutation?: Mutation,
   ) => {
-    if (request.current) {
-      if (!changed) return false;
-      request.current.abort();
-    }
+    if (request.current && (!mutation || request.current.mutation)) return;
+    request.current?.controller.abort();
     const controller = new AbortController();
-    request.current = controller;
-    if (changed) {
-      setWorking(true);
-      setError('');
+    request.current = { controller, mutation };
+    if (mutation) {
+      setPending(mutation);
+      setActionError(undefined);
     }
     try {
       const next = await load(controller.signal);
-      if (controller.signal.aborted) return false;
+      if (controller.signal.aborted) return;
       setStatus(next);
-      return true;
+      setLoadError('');
+      if (mutation === 'add') importOperation.current = next.operation?.id;
+      if (importOperation.current && (next.operation?.id !== importOperation.current || !isActive(next.operation))) {
+        if (next.operation?.id === importOperation.current && next.operation.phase === 'done') closeImport();
+        importOperation.current = undefined;
+      }
     } catch (cause) {
-      if (!controller.signal.aborted) setError(String(cause));
-      return false;
+      if (controller.signal.aborted) return;
+      if (mutation) setActionError({ kind: mutation, detail: String(cause) });
+      else setLoadError(String(cause));
     } finally {
-      if (request.current === controller) {
+      if (request.current?.controller === controller) {
         request.current = null;
-        if (changed) setWorking(false);
+        if (mutation) setPending(undefined);
       }
     }
-  }, []);
+  }, [closeImport]);
 
   useEffect(() => {
-    void run(fetchAgentProxy);
-    const timer = window.setInterval(() => void run(fetchAgentProxy), active ? 700 : 3500);
-    return () => window.clearInterval(timer);
+    const poll = () => {
+      if (document.visibilityState === 'visible') void run(fetchAgentProxy);
+    };
+    poll();
+    const timer = window.setInterval(poll, active ? 700 : 3500);
+    document.addEventListener('visibilitychange', poll);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', poll);
+    };
   }, [run, active]);
 
   useEffect(() => () => {
-    request.current?.abort();
+    request.current?.controller.abort();
     request.current = null;
   }, []);
 
-  const act = (action: ProxyAction) => run(signal => startProxyOperation(action, signal), true);
+  const act = (action: ProxyAction) => void run(signal => startProxyOperation(action, signal), action.kind);
   const installed = Boolean(status?.version);
-  const canDelete = !working && (!active || operation?.kind === 'test' || operation?.kind === 'refresh');
-
-  function subscriptionRow(subscription: ProxySubscription) {
-    const nodes = sort ? [...subscription.nodes].sort((a, b) => delay(a) - delay(b)) : subscription.nodes;
-    return (
-      <section key={subscription.id} className="agent-proxy-group" aria-label={subscription.name}>
-        <div className="agent-proxy-row">
-          <div>
-            <strong>{subscription.name}</strong>
-            <div className="agent-proxy-muted">
-              {new Date(subscription.updated_at).toLocaleString(i18n.language)}
-              {' · '}{t('changes', subscription.changes)}
-            </div>
-          </div>
-          <div className="agent-proxy-actions">
-            <button type="button" disabled={busy} onClick={() => void act({ kind: 'refresh', subscription_id: subscription.id })}>
-              {t('refresh')}
-            </button>
-            <button type="button" disabled={busy || !installed} onClick={() => void act({ kind: 'test', subscription_id: subscription.id })}>
-              {t('testGroup')}
-            </button>
-            <button type="button" disabled={!canDelete} onClick={() => {
-              if (window.confirm(t('deleteConfirm', { name: subscription.name }))) {
-                void run(signal => deleteProxySubscription(subscription.id, signal), true);
-              }
-            }}>{t('deleteSubscription')}</button>
-          </div>
-        </div>
-        {subscription.error && <pre className="agent-proxy-error" role="alert">{subscription.error}</pre>}
-        {!!subscription.issues?.length && (
-          <details className="agent-proxy-muted">
-            <summary>{t('importIssues', { count: subscription.issues.length })}</summary>
-            <pre>{subscription.issues.join('\n')}</pre>
-          </details>
-        )}
-        <ul className="agent-proxy-nodes">
-          {nodes.map(node => (
-            <li key={node.id}>
-              <div className="agent-proxy-row">
-                <div>
-                  <strong>{node.name}</strong>
-                  <div className="agent-proxy-muted">
-                    {node.protocol} · {node.test
-                      ? node.test.error ? t('testFailed') : t('delay', { ms: node.test.delay_ms })
-                      : t('untested')}
-                    {node.selected && ' · ' + t('selected')}
-                  </div>
-                </div>
-                <div className="agent-proxy-actions">
-                  <button type="button" disabled={busy || !installed} onClick={() => void act({ kind: 'test', node_id: node.id })}>
-                    {t('test')}
-                  </button>
-                  <button type="button" disabled={busy || !installed || (node.selected && status?.status === 'ready')}
-                    onClick={() => void act({ kind: 'select', node_id: node.id })}>
-                    {t('select')}
-                  </button>
-                </div>
-              </div>
-              {node.test?.error && (
-                <details className="agent-proxy-muted">
-                  <summary>{t('testError')}</summary>
-                  <pre>{node.test.error}</pre>
-                </details>
-              )}
-            </li>
-          ))}
-        </ul>
-      </section>
-    );
-  }
+  const hasNodes = status?.subscriptions.some(subscription => subscription.nodes.length > 0);
+  const canTest = installed && !busy;
+  const canDelete = !pending && (!active || operation?.kind === 'test' || operation?.kind === 'refresh');
+  const progressOperation = !pending || (pending === 'delete' && active) ? operation : undefined;
+  const errors = new Set([loadError, status?.error, operation?.error, actionError?.detail].filter(Boolean));
+  const formErrors = new Set([
+    operation?.kind === 'add' && operation.error, actionError?.kind === 'add' && actionError.detail,
+  ].filter((detail): detail is string => Boolean(detail)));
+  if (showForm) for (const detail of formErrors) errors.delete(detail);
 
   return (
-    <div className="account-settings">
+    <div className="agent-proxy-settings">
+      {(progressOperation || pending) && <ProxyOperationStatus operation={progressOperation} pending={pending} />}
       <section className="settings-section">
         <div className="agent-proxy-row">
-          <div>
-            <h3 className="settings-section-title">Mihomo {status?.version}</h3>
+          <div className="agent-proxy-core">
+            <div className="agent-proxy-core-heading">
+              <h3 className="settings-section-title">Mihomo {status?.version}</h3>
+              {status && (
+                <span className="agent-proxy-latency" data-tone={coreTone[status.status]}>
+                  {t('status.' + status.status)}
+                </span>
+              )}
+            </div>
             {status && (
-              <div className="agent-proxy-muted">
-                {t('status.' + status.status)}
-                {status.node_name && ' · ' + status.node_name}
-                {status.address && <> · <code>{status.address}</code></>}
+              <div className="agent-proxy-core-connection agent-proxy-muted">
+                {status.node_name && <span>{t('currentNode', { name: status.node_name })}</span>}
+                {status.address && <code>{status.address}</code>}
               </div>
             )}
           </div>
           {status && (
             <div className="agent-proxy-actions">
+              {status.enabled && (
+                <button type="button" disabled={busy} onClick={() => act({ kind: 'stop' })}>{t('stop')}</button>
+              )}
+              {status.status !== 'ready' && installed && status.node_name && !status.selection_outdated && (
+                <button type="button" className="agent-proxy-primary" disabled={busy} onClick={() => act({ kind: 'start' })}>
+                  {t('start')}
+                </button>
+              )}
               {installed ? <>
-                <button type="button" disabled={busy} onClick={() => void act({ kind: 'check-update' })}>{t('checkUpdate')}</button>
+                <button type="button" disabled={busy} onClick={() => act({ kind: 'check-update' })}>{t('checkUpdate')}</button>
                 {status.available_version && (
-                  <button type="button" disabled={busy} onClick={() => void act({ kind: 'update' })}>
+                  <button type="button" disabled={busy} onClick={() => act({ kind: 'update' })}>
                     {t('update', { version: status.available_version })}
                   </button>
                 )}
-                <button type="button" disabled={busy} onClick={() => {
-                  if (window.confirm(t('uninstallConfirm'))) void act({ kind: 'uninstall' });
-                }}>{t('uninstall')}</button>
+                <button type="button" className="agent-proxy-quiet" disabled={busy} onClick={() => setDialog({ kind: 'uninstall' })}>
+                  {t('uninstall')}
+                </button>
               </> : (
-                <button type="button" disabled={busy} onClick={() => void act({ kind: 'install' })}>{t('install')}</button>
-              )}
-              {status.enabled && (
-                <button type="button" disabled={busy} onClick={() => void act({ kind: 'stop' })}>{t('stop')}</button>
-              )}
-              {status.status !== 'ready' && installed && status.node_name && !status.selection_outdated && (
-                <button type="button" disabled={busy} onClick={() => void act({ kind: 'start' })}>{t('start')}</button>
+                <button type="button" className="agent-proxy-primary" disabled={busy} onClick={() => act({ kind: 'install' })}>
+                  {t('install')}
+                </button>
               )}
             </div>
           )}
         </div>
-        {operation && (
-          <p role="status" className="agent-proxy-muted">
-            {t('phase.' + operation.phase)}
-            {operation.total > 0 && ' ' + operation.completed + '/' + operation.total}
-          </p>
-        )}
-        {status?.selection_outdated && <p>{t('selectionOutdated')}</p>}
-        {[...new Set([error, status?.error, operation?.error].filter(Boolean))].map(detail => (
+        {status?.selection_outdated && <p className="agent-proxy-warning">{t('selectionOutdated')}</p>}
+        {[...errors].map(detail => (
           <pre className="agent-proxy-error" key={detail} role="alert">{detail}</pre>
         ))}
-        {!status && !error && <p role="status">{t('loading')}</p>}
-        {!status && error && <button type="button" onClick={() => void run(fetchAgentProxy, true)}>{t('retry')}</button>}
+        {!status && !loadError && <p role="status">{t('loading')}</p>}
+        {!status && loadError && (
+          <div className="agent-proxy-actions">
+            <button type="button" onClick={() => void run(fetchAgentProxy)}>{t('retry')}</button>
+          </div>
+        )}
       </section>
       {status && (
         <section className="settings-section">
           <div className="agent-proxy-row">
             <h3 className="settings-section-title">{t('subscriptions')}</h3>
             <div className="agent-proxy-actions">
-              <button type="button" disabled={busy} onClick={() => setShowForm(!showForm)}>{t('add')}</button>
-              <button type="button" disabled={busy || !status.subscriptions.length} onClick={() => void act({ kind: 'refresh' })}>
-                {t('refreshAll')}
-              </button>
-              <button type="button" disabled={busy || !installed || !status.subscriptions.length} onClick={() => void act({ kind: 'test' })}>
+              <button type="button" className={hasNodes ? 'agent-proxy-primary' : undefined} disabled={!canTest || !hasNodes}
+                onClick={() => act({ kind: 'test' })}>
                 {t('testAll')}
               </button>
-              <button type="button" aria-pressed={sort} disabled={!status.subscriptions.length} onClick={() => setSort(!sort)}>
+              <button type="button" className={!status.subscriptions.length ? 'agent-proxy-primary' : undefined}
+                aria-expanded={showForm} aria-controls={formID} disabled={busy}
+                onClick={() => showForm ? closeImport() : setShowForm(true)}>{t('add')}</button>
+              <button type="button" disabled={busy || !status.subscriptions.length} onClick={() => act({ kind: 'refresh' })}>
+                {t('refreshAll')}
+              </button>
+              <button type="button" aria-pressed={sortByDelay} disabled={!hasNodes} onClick={() => setSortByDelay(!sortByDelay)}>
                 {t('sort')}
               </button>
             </div>
           </div>
-          {showForm && (
-            <form className="agent-proxy-form" onSubmit={async event => {
-              event.preventDefault();
-              if (await act({ kind: 'add', name, url })) {
-                setName('');
-                setURL('');
-                setShowForm(false);
-              }
-            }}>
-              <label>{t('name')}
-                <input className="settings-input" required maxLength={160} value={name} onChange={event => setName(event.target.value)} />
-              </label>
-              <label>{t('url')}
-                <input className="settings-input" type="password" autoComplete="off" required
-                  value={url} onChange={event => setURL(event.target.value)} />
-              </label>
-              <div className="agent-proxy-actions">
-                <button type="submit" disabled={busy}>{t('import')}</button>
-              </div>
-            </form>
-          )}
+          <div id={formID} hidden={!showForm}>
+            {showForm && (
+              <form className="agent-proxy-form" onSubmit={event => {
+                event.preventDefault();
+                if (!busy && name.trim() && url.trim()) act({ kind: 'add', name: name.trim(), url: url.trim() });
+              }}>
+                <label>{t('name')}
+                  <input className="settings-input" autoFocus required maxLength={160} value={name} disabled={busy}
+                    onChange={event => setName(event.target.value)} />
+                </label>
+                <label>{t('url')}
+                  <input className="settings-input" type="password" autoComplete="off" required value={url} disabled={busy}
+                    onChange={event => setURL(event.target.value)} />
+                </label>
+                <div className="agent-proxy-actions">
+                  <button type="button" disabled={adding} onClick={closeImport}>{t('common.cancel', { keyPrefix: '' })}</button>
+                  <button type="submit" className="agent-proxy-primary" disabled={busy || !name.trim() || !url.trim()}>
+                    {adding ? t('adding') : t('import')}
+                  </button>
+                </div>
+                {[...formErrors].map(detail => <pre className="agent-proxy-error" role="alert" key={detail}>{detail}</pre>)}
+              </form>
+            )}
+          </div>
           {!status.subscriptions.length && <p className="agent-proxy-muted">{t('empty')}</p>}
-          {status.subscriptions.map(subscriptionRow)}
+          {status.subscriptions.map(subscription => (
+            <SubscriptionGroup key={subscription.id} subscription={subscription} sortByDelay={sortByDelay}
+              ready={status.status === 'ready'} busy={busy} canTest={canTest} canDelete={canDelete}
+              onAction={act} onDialog={setDialog} />
+          ))}
         </section>
+      )}
+      {dialog && (
+        <TimerDialog compact busy={false}
+          title={t(dialog.kind === 'details' ? 'testError' : dialog.kind === 'delete' ? 'deleteSubscription' : 'uninstall')}
+          onClose={() => setDialog(undefined)}
+          onSubmit={event => {
+            event.preventDefault();
+            if (dialog.kind === 'delete' && canDelete) {
+              void run(signal => deleteProxySubscription(dialog.id, signal), 'delete');
+            } else if (dialog.kind === 'uninstall' && !busy) {
+              act({ kind: 'uninstall' });
+            } else {
+              return;
+            }
+            setDialog(undefined);
+          }}
+          actions={<>
+            <button type="button" className="timer-button" onClick={() => setDialog(undefined)}>
+              {t(dialog.kind === 'details' ? 'common.close' : 'common.cancel', { keyPrefix: '' })}
+            </button>
+            {dialog.kind !== 'details' && (
+              <button type="submit" className="timer-button timer-button-destructive"
+                disabled={dialog.kind === 'delete' ? !canDelete : busy}>
+                {t(dialog.kind === 'delete' ? 'deleteSubscription' : 'uninstall')}
+              </button>
+            )}
+          </>}
+        >
+          {dialog.kind === 'details' ? (
+            <pre className="agent-proxy-detail">{dialog.error}</pre>
+          ) : (
+            <p className="timer-dialog-message">
+              {dialog.kind === 'delete' ? t('deleteConfirm', { name: dialog.name }) : t('uninstallConfirm')}
+            </p>
+          )}
+        </TimerDialog>
       )}
     </div>
   );

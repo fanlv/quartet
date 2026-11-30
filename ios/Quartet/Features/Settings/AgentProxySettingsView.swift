@@ -11,30 +11,78 @@ private extension AgentProxyState {
         case .error: "代理不可用"
         }
     }
+
+    var color: Color {
+        switch self {
+        case .ready: QuartetTheme.accentDeep
+        case .starting, .maintenance: QuartetTheme.warning
+        case .error: QuartetTheme.failed
+        case .uninstalled, .disabled: QuartetTheme.secondaryText
+        }
+    }
+}
+
+private extension AgentProxyNode {
+    var delayOrder: Int {
+        guard let test else { return .max - 1 }
+        return test.error == nil ? test.delayMs : .max
+    }
+
+    var testLabel: String {
+        guard let test else { return "未测速".localizedForApp }
+        return test.error == nil ? AppLanguage.localizedFormat("%d ms", test.delayMs) : "连接失败".localizedForApp
+    }
+
+    var testColor: Color {
+        guard let test else { return QuartetTheme.secondaryText }
+        if test.error != nil { return QuartetTheme.failed }
+        if test.delayMs < 200 { return QuartetTheme.accentDeep }
+        return test.delayMs < 500 ? QuartetTheme.warning : QuartetTheme.chartOrange
+    }
 }
 
 @MainActor
 struct AgentProxySettingsView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.locale) private var locale
     @State private var status: AgentProxyStatus?
     @State private var etag: String?
     @State private var requestVersion = 0
-    @State private var submitting = false
+    @State private var submitting: String?
     @State private var loadError: String?
     @State private var showsImport = false
     @State private var subscriptionName = ""
     @State private var subscriptionURL = ""
-    @State private var sortByDelay = false
+    @State private var importOperation: String?
+    @FocusState private var focusesSubscriptionName: Bool
+    @State private var sortByDelay = true
+    @State private var collapsedSubscriptions: Set<String> = []
     @State private var confirmsUninstall = false
     @State private var deletion: AgentProxySubscription?
 
-    private var busy: Bool { submitting || status?.operation?.active == true }
+    private struct PollingContext: Equatable {
+        let phase: ScenePhase
+        let connection: UInt64
+        let active: Bool
+    }
+
+    private var operation: AgentProxyOperation? { status?.operation }
+    private var active: Bool { operation?.active == true }
+    private var busy: Bool { submitting != nil || active }
+    private var adding: Bool { submitting == "add" || (active && operation?.kind == "add") }
+    private var canDelete: Bool {
+        submitting == nil && (!active || operation?.kind == "test" || operation?.kind == "refresh")
+    }
+    private var pollingContext: PollingContext {
+        PollingContext(phase: scenePhase, connection: model.currentConnectionGeneration, active: active)
+    }
 
     var body: some View {
         ScrollView {
             LazyVStack(spacing: 12) {
                 if let status {
+                    if !busy, let operation { operationProgress(operation) }
                     coreCard(status)
                     subscriptionsCard(status)
                     ForEach(status.subscriptions) { subscription in
@@ -49,15 +97,22 @@ struct AgentProxySettingsView: View {
             .padding(.horizontal, 18)
             .padding(.vertical, 12)
         }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if busy {
+                operationProgress(submitting == nil || (submitting == "delete" && active) ? operation : nil)
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 6)
+                    .background(QuartetTheme.canvas)
+            }
+        }
         .background(QuartetTheme.canvas)
         .scrollDismissesKeyboard(.interactively)
-        .task(id: scenePhase) {
-            guard scenePhase == .active else { return }
-            let connection = model.currentConnectionGeneration
-            while !Task.isCancelled && connection == model.currentConnectionGeneration {
+        .task(id: pollingContext) { [context = pollingContext] in
+            guard context.phase == .active else { return }
+            while !Task.isCancelled && context.connection == model.currentConnectionGeneration {
                 await reload()
                 do {
-                    try await Task.sleep(for: .milliseconds(status?.operation?.active == true ? 700 : 3500))
+                    try await Task.sleep(for: .milliseconds(context.active ? 700 : 3500))
                 } catch {
                     return
                 }
@@ -65,7 +120,7 @@ struct AgentProxySettingsView: View {
         }
         .refreshable { await reload() }
         .alert("卸载 Mihomo？", isPresented: $confirmsUninstall) {
-            Button("取消", role: .cancel) {}
+            Button("关闭", role: .cancel) {}
             Button("卸载 Mihomo", role: .destructive) { perform(.init(kind: "uninstall")) }
         } message: {
             Text("订阅和 Agent 绑定会保留。")
@@ -74,9 +129,10 @@ struct AgentProxySettingsView: View {
             get: { deletion != nil },
             set: { if !$0 { deletion = nil } }
         ), presenting: deletion) { subscription in
-            Button("取消", role: .cancel) {}
+            Button("关闭", role: .cancel) {}
             Button("删除订阅", role: .destructive) {
-                submit { try await $0.deleteAgentProxySubscription(id: subscription.id) }
+                guard canDelete else { return }
+                submit("delete") { try await $0.deleteAgentProxySubscription(id: subscription.id) }
             }
         } message: { subscription in
             Text(AppLanguage.localizedFormat("删除「%@」及其全部节点和测速结果？", subscription.name))
@@ -85,34 +141,46 @@ struct AgentProxySettingsView: View {
 
     private func coreCard(_ status: AgentProxyStatus) -> some View {
         AgentSettingsCard("Mihomo", systemImage: "network") {
-            agentSettingsHint(status.status.label)
-            if let version = status.version { Text(verbatim: version).font(.quartet(.detail)) }
-            if let nodeName = status.nodeName { Text(verbatim: nodeName).font(.quartet(.control)) }
-            if let address = status.address { Text(verbatim: address).font(.system(.footnote, design: .monospaced)) }
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 8) {
+                    proxyStatus(status.status.label.localizedForApp, color: status.status.color)
+                    if let version = status.version { Text(verbatim: version).font(.quartet(.detail)) }
+                }
+                if let name = status.nodeName {
+                    agentSettingsHint(AppLanguage.localizedFormat("当前节点 · %@", name))
+                }
+                if let address = status.address {
+                    Text(verbatim: address)
+                        .font(.system(.footnote, design: .monospaced))
+                        .textSelection(.enabled)
+                }
+            }
             ViewThatFits(in: .horizontal) {
                 HStack { coreActions(status) }
-                VStack(alignment: .leading) { coreActions(status) }
-            }
-            if let operation = status.operation {
-                if operation.active && operation.total > 0 {
-                    ProgressView(value: Double(operation.completed), total: Double(operation.total))
-                    Text("\(operation.completed)/\(operation.total)").font(.quartet(.detail))
-                }
-                agentSettingsHint(phaseLabel(operation.phase))
+                VStack(alignment: .leading, spacing: 4) { coreActions(status) }
             }
             if status.selectionOutdated {
-                agentSettingsHint("已选节点的订阅配置已变更。请重新选择节点。")
+                Text("已选节点的订阅配置已变更。请重新选择节点。")
+                    .font(.quartet(.detail))
+                    .foregroundStyle(QuartetTheme.warning)
             }
-            ForEach(Array(Set([loadError, status.error, status.operation?.error].compactMap { $0 })).sorted(), id: \.self) {
-                proxyError($0, model: model)
+            let operationError = showsImport && operation?.kind == "add" ? nil : operation?.error
+            ForEach(Array(Set([loadError, status.error, operationError].compactMap { $0 })).sorted(), id: \.self) {
+                proxyError($0, model: model, title: "操作失败")
             }
         }
     }
 
     @ViewBuilder
     private func coreActions(_ status: AgentProxyStatus) -> some View {
+        if status.enabled {
+            proxyButton("停用代理", id: "proxy-stop", disabled: busy) { perform(.init(kind: "stop")) }
+        }
+        if status.status != .ready, status.version != nil, status.nodeName != nil, !status.selectionOutdated {
+            proxyButton("启用代理", id: "proxy-start", disabled: busy, prominent: true) { perform(.init(kind: "start")) }
+        }
         if status.version == nil {
-            proxyButton("安装 Mihomo", id: "proxy-install", disabled: busy) { perform(.init(kind: "install")) }
+            proxyButton("安装 Mihomo", id: "proxy-install", disabled: busy, prominent: true) { perform(.init(kind: "install")) }
         } else {
             proxyButton("检查更新", id: "proxy-check-update", disabled: busy) { perform(.init(kind: "check-update")) }
             if let version = status.availableVersion {
@@ -122,130 +190,284 @@ struct AgentProxySettingsView: View {
             }
             proxyButton("卸载 Mihomo", id: "proxy-uninstall", disabled: busy) { confirmsUninstall = true }
         }
-        if status.enabled {
-            proxyButton("停用代理", id: "proxy-stop", disabled: busy) { perform(.init(kind: "stop")) }
-        }
-        if status.status != .ready, status.version != nil, status.nodeName != nil, !status.selectionOutdated {
-            proxyButton("启用代理", id: "proxy-start", disabled: busy) { perform(.init(kind: "start")) }
-        }
     }
 
     private func subscriptionsCard(_ status: AgentProxyStatus) -> some View {
-        AgentSettingsCard("订阅与节点", systemImage: "list.bullet") {
+        let hasNodes = status.subscriptions.contains { !$0.nodes.isEmpty }
+        return AgentSettingsCard("订阅与节点", systemImage: "list.bullet") {
             ViewThatFits(in: .horizontal) {
-                HStack { subscriptionActions(status) }
-                VStack(alignment: .leading) { subscriptionActions(status) }
+                HStack { subscriptionActions(status, hasNodes: hasNodes) }
+                VStack(alignment: .leading, spacing: 4) { subscriptionActions(status, hasNodes: hasNodes) }
             }
-            if showsImport {
-                TextField("订阅名称", text: $subscriptionName)
-                    .textFieldStyle(.roundedBorder)
-                    .accessibilityIdentifier("proxy-subscription-name")
-                SecureField("HTTPS 订阅地址", text: $subscriptionURL)
-                    .autocorrectionDisabled()
-                    .textInputAutocapitalization(.never)
-                    .textFieldStyle(.roundedBorder)
-                    .accessibilityIdentifier("proxy-subscription-url")
-                proxyButton("导入订阅", id: "proxy-import", disabled: busy || subscriptionName.isEmpty || subscriptionURL.isEmpty) {
-                    perform(.init(kind: "add", name: subscriptionName, url: subscriptionURL)) {
-                        showsImport = false
-                        subscriptionName = ""
-                        subscriptionURL = ""
-                    }
-                }
+            if hasNodes {
+                Toggle("按延迟排序", isOn: $sortByDelay)
+                    .toggleStyle(QuartetCheckmarkToggleStyle(layout: .compact, activeColor: QuartetTheme.accentDeep))
+                    .font(.quartet(.detail))
+                    .accessibilityIdentifier("proxy-sort-by-delay")
             }
+            if showsImport { importForm }
             if status.subscriptions.isEmpty { agentSettingsHint("暂无订阅") }
         }
     }
 
     @ViewBuilder
-    private func subscriptionActions(_ status: AgentProxyStatus) -> some View {
-        proxyButton("添加订阅", id: "proxy-add-subscription", disabled: busy) { showsImport.toggle() }
-        proxyButton("更新全部订阅", id: "proxy-refresh-all", disabled: busy || status.subscriptions.isEmpty) {
-            perform(.init(kind: "refresh"))
-        }
-        proxyButton("全部测速", id: "proxy-test-all", disabled: busy || status.version == nil || status.subscriptions.isEmpty) {
+    private func subscriptionActions(_ status: AgentProxyStatus, hasNodes: Bool) -> some View {
+        proxyButton("全部测速", id: "proxy-test-all", disabled: busy || status.version == nil || !hasNodes, prominent: hasNodes) {
             perform(.init(kind: "test"))
         }
-        Toggle("按延迟排序", isOn: $sortByDelay)
-            .toggleStyle(.button)
-            .accessibilityIdentifier("proxy-sort-by-delay")
-            .disabled(status.subscriptions.isEmpty)
+        proxyButton("添加订阅", id: "proxy-add-subscription", disabled: busy, prominent: status.subscriptions.isEmpty) {
+            if showsImport { closeImport() } else { showsImport = true }
+        }
+        proxyButton("更新全部", id: "proxy-refresh-all", disabled: busy || status.subscriptions.isEmpty) {
+            perform(.init(kind: "refresh"))
+        }
     }
 
-    private func subscriptionCard(_ subscription: AgentProxySubscription, status: AgentProxyStatus) -> some View {
-        AgentSettingsCard {
-            Text(verbatim: subscription.name).font(.quartet(.control, weight: .semibold))
-            if let date = try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(subscription.updatedAt) {
-                agentSettingsHint(date.formatted(date: .abbreviated, time: .shortened))
-            }
-            agentSettingsHint(AppLanguage.localizedFormat(
-                "新增 %d · 变更 %d · 移除 %d",
-                subscription.changes.added, subscription.changes.updated, subscription.changes.removed
-            ))
-            if let error = subscription.error { proxyError(error, model: model) }
-            if let issues = subscription.issues, !issues.isEmpty { proxyError(issues.joined(separator: "\n"), model: model) }
+    private var importForm: some View {
+        let name = subscriptionName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let url = subscriptionURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        return VStack(alignment: .leading, spacing: 8) {
+            agentSettingsDivider()
+            TextField("订阅名称", text: $subscriptionName)
+                .textFieldStyle(.roundedBorder)
+                .focused($focusesSubscriptionName)
+                .disabled(busy)
+                .accessibilityIdentifier("proxy-subscription-name")
+                .onAppear { focusesSubscriptionName = true }
+            SecureField("HTTPS 订阅地址", text: $subscriptionURL)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+                .textFieldStyle(.roundedBorder)
+                .disabled(busy)
+                .accessibilityIdentifier("proxy-subscription-url")
             ViewThatFits(in: .horizontal) {
-                HStack { groupActions(subscription, status: status) }
-                VStack(alignment: .leading) { groupActions(subscription, status: status) }
+                HStack { importActions(name: name, url: url) }
+                VStack(alignment: .leading, spacing: 4) { importActions(name: name, url: url) }
             }
-            let nodes = sortByDelay ? subscription.nodes.sorted { delay($0) < delay($1) } : subscription.nodes
-            LazyVStack(spacing: 8) {
-                ForEach(nodes) { node in
-                    agentSettingsDivider()
-                    nodeRow(node, status: status)
-                }
+            if operation?.kind == "add", let error = operation?.error {
+                proxyError(error, model: model, title: "操作失败", id: "proxy-import-error")
             }
         }
     }
 
     @ViewBuilder
+    private func importActions(name: String, url: String) -> some View {
+        proxyButton("取消", id: "proxy-cancel-import", disabled: adding) { closeImport() }
+        proxyButton(adding ? "正在导入订阅…" : "导入订阅", id: "proxy-import",
+                    disabled: busy || name.isEmpty || url.isEmpty, prominent: true) {
+            quartetDismissKeyboard()
+            perform(.init(kind: "add", name: name, url: url))
+        }
+    }
+
+    private func subscriptionCard(_ subscription: AgentProxySubscription, status: AgentProxyStatus) -> some View {
+        let expanded = !collapsedSubscriptions.contains(subscription.id)
+        let changes = subscription.changes
+        return AgentSettingsCard {
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    subscriptionHeader(subscription, expanded: expanded)
+                    Spacer(minLength: 4)
+                    groupActions(subscription, status: status)
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    subscriptionHeader(subscription, expanded: expanded)
+                    ViewThatFits(in: .horizontal) {
+                        HStack { groupActions(subscription, status: status) }
+                        VStack(alignment: .leading, spacing: 4) { groupActions(subscription, status: status) }
+                    }
+                }
+            }
+            if let error = subscription.error {
+                proxyError(error, model: model, title: "操作失败", id: "proxy-subscription-error-\(subscription.id)")
+            }
+            if expanded {
+                if changes.added > 0 || changes.updated > 0 || changes.removed > 0 {
+                    agentSettingsHint(AppLanguage.localizedFormat(
+                        "新增 %d · 变更 %d · 移除 %d", changes.added, changes.updated, changes.removed
+                    ))
+                }
+                if let issues = subscription.issues, !issues.isEmpty {
+                    proxyError(issues.joined(separator: "\n"), model: model,
+                               title: AppLanguage.localizedFormat("跳过 %d 条", issues.count),
+                               id: "proxy-subscription-issues-\(subscription.id)")
+                }
+                if subscription.nodes.isEmpty {
+                    agentSettingsHint("暂无节点")
+                } else {
+                    let nodes = sortByDelay ? subscription.nodes.sorted { $0.delayOrder < $1.delayOrder } : subscription.nodes
+                    LazyVStack(spacing: 4) {
+                        ForEach(nodes) { node in
+                            agentSettingsDivider()
+                            nodeRow(node, status: status)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func subscriptionHeader(_ subscription: AgentProxySubscription, expanded: Bool) -> some View {
+        let date = (try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(subscription.updatedAt))
+            ?? (try? Date.ISO8601FormatStyle().parse(subscription.updatedAt))
+        let count = AppLanguage.localizedFormat("%d 个节点", subscription.nodes.count)
+        let dateFormat = Date.FormatStyle(date: .abbreviated, time: .shortened).locale(locale)
+        let metadata = date.map { count + " · " + $0.formatted(dateFormat) } ?? count
+        return Button {
+            if expanded {
+                collapsedSubscriptions.insert(subscription.id)
+            } else {
+                collapsedSubscriptions.remove(subscription.id)
+            }
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: expanded ? "chevron.down" : "chevron.right")
+                    .font(.quartet(.compact, weight: .semibold))
+                    .foregroundStyle(QuartetTheme.secondaryText)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: subscription.name).font(.quartet(.control, weight: .semibold))
+                    Text(metadata).font(.quartet(.detail)).foregroundStyle(QuartetTheme.secondaryText)
+                }
+            }
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityValue((expanded ? "已展开" : "已收起").localizedForApp)
+        .accessibilityIdentifier("proxy-subscription-\(subscription.id)")
+    }
+
+    @ViewBuilder
     private func groupActions(_ subscription: AgentProxySubscription, status: AgentProxyStatus) -> some View {
+        proxyButton("订阅测速", id: "proxy-test-\(subscription.id)",
+                    disabled: busy || status.version == nil || subscription.nodes.isEmpty) {
+            perform(.init(kind: "test", subscriptionID: subscription.id))
+        }
         proxyButton("更新订阅", id: "proxy-refresh-\(subscription.id)", disabled: busy) {
             perform(.init(kind: "refresh", subscriptionID: subscription.id))
         }
-        proxyButton("订阅测速", id: "proxy-test-\(subscription.id)", disabled: busy || status.version == nil) {
-            perform(.init(kind: "test", subscriptionID: subscription.id))
-        }
-        let canDelete = !submitting && (!busy || ["test", "refresh"].contains(status.operation?.kind ?? ""))
         proxyButton("删除订阅", id: "proxy-delete-\(subscription.id)", disabled: !canDelete) { deletion = subscription }
     }
 
     private func nodeRow(_ node: AgentProxyNode, status: AgentProxyStatus) -> some View {
-        HStack(alignment: .top, spacing: 8) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(verbatim: node.name).font(.quartet(.control, weight: .semibold))
-                agentSettingsHint(node.protocol + " · " + testLabel(node))
-                if node.selected { agentSettingsHint("已选中") }
-                if let error = node.test?.error { proxyError(error, model: model) }
+        let current = node.selected && status.status == .ready
+        let identity = VStack(alignment: .leading, spacing: 2) {
+            Text(verbatim: node.name).font(.quartet(.control, weight: .semibold))
+            let state = node.selected && !current ? " · " + "已选中".localizedForApp : ""
+            Text(verbatim: node.protocol + state)
+                .font(.quartet(.detail))
+                .foregroundStyle(QuartetTheme.secondaryText)
+        }
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                identity
+                Spacer(minLength: 4)
+                nodeControls(node, current: current, disabled: busy || status.version == nil)
             }
-            Spacer(minLength: 4)
-            proxyButton("测速", id: "proxy-test-\(node.id)", disabled: busy || status.version == nil) {
-                perform(.init(kind: "test", nodeID: node.id))
+            VStack(alignment: .leading, spacing: 2) {
+                identity
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { nodeControls(node, current: current, disabled: busy || status.version == nil) }
+                    VStack(alignment: .leading, spacing: 4) {
+                        nodeControls(node, current: current, disabled: busy || status.version == nil)
+                    }
+                }
             }
-            proxyButton("使用节点", id: "proxy-select-\(node.id)",
-                        disabled: busy || status.version == nil || (node.selected && status.status == .ready)) {
+        }
+        .padding(.horizontal, 6)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(node.selected ? QuartetTheme.accentSoft.opacity(0.10) : .clear, in: RoundedRectangle(cornerRadius: 8))
+    }
+
+    @ViewBuilder
+    private func nodeControls(_ node: AgentProxyNode, current: Bool, disabled: Bool) -> some View {
+        if let error = node.test?.error {
+            Button {
+                model.present(APIError(summary: "失败详情", detail: error))
+            } label: {
+                proxyStatus(node.testLabel, color: node.testColor, icon: "chevron.right")
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("失败详情")
+            .accessibilityIdentifier("proxy-test-error-\(node.id)")
+        } else {
+            proxyStatus(node.testLabel, color: node.testColor)
+        }
+        proxyButton("测速", id: "proxy-test-\(node.id)", disabled: disabled) {
+            perform(.init(kind: "test", nodeID: node.id))
+        }
+        if current {
+            Text("使用中")
+                .font(.quartet(.control, weight: .semibold))
+                .foregroundStyle(QuartetTheme.accentDeep)
+        } else {
+            proxyButton("使用节点", id: "proxy-select-\(node.id)", disabled: disabled) {
                 perform(.init(kind: "select", nodeID: node.id))
             }
         }
     }
 
-    private func delay(_ node: AgentProxyNode) -> Int {
-        guard let test = node.test, test.error == nil else { return .max }
-        return test.delayMs
+    private func proxyStatus(_ title: String, color: Color, icon: String? = nil) -> some View {
+        HStack(spacing: 4) {
+            Text(title).monospacedDigit()
+            if let icon {
+                Image(systemName: icon)
+                    .font(.quartet(.compact, weight: .semibold))
+                    .accessibilityHidden(true)
+            }
+        }
+        .font(.quartet(.detail, weight: .semibold))
+        .foregroundStyle(color.mix(with: QuartetTheme.primaryText, by: 0.18))
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3)
+        .background(color.opacity(0.10), in: Capsule())
     }
 
-    private func testLabel(_ node: AgentProxyNode) -> String {
-        guard let test = node.test else { return "未测速".localizedForApp }
-        return test.error == nil ? AppLanguage.localizedFormat("%d 毫秒", test.delayMs) : "连接失败".localizedForApp
+    private func operationProgress(_ operation: AgentProxyOperation?) -> some View {
+        let phase = operation?.phase ?? "working"
+        let label = phaseLabel(phase, kind: operation?.kind ?? submitting).localizedForApp
+        let total = operation?.total ?? 0
+        let completed = operation?.completed ?? 0
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                if busy && total == 0 {
+                    ProgressView().accessibilityHidden(true)
+                }
+                Text(label).frame(maxWidth: .infinity, alignment: .leading)
+                if total > 0 {
+                    Text("\(completed) / \(total)").monospacedDigit()
+                }
+            }
+            .accessibilityElement(children: .combine)
+            if busy && total > 0 {
+                ProgressView(value: Double(completed), total: Double(total))
+                    .tint(QuartetTheme.accentDeep)
+                    .accessibilityLabel(label)
+            }
+        }
+        .font(.quartet(.detail))
+        .foregroundStyle(phase == "failed" ? QuartetTheme.failed : QuartetTheme.primaryText)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(QuartetTheme.surface, in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(QuartetTheme.divider))
+        .accessibilityIdentifier("proxy-operation-progress")
     }
 
-    private func phaseLabel(_ phase: String) -> String {
+    private func phaseLabel(_ phase: String, kind: String?) -> String {
         switch phase {
         case "downloading": "正在下载内核…"
         case "verifying": "正在验证内核…"
         case "draining": "等待已有连接结束…"
         case "refreshing": "正在更新订阅…"
         case "testing": "正在测速…"
+        case "working" where kind == "test": "正在测速…"
+        case "working" where kind == "refresh": "正在更新订阅…"
+        case "working" where kind == "add": "正在导入订阅…"
+        case "done" where kind == "test": "测速完成"
         case "done": "操作完成"
         case "failed": "操作失败"
         default: "正在处理…"
@@ -253,14 +475,14 @@ struct AgentProxySettingsView: View {
     }
 
     private func reload() async {
-        guard !submitting else { return }
+        guard submitting == nil else { return }
         let connection = model.currentConnectionGeneration
         requestVersion += 1
         let request = requestVersion
         do {
             let (next, nextETag) = try await model.apiClient().pollAgentProxy(etag: etag)
             guard !Task.isCancelled, connection == model.currentConnectionGeneration, request == requestVersion else { return }
-            if let next, next != status { status = next }
+            if let next { apply(next) }
             etag = nextETag
             loadError = nil
         } catch {
@@ -269,24 +491,40 @@ struct AgentProxySettingsView: View {
         }
     }
 
-    private func perform(_ action: AgentProxyAction, completed: (() -> Void)? = nil) {
-        submit({ try await $0.startAgentProxyOperation(action) }, completed: completed)
+    private func closeImport() {
+        showsImport = false
+        subscriptionName = ""
+        subscriptionURL = ""
+        importOperation = nil
     }
 
-    private func submit(_ action: @escaping (APIClient) async throws -> AgentProxyStatus, completed: (() -> Void)? = nil) {
-        guard !submitting else { return }
-        submitting = true
+    private func apply(_ next: AgentProxyStatus) {
+        if next != status { status = next }
+        if let importOperation, next.operation?.id != importOperation || next.operation?.active != true {
+            if next.operation?.id == importOperation, next.operation?.phase == "done" { closeImport() }
+            self.importOperation = nil
+        }
+    }
+
+    private func perform(_ action: AgentProxyAction) {
+        guard !busy else { return }
+        submit(action.kind) { try await $0.startAgentProxyOperation(action) }
+    }
+
+    private func submit(_ kind: String, _ action: @escaping (APIClient) async throws -> AgentProxyStatus) {
+        guard submitting == nil else { return }
+        submitting = kind
         requestVersion += 1
         let connection = model.currentConnectionGeneration
         Task {
-            defer { submitting = false }
+            defer { submitting = nil }
             do {
                 let next = try await action(model.apiClient())
                 guard !Task.isCancelled, connection == model.currentConnectionGeneration else { return }
-                status = next
+                if kind == "add" { importOperation = next.operation?.id }
+                apply(next)
                 etag = nil
                 loadError = nil
-                completed?()
             } catch {
                 if !Task.isCancelled, connection == model.currentConnectionGeneration { model.present(error) }
             }
@@ -370,26 +608,32 @@ struct AgentProxyBindingView: View {
     }
 }
 
-private func proxyButton(_ title: String, id: String, disabled: Bool, action: @escaping () -> Void) -> some View {
-    Button(action: action) {
+@ViewBuilder
+private func proxyButton(_ title: String, id: String, disabled: Bool, prominent: Bool = false,
+                         action: @escaping () -> Void) -> some View {
+    let button = Button(action: action) {
         Text(title.localizedForApp)
             .font(.quartet(.control))
-            .frame(minHeight: 36)
+            .frame(minHeight: 44)
     }
-    .buttonStyle(.bordered)
     .disabled(disabled)
     .accessibilityIdentifier(id)
+    if prominent {
+        button.buttonStyle(.borderedProminent).tint(QuartetTheme.accentDeep)
+    } else {
+        button.buttonStyle(.bordered)
+    }
 }
 
 @MainActor
-private func proxyError(_ detail: String, model: AppModel) -> some View {
+private func proxyError(_ detail: String, model: AppModel, title: String = "查看代理详情", id: String = "proxy-error-detail") -> some View {
     Button {
         model.present(APIError(summary: "代理操作详情", detail: detail))
     } label: {
-        Label("查看代理详情", systemImage: "info.circle")
+        Label(title.localizedForApp, systemImage: "info.circle")
             .font(.quartet(.detail))
             .frame(minHeight: 44)
     }
     .buttonStyle(.plain)
-    .accessibilityIdentifier("proxy-error-detail")
+    .accessibilityIdentifier(id)
 }

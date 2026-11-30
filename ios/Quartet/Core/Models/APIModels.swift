@@ -3103,6 +3103,12 @@ struct AgentProxyBindingStatus: Decodable, Equatable, Sendable {
     let error: String?
     let bound: Bool
     let bypassAll: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case status, address, error, bound
+        case nodeName = "node_name"
+        case bypassAll = "bypass_all"
+    }
 }
 
 struct AgentProxyStatus: Decodable, Equatable, Sendable {
@@ -3116,6 +3122,13 @@ struct AgentProxyStatus: Decodable, Equatable, Sendable {
     let selectionOutdated: Bool
     let subscriptions: [AgentProxySubscription]
     let operation: AgentProxyOperation?
+
+    enum CodingKeys: String, CodingKey {
+        case status, enabled, address, error, version, subscriptions, operation
+        case nodeName = "node_name"
+        case availableVersion = "available_version"
+        case selectionOutdated = "selection_outdated"
+    }
 }
 
 struct AgentProxyOperation: Decodable, Equatable, Sendable {
@@ -3138,6 +3151,11 @@ struct AgentProxySubscription: Decodable, Equatable, Identifiable, Sendable {
     let issues: [String]?
     let error: String?
 
+    enum CodingKeys: String, CodingKey {
+        case id, name, nodes, changes, issues, error
+        case updatedAt = "updated_at"
+    }
+
     struct Changes: Decodable, Equatable, Sendable {
         let added: Int
         let updated: Int
@@ -3155,6 +3173,11 @@ struct AgentProxyNode: Decodable, Equatable, Identifiable, Sendable {
     struct Probe: Decodable, Equatable, Sendable {
         let delayMs: Int
         let error: String?
+
+        enum CodingKeys: String, CodingKey {
+            case delayMs = "delay_ms"
+            case error
+        }
     }
 }
 
