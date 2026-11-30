@@ -3,7 +3,6 @@ package acp
 import (
 	"context"
 	"fmt"
-	"os"
 	"os/exec"
 	"strings"
 	"sync"
@@ -414,7 +413,7 @@ func newConn(ctx context.Context, agentType, workdir string, options connOptions
 		return nil, err
 	}
 	defer releaseCreation()
-	cmd.Env = append(os.Environ(), ACPChildMarkerEnv+"="+ACPChildMarkerValue)
+	cmd.Env = append(executil.AgentEnv(cmd, nil), ACPChildMarkerEnv+"="+ACPChildMarkerValue)
 	cmd.SysProcAttr = sysProcAttr()
 
 	extras := runtimeEnv

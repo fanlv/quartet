@@ -3,8 +3,6 @@ package usage
 import (
 	"context"
 	"fmt"
-	"os"
-	"os/exec"
 	"regexp"
 	"sync"
 	"time"
@@ -89,22 +87,11 @@ func acpCommandByBin(bin string) string {
 	return ""
 }
 
-func (s *serviceImpl) effectiveACPEnv(bin string) map[string]string {
-	command := acpCommandByBin(bin)
-	if command == "" {
+func (s *serviceImpl) effectiveACPEnv(agentID string) map[string]string {
+	if s.settings == nil {
 		return nil
 	}
-	return (runtimeenv.Resolver{}).Effective(command, s.settings.GetACPEnvVars(command))
-}
-
-func applyCommandEnv(cmd *exec.Cmd, values map[string]string) {
-	if len(values) == 0 {
-		return
-	}
-	cmd.Env = os.Environ()
-	for key, value := range values {
-		cmd.Env = append(cmd.Env, key+"="+value)
-	}
+	return (runtimeenv.Resolver{}).Effective(agentID, s.settings.GetACPEnvVars(agentID))
 }
 
 var semverRe = regexp.MustCompile(`\d+\.\d+\.\d+`)
@@ -116,7 +103,7 @@ var semverRe = regexp.MustCompile(`\d+\.\d+\.\d+`)
 // so the UI simply shows nothing for it.
 func (s *serviceImpl) AgentVersion(ctx context.Context, command string) (string, error) {
 	if bin, ok := probe.HeadlessBin(command); ok {
-		return s.binVersion(ctx, bin), nil
+		return binVersion(ctx, bin, s.effectiveACPEnv(command)), nil
 	}
 	if s.catalog != nil {
 		agent, found, err := s.catalog.Resolve(ctx, command)
@@ -124,7 +111,7 @@ func (s *serviceImpl) AgentVersion(ctx context.Context, command string) (string,
 			return "", fmt.Errorf("resolve ACP agent %q for version probe failed: %w", command, err)
 		}
 		if found {
-			return s.binVersion(ctx, agent.Bin), nil
+			return binVersion(ctx, agent.Bin, s.effectiveACPEnv(agent.AgentID)), nil
 		}
 	}
 	return "", fmt.Errorf("unknown ACP agent command %q", command)
@@ -135,13 +122,15 @@ func (s *serviceImpl) AgentVersion(ctx context.Context, command string) (string,
 // is the near-universal convention across the known agent CLIs — traex, opencode,
 // codex, claude, grok, qoder, ... all print a semver to stdout for it.
 // Reads stdout only so a warning printed to stderr can't false-match a version.
-func (s *serviceImpl) binVersion(ctx context.Context, bin string) string {
+func binVersion(ctx context.Context, bin string, env map[string]string) string {
 	if bin == "" {
 		return ""
 	}
 	cctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	out, err := executil.CommandContext(cctx, bin, "--version").Output()
+	cmd := executil.CommandContext(cctx, bin, "--version")
+	cmd.Env = executil.AgentEnv(cmd, env)
+	out, err := cmd.Output()
 	if err != nil {
 		logger.Warnf(ctx, "[agent.usage] bin version probe failed: bin=%q err=%v", bin, err)
 		return ""

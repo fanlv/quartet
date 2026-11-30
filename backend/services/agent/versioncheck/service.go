@@ -131,7 +131,8 @@ func (s *Service) Check(ctx context.Context, force bool) ([]model.AgentVersionIn
 		if !installed.Installed {
 			continue
 		}
-		proxy := httputil.AgentProxyFromEnv(s.env(agentID))
+		env := s.env(agentID)
+		proxy := httputil.AgentProxyFromEnv(env)
 		proxies[agentID] = proxy
 
 		infoIndex := len(infos)
@@ -160,8 +161,12 @@ func (s *Service) Check(ctx context.Context, force bool) ([]model.AgentVersionIn
 				versionPackageByMajor = nil
 			}
 			binaryTasks = append(binaryTasks, binaryTask{
-				infoIndex: infoIndex, componentIndex: componentIndex, binary: definition.Bin,
-				versionPackage: versionPackage, versionPackageByMajor: versionPackageByMajor,
+				infoIndex:             infoIndex,
+				componentIndex:        componentIndex,
+				binary:                definition.Bin,
+				env:                   env,
+				versionPackage:        versionPackage,
+				versionPackageByMajor: versionPackageByMajor,
 			})
 			if versionURL != "" {
 				target := versionTarget{name: versionURL, proxy: proxy}
@@ -277,6 +282,7 @@ type binaryTask struct {
 	infoIndex             int
 	componentIndex        int
 	binary                string
+	env                   map[string]string
 	versionPackage        string
 	versionPackageByMajor map[int64]string
 }
@@ -307,7 +313,7 @@ func applyBinaryVersions(ctx context.Context, infos []model.AgentVersionInfo, ta
 				}}
 				return
 			}
-			version, err := inspectBinary(ctx, task.binary)
+			version, err := inspectBinary(ctx, task.binary, task.env)
 			component := model.AgentVersionComponent{Name: task.binary, Kind: "binary", CurrentVersion: version}
 			if err != nil {
 				component.Error = err.Error()
@@ -324,11 +330,12 @@ func applyBinaryVersions(ctx context.Context, infos []model.AgentVersionInfo, ta
 	}
 }
 
-func inspectBinary(ctx context.Context, binary string) (string, error) {
+func inspectBinary(ctx context.Context, binary string, env map[string]string) (string, error) {
 	probeCtx, cancel := context.WithTimeout(ctx, binaryTimeout)
 	defer cancel()
 	var stdout, stderr bytes.Buffer
 	cmd := executil.CommandContext(probeCtx, binary, "--version")
+	cmd.Env = executil.AgentEnv(cmd, env)
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	err := cmd.Run()
@@ -485,10 +492,7 @@ func runCommand(ctx context.Context, timeout time.Duration, env map[string]strin
 	defer cancel()
 	var stdout, stderr bytes.Buffer
 	cmd := executil.CommandContext(commandCtx, program, args...)
-	cmd.Env = cmd.Environ()
-	for key, value := range env {
-		cmd.Env = append(cmd.Env, key+"="+value)
-	}
+	cmd.Env = executil.AgentEnv(cmd, env)
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	err := cmd.Run()

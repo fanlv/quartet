@@ -85,18 +85,19 @@ type kimiUsageResp struct {
 // the TokenTracker reference: the response carries a 7-day window (usage), a
 // 5-hour window (limits[0].detail), and a cumulative pool (totalQuota).
 func (s *serviceImpl) KimiUsage(ctx context.Context) (*model.KimiUsage, error) {
+	env := s.effectiveACPEnv(kimiBin)
 	// The version probe runs in parallel — supplementary, must not add serial
 	// latency; the buffered channel keeps the goroutine from blocking on early
 	// error returns.
 	verCh := make(chan string, 1)
-	go func() { verCh <- s.binVersion(ctx, kimiBin) }()
+	go func() { verCh <- binVersion(ctx, kimiBin, env) }()
 
 	credsPath, creds, err := loadKimiCredentials()
 	if err != nil {
 		return nil, err
 	}
 
-	client := usageClientForEnv(s.effectiveACPEnv(kimiBin))
+	client := usageClientForEnv(env)
 	defer client.CloseIdleConnections()
 	token := creds.AccessToken
 	if kimiTokenExpired(creds) && creds.RefreshToken != "" {

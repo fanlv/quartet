@@ -284,18 +284,18 @@ func (h *Handler) upsertExistingCustomAgent(ctx context.Context, c *app.RequestC
 		return
 	}
 	envVersion := h.settingsService.GetACPEnvVersion(agentID)
-	validationEnv := toACPEnv(req.Environment)
-	if !restore {
+	var validationEnv []pkgacp.EnvVar
+	if restore {
+		validationEnv = toACPEnv(req.Environment)
+	} else {
 		if len(req.Environment) > 0 {
 			httputil.BadRequest(c, "environment can only be supplied when restoring a deleted Agent; edit environment variables through the dedicated ACP settings page")
 			return
 		}
-		settings, settingsErr := h.settingsService.GetSettings()
-		if settingsErr != nil {
+		if _, settingsErr := h.settingsService.GetSettings(); settingsErr != nil {
 			httputil.InternalErrorLog(ctx, c, "agent.custom.read-env-before-edit", settingsErr)
 			return
 		}
-		validationEnv = settingsEnvToACP(settings.ACPEnvVars[agentID])
 	}
 	proposedEnvVersion := envVersion
 	if restore {
@@ -1199,19 +1199,6 @@ func toSettingsEnv(entries []model.AgentEnvironmentItem) []model.ACPEnvVarEntry 
 			Value:   entry.Value,
 			Enabled: entry.Enabled,
 		})
-	}
-	return result
-}
-
-func settingsEnvToACP(entries []model.ACPEnvVarEntry) []pkgacp.EnvVar {
-	result := make([]pkgacp.EnvVar, 0, len(entries))
-	for _, entry := range entries {
-		if entry.Enabled && strings.TrimSpace(entry.Key) != "" {
-			result = append(result, pkgacp.EnvVar{
-				Key:   strings.TrimSpace(entry.Key),
-				Value: entry.Value,
-			})
-		}
 	}
 	return result
 }

@@ -81,9 +81,10 @@ type cursorUsageSummary struct {
 // Bot RPCs are fetched in parallel and their failures are isolated (accounts
 // without Grok Bot must keep the three plan windows).
 func (s *serviceImpl) CursorUsage(ctx context.Context) (*model.CursorUsage, error) {
+	env := s.effectiveACPEnv("cursor-agent")
 	// Version probe runs in parallel so it adds no serial latency.
 	verCh := make(chan string, 1)
-	go func() { verCh <- s.binVersion(ctx, "cursor-agent") }()
+	go func() { verCh <- binVersion(ctx, "cursor-agent", env) }()
 
 	auth, source, err := readCursorAuth(ctx)
 	if err != nil {
@@ -100,7 +101,7 @@ func (s *serviceImpl) CursorUsage(ctx context.Context) (*model.CursorUsage, erro
 
 	client := &http.Client{
 		Timeout:   25 * time.Second,
-		Transport: proxyTransport(s.effectiveACPEnv("cursor-agent")),
+		Transport: proxyTransport(env),
 	}
 
 	// The Grok Bot RPCs are independent of the web summary; fetch all three

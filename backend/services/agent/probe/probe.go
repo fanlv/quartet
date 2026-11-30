@@ -336,6 +336,8 @@ func markValidationRefreshing(binding model.AgentRuntimeBinding, envVersion int6
 	acpValidationCacheMu.Unlock()
 }
 
+// ValidateBindingCandidate uses the current Agent environment when env is nil.
+// A supplied environment validates the proposed settings before they are saved.
 func ValidateBindingCandidate(
 	ctx context.Context,
 	binding model.AgentRuntimeBinding,
@@ -350,10 +352,10 @@ func validateBindingWithEnvironment(
 	binding model.AgentRuntimeBinding,
 	envVersion int64,
 	env []pkgacp.EnvVar,
-	overrideEnv bool,
+	candidate bool,
 ) (model.ACPProbeCacheEntry, error) {
 	probeKey := binding.RuntimeKey
-	if overrideEnv {
+	if candidate {
 		probeKey += "#candidate"
 	}
 	if err := pkgacp.RegisterAgentRuntime(probeKey, pkgacp.RuntimeDefinition{
@@ -361,11 +363,11 @@ func validateBindingWithEnvironment(
 		Args:        binding.Definition.ACPArgs,
 		EnvKey:      binding.AgentID,
 		Env:         env,
-		OverrideEnv: overrideEnv,
+		OverrideEnv: candidate && env != nil,
 	}); err != nil {
 		return model.ACPProbeCacheEntry{}, err
 	}
-	if overrideEnv {
+	if candidate {
 		defer func() {
 			pkgacp.UnregisterAgentRuntime(probeKey)
 			acpSessionCacheMu.Lock()

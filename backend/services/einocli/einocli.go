@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/fanlv/quartet/backend/pkg/executil"
 	"github.com/fanlv/quartet/backend/pkg/logger"
 	"github.com/fanlv/quartet/backend/types/model"
 )
@@ -67,6 +68,7 @@ func (s *Service) run(ctx context.Context, args []string, stdinJSON string, out 
 	ctx, cancel := context.WithTimeout(ctx, execTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, bin, args...)
+	cmd.Env = executil.AgentEnv(cmd, nil)
 	if stdinJSON != "" {
 		cmd.Stdin = strings.NewReader(stdinJSON)
 	}

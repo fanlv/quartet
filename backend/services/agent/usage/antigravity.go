@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/fanlv/quartet/backend/pkg/executil"
 	"github.com/fanlv/quartet/backend/pkg/logger"
 	"github.com/fanlv/quartet/backend/types/model"
 )
@@ -62,11 +63,12 @@ type antigravityEndpoint struct {
 // TokenTracker reference does. A hard error is only returned when the live fetch
 // fails AND no usable cached quota exists.
 func (s *serviceImpl) AntigravityUsage(ctx context.Context) (*model.AntigravityUsage, error) {
+	env := s.effectiveACPEnv(agyBin)
 	// The version probe runs in parallel — it is supplementary (must not add
 	// serial latency to the quota RPC), and the buffered channel means the
 	// goroutine never blocks even when an early error return skips the read.
 	verCh := make(chan string, 1)
-	go func() { verCh <- s.binVersion(ctx, agyBin) }()
+	go func() { verCh <- binVersion(ctx, agyBin, env) }()
 
 	finish := func(usage *model.AntigravityUsage) *model.AntigravityUsage {
 		usage.Version = <-verCh
@@ -91,7 +93,7 @@ func (s *serviceImpl) AntigravityUsage(ctx context.Context) (*model.AntigravityU
 		localErr = portsErr
 	}
 
-	usage, cloudErr := s.cloudCodeAntigravityUsage(ctx)
+	usage, cloudErr := s.cloudCodeAntigravityUsage(ctx, env)
 	if cloudErr == nil {
 		return finish(usage), nil
 	}
@@ -99,7 +101,7 @@ func (s *serviceImpl) AntigravityUsage(ctx context.Context) (*model.AntigravityU
 	if localErr == nil || len(endpoints) == 0 {
 		var probeErr error
 		var stopProbe func()
-		endpoints, stopProbe, probeErr = s.startAntigravityProbe(ctx)
+		endpoints, stopProbe, probeErr = s.startAntigravityProbe(ctx, env)
 		if probeErr == nil {
 			defer stopProbe()
 			usage, err := s.antigravityLiveQuota(ctx, endpoints, true)
@@ -198,9 +200,10 @@ func (s *serviceImpl) antigravityLiveQuota(ctx context.Context, endpoints []anti
 // startAntigravityProbe starts a non-generative `agy models` process solely to
 // make the local quota RPC available when no prompt-time agy process is alive.
 // The returned stop function terminates it after the quota has been read.
-func (s *serviceImpl) startAntigravityProbe(ctx context.Context) ([]antigravityEndpoint, func(), error) {
+func (s *serviceImpl) startAntigravityProbe(ctx context.Context, env map[string]string) ([]antigravityEndpoint, func(), error) {
 	var stdout, stderr bytes.Buffer
-	cmd := exec.Command(agyBin, "models")
+	cmd := executil.Command(agyBin, "models")
+	cmd.Env = executil.AgentEnv(cmd, env)
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	if err := cmd.Start(); err != nil {

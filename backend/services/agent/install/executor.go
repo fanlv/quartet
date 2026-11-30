@@ -51,11 +51,8 @@ type StepResult struct {
 // step that was started. ErrInstallInFlight is returned (without results) when
 // another install is already running.
 //
-// env carries the agent's own runtime environment (its configured ACP env
-// vars): preset commands run with it appended to the backend process
-// environment, and internal steps use it for their own outbound requests, so
-// an agent that needs a proxy to reach its vendor can also be installed and
-// upgraded through that proxy.
+// Preset commands and internal steps use the Agent's configured environment
+// for outbound requests so installation and upgrades use the Agent's proxy.
 func RunSteps(ctx context.Context, steps []InstallStep, env map[string]string) ([]StepResult, error) {
 	if !installMu.TryLock() {
 		return nil, ErrInstallInFlight
@@ -91,7 +88,7 @@ func runStep(ctx context.Context, step InstallStep, env map[string]string) (resu
 
 	cmd := commandForStep(step.Program, step.Args...)
 	cmd.Dir = step.Dir
-	cmd.Env = environWith(env)
+	cmd.Env = executil.AgentEnv(cmd, env)
 	processTree, err := newProcessTree(cmd)
 	if err != nil {
 		result.DurationMs = time.Since(started).Milliseconds()
@@ -317,7 +314,7 @@ func buildEinoCLI(ctx context.Context, env map[string]string, result *StepResult
 	temporary := target + fmt.Sprintf(".tmp.%d", os.Getpid())
 	cmd := executil.CommandContext(ctx, "go", "build", "-o", temporary, "./cmd/eino-cli")
 	cmd.Dir = "."
-	cmd.Env = environWith(env)
+	cmd.Env = executil.AgentEnv(cmd, env)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
@@ -344,29 +341,6 @@ func replaceFile(source, target string) error {
 		return err
 	}
 	return os.Rename(source, target)
-}
-
-// environWith overlays values on the backend process environment. Values win
-// over an entry with the same exact key; an empty overlay leaves the child
-// process environment untouched (nil lets os/exec inherit it).
-func environWith(values map[string]string) []string {
-	if len(values) == 0 {
-		return nil
-	}
-	inherited := os.Environ()
-	out := make([]string, 0, len(inherited)+len(values))
-	for _, entry := range inherited {
-		if key, _, ok := strings.Cut(entry, "="); ok {
-			if _, overridden := values[key]; overridden {
-				continue
-			}
-		}
-		out = append(out, entry)
-	}
-	for key, value := range values {
-		out = append(out, key+"="+value)
-	}
-	return out
 }
 
 func setStepContextError(result *StepResult, err error) {

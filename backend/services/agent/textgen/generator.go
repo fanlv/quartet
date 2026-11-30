@@ -101,10 +101,7 @@ func (o cliOutput) withDiagnostics(err error) error {
 func runCLI(ctx context.Context, bin string, env map[string]string, stdin string, args ...string) (cliOutput, error) {
 	cmd := executil.CommandContext(ctx, bin, args...)
 	executil.ConfigureProcessTreeCancellation(cmd)
-	cmd.Env = cmd.Environ()
-	for key, value := range env {
-		cmd.Env = append(cmd.Env, key+"="+value)
-	}
+	cmd.Env = executil.AgentEnv(cmd, env)
 	if stdin != "" {
 		cmd.Stdin = strings.NewReader(stdin)
 	}

@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"maps"
-	"os"
 	"sort"
 	"strings"
 	"sync"
@@ -465,19 +464,8 @@ func (s *settingsServiceImpl) GetACPEnvVars(agentType string) map[string]string 
 		return nil
 	}
 	normalizeACPEnvVars(settings)
-	envList := envVarsForAgent(settings.ACPEnvVars, agentType)
-	result := make(map[string]string)
-	for _, entry := range envList {
-		if entry.Enabled && entry.Key != "" {
-			result[entry.Key] = entry.Value
-		}
-	}
+	result := effectiveEnvMap(envVarsForAgent(settings.ACPEnvVars, agentType))
 	if settings.ACPProxyBindings[probe.ACPAgentEnvKey(agentType)] && s.proxyAddress != nil {
-		for _, key := range []string{"NO_PROXY", "no_proxy"} {
-			if _, configured := result[key]; !configured {
-				result[key] = os.Getenv(key)
-			}
-		}
 		return agentproxy.ApplyEnv(result, s.proxyAddress())
 	}
 	if len(result) == 0 {

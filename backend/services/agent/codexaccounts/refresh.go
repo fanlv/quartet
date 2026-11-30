@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -126,10 +125,8 @@ func refreshWithCodex(ctx context.Context, home string, environment map[string]s
 	cmd := executil.CommandContext(ctx, adapter.ACPProgram, "cli", "app-server", "-c", `cli_auth_credentials_store="file"`)
 	executil.ConfigureProcessTreeCancellation(cmd)
 	cmd.Dir = home
-	cmd.Env = os.Environ()
-	for key, value := range (runtimeenv.Resolver{}).Effective(adapter.AgentID, environment) {
-		cmd.Env = append(cmd.Env, key+"="+value)
-	}
+	env := (runtimeenv.Resolver{}).Effective(adapter.AgentID, environment)
+	cmd.Env = executil.AgentEnv(cmd, env)
 	cmd.Env = append(cmd.Env, consts.EnvKeyCodexHome+"="+home)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr

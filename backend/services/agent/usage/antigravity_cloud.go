@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"os/exec"
 	"regexp"
 	"strings"
 	"sync"
@@ -44,7 +43,7 @@ var antigravityCloudHosts = []string{
 // needed, and calls Cloud Code RetrieveUserQuotaSummary. This is the path that
 // works for agy 1.2+ when the loopback language server requires a CSRF token
 // that is never exposed on the process command line.
-func (s *serviceImpl) cloudCodeAntigravityUsage(ctx context.Context) (*model.AntigravityUsage, error) {
+func (s *serviceImpl) cloudCodeAntigravityUsage(ctx context.Context, env map[string]string) (*model.AntigravityUsage, error) {
 	// Serialize credential reads and refreshes so concurrent usage polls cannot
 	// overwrite a newly refreshed token with an older credential snapshot.
 	s.agyOAuthMu.Lock()
@@ -52,7 +51,7 @@ func (s *serviceImpl) cloudCodeAntigravityUsage(ctx context.Context) (*model.Ant
 
 	client := &http.Client{
 		Timeout:   antigravityCloudTimeout,
-		Transport: s.antigravityCloudTransport(ctx),
+		Transport: proxyTransport(env),
 	}
 	creds, err := loadAntigravityOAuth(ctx)
 	if err != nil {
@@ -297,57 +296,4 @@ func isAntigravityUnauthorized(err error) bool {
 	}
 	msg := strings.ToLower(err.Error())
 	return strings.Contains(msg, "unauthorized") || strings.Contains(msg, "http 401") || strings.Contains(msg, "http 403")
-}
-
-func (s *serviceImpl) antigravityCloudTransport(ctx context.Context) *http.Transport {
-	env := map[string]string{}
-	if s.settings != nil {
-		if acp := s.effectiveACPEnv(agyBin); len(acp) > 0 {
-			for k, v := range acp {
-				env[k] = v
-			}
-		}
-	}
-	for _, key := range []string{"HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"} {
-		if env[key] == "" {
-			if v := strings.TrimSpace(os.Getenv(key)); v != "" {
-				env[key] = v
-			}
-		}
-	}
-	if firstNonEmpty(env["https_proxy"], env["HTTPS_PROXY"], env["http_proxy"], env["HTTP_PROXY"]) == "" {
-		if proxy := s.agyProcessProxy(ctx); proxy != "" {
-			env["HTTPS_PROXY"] = proxy
-		}
-	}
-	tr := proxyTransport(env)
-	if tr.Proxy == nil {
-		tr.Proxy = http.ProxyFromEnvironment
-	}
-	return tr
-}
-
-// agyProcessProxy reads HTTPS_PROXY/HTTP_PROXY from a running agy process so
-// Cloud Code can reuse the same outbound proxy the CLI already uses.
-func (s *serviceImpl) agyProcessProxy(ctx context.Context) string {
-	procs, err := s.agyProcesses(ctx)
-	if err != nil || len(procs) == 0 {
-		return ""
-	}
-	cctx, cancel := context.WithTimeout(ctx, 2*time.Second)
-	defer cancel()
-	out, err := exec.CommandContext(cctx, "ps", "eww", "-p", fmt.Sprintf("%d", procs[0].pid), "-o", "command=").Output()
-	if err != nil {
-		return ""
-	}
-	for _, part := range strings.Fields(string(out)) {
-		for _, prefix := range []string{"HTTPS_PROXY=", "https_proxy=", "HTTP_PROXY=", "http_proxy="} {
-			if strings.HasPrefix(part, prefix) {
-				if v := strings.TrimSpace(strings.TrimPrefix(part, prefix)); v != "" {
-					return v
-				}
-			}
-		}
-	}
-	return ""
 }

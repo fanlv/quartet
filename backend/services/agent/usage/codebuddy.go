@@ -70,7 +70,7 @@ func (s *serviceImpl) CodeBuddyUsage(ctx context.Context) (*model.CodeBuddyUsage
 	// supplementary, must not add serial latency; the buffered channel keeps
 	// the goroutine from blocking on early error returns.
 	verCh := make(chan string, 1)
-	go func() { verCh <- s.binVersion(ctx, "codebuddy") }()
+	go func() { verCh <- binVersion(ctx, "codebuddy", env) }()
 
 	client := &http.Client{
 		Timeout:   25 * time.Second,

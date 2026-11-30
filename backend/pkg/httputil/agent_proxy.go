@@ -48,9 +48,7 @@ func (config AgentProxyConfig) ProxyFunc() func(*http.Request) (*url.URL, error)
 
 func (config AgentProxyConfig) Client() *http.Client {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
-	if proxy := config.ProxyFunc(); proxy != nil {
-		transport.Proxy = proxy
-	}
+	transport.Proxy = config.ProxyFunc()
 	return &http.Client{Transport: transport}
 }
 

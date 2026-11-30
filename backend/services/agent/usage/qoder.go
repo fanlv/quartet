@@ -67,15 +67,16 @@ type qoderUserInfo struct {
 // by shelling out to a cached Node.js helper that decrypts the blob and prints
 // the token, then call the quota endpoint directly.
 func (s *serviceImpl) QoderUsage(ctx context.Context) (*model.QoderUsage, error) {
+	env := s.effectiveACPEnv(qoderBin)
 	verCh := make(chan string, 1)
-	go func() { verCh <- s.binVersion(ctx, qoderBin) }()
+	go func() { verCh <- binVersion(ctx, qoderBin, env) }()
 
 	token, err := s.qoderToken(ctx)
 	if err != nil {
 		return nil, err
 	}
 
-	client := usageClientForEnv(s.effectiveACPEnv(qoderBin))
+	client := usageClientForEnv(env)
 	defer client.CloseIdleConnections()
 	body, err := fetchQoderQuota(ctx, client, token)
 	if err != nil {

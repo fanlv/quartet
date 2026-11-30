@@ -392,7 +392,7 @@ func (s *serviceImpl) codexVersion(ctx context.Context) string {
 	defer cancel()
 	args := append(parts[1:], "cli", "-V")
 	cmd := executil.CommandContext(cctx, parts[0], args...)
-	applyCommandEnv(cmd, s.codexACPEnv())
+	cmd.Env = executil.AgentEnv(cmd, s.codexACPEnv())
 	out, err := cmd.Output()
 	if err != nil {
 		logger.Warnf(ctx, "[agent.usage] Codex version probe failed: command=%q err=%v", command, err)

@@ -263,7 +263,7 @@ func (s *serviceImpl) claudeVersion(ctx context.Context) string {
 	defer cancel()
 	args := append(parts[1:], "--cli", "--version")
 	cmd := executil.CommandContext(cctx, parts[0], args...)
-	applyCommandEnv(cmd, s.effectiveACPEnv("claude"))
+	cmd.Env = executil.AgentEnv(cmd, s.effectiveACPEnv("claude"))
 	out, err := cmd.Output()
 	if err != nil {
 		logger.Warnf(ctx, "[agent.usage] Claude version probe failed: command=%q err=%v", command, err)
