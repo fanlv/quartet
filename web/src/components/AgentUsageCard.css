@@ -257,14 +257,6 @@
   background: #dc2626;
 }
 
-.usage-ring-tip .usage-error-detail {
-  display: block;
-  width: min(420px, calc(100vw - 32px));
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  text-align: left;
-}
-
 .agent-usage-inline .usage-inline-ver {
   color: var(--muted-2);
   font-family: var(--font-mono);
@@ -321,20 +313,6 @@
 
 .agent-usage-inline .usage-inline-refresh.spinning svg {
   animation: usage-spin 1s linear infinite;
-}
-
-.agent-usage-inline .usage-inline-error {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--danger) 14%, transparent);
-  color: var(--danger);
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 700;
 }
 
 .agent-usage-inline .usage-spin {

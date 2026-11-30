@@ -37,6 +37,14 @@ struct JobDetailView: View {
         .background(QuartetTheme.canvas)
         .quartetNavigationTitle(summary.displayTitle)
         .quartetPlainNavigationBackButton()
+        .toolbar {
+            if model.can("stats.read") {
+                ToolbarItem(placement: .topBarTrailing) {
+                    SystemResourcesCard(inToolbar: true)
+                }
+                .sharedBackgroundVisibility(.hidden)
+            }
+        }
         .task {
             if model.agentCatalogSnapshot.isEmpty {
                 await model.refreshAgentCatalog()

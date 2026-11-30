@@ -31,12 +31,14 @@
   gap: 4px;
 }
 
-.usage-ring svg {
+.usage-ring > svg {
   display: block;
   flex: none;
   width: 1.25rem;
   height: 1.25rem;
 }
+
+.usage-ring-icon { color: var(--muted); }
 
 .usage-ring-track {
   stroke: var(--border-strong);
@@ -110,9 +112,42 @@
   border-top-color: #1c2b21;
 }
 
+.usage-ring-tip[data-placement='bottom'] {
+  transform: translateX(-50%);
+}
+
+.usage-ring-tip[data-placement='bottom']::after {
+  top: auto;
+  bottom: 100%;
+  border-top-color: transparent;
+  border-bottom-color: #1c2b21;
+}
+
 .usage-tip-line {
   display: block;
   text-align: left;
+}
+
+.usage-error-detail {
+  display: block;
+  width: min(420px, calc(100vw - 32px));
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+.usage-inline-error {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+  color: var(--danger);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
 }
 
 .usage-tip-head {

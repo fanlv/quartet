@@ -1,70 +1,16 @@
-import { useEffect, useId, useState } from 'react';
+import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useSystemStats } from '../../hooks/useSystemStats';
 import type { SystemStats } from '../../types/systemStats';
-import { byteParts, formatBytes } from '../../utils/bytes';
+import { formatBytes, formatCompactCapacity } from '../../utils/bytes';
 import './SystemStatsCard.css';
-
-function compactCapacity(value: NonNullable<SystemStats['memory']>, locale: string): string {
-  const used = byteParts(value.usedBytes, locale);
-  const total = byteParts(value.totalBytes, locale);
-  return used.unit === total.unit
-    ? `${used.value} / ${total.value} ${total.unit}`
-    : `${used.value} ${used.unit} / ${total.value} ${total.unit}`;
-}
 
 export function SystemStatsCard() {
   const { t, i18n } = useTranslation();
-  const [data, setData] = useState<SystemStats | null>(null);
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [revision, setRevision] = useState(0);
+  const { data, errors, loading, refresh } = useSystemStats();
   const [expanded, setExpanded] = useState(false);
   const detailsId = useId();
   const locale = i18n.resolvedLanguage || i18n.language;
-
-  useEffect(() => {
-    const controller = new AbortController();
-    let pending = false;
-    const refresh = async () => {
-      if (document.hidden || pending || controller.signal.aborted) return;
-      pending = true;
-      setLoading(true);
-      try {
-        const response = await fetch('/api/v1/stats/system', { signal: controller.signal, cache: 'no-store' });
-        const body = await response.text();
-        if (!response.ok) {
-          throw new Error(`HTTP ${response.status} ${response.statusText}\n\n${body}`);
-        }
-        let sample: SystemStats;
-        try {
-          sample = JSON.parse(body) as SystemStats;
-        } catch (cause) {
-          throw new Error(`HTTP ${response.status} ${response.statusText}\n\n${body}\n\n${String(cause)}`);
-        }
-        if (!controller.signal.aborted) {
-          setData(sample);
-          setError('');
-        }
-      } catch (cause) {
-        if (!controller.signal.aborted) {
-          const detail = cause instanceof Error ? cause.message : String(cause);
-          setError(`GET ${new URL('/api/v1/stats/system', window.location.href).href}\n${detail}`);
-        }
-      } finally {
-        pending = false;
-        if (!controller.signal.aborted) setLoading(false);
-      }
-    };
-    const onVisible = () => { if (!document.hidden) void refresh(); };
-    void refresh();
-    const timer = window.setInterval(() => { void refresh(); }, 5_000);
-    document.addEventListener('visibilitychange', onVisible);
-    return () => {
-      controller.abort();
-      window.clearInterval(timer);
-      document.removeEventListener('visibilitychange', onVisible);
-    };
-  }, [revision]);
 
   const percent = (value: number) => new Intl.NumberFormat(locale, {
     style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1,
@@ -82,17 +28,16 @@ export function SystemStatsCard() {
     {
       id: 'memory', label: t('stats.system.memory'), usage: data?.memory?.usagePercent,
       detail: capacity(data?.memory ?? null),
-      compactDetail: data?.memory ? compactCapacity(data.memory, locale) : t('stats.system.unavailable'),
+      compactDetail: data?.memory ? formatCompactCapacity(data.memory.usedBytes, data.memory.totalBytes, locale) : t('stats.system.unavailable'),
       hint: data?.memory ? t('stats.system.available', { value: formatBytes(data.memory.availableBytes, locale) }) : '',
     },
     {
       id: 'disk', label: t('stats.system.disk'), usage: data?.disk?.usagePercent,
       detail: capacity(data?.disk ?? null),
-      compactDetail: data?.disk ? compactCapacity(data.disk, locale) : t('stats.system.unavailable'),
+      compactDetail: data?.disk ? formatCompactCapacity(data.disk.usedBytes, data.disk.totalBytes, locale) : t('stats.system.unavailable'),
       hint: data?.disk ? t('stats.system.available', { value: formatBytes(data.disk.availableBytes, locale) }) : '',
     },
   ];
-  const errors = [error, ...(data?.errors ?? [])].filter(Boolean);
   const sampledAt = data?.sampledAt ? new Date(data.sampledAt) : null;
 
   return (
@@ -121,7 +66,7 @@ export function SystemStatsCard() {
             aria-label={t('stats.system.refresh')}
             title={t('stats.system.refresh')}
             disabled={loading}
-            onClick={() => setRevision((value) => value + 1)}
+            onClick={refresh}
           >
             <svg className={loading ? 'system-stats-spinning' : ''} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M20 7v5h-5M4 17v-5h5" />

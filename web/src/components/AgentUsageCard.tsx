@@ -1,7 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { copyToClipboard } from '../utils/clipboard';
-import { showToast } from '../utils/toast';
 import {
   agentUsageProvider,
   CODEX_ACCOUNT_CHANGED_EVENT,
@@ -28,7 +26,7 @@ import {
   type UsageWindow,
 } from '../utils/agentUsage';
 import { CodexUsageIndicators } from './CodexUsageIndicators';
-import { HoverTip, UsageRing } from './UsageRing';
+import { HoverTip, UsageErrorTip, UsageRing } from './UsageRing';
 import './AgentUsageCard.css';
 
 interface AgentUsageCardProps {
@@ -59,19 +57,7 @@ function formatCNY(n: number): string {
 
 function UsageErrorIndicator({ message }: { message: string }) {
   const { t } = useTranslation();
-  return (
-    <HoverTip
-      tip={<span className="usage-error-detail">{message}</span>}
-      ariaLabel={t('agentUsage.error')}
-      onActivate={() => {
-        void copyToClipboard(message)
-          .then(() => showToast(t('common.copySuccess')))
-          .catch(() => showToast(t('common.copyFailed')));
-      }}
-    >
-      <span className="usage-inline-error" title={message}>!</span>
-    </HoverTip>
-  );
+  return <UsageErrorTip message={message} label={t('agentUsage.error')} />;
 }
 
 interface AntigravityWindow {

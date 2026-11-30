@@ -13,6 +13,7 @@ import { AgentIdentityIcon } from './AgentIdentityIcon';
 import { BackButton } from './BackButton';
 import { TerminalDialog } from './TerminalDialog';
 import { TerminalIcon } from './TerminalIcon';
+import { SystemStatsRings } from './stats/SystemStatsRings';
 import { MessageRoleEnum, MessageStatusEnum, type AgentInfo, type UserMessage, type FileAttachment, type WorkspaceInfo } from '../types';
 import { ServerClockProvider } from '../contexts/ServerClock';
 import { registerWorkspaceColors } from '../utils/workspace';
@@ -90,6 +91,7 @@ export function JobChat(props: JobChatProps) {
   const canReadFiles = !isReadonly && (principal?.permissions.includes('file.read') ?? false);
   const canWriteFiles = !isReadonly && (principal?.permissions.includes('file.write') ?? false);
   const canReadWorkspaces = !isReadonly && (principal?.permissions.includes('workspace.read') ?? false);
+  const canReadStats = !isReadonly && (principal?.permissions.includes('stats.read') ?? false);
   const canOpenTerminal = !isReadonly && !!existingJobId && (principal?.permissions.includes('terminal.open') ?? false);
   const [terminalOpen, setTerminalOpen] = useState(false);
 
@@ -1174,6 +1176,7 @@ export function JobChat(props: JobChatProps) {
           </span>
         </div>
         <nav className="header-nav">
+          {canReadStats && <SystemStatsRings />}
           {!isReadonly && (
             <>
               {/* Page-specific buttons (left), kept in their existing relative order. */}

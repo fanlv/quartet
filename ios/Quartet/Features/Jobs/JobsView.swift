@@ -68,6 +68,12 @@ struct JobsView: View {
                     .accessibilityIdentifier("connection-status-button")
                 }
                 .sharedBackgroundVisibility(.hidden)
+                if path.isEmpty, model.can("stats.read") {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        SystemResourcesCard(inToolbar: true)
+                    }
+                    .sharedBackgroundVisibility(.hidden)
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { newConversationPresentation = NewConversationPresentation() } label: {
                         Image(systemName: "plus")

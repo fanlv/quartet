@@ -11,6 +11,7 @@ import { ConnectionIndicator } from './ConnectionIndicator';
 import { FileBrowser } from './FileBrowser';
 import { TerminalDialog } from './TerminalDialog';
 import { TerminalIcon } from './TerminalIcon';
+import { SystemStatsRings } from './stats/SystemStatsRings';
 import './JobChat.css';
 import './HomeNavigation.css';
 
@@ -118,6 +119,7 @@ export function HomeNavigation({
   const canWriteFiles = principal?.permissions.includes('file.write') ?? false;
   const canManageSystem = principal?.permissions.includes('system.manage') ?? false;
   const canOpenTerminal = principal?.permissions.includes('terminal.open') ?? false;
+  const canReadStats = principal?.permissions.includes('stats.read') ?? false;
   const { buildTime } = useConnectionStatus();
   const { t, i18n } = useTranslation();
   const [userAvatarUrl, setUserAvatarUrl] = useState('');
@@ -264,6 +266,7 @@ export function HomeNavigation({
             </span>
           )}
         </div>
+        {isHome && canReadStats && <SystemStatsRings />}
         <nav className="header-nav" aria-label={t('chat.headerActions.navigation')}>
           {canManageSystem && (
             <button

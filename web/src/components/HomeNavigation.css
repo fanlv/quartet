@@ -6,6 +6,10 @@
   min-width: 0;
 }
 
+.home-navigation .system-stats-rings {
+  margin-inline-start: auto;
+}
+
 .home-navigation .header-logo-mark {
   flex-shrink: 0;
   color: var(--fg);
@@ -77,6 +81,10 @@
 
   .home-navigation .header-left {
     flex: 1 0 100%;
+  }
+
+  .home-navigation:has(.system-stats-rings) .header-left {
+    flex: 1 1 0;
   }
 
   .home-navigation .header-logo-text {

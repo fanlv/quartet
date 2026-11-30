@@ -1,0 +1,22 @@
+.system-stats-rings {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
+
+.system-stats-rings > button.usage-tip-anchor {
+  width: 26px;
+  min-width: 0;
+  min-height: 32px;
+}
+
+.system-stats-rings > .usage-tip-anchor:hover {
+  background: var(--elevated);
+}
+
+@media (pointer: coarse) {
+  .system-stats-rings > button.usage-tip-anchor {
+    width: 28px;
+    min-height: 44px;
+  }
+}

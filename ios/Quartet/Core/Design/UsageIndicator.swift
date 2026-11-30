@@ -1,5 +1,29 @@
 import SwiftUI
 
+struct UsageRing<Label: View>: View {
+    let percent: Double
+    let color: Color
+    let diameter: CGFloat
+    @ViewBuilder let label: () -> Label
+
+    var body: some View {
+        let used = min(100, max(0, percent))
+        let width = diameter * 3 / 22
+        ZStack {
+            Circle().strokeBorder(QuartetTheme.divider, lineWidth: width)
+            if used > 0 {
+                Circle()
+                    .trim(from: 0, to: used / 100)
+                    .stroke(color, style: StrokeStyle(lineWidth: width, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                    .padding(width / 2)
+            }
+            label().frame(width: diameter - 2 * width)
+        }
+        .frame(width: diameter, height: diameter)
+    }
+}
+
 struct UsageIndicator: View {
     enum Style {
         case ring
@@ -74,25 +98,14 @@ struct UsageIndicator: View {
     }
 
     private var ring: some View {
-        let width = ringDiameter * 3 / 22
-        return HStack(spacing: 5) {
-            ZStack {
-                Circle().strokeBorder(QuartetTheme.divider, lineWidth: width)
-                if used > 0 {
-                    Circle()
-                        .trim(from: 0, to: used / 100)
-                        .stroke(fillColor, style: StrokeStyle(lineWidth: width, lineCap: .round))
-                        .rotationEffect(.degrees(-90))
-                        .padding(width / 2)
-                }
+        HStack(spacing: 5) {
+            UsageRing(percent: used, color: fillColor, diameter: ringDiameter) {
                 Text(label)
                     .font(.chat(.compact, weight: .semibold, design: .monospaced))
                     .foregroundStyle(fillColor)
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
-                    .frame(width: ringDiameter - 2 * width)
             }
-            .frame(width: ringDiameter, height: ringDiameter)
 
             if let caption {
                 Text(caption)
