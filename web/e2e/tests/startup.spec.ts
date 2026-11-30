@@ -319,6 +319,7 @@ test('admin can create a role and user in the UI and the user completes forced p
   await expect(page.locator('[data-settings-tab="users"]')).toHaveCount(0)
   await page.locator('[data-settings-tab="account"]').click()
   await expect(page.locator('[data-settings-subtab="account"]')).toBeVisible()
+  await expect(page.locator('[data-settings-subtab="general"]')).toBeVisible()
   await expect(page.locator('[data-settings-subtab="roles"]')).toBeVisible()
   await expect(page.locator('[data-settings-subtab="users"]')).toBeVisible()
   await page.locator('[data-settings-subtab="roles"]').click()
@@ -370,6 +371,7 @@ test('admin can create a role and user in the UI and the user completes forced p
   await expect(page.locator('[data-settings-tab="roles"]')).toHaveCount(0)
   await page.locator('[data-settings-tab="account"]').click()
   await expect(page.locator('[data-settings-subtab="account"]')).toBeVisible()
+  await expect(page.locator('[data-settings-subtab="general"]')).toHaveCount(0)
   await expect(page.locator('[data-settings-subtab="users"]')).toHaveCount(0)
   await expect(page.locator('[data-settings-subtab="roles"]')).toHaveCount(0)
   await page.getByRole('button', { name: '退出登录' }).click()
@@ -479,12 +481,13 @@ test('switches language from settings in real browser', async ({ page }) => {
 
   await expect(page.locator('[data-settings-tab="lark"]')).toHaveCount(0)
   await expect(page.locator('[data-settings-tab="wechat"]')).toHaveCount(0)
-  await page.locator('[data-settings-tab="im"]').click()
+  await page.locator('[data-settings-tab="notifications"]').click()
   await expect(page.locator('[data-settings-subtab="lark"]')).toBeVisible()
   await expect(page.locator('[data-settings-subtab="wechat"]')).toBeVisible()
-  await expect(page.locator('[data-active-subtab="lark"]')).toBeVisible()
+  await expect(page.locator('[data-settings-subtab="apns"]')).toBeVisible()
+  await expect(page.getByTestId('settings-content')).toHaveAttribute('data-active-tab', 'lark')
   await page.locator('[data-settings-subtab="wechat"]').click()
-  await expect(page.locator('[data-active-subtab="wechat"]')).toBeVisible()
+  await expect(page.getByTestId('settings-content')).toHaveAttribute('data-active-tab', 'wechat')
 })
 
 test('keeps composing text and does not send when Enter is pressed during IME composition', async ({ page }) => {

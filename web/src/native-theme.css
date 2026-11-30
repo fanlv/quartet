@@ -396,27 +396,9 @@
   background: var(--accent-soft);
 }
 
-#root .settings-content {
+#root .settings-main {
   --settings-content-padding: 26px;
   background: var(--canvas);
-}
-
-#root .settings-subtabs {
-  padding: 4px;
-  border: 1px solid var(--border);
-  border-radius: 11px;
-  background: var(--elevated);
-}
-
-#root .settings-subtab {
-  color: var(--muted);
-  border-radius: 8px;
-}
-
-#root .settings-subtab.active {
-  color: var(--accent-deep);
-  background: var(--surface);
-  box-shadow: 0 1px 4px rgba(20, 32, 25, 0.10);
 }
 
 #root .settings-section {
@@ -614,7 +596,7 @@
     padding: 7px 8px;
   }
 
-  #root .settings-content {
+  #root .settings-main {
     --settings-content-padding: 12px;
   }
 

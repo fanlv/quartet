@@ -17,6 +17,7 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: 24) {
                     connectionSection
                     accountPreferencesSection
+                    notificationsSection
                     if model.can("agent.read") {
                         agentSection
                     }
@@ -105,23 +106,42 @@ struct SettingsView: View {
                 identifier: "settings-user-config"
             ) { UserConfigSettingsView() }
             settingsDivider
-            if model.can("job.read") {
-                TaskPushSettingsRow(push: model.taskPush)
-                settingsDivider
-            }
-            if model.canBrowsePushArchive {
-                settingsLink(
-                    title: "推送消息",
-                    icon: "bell",
-                    identifier: "settings-push-messages"
-                ) { PushMessagesView(archive: model.pushArchive) }
-                settingsDivider
-            }
             Button(role: .destructive) { confirmsLogout = true } label: {
                 settingsRow("退出", icon: "rectangle.portrait.and.arrow.right", destructive: true)
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("settings-logout")
+        }
+    }
+
+    @ViewBuilder
+    private var notificationsSection: some View {
+        let canReadJobs = model.can("job.read")
+        let canBrowsePushArchive = model.canBrowsePushArchive
+        let canManageDevices = model.can("system.manage")
+
+        if canReadJobs || canBrowsePushArchive || canManageDevices {
+            settingsSection("通知与集成") {
+                if canReadJobs {
+                    TaskPushSettingsRow(push: model.taskPush)
+                }
+                if canBrowsePushArchive {
+                    if canReadJobs { settingsDivider }
+                    settingsLink(
+                        title: "推送消息",
+                        icon: "bell",
+                        identifier: "settings-push-messages"
+                    ) { PushMessagesView(archive: model.pushArchive) }
+                }
+                if canManageDevices {
+                    if canReadJobs || canBrowsePushArchive { settingsDivider }
+                    settingsLink(
+                        title: "APNs 已登记设备",
+                        icon: "iphone.radiowaves.left.and.right",
+                        identifier: "settings-apns-devices"
+                    ) { APNSDevicesView() }
+                }
+            }
         }
     }
 
@@ -205,12 +225,6 @@ struct SettingsView: View {
                 icon: "internaldrive",
                 identifier: "settings-data-management"
             ) { DataManagementView() }
-            settingsDivider
-            settingsLink(
-                title: "APNs 已登记设备",
-                icon: "iphone.radiowaves.left.and.right",
-                identifier: "settings-apns-devices"
-            ) { APNSDevicesView() }
             settingsDivider
             Button { confirmsRestartWeb = true } label: {
                 settingsRow(

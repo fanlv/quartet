@@ -328,19 +328,22 @@
   },
   "settings": {
     "title": "设置",
+    "categories": {
+      "account": "账号与偏好",
+      "notifications": "通知与集成",
+      "agents": "Agent 管理",
+      "workspace": "工作空间与资源",
+      "system": "系统管理"
+    },
     "tabs": {
-      "general": "系统设置",
       "workspace": "工作空间",
       "messagePresets": "预置消息",
-      "accountManagement": "账号与权限",
       "account": "账号",
       "users": "用户管理",
       "roles": "角色权限",
       "eino": "Eino 配置",
       "prompt": "Prompt 设置",
       "skill": "技能管理",
-      "agents": "Agent 管理",
-      "im": "IM 配置",
       "lark": "Lark 配置",
       "wechat": "微信配置",
       "storage": "数据管理",

@@ -1,28 +1,38 @@
+import type { ReactElement } from 'react';
 import { GeneralSettings } from './GeneralSettings';
-import { AccountManagement } from './AccountManagement';
+import { AccountSettings } from './AccountSettings';
+import { UserManagement } from './UserManagement';
+import { RoleManagement } from './RoleManagement';
 import { EinoSettings } from './EinoSettings';
 import { PromptSettings } from './PromptSettings';
 import { SkillSettings } from './SkillSettings';
-import { AgentManagement } from './AgentManagement';
-import { IMSettings } from './IMSettings';
+import { AgentInstallSettings } from './AgentInstallSettings';
+import { CodexAccountsSettings } from './CodexAccountsSettings';
+import { ACPSettings } from './ACPSettings';
+import { AgentDefaultsSettings } from './AgentDefaultsSettings';
+import { AgentRoleSettings } from './AgentRoleSettings';
+import { LarkSettings } from './LarkSettings';
+import { WeChatSettings } from './WeChatSettings';
 import { WorkspacesSettings } from './WorkspacesSettings';
 import { LogsSettings } from './LogsSettings';
 import { DataManagementSettings } from './DataManagementSettings';
 import { APNSSettings } from './APNSSettings';
 import { MessagePresetSettings } from './MessagePresetSettings';
-import type { SettingsNavTab, SettingsTab } from './Settings';
+import type { SettingsTab } from './Settings';
 import './WeChatSettings.css';
 import './AuthManagement.css';
 
 interface SettingsPanelProps {
-  activeTab: SettingsNavTab;
-  initialTab: SettingsTab;
+  activeTab: SettingsTab;
   workspaceId?: string;
   onSettingsChanged?: () => void;
   onMessagePresetsDirtyChange: (dirty: boolean) => void;
+  onOpenCodexAccounts: () => void;
 }
 
-export function SettingsPanel({ activeTab, initialTab, workspaceId, onSettingsChanged, onMessagePresetsDirtyChange }: SettingsPanelProps) {
+export function SettingsPanel({
+  activeTab, workspaceId, onSettingsChanged, onMessagePresetsDirtyChange, onOpenCodexAccounts,
+}: SettingsPanelProps): ReactElement {
   switch (activeTab) {
     case 'general':
       return <GeneralSettings onSettingsChanged={onSettingsChanged} />;
@@ -31,7 +41,11 @@ export function SettingsPanel({ activeTab, initialTab, workspaceId, onSettingsCh
     case 'message-presets':
       return <MessagePresetSettings onDirtyChange={onMessagePresetsDirtyChange} />;
     case 'account':
-      return <AccountManagement initialTab={initialTab === 'users' || initialTab === 'roles' ? initialTab : 'account'} />;
+      return <AccountSettings />;
+    case 'users':
+      return <UserManagement />;
+    case 'roles':
+      return <RoleManagement />;
     case 'eino':
       return <EinoSettings />;
     case 'prompt':
@@ -39,9 +53,19 @@ export function SettingsPanel({ activeTab, initialTab, workspaceId, onSettingsCh
     case 'skill':
       return <SkillSettings workspaceId={workspaceId} />;
     case 'agents':
-      return <AgentManagement onChanged={onSettingsChanged} />;
-    case 'im':
-      return <IMSettings initialTab={initialTab === 'wechat' ? 'wechat' : 'lark'} />;
+      return <AgentInstallSettings onOpenCodexAccounts={onOpenCodexAccounts} />;
+    case 'codex':
+      return <CodexAccountsSettings onChanged={onSettingsChanged} />;
+    case 'agent-env':
+      return <ACPSettings />;
+    case 'agent-defaults':
+      return <AgentDefaultsSettings />;
+    case 'agent-roles':
+      return <AgentRoleSettings />;
+    case 'lark':
+      return <LarkSettings />;
+    case 'wechat':
+      return <WeChatSettings />;
     case 'storage':
       return <DataManagementSettings onHistoryChanged={onSettingsChanged} />;
     case 'apns':

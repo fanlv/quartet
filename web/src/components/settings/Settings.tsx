@@ -1,14 +1,78 @@
-import { lazy, Suspense, useState, useEffect, useMemo, useRef } from 'react';
+import { lazy, Suspense, useState, useEffect, useId, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAuthPrincipal } from '../../auth';
+import { SettingsSubTabs } from './SettingsSubTabs';
 import './Settings.css';
 
 const SettingsPanel = lazy(() =>
   import('./SettingsPanel').then((module) => ({ default: module.SettingsPanel })),
 );
 
-export type SettingsTab = 'general' | 'workspace' | 'message-presets' | 'account' | 'users' | 'roles' | 'eino' | 'prompt' | 'skill' | 'agents' | 'im' | 'lark' | 'wechat' | 'storage' | 'apns' | 'logs';
-export type SettingsNavTab = Exclude<SettingsTab, 'users' | 'roles' | 'lark' | 'wechat'>;
+interface SettingsCategory {
+  key: string;
+  labelKey: string;
+  icon: string;
+  tabs: readonly { key: string; labelKey: string; anyPermissions?: readonly string[] }[];
+}
+
+const categoryDefs = [
+  {
+    key: 'account',
+    labelKey: 'settings.categories.account',
+    icon: '👤',
+    tabs: [
+      { key: 'account', labelKey: 'settings.tabs.account' },
+      { key: 'general', labelKey: 'settings.general.sectionTitle', anyPermissions: ['config.write'] },
+      { key: 'users', labelKey: 'settings.tabs.users', anyPermissions: ['users.read'] },
+      { key: 'roles', labelKey: 'settings.tabs.roles', anyPermissions: ['roles.read'] },
+    ],
+  },
+  {
+    key: 'notifications',
+    labelKey: 'settings.categories.notifications',
+    icon: '🔔',
+    tabs: [
+      { key: 'lark', labelKey: 'settings.tabs.lark', anyPermissions: ['config.write'] },
+      { key: 'wechat', labelKey: 'settings.tabs.wechat', anyPermissions: ['im.manage'] },
+      { key: 'apns', labelKey: 'settings.tabs.apns', anyPermissions: ['system.manage'] },
+    ],
+  },
+  {
+    key: 'agents',
+    labelKey: 'settings.categories.agents',
+    icon: '📦',
+    tabs: [
+      { key: 'agents', labelKey: 'settings.agentManagement.tabs.catalog', anyPermissions: ['agent.manage'] },
+      { key: 'codex', labelKey: 'settings.codexAccounts.title', anyPermissions: ['agent.manage'] },
+      { key: 'agent-env', labelKey: 'settings.agentManagement.tabs.env', anyPermissions: ['agent.manage'] },
+      { key: 'agent-defaults', labelKey: 'settings.agentManagement.tabs.defaults', anyPermissions: ['agent.manage'] },
+      { key: 'agent-roles', labelKey: 'settings.agentManagement.tabs.roles', anyPermissions: ['agent.manage'] },
+      { key: 'eino', labelKey: 'settings.tabs.eino', anyPermissions: ['config.write'] },
+    ],
+  },
+  {
+    key: 'workspace',
+    labelKey: 'settings.categories.workspace',
+    icon: '🗂️',
+    tabs: [
+      { key: 'workspace', labelKey: 'settings.tabs.workspace', anyPermissions: ['workspace.write'] },
+      { key: 'message-presets', labelKey: 'settings.tabs.messagePresets', anyPermissions: ['config.read', 'workspace.read'] },
+      { key: 'skill', labelKey: 'settings.tabs.skill', anyPermissions: ['skills.read'] },
+      { key: 'prompt', labelKey: 'settings.tabs.prompt', anyPermissions: ['config.write'] },
+    ],
+  },
+  {
+    key: 'system',
+    labelKey: 'settings.categories.system',
+    icon: '⚙️',
+    tabs: [
+      { key: 'storage', labelKey: 'settings.tabs.storage', anyPermissions: ['system.manage'] },
+      { key: 'logs', labelKey: 'settings.tabs.logs', anyPermissions: ['logs.manage'] },
+    ],
+  },
+] as const satisfies readonly SettingsCategory[];
+
+export type SettingsTab = (typeof categoryDefs)[number]['tabs'][number]['key'];
 
 interface SettingsProps {
   onClose: () => void;
@@ -19,59 +83,51 @@ interface SettingsProps {
   workspaceId?: string;
 }
 
-const tabDefs: { key: SettingsNavTab; labelKey: string; icon: string; permission?: string; anyPermissions?: string[] }[] = [
-  { key: 'general', labelKey: 'settings.tabs.general', icon: '⚙️', permission: 'config.write' },
-  { key: 'workspace', labelKey: 'settings.tabs.workspace', icon: '🗂️', permission: 'workspace.write' },
-  { key: 'storage', labelKey: 'settings.tabs.storage', icon: '💾', permission: 'system.manage' },
-  { key: 'apns', labelKey: 'settings.tabs.apns', icon: '🔔', permission: 'system.manage' },
-  { key: 'message-presets', labelKey: 'settings.tabs.messagePresets', icon: '💬', anyPermissions: ['config.read', 'workspace.read'] },
-  { key: 'account', labelKey: 'settings.tabs.accountManagement', icon: '👤' },
-  { key: 'eino', labelKey: 'settings.tabs.eino', icon: '🤖', permission: 'config.write' },
-  { key: 'prompt', labelKey: 'settings.tabs.prompt', icon: '📝', permission: 'config.write' },
-  { key: 'skill', labelKey: 'settings.tabs.skill', icon: '🧩', permission: 'skills.read' },
-  { key: 'agents', labelKey: 'settings.tabs.agents', icon: '📦', permission: 'agent.manage' },
-  { key: 'im', labelKey: 'settings.tabs.im', icon: '💬', anyPermissions: ['config.write', 'im.manage'] },
-  { key: 'logs', labelKey: 'settings.tabs.logs', icon: '📋', permission: 'logs.manage' },
-];
-
 export function Settings({ onClose, onSettingsChanged, initialTab = 'general', workspaceId }: SettingsProps) {
   const { t } = useTranslation();
   const principal = useAuthPrincipal();
-  const visibleTabs = useMemo(
-    () => tabDefs.filter((tab) => {
-      if (tab.permission && !principal?.permissions.includes(tab.permission)) return false;
-      return !tab.anyPermissions || tab.anyPermissions.some((permission) => principal?.permissions.includes(permission));
-    }),
+  const visibleCategories = useMemo(
+    () => categoryDefs.map((category) => ({
+      ...category,
+      tabs: category.tabs.filter((tab) =>
+        !('anyPermissions' in tab) || tab.anyPermissions.some((permission) => principal?.permissions.includes(permission)),
+      ),
+    })).filter((category) => category.tabs.length > 0),
     [principal],
   );
-  const initialNavTab: SettingsNavTab = initialTab === 'users' || initialTab === 'roles'
-    ? 'account'
-    : initialTab === 'lark' || initialTab === 'wechat' ? 'im' : initialTab;
-  const [activeTab, setActiveTab] = useState<SettingsNavTab>(() =>
-    visibleTabs.some((tab) => tab.key === initialNavTab) ? initialNavTab : visibleTabs[0]?.key ?? 'account',
-  );
+  const [requestedTab, setRequestedTab] = useState(initialTab);
+  const requestedCategory = categoryDefs.find((category) => category.tabs.some((tab) => tab.key === requestedTab));
+  const activeCategory = visibleCategories.find((category) => category.key === requestedCategory?.key) ?? visibleCategories[0];
+  const activeTab = activeCategory.tabs.find((tab) => tab.key === requestedTab)?.key ?? activeCategory.tabs[0].key;
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   const [messagePresetsDirty, setMessagePresetsDirty] = useState(false);
   const contentRef = useRef<HTMLDivElement>(null);
   const modalRef = useRef<HTMLDivElement>(null);
+  const panelId = useId();
+
+  const confirmLeavingTab = () =>
+    activeTab !== 'message-presets' || !messagePresetsDirty || window.confirm(t('settings.messagePresets.discardConfirm'));
 
   const requestClose = () => {
-    if (messagePresetsDirty && !window.confirm(t('settings.messagePresets.discardConfirm'))) return;
-    onClose();
+    if (confirmLeavingTab()) onClose();
   };
 
-  const selectTab = (tab: SettingsNavTab) => {
-    if (tab === activeTab) return;
-    if (activeTab === 'message-presets' && messagePresetsDirty && !window.confirm(t('settings.messagePresets.discardConfirm'))) return;
-    if (activeTab === 'message-presets') setMessagePresetsDirty(false);
-    setActiveTab(tab);
+  const selectTab = (tab: SettingsTab) => {
+    if (tab !== activeTab && confirmLeavingTab()) setRequestedTab(tab);
+  };
+
+  const openCodexAccounts = () => {
+    selectTab('codex');
+    document.getElementById(`${panelId}-codex`)?.focus();
   };
 
   useEffect(() => {
-    if (!visibleTabs.some((tab) => tab.key === activeTab)) {
-      setActiveTab(visibleTabs[0]?.key ?? 'account');
-    }
-  }, [activeTab, visibleTabs]);
+    if (requestedTab !== activeTab) setRequestedTab(activeTab);
+  }, [requestedTab, activeTab]);
+
+  useEffect(() => {
+    if (contentRef.current) contentRef.current.scrollTop = 0;
+  }, [activeTab]);
 
   // iPad/手机端：使用 visualViewport API 检测键盘弹出，动态调整模态框高度
   // 解决 position:fixed 元素不随键盘缩小导致输入框被遮挡的问题
@@ -148,40 +204,65 @@ export function Settings({ onClose, onSettingsChanged, initialTab = 'general', w
       >
         <div className="settings-header">
           <h2 className="settings-title">{t('settings.title')}</h2>
-          <button className="settings-close-btn" onClick={requestClose} data-testid="settings-close-button">
+          <button
+            type="button"
+            className="settings-close-btn"
+            aria-label={t('common.close')}
+            onClick={requestClose}
+            data-testid="settings-close-button"
+          >
             ×
           </button>
         </div>
 
         <div className="settings-body">
           <nav className="settings-nav" aria-label={t('settings.title')}>
-            {visibleTabs.map((tab) => (
+            {visibleCategories.map((category) => (
               <button
                 type="button"
-                key={tab.key}
-                className={`settings-nav-item ${activeTab === tab.key ? 'active' : ''}`}
-                onClick={() => selectTab(tab.key)}
-                aria-current={activeTab === tab.key ? 'page' : undefined}
+                key={category.key}
+                className={`settings-nav-item ${activeCategory.key === category.key ? 'active' : ''}`}
+                onClick={() => {
+                  if (activeCategory.key !== category.key) selectTab(category.tabs[0].key);
+                }}
+                aria-current={activeCategory.key === category.key ? 'page' : undefined}
                 data-testid="settings-tab"
-                data-settings-tab={tab.key}
-                data-active={activeTab === tab.key ? 'true' : 'false'}
+                data-settings-tab={category.key}
               >
-                <span className="settings-nav-icon">{tab.icon}</span>
-                <span className="settings-nav-label">{t(tab.labelKey)}</span>
+                <span className="settings-nav-icon" aria-hidden="true">{category.icon}</span>
+                <span className="settings-nav-label">{t(category.labelKey)}</span>
               </button>
             ))}
           </nav>
 
-          <div className="settings-content" ref={contentRef} data-testid="settings-content" data-active-tab={activeTab}>
-            <Suspense fallback={<div className="settings-content-loading" role="status">{t('common.loading')}</div>}>
-              <SettingsPanel
-                activeTab={activeTab}
-                initialTab={initialTab}
-                workspaceId={workspaceId}
-                onSettingsChanged={onSettingsChanged}
-                onMessagePresetsDirtyChange={setMessagePresetsDirty}
-              />
-            </Suspense>
+          <div className="settings-main">
+            <SettingsSubTabs
+              activeTab={activeTab}
+              ariaLabel={t(activeCategory.labelKey)}
+              onSelect={selectTab}
+              panelId={panelId}
+              tabs={activeCategory.tabs.map((tab) => ({ key: tab.key, label: t(tab.labelKey) }))}
+            />
+            <div
+              className="settings-content"
+              ref={contentRef}
+              id={panelId}
+              role="tabpanel"
+              aria-labelledby={`${panelId}-${activeTab}`}
+              tabIndex={0}
+              data-testid="settings-content"
+              data-active-tab={activeTab}
+            >
+              <Suspense fallback={<div className="settings-content-loading" role="status">{t('common.loading')}</div>}>
+                <SettingsPanel
+                  activeTab={activeTab}
+                  workspaceId={workspaceId}
+                  onSettingsChanged={onSettingsChanged}
+                  onMessagePresetsDirtyChange={setMessagePresetsDirty}
+                  onOpenCodexAccounts={openCodexAccounts}
+                />
+              </Suspense>
+            </div>
           </div>
         </div>
       </div>

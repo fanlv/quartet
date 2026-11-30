@@ -70,6 +70,7 @@
 
 .settings-nav {
   width: 200px;
+  flex-shrink: 0;
   padding: 16px 12px;
   border-right: 1px solid #d5dfd7;
   background: var(--canvas);
@@ -118,14 +119,27 @@
   font-weight: 500;
 }
 
-.settings-content {
+.settings-main {
   --settings-content-padding: 24px;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.settings-content {
   flex: 1;
   padding: var(--settings-content-padding);
   overflow-y: auto;
   display: flex;
   flex-direction: column;
   min-height: 0;
+}
+
+.settings-content:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 
 .settings-content-loading {
@@ -135,64 +149,49 @@
   color: var(--muted);
 }
 
-.settings-content[data-active-tab="agents"] {
-  padding: 0;
-  overflow: hidden;
-}
-
-.settings-subtab-layout {
-  min-height: 0;
-}
-
 .settings-subtabs {
   display: flex;
-  width: fit-content;
-  max-width: 100%;
+  flex: none;
+  flex-wrap: wrap;
   gap: 4px;
-  padding: 4px;
-  margin-bottom: 24px;
+  padding: 6px var(--settings-content-padding);
   overflow-x: auto;
-  border-radius: 10px;
-  background: var(--elevated);
+  scroll-padding-inline: var(--settings-content-padding);
+  scrollbar-width: thin;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border-strong);
 }
 
 .settings-subtab {
   flex-shrink: 0;
-  padding: 8px 16px;
-  min-height: var(--compact-control-height);
+  max-width: 100%;
+  min-height: max(36px, var(--compact-control-height));
+  padding: 6px 12px;
   border: 0;
-  border-radius: 7px;
+  border-radius: 8px;
   background: transparent;
-  color: #667085;
+  color: var(--muted);
   font: inherit;
   font-size: var(--text-control);
   font-weight: 500;
   cursor: pointer;
-  transition: background-color 0.2s, color 0.2s, box-shadow 0.2s, transform 0.15s;
+  transition: background-color var(--motion-fast), color var(--motion-fast);
 }
 
 .settings-subtab:hover {
-  color: #142019;
-  background: rgba(255, 255, 255, 0.6);
-}
-
-.settings-subtab:active {
-  transform: translateY(1px);
+  color: var(--fg);
+  background: var(--elevated);
 }
 
 .settings-subtab:focus-visible {
   outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 
 .settings-subtab.active {
   color: var(--accent-deep);
-  background: var(--surface);
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
-}
-
-.settings-subtab-content {
-  min-height: 0;
+  background: var(--accent-soft);
+  font-weight: 600;
 }
 
 .settings-section {
@@ -614,35 +613,31 @@
 
   .settings-nav {
     width: 100%;
-    flex-shrink: 0;
     flex-direction: row;
-    overflow-x: auto;
-    overflow-y: hidden;
+    flex-wrap: wrap;
     border-right: none;
-    border-bottom: 1px solid #d5dfd7;
+    border-bottom: 1px solid var(--border-strong);
     padding: 8px;
     gap: 2px;
   }
 
   .settings-nav-item {
-    padding: 8px 10px;
-    white-space: nowrap;
-    flex-shrink: 0;
+    padding: 6px 10px;
     gap: 6px;
   }
 
-  .settings-content {
+  .settings-main {
     --settings-content-padding: 16px;
   }
 
-  .settings-subtabs {
-    width: 100%;
-    box-sizing: border-box;
-    margin-bottom: 20px;
+  .settings-modal-keyboard-open .settings-nav,
+  .settings-modal-keyboard-open .settings-subtabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
   }
 
   .settings-subtab {
-    flex: 1 0 auto;
+    padding-inline: 10px;
   }
 
   .settings-section {
@@ -684,7 +679,7 @@
     padding: 6px 8px;
   }
 
-  .settings-content {
+  .settings-main {
     --settings-content-padding: 12px;
   }
 }

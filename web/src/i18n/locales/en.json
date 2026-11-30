@@ -330,19 +330,22 @@
   },
   "settings": {
     "title": "Settings",
+    "categories": {
+      "account": "Account & Preferences",
+      "notifications": "Notifications & Integrations",
+      "agents": "Agent Management",
+      "workspace": "Workspaces & Resources",
+      "system": "System Management"
+    },
     "tabs": {
-      "general": "General",
       "workspace": "Workspaces",
       "messagePresets": "Message Presets",
-      "accountManagement": "Account & Permissions",
       "account": "Account",
       "users": "Users",
       "roles": "Roles",
       "eino": "Eino",
       "prompt": "Prompts",
       "skill": "Skills",
-      "agents": "Agents",
-      "im": "IM Settings",
       "lark": "Lark",
       "wechat": "WeChat",
       "storage": "Data Management",

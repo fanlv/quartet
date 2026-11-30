@@ -41,7 +41,8 @@ async function openEinoTab(page: Page) {
 
   await page.getByTestId('settings-open-button').click()
   await expect(page.getByTestId('settings-modal')).toBeVisible()
-  await page.getByTestId('settings-tab').filter({ hasText: 'Eino' }).click()
+  await page.locator('[data-settings-tab="agents"]').click()
+  await page.locator('[data-settings-subtab="eino"]').click()
   await expect(page.getByTestId('settings-content')).toHaveAttribute('data-active-tab', 'eino')
 }
 

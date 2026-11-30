@@ -12649,6 +12649,22 @@
         }
       }
     },
+    "通知与集成" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notifications & Integrations"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通知与集成"
+          }
+        }
+      }
+    },
     "工作空间与资源" : {
       "localizations" : {
         "en" : {
