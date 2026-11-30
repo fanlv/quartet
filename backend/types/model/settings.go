@@ -30,20 +30,21 @@ type Settings struct {
 	// instead of each browser origin keeping its own.
 	Language string `json:"language,omitempty"`
 
-	TitleGenerationAgent *AgentRoleConfig      `json:"title_generation_agent,omitempty"`
-	GroupReplyAgent      *AgentRoleConfig      `json:"group_reply_agent,omitempty"`
-	IMSessionAgent       *IMSessionAgentConfig `json:"im_session_agent,omitempty"`
-	ACPEnvVars           map[string][]ACPEnvVarEntry `json:"acp_env_vars,omitempty"`
-	ACPEnvVersions       map[string]int64            `json:"acp_env_versions,omitempty"`
-	AgentPrefs           map[string]AgentPrefs       `json:"agent_prefs,omitempty"`
-	LarkAppID            string                      `json:"lark_app_id,omitempty"`
-	LarkAppSecret        string                      `json:"lark_app_secret,omitempty"`
-	LarkIMAdminSenderID  string                      `json:"lark_im_admin_sender_id,omitempty"`
-	LarkIMSophiaSenderID string                      `json:"lark_im_sophia_sender_id,omitempty"`
-	IMWorkspaceID        string                      `json:"im_workspace_id,omitempty"`
-	WeChatAdminIDs       []string                    `json:"wechat_admin_ids,omitempty"`
-	EndHookScript        string                      `json:"end_hook_script,omitempty"`
-	EndHookSkipWhenWatched *bool                     `json:"end_hook_skip_when_watched,omitempty"`
+	TitleGenerationAgent   *AgentRoleConfig            `json:"title_generation_agent,omitempty"`
+	GroupReplyAgent        *AgentRoleConfig            `json:"group_reply_agent,omitempty"`
+	IMSessionAgent         *IMSessionAgentConfig       `json:"im_session_agent,omitempty"`
+	ACPEnvVars             map[string][]ACPEnvVarEntry `json:"acp_env_vars,omitempty"`
+	ACPEnvVersions         map[string]int64            `json:"acp_env_versions,omitempty"`
+	ACPProxyBindings       map[string]bool             `json:"acp_proxy_bindings,omitempty"`
+	AgentPrefs             map[string]AgentPrefs       `json:"agent_prefs,omitempty"`
+	LarkAppID              string                      `json:"lark_app_id,omitempty"`
+	LarkAppSecret          string                      `json:"lark_app_secret,omitempty"`
+	LarkIMAdminSenderID    string                      `json:"lark_im_admin_sender_id,omitempty"`
+	LarkIMSophiaSenderID   string                      `json:"lark_im_sophia_sender_id,omitempty"`
+	IMWorkspaceID          string                      `json:"im_workspace_id,omitempty"`
+	WeChatAdminIDs         []string                    `json:"wechat_admin_ids,omitempty"`
+	EndHookScript          string                      `json:"end_hook_script,omitempty"`
+	EndHookSkipWhenWatched *bool                       `json:"end_hook_skip_when_watched,omitempty"`
 }
 
 // EndHookSkipsWatchedJob reports whether an interactive end hook should stay

@@ -96,7 +96,8 @@ func (s *serviceImpl) KimiUsage(ctx context.Context) (*model.KimiUsage, error) {
 		return nil, err
 	}
 
-	client := &http.Client{Timeout: 25 * time.Second}
+	client := usageClientForEnv(s.effectiveACPEnv(kimiBin))
+	defer client.CloseIdleConnections()
 	token := creds.AccessToken
 	if kimiTokenExpired(creds) && creds.RefreshToken != "" {
 		token, err = refreshKimiToken(ctx, client, credsPath, creds)

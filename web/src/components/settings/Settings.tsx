@@ -66,6 +66,7 @@ const categoryDefs = [
     labelKey: 'settings.categories.system',
     icon: '⚙️',
     tabs: [
+      { key: 'proxy', labelKey: 'settings.proxy.title', anyPermissions: ['system.manage'] },
       { key: 'storage', labelKey: 'settings.tabs.storage', anyPermissions: ['system.manage'] },
       { key: 'logs', labelKey: 'settings.tabs.logs', anyPermissions: ['logs.manage'] },
     ],

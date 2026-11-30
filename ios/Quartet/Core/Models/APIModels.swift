@@ -3092,6 +3092,90 @@ struct AgentEnvSaveResponse: Decodable, Sendable {
     let warning: String?
 }
 
+enum AgentProxyState: String, Decodable, Sendable {
+    case uninstalled, disabled, starting, ready, maintenance, error
+}
+
+struct AgentProxyBindingStatus: Decodable, Equatable, Sendable {
+    let status: AgentProxyState
+    let address: String?
+    let nodeName: String?
+    let error: String?
+    let bound: Bool
+    let bypassAll: Bool
+}
+
+struct AgentProxyStatus: Decodable, Equatable, Sendable {
+    let status: AgentProxyState
+    let enabled: Bool
+    let address: String?
+    let nodeName: String?
+    let error: String?
+    let version: String?
+    let availableVersion: String?
+    let selectionOutdated: Bool
+    let subscriptions: [AgentProxySubscription]
+    let operation: AgentProxyOperation?
+}
+
+struct AgentProxyOperation: Decodable, Equatable, Sendable {
+    let id: String
+    let kind: String
+    let phase: String
+    let completed: Int
+    let total: Int
+    let error: String?
+
+    var active: Bool { phase != "done" && phase != "failed" }
+}
+
+struct AgentProxySubscription: Decodable, Equatable, Identifiable, Sendable {
+    let id: String
+    let name: String
+    let updatedAt: String
+    let nodes: [AgentProxyNode]
+    let changes: Changes
+    let issues: [String]?
+    let error: String?
+
+    struct Changes: Decodable, Equatable, Sendable {
+        let added: Int
+        let updated: Int
+        let removed: Int
+    }
+}
+
+struct AgentProxyNode: Decodable, Equatable, Identifiable, Sendable {
+    let id: String
+    let name: String
+    let `protocol`: String
+    let selected: Bool
+    let test: Probe?
+
+    struct Probe: Decodable, Equatable, Sendable {
+        let delayMs: Int
+        let error: String?
+    }
+}
+
+struct AgentProxyAction: Encodable, Sendable {
+    let kind: String
+    var name: String? = nil
+    var url: String? = nil
+    var subscriptionID: String? = nil
+    var nodeID: String? = nil
+
+    enum CodingKeys: String, CodingKey {
+        case kind, name, url
+        case subscriptionID = "subscription_id"
+        case nodeID = "node_id"
+    }
+}
+
+struct AgentProxyBindingRequest: Encodable, Sendable {
+    let bound: Bool
+}
+
 struct AgentPrefsSaveRequest: Encodable, Sendable {
     let prefs: AgentPreferences
 }

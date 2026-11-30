@@ -1025,11 +1025,21 @@ func mergeACPSessionInfoCache(previous, fresh *acpSessionInfoCache) *acpSessionI
 }
 
 func refreshACPSessionCacheEntry(ctx context.Context, command, preferredModelID string) (*acpSessionInfoCache, error) {
-	key := command + "\x00" + preferredModelID
+	agentID := ACPAgentEnvKey(command)
+	if runtime, ok := pkgacp.AgentRuntime(command); ok && runtime.EnvKey != "" {
+		agentID = runtime.EnvKey
+	}
+	envVersion := agentEnvVersion(agentID)
+	// A probe already running with the previous environment cannot validate
+	// a newly saved proxy binding or other Agent setting.
+	key := command + "\x00" + preferredModelID + "\x00" + strconv.FormatInt(envVersion, 10)
 	value, err, _ := acpProbeGroup.Do(key, func() (any, error) {
 		fresh, fetchErr := fetchACPSessionInfoForAgent(ctx, command, preferredModelID)
 		if fetchErr != nil {
 			return nil, fetchErr
+		}
+		if agentEnvVersion(agentID) != envVersion {
+			return fresh, nil
 		}
 		acpSessionCacheMu.Lock()
 		merged := mergeACPSessionInfoCache(acpSessionCache[command], fresh)

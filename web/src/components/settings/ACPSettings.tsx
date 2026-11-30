@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { readAPIResponse } from '../../api/response';
+import { useAuthPrincipal } from '../../auth';
+import { AgentProxyBindingControl } from './AgentProxySettings';
 import './ACPSettings.css';
 
 interface EnvVar {
@@ -63,6 +65,7 @@ function mergeDefaultEnvVars(agent: AgentOption, saved: EnvVar[]): EnvVar[] {
 
 export function ACPSettings() {
   const { t } = useTranslation();
+  const principal = useAuthPrincipal();
   const [agents, setAgents] = useState<AgentOption[]>([]);
   const [activeAgent, setActiveAgent] = useState('');
   const [envMap, setEnvMap] = useState<Record<string, EnvVar[]>>({});
@@ -325,6 +328,11 @@ export function ACPSettings() {
             </button>
           ))}
         </div>
+
+        {currentAgent && principal?.permissions.includes('config.read') && (
+          <AgentProxyBindingControl key={currentAgent.agent_id} agentID={currentAgent.agent_id}
+            canWrite={principal.permissions.includes('config.write')} />
+        )}
 
         {cliSource && (
           <fieldset className="acp-cli-source">

@@ -168,6 +168,8 @@ func registerRoutes(s *server.Hertz, h *handler.Handler) {
 	settings.GET("/im-session-agent", permit(auth.PermissionConfigRead), h.GetIMSessionAgent)
 	settings.PUT("/im-session-agent", permit(auth.PermissionConfigWrite), h.SaveIMSessionAgent)
 	settings.PUT("/agent/:agentId/env", permit(auth.PermissionConfigWrite), h.SaveAgentEnvVars)
+	settings.GET("/agent/:agentId/proxy", permit(auth.PermissionConfigRead), h.GetAgentProxyBinding)
+	settings.PUT("/agent/:agentId/proxy", permit(auth.PermissionConfigWrite), h.SaveAgentProxyBinding)
 	settings.PUT("/agent/:agentId/prefs", permit(auth.PermissionConfigWrite), h.SaveAgentPrefs)
 
 	messagePresets := config.Group("/message-presets")
@@ -275,6 +277,10 @@ func registerRoutes(s *server.Hertz, h *handler.Handler) {
 	// System operation routes.
 	systemGroup := api.Group("/system")
 	systemGroup.POST("/restart-web", permit(auth.PermissionSystemManage), h.SystemRestartWeb)
+	agentProxy := systemGroup.Group("/agent-proxy", permit(auth.PermissionSystemManage))
+	agentProxy.GET("", h.AgentProxyStatus)
+	agentProxy.POST("/operations", h.StartAgentProxyOperation)
+	agentProxy.DELETE("/subscriptions/:subscriptionId", h.DeleteAgentProxySubscription)
 	apns := systemGroup.Group("/apns", permit(auth.PermissionSystemManage))
 	apns.GET("", h.APNSSettings)
 	apns.POST("/keys", h.APNSUploadKey)

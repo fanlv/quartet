@@ -3,6 +3,8 @@ package config
 import (
 	"context"
 	"fmt"
+	"maps"
+	"os"
 	"sort"
 	"strings"
 	"sync"
@@ -12,6 +14,7 @@ import (
 	"github.com/fanlv/quartet/backend/services/agent/catalog"
 	agentinstall "github.com/fanlv/quartet/backend/services/agent/install"
 	"github.com/fanlv/quartet/backend/services/agent/probe"
+	"github.com/fanlv/quartet/backend/services/agentproxy"
 	"github.com/fanlv/quartet/backend/types/model"
 )
 
@@ -23,6 +26,7 @@ type SettingsService interface {
 	SaveGroupReplyAgent(config *model.AgentRoleConfig) error
 	SaveIMSessionAgent(agent *model.IMSessionAgentConfig) error
 	SaveACPEnvVars(agentID string, entries []model.ACPEnvVarEntry) (version int64, changed bool, err error)
+	SaveACPProxyBinding(agentID string, bound bool) (version int64, changed bool, err error)
 	StageACPEnvVars(agentID string, entries []model.ACPEnvVarEntry) (int64, error)
 	RestoreACPEnvState(agentID string, expectedVersion int64, entries []model.ACPEnvVarEntry, version int64) error
 	SaveAgentPrefs(agentID string, prefs model.AgentPrefs) error
@@ -47,6 +51,7 @@ type SettingsService interface {
 type settingsServiceImpl struct {
 	repo         repository.SettingsRepo
 	agentCatalog *catalog.Service
+	proxyAddress func() string
 	// settingsMu serialises every read-modify-write sequence so independent
 	// Agent-role endpoints and stale general-settings pages cannot overwrite
 	// one another.
@@ -55,7 +60,7 @@ type settingsServiceImpl struct {
 	settingsMu sync.Mutex
 }
 
-func NewSettingsService() (SettingsService, error) {
+func NewSettingsService(proxyAddress func() string) (SettingsService, error) {
 	repo, err := repository.NewSettingsRepo()
 	if err != nil {
 		return nil, err
@@ -64,7 +69,7 @@ func NewSettingsService() (SettingsService, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &settingsServiceImpl{repo: repo, agentCatalog: agentCatalog}, nil
+	return &settingsServiceImpl{repo: repo, agentCatalog: agentCatalog, proxyAddress: proxyAddress}, nil
 }
 
 func (s *settingsServiceImpl) GetSettings() (*model.Settings, error) {
@@ -101,6 +106,7 @@ func (s *settingsServiceImpl) SaveSettings(settings *model.Settings) error {
 		settings.IMSessionAgent = cloneIMSessionAgentConfig(current.IMSessionAgent)
 		settings.ACPEnvVars = cloneACPEnvVarMap(current.ACPEnvVars)
 		settings.ACPEnvVersions = cloneInt64Map(current.ACPEnvVersions)
+		settings.ACPProxyBindings = maps.Clone(current.ACPProxyBindings)
 		settings.AgentPrefs = cloneAgentPrefsMap(current.AgentPrefs)
 	}
 	normalizeACPEnvVars(settings)
@@ -125,23 +131,30 @@ func (s *settingsServiceImpl) SaveLanguage(language string) error {
 	return s.repo.Save(settings)
 }
 
+func (s *settingsServiceImpl) validateEnvironmentAgent(agentID string) error {
+	if agentID == "" {
+		return fmt.Errorf("AgentID is required")
+	}
+	entry, found, err := s.findAgent(context.Background(), agentID)
+	if err != nil {
+		return fmt.Errorf("validate ACP environment AgentID %q failed: %w", agentID, err)
+	}
+	if !found {
+		return fmt.Errorf("validate ACP environment AgentID %q failed: Agent does not exist", agentID)
+	}
+	if err := validateAgentRoleEntry(entry, false); err != nil {
+		return fmt.Errorf("validate ACP environment AgentID %q failed: %w", agentID, err)
+	}
+	return nil
+}
+
 func (s *settingsServiceImpl) SaveACPEnvVars(
 	agentID string,
 	entries []model.ACPEnvVarEntry,
 ) (int64, bool, error) {
 	agentID = strings.TrimSpace(agentID)
-	if agentID == "" {
-		return 0, false, fmt.Errorf("AgentID is required")
-	}
-	entry, found, err := s.findAgent(context.Background(), agentID)
-	if err != nil {
-		return 0, false, fmt.Errorf("validate ACP environment AgentID %q failed: %w", agentID, err)
-	}
-	if !found {
-		return 0, false, fmt.Errorf("validate ACP environment AgentID %q failed: Agent does not exist", agentID)
-	}
-	if err := validateAgentRoleEntry(entry, false); err != nil {
-		return 0, false, fmt.Errorf("validate ACP environment AgentID %q failed: %w", agentID, err)
+	if err := s.validateEnvironmentAgent(agentID); err != nil {
+		return 0, false, err
 	}
 	next := normalizeEnvEntries(entries)
 
@@ -176,6 +189,38 @@ func (s *settingsServiceImpl) SaveACPEnvVars(
 		return 0, false, err
 	}
 	return settings.ACPEnvVersions[agentID], effectiveChanged, nil
+}
+
+func (s *settingsServiceImpl) SaveACPProxyBinding(agentID string, bound bool) (int64, bool, error) {
+	agentID = strings.TrimSpace(agentID)
+	if err := s.validateEnvironmentAgent(agentID); err != nil {
+		return 0, false, err
+	}
+	s.settingsMu.Lock()
+	defer s.settingsMu.Unlock()
+	settings, err := s.repo.Get()
+	if err != nil {
+		return 0, false, err
+	}
+	if settings.ACPProxyBindings[agentID] == bound {
+		return settings.ACPEnvVersions[agentID], false, nil
+	}
+	if bound {
+		if settings.ACPProxyBindings == nil {
+			settings.ACPProxyBindings = make(map[string]bool)
+		}
+		settings.ACPProxyBindings[agentID] = true
+	} else {
+		delete(settings.ACPProxyBindings, agentID)
+	}
+	if settings.ACPEnvVersions == nil {
+		settings.ACPEnvVersions = make(map[string]int64)
+	}
+	settings.ACPEnvVersions[agentID]++
+	if err := s.repo.Save(settings); err != nil {
+		return 0, false, err
+	}
+	return settings.ACPEnvVersions[agentID], true, nil
 }
 
 // StageACPEnvVars persists environment settings for an identity that is being
@@ -313,6 +358,7 @@ func (s *settingsServiceImpl) ClearAgentSettings(agentID string) error {
 	for _, key := range keys {
 		delete(settings.ACPEnvVars, key)
 		delete(settings.ACPEnvVersions, key)
+		delete(settings.ACPProxyBindings, key)
 		delete(settings.AgentPrefs, key)
 	}
 	if settings.TitleGenerationAgent != nil && settings.TitleGenerationAgent.AgentID == agentID {
@@ -415,19 +461,24 @@ func (s *settingsServiceImpl) SaveIMSessionAgent(agent *model.IMSessionAgentConf
 
 func (s *settingsServiceImpl) GetACPEnvVars(agentType string) map[string]string {
 	settings, err := s.repo.Get()
-	if err != nil || settings == nil || len(settings.ACPEnvVars) == 0 {
+	if err != nil || settings == nil {
 		return nil
 	}
 	normalizeACPEnvVars(settings)
 	envList := envVarsForAgent(settings.ACPEnvVars, agentType)
-	if len(envList) == 0 {
-		return nil
-	}
 	result := make(map[string]string)
 	for _, entry := range envList {
 		if entry.Enabled && entry.Key != "" {
 			result[entry.Key] = entry.Value
 		}
+	}
+	if settings.ACPProxyBindings[probe.ACPAgentEnvKey(agentType)] && s.proxyAddress != nil {
+		for _, key := range []string{"NO_PROXY", "no_proxy"} {
+			if _, configured := result[key]; !configured {
+				result[key] = os.Getenv(key)
+			}
+		}
+		return agentproxy.ApplyEnv(result, s.proxyAddress())
 	}
 	if len(result) == 0 {
 		return nil

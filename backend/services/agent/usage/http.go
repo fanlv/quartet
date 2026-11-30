@@ -3,7 +3,9 @@ package usage
 import (
 	"io"
 	"net/http"
-	"net/url"
+	"time"
+
+	"github.com/fanlv/quartet/backend/pkg/httputil"
 )
 
 // maxUsageBody caps how much of a usage response we read into memory. These
@@ -11,24 +13,16 @@ import (
 // page or a misrouted response streaming without bound.
 const maxUsageBody = 1 << 20 // 1 MiB
 
-// proxyTransport builds an http.Transport whose Proxy is taken from the given
-// ACP env map (https_proxy, falling back to http_proxy; both case variants).
-// Returns a proxy-less transport when no proxy is set.
+// proxyTransport keeps the existing direct transport for Agents that have no
+// explicit proxy. A configured proxy honors the Agent's bypass list.
 func proxyTransport(env map[string]string) *http.Transport {
-	tr := &http.Transport{}
-	proxyStr := firstNonEmpty(
-		env["https_proxy"], env["HTTPS_PROXY"],
-		env["http_proxy"], env["HTTP_PROXY"],
-	)
-	if proxyStr == "" {
-		return tr
-	}
-	u, err := url.Parse(proxyStr)
-	if err != nil || u.Host == "" {
-		return tr
-	}
-	tr.Proxy = http.ProxyURL(u)
-	return tr
+	return &http.Transport{Proxy: httputil.AgentProxyFromEnv(env).ProxyFunc()}
+}
+
+func usageClientForEnv(env map[string]string) *http.Client {
+	client := httputil.AgentProxyFromEnv(env).Client()
+	client.Timeout = 25 * time.Second
+	return client
 }
 
 func firstNonEmpty(vals ...string) string {

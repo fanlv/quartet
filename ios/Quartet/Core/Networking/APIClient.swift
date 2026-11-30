@@ -672,6 +672,65 @@ struct APIClient: @unchecked Sendable {
         )
     }
 
+    func agentProxyBinding(agentID: String) async throws -> AgentProxyBindingStatus {
+        try await request(path: "api/v1/config/settings/agent/\(agentID)/proxy")
+    }
+
+    func saveAgentProxyBinding(agentID: String, bound: Bool) async throws -> AgentEnvSaveResponse {
+        try await request(
+            path: "api/v1/config/settings/agent/\(agentID)/proxy",
+            method: "PUT",
+            body: AgentProxyBindingRequest(bound: bound)
+        )
+    }
+
+    func startAgentProxyOperation(_ body: AgentProxyAction) async throws -> AgentProxyStatus {
+        try await request(path: "api/v1/system/agent-proxy/operations", method: "POST", body: body)
+    }
+
+    func deleteAgentProxySubscription(id: String) async throws -> AgentProxyStatus {
+        try await request(path: "api/v1/system/agent-proxy/subscriptions/\(id)", method: "DELETE")
+    }
+
+    func pollAgentProxy(etag: String?) async throws -> (AgentProxyStatus?, String?) {
+        let endpoint = endpointURL(path: "api/v1/system/agent-proxy", query: [])
+        var request = URLRequest(url: endpoint)
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue("ios", forHTTPHeaderField: "X-Quartet-Client")
+        request.setValue(etag, forHTTPHeaderField: "If-None-Match")
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await session.data(for: request)
+        } catch {
+            throw APIError(
+                summary: "无法连接 Quartet",
+                detail: "GET \(endpoint.absoluteString)\n\n\(String(describing: error))",
+                transportFailure: error is URLError
+            )
+        }
+        guard let http = response as? HTTPURLResponse else {
+            throw APIError(summary: "响应无效", detail: "GET \(endpoint.absoluteString)\n\n服务未返回 HTTP 响应。")
+        }
+        let responseETag = http.value(forHTTPHeaderField: "ETag")
+        if http.statusCode == 304 { return (nil, responseETag ?? etag) }
+        let body = String(data: data, encoding: .utf8) ?? "<\(data.count) bytes of non-UTF-8 data>"
+        let detail = "GET \(endpoint.absoluteString)\nHTTP \(http.statusCode)\n\n\(body)"
+        guard (200..<300).contains(http.statusCode) else {
+            let error = APIError(
+                summary: http.statusCode == 401 ? "登录状态已失效" : http.statusCode == 403 ? "权限不足" : "Quartet 请求失败",
+                detail: detail, requestWasRejected: true, httpStatusCode: http.statusCode
+            )
+            await notifyUnauthorizedIfNeeded(status: http.statusCode, error: error)
+            throw error
+        }
+        do {
+            return (try Self.decode(AgentProxyStatus.self, from: data), responseETag)
+        } catch {
+            throw APIError(summary: "无法解析 Quartet 响应", detail: "\(detail)\n\n\(String(describing: error))")
+        }
+    }
+
     func saveAgentPrefs(agentID: String, prefs: AgentPreferences) async throws -> AgentCodeResponse {
         try await request(
             path: "api/v1/config/settings/agent/\(agentID)/prefs",

@@ -60,6 +60,7 @@
 		A10000000000000000000040 /* AgentManagementView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000040 /* AgentManagementView.swift */; };
 		A10000000000000000000041 /* AgentCatalogSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000041 /* AgentCatalogSettingsView.swift */; };
 		A10000000000000000000042 /* AgentEnvSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000042 /* AgentEnvSettingsView.swift */; };
+		A1000000000000000000007F /* AgentProxySettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000007F /* AgentProxySettingsView.swift */; };
 		A10000000000000000000043 /* AgentDefaultsSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000043 /* AgentDefaultsSettingsView.swift */; };
 		A10000000000000000000044 /* AgentRoleSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000044 /* AgentRoleSettingsView.swift */; };
 		A10000000000000000000047 /* MessagePresetSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000047 /* MessagePresetSettingsView.swift */; };
@@ -111,6 +112,7 @@
 		A20000000000000000000040 /* AgentManagementView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentManagementView.swift; sourceTree = "<group>"; };
 		A20000000000000000000041 /* AgentCatalogSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentCatalogSettingsView.swift; sourceTree = "<group>"; };
 		A20000000000000000000042 /* AgentEnvSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentEnvSettingsView.swift; sourceTree = "<group>"; };
+		A2000000000000000000007F /* AgentProxySettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentProxySettingsView.swift; sourceTree = "<group>"; };
 		A20000000000000000000043 /* AgentDefaultsSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentDefaultsSettingsView.swift; sourceTree = "<group>"; };
 		A20000000000000000000044 /* AgentRoleSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentRoleSettingsView.swift; sourceTree = "<group>"; };
 		A20000000000000000000047 /* MessagePresetSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessagePresetSettingsView.swift; sourceTree = "<group>"; };
@@ -353,6 +355,7 @@
 				A20000000000000000000078 /* APNSDevicesView.swift */,
 				A20000000000000000000079 /* PushMessagesView.swift */,
 				A20000000000000000000042 /* AgentEnvSettingsView.swift */,
+				A2000000000000000000007F /* AgentProxySettingsView.swift */,
 				A20000000000000000000043 /* AgentDefaultsSettingsView.swift */,
 				A20000000000000000000044 /* AgentRoleSettingsView.swift */,
 				A20000000000000000000047 /* MessagePresetSettingsView.swift */,
@@ -595,6 +598,7 @@
 				A10000000000000000000078 /* APNSDevicesView.swift in Sources */,
 				A10000000000000000000079 /* PushMessagesView.swift in Sources */,
 				A10000000000000000000042 /* AgentEnvSettingsView.swift in Sources */,
+				A1000000000000000000007F /* AgentProxySettingsView.swift in Sources */,
 				A10000000000000000000043 /* AgentDefaultsSettingsView.swift in Sources */,
 				A10000000000000000000044 /* AgentRoleSettingsView.swift in Sources */,
 				A10000000000000000000047 /* MessagePresetSettingsView.swift in Sources */,

@@ -596,15 +596,14 @@ func note(ctx context.Context, result *StepResult, format string, args ...any) {
 
 // OfficialAntigravityACPVersions reads the installed registry marker and the
 // current ACP Registry release. A missing marker still returns the registry
-// version when that fetch succeeds. Unlike the install flow this probe runs on
-// ordinary page loads, so it stays on the backend process environment.
-func OfficialAntigravityACPVersions(ctx context.Context) (current, latest string, err error) {
+// version when that fetch succeeds.
+func OfficialAntigravityACPVersions(ctx context.Context, env map[string]string) (current, latest string, err error) {
 	root, rootErr := executil.AntigravityACPRoot()
 	if rootErr != nil {
 		return "", "", rootErr
 	}
 	current = readMarker(root, executil.AntigravityACPVersionFile)
-	release, fetchErr := fetchAntigravityACPRelease(ctx, nil)
+	release, fetchErr := fetchAntigravityACPRelease(ctx, env)
 	if fetchErr != nil {
 		if current == "" {
 			return "", "", fetchErr

@@ -177,6 +177,10 @@ struct AgentEnvSettingsView: View {
         ScrollView {
             LazyVStack(spacing: 12) {
                 targetCard
+                if let target = activeTarget, !target.agentId.isEmpty {
+                    AgentProxyBindingView(agentID: target.agentId, canWrite: canWrite)
+                        .id(target.id)
+                }
                 if activeTarget?.cliExecutableEnv.isEmpty == false {
                     cliSourceCard
                 }

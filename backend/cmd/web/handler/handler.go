@@ -21,6 +21,7 @@ import (
 	"github.com/fanlv/quartet/backend/services/agent/probe"
 	"github.com/fanlv/quartet/backend/services/agent/usage"
 	agentversion "github.com/fanlv/quartet/backend/services/agent/versioncheck"
+	"github.com/fanlv/quartet/backend/services/agentproxy"
 	"github.com/fanlv/quartet/backend/services/auth"
 	"github.com/fanlv/quartet/backend/services/config"
 	"github.com/fanlv/quartet/backend/services/einocli"
@@ -122,6 +123,7 @@ type Handler struct {
 	agentAuthentication  *authentication.Service
 	codexAccounts        *codexaccounts.Service
 	settingsService      config.SettingsService
+	agentProxy           *agentproxy.Service
 	promptService        prompt.Service
 	graphService         graph.Service
 	jobService           job.Service
@@ -262,10 +264,12 @@ func newHandler(ctx context.Context, startupCheck bool) (*Handler, error) {
 		return nil, err
 	}
 
-	ss, err := config.NewSettingsService()
+	proxySvc := agentproxy.New(ctx, !startupCheck)
+	ss, err := config.NewSettingsService(proxySvc.EnvAddress)
 	if err != nil {
 		return nil, err
 	}
+	acp.InitEnvProvider(ss.GetACPEnvVars)
 
 	gs, err := graph.NewService()
 	if err != nil {
@@ -320,6 +324,7 @@ func newHandler(ctx context.Context, startupCheck bool) (*Handler, error) {
 		agentCatalog:         agentCatalog,
 		agentExecutions:      newAgentExecutionGate(),
 		settingsService:      ss,
+		agentProxy:           proxySvc,
 		promptService:        ps,
 		graphService:         gs,
 		jobService:           js,
@@ -334,7 +339,7 @@ func newHandler(ctx context.Context, startupCheck bool) (*Handler, error) {
 		systemStats:          systemstats.NewService(ctx),
 		usageModelAliases:    make(map[string]string),
 		usageService:         usage.NewService(ss, agentCatalog),
-		agentVersions:        agentversion.NewService(agentCatalog),
+		agentVersions:        agentversion.NewService(agentCatalog, ss.GetACPEnvVars),
 		acpProbeCache:        acpProbeCache,
 		einoCLI:              einocli.NewService(),
 		skillsService:        skillsSvc,

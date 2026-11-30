@@ -17,6 +17,7 @@ import { WorkspacesSettings } from './WorkspacesSettings';
 import { LogsSettings } from './LogsSettings';
 import { DataManagementSettings } from './DataManagementSettings';
 import { APNSSettings } from './APNSSettings';
+import { AgentProxySettings } from './AgentProxySettings';
 import { MessagePresetSettings } from './MessagePresetSettings';
 import type { SettingsTab } from './Settings';
 import './WeChatSettings.css';
@@ -68,6 +69,8 @@ export function SettingsPanel({
       return <WeChatSettings />;
     case 'storage':
       return <DataManagementSettings onHistoryChanged={onSettingsChanged} />;
+    case 'proxy':
+      return <AgentProxySettings />;
     case 'apns':
       return <APNSSettings />;
     case 'logs':

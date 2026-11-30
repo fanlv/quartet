@@ -271,6 +271,7 @@ func loggerMiddleware() app.HandlerFunc {
 
 		var reqBody, respBody string
 		if strings.HasPrefix(reqPath, "/api/v1/auth/") || strings.HasPrefix(reqPath, "/api/v1/push/") ||
+			strings.HasPrefix(reqPath, "/api/v1/system/agent-proxy") ||
 			strings.HasPrefix(reqPath, "/api/v1/system/apns") || strings.HasPrefix(reqPath, "/api/v1/agent/codex/accounts") ||
 			reqPath == "/api/v1/users" || strings.HasSuffix(reqPath, "/reset-password") {
 			reqBody = "[redacted authentication payload]"

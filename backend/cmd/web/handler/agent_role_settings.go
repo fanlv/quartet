@@ -137,6 +137,10 @@ func (h *Handler) SaveAgentEnvVars(ctx context.Context, c *app.RequestContext) {
 		httputil.BadRequest(c, err.Error())
 		return
 	}
+	h.writeAgentEnvSaveResult(ctx, c, agentID, version, changed)
+}
+
+func (h *Handler) writeAgentEnvSaveResult(ctx context.Context, c *app.RequestContext, agentID string, version int64, changed bool) {
 	if changed {
 		h.acpAgentService.DeleteByAgentIdentifiers(probe.ACPAgentEnvLookupKeys(agentID))
 		response := map[string]any{"code": 0, "version": version, "changed": true}

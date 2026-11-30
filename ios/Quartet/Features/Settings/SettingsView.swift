@@ -220,6 +220,8 @@ struct SettingsView: View {
 
     private var systemSection: some View {
         settingsSection("系统管理") {
+            settingsLink(title: "代理", icon: "network", identifier: "settings-agent-proxy") { AgentProxySettingsView() }
+            settingsDivider
             settingsLink(
                 title: "数据管理",
                 icon: "internaldrive",

@@ -22,7 +22,6 @@ import (
 	acpagent "github.com/fanlv/quartet/backend/pkg/acp"
 	"github.com/fanlv/quartet/backend/pkg/logger"
 	"github.com/fanlv/quartet/backend/pkg/messaging/media"
-	svcacp "github.com/fanlv/quartet/backend/services/agent/acp"
 	acpprobe "github.com/fanlv/quartet/backend/services/agent/probe"
 	"github.com/fanlv/quartet/backend/services/auth"
 	"github.com/fanlv/quartet/backend/types/consts"
@@ -261,17 +260,9 @@ func main() {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 
-	// Register ACP command allowlist and settings-backed env provider
-	// before anything constructs an ACP connection. backend/pkg/acp rejects
-	// unregistered commands and skips env injection when no provider is
-	// installed, and handler.NewHandler initializes the ACP probe cache
-	// which opens real NewConn subprocesses — so these two registrations
-	// must land BEFORE NewHandler, not after it. Split from init() (was
-	// backend/services/agent/acp/env.go + backend/services/agent/probe/probe.go) so
-	// startup wiring is visible here instead of piggybacking on import
-	// ordering.
+	// Register the ACP command allowlist before handler initialization
+	// can start any Agent probes.
 	acpprobe.InitAllowedAgentCommands()
-	svcacp.InitEnvProvider()
 
 	// Clean up orphaned ACP subprocesses left by a previous crash before
 	// creating any new connections. Must run BEFORE handler.NewHandler,

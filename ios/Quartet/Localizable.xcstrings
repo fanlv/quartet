@@ -1,6 +1,156 @@
 {
   "sourceLanguage" : "zh-Hans",
   "strings" : {
+    "代理": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Proxy" } } }
+    },
+    "内核未安装": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Core is not installed" } } }
+    },
+    "代理已停用": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Proxy is stopped" } } }
+    },
+    "正在启动代理…": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Starting proxy…" } } }
+    },
+    "代理已就绪": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Proxy is ready" } } }
+    },
+    "代理维护中": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Proxy maintenance" } } }
+    },
+    "代理不可用": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Proxy is unavailable" } } }
+    },
+    "订阅和 Agent 绑定会保留。": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Subscriptions and Agent bindings will be kept." } } }
+    },
+    "正在加载代理设置…": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Loading proxy settings…" } } }
+    },
+    "卸载 Mihomo？": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Uninstall Mihomo?" } } }
+    },
+    "删除订阅？": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Delete subscription?" } } }
+    },
+    "删除订阅": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Delete subscription" } } }
+    },
+    "删除「%@」及其全部节点和测速结果？": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Delete “%@” and all of its nodes and test results?" } } }
+    },
+    "安装 Mihomo": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Install Mihomo" } } }
+    },
+    "更新到 %@": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Update to %@" } } }
+    },
+    "卸载 Mihomo": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Uninstall Mihomo" } } }
+    },
+    "停用代理": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Stop proxy" } } }
+    },
+    "启用代理": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Start proxy" } } }
+    },
+    "已选节点的订阅配置已变更。请重新选择节点。": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "The selected node has changed in its subscription. Select a node again." } } }
+    },
+    "订阅与节点": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Subscriptions and nodes" } } }
+    },
+    "订阅名称": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Subscription name" } } }
+    },
+    "HTTPS 订阅地址": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "HTTPS subscription URL" } } }
+    },
+    "导入订阅": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Import subscription" } } }
+    },
+    "暂无订阅": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "No subscriptions" } } }
+    },
+    "添加订阅": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Add subscription" } } }
+    },
+    "更新全部订阅": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Refresh all subscriptions" } } }
+    },
+    "全部测速": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Test all nodes" } } }
+    },
+    "按延迟排序": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Sort by latency" } } }
+    },
+    "新增 %d · 变更 %d · 移除 %d": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Added %d · Changed %d · Removed %d" } } }
+    },
+    "更新订阅": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Refresh subscription" } } }
+    },
+    "订阅测速": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Test subscription" } } }
+    },
+    "已选中": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Selected" } } }
+    },
+    "测速": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Test" } } }
+    },
+    "使用节点": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Use node" } } }
+    },
+    "未测速": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Untested" } } }
+    },
+    "%d 毫秒": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "%d ms" } } }
+    },
+    "连接失败": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Connection failed" } } }
+    },
+    "正在下载内核…": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Downloading the core…" } } }
+    },
+    "正在验证内核…": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Verifying the core…" } } }
+    },
+    "等待已有连接结束…": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Waiting for existing connections…" } } }
+    },
+    "正在更新订阅…": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Refreshing subscriptions…" } } }
+    },
+    "正在测速…": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Testing nodes…" } } }
+    },
+    "操作完成": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Operation complete" } } }
+    },
+    "Quartet 代理": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Quartet proxy" } } }
+    },
+    "取消使用后恢复下方的手工代理设置。": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "The manual proxy settings below take effect again when you remove this binding." } } }
+    },
+    "当前 NO_PROXY 包含 *，支持该规则的请求会直连。": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "NO_PROXY includes *. Clients that honor this rule connect directly." } } }
+    },
+    "取消使用代理": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Stop using proxy" } } }
+    },
+    "使用 Quartet 代理": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Use Quartet proxy" } } }
+    },
+    "代理操作详情": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Proxy operation details" } } }
+    },
+    "查看代理详情": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "View proxy details" } } }
+    },
     "下载推送消息": {
       "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Download push messages" } } }
     },

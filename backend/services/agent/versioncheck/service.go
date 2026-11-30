@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/fanlv/quartet/backend/pkg/executil"
+	"github.com/fanlv/quartet/backend/pkg/httputil"
 	"github.com/fanlv/quartet/backend/services/agent/catalog"
 	agentinstall "github.com/fanlv/quartet/backend/services/agent/install"
 	"github.com/fanlv/quartet/backend/types/model"
@@ -33,14 +34,20 @@ var versionPattern = regexp.MustCompile(`\bv?([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za
 
 type Service struct {
 	catalog *catalog.Service
+	env     func(string) map[string]string
 
 	mu        sync.Mutex
 	cached    []model.AgentVersionInfo
 	checkedAt time.Time
 }
 
-func NewService(agentCatalog *catalog.Service) *Service {
-	return &Service{catalog: agentCatalog}
+func NewService(agentCatalog *catalog.Service, env func(string) map[string]string) *Service {
+	return &Service{catalog: agentCatalog, env: env}
+}
+
+type versionTarget struct {
+	name  string
+	proxy httputil.AgentProxyConfig
 }
 
 // Invalidate drops the process-local result cache after an install, upgrade
@@ -69,9 +76,10 @@ func (s *Service) Check(ctx context.Context, force bool) ([]model.AgentVersionIn
 	}
 
 	infos := make([]model.AgentVersionInfo, 0, len(entries))
-	npmRefs := make(map[string][]componentRef)
-	publishedVersionRefs := make(map[string][]componentRef)
-	publishedURLRefs := make(map[string][]componentRef)
+	npmRefs := make(map[versionTarget][]componentRef)
+	publishedVersionRefs := make(map[versionTarget][]componentRef)
+	publishedURLRefs := make(map[versionTarget][]componentRef)
+	proxies := make(map[string]httputil.AgentProxyConfig)
 	binaryTasks := make([]binaryTask, 0)
 	var registryRefs []componentRef
 	checker := agentinstall.Checker{}
@@ -123,6 +131,8 @@ func (s *Service) Check(ctx context.Context, force bool) ([]model.AgentVersionIn
 		if !installed.Installed {
 			continue
 		}
+		proxy := httputil.AgentProxyFromEnv(s.env(agentID))
+		proxies[agentID] = proxy
 
 		infoIndex := len(infos)
 		infos = append(infos, model.AgentVersionInfo{
@@ -135,7 +145,8 @@ func (s *Service) Check(ctx context.Context, force bool) ([]model.AgentVersionIn
 				Name: pkg,
 				Kind: "npm",
 			})
-			npmRefs[pkg] = append(npmRefs[pkg], componentRef{infoIndex: infoIndex, componentIndex: componentIndex})
+			target := versionTarget{name: pkg, proxy: proxy}
+			npmRefs[target] = append(npmRefs[target], componentRef{infoIndex: infoIndex, componentIndex: componentIndex})
 		}
 		if probeBinary {
 			componentIndex := len(infos[infoIndex].Components)
@@ -153,8 +164,9 @@ func (s *Service) Check(ctx context.Context, force bool) ([]model.AgentVersionIn
 				versionPackage: versionPackage, versionPackageByMajor: versionPackageByMajor,
 			})
 			if versionURL != "" {
-				publishedURLRefs[versionURL] = append(
-					publishedURLRefs[versionURL],
+				target := versionTarget{name: versionURL, proxy: proxy}
+				publishedURLRefs[target] = append(
+					publishedURLRefs[target],
 					componentRef{infoIndex: infoIndex, componentIndex: componentIndex},
 				)
 			}
@@ -169,18 +181,25 @@ func (s *Service) Check(ctx context.Context, force bool) ([]model.AgentVersionIn
 		}
 	}
 
-	if len(npmRefs) > 0 {
-		snapshot, npmErr := inspectNPM(ctx)
-		for pkg, refs := range npmRefs {
-			component := model.AgentVersionComponent{Name: pkg, Kind: "npm"}
-			if npmErr != nil {
-				component.Error = npmErr.Error()
-			} else {
-				component = snapshot.component(ctx, pkg)
-			}
-			for _, ref := range refs {
-				infos[ref.infoIndex].Components[ref.componentIndex] = component
-			}
+	type npmResult struct {
+		snapshot *npmSnapshot
+		err      error
+	}
+	snapshots := make(map[httputil.AgentProxyConfig]npmResult)
+	for target, refs := range npmRefs {
+		result, exists := snapshots[target.proxy]
+		if !exists {
+			result.snapshot, result.err = inspectNPM(ctx, target.proxy.Env())
+			snapshots[target.proxy] = result
+		}
+		component := model.AgentVersionComponent{Name: target.name, Kind: "npm"}
+		if result.err != nil {
+			component.Error = result.err.Error()
+		} else {
+			component = result.snapshot.component(ctx, target.name, target.proxy.Env())
+		}
+		for _, ref := range refs {
+			infos[ref.infoIndex].Components[ref.componentIndex] = component
 		}
 	}
 
@@ -197,23 +216,22 @@ func (s *Service) Check(ctx context.Context, force bool) ([]model.AgentVersionIn
 		}
 		if pkg != "" {
 			ref := componentRef{infoIndex: task.infoIndex, componentIndex: task.componentIndex}
-			publishedVersionRefs[pkg] = append(publishedVersionRefs[pkg], ref)
+			target := versionTarget{name: pkg, proxy: proxies[infos[task.infoIndex].AgentID]}
+			publishedVersionRefs[target] = append(publishedVersionRefs[target], ref)
 		}
 	}
-	if len(registryRefs) > 0 {
-		current, latest, versionErr := agentinstall.OfficialAntigravityACPVersions(ctx)
-		for _, ref := range registryRefs {
-			component := &infos[ref.infoIndex].Components[ref.componentIndex]
-			component.CurrentVersion = current
-			component.LatestVersion = latest
-			if versionErr != nil {
-				component.Error = versionErr.Error()
-			}
-			component.UpdateAvailable = semanticVersionLess(current, latest)
+	for _, ref := range registryRefs {
+		current, latest, versionErr := agentinstall.OfficialAntigravityACPVersions(ctx, proxies[infos[ref.infoIndex].AgentID].Env())
+		component := &infos[ref.infoIndex].Components[ref.componentIndex]
+		component.CurrentVersion = current
+		component.LatestVersion = latest
+		if versionErr != nil {
+			component.Error = versionErr.Error()
 		}
+		component.UpdateAvailable = semanticVersionLess(current, latest)
 	}
-	for pkg, refs := range publishedVersionRefs {
-		latest, latestErr := inspectNPMLatest(ctx, pkg)
+	for target, refs := range publishedVersionRefs {
+		latest, latestErr := inspectNPMLatest(ctx, target.name, target.proxy.Env())
 		for _, ref := range refs {
 			component := &infos[ref.infoIndex].Components[ref.componentIndex]
 			if latestErr != nil {
@@ -224,8 +242,8 @@ func (s *Service) Check(ctx context.Context, force bool) ([]model.AgentVersionIn
 			component.UpdateAvailable = semanticVersionLess(component.CurrentVersion, latest)
 		}
 	}
-	for versionURL, refs := range publishedURLRefs {
-		latest, latestErr := inspectLatestVersionURL(ctx, versionURL)
+	for target, refs := range publishedURLRefs {
+		latest, latestErr := inspectLatestVersionURL(ctx, target.name, target.proxy)
 		for _, ref := range refs {
 			component := &infos[ref.infoIndex].Components[ref.componentIndex]
 			if latestErr != nil {
@@ -341,8 +359,8 @@ type npmSnapshot struct {
 	outdated map[string]npmOutdatedEntry
 }
 
-func inspectNPM(ctx context.Context) (*npmSnapshot, error) {
-	listStdout, listStderr, listExit, listErr := runCommand(ctx, npmCommandTimeout, "npm", "ls", "-g", "--depth=0", "--json")
+func inspectNPM(ctx context.Context, env map[string]string) (*npmSnapshot, error) {
+	listStdout, listStderr, listExit, listErr := runCommand(ctx, npmCommandTimeout, env, "npm", "ls", "-g", "--depth=0", "--json")
 	if listErr != nil && listExit != 1 {
 		return nil, commandError([]string{"npm", "ls", "-g", "--depth=0", "--json"}, listErr, listStdout, listStderr)
 	}
@@ -351,7 +369,7 @@ func inspectNPM(ctx context.Context) (*npmSnapshot, error) {
 		return nil, fmt.Errorf("parse npm global package list failed: %v\nstdout:\n%s\nstderr:\n%s", err, listStdout, listStderr)
 	}
 
-	outdatedStdout, outdatedStderr, outdatedExit, outdatedErr := runCommand(ctx, npmCommandTimeout, "npm", "outdated", "-g", "--depth=0", "--json")
+	outdatedStdout, outdatedStderr, outdatedExit, outdatedErr := runCommand(ctx, npmCommandTimeout, env, "npm", "outdated", "-g", "--depth=0", "--json")
 	if outdatedErr != nil && outdatedExit != 1 {
 		return nil, commandError([]string{"npm", "outdated", "-g", "--depth=0", "--json"}, outdatedErr, outdatedStdout, outdatedStderr)
 	}
@@ -392,7 +410,7 @@ func decodeOutdatedEntry(raw json.RawMessage) (npmOutdatedEntry, bool) {
 	return entries[0], true
 }
 
-func (s *npmSnapshot) component(ctx context.Context, pkg string) model.AgentVersionComponent {
+func (s *npmSnapshot) component(ctx context.Context, pkg string, env map[string]string) model.AgentVersionComponent {
 	component := model.AgentVersionComponent{Name: pkg, Kind: "npm", CurrentVersion: s.current[pkg]}
 	if outdated, ok := s.outdated[pkg]; ok {
 		if component.CurrentVersion == "" {
@@ -403,7 +421,7 @@ func (s *npmSnapshot) component(ctx context.Context, pkg string) model.AgentVers
 		component.LatestVersion = component.CurrentVersion
 	}
 	if component.CurrentVersion == "" {
-		latest, err := inspectNPMLatest(ctx, pkg)
+		latest, err := inspectNPMLatest(ctx, pkg, env)
 		if err != nil {
 			component.Error = err.Error()
 			return component
@@ -417,8 +435,8 @@ func (s *npmSnapshot) component(ctx context.Context, pkg string) model.AgentVers
 	return component
 }
 
-func inspectNPMLatest(ctx context.Context, pkg string) (string, error) {
-	stdout, stderr, exitCode, err := runCommand(ctx, npmCommandTimeout, "npm", "view", pkg, "version", "--json")
+func inspectNPMLatest(ctx context.Context, pkg string, env map[string]string) (string, error) {
+	stdout, stderr, exitCode, err := runCommand(ctx, npmCommandTimeout, env, "npm", "view", pkg, "version", "--json")
 	if err != nil || exitCode != 0 {
 		return "", commandError([]string{"npm", "view", pkg, "version", "--json"}, err, stdout, stderr)
 	}
@@ -429,14 +447,16 @@ func inspectNPMLatest(ctx context.Context, pkg string) (string, error) {
 	return version, nil
 }
 
-func inspectLatestVersionURL(ctx context.Context, versionURL string) (string, error) {
+func inspectLatestVersionURL(ctx context.Context, versionURL string, proxy httputil.AgentProxyConfig) (string, error) {
 	requestCtx, cancel := context.WithTimeout(ctx, binaryTimeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(requestCtx, http.MethodGet, versionURL, nil)
 	if err != nil {
 		return "", fmt.Errorf("build latest-version request for %q failed: %w", versionURL, err)
 	}
-	resp, err := http.DefaultClient.Do(req)
+	client := proxy.Client()
+	defer client.CloseIdleConnections()
+	resp, err := client.Do(req)
 	if err != nil {
 		return "", fmt.Errorf("fetch latest version from %q failed: %w", versionURL, err)
 	}
@@ -460,11 +480,15 @@ func inspectLatestVersionURL(ctx context.Context, versionURL string) (string, er
 	return version, nil
 }
 
-func runCommand(ctx context.Context, timeout time.Duration, program string, args ...string) (string, string, int, error) {
+func runCommand(ctx context.Context, timeout time.Duration, env map[string]string, program string, args ...string) (string, string, int, error) {
 	commandCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	var stdout, stderr bytes.Buffer
 	cmd := executil.CommandContext(commandCtx, program, args...)
+	cmd.Env = cmd.Environ()
+	for key, value := range env {
+		cmd.Env = append(cmd.Env, key+"="+value)
+	}
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	err := cmd.Run()

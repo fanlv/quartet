@@ -1703,6 +1703,17 @@ final class AppModel: ObservableObject {
         try makeClient()
     }
 
+    var currentConnectionGeneration: UInt64 { connectionGeneration }
+
+    func agentProxyBinding(agentID: String) async throws -> AgentProxyBindingStatus {
+        if isRunningUITests {
+            return AgentProxyBindingStatus(
+                status: .uninstalled, address: nil, nodeName: nil, error: nil, bound: false, bypassAll: false
+            )
+        }
+        return try await makeClient().agentProxyBinding(agentID: agentID)
+    }
+
     func apnsDeviceSettings() async throws -> APNSDeviceSettings {
         guard isRunningUITests else { return try await makeClient().apnsDeviceSettings() }
         return APNSDeviceSettings(devices: [], configurationError: nil)

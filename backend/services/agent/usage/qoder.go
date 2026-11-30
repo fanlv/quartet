@@ -75,7 +75,8 @@ func (s *serviceImpl) QoderUsage(ctx context.Context) (*model.QoderUsage, error)
 		return nil, err
 	}
 
-	client := &http.Client{Timeout: 25 * time.Second}
+	client := usageClientForEnv(s.effectiveACPEnv(qoderBin))
+	defer client.CloseIdleConnections()
 	body, err := fetchQoderQuota(ctx, client, token)
 	if err != nil {
 		return nil, err
