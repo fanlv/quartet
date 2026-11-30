@@ -134,15 +134,7 @@
     "submitting": "Submitting…"
   },
   "sidebar": {
-    "newChat": "New Chat",
-    "jobHistory": "Job History",
-    "loading": "Loading...",
-    "noConversations": "No conversations yet",
-    "loadMore": "Load more",
-    "loadingMore": "Loading…",
-    "settings": "Settings",
     "deleteJob": "Delete Job",
-    "deleteConfirmMessage": "Are you sure you want to delete \"{{title}}\"?",
     "noAgentsAvailable": "No agents available",
     "selectAgent": "Select Agent"
   },
@@ -705,10 +697,7 @@
       "language": "Language",
       "languageDesc": "Select the interface language. It takes effect immediately and is stored in the instance settings, shared by every domain and device",
       "username": "Username",
-      "usernamePlaceholder": "User",
-      "usernameDesc": "Username displayed in chat interface, default is User",
       "avatar": "Avatar URL",
-      "avatarPlaceholder": "https://example.com/avatar.png",
       "avatarDesc": "Image URL for user avatar, leave empty for default",
       "agentRoles": "Agent Roles",
       "titleGenerationAgent": "Title Generation Agent",
@@ -1168,21 +1157,8 @@
   "cron": {
     "presets": {
       "everyHour": "Every hour",
-      "everyHourDesc": "At the top of every hour",
       "everyDay9": "Daily 9:00",
-      "everyDay9Desc": "Every day at 9:00 AM",
-      "everyDay18": "Daily 18:00",
-      "everyDay18Desc": "Every day at 6:00 PM",
-      "weekday9": "Weekdays 9:00",
-      "weekday9Desc": "Mon–Fri at 9:00",
-      "everyMonday9": "Monday 9:00",
-      "everyMonday9Desc": "Every Monday at 9:00",
-      "every30min": "Every 30 min",
-      "every30minDesc": "Every half hour",
-      "every5min": "Every 5 min",
-      "every5minDesc": "Every 5 minutes",
-      "every1min": "Every 1 min",
-      "every1minDesc": "Every minute"
+      "everyMonday9": "Monday 9:00"
     },
     "human": {
       "everyMinute": "Every minute",
@@ -1204,56 +1180,8 @@
       "0,6": "Weekends"
     },
     "tabs": {
-      "preset": "Presets",
       "custom": "Custom"
-    },
-    "validation": {
-      "fiveFields": "Requires 5 fields: min hour day month weekday"
-    },
-    "placeholder": "min hour day month weekday  e.g. 0 9 * * 1-5",
-    "help": "Format: min(0-59) hour(0-23) day(1-31) month(1-12) weekday(0-6, 0=Sun)"
-  },
-  "schedule": {
-    "createTitle": "New Scheduled Task",
-    "editTitle": "Edit Scheduled Task",
-    "selectGraphWorkflow": "Select Workflow Template",
-    "noGraphWorkflows": "No workflow templates yet. Please save one from the workflow page first",
-    "loadingGraphWorkflows": "Loading workflow templates...",
-    "graphWorkflowLoadFailed": "Failed to load workflow templates",
-    "selectGraphWorkflowPlaceholder": "Select workflow template...",
-    "selectGraphWorkflowRequired": "Please select a workflow template",
-    "graphWorkflowOption": "{{name}} ({{workspace}})",
-    "graphWorkflowPreview": "Selected workflow: {{nodes}} node(s), {{edges}} edge(s)",
-    "graphWorkflowWorkspace": "Workflow workspace: {{workspace}}",
-    "workflowWorkspaceUnbound": "Unbound workflow",
-    "graphWorkflowDeleted": "The referenced workflow template no longer exists or was deleted. Please choose another one",
-    "graphWorkflowWarnings": "Skipped workflow files",
-    "missingGraphWorkflowOption": "Missing: {{id}}",
-    "taskName": "Task Name",
-    "taskNamePlaceholder": "e.g.: Daily Code Review",
-    "taskNameRequired": "Please enter task name",
-    "workspaceBinding": "Workspace Binding",
-    "bindCurrent": "Bind to current workspace",
-    "unboundHint": "Independent of workspace (uses default workspace at trigger time)",
-    "boundWorkspace": "Bound workspace",
-    "boundWorkspaceDefault": "Default workspace (used at trigger time)",
-    "missingWorkspaceOption": "Missing: {{id}}",
-    "enable": "Enable on this machine",
-    "frequency": "Frequency",
-    "advanced": "Advanced Options",
-    "maxConcurrent": "Max Concurrent",
-    "maxConcurrentHint": "Skip trigger if previous run not finished",
-    "timeout": "Timeout (minutes)",
-    "timeoutHint": "0 means no limit",
-    "runInfo": "Run Information",
-    "runCount": "Executed {{count}} time(s)",
-    "lastRun": "Last run:",
-    "nextRun": "Next run:",
-    "lastStatus": "Last status:",
-    "lastTriggerError": "Trigger failure reason",
-    "openLastRunJob": "Open last run record for the full error",
-    "triggerNow": "Run Now",
-    "triggering": "Running..."
+    }
   },
   "message": {
     "systemMessage": "System Message",

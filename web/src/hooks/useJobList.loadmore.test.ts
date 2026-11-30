@@ -68,7 +68,7 @@ describe('useJobList loadMore vs polling', () => {
     })
     await waitFor(() => expect(appendFetchCount).toBeGreaterThan(0))
 
-    // VirtualList can re-arm after leaving the bottom threshold. If that
+    // Scrolling away from the bottom can re-arm the load-more trigger. If that
     // happens before this request settles, the hook must not fetch the same
     // cursor again.
     expect(appendFetchCount).toBe(1)

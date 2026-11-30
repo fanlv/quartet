@@ -299,7 +299,6 @@
   flex: 0 0 auto;
 }
 
-.graph-workflow-row-meta,
 .graph-workflow-row-date,
 .graph-empty {
   color: #5d6c62;
@@ -385,70 +384,6 @@
   display: none;
 }
 
-.graph-form-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
-  gap: 12px;
-  padding: 14px;
-  border-bottom: 1px solid rgba(15, 23, 42, 0.07);
-}
-
-.graph-field,
-.graph-json-field {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-}
-
-.graph-field span,
-.graph-json-field span {
-  color: #46564b;
-  font-size: var(--text-caption);
-  font-weight: 700;
-}
-
-.graph-field input,
-.graph-json-field textarea {
-  width: 100%;
-  box-sizing: border-box;
-  border: 1px solid #dbe3ef;
-  border-radius: 8px;
-  background: var(--surface);
-  color: #101b13;
-  outline: none;
-  font: inherit;
-  font-size: var(--text-compact-input);
-}
-
-.graph-field input {
-  height: 34px;
-  padding: 0 10px;
-  font-size: var(--text-compact-input);
-}
-
-.graph-json-field {
-  flex: 1;
-  min-height: 0;
-  padding: 14px;
-}
-
-.graph-json-field textarea {
-  flex: 1;
-  min-height: 260px;
-  resize: none;
-  padding: 12px;
-  font-family: 'SF Mono', 'Monaco', 'Menlo', 'Consolas', monospace;
-  font-size: var(--text-caption);
-  line-height: 1.55;
-}
-
-.graph-field input:focus,
-.graph-json-field textarea:focus {
-  border-color: #86efac;
-  box-shadow: 0 0 0 3px rgba(45, 212, 191, 0.16);
-}
-
 .graph-status {
   margin: 0 14px 14px;
   padding: 10px 12px;
@@ -482,47 +417,6 @@
   font-size: var(--text-caption);
   line-height: 1.35;
   text-align: right;
-}
-
-.graph-event-list {
-  min-height: 0;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding-right: 4px;
-}
-
-.graph-event-row {
-  display: grid;
-  grid-template-columns: 150px minmax(0, 1fr);
-  gap: 10px;
-  align-items: start;
-  padding: 8px 10px;
-  border: 1px solid #dbe4dd;
-  border-radius: 8px;
-  background: var(--surface);
-  color: #2d3d32;
-  font-size: var(--text-caption);
-  line-height: 1.4;
-}
-
-.graph-event-row.event-instanceFailed,
-.graph-event-row.event-error {
-  border-color: #fecaca;
-  background: #fff7f7;
-  color: #991b1b;
-}
-
-.graph-event-type {
-  color: #047857;
-  font-weight: 800;
-  overflow-wrap: anywhere;
-}
-
-.graph-event-text {
-  min-width: 0;
-  overflow-wrap: anywhere;
 }
 
 @media (max-width: 768px) {
@@ -581,10 +475,6 @@
     flex-direction: column;
     align-items: stretch;
     gap: 10px;
-  }
-
-  .graph-form-grid {
-    grid-template-columns: 1fr;
   }
 
   .graph-editor-title {
@@ -667,10 +557,6 @@
   .graph-actions-menu .graph-danger-btn {
     width: 100%;
     justify-content: flex-start;
-  }
-
-  .graph-event-row {
-    grid-template-columns: 1fr;
   }
 
   .graph-run-progress {

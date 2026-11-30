@@ -1,5 +1,3 @@
-/* Graph canvas node visuals — ported from public/workflow-builder-rf.html. */
-
 .qg-node {
   width: 200px;
   background: var(--graph-panel, #0f1712);

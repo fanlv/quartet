@@ -78,12 +78,6 @@
   user-select: text;
 }
 
-.auth-gate-input-row {
-  display: flex;
-  gap: 8px;
-  margin-bottom: 14px;
-}
-
 .auth-gate-form {
   display: flex;
   flex-direction: column;
@@ -120,10 +114,6 @@
   display: flex;
   gap: 8px;
   justify-content: flex-end;
-}
-
-.auth-gate-btn-paste {
-  margin-right: auto;
 }
 
 .auth-gate-btn {

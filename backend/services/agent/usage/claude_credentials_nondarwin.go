@@ -1,13 +1,16 @@
+//go:build !darwin
+
 package usage
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 )
 
-func readClaudeCodeCredentialsFile() (claudeCodeCredentials, string, error) {
+func readClaudeCodeCredentials(_ context.Context) (claudeCodeCredentials, string, error) {
 	var credentials claudeCodeCredentials
 	home, err := os.UserHomeDir()
 	if err != nil {

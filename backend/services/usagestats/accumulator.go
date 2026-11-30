@@ -46,28 +46,7 @@ func NewAccumulator() *Accumulator {
 	return &Accumulator{}
 }
 
-// OnAssistantMessageEnd marks one finished assistant text segment. The
-// message argument is the in-memory schema.Message used to estimate
-// tokens via the existing tokenizer cache; pass nil to count only.
-func (a *Accumulator) OnAssistantMessageEnd(ctx context.Context, msg *schema.Message) {
-	a.assistantCount++
-	if msg != nil {
-		a.tokens.Assistant += tokenizer.MessageTokenCounter(ctx, msg)
-	}
-}
-
-// OnThoughtMessageEnd marks one finished thought / Deep Think segment.
-func (a *Accumulator) OnThoughtMessageEnd(ctx context.Context, msg *schema.Message) {
-	a.thoughtCount++
-	if msg != nil {
-		a.tokens.Thought += tokenizer.MessageTokenCounter(ctx, msg)
-	}
-}
-
-// OnAssistantText / OnThoughtText are the no-message fallbacks used when
-// the Agent event handler does not have a schema.Message to pass (e.g.
-// during streaming the text is concatenated locally). The cost is one
-// tokenize pass over the raw text.
+// OnAssistantText counts a finished assistant segment and estimates its tokens.
 func (a *Accumulator) OnAssistantText(ctx context.Context, text string) {
 	a.assistantCount++
 	a.tokens.Assistant += estimateText(ctx, schema.Assistant, text)
@@ -231,13 +210,6 @@ func (a *Accumulator) FinalizeEstimate(inputEstimate int) {
 // input or local whole-context estimate.
 func (a *Accumulator) SetImageEstimate(tokens int) {
 	a.tokens.ImageEstimate = max(0, tokens)
-}
-
-// HasProviderUsage reports whether this accumulator has received authoritative
-// provider usage. It is useful to callers deciding whether a fallback estimate
-// still needs to be finalized.
-func (a *Accumulator) HasProviderUsage() bool {
-	return a != nil && a.providerUsage
 }
 
 // Merge adds a completed attempt into this accumulator. Provider and estimated

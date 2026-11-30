@@ -80,7 +80,6 @@ type Service interface {
 	UpdateWorkflow(ctx context.Context, id string, req *model.UpdateGraphWorkflowRequest) (*model.GraphWorkflow, error)
 	DeleteWorkflow(ctx context.Context, id string, expectedUpdatedAt *time.Time) error
 	CreateRunJob(ctx context.Context, req *model.StartGraphRunRequest, jobs jobsvc.Service, workspaces workspacesvc.Service) (*model.Job, error)
-	CreateScheduledRunJob(ctx context.Context, task *model.ScheduledTask, jobs jobsvc.Service, workspaces workspacesvc.Service) (*model.Job, error)
 	// ValidateConfig runs the full static legality check without persisting.
 	ValidateConfig(ctx context.Context, cfg *model.GraphConfig) []model.GraphValidationError
 	StartRun(ctx context.Context, req *model.StartGraphRunRequest, runner Runner, jobs JobStateSink) (*model.GraphRun, error)
@@ -875,7 +874,7 @@ func (s *serviceImpl) CreateRunJob(ctx context.Context, req *model.StartGraphRun
 	if err != nil {
 		return nil, err
 	}
-	wsID, workdir, _, err := resolveGraphRunWorkspace(ctx, firstNonEmpty(req.WorkspaceID, cfg.WorkspaceID), firstNonEmpty(req.Workdir, cfg.Workdir), workspaces, false, "")
+	wsID, workdir, err := resolveGraphRunWorkspace(firstNonEmpty(req.WorkspaceID, cfg.WorkspaceID), firstNonEmpty(req.Workdir, cfg.Workdir), workspaces)
 	if err != nil {
 		return nil, err
 	}
@@ -902,72 +901,35 @@ func (s *serviceImpl) CreateRunJob(ctx context.Context, req *model.StartGraphRun
 	return j, nil
 }
 
-func (s *serviceImpl) CreateScheduledRunJob(ctx context.Context, task *model.ScheduledTask, jobs jobsvc.Service, workspaces workspacesvc.Service) (*model.Job, error) {
-	if task == nil {
-		return nil, fmt.Errorf("scheduled task is required")
-	}
-	if jobs == nil {
-		return nil, fmt.Errorf("job service is required")
-	}
-	wsID, workdir, _, err := resolveGraphRunWorkspace(ctx, task.WorkspaceID, task.Workdir, workspaces, true, task.ID)
-	if err != nil {
-		return nil, err
-	}
-	j := model.NewJob(workdir, wsID)
-	j.Mode = model.JobModeGraph
-	j.ScheduleID = task.ID
-	j.Title = consts.ScheduleJobTitlePrefix + task.Name + " (" + time.Now().Format("15:04") + ")"
-	if err := jobs.Create(j); err != nil {
-		return nil, err
-	}
-	return j, nil
-}
-
 func isInvalidIDError(err error) bool {
 	return errors.Is(err, os.ErrInvalid) || errors.Is(err, os.ErrPermission)
 }
 
-func resolveGraphRunWorkspace(ctx context.Context, requestedWorkspaceID, requestedWorkdir string, workspaces workspacesvc.Service, allowScheduleFallback bool, scheduleID string) (wsID, workdir string, ws *model.Workspace, err error) {
+func resolveGraphRunWorkspace(requestedWorkspaceID, requestedWorkdir string, workspaces workspacesvc.Service) (wsID, workdir string, err error) {
 	if workspaces == nil {
-		return "", "", nil, fmt.Errorf("workspace service is required")
+		return "", "", fmt.Errorf("workspace service is required")
 	}
 	wsID = requestedWorkspaceID
 	workdir = requestedWorkdir
 	if wsID == "" {
 		wsID = consts.DefaultWorkspaceID
 	}
-	var ok bool
-	ws, ok = workspaces.Get(wsID)
+	ws, ok := workspaces.Get(wsID)
 	if !ok {
-		if !allowScheduleFallback {
-			return "", "", nil, fmt.Errorf("%w: workspace %s not found", ErrWorkflowBadRequest, wsID)
-		}
-		logger.Warnf(ctx, "[ScheduleTrigger] workspace %s not found for task %s, falling back to %s", wsID, scheduleID, consts.DefaultWorkspaceID)
-		wsID = consts.DefaultWorkspaceID
-		workdir = ""
-		ws, ok = workspaces.Get(wsID)
-		if !ok {
-			return "", "", nil, fmt.Errorf("schedule %s: default workspace %s is missing; ensure-default may have failed at startup", scheduleID, consts.DefaultWorkspaceID)
-		}
+		return "", "", fmt.Errorf("%w: workspace %s not found", ErrWorkflowBadRequest, wsID)
 	}
 	if workdir == "" && ws != nil {
 		workdir = ws.Workdir
 	}
 	if err := validateGraphWorkdir(workdir); err != nil {
-		if allowScheduleFallback {
-			return "", "", nil, fmt.Errorf("schedule %s: invalid workdir: %w", scheduleID, err)
-		}
-		return "", "", nil, fmt.Errorf("%w: %v", ErrWorkflowBadRequest, err)
+		return "", "", fmt.Errorf("%w: %v", ErrWorkflowBadRequest, err)
 	}
 	if ws != nil {
 		if err := ensureGraphWorkdirWithinWorkspace(workdir, ws.Workdir); err != nil {
-			if allowScheduleFallback {
-				return "", "", nil, fmt.Errorf("schedule %s: %w", scheduleID, err)
-			}
-			return "", "", nil, fmt.Errorf("%w: %v", ErrWorkflowBadRequest, err)
+			return "", "", fmt.Errorf("%w: %v", ErrWorkflowBadRequest, err)
 		}
 	}
-	return wsID, workdir, ws, nil
+	return wsID, workdir, nil
 }
 
 func validateGraphWorkdir(workdir string) error {

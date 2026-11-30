@@ -21,11 +21,7 @@ import (
 	larkws "github.com/larksuite/oapi-sdk-go/v3/ws"
 )
 
-const (
-	envAppID     = "LARKSUITE_CLI_APP_ID"
-	envAppSecret = "LARKSUITE_CLI_APP_SECRET"
-	envBrand     = "LARKSUITE_CLI_BRAND"
-)
+const envBrand = "LARKSUITE_CLI_BRAND"
 
 const (
 	imMessageReceiveEventType  = "im.message.receive_v1"

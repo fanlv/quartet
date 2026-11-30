@@ -71,8 +71,7 @@ interface UseJobListReturn {
   // Merge a partial update into an existing job (e.g. title refreshed).
   patchJob: (jobId: string, patch: Partial<JobSummary>) => void;
   // Per-day usage totals keyed by YYYY-MM-DD. Updated on every successful
-  // (non-304) list fetch. Days with no data are absent from the map. The
-  // ChatPage / Sidebar render this next to the day group header.
+  // (non-304) list fetch. ChatPage renders these in the day group headers.
   dailyStats: Record<string, DailyStatsEntry>;
 }
 
@@ -101,12 +100,6 @@ function dayKeyFromTimestamp(ts?: number): string | null {
 
 /**
  * Shared hook for loading a paginated, ETag-cached job list.
- *
- * Previously the three pages that showed a job list (ChatPage / JobChat
- * dropdown / Sidebar) each fetched the full unpaginated list every 60s and
- * received the entire Job payload for every job. For
- * workspaces with thousands of jobs that produced multi-megabyte responses
- * and rendered hundreds of unused DOM nodes.
  *
  * This hook centralizes the fetch behavior with:
  *   - Cursor-based pagination (load-more / infinite scroll).

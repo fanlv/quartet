@@ -87,10 +87,6 @@ type WeChatSendMessageResponse struct {
 	Results []WeChatSendResult `json:"results"`
 }
 
-type WeChatOutboxTaskResponse struct {
-	Task *WeChatOutboxTask `json:"task,omitempty"`
-}
-
 type WeChatOutboxResultResponse struct {
 	Result *WeChatSendResult `json:"result,omitempty"`
 }

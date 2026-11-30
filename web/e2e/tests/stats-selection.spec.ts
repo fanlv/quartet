@@ -79,11 +79,11 @@ test('selecting a usage-statistics date does not draw a focus frame', async ({ p
       note: '',
     }),
   }))
-  await page.addInitScript(() => localStorage.setItem('quartet-language', 'en'))
   await page.goto('/?workspaceId=ws-1&view=stats')
 
-  await expect(page.getByRole('heading', { name: 'Usage Statistics' })).toBeVisible()
-  const days = page.locator('.stats-trend-hitbox')
+  const stats = page.locator('main.stats-page')
+  await expect(stats).toBeVisible()
+  const days = stats.locator('.stats-trend-hitbox')
   await expect(days).toHaveCount(3)
 
   const selectedDay = days.first()

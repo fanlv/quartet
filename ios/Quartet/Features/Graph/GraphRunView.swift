@@ -975,19 +975,6 @@ private enum GraphRunSelection {
         let finished = instance.finishedAt ?? 0
         return (max(started, finished), started)
     }
-
-    static func statusLabel(for status: String) -> String {
-        switch status {
-        case "pending": "等待中".localizedForApp
-        case "running": "运行中".localizedForApp
-        case "succeeded": "已完成".localizedForApp
-        case "failed": "失败".localizedForApp
-        case "skipped": "已跳过".localizedForApp
-        case "interrupted": "已中断".localizedForApp
-        case "awaitingInput": "等待讨论".localizedForApp
-        default: status
-        }
-    }
 }
 
 private enum GraphFormatters {

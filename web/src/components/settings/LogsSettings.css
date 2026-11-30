@@ -35,20 +35,6 @@
   justify-content: flex-start;
 }
 
-.logs-toolbar-actions-left {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-}
-
-.logs-toolbar-actions-right {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-}
-
 .logs-toolbar-field {
   display: inline-flex;
   align-items: center;

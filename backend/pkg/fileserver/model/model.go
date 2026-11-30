@@ -67,10 +67,6 @@ type FileUploadResult struct {
 	Size int64  `json:"size"`
 }
 
-type FileDownloadRequest struct {
-	File string `json:"file" query:"file" vd:"len($)>0"`
-}
-
 type FileCreateTempRequest struct {
 	Dir     string `json:"dir,omitempty"`
 	Pattern string `json:"pattern,omitempty"`

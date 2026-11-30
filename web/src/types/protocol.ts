@@ -68,11 +68,6 @@ export interface RunStartedEvent extends BaseEvent {
   clientMessageId?: string;
 }
 
-export interface TokenUsage {
-  totalTokens: number;
-  estimated: boolean;
-}
-
 export interface RunFinishedEvent extends BaseEvent {
   type: EventTypeEnum.RUN_FINISHED;
 }

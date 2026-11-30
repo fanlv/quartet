@@ -667,12 +667,6 @@
 
 /* ---- Footer note --------------------------------------------------------- */
 
-.stats-note {
-  font-size: 11.5px;
-  color: var(--muted);
-  padding-top: 2px;
-}
-
 /* ---- Status / empty / error ---------------------------------------------- */
 
 .stats-status,

@@ -134,15 +134,7 @@
     "submitting": "提交中…"
   },
   "sidebar": {
-    "newChat": "新对话",
-    "jobHistory": "历史记录",
-    "loading": "加载中...",
-    "noConversations": "暂无对话记录",
-    "loadMore": "加载更多",
-    "loadingMore": "加载中…",
-    "settings": "设置",
     "deleteJob": "删除任务",
-    "deleteConfirmMessage": "确定要删除 \"{{title}}\" 吗？",
     "noAgentsAvailable": "暂无可用 Agent",
     "selectAgent": "选择 Agent"
   },
@@ -692,10 +684,7 @@
       "language": "语言",
       "languageDesc": "选择界面显示语言，立即生效并保存到实例配置，各域名与设备共用同一选择",
       "username": "用户名",
-      "usernamePlaceholder": "User",
-      "usernameDesc": "显示在聊天界面中的用户名，默认为 User",
       "avatar": "头像链接",
-      "avatarPlaceholder": "https://example.com/avatar.png",
       "avatarDesc": "用户头像的图片链接，留空则使用默认头像",
       "agentRoles": "Agent 角色配置",
       "titleGenerationAgent": "标题生成 Agent",
@@ -1150,21 +1139,8 @@
   "cron": {
     "presets": {
       "everyHour": "每小时",
-      "everyHourDesc": "每小时整点",
       "everyDay9": "每天 9:00",
-      "everyDay9Desc": "每天上午 9:00",
-      "everyDay18": "每天 18:00",
-      "everyDay18Desc": "每天下午 6:00",
-      "weekday9": "工作日 9:00",
-      "weekday9Desc": "周一至周五 9:00",
-      "everyMonday9": "每周一 9:00",
-      "everyMonday9Desc": "每周一 9:00",
-      "every30min": "每30分钟",
-      "every30minDesc": "每半小时",
-      "every5min": "每5分钟",
-      "every5minDesc": "每5分钟",
-      "every1min": "每1分钟",
-      "every1minDesc": "每分钟执行"
+      "everyMonday9": "每周一 9:00"
     },
     "human": {
       "everyMinute": "每分钟",
@@ -1186,56 +1162,8 @@
       "0,6": "周末"
     },
     "tabs": {
-      "preset": "常用",
       "custom": "自定义"
-    },
-    "validation": {
-      "fiveFields": "需要5个字段: 分 时 日 月 周"
-    },
-    "placeholder": "分 时 日 月 周  例: 0 9 * * 1-5",
-    "help": "格式: 分(0-59) 时(0-23) 日(1-31) 月(1-12) 周(0-6, 0=周日)"
-  },
-  "schedule": {
-    "createTitle": "新建定时任务",
-    "editTitle": "编辑定时任务",
-    "selectGraphWorkflow": "选择工作流模板",
-    "noGraphWorkflows": "暂无工作流模板，请先在工作流页面保存模板",
-    "loadingGraphWorkflows": "正在加载工作流模板...",
-    "graphWorkflowLoadFailed": "工作流模板列表加载失败",
-    "selectGraphWorkflowPlaceholder": "请选择工作流模板...",
-    "selectGraphWorkflowRequired": "请选择一个工作流模板",
-    "graphWorkflowOption": "{{name}}（{{workspace}}）",
-    "graphWorkflowPreview": "已选工作流: {{nodes}} 个节点, {{edges}} 条连线",
-    "graphWorkflowWorkspace": "工作流所属工作区：{{workspace}}",
-    "workflowWorkspaceUnbound": "未绑定工作区的工作流",
-    "graphWorkflowDeleted": "已引用的工作流模板不存在或已被删除，请重新选择",
-    "graphWorkflowWarnings": "已跳过的工作流文件",
-    "missingGraphWorkflowOption": "已失效: {{id}}",
-    "taskName": "任务名称",
-    "taskNamePlaceholder": "例如: 每日代码审查",
-    "taskNameRequired": "请输入任务名称",
-    "workspaceBinding": "工作空间绑定",
-    "bindCurrent": "绑定当前工作空间",
-    "unboundHint": "独立于工作空间（触发时使用默认工作空间）",
-    "boundWorkspace": "绑定的工作空间",
-    "boundWorkspaceDefault": "默认工作空间（触发时使用）",
-    "missingWorkspaceOption": "已失效: {{id}}",
-    "enable": "在本机启用",
-    "frequency": "执行频率",
-    "advanced": "高级选项",
-    "maxConcurrent": "最大并发数",
-    "maxConcurrentHint": "前一次未完成时跳过触发",
-    "timeout": "超时 (分钟)",
-    "timeoutHint": "0 表示不限时",
-    "runInfo": "执行信息",
-    "runCount": "已执行 {{count}} 次",
-    "lastRun": "上次执行:",
-    "nextRun": "下次执行:",
-    "lastStatus": "上次状态:",
-    "lastTriggerError": "触发失败原因",
-    "openLastRunJob": "打开上次运行记录查看完整错误",
-    "triggerNow": "立即执行",
-    "triggering": "执行中..."
+    }
   },
   "message": {
     "systemMessage": "系统消息",

@@ -267,20 +267,6 @@
   white-space: nowrap;
 }
 
-.workdir-input {
-  flex: 1;
-  min-width: 0;
-  font-family: 'SF Mono', 'Monaco', 'Menlo', 'Consolas', monospace;
-  font-size: 12.5px;
-  color: #29362d;
-  background: var(--surface);
-  padding: 3px 8px;
-  border-radius: 5px;
-  border: 1px solid var(--accent);
-  outline: none;
-  box-shadow: 0 0 0 2px rgba(22, 163, 74, 0.15);
-}
-
 .workdir-copy {
   display: flex;
   align-items: center;

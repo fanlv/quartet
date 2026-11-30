@@ -1357,7 +1357,7 @@ func (h *Handler) agentDeleteImpact(ctx context.Context, agentID string) (model.
 			}
 		}
 	}
-	schedules, err := h.scheduleService.List(ctx)
+	schedules, err := h.scheduleDefinitions.List(ctx)
 	if err != nil {
 		return impact, fmt.Errorf("list schedules for Agent deletion impact failed: %w", err)
 	}

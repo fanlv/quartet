@@ -956,19 +956,6 @@ enum AgentConfigurationDisplay {
         return name ?? modelID
     }
 
-    static func modeName(
-        _ modeID: String?,
-        agentReference: String?,
-        agents: [AgentSummary]
-    ) -> String? {
-        optionName(
-            modeID,
-            agentReference: agentReference,
-            agents: agents,
-            options: { $0.modes?.availableModes ?? [] }
-        )
-    }
-
     static func thoughtLevelName(
         _ thoughtLevelID: String?,
         agentReference: String?,
@@ -1673,10 +1660,6 @@ struct JobSummary: Decodable, Identifiable, Hashable, Sendable {
         title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "未命名 Job".localizedForApp : title
     }
 
-    var isActive: Bool {
-        status == "running" || status == "pending"
-    }
-
     var statusLabel: String {
         switch status {
         case "pending": "等待中".localizedForApp
@@ -1761,18 +1744,9 @@ struct JobDetail: Decodable, Identifiable, Sendable {
 
     var sessionCount: Int { (sessionIds?.count ?? 0) + (graphSessionIds?.count ?? 0) }
 
-    var latestTerminalRunOutcome: String? {
-        guard let lastRunOutcome, Self.terminalStatuses.contains(lastRunOutcome) else {
-            return nil
-        }
-        return lastRunOutcome
-    }
-
     var latestRunLastError: String? {
         progress?.lastError
     }
-
-    private static let terminalStatuses: Set<String> = ["completed", "stopped", "failed"]
 
     private enum CodingKeys: String, CodingKey {
         case id, title, status, mode, workspaceId, workdir, scheduleId
@@ -2637,27 +2611,6 @@ struct GraphRuntimeErrorSummary: Decodable, Sendable {
             parts.append(details.sorted(by: { $0.key < $1.key }).map { "\($0.key): \($0.value)" }.joined(separator: "\n"))
         }
         return parts.joined(separator: "\n\n")
-    }
-}
-
-struct GraphHookResultsResponse: Decodable, Sendable {
-    let results: [GraphHookResult]
-}
-
-struct GraphHookResult: Decodable, Identifiable, Sendable {
-    let nodeId: String
-    let nodeTitle: String?
-    let nodeType: String?
-    let source: String?
-    let status: String
-    let exitCode: Int?
-    let stdout: String?
-    let stderr: String?
-    let message: String?
-    let finishedAt: Int64
-
-    var id: String {
-        "\(nodeId):\(finishedAt):\(status)"
     }
 }
 

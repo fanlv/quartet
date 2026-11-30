@@ -45,12 +45,6 @@ const (
 	EnvKeyOpenAIAPIKey            = "OPENAI_API_KEY"             // OpenAI API-key authentication
 )
 
-// Error codes
-const (
-	ErrorCodeInit  = "INIT_ERROR"
-	ErrorCodeAgent = "AGENT_ERROR"
-)
-
 // Builtin variable keys shared with the graph workflow engine.
 const (
 	// VarCurrentTime is injected per loop iteration by graph loopvars.

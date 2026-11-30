@@ -40,14 +40,11 @@
   --canvas: #f3f7f4;
   --surface: #fcfefc;
   --elevated: #e7eee9;
-  --bg: var(--canvas);
-  --surface-2: var(--elevated);
 
   /* iOS: primaryText / secondaryText / divider */
   --fg: #142019;
   --muted: #5d6c62;
   --muted-2: #616f65;
-  --faint: #a8b6ac;
   --border: rgba(44, 58, 48, 0.13);
   --border-strong: #cdd9d0;
 
@@ -55,8 +52,6 @@
   --accent: #16a34a;
   --accent-hover: #047857;
   --accent-deep: #047857;
-  --accent-bright: #22c55e;
-  --accent-muted: #4d7c0f;
   --accent-fg: #ffffff;
   --accent-soft: rgba(22, 163, 74, 0.11);
   --accent-soft-strong: rgba(22, 163, 74, 0.17);
@@ -79,8 +74,6 @@
   --danger: #b62435;
   --on-danger: #ffffff;
   --warn: #a16207;
-  --info: #059669;
-  --stopped: #686159;
   --success-soft: #ecf8ef;
   --danger-soft: #fff1f2;
   --warn-soft: #fff8e6;
@@ -108,12 +101,10 @@
   /* Compatibility aliases used by the authentication shell. */
   --color-bg: var(--canvas);
   --color-bg-card: var(--surface);
-  --color-bg-input: var(--elevated);
   --color-fg: var(--fg);
   --color-fg-muted: var(--muted);
   --color-border: var(--border-strong);
   --color-accent: var(--accent);
-  --color-accent-hover: var(--accent-hover);
 
   /* Agent lifecycle actions, shared with the native iOS Agent directory. */
   --install-action: #15803d;
@@ -155,15 +146,12 @@
   --fg: #f0f7f2;
   --muted: #a3b2a7;
   --muted-2: #92a197;
-  --faint: #526158;
   --border: rgba(240, 247, 242, 0.10);
   --border-strong: #2c3a30;
 
   --accent: #4ade80;
   --accent-hover: #22c55e;
   --accent-deep: #22c55e;
-  --accent-bright: #62ff98;
-  --accent-muted: #a3e635;
   --accent-fg: #052e16;
   --accent-soft: rgba(74, 222, 128, 0.14);
   --accent-soft-strong: rgba(74, 222, 128, 0.22);
@@ -184,8 +172,6 @@
   --danger: #ff5364;
   --on-danger: #190205;
   --warn: #facc15;
-  --info: #34d399;
-  --stopped: #a39b91;
   --success-soft: rgba(74, 222, 128, 0.12);
   --danger-soft: rgba(255, 83, 100, 0.12);
   --warn-soft: rgba(250, 204, 21, 0.12);

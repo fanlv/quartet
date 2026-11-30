@@ -939,27 +939,8 @@ final class AppModel: ObservableObject {
         statusLabel(displayedStatus(for: job))
     }
 
-    func displayedStatusColorKey(for job: JobSummary) -> String {
-        statusColorKey(displayedStatus(for: job))
-    }
-
     func graphState(for jobID: String) -> GraphJobState? {
         graphJobStates[jobID]
-    }
-
-    func availableAgents() async throws -> [AgentSummary] {
-        let response = try await makeClient().agents()
-        let available = response.agentList.filter(\.available)
-        guard !available.isEmpty else {
-            let details = response.agentList.map { agent in
-                "\(agent.displayName.isEmpty ? agent.type : agent.displayName): \(agent.error ?? "不可用")"
-            }.joined(separator: "\n")
-            throw APIError(
-                summary: "没有可用的 Agent",
-                detail: details.isEmpty ? "GET /api/v1/agent/list 返回空列表。" : details
-            )
-        }
-        return available
     }
 
     func agentCatalog() async throws -> [AgentSummary] {
@@ -2026,18 +2007,6 @@ final class AppModel: ObservableObject {
         }
     }
 
-    func updateConnectionState(isStale: Bool? = nil, hasPendingSync: Bool? = nil, failureMessage: String? = nil) {
-        if let isStale {
-            isDataStale = isStale
-        }
-        if let hasPendingSync {
-            self.hasPendingSync = hasPendingSync
-        }
-        if let failureMessage {
-            lastSyncFailureMessage = failureMessage
-        }
-    }
-
     func logout() {
         Task { await leaveConnection() }
     }
@@ -3099,19 +3068,6 @@ final class AppModel: ObservableObject {
         applyGraphStatus(job: job, response: response, graphStates: &updatedGraphStates)
         if graphJobStates != updatedGraphStates {
             graphJobStates = updatedGraphStates
-        }
-    }
-
-    private func statusColorKey(_ status: String) -> String {
-        switch status {
-        case "running", "pending", "awaitingInput":
-            return "running"
-        case "completed":
-            return "completed"
-        case "failed", "timedOut":
-            return "failed"
-        default:
-            return "stopped"
         }
     }
 

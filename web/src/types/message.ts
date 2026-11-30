@@ -80,23 +80,6 @@ export interface SystemMessage extends BaseMessage {
 
 export type Message = UserMessage | AssistantMessage | ToolMessage | SystemMessage;
 
-export interface RunAgentInput {
-  sessionId: string;
-  messages: Array<{
-    id: string;
-    type: string;
-    content: string;
-    timestamp: number;
-    role: string;
-  }>;
-  context?: {
-    timestamp: number;
-    timezone: string;
-    userId?: string;
-  };
-  state?: Record<string, unknown>;
-}
-
 export interface TimerJobReference {
   jobId: string;
   executionId: string;

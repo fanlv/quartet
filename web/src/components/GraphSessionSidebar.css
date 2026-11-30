@@ -104,12 +104,6 @@
   padding-left: 22px;
 }
 
-.graph-session-sidebar-item-duration,
-.graph-session-sidebar-item-tokens {
-  font-size: 11px;
-  color: #7a897f;
-}
-
 .graph-session-sidebar-empty {
   padding: 20px 14px;
   text-align: center;

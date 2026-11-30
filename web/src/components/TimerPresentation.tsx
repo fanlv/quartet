@@ -1,9 +1,8 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ScheduleInfo } from '../types';
-import { timerDate } from '../utils/timers';
+import { cronToHuman, timerDate } from '../utils/timers';
 import { ClockIcon } from './ComposerIcons';
-import { cronToHuman } from './CronInput';
 
 const iconPaths = {
   history: 'M3 12a9 9 0 1 1 2.6 6.4M3 5v7h7m2-4v4l3 2',

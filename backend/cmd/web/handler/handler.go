@@ -13,6 +13,7 @@ import (
 	larklisten "github.com/fanlv/quartet/backend/pkg/messaging/lark"
 	wechatlisten "github.com/fanlv/quartet/backend/pkg/messaging/wechat"
 	"github.com/fanlv/quartet/backend/pkg/messaging/wechat/ilink"
+	"github.com/fanlv/quartet/backend/repository"
 	"github.com/fanlv/quartet/backend/services/agent/acp"
 	"github.com/fanlv/quartet/backend/services/agent/authentication"
 	"github.com/fanlv/quartet/backend/services/agent/catalog"
@@ -130,8 +131,7 @@ type Handler struct {
 	userInputService     userinput.Service
 	transcriptStore      session.TranscriptStore
 	workspaceService     workspace.Service
-	scheduleService      schedule.Service
-	scheduler            *schedule.Scheduler
+	scheduleDefinitions  repository.ScheduleRepo
 	timers               *schedule.TimerManager
 	usageStats           usagestats.Service
 	systemStats          *systemstats.Service
@@ -277,9 +277,9 @@ func newHandler(ctx context.Context, startupCheck bool) (*Handler, error) {
 		return nil, err
 	}
 
-	schSvc, err := schedule.NewService()
+	scheduleDefinitions, err := repository.NewScheduleRepo()
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("init schedule repo failed: %w", err)
 	}
 
 	// Install flows run with the Agent's configured ACP environment, so an
@@ -329,7 +329,7 @@ func newHandler(ctx context.Context, startupCheck bool) (*Handler, error) {
 		userInputService:     userinput.NewService(),
 		transcriptStore:      session.NewTranscriptStore(),
 		workspaceService:     wss,
-		scheduleService:      schSvc,
+		scheduleDefinitions:  scheduleDefinitions,
 		usageStats:           usageStats,
 		systemStats:          systemstats.NewService(ctx),
 		usageModelAliases:    make(map[string]string),
@@ -468,10 +468,6 @@ func newHandler(ctx context.Context, startupCheck bool) (*Handler, error) {
 
 	// Register job completion callback to update schedule status and release resources.
 	js.SetOnJobDone(func(j *model.Job) {
-		if j.ScheduleID != "" && h.scheduler != nil {
-			h.scheduler.MarkDone(h.rootCtx, j.ScheduleID, j.ID, j.Status)
-		}
-
 		// Release agent resources for finished/stopped/failed jobs
 		// to prevent unbounded memory growth from accumulated sessions.
 		h.releaseJobAgents(j)
@@ -485,12 +481,6 @@ func newHandler(ctx context.Context, startupCheck bool) (*Handler, error) {
 	}
 
 	return h, nil
-}
-
-// SetScheduler sets the scheduler on the handler.
-// Called after NewHandler to wire up the scheduler with the handler's job creation logic.
-func (h *Handler) SetScheduler(scheduler *schedule.Scheduler) {
-	h.scheduler = scheduler
 }
 
 // reconcileInterruptedGraphRuns repairs graph runs orphaned by a crash/restart.
@@ -515,11 +505,6 @@ func reconcileInterruptedGraphRuns(ctx context.Context, gs graph.Service, js job
 		}
 	}
 	logger.Infof(ctx, "[graph] startup reconcile scan done: graphJobs=%d", scanned)
-}
-
-// GetScheduleService returns the handler's schedule service for reuse by the scheduler.
-func (h *Handler) GetScheduleService() schedule.Service {
-	return h.scheduleService
 }
 
 // GetJobService returns the handler's job service for use during shutdown.
@@ -628,94 +613,6 @@ func (h *Handler) startWeiXinListener(ctx context.Context) {
 	mgr := wechatlisten.NewManager(h.imGateway, replier, credsProvider)
 	mgr.Start(ctx)
 	h.wechatManager = mgr
-}
-
-// GetWeChatManager exposes the WeChat listener manager for Restart() calls
-// from wechat_login_api.go after credentials are saved / deleted.
-func (h *Handler) GetWeChatManager() *wechatlisten.Manager {
-	return h.wechatManager
-}
-
-// GetIMGateway exposes the shared gateway for HTTP handlers that need to read
-// pending-contact state (see wechat_login_api.go).
-func (h *Handler) GetIMGateway() *imGateway {
-	h.imGatewayMu.RLock()
-	defer h.imGatewayMu.RUnlock()
-	return h.imGateway
-}
-
-// GetSettingsService exposes the settings service for handlers outside this
-// file (e.g. wechat_login_api.go).
-func (h *Handler) GetSettingsService() config.SettingsService {
-	return h.settingsService
-}
-
-// ScheduleTrigger creates and starts a job for the given scheduled task. It
-// launches a GraphRun from the referenced workflow template.
-func (h *Handler) ScheduleTrigger(ctx context.Context, task *model.ScheduledTask) (string, error) {
-	return h.triggerGraphSchedule(ctx, task)
-}
-
-// triggerGraphSchedule launches a GraphRun for a graph-workflow-type schedule.
-// It follows the design's three-stage failure model:
-//
-//   - Stage one (before the run Job is created): the live workflow template is
-//     re-read and validated, and the workspace/workdir is resolved. Any failure
-//     here returns an error WITHOUT creating a Job, so a missing/invalid
-//     template leaves no orphan run record. The scheduler records the failure
-//     on the schedule (LastStatus=Failed + LastTriggerError) and releases the
-//     slot.
-//   - Stage two (Job created, StartRun failed synchronously): StartRun fails
-//     before runGraph launches, so the GraphRun terminal bridge never fires.
-//     We do NOT roll back the Job; instead FailGraphJob lands the full error on
-//     it and returns (jobID, err) so the scheduler points LastRunJobID at this
-//     real run record and releases the slot. The slot is released exactly once
-//     (the scheduler's failure path), since FailGraphJob deliberately skips the
-//     done callback.
-//   - Stage three (StartRun succeeded): the run is live; the GraphRun terminal
-//     bridge handles status write-back and slot release on completion.
-//
-// The graph run follows the LIVE workflow template (StartRun re-reads it by ID
-// and freezes its own snapshot), so no snapshot is kept on the schedule. The
-// run timeout comes from the workflow's RunConfig, not task.Timeout (graph runs
-// have their own run-config semantics; see the design's scope note).
-func (h *Handler) triggerGraphSchedule(ctx context.Context, task *model.ScheduledTask) (string, error) {
-	// Stage one: re-read and validate the live workflow template.
-	wf, err := h.graphService.GetWorkflow(ctx, task.GraphWorkflowID)
-	if err != nil {
-		return "", fmt.Errorf("schedule %s: graph workflow %s: %w", task.ID, task.GraphWorkflowID, err)
-	}
-	if verrs := h.graphService.ValidateConfig(ctx, &wf.Config); len(verrs) > 0 {
-		return "", fmt.Errorf("schedule %s: graph workflow %s is invalid: %s", task.ID, task.GraphWorkflowID, formatGraphValidationErrors(verrs))
-	}
-
-	// Stage one/two boundary: graph service resolves workspace/workdir with the
-	// schedule fallback rules, then creates the run Job only after validation.
-	j, err := h.graphService.CreateScheduledRunJob(ctx, task, h.jobService, h.workspaceService)
-	if err != nil {
-		return "", err
-	}
-
-	// Stage two: launch the GraphRun on the freshly created Job.
-	req := &model.StartGraphRunRequest{
-		WorkflowID:  task.GraphWorkflowID,
-		JobID:       j.ID,
-		WorkspaceID: j.WorkspaceID,
-		Workdir:     j.Workdir,
-	}
-	runner := newJobRunner(h, j)
-	if _, err := h.graphService.StartRun(ctx, req, runner, h.jobService); err != nil {
-		// Land the full error on the run record and report it. The scheduler
-		// releases the slot on this failed trigger; FailGraphJob must not emit
-		// the done callback or the slot would be released twice.
-		if failErr := h.jobService.FailGraphJob(ctx, j.ID, err.Error()); failErr != nil {
-			logger.Errorf(ctx, "[ScheduleTrigger] mark graph job failed: schedule=%s job=%s err=%v", task.ID, j.ID, failErr)
-		}
-		return j.ID, fmt.Errorf("schedule %s: start graph run failed: %w", task.ID, err)
-	}
-
-	// Stage three: run is live; the GraphRun terminal bridge takes over.
-	return j.ID, nil
 }
 
 // getOrCreateSessionService returns (or creates) the session.Service for the given jobID.

@@ -12,10 +12,12 @@ import (
 )
 
 var (
-	ErrTimerForbidden = errors.New("missing timer execution permission")
-	ErrTimerNotFound  = errors.New("timer not found")
-	ErrTimerConflict  = errors.New("timer cannot be run or authorized")
-	ErrTimerInvalid   = errors.New("invalid timer configuration")
+	ErrTimerForbidden        = errors.New("missing timer execution permission")
+	ErrTimerNotFound         = errors.New("timer not found")
+	ErrTimerConflict         = errors.New("timer cannot be run or authorized")
+	ErrTimerInvalid          = errors.New("invalid timer configuration")
+	ErrGraphWorkflowRequired = errors.New("graph workflow id is required")
+	ErrScheduleMaxConcurrent = errors.New("schedule max concurrent reached")
 )
 
 const singleRunRetention = 24 * time.Hour

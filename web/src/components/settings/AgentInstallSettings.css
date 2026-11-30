@@ -38,10 +38,7 @@
   color: var(--muted-2);
 }
 
-.agent-directory-toolbar,
-.agent-directory-title,
-.agent-directory-meta,
-.agent-directory-actions {
+.agent-directory-toolbar {
   display: flex;
   align-items: center;
 }
@@ -163,40 +160,6 @@
   word-break: break-all;
 }
 
-.agent-directory-list {
-  border-top: 1px solid var(--border-strong);
-}
-
-.agent-directory-row {
-  display: grid;
-  grid-template-columns: 32px minmax(0, 1fr) auto;
-  gap: 10px;
-  align-items: start;
-  padding: 12px 0;
-  border-bottom: 1px solid var(--border-strong);
-}
-
-.agent-directory-main {
-  min-width: 0;
-}
-
-.agent-directory-title {
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.agent-directory-title code,
-.agent-directory-meta {
-  color: var(--muted-2);
-  font-size: 11px;
-}
-
-.agent-directory-meta {
-  gap: 10px;
-  margin-top: 4px;
-  flex-wrap: wrap;
-}
-
 .agent-directory-error {
   margin: 6px 0 0;
   color: var(--danger);
@@ -231,12 +194,6 @@
   word-break: break-all;
 }
 
-.agent-directory-actions {
-  gap: 6px;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-}
-
 .agent-custom-form {
   padding-top: 12px;
   border-top: 1px solid var(--border-strong);
@@ -257,15 +214,6 @@
 
   .agent-directory-toolbar-actions {
     width: 100%;
-    justify-content: flex-start;
-  }
-
-  .agent-directory-row {
-    grid-template-columns: 28px minmax(0, 1fr);
-  }
-
-  .agent-directory-actions {
-    grid-column: 1 / -1;
     justify-content: flex-start;
   }
 }
@@ -680,15 +628,6 @@
   color: var(--upgrade-action);
   background: var(--upgrade-soft-strong);
   font-weight: 600;
-}
-
-.agent-version-component-error {
-  margin: 5px 0 0;
-  color: var(--danger);
-  font: inherit;
-  font-size: 11px;
-  white-space: pre-wrap;
-  word-break: break-word;
 }
 
 .agent-install-row {

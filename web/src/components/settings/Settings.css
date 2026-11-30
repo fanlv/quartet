@@ -218,9 +218,6 @@
 }
 
 /* Used for descriptions placed after button groups (avoid negative top margin on mobile) */
-.settings-section-desc-after-actions {
-  margin: 12px 0 0 0;
-}
 
 .settings-form-group {
   margin-bottom: 20px;
@@ -263,24 +260,6 @@
 .settings-textarea {
   min-height: 100px;
   resize: vertical;
-}
-
-.settings-select {
-  width: 100%;
-  min-height: var(--compact-control-height);
-  padding: 10px 12px;
-  border: 1px solid #cdd9d0;
-  border-radius: 8px;
-  font-size: var(--text-compact-input);
-  color: #29362d;
-  background-color: var(--surface);
-  cursor: pointer;
-  box-sizing: border-box;
-}
-
-.settings-select:focus {
-  outline: none;
-  border-color: var(--accent);
 }
 
 /* Custom model dropdown (matching agent type dropdown style) */
@@ -380,30 +359,9 @@
   text-overflow: ellipsis;
 }
 
-.settings-model-dropdown-desc {
-  font-size: 11px;
-  color: #87958b;
-}
-
 .settings-model-dropdown-check {
   color: var(--accent);
   flex-shrink: 0;
-}
-
-.settings-model-dropdown-divider {
-  padding: 6px 14px 4px;
-  font-size: 11px;
-  font-weight: 600;
-  color: #7a897f;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  border-top: 1px solid #dbe4dd;
-  margin-top: 2px;
-}
-
-.settings-model-dropdown-divider:first-child {
-  border-top: none;
-  margin-top: 0;
 }
 
 .settings-btn {
@@ -450,31 +408,6 @@
   display: flex;
   gap: 12px;
   margin-top: 24px;
-}
-
-.settings-divider {
-  height: 1px;
-  background: #d5dfd7;
-  margin: 24px 0;
-}
-
-.settings-switch {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 12px 0;
-}
-
-.settings-switch-label {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.settings-switch-title {
-  font-size: var(--text-small);
-  font-weight: 500;
-  color: #29362d;
 }
 
 .settings-switch-desc {
@@ -561,37 +494,6 @@
   color: var(--muted-2, #8c998f);
 }
 
-.settings-toggle {
-  position: relative;
-  width: 44px;
-  height: 24px;
-  background: #cdd9d0;
-  border-radius: 12px;
-  cursor: pointer;
-  transition: background 0.2s;
-}
-
-.settings-toggle.active {
-  background: var(--accent);
-}
-
-.settings-toggle::after {
-  content: '';
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 20px;
-  height: 20px;
-  background: var(--surface);
-  border-radius: 50%;
-  transition: transform 0.2s;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-}
-
-.settings-toggle.active::after {
-  transform: translateX(20px);
-}
-
 @media (max-width: 768px) {
   .settings-modal {
     width: 100%;
@@ -662,15 +564,6 @@
 
   .settings-model-dropdown-name {
     font-size: 14px;
-  }
-
-  .settings-model-dropdown-desc {
-    font-size: 12px;
-  }
-
-  .settings-model-dropdown-divider {
-    padding: 5px 12px 3px;
-    font-size: 10px;
   }
 }
 

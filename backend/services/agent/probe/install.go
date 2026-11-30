@@ -32,15 +32,6 @@ func (s *CacheService) installEnv(def ACPAgentDef) map[string]string {
 	return s.agentEnv(def.AgentID)
 }
 
-// ValidateAgent forces a live ACP validation for the given agent command and
-// updates the in-memory selector cache on success. Unlike the background
-// refresh fan-out it never consults the failure backoff — explicit
-// validation always probes. The probe itself is bounded by acpProbeTimeout.
-func ValidateAgent(ctx context.Context, binding model.AgentRuntimeBinding, envVersion int64) error {
-	_, err := ValidateBinding(ctx, binding, envVersion, nil)
-	return err
-}
-
 // InstallBuiltinAgent runs the preset install flow declared by the catalog
 // entry for agentID: execute the preset steps (skipped when already
 // installed), re-run the unified installation check, then — only when

@@ -362,11 +362,6 @@ export interface GraphEvent {
   createdAt: number;
 }
 
-export interface GraphRunResponse {
-  run?: GraphRun;
-  errors?: GraphValidationError[];
-}
-
 export interface GraphRunStatusResponse {
   run?: GraphRun;
   progress?: GraphProgress;

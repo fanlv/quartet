@@ -309,11 +309,6 @@ button.model-dropdown-item:focus-visible {
   color: var(--muted);
 }
 
-.model-dropdown-meta {
-  font-size: 11px;
-  color: var(--muted);
-}
-
 .model-dropdown-check {
   color: var(--accent);
   flex-shrink: 0;

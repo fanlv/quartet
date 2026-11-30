@@ -2616,7 +2616,9 @@ test('graph review #49: schedule modal displays full save and trigger errors', a
   await page.getByLabel('Name', { exact: true }).fill(`e2e-schedule-save-error-${Date.now()}`)
   await page.getByLabel('Enable automatic execution').uncheck()
   await page.getByRole('button', { name: 'Save' }).click()
-  await expect(page.getByRole('dialog').getByRole('alert')).toContainText('plain schedule create failure: keep this exact text')
+  const saveError = page.getByRole('dialog').getByRole('alert')
+    .filter({ hasText: 'POST /api/v1/schedule/create · HTTP 500' })
+  await expect(saveError).toContainText('plain schedule create failure: keep this exact text')
   await page.unroute('**/api/v1/schedule/create')
   await page.getByRole('button', { name: 'Close' }).click()
 
@@ -2636,8 +2638,9 @@ test('graph review #49: schedule modal displays full save and trigger errors', a
   const schedule = (await createSchedule.json()).schedule as { id: string; name: string }
 
   await page.goto(`/?workspaceId=${workspace.workspaceId}&view=timers`)
-  await expect(page.getByText(schedule.name)).toBeVisible({ timeout: 10_000 })
-  await page.getByText(schedule.name).click()
+  const plan = page.getByRole('button', { name: schedule.name })
+  await expect(plan).toBeVisible({ timeout: 10_000 })
+  await plan.click()
   await page.route(`**/api/v1/schedule/${schedule.id}/run`, async (route) => {
     await route.fulfill({
       status: 409,
@@ -2684,8 +2687,9 @@ test('graph review #49b: schedule Trigger Now is disabled while the request is p
   })
 
   await page.goto(`/?workspaceId=${workspace.workspaceId}&view=timers`)
-  await expect(page.getByText(schedule.name)).toBeVisible({ timeout: 10_000 })
-  await page.getByText(schedule.name).click()
+  const plan = page.getByRole('button', { name: schedule.name })
+  await expect(plan).toBeVisible({ timeout: 10_000 })
+  await plan.click()
 
   const trigger = page.getByRole('button', { name: 'Run now' })
   try {

@@ -22,12 +22,6 @@
   padding: 16px 24px 24px;
 }
 
-.home-content.no-jobs {
-  /* Kept as a no-op hook for any legacy selectors; the section stays
-     top-aligned regardless of whether any jobs/schedules exist so the
-     Scheduled Tasks row never jumps to the bottom. */
-}
-
 .home-center-status {
   flex: 1;
   display: flex;
@@ -51,74 +45,12 @@
   letter-spacing: 0.2px;
 }
 
-.workspace-back-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  margin-bottom: 16px;
-}
-
-.workspace-back-btn {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
-  background: transparent;
-  border: 1px solid #e0e0e0;
-  border-radius: 8px;
-  color: #526158;
-  font-size: 13px;
-  cursor: pointer;
-  transition: all 0.15s;
-}
-
-.workspace-back-btn:hover {
-  background: #f3f7f4;
-  border-color: #c1cdc4;
-  color: #29362d;
-}
-
-.workspace-back-title {
-  font-size: 14px;
-  font-weight: 600;
-  color: #29362d;
-}
-
 .home-header {
   display: flex;
   flex-direction: column;
   align-items: center;
   margin-bottom: 32px;
   text-align: center;
-}
-
-.home-logo {
-  width: 64px;
-  height: 64px;
-  background: var(--surface);
-  border-radius: 16px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 32px;
-  margin-bottom: 20px;
-  color: var(--accent-deep);
-  border: 1px solid var(--accent-border);
-  box-shadow: var(--shadow-soft);
-}
-
-.home-title {
-  font-size: 28px;
-  font-weight: 600;
-  color: #142019;
-  margin: 0 0 8px 0;
-}
-
-.home-subtitle {
-  font-size: 14px;
-  color: #738077;
-  margin: 0;
 }
 
 .home-input-wrapper {
@@ -363,20 +295,6 @@
   white-space: nowrap;
 }
 
-.workdir-input {
-  flex: 1;
-  min-width: 0;
-  font-family: 'SF Mono', 'Monaco', 'Menlo', 'Consolas', monospace;
-  font-size: 12.5px;
-  color: #29362d;
-  background: var(--surface);
-  padding: 3px 8px;
-  border-radius: 5px;
-  border: 1px solid var(--accent);
-  outline: none;
-  box-shadow: 0 0 0 2px rgba(22, 163, 74, 0.15);
-}
-
 .workdir-copy {
   display: flex;
   align-items: center;
@@ -396,135 +314,6 @@
   background: rgba(0, 0, 0, 0.06);
 }
 
-.home-send-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  border: none;
-  border-radius: 50%;
-  background: var(--accent);
-  color: var(--accent-fg);
-  cursor: pointer;
-  transition: all 0.2s;
-  box-shadow: 0 1px 3px rgba(22, 163, 74, 0.24);
-}
-
-.home-send-btn:hover:not(:disabled) {
-  background: var(--accent-hover);
-  transform: scale(1.05);
-  box-shadow: 0 2px 8px rgba(22, 163, 74, 0.32);
-}
-
-.home-send-btn:disabled {
-  background: #dbe4dd;
-  color: #7a897f;
-  cursor: not-allowed;
-  box-shadow: none;
-}
-
-.home-suggestions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 20px;
-  justify-content: center;
-}
-
-.home-suggestion-tag {
-  padding: 8px 16px;
-  background: var(--surface);
-  border: 1px solid #cdd9d0;
-  border-radius: 20px;
-  font-size: 13px;
-  color: #526158;
-  cursor: pointer;
-  transition: all 0.2s;
-}
-
-.home-suggestion-tag:hover {
-  background: #f3f7f4;
-  border-color: #d5d5d5;
-  transform: translateY(-1px);
-}
-
-.home-upload-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border: none;
-  border-radius: 6px;
-  background: transparent;
-  color: #738077;
-  cursor: pointer;
-  transition: all 0.15s;
-  padding: 0;
-}
-
-.home-upload-btn:hover:not(:disabled) {
-  background: #e7eee9;
-  color: #526158;
-}
-
-.home-upload-btn:disabled {
-  color: #c1cdc4;
-  cursor: not-allowed;
-}
-
-/* Inline Job List */
-
-/* Scheduled Tasks Section */
-.home-schedule-section {
-  width: 100%;
-  margin-bottom: 8px;
-  flex-shrink: 0;
-}
-
-.home-schedule-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 0;
-  padding: 8px 4px;
-  background: rgba(248, 250, 252, 0.7);
-  -webkit-backdrop-filter: saturate(160%) blur(8px);
-  backdrop-filter: saturate(160%) blur(8px);
-  border-bottom: 1px solid rgba(15, 23, 42, 0.07);
-  min-width: 0;
-  overflow: hidden;
-}
-
-.home-schedule-title-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  user-select: none;
-}
-
-.home-schedule-chevron {
-  transition: transform 0.2s;
-  flex-shrink: 0;
-  color: #87958b;
-}
-
-.home-schedule-chevron.open {
-  transform: rotate(90deg);
-}
-
-.home-schedule-section.collapsed {
-  margin-bottom: 6px;
-}
-
-.home-schedule-title-icon {
-  display: none;
-}
-
-.home-schedule-title-row,
-.home-schedule-title,
 .home-job-list-title {
   font-size: 11px;
   font-weight: 600;
@@ -532,7 +321,6 @@
   line-height: 1.35;
 }
 
-.home-schedule-count,
 .home-job-list-count {
   display: inline-flex;
   align-items: center;
@@ -544,309 +332,6 @@
   font-size: 9px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-}
-
-.home-schedule-add-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  padding: 3px 9px;
-  height: 22px;
-  border: 1px solid var(--accent);
-  border-radius: 999px;
-  background: transparent;
-  color: var(--accent);
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1;
-  cursor: pointer;
-  transition: all 0.15s;
-}
-
-.home-schedule-add-btn svg {
-  width: 11px;
-  height: 11px;
-}
-
-.home-schedule-add-btn:hover {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-fg);
-}
-
-.home-schedule-list {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 2px 24px;
-  padding-bottom: 6px;
-}
-
-/* Faint dashed center rule sitting in the column gutter (desktop only).
-   Drawn as a left border on the right-hand column so it lands exactly in the
-   middle of the gap, follows the rows, and breaks naturally between rows. */
-.home-schedule-list > .home-schedule-row:nth-child(2n) {
-  border-left: 1px dashed rgba(15, 23, 42, 0.1);
-  /* Pull the border into the gutter midpoint (gap/2 = 12px) and restore the
-     row's own left padding so content alignment is unchanged. */
-  margin-left: -12px;
-  padding-left: 20px;
-}
-
-.home-schedule-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 6px 8px;
-  border-radius: 10px;
-  cursor: pointer;
-  transition: all 0.15s;
-  position: relative;
-  min-height: 32px;
-}
-
-.home-schedule-row:hover {
-  background: var(--surface);
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 2px 8px rgba(15, 23, 42, 0.06);
-}
-
-.home-schedule-row.running {
-  background: rgba(236, 253, 245, 0.6);
-}
-
-.home-schedule-row.disabled {
-  opacity: 0.6;
-}
-
-.home-schedule-row-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  flex-shrink: 0;
-  background: #22c55e;
-}
-
-.home-schedule-row-dot.disabled {
-  background: #cdd9d0;
-}
-
-.home-schedule-row-dot.failed {
-  background: #ef4444;
-}
-
-.home-schedule-row-dot.running {
-  background: #22c55e;
-  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.2);
-  animation: schedule-row-pulse 1.5s ease-in-out infinite;
-}
-
-@keyframes schedule-row-pulse {
-  0%, 100% { box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.2); }
-  50% { box-shadow: 0 0 0 5px rgba(34, 197, 94, 0.1); }
-}
-
-.home-schedule-row-title-wrap {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.home-schedule-row-title {
-  min-width: 0;
-  font-size: var(--text-caption);
-  font-weight: 500;
-  color: var(--fg);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.home-schedule-row-cron {
-  flex-shrink: 0;
-  font-size: 9.5px;
-  color: var(--accent-deep);
-  font-weight: 500;
-  max-width: 180px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.home-schedule-row-next {
-  flex-shrink: 0;
-  font-size: 9.5px;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  min-width: 0;
-}
-
-.home-schedule-row.disabled .home-schedule-row-next {
-  color: #cdd9d0;
-}
-
-.home-schedule-row-last {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  flex-shrink: 0;
-  font-size: 9.5px;
-  line-height: 1.35;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  color: #5d6c62;
-}
-
-.home-schedule-row-last-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  font-size: 10px;
-  line-height: 1;
-  font-weight: 700;
-  background: #dbe4dd;
-  color: #7a897f;
-}
-
-.home-schedule-row-last.success { color: #15803d; }
-.home-schedule-row-last.success .home-schedule-row-last-icon {
-  background: #dcfce7;
-  color: #15803d;
-}
-
-.home-schedule-row-last.failed { color: #b91c1c; }
-.home-schedule-row-last.failed .home-schedule-row-last-icon {
-  background: #fee2e2;
-  color: #b91c1c;
-}
-
-.home-schedule-row-last.running { color: #047857; }
-.home-schedule-row-last.running .home-schedule-row-last-icon {
-  background: #dcf2e2;
-  color: #047857;
-}
-
-.home-schedule-row-last.stopped { color: #78716c; }
-.home-schedule-row-last.stopped .home-schedule-row-last-icon {
-  background: #f5f5f4;
-  color: #78716c;
-}
-
-.home-schedule-row-last.never { color: var(--muted-2); }
-.home-schedule-row-last.never .home-schedule-row-last-icon {
-  background: transparent;
-  color: #cdd9d0;
-}
-
-.home-schedule-row-error {
-  display: block;
-  max-width: 100%;
-  color: #b91c1c;
-  font-size: 11px;
-  line-height: 1.3;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.home-schedule-row.disabled .home-schedule-row-last,
-.home-schedule-row.disabled .home-schedule-row-last-icon {
-  opacity: 0.8;
-}
-
-.home-schedule-row-job {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  min-width: 48px;
-  height: 26px;
-  padding: 0 8px;
-  border: 1px solid rgba(5, 150, 105, 0.2);
-  border-radius: 7px;
-  background: rgba(224, 242, 254, 0.7);
-  color: #047857;
-  font-size: 11px;
-  font-weight: 600;
-  cursor: pointer;
-  flex-shrink: 0;
-  transition: background 0.15s, border-color 0.15s, color 0.15s;
-}
-
-.home-schedule-row-job:hover {
-  background: #ecf8ef;
-  border-color: rgba(5, 150, 105, 0.35);
-  color: #075985;
-}
-
-.home-schedule-row-toggle {
-  position: relative;
-  width: 28px;
-  height: 16px;
-  border-radius: 8px;
-  background: #cdd9d0;
-  border: none;
-  cursor: pointer;
-  padding: 0;
-  transition: background 0.2s;
-  flex-shrink: 0;
-}
-
-.home-schedule-row-toggle.on {
-  background: #22c55e;
-}
-
-.home-schedule-row-toggle::after {
-  content: '';
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: var(--surface);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
-  transition: transform 0.2s;
-}
-
-.home-schedule-row-toggle.on::after {
-  transform: translateX(12px);
-}
-
-.home-schedule-row-delete {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  border: none;
-  border-radius: 6px;
-  background: transparent;
-  color: #c1cdc4;
-  font-size: 16px;
-  cursor: pointer;
-  flex-shrink: 0;
-  transition: all 0.15s;
-  opacity: 0;
-}
-
-.home-schedule-row:hover .home-schedule-row-delete {
-  opacity: 1;
-}
-
-@media (hover: none) {
-  .home-schedule-row-delete {
-    opacity: 1;
-  }
-}
-
-.home-schedule-row-delete:hover {
-  background: #fee2e2;
-  color: #ef4444;
 }
 
 /* Job History Section — Compact List */
@@ -1020,52 +505,11 @@
   min-width: 0;
 }
 
-.home-job-filter-toggle {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  cursor: pointer;
-}
-
 .home-job-filter-label {
   font-size: 9.5px;
   color: #738077;
   white-space: nowrap;
   user-select: none;
-}
-
-.home-job-filter-switch {
-  position: relative;
-  width: 32px;
-  height: 18px;
-  border-radius: 9px;
-  border: none;
-  background: #cdd9d0;
-  cursor: pointer;
-  padding: 0;
-  transition: background 0.2s;
-  flex-shrink: 0;
-}
-
-.home-job-filter-switch::after {
-  content: '';
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: var(--surface);
-  transition: transform 0.2s;
-  box-shadow: 0 1px 2px rgba(0,0,0,0.15);
-}
-
-.home-job-filter-switch.on {
-  background: var(--running);
-}
-
-.home-job-filter-switch.on::after {
-  transform: translateX(14px);
 }
 
 .home-job-history-body {
@@ -1146,8 +590,7 @@
   gap: 2px 24px;
 }
 
-/* Faint dashed center rule sitting in the column gutter (desktop only).
-   See .home-schedule-list above for the rationale. */
+/* The right column's left border draws a divider through the gutter. */
 .home-job-history-rows > .home-job-history-row:nth-child(2n) {
   border-left: 1px dashed rgba(15, 23, 42, 0.1);
   margin-left: -12px;
@@ -1346,35 +789,6 @@
   color: #ef4444;
 }
 
-.home-job-show-more {
-  border: none;
-  background: none;
-  color: var(--accent);
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-  padding: 4px 8px;
-  text-align: left;
-}
-
-.home-job-show-more:hover {
-  text-decoration: underline;
-}
-
-.home-job-item-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--running);
-  flex-shrink: 0;
-  animation: pulse-dot 1.5s ease-in-out infinite;
-}
-
-@keyframes pulse-dot {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.3; }
-}
-
 /* ---- Job list filter & job row extras ---- */
 .home-job-history-row-sched {
   display: inline-flex;
@@ -1411,34 +825,8 @@
   }
 }
 
-/* Narrow list columns. The home lists stay two-up down to fairly small widths,
-   so on iPad portrait (and any window under ~1200px) each row gets well under
-   500px — a single line there squeezed the title down to an ellipsis and let
-   the schedule name and its cron text overlap. Stack every row onto two lines
-   instead: identity on the first, metadata on the second. */
+/* Stack each job row's title and metadata when the columns are narrow. */
 @media (max-width: 1200px) {
-  .home-schedule-row {
-    flex-wrap: wrap;
-    row-gap: 2px;
-  }
-
-  .home-schedule-row-dot { order: 0; }
-  .home-schedule-row-title-wrap { order: 1; }
-  .home-schedule-row-job { order: 2; }
-  .home-schedule-row-toggle { order: 3; }
-  .home-schedule-row-delete { order: 4; }
-
-  .home-schedule-row-cron {
-    order: 5;
-    flex: 1 1 100%;
-    /* Line up with the title above (dot 8px + row gap 10px). */
-    margin-left: 18px;
-    max-width: none;
-  }
-
-  .home-schedule-row-next {
-    display: none;
-  }
 
   .home-job-history-row {
     padding: 6px 8px;
@@ -1515,21 +903,6 @@
     margin-bottom: 20px;
   }
 
-  .home-logo {
-    width: 48px;
-    height: 48px;
-    font-size: 24px;
-    margin-bottom: 12px;
-  }
-
-  .home-title {
-    font-size: 18px;
-  }
-
-  .home-subtitle {
-    font-size: 12px;
-  }
-
   .home-input {
     padding: 12px 14px;
   }
@@ -1571,15 +944,6 @@
     right: 0;
   }
 
-  .home-send-btn {
-    width: 36px;
-    height: 36px;
-  }
-
-  .home-upload-btn {
-    flex-shrink: 0;
-  }
-
   .workdir-row {
     padding: 6px 8px;
     font-size: 12px;
@@ -1591,16 +955,6 @@
 
   .workdir-path {
     font-size: 11px;
-  }
-
-  .home-suggestions {
-    gap: 6px;
-    margin-top: 16px;
-  }
-
-  .home-suggestion-tag {
-    padding: 6px 12px;
-    font-size: 12px;
   }
 
   .home-job-list {
@@ -1638,51 +992,8 @@
     padding: 0 6px;
   }
 
-  .home-job-filter-toggle {
-    flex-shrink: 0;
-  }
-
-  .home-schedule-list {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0;
-  }
-
-  /* Single column on mobile — drop the desktop center rule entirely. */
-  .home-schedule-list > .home-schedule-row:nth-child(2n) {
-    border-left: none;
-    margin-left: 0;
-    padding-left: 6px;
-  }
-
   /* Two-line layout comes from the <=1200px block; only the phone-sized
      spacing is set here. */
-  .home-schedule-row {
-    padding: 6px 6px;
-    gap: 8px;
-  }
-
-  .home-schedule-row-delete {
-    opacity: 1;
-  }
-
-  .home-schedule-row-cron {
-    /* dot 8px + row gap 8px */
-    margin-left: 16px;
-  }
-
-  .home-schedule-row-last-time {
-    display: none;
-  }
-
-  .home-schedule-row-job {
-    min-width: 28px;
-    width: 28px;
-    padding: 0;
-  }
-
-  .home-schedule-row-job-label {
-    display: none;
-  }
 
   .home-job-history-row {
     gap: 6px;

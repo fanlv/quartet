@@ -19,9 +19,6 @@ import (
 type ScheduleRepo interface {
 	Create(ctx context.Context, task *model.ScheduledTask) error
 	SaveDefinition(ctx context.Context, task *model.ScheduledTask) error
-	SaveState(ctx context.Context, task *model.ScheduledTask) error
-	UpdateActivation(ctx context.Context, id string, enabled *bool, nextRunAt *time.Time) error
-	ToggleEnabled(ctx context.Context, id string, nextRunAt *time.Time) error
 	Get(ctx context.Context, id string) (*model.ScheduledTask, error)
 	List(ctx context.Context) ([]*model.ScheduledTask, error)
 	Delete(ctx context.Context, id string) error
@@ -99,86 +96,6 @@ func (r *fileScheduleRepo) SaveDefinition(_ context.Context, task *model.Schedul
 	}
 	if err := AtomicWriteFile(r.definitionFile(task.ID), append(definitionData, '\n'), 0o644); err != nil {
 		return fmt.Errorf("write schedule definition %s failed: %w", task.ID, err)
-	}
-	return nil
-}
-
-func (r *fileScheduleRepo) SaveState(_ context.Context, task *model.ScheduledTask) error {
-	if task == nil {
-		return os.ErrInvalid
-	}
-	if err := validateScheduleID(task.ID); err != nil {
-		return err
-	}
-	mu := r.locks.lockFor(task.ID)
-	mu.Lock()
-	defer mu.Unlock()
-
-	state := stateFromTask(task)
-	current, err := r.readState(task.ID)
-	if err != nil {
-		return err
-	}
-	// Scheduler result writes must never overwrite a concurrent user toggle.
-	// Missing machine-local state is intentionally disabled.
-	state.Enabled = current != nil && current.Enabled
-	if !state.Enabled {
-		state.NextRunAt = nil
-	}
-	return r.writeState(state)
-}
-
-func (r *fileScheduleRepo) UpdateActivation(_ context.Context, id string, enabled *bool, nextRunAt *time.Time) error {
-	if err := validateScheduleID(id); err != nil {
-		return err
-	}
-	mu := r.locks.lockFor(id)
-	mu.Lock()
-	defer mu.Unlock()
-
-	state, err := r.readState(id)
-	if err != nil {
-		return err
-	}
-	if state == nil {
-		state = &model.ScheduleState{ID: id}
-	}
-	if enabled != nil {
-		state.Enabled = *enabled
-	}
-	if state.Enabled {
-		state.NextRunAt = nextRunAt
-	} else {
-		state.NextRunAt = nil
-	}
-	state.UpdatedAt = time.Now()
-	return r.writeState(state)
-}
-
-func (r *fileScheduleRepo) ToggleEnabled(_ context.Context, id string, nextRunAt *time.Time) error {
-	if err := validateScheduleID(id); err != nil {
-		return err
-	}
-	mu := r.locks.lockFor(id)
-	mu.Lock()
-	defer mu.Unlock()
-
-	state, err := r.readState(id)
-	if err != nil {
-		return err
-	}
-	if state == nil {
-		state = &model.ScheduleState{ID: id}
-	}
-	state.Enabled = !state.Enabled
-	if state.Enabled {
-		state.NextRunAt = nextRunAt
-	} else {
-		state.NextRunAt = nil
-	}
-	state.UpdatedAt = time.Now()
-	if err := r.writeState(state); err != nil {
-		return err
 	}
 	return nil
 }
@@ -297,17 +214,6 @@ func (r *fileScheduleRepo) definitionFile(id string) string {
 
 func (r *fileScheduleRepo) stateFile(id string) string {
 	return filepath.Join(r.statesDir, id+".json")
-}
-
-func (r *fileScheduleRepo) writeState(state *model.ScheduleState) error {
-	stateData, err := json.MarshalIndent(state, "", "  ")
-	if err != nil {
-		return fmt.Errorf("marshal schedule state %s failed: %w", state.ID, err)
-	}
-	if err := AtomicWriteFile(r.stateFile(state.ID), append(stateData, '\n'), 0o644); err != nil {
-		return fmt.Errorf("write schedule state %s failed: %w", state.ID, err)
-	}
-	return nil
 }
 
 func definitionFromTask(task *model.ScheduledTask) *model.ScheduleDefinition {

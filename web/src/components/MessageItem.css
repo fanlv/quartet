@@ -368,33 +368,6 @@
   flex: 0 0 auto;
 }
 
-.assistant-header {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 12px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid rgba(0, 0, 0, 0.06);
-}
-
-.assistant-icon {
-  width: 24px;
-  height: 24px;
-  background: var(--surface);
-  border-radius: 6px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 14px;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
-}
-
-.assistant-title {
-  font-size: 13px;
-  color: #5d6c62;
-  font-weight: 500;
-}
-
 .markdown-content {
   font-size: var(--text-control);
   line-height: 1.65;
@@ -1548,26 +1521,4 @@ a.file-link-chip:hover {
   font-size: 11.5px;
   color: #89968d;
   font-style: italic;
-}
-
-/* Legacy classes kept so any stale references don't blow up. */
-.system-message-bubble-line {
-  font-family: ui-monospace, monospace;
-  font-size: 13px;
-  color: #344338;
-  line-height: 1.5;
-}
-
-.system-message-bubble-link {
-  border: none;
-  background: transparent;
-  color: var(--accent);
-  cursor: pointer;
-  padding: 0;
-  font: inherit;
-  text-decoration: underline;
-}
-
-.system-message-bubble-link:hover {
-  color: var(--accent-hover);
 }

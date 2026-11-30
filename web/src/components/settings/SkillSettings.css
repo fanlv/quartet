@@ -2,15 +2,10 @@
   width: 100%;
 }
 
-.skill-loading,
-.skill-error {
+.skill-loading {
   text-align: center;
   padding: 40px 20px;
   color: #738077;
-}
-
-.skill-error p {
-  margin: 0 0 16px 0;
 }
 
 /* Message toast */

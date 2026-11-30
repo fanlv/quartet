@@ -1,16 +1,5 @@
 package model
 
-type SessionInfo struct {
-	ID        string `json:"id"`
-	Title     string `json:"title"`
-	CreatedAt int64  `json:"createdAt"`
-	UpdatedAt int64  `json:"updatedAt"`
-}
-
-type ListSessionsResponse struct {
-	Sessions []SessionInfo `json:"sessions"`
-}
-
 type HistoryMessage struct {
 	ID               string           `json:"id"`
 	Role             MessageRole      `json:"role"`

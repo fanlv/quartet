@@ -22,7 +22,6 @@ enum QuartetTheme {
     static let warning = dynamic(light: 0xA16207, dark: 0xFACC15)
     /// Agent 生命周期操作使用稳定的功能分色：安装绿、升级蓝、卸载红。
     static let installAction = dynamic(light: 0x15803D, dark: 0x4ADE80)
-    static let onInstallAction = dynamic(light: 0xFFFFFF, dark: 0x052E16)
     static let upgradeAction = dynamic(light: 0x2563EB, dark: 0x60A5FA)
     static let onUpgradeAction = dynamic(light: 0xFFFFFF, dark: 0x07152E)
     static let softwareUpdate = upgradeAction
@@ -44,10 +43,8 @@ enum QuartetTheme {
     // distinct hues so overlapping lines remain easy to identify in either appearance.
     static let chartPrimary = accent
     static let chartForest = accentDeep
-    static let chartMint = accentSoft
     static let chartGreen = terminalGreen
     static let chartMutedGreen = terminalGreenMuted
-    static let chartRed = failed
     static let chartGraphite = dynamic(light: 0x4F4942, dark: 0xC4BBB0)
     static let chartBlue = dynamic(light: 0x2563EB, dark: 0x60A5FA)
     static let chartOrange = dynamic(light: 0xC2410C, dark: 0xFB923C)

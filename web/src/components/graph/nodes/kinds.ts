@@ -10,9 +10,6 @@ export interface NodeKind {
   color: string;
 }
 
-// Visual language ported from public/workflow-builder-rf.html so the canvas
-// matches the original design exploration. Labels/subtitles are resolved at
-// render time via i18n (see labelOf / subOf).
 export const KINDS: Record<GraphNodeType, NodeKind> = {
   start: { labelKey: 'graph.kinds.startLabel', subKey: 'graph.kinds.startSub', icon: '▶', color: '#2ea043' },
   end: { labelKey: 'graph.kinds.endLabel', subKey: 'graph.kinds.endSub', icon: '■', color: '#f85149' },

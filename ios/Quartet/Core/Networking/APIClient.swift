@@ -1073,10 +1073,6 @@ struct APIClient: @unchecked Sendable {
         try await request(path: "api/v1/sessions/\(id)/token-usage")
     }
 
-    func graphRunHooks(jobID: String) async throws -> GraphHookResultsResponse {
-        try await request(path: "api/v1/job/\(jobID)/graph-run/hooks")
-    }
-
     func resolveAgentDisplayInfo(ids: [String]) async throws -> ResolveAgentDisplayInfoResponse {
         try await request(
             path: "api/v1/agent/display-info/resolve",

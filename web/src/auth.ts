@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'react';
+
 export interface AuthUser {
   id: string;
   username: string;
@@ -16,7 +18,7 @@ export interface AuthPrincipal {
   csrfToken: string;
 }
 
-export const AUTH_CHANGED_EVENT = 'quartet:auth-changed';
+const AUTH_CHANGED_EVENT = 'quartet:auth-changed';
 export const AUTH_EXPIRED_EVENT = 'quartet:auth-expired';
 
 let currentPrincipal: AuthPrincipal | null = null;
@@ -26,19 +28,9 @@ export function setAuthPrincipal(principal: AuthPrincipal | null) {
   window.dispatchEvent(new CustomEvent(AUTH_CHANGED_EVENT, { detail: principal }));
 }
 
-export function getAuthPrincipal(): AuthPrincipal | null {
-  return currentPrincipal;
-}
-
 export function getCSRFToken(): string {
   return currentPrincipal?.csrfToken ?? '';
 }
-
-export function hasPermission(permission: string): boolean {
-  return currentPrincipal?.permissions.includes(permission) ?? false;
-}
-import { useEffect, useState } from 'react';
-
 
 export function useAuthPrincipal(): AuthPrincipal | null {
   const [principal, setPrincipal] = useState<AuthPrincipal | null>(() => currentPrincipal);
