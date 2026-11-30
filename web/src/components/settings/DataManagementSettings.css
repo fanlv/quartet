@@ -29,12 +29,14 @@
 }
 
 .data-storage-overview dt,
+.storage-history-metrics dt,
 .data-storage-note {
   color: var(--muted);
   font-size: var(--text-control);
 }
 
-.data-storage-overview dd {
+.data-storage-overview dd,
+.storage-history-metrics dd {
   margin: 2px 0 0;
   color: var(--fg);
   font-size: var(--text-title);
@@ -197,6 +199,42 @@ pre.data-storage-error,
   justify-content: space-between;
   gap: 12px;
   font-size: var(--text-small);
+}
+
+.storage-history-content {
+  display: grid;
+  gap: 12px;
+}
+
+.storage-history-content p,
+.storage-history-content > .data-storage-error {
+  margin: 0;
+}
+
+.storage-history-content .data-storage-error {
+  color: var(--danger);
+}
+
+.storage-history-scope {
+  display: grid;
+  gap: 4px;
+  font-size: var(--text-control);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.storage-history-scope .timer-dialog-message {
+  font-weight: 400;
+}
+
+.storage-history-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 120px), 1fr));
+  gap: 8px 16px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--timer-control-radius);
+  background: var(--canvas);
 }
 
 @media (max-width: 640px) {

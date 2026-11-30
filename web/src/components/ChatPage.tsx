@@ -608,6 +608,7 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
     hasMore: hasMoreJobs,
     isLoading: isLoadingJobs,
     isLoadingMore: isLoadingMoreJobs,
+    cache: jobListCache,
     loadMore: loadMoreJobs,
     removeJob: removeJobFromList,
     patchJob,
@@ -1224,6 +1225,7 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
         workspaceTitle={workspaceTitle}
         workdir={workdir}
         refreshKey={refreshKey}
+        jobListCache={jobListCache}
         onOpenSettings={onOpenSettings}
         onOpenStats={onOpenStats}
         onOpenGraph={onOpenGraph}

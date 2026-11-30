@@ -49,6 +49,16 @@
   display: none;
 }
 
+@media (max-width: 900px) {
+  .home-build-time-full {
+    display: none;
+  }
+
+  .home-build-time-compact {
+    display: inline;
+  }
+}
+
 @media (max-width: 768px) {
   .home-navigation .header-logo {
     gap: 4px;
@@ -61,13 +71,16 @@
   .home-build-time {
     font-size: 8px;
   }
+}
 
-  .home-build-time-full {
-    display: none;
+@media (max-width: 640px) {
+  #root .home-navigation:has(.header-logo) {
+    flex-wrap: wrap;
+    row-gap: 6px;
   }
 
-  .home-build-time-compact {
-    display: inline;
+  .home-navigation:has(.header-logo) .header-nav {
+    flex-basis: 100%;
   }
 }
 

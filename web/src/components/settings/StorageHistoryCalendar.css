@@ -1,0 +1,182 @@
+.timer-picker-fields.storage-history-fields[data-workspace='true'] {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 156px), 1fr));
+}
+
+.timer-picker-fields.storage-history-fields[data-workspace='false'] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.storage-history-date-trigger {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  text-align: start;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.storage-history-date-trigger:not(:disabled):is(:hover, [aria-expanded='true']) {
+  border-color: var(--accent-border);
+  background: var(--accent-soft-surface);
+}
+
+.storage-history-date-trigger > .timer-icon:first-child {
+  color: var(--accent-deep);
+}
+
+.storage-history-date-trigger > .timer-icon:last-child {
+  margin-inline-start: auto;
+  color: var(--muted);
+}
+
+.storage-history-date-trigger[aria-expanded='true'] > .timer-icon:last-child,
+.storage-calendar-heading[aria-expanded='true'] > .timer-icon {
+  transform: rotate(-90deg);
+}
+
+.storage-history-date-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+
+.storage-history-date-value[data-placeholder] {
+  color: var(--muted);
+}
+
+.storage-history-calendar {
+  grid-column: 1 / -1;
+  justify-self: center;
+  display: grid;
+  gap: 6px;
+  width: min(100%, 356px);
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  color: var(--fg);
+  background: var(--canvas);
+}
+
+.storage-calendar-header,
+.storage-calendar-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.storage-calendar-nav {
+  display: flex;
+  flex: none;
+  gap: 4px;
+}
+
+.storage-history-calendar button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--compact-control-height);
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--timer-control-radius);
+  color: inherit;
+  background: transparent;
+  font-size: var(--text-control);
+  cursor: pointer;
+}
+
+.storage-history-calendar button:hover:not(:disabled) {
+  background: var(--elevated);
+}
+
+.storage-history-calendar button:disabled {
+  opacity: .45;
+  cursor: default;
+}
+
+.storage-history-calendar button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.storage-calendar-heading {
+  gap: 4px;
+  font-weight: 600;
+}
+
+.storage-calendar-nav > button {
+  width: var(--compact-control-height);
+  color: var(--muted);
+  background: var(--surface);
+}
+
+.storage-calendar-down { transform: rotate(90deg); }
+.storage-calendar-back { transform: rotate(180deg); }
+
+.storage-calendar-grid {
+  width: 100%;
+  border-spacing: 0;
+  table-layout: fixed;
+  text-align: center;
+}
+
+.storage-calendar-grid :is(th, td) {
+  padding: 0;
+}
+
+.storage-calendar-grid th {
+  height: 24px;
+  color: var(--muted);
+  font-size: var(--text-caption);
+  font-weight: 500;
+}
+
+.storage-history-calendar .storage-calendar-day {
+  display: flex;
+  width: 100%;
+  padding: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.storage-calendar-day[data-outside] {
+  color: var(--muted);
+}
+
+.storage-calendar-day span {
+  display: grid;
+  width: min(100%, calc(var(--compact-control-height) - 4px));
+  min-height: calc(var(--compact-control-height) - 4px);
+  place-items: center;
+  border-radius: var(--timer-control-radius);
+}
+
+.storage-calendar-day[aria-current='date'] span {
+  color: var(--accent-deep);
+  box-shadow: inset 0 0 0 1px var(--accent-border);
+  font-weight: 600;
+}
+
+.storage-calendar-grid [aria-selected='true'] .storage-calendar-day span,
+.storage-history-calendar .storage-calendar-month[aria-pressed='true'] {
+  color: var(--accent-fg);
+  background: var(--accent-deep);
+  font-weight: 600;
+}
+
+.storage-calendar-months {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  min-height: calc(6 * var(--compact-control-height) + 24px);
+}
+
+.storage-calendar-footer {
+  padding-top: 4px;
+  border-top: 1px solid var(--border);
+}
+
+.storage-calendar-footer button {
+  color: var(--accent-deep);
+  font-weight: 600;
+}

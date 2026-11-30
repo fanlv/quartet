@@ -146,7 +146,7 @@ function timerJobHref({ jobId, executionId, workspaceId }: TimerJobReference, sc
 export function TimerJobAction({ record, primary = false }: { record: TimerExecution; primary?: boolean }) {
   const { t } = useTranslation();
   const className = `timer-button timer-job-action${primary ? ' timer-button-primary' : ''}`;
-  const label = <>{t('timers.openJob')}<TimerIcon name="open" /></>;
+  const label = <>{t('timers.job')}<TimerIcon name="open" /></>;
 
   if (!record.jobId || record.detailsError) {
     return <button type="button" className={className} disabled title={record.detailsError || t('timers.jobNotCreated')}>{label}</button>;

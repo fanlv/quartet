@@ -5,13 +5,15 @@ struct StorageHistoryCleanupSheet: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     let target: StorageHistoryTarget
     let workspaces: [StorageCleanupWorkspace]
     let onApplied: () -> Void
 
     @State private var workspaceId = ""
-    @State private var date = Date()
+    @State private var beforeDate = ""
     @State private var showsWorkspaces = false
     @State private var review: Review?
     @State private var result: StorageHistoryCleanupResult?
@@ -26,11 +28,17 @@ struct StorageHistoryCleanupSheet: View {
     private var isTasks: Bool { target == .tasks }
     private var isBusy: Bool { operation != nil }
 
+    private var canSubmit: Bool {
+        if result != nil { return true }
+        if let review { return review.preview.count > 0 }
+        return !beforeDate.isEmpty
+    }
+
     private var labels: (dateRule: String, matches: String, effect: String, removed: String, skipped: String) {
         switch target {
         case .tasks:
             (
-                "按服务端日期筛选任务的最后更新时间，保留所选当天。",
+                "以服务端的任务更新时间为准，保留截止当天的数据。",
                 "匹配的任务",
                 "确认后将永久删除这些任务、聊天记录和工作流执行记录。",
                 "已清理的任务",
@@ -38,7 +46,7 @@ struct StorageHistoryCleanupSheet: View {
             )
         case .uploads:
             (
-                "按服务端日期筛选附件的文件修改时间，保留所选当天。",
+                "以服务端的文件修改时间为准，保留截止当天的数据。",
                 "匹配的附件",
                 "确认后将永久删除这些文件。历史消息和分享链接中的相关附件将无法打开。",
                 "已清理的附件",
@@ -46,7 +54,7 @@ struct StorageHistoryCleanupSheet: View {
             )
         case .pushMessages:
             (
-                "按服务端日期筛选推送记录的创建时间，保留所选当天。",
+                "以服务端的推送创建时间为准，保留截止当天的数据。",
                 "匹配的推送消息",
                 "确认后将永久删除服务端的推送及其原文。iOS 会在下次同步时移除离线副本。",
                 "已清理的推送消息",
@@ -88,7 +96,7 @@ struct StorageHistoryCleanupSheet: View {
                     title: result != nil ? "完成" : review == nil ? "预览清理" : "确认清理",
                     savingTitle: review == nil ? "正在预览…" : "正在清理…",
                     isSaving: isBusy,
-                    isEnabled: review?.preview.count != 0,
+                    isEnabled: canSubmit,
                     identifier: "storage-history-submit",
                     destructive: review != nil && result == nil,
                     action: submit
@@ -116,30 +124,41 @@ struct StorageHistoryCleanupSheet: View {
     }
 
     private var formCard: some View {
-        AgentSettingsCard {
-            if isTasks {
-                AgentSettingsSelectionRow(
-                    title: "工作空间",
-                    value: workspaceTitle(for: workspaceId),
-                    identifier: "storage-history-workspace"
-                ) { showsWorkspaces = true }
+        let layout = horizontalSizeClass == .regular && !dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+            : AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+
+        return AgentSettingsCard {
+            layout {
+                if isTasks {
+                    AgentSettingsSelectionRow(
+                        title: "工作空间",
+                        value: workspaceTitle(for: workspaceId),
+                        identifier: "storage-history-workspace"
+                    ) { showsWorkspaces = true }
+                }
+                QuartetCalendarDateField(
+                    title: "截止日期",
+                    value: $beforeDate,
+                    identifier: "storage-history-date"
+                )
             }
-            DatePicker("截止日期", selection: $date, displayedComponents: .date)
-                .environment(\.calendar, Calendar(identifier: .gregorian))
-                .frame(minHeight: 44)
-                .accessibilityIdentifier("storage-history-date")
             agentSettingsHint(labels.dateRule)
         }
-        .font(.quartet(.control))
+        .disabled(isBusy)
     }
 
     private func reviewCard(_ review: Review) -> some View {
         AgentSettingsCard {
-            if isTasks { LabeledContent("工作空间", value: workspaceTitle(for: review.request.workspaceId)) }
-            Text(AppLanguage.localizedFormat("清理 %@ 之前的数据，保留当天。", review.request.beforeDate))
+            VStack(alignment: .leading, spacing: 4) {
+                Text(AppLanguage.localizedFormat("清理 %@ 之前的数据，保留当天。", review.request.beforeDate))
+                    .font(.quartet(.control, weight: .medium))
+                if isTasks {
+                    agentSettingsHint(AppLanguage.localizedFormat("工作空间 · %@", workspaceTitle(for: review.request.workspaceId)))
+                }
+            }
             if review.preview.count > 0 {
-                metric(labels.matches, count(review.preview.count))
-                metric("预计释放空间", size(review.preview.bytes))
+                metrics(labels.matches, count: review.preview.count, spaceTitle: "预计释放空间", bytes: review.preview.bytes)
                 agentSettingsHint(labels.effect)
             } else {
                 agentSettingsHint("没有符合条件的项目。")
@@ -159,8 +178,7 @@ struct StorageHistoryCleanupSheet: View {
 
     private func resultCard(_ result: StorageHistoryCleanupResult) -> some View {
         AgentSettingsCard {
-            metric(labels.removed, count(result.removedCount))
-            metric("已释放空间", size(result.removedBytes))
+            metrics(labels.removed, count: result.removedCount, spaceTitle: "已释放空间", bytes: result.removedBytes)
             if result.skippedCount > 0 { skippedRows(result.skippedCount) }
             if let detail = result.error {
                 Button("清理未全部完成") {
@@ -184,7 +202,24 @@ struct StorageHistoryCleanupSheet: View {
     }
 
     private func metric(_ title: String, _ value: String) -> some View {
-        LabeledContent(title.localized(in: locale), value: value)
+        LabeledContent {
+            Text(value)
+                .font(.quartet(.control, weight: .semibold))
+                .foregroundStyle(QuartetTheme.primaryText)
+                .monospacedDigit()
+        } label: {
+            Text(title.localized(in: locale))
+                .foregroundStyle(QuartetTheme.secondaryText)
+        }
+    }
+
+    private func metrics(_ title: String, count value: Int, spaceTitle: String, bytes: Int64) -> some View {
+        VStack(spacing: 8) {
+            metric(title, count(value))
+            metric(spaceTitle, size(bytes))
+        }
+        .padding(12)
+        .background(QuartetTheme.elevated, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
     private func size(_ bytes: Int64) -> String {
@@ -200,30 +235,28 @@ struct StorageHistoryCleanupSheet: View {
             dismiss()
             return
         }
-        guard !isBusy, model.can("system.manage"), model.can(target.permission) else { return }
+        let selection = review
+        let cutoff = selection?.request.beforeDate ?? beforeDate
+        guard !isBusy, model.can("system.manage"), model.can(target.permission),
+              selection?.preview.count != 0, !cutoff.isEmpty else { return }
+        let request = selection?.request ?? StorageHistoryRequest(
+            target: target,
+            workspaceId: isTasks && !workspaceId.isEmpty ? workspaceId : nil,
+            beforeDate: cutoff
+        )
         let revision = model.connectionRevision
         let address = model.serverAddress
-        let selection = review
         operation = Task {
             defer { operation = nil }
             do {
                 if let selection {
-                    var request = selection.request
+                    var request = request
                     request.snapshot = selection.preview.snapshot
                     let next = try await model.cleanStorageHistory(request)
                     guard !Task.isCancelled, model.connectionRevision == revision, model.serverAddress == address else { return }
                     result = next
                     onApplied()
                 } else {
-                    let formatter = DateFormatter()
-                    formatter.locale = Locale(identifier: "en_US_POSIX")
-                    formatter.calendar = Calendar(identifier: .gregorian)
-                    formatter.dateFormat = "yyyy-MM-dd"
-                    let request = StorageHistoryRequest(
-                        target: target,
-                        workspaceId: isTasks && !workspaceId.isEmpty ? workspaceId : nil,
-                        beforeDate: formatter.string(from: date)
-                    )
                     let next = try await model.previewStorageHistory(request)
                     guard !Task.isCancelled, model.connectionRevision == revision, model.serverAddress == address else { return }
                     review = Review(request: request, preview: next)

@@ -2,34 +2,31 @@
   display: grid;
   flex: none;
   place-items: center;
-  width: 32px;
+  width: 28px;
   height: 32px;
+  padding: 0;
   border: 0;
-  border-radius: 50%;
-  background: var(--accent-soft);
+  border-radius: var(--radius-control);
+  background: transparent;
   color: var(--accent-deep);
   cursor: pointer;
 }
 
-.connection-indicator:has(.connection-spinner) {
-  background: var(--danger-soft);
+.connection-indicator[data-state='reconnecting'] {
   color: var(--danger);
 }
 
-.connection-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: currentColor;
+.connection-indicator[data-state='cached'] {
+  color: var(--warn);
 }
 
-.connection-spinner {
-  width: 15px;
-  height: 15px;
-  border: 2px solid currentColor;
-  border-inline-end-color: transparent;
-  border-radius: 50%;
-  animation: spin 0.9s linear infinite;
+.connection-indicator:hover {
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+
+.connection-indicator:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
 }
 
 .connection-dialog {
@@ -70,6 +67,10 @@
 .connection-dialog p,
 .connection-dialog pre {
   margin: 0;
+}
+
+.connection-dialog p + pre {
+  margin-block-start: 8px;
 }
 
 .connection-dialog h3 {
@@ -113,8 +114,4 @@
   .connection-dialog footer button {
     min-height: 44px;
   }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .connection-spinner { animation: none; }
 }

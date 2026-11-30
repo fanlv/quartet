@@ -32,6 +32,11 @@ export interface DailyStatsEntry {
   turnCount: number;
 }
 
+export interface JobListCache {
+  status: 'empty' | 'syncing' | 'current' | 'stale';
+  lastError: string | null;
+}
+
 interface UseJobListOptions {
   // Filter workspace. When undefined → global cross-workspace list.
   workspaceId?: string;
@@ -62,6 +67,7 @@ interface UseJobListReturn {
   hasMore: boolean;
   isLoading: boolean;
   isLoadingMore: boolean;
+  cache: JobListCache;
   loadMore: () => Promise<void>;
   refresh: () => Promise<void>;
   // Remove a job from local state (optimistic for delete flows — callers
@@ -123,6 +129,8 @@ export function useJobList(options: UseJobListOptions = {}): UseJobListReturn {
   const [isLoading, setIsLoading] = useState(false);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [dailyStats, setDailyStats] = useState<Record<string, DailyStatsEntry>>({});
+  const [snapshotUrl, setSnapshotUrl] = useState<string | null>(null);
+  const [syncFailure, setSyncFailure] = useState<{ url: string; detail: string } | null>(null);
 
   // Refs so async callers always see the latest values without retriggering.
   const jobsRef = useRef<JobSummary[]>([]);
@@ -175,34 +183,40 @@ export function useJobList(options: UseJobListOptions = {}): UseJobListReturn {
       abortRef.current = controller;
 
       inFlightRef.current = true;
+      const url = buildUrl(cursor);
+      let response: Response | undefined;
       try {
         const headers: Record<string, string> = {};
         if (mode === 'poll' && !cursor && firstPageEtagRef.current) {
           headers['If-None-Match'] = firstPageEtagRef.current;
         }
-        const response = await fetch(buildUrl(cursor), { headers, signal: controller.signal });
+        response = await fetch(url, { headers, signal: controller.signal });
+        if (seq !== requestSeqRef.current || controller.signal.aborted) return;
         if (response.status === 304) {
-          // Nothing changed — keep state as-is.
+          // A conditional response confirms the in-memory snapshot is current.
+          if (headers['If-None-Match']) setSyncFailure(null);
           return;
         }
-        if (!response.ok) return;
-
-        // Capture the ETag so the next poll can send If-None-Match. We only
-        // track the first-page ETag; pagination pages each have their own
-        // ETag but we never poll those directly.
-        if (!cursor) {
-          firstPageEtagRef.current = response.headers.get('ETag') || '';
+        if (!response.ok) {
+          if (cursor) return;
+          throw new Error(await response.text());
         }
 
         const data = (await response.json()) as ListJobsResponse;
         // Ignore stale results.
-        if (seq !== requestSeqRef.current) return;
+        if (seq !== requestSeqRef.current || controller.signal.aborted) return;
         const fetched = data.jobs || [];
         const fetchedDayKeys = Array.from(new Set(
           fetched
             .map((j) => dayKeyFromTimestamp(j.updatedAt))
             .filter((key): key is string => !!key)
         ));
+
+        if (!cursor) {
+          firstPageEtagRef.current = response.headers.get('ETag') || '';
+          setSnapshotUrl(url);
+          setSyncFailure(null);
+        }
 
         // Replace stats for the days touched by this page. Omitted dailyStats means
         // "no stats for those days" rather than "keep whatever the previous poll had".
@@ -276,14 +290,23 @@ export function useJobList(options: UseJobListOptions = {}): UseJobListReturn {
           return merged;
         });
       } catch (err) {
+        if (seq !== requestSeqRef.current || controller.signal.aborted) return;
         if (err instanceof Error && err.name === 'AbortError') return;
-        console.error('[useJobList] fetch failed:', err);
+        if (cursor) {
+          console.error('[useJobList] fetch failed:', err);
+        } else {
+          const request = `GET ${new URL(url, window.location.origin).href}`;
+          const status = response ? `\nHTTP ${response.status} ${response.statusText}`.trimEnd() : '';
+          const detail = err instanceof Error ? err.message : String(err);
+          setSyncFailure({ url, detail: `${request}${status}\n\n${detail}` });
+        }
       } finally {
         // Only the latest request should clear the in-flight flag; otherwise a
         // replaced/aborted earlier request could clobber a newer request.
         if (abortRef.current === controller) {
           inFlightRef.current = false;
           abortRef.current = null;
+          if (mode === 'replace') setIsLoading(false);
         }
       }
     },
@@ -306,11 +329,7 @@ export function useJobList(options: UseJobListOptions = {}): UseJobListReturn {
     // here, and stale stats from a previous workspace would otherwise
     // leak into the new view until each day is re-fetched.
     setDailyStats({});
-    try {
-      await fetchPage('', 'replace');
-    } finally {
-      setIsLoading(false);
-    }
+    await fetchPage('', 'replace');
   }, [fetchPage]);
 
   const loadMore = useCallback(async () => {
@@ -389,11 +408,21 @@ export function useJobList(options: UseJobListOptions = {}): UseJobListReturn {
     };
   }, [fetchPage, pollIntervalMs, activePollIntervalMs, refetchOnFocus, disabled]);
 
+  const firstPageUrl = buildUrl('');
+  const lastError = syncFailure?.url === firstPageUrl ? syncFailure.detail : null;
+  let cacheStatus: JobListCache['status'] = 'empty';
+  if (!disabled && isLoading) {
+    cacheStatus = 'syncing';
+  } else if (snapshotUrl === firstPageUrl) {
+    cacheStatus = disabled || lastError ? 'stale' : 'current';
+  }
+
   return {
     jobs,
     hasMore,
     isLoading,
     isLoadingMore,
+    cache: { status: cacheStatus, lastError },
     loadMore,
     refresh,
     removeJob,

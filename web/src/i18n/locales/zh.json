@@ -306,7 +306,14 @@
     "connected": "连接正常",
     "reconnecting": "正在重新连接",
     "lastError": "最近一次错误",
-    "copyError": "复制完整错误"
+    "copyError": "复制完整错误",
+    "cache": {
+      "title": "缓存状态",
+      "empty": "尚无任务列表缓存",
+      "syncing": "正在同步任务列表",
+      "current": "任务列表已同步",
+      "stale": "任务列表待同步"
+    }
   },
   "system": {
     "restartWeb": "重启 Web",
@@ -479,35 +486,49 @@
         "workspace": "工作空间",
         "allWorkspaces": "全部工作空间",
         "beforeDate": "截止日期",
+        "calendar": {
+          "chooseDate": "选择日期",
+          "chooseMonth": "选择月份",
+          "showDays": "显示日期",
+          "previousMonth": "上个月",
+          "nextMonth": "下个月",
+          "previousYear": "上一年",
+          "nextYear": "下一年",
+          "clear": "清除日期",
+          "today": "今天"
+        },
         "preview": "预览清理",
+        "previewing": "正在预览…",
         "cutoff": "清理 {{date}} 之前的数据，保留当天。",
         "back": "返回修改",
         "confirm": "确认清理",
         "done": "完成",
         "empty": "没有符合条件的项目。",
+        "estimatedSpace": "预计释放空间",
+        "freedSpace": "已释放空间",
         "tasks": {
           "title": "按日期清理会话",
-          "dateRule": "按服务端日期筛选任务的最后更新时间，保留所选当天。",
-          "estimate": "将清理 {{count}} 条任务及其会话，预计释放 {{size}}。",
+          "dateRule": "以服务端的任务更新时间为准，保留截止当天的数据。",
+          "matches": "匹配的任务",
           "effect": "确认后将永久删除这些任务、聊天记录和工作流执行记录。",
           "skipped": "跳过 {{count}} 条运行中、排队中或已变化的任务。",
-          "result": "已清理 {{count}} 条任务及其会话，释放 {{size}}。"
+          "removed": "已清理的任务"
         },
         "uploads": {
           "title": "按日期清理附件",
-          "dateRule": "按服务端日期筛选附件的文件修改时间，保留所选当天。",
-          "estimate": "将清理 {{count}} 个附件，预计释放 {{size}}。",
+          "dateRule": "以服务端的文件修改时间为准，保留截止当天的数据。",
+          "matches": "匹配的附件",
           "effect": "确认后将永久删除这些文件。历史消息和分享链接中的相关附件将无法打开。",
           "skipped": "跳过 {{count}} 个已变化或已移除的附件。",
-          "result": "已清理 {{count}} 个附件，释放 {{size}}。"
+          "removed": "已清理的附件"
         },
         "push-messages": {
           "title": "按日期清理推送消息",
-          "dateRule": "按服务端日期筛选推送记录的创建时间，保留所选当天。",
-          "estimate": "将清理 {{count}} 条推送及其 Markdown 文件，预计释放 {{size}}。",
+          "dateRule": "以服务端的推送创建时间为准，保留截止当天的数据。",
+          "matches": "匹配的推送消息",
           "effect": "确认后将永久删除服务端的推送及其原文。iOS 会在下次同步时移除离线副本。",
           "skipped": "跳过 {{count}} 条已变化或已移除的推送。",
-          "result": "已清理 {{count}} 条推送及其 Markdown 文件，释放 {{size}}。"
+          "removed": "已清理的推送消息"
         }
       },
       "items": {
@@ -1854,7 +1875,6 @@
     },
     "run": "立即运行",
     "job": "Job",
-    "openJob": "查看 Job",
     "openLatestJob": "查看最近执行的 Job",
     "openLatestJobForSchedule": "查看定时任务“{{name}}”最近执行的 Job",
     "jobNotCreated": "本次执行尚未创建 Job",

@@ -11,6 +11,7 @@ const iconPaths = {
   plus: 'M12 5v14m-7-7h14',
   refresh: 'M20 7v5h-5M4 17v-5h5m-4.5 0a7.5 7.5 0 0 1 13.6-4.4L20 12M4 12l1.9 4.4a7.5 7.5 0 0 0 13.6-4.4',
   chevron: 'm9 6 6 6-6 6',
+  calendar: 'M8 3v4m8-4v4M4 11h16M6 5h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z',
   back: 'm10 6-6 6 6 6m-6-6h16',
   play: 'm8 5 11 7-11 7V5Z',
   open: 'M13 5h6v6m0-6-8 8m7 1v5H5V6h5',

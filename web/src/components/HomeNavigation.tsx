@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuthPrincipal } from '../auth';
 import { useConnectionStatus } from '../contexts/ConnectionStatus';
+import type { JobListCache } from '../hooks/useJobList';
 import type { WorkspaceView } from '../utils/appRoute';
 import type { TerminalTarget } from '../types/terminal';
 import { AgentsLocalEditor } from './AgentsLocalEditor';
@@ -29,6 +30,7 @@ export interface HomeNavigationProps {
   workspaceTitle?: string;
   workdir?: string;
   refreshKey?: number;
+  jobListCache?: JobListCache;
   activeView?: WorkspaceView;
   onBack?: () => void;
   backLabel?: string;
@@ -104,6 +106,7 @@ export function HomeNavigation({
   workspaceTitle,
   workdir = '',
   refreshKey,
+  jobListCache,
   activeView,
   onBack,
   backLabel,
@@ -250,20 +253,23 @@ export function HomeNavigation({
       <header className="chatbot-header home-navigation" data-testid={activeView ? 'home-navigation' : 'home-header'}>
         <div className="header-left">
           {activeView && onBack && <BackButton label={returnLabel} onClick={onBack} />}
-          <ConnectionIndicator />
           {activeView ? (
-            <h1 className="home-navigation-title">{pageTitle}</h1>
+            <>
+              <ConnectionIndicator />
+              <h1 className="home-navigation-title">{pageTitle}</h1>
+            </>
           ) : (
-            <span className="header-logo">
+            <div className="header-logo">
               {navigationMark}
               <span className="header-logo-text">{workspaceTitle || principal?.user.displayName || 'Quartet'}</span>
+              <ConnectionIndicator cache={jobListCache} />
               {localizedBuildTime.full && (
                 <span className="home-build-time" title={`${t('home.buildTime')}: ${buildTime}`} data-testid="home-build-time">
                   <span className="home-build-time-full">{t('home.buildTimeValue', { time: localizedBuildTime.full })}</span>
                   <span className="home-build-time-compact">{localizedBuildTime.compact}</span>
                 </span>
               )}
-            </span>
+            </div>
           )}
         </div>
         {isHome && canReadStats && <SystemStatsRings />}

@@ -236,9 +236,9 @@
         "en": { "stringUnit": { "state": "translated", "value": "Archived CLI pushes, with each full message saved as a separate Markdown file." } }
       }
     },
-    "按服务端日期筛选推送记录的创建时间，保留所选当天。": {
+    "以服务端的推送创建时间为准，保留截止当天的数据。": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "The cutoff follows the server’s calendar and the date each push was created. Messages from the selected day are kept." } }
+        "en": { "stringUnit": { "state": "translated", "value": "Uses each message’s creation date in the server’s time zone. The cutoff day is kept." } }
       }
     },
     "匹配的推送消息": {
@@ -253,7 +253,7 @@
     },
     "已清理的推送消息": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Deleted push messages" } }
+        "en": { "stringUnit": { "state": "translated", "value": "Push messages cleaned" } }
       }
     },
     "跳过已变化或已移除的推送。": {
@@ -374,6 +374,51 @@
         }
       }
     },
+    "选择日期": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Choose date" } }
+      }
+    },
+    "选择月份": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Choose month" } }
+      }
+    },
+    "显示日期": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Show days" } }
+      }
+    },
+    "上个月": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Previous month" } }
+      }
+    },
+    "下个月": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Next month" } }
+      }
+    },
+    "上一年": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Previous year" } }
+      }
+    },
+    "下一年": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Next year" } }
+      }
+    },
+    "清除日期": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Clear date" } }
+      }
+    },
+    "今天": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Today" } }
+      }
+    },
     "预览清理": {
       "localizations": {
         "en": {
@@ -416,17 +461,17 @@
         }
       }
     },
-    "按服务端日期筛选任务的最后更新时间，保留所选当天。": {
+    "以服务端的任务更新时间为准，保留截止当天的数据。": {
       "localizations": {
         "en": {
-          "stringUnit": { "state": "translated", "value": "The cutoff follows the server’s calendar and each task’s last update. Tasks updated on the selected day are kept." }
+          "stringUnit": { "state": "translated", "value": "Uses each task’s last update in the server’s time zone. The cutoff day is kept." }
         }
       }
     },
-    "按服务端日期筛选附件的文件修改时间，保留所选当天。": {
+    "以服务端的文件修改时间为准，保留截止当天的数据。": {
       "localizations": {
         "en": {
-          "stringUnit": { "state": "translated", "value": "The cutoff follows the server’s calendar and each file’s last modification time. Files modified on the selected day are kept." }
+          "stringUnit": { "state": "translated", "value": "Uses each file’s last modification in the server’s time zone. The cutoff day is kept." }
         }
       }
     },
@@ -1429,6 +1474,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Open job"
+          }
+        }
+      }
+    },
+    "Job" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Job"
           }
         }
       }
@@ -11805,6 +11860,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "数据可能已过期"
+          }
+        }
+      }
+    },
+    "数据已同步" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Data is up to date"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "数据已同步"
+          }
+        }
+      }
+    },
+    "数据待同步" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Data needs to sync"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "数据待同步"
           }
         }
       }

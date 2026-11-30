@@ -1813,7 +1813,7 @@ private struct TimerExecutionDetailView: View {
     private var actions: some View {
         if let jobID = execution.linkedJobID, model.can("job.read") {
             Button { openJob(jobID) } label: {
-                Label("打开 Job", systemImage: "arrow.up.right")
+                Label("Job", systemImage: "arrow.up.right")
                     .font(.quartet(.detail, weight: .semibold))
                     .foregroundStyle(QuartetTheme.accentDeep)
                     .padding(.horizontal, 12)

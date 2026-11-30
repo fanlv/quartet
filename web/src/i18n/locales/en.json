@@ -308,7 +308,14 @@
     "connected": "Connected",
     "reconnecting": "Reconnecting",
     "lastError": "Last error",
-    "copyError": "Copy full error"
+    "copyError": "Copy full error",
+    "cache": {
+      "title": "Cache status",
+      "empty": "No cached task list",
+      "syncing": "Syncing task list",
+      "current": "Task list is up to date",
+      "stale": "Task list needs to sync"
+    }
   },
   "system": {
     "restartWeb": "Restart Web",
@@ -482,44 +489,52 @@
         "workspace": "Workspace",
         "allWorkspaces": "All workspaces",
         "beforeDate": "Cutoff date",
+        "calendar": {
+          "chooseDate": "Choose date",
+          "chooseMonth": "Choose month",
+          "showDays": "Show days",
+          "previousMonth": "Previous month",
+          "nextMonth": "Next month",
+          "previousYear": "Previous year",
+          "nextYear": "Next year",
+          "clear": "Clear date",
+          "today": "Today"
+        },
         "preview": "Preview cleanup",
+        "previewing": "Preparing preview…",
         "cutoff": "Clean data before {{date}}. Data from that date is kept.",
         "back": "Back to edit",
         "confirm": "Confirm cleanup",
         "done": "Done",
         "empty": "No items match these criteria.",
+        "estimatedSpace": "Estimated space freed",
+        "freedSpace": "Space freed",
         "tasks": {
           "title": "Clean conversations by date",
-          "dateRule": "The cutoff follows the server’s calendar and each task’s last update. Tasks updated on the selected day are kept.",
-          "estimate_one": "Clean {{count}} task and its conversations to free an estimated {{size}}.",
-          "estimate_other": "Clean {{count}} tasks and their conversations to free an estimated {{size}}.",
+          "dateRule": "Uses each task’s last update in the server’s time zone. The cutoff day is kept.",
+          "matches": "Matching tasks",
           "effect": "This permanently deletes the selected tasks, chat history, and workflow runs.",
           "skipped_one": "{{count}} running, queued, or changed task was skipped.",
           "skipped_other": "{{count}} running, queued, or changed tasks were skipped.",
-          "result_one": "Cleaned {{count}} task and its conversations, freeing {{size}}.",
-          "result_other": "Cleaned {{count}} tasks and their conversations, freeing {{size}}."
+          "removed": "Tasks cleaned"
         },
         "uploads": {
           "title": "Clean attachments by date",
-          "dateRule": "The cutoff follows the server’s calendar and each file’s last modification time. Files modified on the selected day are kept.",
-          "estimate_one": "Clean {{count}} attachment to free an estimated {{size}}.",
-          "estimate_other": "Clean {{count}} attachments to free an estimated {{size}}.",
+          "dateRule": "Uses each file’s last modification in the server’s time zone. The cutoff day is kept.",
+          "matches": "Matching attachments",
           "effect": "This permanently deletes the selected files. References to them in earlier messages and share links will stop working.",
           "skipped_one": "{{count}} changed or missing attachment was skipped.",
           "skipped_other": "{{count}} changed or missing attachments were skipped.",
-          "result_one": "Cleaned {{count}} attachment, freeing {{size}}.",
-          "result_other": "Cleaned {{count}} attachments, freeing {{size}}."
+          "removed": "Attachments cleaned"
         },
         "push-messages": {
           "title": "Clean push messages by date",
-          "dateRule": "The cutoff follows the server’s calendar and the date each push was created. Messages from the selected day are kept.",
-          "estimate_one": "Delete {{count}} push message and its Markdown file to free an estimated {{size}}.",
-          "estimate_other": "Delete {{count}} push messages and their Markdown files to free an estimated {{size}}.",
+          "dateRule": "Uses each message’s creation date in the server’s time zone. The cutoff day is kept.",
+          "matches": "Matching push messages",
           "effect": "This permanently deletes the selected messages and their full text from the server. iOS removes offline copies at the next sync.",
           "skipped_one": "{{count}} changed or missing push message was skipped.",
           "skipped_other": "{{count}} changed or missing push messages were skipped.",
-          "result_one": "Deleted {{count}} push message and its Markdown file, freeing {{size}}.",
-          "result_other": "Deleted {{count}} push messages and their Markdown files, freeing {{size}}."
+          "removed": "Push messages cleaned"
         }
       },
       "items": {
@@ -1881,7 +1896,6 @@
     },
     "run": "Run now",
     "job": "Job",
-    "openJob": "View Job",
     "openLatestJob": "Open latest Job",
     "openLatestJobForSchedule": "Open the latest Job for scheduled task “{{name}}”",
     "jobNotCreated": "This execution has no Job yet",
