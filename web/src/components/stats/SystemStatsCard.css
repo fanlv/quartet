@@ -118,8 +118,7 @@
 .system-stats-detail-list dt { color: var(--fg); }
 .system-stats-detail-list dd { margin: 0; overflow-wrap: anywhere; }
 .system-stats-detail-list dd span { margin-left: 12px; }
-.system-stats-path { overflow-wrap: anywhere; }
-.system-stats-path code { margin-left: 6px; }
+.system-stats-path { display: block; overflow-wrap: anywhere; }
 .system-stats-error { margin-top: 12px; color: var(--danger); font-size: var(--text-caption); }
 .system-stats-error pre { margin: 8px 0 0; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .system-stats-placeholder { color: var(--muted); opacity: 0.35; }

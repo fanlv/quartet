@@ -378,6 +378,7 @@ struct SystemStatsReport: Decodable, Sendable {
     let cpu: SystemCPUStats?
     let memory: SystemMemoryStats?
     let disk: SystemDiskStats?
+    let dataDisk: SystemDiskStats?
     let errors: [String]
 }
 

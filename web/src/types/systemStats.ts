@@ -7,7 +7,8 @@ export interface SystemStats {
     usagePercent: number;
   } | null;
   memory: SystemCapacityStats | null;
-  disk: (SystemCapacityStats & { path: string }) | null;
+  disk: SystemDiskStats | null;
+  dataDisk?: SystemDiskStats;
   errors: string[];
 }
 
@@ -16,4 +17,8 @@ export interface SystemCapacityStats {
   usedBytes: number;
   availableBytes: number;
   usagePercent: number;
+}
+
+interface SystemDiskStats extends SystemCapacityStats {
+  path: string;
 }

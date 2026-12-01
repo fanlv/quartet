@@ -14,6 +14,10 @@
   background: var(--elevated);
 }
 
+.system-stats-data-tip {
+  margin-top: 6px;
+}
+
 @media (pointer: coarse) {
   .system-stats-rings > button.usage-tip-anchor {
     width: 28px;

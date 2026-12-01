@@ -2,15 +2,16 @@ package model
 
 import "time"
 
-// SystemStats describes the machine running the Quartet backend. Disk usage
-// refers to the filesystem containing LOCAL_MEMORY, including space used by
-// other applications on that filesystem.
+// SystemStats describes the machine running the Quartet backend. Disk measures
+// the system volume. DataDisk measures the volume containing LOCAL_MEMORY
+// when it is separate from the system volume.
 type SystemStats struct {
 	Hostname  string             `json:"hostname"`
 	SampledAt time.Time          `json:"sampledAt"`
 	CPU       *SystemCPUStats    `json:"cpu"`
 	Memory    *SystemMemoryStats `json:"memory"`
 	Disk      *SystemDiskStats   `json:"disk"`
+	DataDisk  *SystemDiskStats   `json:"dataDisk,omitempty"`
 	Errors    []string           `json:"errors"`
 }
 

@@ -1770,18 +1770,18 @@
         }
       }
     },
-    "磁盘：Quartet 数据所在盘": {
+    "Quartet 数据盘": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Disk containing Quartet data"
+            "value": "Quartet data disk"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "磁盘：Quartet 数据所在盘"
+            "value": "Quartet 数据盘"
           }
         }
       }

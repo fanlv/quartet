@@ -180,6 +180,17 @@ struct SystemResourcesCard: View {
                         .font(.quartet(.detail))
                         .monospacedDigit()
                 }
+                if let dataDisk = report?.dataDisk {
+                    Divider().overlay(QuartetTheme.divider)
+                    LabeledContent {
+                        Text(compactCapacity(used: dataDisk.usedBytes, total: dataDisk.totalBytes))
+                    } label: {
+                        Text("Quartet 数据盘")
+                    }
+                    .font(.quartet(.detail))
+                    .monospacedDigit()
+                    .fixedSize(horizontal: false, vertical: true)
+                }
                 errorButton
             }
             .padding(14)
@@ -291,12 +302,10 @@ struct SystemResourcesCard: View {
                 Text(available(memory.availableBytes))
             }
             if let disk = report?.disk {
-                Text("磁盘：Quartet 数据所在盘")
-                    .foregroundStyle(QuartetTheme.primaryText)
-                Text(capacity(used: disk.usedBytes, total: disk.totalBytes))
-                Text(available(disk.availableBytes))
-                Text(disk.path)
-                    .font(.quartet(.compact, design: .monospaced))
+                diskDetails("磁盘", disk)
+            }
+            if let dataDisk = report?.dataDisk {
+                diskDetails("Quartet 数据盘", dataDisk)
             }
             if let sampledAt = report?.sampledAt, let date = sampleDate(sampledAt) {
                 Text(String(format: "更新于 %@".localized(in: locale), date.formatted(.dateTime.hour().minute().second().locale(locale))))
@@ -306,6 +315,17 @@ struct SystemResourcesCard: View {
         .foregroundStyle(QuartetTheme.secondaryText)
         .monospacedDigit()
         .textSelection(.enabled)
+    }
+
+    private func diskDetails(_ title: LocalizedStringKey, _ disk: SystemDiskStats) -> some View {
+        Group {
+            Text(title)
+                .foregroundStyle(QuartetTheme.primaryText)
+            Text(capacity(used: disk.usedBytes, total: disk.totalBytes))
+            Text(available(disk.availableBytes))
+            Text(disk.path)
+                .font(.quartet(.compact, design: .monospaced))
+        }
     }
 
     private func byteParts(_ value: UInt64) -> (value: String, unit: String) {

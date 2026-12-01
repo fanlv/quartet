@@ -10,12 +10,10 @@ import (
 	"time"
 
 	"github.com/shirou/gopsutil/v4/cpu"
-	"github.com/shirou/gopsutil/v4/disk"
 	"github.com/shirou/gopsutil/v4/mem"
 	"golang.org/x/sync/singleflight"
 
 	"github.com/fanlv/quartet/backend/types/model"
-	quartetpath "github.com/fanlv/quartet/backend/types/path"
 )
 
 const cacheLifetime = 3 * time.Second
@@ -114,23 +112,7 @@ func (s *Service) collect(ctx context.Context) *model.SystemStats {
 		}
 	}
 
-	dataPath, err := quartetpath.LocalMemoryDir()
-	if err != nil {
-		report.Errors = append(report.Errors, fmt.Sprintf("resolve data disk: %v", err))
-	} else if usage, err := disk.UsageWithContext(ctx, dataPath); err != nil {
-		report.Errors = append(report.Errors, fmt.Sprintf("read disk usage for %q: %v", dataPath, err))
-	} else if usage.Total == 0 {
-		report.Errors = append(report.Errors, fmt.Sprintf("read disk usage for %q: total capacity is zero", dataPath))
-	} else {
-		// Include reserved/unavailable space and, on APFS, sibling volumes in
-		// occupied capacity so the percentage agrees with the free space shown.
-		available := min(usage.Free, usage.Total)
-		used := usage.Total - available
-		report.Disk = &model.SystemDiskStats{
-			Path: dataPath, TotalBytes: usage.Total, UsedBytes: used, AvailableBytes: available,
-			UsagePercent: 100 * float64(used) / float64(usage.Total),
-		}
-	}
+	collectDisks(ctx, report)
 
 	pending.Wait()
 	if cpuErr != nil {

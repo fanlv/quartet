@@ -36,8 +36,10 @@ export function SystemStatsCard() {
       detail: capacity(data?.disk ?? null),
       compactDetail: data?.disk ? formatCompactCapacity(data.disk.usedBytes, data.disk.totalBytes, locale) : t('stats.system.unavailable'),
       hint: data?.disk ? t('stats.system.available', { value: formatBytes(data.disk.availableBytes, locale) }) : '',
+      path: data?.disk?.path,
     },
   ];
+  const dataDisk = data?.dataDisk;
   const sampledAt = data?.sampledAt ? new Date(data.sampledAt) : null;
 
   return (
@@ -114,13 +116,19 @@ export function SystemStatsCard() {
           {metrics.map((metric) => (
             <div key={metric.id}>
               <dt>{metric.label}</dt>
-              <dd>{metric.detail}{metric.hint && <span>{metric.hint}</span>}</dd>
+              <dd>
+                {metric.detail}{metric.hint && <span>{metric.hint}</span>}
+                {metric.path && <code className="system-stats-path">{metric.path}</code>}
+              </dd>
             </div>
           ))}
         </dl>
-        <div className="system-stats-path">
-          {t('stats.system.diskScope')}{data?.disk?.path && <code>{data.disk.path}</code>}
-        </div>
+        {dataDisk && (
+          <div>
+            {t('stats.system.dataDisk')} · {capacity(dataDisk)} · {t('stats.system.available', { value: formatBytes(dataDisk.availableBytes, locale) })}
+            <code className="system-stats-path">{dataDisk.path}</code>
+          </div>
+        )}
       </div>
       {errors.length > 0 && (
         <div className="system-stats-error" role="alert">

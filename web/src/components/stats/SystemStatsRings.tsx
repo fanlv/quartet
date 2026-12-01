@@ -14,6 +14,7 @@ export function SystemStatsRings() {
     ? formatCompactCapacity(value.usedBytes, value.totalBytes, locale)
     : undefined;
   const unavailable = t(loading && !data ? 'stats.system.loading' : 'stats.system.unavailable');
+  const dataDiskCapacity = capacity(data?.dataDisk);
 
   const metrics = [
     {
@@ -66,6 +67,10 @@ export function SystemStatsRings() {
             title={<>
               <span className="usage-tip-line usage-tip-head">{label} · {status}</span>
               {detail && <span className="usage-tip-line">{detail}</span>}
+              {id === 'disk' && dataDiskCapacity && <>
+                <span className="usage-tip-line usage-tip-head system-stats-data-tip">{t('stats.system.dataDisk')}</span>
+                <span className="usage-tip-line">{dataDiskCapacity}</span>
+              </>}
             </>}
           />
         );

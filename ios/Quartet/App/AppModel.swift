@@ -738,8 +738,12 @@ final class AppModel: ObservableObject {
                     availableBytes: 15_032_385_536, usagePercent: 41.7
                 ),
                 disk: SystemDiskStats(
-                    path: "/Users/quartet/Memory", totalBytes: 1_000_000_000_000,
+                    path: "/System/Volumes/Data", totalBytes: 1_000_000_000_000,
                     usedBytes: 627_000_000_000, availableBytes: 373_000_000_000, usagePercent: 62.7
+                ),
+                dataDisk: SystemDiskStats(
+                    path: "/Volumes/QuartetData/Memory", totalBytes: 2_000_000_000_000,
+                    usedBytes: 850_000_000_000, availableBytes: 1_150_000_000_000, usagePercent: 42.5
                 ),
                 errors: []
             )
