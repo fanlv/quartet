@@ -28,6 +28,9 @@ export function isPdfFile(name: string): boolean {
 // refused there, so they cannot be embedded either.
 export const maxEmbeddedFileSize = 10 * 1024 * 1024;
 
+// Mirrors the backend /api/v1/write-file limit for text content.
+export const maxEditableFileSize = 1024 * 1024;
+
 export function buildServeFileUrl(path: string, fileShareToken?: string): string {
   const query = `path=${encodeURIComponent(path)}`;
   return fileShareToken
@@ -90,13 +93,13 @@ export function buildFilePreviewUrl(path: string, jobId?: string): string {
   return url.toString();
 }
 
-export async function readFile(path: string, jobId?: string, signal?: AbortSignal): Promise<FileContent> {
+export async function readFile(path: string, jobId?: string, options?: { preview?: boolean; signal?: AbortSignal }): Promise<FileContent> {
   const endpoint = '/api/v1/read-file';
   const response = await fetch(endpoint, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ path, job_id: jobId || '' }),
-    signal,
+    body: JSON.stringify({ path, job_id: jobId || '', preview: options?.preview }),
+    signal: options?.signal,
   });
   const rawBody = await response.text();
   if (!response.ok) {

@@ -7,6 +7,7 @@ import { copyToClipboard } from '../utils/clipboard';
 import { downloadWorkspaceFile, formatFileSize } from '../utils/file';
 import { showToast } from '../utils/toast';
 import { FileViewer } from './FileViewer/FileViewer';
+import { PanelDialog } from './PanelDialog';
 
 interface FileEntry {
   name: string;
@@ -89,16 +90,7 @@ export function FileBrowser({ rootPath, jobId, onClose, onFileSelect, selectedPa
   const selectedFileRef = useRef<HTMLDivElement>(null);
   const loadedRootPath = root?.path;
   const { file: viewingFile, open: openViewer, close: closeViewer } = useFileViewer(jobId);
-  const [panelWidth, setPanelWidth] = useState(420);
   const [downloadingPath, setDownloadingPath] = useState('');
-  const resizing = useRef(false);
-  const resizeCleanup = useRef<(() => void) | null>(null);
-
-  // Clean up resize listeners on unmount to prevent leaks
-  useEffect(() => {
-    return () => { resizeCleanup.current?.(); };
-  }, []);
-  const panelRef = useRef<HTMLDivElement>(null);
   const isMobile = useIsMobile();
 
   // Load root directory on mount
@@ -198,33 +190,6 @@ export function FileBrowser({ rootPath, jobId, onClose, onFileSelect, selectedPa
     void openViewer(fullPath, { name: file.name, size: file.size });
   }, [onFileSelect, openViewer]);
 
-  // Resize logic
-  const handleResizeStart = useCallback((e: React.MouseEvent) => {
-    e.preventDefault();
-    resizing.current = true;
-    const startX = e.clientX;
-    const startWidth = panelWidth;
-
-    const onMove = (ev: MouseEvent) => {
-      if (!resizing.current) return;
-      const diff = startX - ev.clientX;
-      const newWidth = Math.min(Math.max(startWidth + diff, 300), window.innerWidth * 0.6);
-      setPanelWidth(newWidth);
-    };
-    const onUp = () => {
-      resizing.current = false;
-      document.removeEventListener('mousemove', onMove);
-      document.removeEventListener('mouseup', onUp);
-      resizeCleanup.current = null;
-    };
-    document.addEventListener('mousemove', onMove);
-    document.addEventListener('mouseup', onUp);
-    resizeCleanup.current = () => {
-      document.removeEventListener('mousemove', onMove);
-      document.removeEventListener('mouseup', onUp);
-    };
-  }, [panelWidth]);
-
   const handleCopyAbsolutePath = (e: React.MouseEvent, absPath: string) => {
     e.stopPropagation();
     copyToClipboard(absPath).then(() => {
@@ -253,18 +218,21 @@ export function FileBrowser({ rootPath, jobId, onClose, onFileSelect, selectedPa
         {/* Directories */}
         {node.dirs.map((dir) => (
           <div key={dir.path}>
-            <div
-              className="fb-tree-item"
-              style={{ paddingLeft: indent + 10 }}
-              onClick={() => toggleDir(dir)}
-            >
-              <svg className={`fb-arrow ${dir.expanded ? 'expanded' : ''}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="M9 18l6-6-6-6" />
-              </svg>
-              <svg className="fb-icon" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" strokeWidth="2">
-                <path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z" />
-              </svg>
-              <span className="fb-name" title={dir.path}>{dir.name}</span>
+            <div className="fb-tree-item" style={{ paddingLeft: indent + 10 }}>
+              <button
+                type="button"
+                className="fb-row-label"
+                aria-expanded={dir.expanded}
+                onClick={() => toggleDir(dir)}
+              >
+                <svg className={`fb-arrow ${dir.expanded ? 'expanded' : ''}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <path d="M9 18l6-6-6-6" />
+                </svg>
+                <svg className="fb-icon" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" strokeWidth="2">
+                  <path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z" />
+                </svg>
+                <span className="fb-name" title={dir.path}>{dir.name}</span>
+              </button>
               <span className="fb-row-actions">
                 <button
                   type="button"
@@ -295,14 +263,15 @@ export function FileBrowser({ rootPath, jobId, onClose, onFileSelect, selectedPa
               ref={selectedPath === filePath ? selectedFileRef : undefined}
               className={`fb-tree-item ${(selectedPath ?? viewingFile?.path) === filePath ? 'active' : ''}`}
               style={{ paddingLeft: indent + 10 }}
-              onClick={() => openFile(node.path, file)}
             >
-              <svg className="fb-arrow placeholder" viewBox="0 0 24 24"><path /></svg>
-              <svg className="fb-icon" viewBox="0 0 24 24" fill="none" stroke="#6b7280" strokeWidth="2">
-                <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
-                <polyline points="14 2 14 8 20 8" />
-              </svg>
-              <span className="fb-name" title={filePath}>{file.name}</span>
+              <button type="button" className="fb-row-label" onClick={() => openFile(node.path, file)}>
+                <svg className="fb-arrow placeholder" viewBox="0 0 24 24"><path /></svg>
+                <svg className="fb-icon" viewBox="0 0 24 24" fill="none" stroke="#6b7280" strokeWidth="2">
+                  <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
+                  <polyline points="14 2 14 8 20 8" />
+                </svg>
+                <span className="fb-name" title={filePath}>{file.name}</span>
+              </button>
               <span className={`fb-row-actions${downloadingPath === filePath ? ' is-active' : ''}`}>
                 <button
                   type="button"
@@ -340,52 +309,46 @@ export function FileBrowser({ rootPath, jobId, onClose, onFileSelect, selectedPa
     );
   };
 
+  const directoryPath = root?.path || rootPath;
+
   return (
-    <>
-      <div className="filebrowser-overlay" onClick={onClose} />
-      <div className="filebrowser-panel" ref={panelRef} style={isMobile ? undefined : { width: panelWidth }}>
-        {!isMobile && <div className="filebrowser-resize-handle" onMouseDown={handleResizeStart} />}
-        <div className="filebrowser-header">
-          <h3 title={root?.path || rootPath}>{root?.path || rootPath || t('fileBrowser.files')}</h3>
-          <button className="filebrowser-close-btn" aria-label={t('common.close')} onClick={onClose}>
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M18 6L6 18M6 6l12 12" />
-            </svg>
-          </button>
+    <PanelDialog
+      title={t('chat.headerActions.files')}
+      onClose={onClose}
+      onEscape={viewingFile ? closeViewer : onClose}
+    >
+      {directoryPath && <div className="filebrowser-path" title={directoryPath}>{directoryPath}</div>}
+      <div className={`filebrowser-content ${isMobile && viewingFile ? 'mobile-viewing' : ''}`}>
+        <div className="filebrowser-tree">
+          {error && <pre className="fb-tree-error" role="alert">{error}</pre>}
+          {!root && !error && <div className="fb-tree-loading">{t('common.loading')}</div>}
+          {root && renderTree(root, 0)}
         </div>
 
-        <div className={`filebrowser-content ${isMobile && viewingFile ? 'mobile-viewing' : ''}`}>
-          <div className="filebrowser-tree">
-            {error && <pre className="fb-tree-error" role="alert">{error}</pre>}
-            {!root && !error && <div className="fb-tree-loading">{t('common.loading')}</div>}
-            {root && renderTree(root, 0)}
-          </div>
-
-          {/* Mobile: inline viewer */}
-          {isMobile && viewingFile && (
-            <FileViewer
-              file={viewingFile}
-              jobId={jobId}
-              className="fb-viewer-modal-inline"
-              onBack={closeViewer}
-              onClose={closeViewer}
-            />
-          )}
-        </div>
-
-        {/* Desktop: centered modal viewer */}
-        {!isMobile && viewingFile && (
-          <>
-            <div className="fb-modal-overlay" onClick={closeViewer} />
-            <FileViewer
-              file={viewingFile}
-              jobId={jobId}
-              className="fb-modal file-viewer-modal"
-              onClose={closeViewer}
-            />
-          </>
+        {/* Mobile: inline viewer */}
+        {isMobile && viewingFile && (
+          <FileViewer
+            file={viewingFile}
+            jobId={jobId}
+            className="fb-viewer-modal-inline"
+            onBack={closeViewer}
+            onClose={closeViewer}
+          />
         )}
       </div>
-    </>
+
+      {/* Desktop: centered modal viewer */}
+      {!isMobile && viewingFile && (
+        <>
+          <div className="fb-modal-overlay" onClick={closeViewer} />
+          <FileViewer
+            file={viewingFile}
+            jobId={jobId}
+            className="fb-modal file-viewer-modal"
+            onClose={closeViewer}
+          />
+        </>
+      )}
+    </PanelDialog>
   );
 }

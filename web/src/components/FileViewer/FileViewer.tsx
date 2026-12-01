@@ -28,6 +28,7 @@ export function FileViewer({ file, jobId, className, onClose, onBack }: FileView
 
   // Text actions are meaningless for images/PDFs/binaries/failed loads.
   const hasText = !file.loading && !file.error && !file.isImage && !file.isPdf && !file.binary;
+  const hasSource = hasText && !file.truncated;
   const canOpenStandalone = hasText || (!file.loading && !file.error && (file.isPdf || !!file.imageUrl));
 
   const handleCopyPath = () => {
@@ -83,6 +84,7 @@ export function FileViewer({ file, jobId, className, onClose, onBack }: FileView
     if (file.binary) {
       return <div className="file-viewer-binary">二进制文件，无法预览</div>;
     }
+    if (file.truncated) return null;
     return (
       <SourceCode
         key={file.path}
@@ -122,7 +124,7 @@ export function FileViewer({ file, jobId, className, onClose, onBack }: FileView
               <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2"><path d="M14 3h7v7"/><path d="M10 14 21 3"/><path d="M21 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5"/></svg>
             </button>
           )}
-          {hasText && (
+          {hasSource && (
             <button className="file-viewer-header-btn" title="复制内容" aria-label="复制内容" onClick={handleCopyContent}>
               {copiedContent ? (
                 <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="20 6 9 17 4 12" /></svg>
@@ -146,12 +148,12 @@ export function FileViewer({ file, jobId, className, onClose, onBack }: FileView
         </div>
       </div>
       {file.truncated && !file.isPdf && (
-        <div className="file-viewer-notice">文件超过 1MB，仅展示前 1MB 内容</div>
+        <div className="file-viewer-notice" role="status">{file.content}</div>
       )}
       {renderBody()}
       <div className="file-viewer-footer">
         <span className="file-viewer-path">{file.path}</span>
-        {hasText && <span className="file-viewer-line-count">{t('fileViewer.lines', { count: lines.length })}</span>}
+        {hasSource && <span className="file-viewer-line-count">{t('fileViewer.lines', { count: lines.length })}</span>}
       </div>
     </div>
   );

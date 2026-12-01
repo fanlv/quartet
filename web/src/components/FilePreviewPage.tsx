@@ -7,10 +7,9 @@ import rehypeSanitize, { defaultSchema } from 'rehype-sanitize';
 import remarkGfm from 'remark-gfm';
 import { useTranslation } from 'react-i18next';
 import { copyToClipboard } from '../utils/clipboard';
-import { buildFilePreviewUrl, buildServeFileUrl, decodePathTarget, fileNameFromPath, formatFileSize, isImageFile, isPdfFile, maxEmbeddedFileSize, readFile, writeFile, type FileContent } from '../utils/file';
+import { buildFilePreviewUrl, buildServeFileUrl, decodePathTarget, fileNameFromPath, formatFileSize, isImageFile, isPdfFile, maxEditableFileSize, maxEmbeddedFileSize, readFile, writeFile, type FileContent } from '../utils/file';
 import { detectLanguage, getLanguageLabel } from '../utils/syntaxHighlight';
 import { useAuthPrincipal } from '../auth';
-import { useIsMobile } from '../hooks/useIsMobile';
 import { DEFAULT_WORKSPACE_ID, getLastUsedWorkspaceId } from '../utils/workspace';
 import { FileBrowser } from './FileBrowser';
 import { MermaidDiagram } from './MermaidDiagram';
@@ -82,7 +81,7 @@ async function readPreviewContext(endpoint: string, signal: AbortSignal): Promis
 }
 
 async function readPreviewFile(path: string, jobId: string, fileShareToken: string, signal: AbortSignal): Promise<FileContent> {
-  if (!fileShareToken) return readFile(path, jobId, signal);
+  if (!fileShareToken) return readFile(path, jobId, { preview: true, signal });
 
   const endpoint = `/api/v1/public/file-preview/read-file?fileShareToken=${encodeURIComponent(fileShareToken)}`;
   const response = await fetch(endpoint, { signal });
@@ -385,7 +384,6 @@ function FilePreviewImage({ name, src }: { name: string; src: string }) {
 export function FilePreviewPage() {
   const { t } = useTranslation();
   const principal = useAuthPrincipal();
-  const isMobile = useIsMobile();
   const [{ initialPath, jobId, workspaceId, fileShareToken, jobShareToken }] = useState(() => {
     const params = new URLSearchParams(window.location.search);
     return {
@@ -438,8 +436,8 @@ export function FilePreviewPage() {
   const cancelHeadingScrollRef = useRef<(() => void) | null>(null);
   const dirty = editing && draft !== data?.content;
   const previewContent = editing ? draft : data?.content ?? '';
-  const hasSource = !!data && !data.binary && !pdf && (!image || svg);
-  const canEdit = canWriteFiles && hasSource && !loading && !error && !data.truncated;
+  const hasSource = !!data && !data.binary && !data.truncated && !pdf && (!image || svg);
+  const canEdit = canWriteFiles && hasSource && !loading && !error && data.size <= maxEditableFileSize;
 
   useEffect(() => {
     if (!canBrowseFiles || !fileBrowserOpen || browserRootPath) return;
@@ -489,9 +487,8 @@ export function FilePreviewPage() {
     cancelHeadingScrollRef.current?.();
     cancelHeadingScrollRef.current = null;
     stageRef.current?.scrollTo({ top: 0, left: 0 });
-    if (isMobile) setFileBrowserOpen(false);
     return true;
-  }, [path, shareLoading, dirty, isMobile, t]);
+  }, [path, shareLoading, dirty, t]);
 
   useEffect(() => {
     if (isSharedLink) return;
@@ -611,7 +608,7 @@ export function FilePreviewPage() {
   }, [jobId, path, previewToken]);
 
   useEffect(() => {
-    if (!markdown || showSource || !data || data.binary) {
+    if (!markdown || showSource || !hasSource) {
       setMarkdownOutline([]);
       setActiveHeadingId('');
       return;
@@ -677,9 +674,9 @@ export function FilePreviewPage() {
       cancelHeadingScrollRef.current?.();
       cancelHeadingScrollRef.current = null;
     };
-  }, [data, markdown, showSource, previewContent]);
+  }, [hasSource, markdown, showSource, previewContent]);
 
-  const sourceLines = useMemo(() => data ? data.content.split('\n') : [], [data]);
+  const sourceLines = useMemo(() => hasSource ? data.content.split('\n') : [], [data, hasSource]);
   const lineCount = sourceLines.length;
   const sourceLanguage = detectLanguage(path);
   const typeLabel = sourceLanguage
@@ -900,7 +897,9 @@ export function FilePreviewPage() {
             rootPath={browserRootPath}
             jobId={jobId}
             selectedPath={path}
-            onFileSelect={handleFileSelect}
+            onFileSelect={(nextPath) => {
+              if (handleFileSelect(nextPath)) setFileBrowserOpen(false);
+            }}
             onClose={() => setFileBrowserOpen(false)}
           />
         </div>
@@ -908,7 +907,7 @@ export function FilePreviewPage() {
 
       {data?.truncated && !pdf && (!image || showSource) && (
         <div className="file-preview-notice" role="status">
-          文件超过 1 MB，接口未返回完整内容。当前页面显示的是服务端返回的提示信息。
+          {data.content}
         </div>
       )}
 
@@ -960,7 +959,7 @@ export function FilePreviewPage() {
           </div>
         )}
 
-        {!loading && data && !data.binary && !showSource && markdown && (
+        {!loading && hasSource && !showSource && markdown && (
           <div className={`file-preview-reading-layout${markdownOutline.length > 0 ? ' has-outline' : ''}`}>
             {markdownOutline.length > 0 && (
               <aside className="file-preview-outline" aria-label={t('filePreview.outline')}>
@@ -1000,7 +999,7 @@ export function FilePreviewPage() {
           </div>
         )}
 
-        {!loading && data && !data.binary && !showSource && html && (
+        {!loading && hasSource && !showSource && html && (
           <HtmlPreviewDocument content={previewContent} title={fileNameFromPath(path)} />
         )}
 

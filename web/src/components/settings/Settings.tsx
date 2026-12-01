@@ -1,6 +1,7 @@
 import { lazy, Suspense, useState, useEffect, useId, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAuthPrincipal } from '../../auth';
+import { PanelDialog } from '../PanelDialog';
 import { SettingsSubTabs } from './SettingsSubTabs';
 import './Settings.css';
 
@@ -99,10 +100,8 @@ export function Settings({ onClose, onSettingsChanged, initialTab = 'general', w
   const requestedCategory = categoryDefs.find((category) => category.tabs.some((tab) => tab.key === requestedTab));
   const activeCategory = visibleCategories.find((category) => category.key === requestedCategory?.key) ?? visibleCategories[0];
   const activeTab = activeCategory.tabs.find((tab) => tab.key === requestedTab)?.key ?? activeCategory.tabs[0].key;
-  const [keyboardOpen, setKeyboardOpen] = useState(false);
   const [messagePresetsDirty, setMessagePresetsDirty] = useState(false);
   const contentRef = useRef<HTMLDivElement>(null);
-  const modalRef = useRef<HTMLDivElement>(null);
   const panelId = useId();
 
   const confirmLeavingTab = () =>
@@ -129,53 +128,6 @@ export function Settings({ onClose, onSettingsChanged, initialTab = 'general', w
     if (contentRef.current) contentRef.current.scrollTop = 0;
   }, [activeTab]);
 
-  // iPad/手机端：使用 visualViewport API 检测键盘弹出，动态调整模态框高度
-  // 解决 position:fixed 元素不随键盘缩小导致输入框被遮挡的问题
-  useEffect(() => {
-    const vv = window.visualViewport;
-    if (!vv) return;
-
-    const handleResize = () => {
-      const modal = modalRef.current;
-      const overlay = modal?.parentElement;
-      if (!modal || !overlay) return;
-      const keyboardHeight = window.innerHeight - vv.height;
-      const nextKeyboardOpen = keyboardHeight > 100;
-      setKeyboardOpen(nextKeyboardOpen);
-
-      if (nextKeyboardOpen) {
-        // 键盘弹出 — 缩小模态框高度，overlay 顶部对齐
-        const h = vv.height;
-        modal.style.height = `${h - 20}px`;
-        modal.style.maxHeight = `${h - 20}px`;
-        overlay.style.alignItems = 'flex-start';
-        overlay.style.paddingTop = `${vv.offsetTop + 10}px`;
-
-        const activeEl = document.activeElement;
-        if (activeEl instanceof HTMLInputElement || activeEl instanceof HTMLTextAreaElement || activeEl instanceof HTMLSelectElement) {
-          window.setTimeout(() => {
-            activeEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          }, 120);
-        }
-      } else {
-        // 键盘收起 — 恢复默认
-        modal.style.height = '';
-        modal.style.maxHeight = '';
-        overlay.style.alignItems = '';
-        overlay.style.paddingTop = '';
-      }
-    };
-
-    vv.addEventListener('resize', handleResize);
-    vv.addEventListener('scroll', handleResize);
-    handleResize();
-    return () => {
-      vv.removeEventListener('resize', handleResize);
-      vv.removeEventListener('scroll', handleResize);
-      setKeyboardOpen(false);
-    };
-  }, []);
-
   // 输入框获得焦点时滚动到可视区域
   useEffect(() => {
     const container = contentRef.current;
@@ -195,77 +147,57 @@ export function Settings({ onClose, onSettingsChanged, initialTab = 'general', w
   }, []);
 
   return (
-    <div className="settings-overlay" onClick={requestClose} data-testid="settings-overlay">
-      <div
-        className={`settings-modal ${keyboardOpen ? 'settings-modal-keyboard-open' : ''}`}
-        ref={modalRef}
-        onClick={(e) => e.stopPropagation()}
-        data-testid="settings-modal"
-      >
-        <div className="settings-header">
-          <h2 className="settings-title">{t('settings.title')}</h2>
-          <button
-            type="button"
-            className="settings-close-btn"
-            aria-label={t('common.close')}
-            onClick={requestClose}
-            data-testid="settings-close-button"
-          >
-            ×
-          </button>
-        </div>
-
-        <div className="settings-body">
-          <nav className="settings-nav" aria-label={t('settings.title')}>
-            {visibleCategories.map((category) => (
-              <button
-                type="button"
-                key={category.key}
-                className={`settings-nav-item ${activeCategory.key === category.key ? 'active' : ''}`}
-                onClick={() => {
-                  if (activeCategory.key !== category.key) selectTab(category.tabs[0].key);
-                }}
-                aria-current={activeCategory.key === category.key ? 'page' : undefined}
-                data-testid="settings-tab"
-                data-settings-tab={category.key}
-              >
-                <span className="settings-nav-icon" aria-hidden="true">{category.icon}</span>
-                <span className="settings-nav-label">{t(category.labelKey)}</span>
-              </button>
-            ))}
-          </nav>
-
-          <div className="settings-main">
-            <SettingsSubTabs
-              activeTab={activeTab}
-              ariaLabel={t(activeCategory.labelKey)}
-              onSelect={selectTab}
-              panelId={panelId}
-              tabs={activeCategory.tabs.map((tab) => ({ key: tab.key, label: t(tab.labelKey) }))}
-            />
-            <div
-              className="settings-content"
-              ref={contentRef}
-              id={panelId}
-              role="tabpanel"
-              aria-labelledby={`${panelId}-${activeTab}`}
-              tabIndex={0}
-              data-testid="settings-content"
-              data-active-tab={activeTab}
+    <PanelDialog title={t('settings.title')} onClose={requestClose} testId="settings">
+      <div className="settings-body">
+        <nav className="settings-nav" aria-label={t('settings.title')}>
+          {visibleCategories.map((category) => (
+            <button
+              type="button"
+              key={category.key}
+              className={`settings-nav-item ${activeCategory.key === category.key ? 'active' : ''}`}
+              onClick={() => {
+                if (activeCategory.key !== category.key) selectTab(category.tabs[0].key);
+              }}
+              aria-current={activeCategory.key === category.key ? 'page' : undefined}
+              data-testid="settings-tab"
+              data-settings-tab={category.key}
             >
-              <Suspense fallback={<div className="settings-content-loading" role="status">{t('common.loading')}</div>}>
-                <SettingsPanel
-                  activeTab={activeTab}
-                  workspaceId={workspaceId}
-                  onSettingsChanged={onSettingsChanged}
-                  onMessagePresetsDirtyChange={setMessagePresetsDirty}
-                  onOpenCodexAccounts={openCodexAccounts}
-                />
-              </Suspense>
-            </div>
+              <span className="settings-nav-icon" aria-hidden="true">{category.icon}</span>
+              <span className="settings-nav-label">{t(category.labelKey)}</span>
+            </button>
+          ))}
+        </nav>
+
+        <div className="settings-main">
+          <SettingsSubTabs
+            activeTab={activeTab}
+            ariaLabel={t(activeCategory.labelKey)}
+            onSelect={selectTab}
+            panelId={panelId}
+            tabs={activeCategory.tabs.map((tab) => ({ key: tab.key, label: t(tab.labelKey) }))}
+          />
+          <div
+            className="settings-content"
+            ref={contentRef}
+            id={panelId}
+            role="tabpanel"
+            aria-labelledby={`${panelId}-${activeTab}`}
+            tabIndex={0}
+            data-testid="settings-content"
+            data-active-tab={activeTab}
+          >
+            <Suspense fallback={<div className="settings-content-loading" role="status">{t('common.loading')}</div>}>
+              <SettingsPanel
+                activeTab={activeTab}
+                workspaceId={workspaceId}
+                onSettingsChanged={onSettingsChanged}
+                onMessagePresetsDirtyChange={setMessagePresetsDirty}
+                onOpenCodexAccounts={openCodexAccounts}
+              />
+            </Suspense>
           </div>
         </div>
       </div>
-    </div>
+    </PanelDialog>
   );
 }

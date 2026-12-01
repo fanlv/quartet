@@ -211,13 +211,41 @@ struct WorkspaceFilesView: View {
     }
 }
 
-/// 从聊天页进入时使用的固定工作空间文件浏览器。它复用文件 tab 的目录、预览与编辑能力，
-/// 但始终停留在当前 Job 的工作目录，避免用户再次选择工作空间。
-///
-/// 这个浏览器本身是被聊天页用「视图形式」的 NavigationLink 推进运行台那条
-/// `NavigationStack(path:)` 的，所以它下钻子目录时必须用 `.view`：见
-/// `WorkspaceDirectoryDrill` 的说明。
-struct WorkspaceDirectoryBrowserView: View {
+struct WorkspaceDirectoryToolbarButton: View {
+    let workspaceTitle: String
+    let workspaceRoot: String?
+    let identifier: String
+
+    @State private var presentsDirectory = false
+
+    var body: some View {
+        Button {
+            presentsDirectory = true
+        } label: {
+            Image(systemName: "folder")
+                .font(.quartet(.regular, weight: .semibold))
+                .foregroundStyle(QuartetTheme.accent)
+                .frame(width: 30, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("查看当前工作空间目录".localizedForApp)
+        .accessibilityHint(workspaceRoot ?? "当前工作空间没有可浏览的目录。".localizedForApp)
+        .accessibilityIdentifier(identifier)
+        .sheet(isPresented: $presentsDirectory) {
+            NavigationStack {
+                WorkspaceDirectoryBrowserView(
+                    workspaceTitle: workspaceTitle,
+                    workspaceRoot: workspaceRoot ?? ""
+                )
+            }
+            .quartetSheetStyle()
+        }
+    }
+}
+
+/// 从任务工具栏打开的工作空间目录。它复用文件 tab 的目录、预览与编辑能力。
+private struct WorkspaceDirectoryBrowserView: View {
     @EnvironmentObject private var model: AppModel
 
     let workspaceTitle: String
@@ -260,7 +288,6 @@ struct WorkspaceDirectoryBrowserView: View {
         }
         .background(QuartetTheme.canvas)
         .quartetNavigationTitle(workspaceTitle)
-        .quartetPlainNavigationBackButton()
         .environment(\.workspaceDirectoryReloadToken, directoryReloadToken)
         .fullScreenCover(item: $fileDestination) { destination in
             NavigationStack {
@@ -299,13 +326,7 @@ struct WorkspaceDirectoryRoute: Hashable {
     }
 }
 
-/// 目录下钻的两种方式，取决于当前这层目录列表是否住在一条自己说得上话的导航栈里。
-///
-/// 文件 tab 自己持有 `NavigationStack(path: $routes)`，路径数组的深度和屏幕上的栈深度
-/// 始终一致，用值驱动下钻最省事。聊天页的浏览器则是被「视图形式」的 NavigationLink
-/// 推进运行台那条共享的 `NavigationPath` 的，路径数组里并没有它对应的元素；此时再用
-/// `NavigationLink(value:)` 往同一条路径里追加，路径深度就会比真实栈深度浅一层甚至几层，
-/// SwiftUI 会把新推入的页面对上已经在屏幕上的那一层，于是子目录页重复显示上一层目录的内容。
+/// 文件 tab 使用可重置的路径数组，任务工具栏的目录弹窗使用独立的导航栈。
 private enum WorkspaceDirectoryDrill {
     /// 追加 `WorkspaceDirectoryRoute`，交给外层的 `navigationDestination` 渲染下一层。
     case route

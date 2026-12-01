@@ -339,6 +339,20 @@
   margin: 0;
 }
 
+.agent-proxy-warp-form {
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+
+.agent-proxy-warp-form .settings-input {
+  width: min(100%, 28rem);
+}
+
+.agent-proxy-warp-form label.agent-proxy-warp-terms {
+  display: flex;
+  align-items: center;
+}
+
 @media (max-width: 840px), (pointer: coarse) {
   .agent-proxy-form {
     grid-template-columns: 1fr;

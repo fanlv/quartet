@@ -156,10 +156,11 @@ func (h *Handler) publicReadFileContent(c *app.RequestContext, filePath string) 
 		c.JSON(http.StatusBadRequest, map[string]string{"error": "path is a directory"})
 		return
 	}
-	if stat.Size > maxReadFileSize {
+	readLimit := previewReadFileSizeLimit(filePath)
+	if stat.Size > readLimit {
 		c.JSON(http.StatusOK, map[string]any{
 			"code":      0,
-			"content":   fmt.Sprintf("[File too large to display inline: %d bytes, max %d.]", stat.Size, maxReadFileSize),
+			"content":   fmt.Sprintf("[File too large to display inline: %d bytes, max %d.]", stat.Size, readLimit),
 			"truncated": true,
 			"size":      stat.Size,
 			"tooLarge":  true,
@@ -174,15 +175,15 @@ func (h *Handler) publicReadFileContent(c *app.RequestContext, filePath string) 
 	}
 	defer reader.Close()
 
-	data, err := io.ReadAll(io.LimitReader(reader, maxReadFileSize+1))
+	data, err := io.ReadAll(io.LimitReader(reader, readLimit+1))
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, map[string]string{"error": "read failed"})
 		return
 	}
-	if len(data) > maxReadFileSize {
+	if int64(len(data)) > readLimit {
 		c.JSON(http.StatusOK, map[string]any{
 			"code":      0,
-			"content":   fmt.Sprintf("[File too large to display inline: >%d bytes.]", maxReadFileSize),
+			"content":   fmt.Sprintf("[File too large to display inline: >%d bytes.]", readLimit),
 			"truncated": true,
 			"size":      stat.Size,
 			"tooLarge":  true,

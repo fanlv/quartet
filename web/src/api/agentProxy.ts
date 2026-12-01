@@ -3,6 +3,7 @@ import { readAPIResponse } from './response';
 export interface AgentProxySummary {
   status: 'uninstalled' | 'disabled' | 'starting' | 'ready' | 'maintenance' | 'error';
   enabled: boolean;
+  source?: 'warp';
   address?: string;
   node_name?: string;
   error?: string;
@@ -37,14 +38,33 @@ export interface AgentProxyStatus extends AgentProxySummary {
   selection_outdated: boolean;
   subscriptions: ProxySubscription[];
   operation?: { id: string; kind: string; phase: string; completed: number; total: number; error?: string };
+  warp?: {
+    port: number;
+    manager: boolean;
+    can_authorize?: boolean;
+    version?: string;
+    registered: boolean;
+    connected: boolean;
+    local_proxy: boolean;
+    login_pending?: boolean;
+    login_url?: string;
+    latency_ms?: number;
+    error?: string;
+  };
 }
 
 export interface ProxyAction {
-  kind: 'install' | 'check-update' | 'update' | 'uninstall' | 'add' | 'refresh' | 'test' | 'select' | 'start' | 'stop';
+  kind: 'install' | 'check-update' | 'update' | 'uninstall' | 'add' | 'refresh' | 'test' | 'select' | 'start' | 'stop'
+    | 'warp-authorize' | 'warp-authorize-install' | 'warp-install' | 'warp-update' | 'warp-uninstall'
+    | 'warp-register' | 'warp-login' | 'warp-login-complete'
+    | 'warp-logout' | 'warp-connect' | 'warp-disconnect' | 'warp-test' | 'warp-use';
   name?: string;
   url?: string;
   subscription_id?: string;
   node_id?: string;
+  warp_port?: number;
+  team?: string;
+  accepted?: boolean;
 }
 
 const systemProxyPath = '/api/v1/system/agent-proxy';

@@ -18,6 +18,8 @@ type AgentProxyState struct {
 	Version       string                   `json:"version,omitempty"`
 	Port          int                      `json:"port,omitempty"`
 	Enabled       bool                     `json:"enabled,omitempty"`
+	Source        string                   `json:"source,omitempty"`
+	WarpPort      int                      `json:"warp_port,omitempty"`
 	Selection     *AgentProxySelection     `json:"selection,omitempty"`
 	Subscriptions []AgentProxySubscription `json:"subscriptions,omitempty"`
 }

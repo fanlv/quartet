@@ -18,9 +18,15 @@ import (
 )
 
 func (h *Handler) AgentProxyStatus(_ context.Context, c *app.RequestContext) {
-	data, err := json.Marshal(h.agentProxy.Status())
+	status := h.agentProxy.Status()
+	data, err := json.Marshal(status)
 	if err != nil {
 		httputil.InternalError(c, err.Error())
+		return
+	}
+	if status.Warp != nil && status.Warp.LoginPending {
+		c.Header("Cache-Control", "no-store")
+		c.Data(http.StatusOK, "application/json", data)
 		return
 	}
 	etag := fmt.Sprintf(`W/"%x"`, sha256.Sum256(data))
@@ -48,6 +54,7 @@ func (h *Handler) StartAgentProxyOperation(_ context.Context, c *app.RequestCont
 		}
 		return
 	}
+	c.Header("Cache-Control", "no-store")
 	c.JSON(http.StatusAccepted, h.agentProxy.Status())
 }
 
@@ -56,6 +63,7 @@ func (h *Handler) DeleteAgentProxySubscription(_ context.Context, c *app.Request
 		httputil.BadRequest(c, err.Error())
 		return
 	}
+	c.Header("Cache-Control", "no-store")
 	c.JSON(http.StatusOK, h.agentProxy.Status())
 }
 

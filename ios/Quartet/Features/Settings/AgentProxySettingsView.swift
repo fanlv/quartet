@@ -84,6 +84,11 @@ struct AgentProxySettingsView: View {
                 if let status {
                     if !busy, let operation { operationProgress(operation) }
                     coreCard(status)
+                    if let warp = status.warp {
+                        WarpProxyCard(warp: warp, active: status.source == "warp" && status.enabled, busy: busy) {
+                            perform($0)
+                        }
+                    }
                     subscriptionsCard(status)
                     ForEach(status.subscriptions) { subscription in
                         subscriptionCard(subscription, status: status)
@@ -140,11 +145,13 @@ struct AgentProxySettingsView: View {
     }
 
     private func coreCard(_ status: AgentProxyStatus) -> some View {
-        AgentSettingsCard("Mihomo", systemImage: "network") {
+        AgentSettingsCard(status.source == "warp" ? "Quartet 代理" : "Mihomo", systemImage: "network") {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 8) {
                     proxyStatus(status.status.label.localizedForApp, color: status.status.color)
-                    if let version = status.version { Text(verbatim: version).font(.quartet(.detail)) }
+                    if let version = status.version, status.source != "warp" {
+                        Text(verbatim: version).font(.quartet(.detail))
+                    }
                 }
                 if let name = status.nodeName {
                     agentSettingsHint(AppLanguage.localizedFormat("当前节点 · %@", name))
@@ -176,7 +183,8 @@ struct AgentProxySettingsView: View {
         if status.enabled {
             proxyButton("停用代理", id: "proxy-stop", disabled: busy) { perform(.init(kind: "stop")) }
         }
-        if status.status != .ready, status.version != nil, status.nodeName != nil, !status.selectionOutdated {
+        if status.source != "warp", status.status != .ready, status.version != nil,
+           status.nodeName != nil, !status.selectionOutdated {
             proxyButton("启用代理", id: "proxy-start", disabled: busy, prominent: true) { perform(.init(kind: "start")) }
         }
         if status.version == nil {
@@ -351,7 +359,7 @@ struct AgentProxySettingsView: View {
     }
 
     private func nodeRow(_ node: AgentProxyNode, status: AgentProxyStatus) -> some View {
-        let current = node.selected && status.status == .ready
+        let current = node.selected && status.status == .ready && status.source != "warp"
         let identity = VStack(alignment: .leading, spacing: 2) {
             Text(verbatim: node.name).font(.quartet(.control, weight: .semibold))
             let state = node.selected && !current ? " · " + "已选中".localizedForApp : ""
@@ -459,6 +467,7 @@ struct AgentProxySettingsView: View {
 
     private func phaseLabel(_ phase: String, kind: String?) -> String {
         switch phase {
+        case "authorizing": "请在运行 Quartet 的 Mac 上确认系统授权…"
         case "downloading": "正在下载内核…"
         case "verifying": "正在验证内核…"
         case "draining": "等待已有连接结束…"
@@ -528,6 +537,182 @@ struct AgentProxySettingsView: View {
             } catch {
                 if !Task.isCancelled, connection == model.currentConnectionGeneration { model.present(error) }
             }
+        }
+    }
+}
+
+@MainActor
+private struct WarpProxyCard: View {
+    @EnvironmentObject private var model: AppModel
+    @State private var port = ""
+    @State private var accepted = false
+    @State private var team = ""
+    @State private var authorization = ""
+    @State private var confirmsUninstall = false
+    @State private var confirmsLogout = false
+
+    let warp: AgentProxyWarpStatus
+    let active: Bool
+    let busy: Bool
+    let perform: (AgentProxyAction) -> Void
+
+    private var canAuthorize: Bool { !warp.manager && warp.canAuthorize == true }
+
+    private var selectedPort: Int? {
+        let value = port.isEmpty ? warp.port : Int(port)
+        guard let value, (1...65535).contains(value) else { return nil }
+        return value
+    }
+
+    private var connection: String {
+        if warp.version == nil { return "WARP 未安装" }
+        if warp.connected { return "WARP 已连接" }
+        return warp.registered ? "WARP 已断开" : "设备未注册"
+    }
+
+    var body: some View {
+        AgentSettingsCard("Cloudflare WARP", systemImage: "network") {
+            HStack(spacing: 8) {
+                agentSettingsHint(connection.localizedForApp)
+                if let version = warp.version { Text(verbatim: version).font(.quartet(.detail)) }
+                if let latency = warp.latencyMS { agentSettingsHint(AppLanguage.localizedFormat("%d ms", latency)) }
+            }
+            if active { agentSettingsHint("当前 Quartet 出口".localizedForApp) }
+            ViewThatFits(in: .horizontal) {
+                HStack { packageActions }
+                VStack(alignment: .leading, spacing: 4) { packageActions }
+            }
+            if !warp.manager && !canAuthorize {
+                agentSettingsHint("在后端仓库目录授权 WARP 管理，使用运行 Quartet 的系统账号。".localizedForApp)
+                Text(verbatim: "sudo /bin/sh scripts/warp-manager.sh setup \"$(id -un)\"")
+                    .font(.system(.footnote, design: .monospaced))
+                    .textSelection(.enabled)
+            }
+            if let error = warp.error { proxyError(error, model: model, id: "warp-status-error") }
+            if warp.registered {
+                connectionForm
+            } else if warp.version != nil {
+                registrationForm
+            }
+        }
+        .alert("卸载 WARP？", isPresented: $confirmsUninstall) {
+            Button("关闭", role: .cancel) {}
+            Button("卸载 WARP", role: .destructive) { perform(.init(kind: "warp-uninstall")) }
+        } message: {
+            Text("这会卸载后端主机上的 WARP，并影响使用它的其他应用。")
+        }
+        .alert("注销设备？", isPresented: $confirmsLogout) {
+            Button("关闭", role: .cancel) {}
+            Button("注销设备", role: .destructive) { perform(.init(kind: "warp-logout")) }
+        } message: {
+            Text("这会解除后端主机的 WARP 注册。重新连接前需要再次注册。")
+        }
+    }
+
+    @ViewBuilder
+    private var packageActions: some View {
+        if canAuthorize {
+            let installed = warp.version != nil
+            proxyButton(installed ? "授权管理 WARP" : "授权并安装 WARP", id: "warp-authorize", disabled: busy, prominent: true) {
+                perform(.init(kind: installed ? "warp-authorize" : "warp-authorize-install"))
+            }
+        } else if warp.version == nil {
+            proxyButton("安装 WARP", id: "warp-install", disabled: busy || !warp.manager) {
+                perform(.init(kind: "warp-install"))
+            }
+        } else {
+            proxyButton("更新 WARP", id: "warp-update", disabled: busy || !warp.manager) {
+                perform(.init(kind: "warp-update"))
+            }
+            proxyButton("卸载 WARP", id: "warp-uninstall", disabled: busy || !warp.manager) {
+                confirmsUninstall = true
+            }
+        }
+    }
+
+    private var registrationForm: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            agentSettingsDivider()
+            Toggle("我接受 Cloudflare 的条款及隐私政策", isOn: $accepted)
+                .disabled(busy)
+                .accessibilityIdentifier("warp-accept-terms")
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) { policyLinks }
+                VStack(alignment: .leading) { policyLinks }
+            }
+            proxyButton("注册个人设备", id: "warp-register", disabled: busy || !accepted) {
+                perform(.init(kind: "warp-register", accepted: accepted))
+            }
+            TextField("Zero Trust 团队名", text: $team)
+                .textFieldStyle(.roundedBorder)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+                .disabled(busy)
+                .accessibilityIdentifier("warp-team")
+            proxyButton("登录组织", id: "warp-login", disabled: busy || !accepted || team.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
+                perform(.init(kind: "warp-login", team: team.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(), accepted: accepted))
+            }
+            if let link = warp.loginURL {
+                Link("打开 Cloudflare 登录页", destination: link)
+                    .accessibilityIdentifier("warp-open-login")
+            }
+            if warp.loginPending == true {
+                agentSettingsHint("请在 Cloudflare 完成认证。远程登录时，可粘贴成功页面的授权链接。".localizedForApp)
+                SecureField("Cloudflare 授权链接", text: $authorization)
+                    .textFieldStyle(.roundedBorder)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
+                    .disabled(busy)
+                    .accessibilityIdentifier("warp-authorization")
+                proxyButton("完成注册", id: "warp-login-complete", disabled: busy || authorization.isEmpty) {
+                    perform(.init(kind: "warp-login-complete", url: authorization))
+                    authorization = ""
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var policyLinks: some View {
+        Link("使用条款", destination: URL(string: "https://www.cloudflare.com/application/terms/")!)
+            .accessibilityIdentifier("warp-terms")
+        Link("隐私政策", destination: URL(string: "https://www.cloudflare.com/application/privacypolicy/")!)
+            .accessibilityIdentifier("warp-privacy")
+    }
+
+    private var connectionForm: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            agentSettingsDivider()
+            TextField("WARP 本地端口", text: Binding(
+                get: { port.isEmpty ? String(warp.port) : port },
+                set: { port = $0 }
+            ))
+            .keyboardType(.numberPad)
+            .textFieldStyle(.roundedBorder)
+            .disabled(busy)
+            .accessibilityIdentifier("warp-port")
+            ViewThatFits(in: .horizontal) {
+                HStack { connectionActions }
+                VStack(alignment: .leading, spacing: 4) { connectionActions }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var connectionActions: some View {
+        if warp.connected && warp.localProxy {
+            proxyButton("断开 WARP", id: "warp-disconnect", disabled: busy) { perform(.init(kind: "warp-disconnect")) }
+        } else {
+            proxyButton("连接本地代理", id: "warp-connect", disabled: busy || selectedPort == nil) {
+                perform(.init(kind: "warp-connect", warpPort: selectedPort))
+            }
+        }
+        proxyButton("注销设备", id: "warp-logout", disabled: busy) { confirmsLogout = true }
+        proxyButton("测试连接", id: "warp-test", disabled: busy || selectedPort == nil) {
+            perform(.init(kind: "warp-test", warpPort: selectedPort))
+        }
+        proxyButton("使用 WARP", id: "warp-use", disabled: busy || selectedPort == nil, prominent: true) {
+            perform(.init(kind: "warp-use", warpPort: selectedPort))
         }
     }
 }

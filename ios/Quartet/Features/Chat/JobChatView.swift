@@ -142,22 +142,11 @@ struct JobChatView: View {
                 HStack(spacing: 0) {
                     TerminalToolbarButton(target: .job(id: route.summary.id), identifier: "chat-terminal")
 
-                    NavigationLink {
-                        WorkspaceDirectoryBrowserView(
-                            workspaceTitle: workspaceName ?? route.summary.workspaceId ?? "工作空间".localizedForApp,
-                            workspaceRoot: workspaceWorkdir ?? ""
-                        )
-                    } label: {
-                        Image(systemName: "folder")
-                            .font(.quartet(.regular, weight: .semibold))
-                            .foregroundStyle(QuartetTheme.accent)
-                            .frame(width: 30, height: 44)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("查看当前工作空间目录".localizedForApp)
-                    .accessibilityHint(workspaceWorkdir ?? "当前工作空间没有可浏览的目录。".localizedForApp)
-                    .accessibilityIdentifier("chat-workspace-files")
+                    WorkspaceDirectoryToolbarButton(
+                        workspaceTitle: workspaceName ?? route.summary.workspaceId ?? "工作空间".localizedForApp,
+                        workspaceRoot: workspaceWorkdir,
+                        identifier: "chat-workspace-files"
+                    )
 
                     NavigationLink {
                         JobDetailView(summary: currentJobSummary)

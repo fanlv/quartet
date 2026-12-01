@@ -354,33 +354,33 @@
   }
 }
 
-.settings-modal-keyboard-open .prompt-settings {
+.panel-dialog-overlay[data-keyboard-open] .prompt-settings {
   height: auto;
   min-height: 100%;
 }
 
-.settings-modal-keyboard-open .prompt-section {
+.panel-dialog-overlay[data-keyboard-open] .prompt-section {
   flex: none;
 }
 
-.settings-modal-keyboard-open .prompt-editor {
+.panel-dialog-overlay[data-keyboard-open] .prompt-editor {
   flex: none;
   overflow: visible;
 }
 
-.settings-modal-keyboard-open .prompt-textarea {
+.panel-dialog-overlay[data-keyboard-open] .prompt-textarea {
   flex: none;
   min-height: 220px;
   height: clamp(220px, 38vh, 320px);
 }
 
-.settings-modal-keyboard-open .prompt-variable-assist-top {
+.panel-dialog-overlay[data-keyboard-open] .prompt-variable-assist-top {
   align-items: flex-start;
   flex-direction: column;
   gap: 4px;
 }
 
-.settings-modal-keyboard-open .prompt-footer {
+.panel-dialog-overlay[data-keyboard-open] .prompt-footer {
   flex-wrap: wrap;
   padding-bottom: max(0px, env(safe-area-inset-bottom));
 }

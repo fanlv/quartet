@@ -3115,6 +3115,7 @@ struct AgentProxyBindingStatus: Decodable, Equatable, Sendable {
 struct AgentProxyStatus: Decodable, Equatable, Sendable {
     let status: AgentProxyState
     let enabled: Bool
+    let source: String?
     let address: String?
     let nodeName: String?
     let error: String?
@@ -3123,12 +3124,36 @@ struct AgentProxyStatus: Decodable, Equatable, Sendable {
     let selectionOutdated: Bool
     let subscriptions: [AgentProxySubscription]
     let operation: AgentProxyOperation?
+    let warp: AgentProxyWarpStatus?
 
     enum CodingKeys: String, CodingKey {
-        case status, enabled, address, error, version, subscriptions, operation
+        case status, enabled, source, address, error, version, subscriptions, operation, warp
         case nodeName = "node_name"
         case availableVersion = "available_version"
         case selectionOutdated = "selection_outdated"
+    }
+}
+
+struct AgentProxyWarpStatus: Decodable, Equatable, Sendable {
+    let port: Int
+    let manager: Bool
+    let canAuthorize: Bool?
+    let version: String?
+    let registered: Bool
+    let connected: Bool
+    let localProxy: Bool
+    let loginPending: Bool?
+    let loginURL: URL?
+    let latencyMS: Int?
+    let error: String?
+
+    enum CodingKeys: String, CodingKey {
+        case port, manager, version, registered, connected, error
+        case canAuthorize = "can_authorize"
+        case localProxy = "local_proxy"
+        case loginPending = "login_pending"
+        case loginURL = "login_url"
+        case latencyMS = "latency_ms"
     }
 }
 
@@ -3188,11 +3213,15 @@ struct AgentProxyAction: Encodable, Sendable {
     var url: String? = nil
     var subscriptionID: String? = nil
     var nodeID: String? = nil
+    var warpPort: Int? = nil
+    var team: String? = nil
+    var accepted: Bool? = nil
 
     enum CodingKeys: String, CodingKey {
-        case kind, name, url
+        case kind, name, url, team, accepted
         case subscriptionID = "subscription_id"
         case nodeID = "node_id"
+        case warpPort = "warp_port"
     }
 }
 

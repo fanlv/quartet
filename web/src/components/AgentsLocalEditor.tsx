@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { writeFile } from '../utils/file';
+import { PanelDialog } from './PanelDialog';
 import './AgentsLocalEditor.css';
 
 interface AgentsLocalEditorProps {
@@ -8,20 +11,19 @@ interface AgentsLocalEditorProps {
   onClose: () => void;
 }
 
-type SaveStatus = 'idle' | 'saving' | 'error';
-
 // 可编辑的目标文件。AGENTS.md 为全局规则，AGENTS.local.md 为本地覆盖。
 type AgentsTarget = 'AGENTS.local.md' | 'AGENTS.md';
 
 const AGENTS_TARGETS: AgentsTarget[] = ['AGENTS.local.md', 'AGENTS.md'];
 
 export function AgentsLocalEditor({ workdir, jobId, onClose }: AgentsLocalEditorProps) {
+  const { t } = useTranslation();
   const [target, setTarget] = useState<AgentsTarget>('AGENTS.local.md');
   const filePath = `${workdir}/${target}`;
   const [content, setContent] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle');
+  const [saveError, setSaveError] = useState('');
   const [dirty, setDirty] = useState(false);
   // lastSavedAt records the wall-clock time of the most recent successful
   // write. It persists across typing so that a user who keeps editing after
@@ -29,8 +31,6 @@ export function AgentsLocalEditor({ workdir, jobId, onClose }: AgentsLocalEditor
   // otherwise a slow network + a single keystroke would silently swallow
   // the "Saved" state and leave them unsure whether to click Save again.
   const [lastSavedAt, setLastSavedAt] = useState<number | null>(null);
-  const overlayRef = useRef<HTMLDivElement>(null);
-  const editorRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef('');
   // 初始默认 target 探测完成前，load effect 不主动读文件，避免与探测重复请求。
   const pickedDefaultRef = useRef(false);
@@ -40,15 +40,6 @@ export function AgentsLocalEditor({ workdir, jobId, onClose }: AgentsLocalEditor
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ path, job_id: jobId || '' }),
-    });
-    return res.json();
-  }, [jobId]);
-
-  const writeFile = useCallback(async (path: string, fileContent: string): Promise<{ code: number }> => {
-    const res = await fetch('/api/v1/write-file', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ path, content: fileContent, job_id: jobId || '' }),
     });
     return res.json();
   }, [jobId]);
@@ -82,7 +73,7 @@ export function AgentsLocalEditor({ workdir, jobId, onClose }: AgentsLocalEditor
       setContent(next);
       setLoading(false);
       setDirty(false);
-      setSaveStatus('idle');
+      setSaveError('');
       setLastSavedAt(null);
     };
     pick();
@@ -113,75 +104,13 @@ export function AgentsLocalEditor({ workdir, jobId, onClose }: AgentsLocalEditor
       if (!cancelled) {
         setLoading(false);
         setDirty(false);
-        setSaveStatus('idle');
+        setSaveError('');
         setLastSavedAt(null);
       }
     };
     load();
     return () => { cancelled = true; };
   }, [filePath, readFile]);
-
-  // iPad/手机端：使用 visualViewport API 同步 fixed 面板高度，避免键盘遮挡
-  useEffect(() => {
-    const vv = window.visualViewport;
-    if (!vv) return;
-
-    const overlayEl = overlayRef.current;
-    const editorEl = editorRef.current;
-    if (!overlayEl || !editorEl) return;
-
-    const sync = () => {
-      const h = vv.height;
-      const top = vv.offsetTop;
-
-      overlayEl.style.height = `${h}px`;
-      overlayEl.style.top = `${top}px`;
-      overlayEl.style.bottom = 'auto';
-
-      editorEl.style.height = `${h}px`;
-      editorEl.style.top = `${top}px`;
-      editorEl.style.bottom = 'auto';
-    };
-
-    const scrollFocusedIntoView = () => {
-      const el = document.activeElement;
-      if (el instanceof HTMLTextAreaElement) {
-        setTimeout(() => {
-          el.scrollIntoView({ block: 'center', behavior: 'smooth' });
-        }, 150);
-      }
-    };
-
-    const onResize = () => {
-      sync();
-      scrollFocusedIntoView();
-    };
-
-    const onFocusIn = (e: FocusEvent) => {
-      if (e.target instanceof HTMLTextAreaElement) {
-        setTimeout(() => {
-          (e.target as HTMLElement).scrollIntoView({ block: 'center', behavior: 'smooth' });
-        }, 300);
-      }
-    };
-
-    vv.addEventListener('resize', onResize);
-    vv.addEventListener('scroll', sync);
-    editorEl?.addEventListener('focusin', onFocusIn);
-    sync();
-
-    return () => {
-      vv.removeEventListener('resize', onResize);
-      vv.removeEventListener('scroll', sync);
-      editorEl?.removeEventListener('focusin', onFocusIn);
-      overlayEl.style.height = '';
-      overlayEl.style.top = '';
-      overlayEl.style.bottom = '';
-      editorEl.style.height = '';
-      editorEl.style.top = '';
-      editorEl.style.bottom = '';
-    };
-  }, []);
 
   const handleChange = useCallback((e: React.ChangeEvent<HTMLTextAreaElement>) => {
     const next = e.target.value;
@@ -191,7 +120,7 @@ export function AgentsLocalEditor({ workdir, jobId, onClose }: AgentsLocalEditor
     // Clear a prior error so the user can retry, but DON'T touch
     // lastSavedAt — keeping it lets the status line keep showing
     // "Saved at HH:MM:SS · unsaved changes" instead of going blank.
-    setSaveStatus((prev) => (prev === 'error' ? 'idle' : prev));
+    setSaveError('');
   }, []);
 
   const handleSave = useCallback(async () => {
@@ -201,42 +130,39 @@ export function AgentsLocalEditor({ workdir, jobId, onClose }: AgentsLocalEditor
     // the latest keystrokes look persisted when they aren't.
     const saved = content;
     setSaving(true);
-    setSaveStatus('saving');
+    setSaveError('');
     try {
-      const agentsResult = await writeFile(filePath, saved);
-      if (agentsResult.code !== 0) {
-        setSaveStatus('error');
-        return;
-      }
+      await writeFile(filePath, saved, jobId);
       // Record the successful save independently of the post-save draft
       // state. If the user typed during the await, the status line still
       // shows "Saved at HH:MM:SS · unsaved changes" so they can tell the
       // earlier click went through and know they have new edits to save.
       setLastSavedAt(Date.now());
-      setSaveStatus('idle');
       if (contentRef.current === saved) {
         setDirty(false);
       }
-    } catch {
-      setSaveStatus('error');
+    } catch (reason) {
+      setSaveError(reason instanceof Error ? reason.message : String(reason));
     } finally {
       setSaving(false);
     }
-  }, [filePath, content, writeFile]);
+  }, [filePath, content, jobId]);
 
   const handleTargetChange = useCallback((next: AgentsTarget) => {
     if (next === target) return;
     // 切换文件前若有未保存改动，先确认，避免静默丢失正在编辑的内容。
-    if (dirty && !window.confirm('当前文件有未保存的修改，切换将丢弃这些修改，确定继续？')) {
+    if (dirty && !window.confirm(t('filePreview.discardChanges'))) {
       return;
     }
     setTarget(next);
-  }, [target, dirty]);
+  }, [target, dirty, t]);
+
+  const requestClose = () => {
+    if (!dirty || window.confirm(t('filePreview.discardChanges'))) onClose();
+  };
 
   return (
-    <>
-      <div className="agents-editor-overlay" ref={overlayRef} onClick={onClose} />
-      <div className="agents-editor" ref={editorRef}>
+    <PanelDialog title={t('chat.headerActions.agents')} onClose={requestClose}>
       <div className="agents-editor-header">
         <div className="agents-editor-target-tabs">
           {AGENTS_TARGETS.map((opt) => (
@@ -244,6 +170,7 @@ export function AgentsLocalEditor({ workdir, jobId, onClose }: AgentsLocalEditor
               key={opt}
               type="button"
               className={`agents-editor-target-tab ${target === opt ? 'active' : ''}`}
+              aria-pressed={target === opt}
               onClick={() => handleTargetChange(opt)}
               disabled={saving}
             >
@@ -251,42 +178,42 @@ export function AgentsLocalEditor({ workdir, jobId, onClose }: AgentsLocalEditor
             </button>
           ))}
         </div>
-        <div className="agents-editor-actions">
-          <button
-            className="agents-editor-save-btn"
-            onClick={handleSave}
-            disabled={saving || !dirty}
-          >
-            {saving ? 'Saving...' : 'Save'}
-          </button>
-          <button className="agents-editor-close-btn" onClick={onClose}>
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M18 6L6 18M6 6l12 12" />
-            </svg>
-          </button>
-        </div>
+        <button
+          type="button"
+          className="agents-editor-save-btn"
+          onClick={handleSave}
+          disabled={saving || !dirty}
+        >
+          {t(saving ? 'common.saving' : 'common.save')}
+        </button>
       </div>
       {loading ? (
-        <div className="agents-editor-loading">Loading...</div>
+        <div className="agents-editor-loading" role="status">{t('common.loading')}</div>
       ) : (
         <textarea
           className="agents-editor-textarea"
+          aria-label={target}
           value={content}
           onChange={handleChange}
           spellCheck={false}
         />
       )}
-      <div className="agents-editor-status">
-        {saveStatus === 'saving' && 'Saving...'}
-        {saveStatus === 'error' && 'Save failed'}
-        {saveStatus === 'idle' && lastSavedAt !== null && (
-          <>
-            Saved at {new Date(lastSavedAt).toLocaleTimeString()}
-            {dirty && ' · unsaved changes'}
-          </>
-        )}
-      </div>
-    </div>
-    </>
+      {saveError ? (
+        <div className="agents-editor-status agents-editor-error" role="alert">
+          {t('common.saveFailed')}
+          {'\n'}{saveError}
+        </div>
+      ) : (
+        <div className="agents-editor-status" role="status">
+          {saving && t('common.saving')}
+          {!saving && lastSavedAt !== null && (
+            <>
+              {t('filePreview.saved')} {new Date(lastSavedAt).toLocaleTimeString()}
+              {dirty && ` · ${t('filePreview.unsaved')}`}
+            </>
+          )}
+        </div>
+      )}
+    </PanelDialog>
   );
 }

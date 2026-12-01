@@ -24,15 +24,26 @@ import (
 	typepath "github.com/fanlv/quartet/backend/types/path"
 )
 
-const maxReadFileSize = 1 << 20    // 1MB
-const maxWriteFileSize = 1 << 20   // 1MB
-const maxServeFileSize = 10 << 20  // 10MB
+const maxReadFileSize = 1 << 20    // 1 MiB
+const maxReadHTMLSize = 20 << 20   // 20 MiB
+const maxWriteFileSize = 1 << 20   // 1 MiB
+const maxServeFileSize = 10 << 20  // 10 MiB
 const binaryDetectSampleSize = 512 // bytes sampled from file head for UTF-8 validity check
+
+func previewReadFileSizeLimit(filePath string) int64 {
+	switch strings.ToLower(filepath.Ext(filePath)) {
+	case ".html", ".htm":
+		return maxReadHTMLSize
+	default:
+		return maxReadFileSize
+	}
+}
 
 func (h *Handler) ReadFile(ctx context.Context, c *app.RequestContext) {
 	var req struct {
-		Path  string `json:"path"`
-		JobID string `json:"job_id"`
+		Path    string `json:"path"`
+		JobID   string `json:"job_id"`
+		Preview bool   `json:"preview"`
 	}
 	if err := c.BindJSON(&req); err != nil {
 		httputil.BadRequest(c, "invalid request")
@@ -77,12 +88,16 @@ func (h *Handler) ReadFile(ctx context.Context, c *app.RequestContext) {
 		httputil.BadRequest(c, "path is a directory, not a file")
 		return
 	}
+	readLimit := int64(maxReadFileSize)
+	if req.Preview {
+		readLimit = previewReadFileSizeLimit(filePath)
+	}
 	// Reject very large files up front so we don't allocate the entire contents
 	// in memory just to truncate them afterwards.
-	if stat.Size > maxReadFileSize {
+	if stat.Size > readLimit {
 		c.JSON(http.StatusOK, map[string]any{
 			"code":      0,
-			"content":   fmt.Sprintf("[File too large to display inline: %d bytes, max %d. Use the download API or preview ServeFile.]", stat.Size, maxReadFileSize),
+			"content":   fmt.Sprintf("[File too large to display inline: %d bytes, max %d. Use the download API.]", stat.Size, readLimit),
 			"truncated": true,
 			"size":      stat.Size,
 			"tooLarge":  true,
@@ -108,17 +123,17 @@ func (h *Handler) ReadFile(ctx context.Context, c *app.RequestContext) {
 	}
 	defer reader.Close()
 
-	// Enforce maxReadFileSize during the actual read to prevent OOM
+	// Enforce the limit during the actual read to prevent OOM
 	// if the file grows concurrently after the FileStat check above.
-	data, err := io.ReadAll(io.LimitReader(reader, maxReadFileSize+1))
+	data, err := io.ReadAll(io.LimitReader(reader, readLimit+1))
 	if err != nil {
 		httputil.InternalErrorLog(ctx, c, "FileRead/ReadAll", err)
 		return
 	}
-	if len(data) > maxReadFileSize {
+	if int64(len(data)) > readLimit {
 		c.JSON(http.StatusOK, map[string]any{
 			"code":      0,
-			"content":   fmt.Sprintf("[File too large to display inline: >%d bytes. Use the download API or preview ServeFile.]", maxReadFileSize),
+			"content":   fmt.Sprintf("[File too large to display inline: >%d bytes. Use the download API.]", readLimit),
 			"truncated": true,
 			"size":      stat.Size,
 			"tooLarge":  true,

@@ -25,6 +25,9 @@ type Action struct {
 	URL            string `json:"url"`
 	SubscriptionID string `json:"subscription_id"`
 	NodeID         string `json:"node_id"`
+	WarpPort       int    `json:"warp_port"`
+	Team           string `json:"team"`
+	Accepted       bool   `json:"accepted"`
 }
 
 type Service struct {
@@ -42,6 +45,12 @@ type Service struct {
 	draining        bool
 	connectionCount int
 	idle            chan struct{}
+	warpReadMu      sync.Mutex
+	warpReadAt      time.Time
+	warp            model.AgentProxyWarpStatus
+	warpLogin       warpLogin
+	warpConnections int
+	warpIdle        chan struct{}
 }
 
 func New(ctx context.Context, serve bool) *Service {
@@ -63,6 +72,9 @@ func New(ctx context.Context, serve bool) *Service {
 	}
 	if s.state.Enabled && s.listener != nil {
 		_ = s.start(Action{Kind: "start"}, true)
+	}
+	if warpSupported() {
+		go s.watchWarp()
 	}
 	context.AfterFunc(ctx, func() {
 		s.mu.Lock()
@@ -86,7 +98,9 @@ func (s *Service) summaryLocked() model.AgentProxySummary {
 	if s.state.Port != 0 {
 		summary.Address = fmt.Sprintf("http://127.0.0.1:%d", s.state.Port)
 	}
-	if s.state.Selection != nil {
+	if s.state.Source == "warp" {
+		summary.Source, summary.NodeName = "warp", "Cloudflare WARP"
+	} else if s.state.Selection != nil {
 		summary.NodeName = s.state.Selection.Node.Name
 	}
 	switch {
@@ -94,13 +108,13 @@ func (s *Service) summaryLocked() model.AgentProxySummary {
 		summary.Status, summary.Error = "error", s.initError.Error()
 	case s.draining:
 		summary.Status = "maintenance"
-	case s.core != nil:
-		summary.Status = "ready"
 	case s.runtimeError != "":
 		summary.Status = "error"
+	case s.core != nil:
+		summary.Status = "ready"
 	case s.state.Enabled:
 		summary.Status = "starting"
-	case s.state.Version == "":
+	case s.state.Source != "warp" && s.state.Version == "":
 		summary.Status = "uninstalled"
 	}
 	return summary
@@ -118,6 +132,7 @@ func (s *Service) EnvAddress() string {
 }
 
 func (s *Service) Status() model.AgentProxyStatus {
+	s.refreshWarp(false)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	status := model.AgentProxyStatus{
@@ -130,6 +145,15 @@ func (s *Service) Status() model.AgentProxyStatus {
 	if s.operation != nil {
 		operation := *s.operation
 		status.Operation = &operation
+	}
+	if warpSupported() {
+		warp := s.warp
+		warp.Port = s.warpPortLocked()
+		if time.Now().Before(s.warpLogin.expires) {
+			warp.LoginPending = true
+			warp.LoginURL = s.warpLogin.url
+		}
+		status.Warp = &warp
 	}
 	selected := s.state.Selection
 	if selected != nil {
@@ -174,6 +198,12 @@ func (s *Service) start(action Action, restoring bool) error {
 			return errors.New("node ID is required")
 		}
 	case "install", "check-update", "update", "uninstall", "refresh", "test", "start", "stop":
+	case "warp-authorize", "warp-authorize-install", "warp-install", "warp-update", "warp-uninstall",
+		"warp-register", "warp-login", "warp-logout",
+		"warp-connect", "warp-disconnect", "warp-test", "warp-use", "warp-login-complete":
+		if err := validateWarpAction(action); err != nil {
+			return err
+		}
 	default:
 		return errors.New("unknown proxy operation")
 	}
@@ -227,7 +257,15 @@ func (s *Service) run(ctx context.Context, action Action) error {
 		return s.refresh(ctx, action.SubscriptionID)
 	case "test":
 		return s.test(ctx, action)
-	case "select", "start":
+	case "start":
+		s.mu.Lock()
+		warp := s.state.Source == "warp"
+		s.mu.Unlock()
+		if warp {
+			return s.testWarp(ctx, 0, true)
+		}
+		return s.selectNode(ctx, "")
+	case "select":
 		return s.selectNode(ctx, action.NodeID)
 	case "stop":
 		return s.stop()
@@ -238,7 +276,7 @@ func (s *Service) run(ctx context.Context, action Action) error {
 	case "uninstall":
 		return s.uninstall(ctx)
 	default:
-		return errors.New("unknown proxy operation")
+		return s.runWarp(ctx, action)
 	}
 }
 
@@ -262,7 +300,7 @@ func (s *Service) Delete(subID string) error {
 	}
 	next := s.state
 	if next.Selection != nil && next.Selection.SubscriptionID == subID {
-		if next.Enabled {
+		if next.Enabled && next.Source != "warp" {
 			return errors.New("switch nodes or stop the proxy before deleting its current subscription")
 		}
 		next.Selection = nil
@@ -325,7 +363,7 @@ func (s *Service) serve(conn net.Conn) {
 	defer conn.Close()
 	s.mu.Lock()
 	core := s.core
-	if core == nil || s.draining {
+	if core == nil || s.draining || (s.state.Source == "warp" && s.runtimeError != "") {
 		s.mu.Unlock()
 		writeUnavailable(conn)
 		return
@@ -335,6 +373,13 @@ func (s *Service) serve(conn net.Conn) {
 	}
 	s.connectionCount++
 	core.connections++
+	warp := core.done == nil
+	if warp {
+		if s.warpConnections == 0 {
+			s.warpIdle = make(chan struct{})
+		}
+		s.warpConnections++
+	}
 	s.mu.Unlock()
 
 	bridgeTCP(conn, core.address)
@@ -343,6 +388,13 @@ func (s *Service) serve(conn net.Conn) {
 	defer s.mu.Unlock()
 	core.connections--
 	s.connectionCount--
+	if warp {
+		s.warpConnections--
+		if s.warpConnections == 0 {
+			close(s.warpIdle)
+			s.warpIdle = nil
+		}
+	}
 	if s.connectionCount == 0 {
 		close(s.idle)
 	}
@@ -360,7 +412,7 @@ func (s *Service) swapLocked(core *coreProcess) {
 	}
 	s.core = core
 	s.runtimeError = ""
-	if core != nil {
+	if core != nil && core.done != nil {
 		go s.watchCore(core)
 	}
 }
@@ -456,6 +508,7 @@ func (s *Service) selectNode(ctx context.Context, nodeID string) error {
 	}
 	next := s.state
 	next.Port, next.Enabled, next.Selection = port, true, selection
+	next.Source = ""
 	if err := s.saveLocked(next); err != nil {
 		core.stop()
 		if !alreadyListening {
@@ -550,7 +603,8 @@ func (s *Service) install(ctx context.Context, update bool) error {
 	}()
 	s.progress("verifying", 0, 0)
 	s.mu.Lock()
-	enabled, selection := s.state.Enabled, s.state.Selection
+	warp := s.state.Source == "warp"
+	enabled, selection := s.state.Enabled && !warp, s.state.Selection
 	s.mu.Unlock()
 	var node *repository.AgentProxyNode
 	if enabled && selection != nil {
@@ -570,9 +624,11 @@ func (s *Service) install(ctx context.Context, update bool) error {
 			return fmt.Errorf("verify proxy with updated Mihomo: %w", err)
 		}
 	}
-	defer s.resume()
-	if err := s.drain(ctx); err != nil {
-		return err
+	if !warp {
+		defer s.resume()
+		if err := s.drain(ctx); err != nil {
+			return err
+		}
 	}
 	s.mu.Lock()
 	next := s.state
@@ -603,6 +659,20 @@ func (s *Service) install(ctx context.Context, update bool) error {
 }
 
 func (s *Service) uninstall(ctx context.Context) error {
+	s.mu.Lock()
+	warp := s.state.Source == "warp"
+	s.mu.Unlock()
+	if warp {
+		s.mu.Lock()
+		next := s.state
+		next.Version = ""
+		err := s.saveLocked(next)
+		s.mu.Unlock()
+		if err != nil {
+			return err
+		}
+		return os.RemoveAll(filepath.Join(s.repo.Dir, "bin"))
+	}
 	defer s.resume()
 	if err := s.drain(ctx); err != nil {
 		return err

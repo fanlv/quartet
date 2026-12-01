@@ -1,6 +1,102 @@
 {
   "sourceLanguage" : "zh-Hans",
   "strings" : {
+    "WARP 未安装": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "WARP is not installed" } } }
+    },
+    "WARP 已连接": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "WARP is connected" } } }
+    },
+    "WARP 已断开": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "WARP is disconnected" } } }
+    },
+    "设备未注册": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Device is not registered" } } }
+    },
+    "当前 Quartet 出口": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Current Quartet proxy" } } }
+    },
+    "安装 WARP": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Install WARP" } } }
+    },
+    "授权管理 WARP": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Authorize WARP management" } } }
+    },
+    "授权并安装 WARP": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Authorize and install WARP" } } }
+    },
+    "请在运行 Quartet 的 Mac 上确认系统授权…": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Confirm system authorization on the Mac running Quartet…" } } }
+    },
+    "更新 WARP": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Update WARP" } } }
+    },
+    "卸载 WARP": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Uninstall WARP" } } }
+    },
+    "在后端仓库目录授权 WARP 管理，使用运行 Quartet 的系统账号。": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Authorize WARP management from the backend checkout using the system account that runs Quartet." } } }
+    },
+    "我接受 Cloudflare 的条款及隐私政策": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "I accept Cloudflare’s terms and privacy policy" } } }
+    },
+    "使用条款": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Terms of use" } } }
+    },
+    "隐私政策": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Privacy policy" } } }
+    },
+    "注册个人设备": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Register personal device" } } }
+    },
+    "Zero Trust 团队名": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Zero Trust team name" } } }
+    },
+    "登录组织": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Sign in to organization" } } }
+    },
+    "打开 Cloudflare 登录页": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Open Cloudflare sign-in" } } }
+    },
+    "请在 Cloudflare 完成认证。远程登录时，可粘贴成功页面的授权链接。": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Complete authentication with Cloudflare. For remote sign-in, you can paste the authorization link from the success page." } } }
+    },
+    "Cloudflare 授权链接": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Cloudflare authorization link" } } }
+    },
+    "完成注册": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Complete registration" } } }
+    },
+    "WARP 本地端口": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Local WARP port" } } }
+    },
+    "断开 WARP": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Disconnect WARP" } } }
+    },
+    "连接本地代理": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Connect local proxy" } } }
+    },
+    "注销设备": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Deregister device" } } }
+    },
+    "测试连接": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Test connection" } } }
+    },
+    "使用 WARP": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Use WARP" } } }
+    },
+    "这会卸载后端主机上的 WARP，并影响使用它的其他应用。": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "This removes WARP from the backend host and affects other applications using it." } } }
+    },
+    "这会解除后端主机的 WARP 注册。重新连接前需要再次注册。": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "This deregisters WARP on the backend host. Register again before reconnecting." } } }
+    },
+    "卸载 WARP？": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Uninstall WARP?" } } }
+    },
+    "注销设备？": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Deregister device?" } } }
+    },
     "代理": {
       "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Proxy" } } }
     },

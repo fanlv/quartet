@@ -59,22 +59,11 @@ struct GraphRunView: View {
                 HStack(spacing: 0) {
                     TerminalToolbarButton(target: .job(id: summary.id), identifier: "graph-terminal")
 
-                    NavigationLink {
-                        WorkspaceDirectoryBrowserView(
-                            workspaceTitle: workspaceName ?? summary.workspaceId ?? "工作空间".localizedForApp,
-                            workspaceRoot: workspaceWorkdir ?? ""
-                        )
-                    } label: {
-                        Image(systemName: "folder")
-                            .font(.quartet(.regular, weight: .semibold))
-                            .foregroundStyle(QuartetTheme.accent)
-                            .frame(width: 30, height: 44)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("查看当前工作空间目录".localizedForApp)
-                    .accessibilityHint(workspaceWorkdir ?? "当前工作空间没有可浏览的目录。".localizedForApp)
-                    .accessibilityIdentifier("graph-workspace-files")
+                    WorkspaceDirectoryToolbarButton(
+                        workspaceTitle: workspaceName ?? summary.workspaceId ?? "工作空间".localizedForApp,
+                        workspaceRoot: workspaceWorkdir,
+                        identifier: "graph-workspace-files"
+                    )
 
                     NavigationLink {
                         JobDetailView(summary: summary)

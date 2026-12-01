@@ -80,7 +80,7 @@ export function useFileViewer(jobId?: string) {
     }
 
     try {
-      const data = await readFile(path, jobId);
+      const data = await readFile(path, jobId, { preview: true });
       commit({
         content: data.content,
         size: data.size || size,
