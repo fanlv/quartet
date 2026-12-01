@@ -6,10 +6,10 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/cloudwego/eino/schema"
 	"github.com/fanlv/quartet/backend/pkg/logger"
 	"github.com/fanlv/quartet/backend/services/job"
 	"github.com/fanlv/quartet/backend/types/agui"
+	"github.com/fanlv/quartet/backend/types/chatmessage"
 	"github.com/fanlv/quartet/backend/types/model"
 	"github.com/fanlv/quartet/backend/types/msgextra"
 )
@@ -97,7 +97,7 @@ func (r *jobRunnerImpl) InitSession(ctx context.Context, jobID string, overrides
 	return s.ID, nil
 }
 
-func (r *jobRunnerImpl) RunIteration(ctx context.Context, sessionID string, messages []*schema.Message, handler agui.EventHandler) error {
+func (r *jobRunnerImpl) RunIteration(ctx context.Context, sessionID string, messages []*chatmessage.Message, handler agui.EventHandler) error {
 	defer r.ReleasePreparedExecution()
 	s, _, ok := r.h.getSessionByID(sessionID)
 	if !ok {
@@ -111,7 +111,7 @@ func (r *jobRunnerImpl) RunIteration(ctx context.Context, sessionID string, mess
 	}
 
 	// Try to update session title from the first user message content
-	if len(messages) > 0 && messages[0].Role == schema.User && messages[0].Content != "" {
+	if len(messages) > 0 && messages[0].Role == chatmessage.User && messages[0].Content != "" {
 		r.h.tryUpdateSessionTitleFromUserContent(ctx, s, messages[0].Content)
 	}
 
@@ -134,12 +134,12 @@ func (r *jobRunnerImpl) BeginShellSession(ctx context.Context, jobID, script str
 	if err != nil {
 		return "", err
 	}
-	userMsg := schema.UserMessage(script)
+	userMsg := chatmessage.UserMessage(script)
 	userMsg.Extra = map[string]any{
 		msgextra.KeyShellOutput: true,
 		msgextra.KeyStartedAt:   startedAt,
 	}
-	if err := r.h.transcriptStore.Append(ctx, r.wsID, jobID, s.ID, []*schema.Message{userMsg}); err != nil {
+	if err := r.h.transcriptStore.Append(ctx, r.wsID, jobID, s.ID, []*chatmessage.Message{userMsg}); err != nil {
 		return "", fmt.Errorf("append shell script message: %w", err)
 	}
 	if ss, err := r.h.getOrCreateSessionService(r.wsID, jobID); err == nil {
@@ -157,13 +157,13 @@ func (r *jobRunnerImpl) BeginShellSession(ctx context.Context, jobID, script str
 // of a shell display session previously created by BeginShellSession, completing
 // the transcript once the shell has exited.
 func (r *jobRunnerImpl) FinishShellSession(ctx context.Context, jobID, sessionID, output string, startedAt, finishedAt int64) error {
-	assistantMsg := schema.AssistantMessage(output, nil)
+	assistantMsg := chatmessage.AssistantMessage(output, nil)
 	assistantMsg.Extra = map[string]any{
 		msgextra.KeyShellOutput: true,
 		msgextra.KeyStartedAt:   startedAt,
 		msgextra.KeyFinishedAt:  finishedAt,
 	}
-	if err := r.h.transcriptStore.Append(ctx, r.wsID, jobID, sessionID, []*schema.Message{assistantMsg}); err != nil {
+	if err := r.h.transcriptStore.Append(ctx, r.wsID, jobID, sessionID, []*chatmessage.Message{assistantMsg}); err != nil {
 		return fmt.Errorf("append shell output message: %w", err)
 	}
 	if ss, err := r.h.getOrCreateSessionService(r.wsID, jobID); err == nil {
@@ -184,11 +184,11 @@ func (r *jobRunnerImpl) FinishShellSession(ctx context.Context, jobID, sessionID
 // recorder: a failure is surfaced to the caller, which logs and falls back to
 // the agent's own in-Run persistence.
 func (r *jobRunnerImpl) RecordPromptUserMessage(ctx context.Context, jobID, sessionID, content string, startedAt int64) error {
-	userMsg := schema.UserMessage(content)
+	userMsg := chatmessage.UserMessage(content)
 	userMsg.Extra = map[string]any{
 		msgextra.KeyStartedAt: startedAt,
 	}
-	if err := r.h.transcriptStore.Append(ctx, r.wsID, jobID, sessionID, []*schema.Message{userMsg}); err != nil {
+	if err := r.h.transcriptStore.Append(ctx, r.wsID, jobID, sessionID, []*chatmessage.Message{userMsg}); err != nil {
 		return fmt.Errorf("append prompt user message: %w", err)
 	}
 	if ss, err := r.h.getOrCreateSessionService(r.wsID, jobID); err == nil {
@@ -220,7 +220,7 @@ func (r *jobRunnerImpl) SessionLastAssistantMessage(ctx context.Context, jobID, 
 	}
 	for i := len(msgs) - 1; i >= 0; i-- {
 		m := msgs[i]
-		if m == nil || m.Role != schema.Assistant {
+		if m == nil || m.Role != chatmessage.Assistant {
 			continue
 		}
 		content := strings.TrimSpace(m.Content)
@@ -234,8 +234,7 @@ func (r *jobRunnerImpl) SessionLastAssistantMessage(ctx context.Context, jobID, 
 
 // SessionModelID resolves the usage-attribution model for sessionID, going
 // through the shared session-service lookup so an evicted entry is reloaded
-// from disk before we give up. Eino's short catalog IDs are translated to the
-// provider-facing connection model; other ACP model IDs pass through unchanged.
+// from disk if the entry was evicted.
 func (r *jobRunnerImpl) SessionModelID(sessionID string) string {
 	if sessionID == "" {
 		return ""
@@ -244,7 +243,7 @@ func (r *jobRunnerImpl) SessionModelID(sessionID string) string {
 	if !ok || s == nil {
 		return ""
 	}
-	return r.h.usageModelID(s)
+	return strings.TrimSpace(s.ModelID)
 }
 
 type sessionNotFoundError struct {
@@ -256,11 +255,8 @@ func (e *sessionNotFoundError) Error() string {
 }
 
 // ResolveModelSnapshot returns a display name for modelID to freeze into a
-// GraphRun snapshot. The numeric eino model-config store is gone; a graph
-// node's ModelID is now the ACP model identifier, which is already display-
-// ready, so it is snapshotted as-is. ok=false only when modelID is empty — the
-// graph service treats that as a degraded (best-effort) snapshot rather than a
-// hard failure.
+// GraphRun snapshot. The ACP model identifier is already display-ready.
+// An empty identifier degrades the snapshot without failing the run.
 func (r *jobRunnerImpl) ResolveModelSnapshot(_ context.Context, modelID string) (string, bool) {
 	if modelID == "" {
 		return "", false

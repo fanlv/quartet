@@ -4,7 +4,7 @@
 // calls; backend/services/agent/round.Builder implements StreamHandler to
 // aggregate chunks into rounds and forward UI events via backend/types/agui.EventHandler.
 //
-// This package depends only on eino/schema (message model) and has no
+// This package depends only on the chat message model and has no
 // awareness of acp or agui.
 package agentstream
 

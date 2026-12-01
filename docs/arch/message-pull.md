@@ -30,7 +30,7 @@
 
 游标冻结首次读取时的历史上界。运行期间在文件末尾追加新消息不会让旧游标失效；截断、占位结果缝合或外部改写若改变冻结边界，则返回冲突，让客户端重新同步，避免静默错页。服务端还会把分页起点扩展到 assistant/tool 组合的边界，防止工具调用和结果被拆到不同页。
 
-ACP 时代 `messages.jsonl` 是从 agent 事件重建的**镜像**（与 claude 等一致），历史压缩在 agent 子进程内部完成、不回写镜像，因此接口不再做「summary 头 + 尾部」的投影，而是直接按镜像顺序分页。eino 时代的 session 级 `summary.json` 投影已随 eino 子进程化一并删除。
+`messages.jsonl` 按接收顺序保存由 ACP 事件生成的消息，历史接口按该顺序分页。Agent 在子进程中管理自己的上下文。
 
 消息 ID 规则（`session.go` 内）：优先用 `Extra[msg_id]` 的稳定 ID；否则用 `sessionId:msg_<下标>`。带 `thought_msg_id` 且有 reasoning 的 assistant 消息，会在读时**额外拆出一条独立的思考条目**（用 `thought_msg_id` 作 ID），让思考气泡在历史里也有独立 ID，能与 SSE 的思考气泡对齐。
 

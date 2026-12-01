@@ -16,7 +16,7 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/cloudwego/eino/schema"
+	"github.com/fanlv/quartet/backend/types/chatmessage"
 	"github.com/fanlv/quartet/backend/types/msgextra"
 	"github.com/tiktoken-go/tokenizer"
 	_ "golang.org/x/image/webp"
@@ -30,7 +30,7 @@ const (
 	imageMaxPatchTokens = 4784
 )
 
-func MessagesTokenCounter(ctx context.Context, msgs []*schema.Message) int {
+func MessagesTokenCounter(ctx context.Context, msgs []*chatmessage.Message) int {
 	var total int
 	for _, msg := range msgs {
 		total += MessageTokenCounter(ctx, msg)
@@ -40,7 +40,7 @@ func MessagesTokenCounter(ctx context.Context, msgs []*schema.Message) int {
 
 // MessagesImageTokenCounter counts only locally readable images and does not
 // read or populate the per-message text token cache.
-func MessagesImageTokenCounter(_ context.Context, msgs []*schema.Message) int {
+func MessagesImageTokenCounter(_ context.Context, msgs []*chatmessage.Message) int {
 	var total int
 	for _, msg := range msgs {
 		total += messageImageTokenCount(msg)
@@ -48,7 +48,7 @@ func MessagesImageTokenCounter(_ context.Context, msgs []*schema.Message) int {
 	return total
 }
 
-func MessageTokenCounter(ctx context.Context, msg *schema.Message) int {
+func MessageTokenCounter(ctx context.Context, msg *chatmessage.Message) int {
 	if msg == nil {
 		return 0
 	}
@@ -70,7 +70,7 @@ func MessageTokenCounter(ctx context.Context, msg *schema.Message) int {
 				sb.WriteString("\n")
 			}
 		}
-		if msg.Role == schema.Assistant && len(msg.ToolCalls) > 0 {
+		if msg.Role == chatmessage.Assistant && len(msg.ToolCalls) > 0 {
 			for _, tc := range msg.ToolCalls {
 				sb.WriteString(tc.Function.Name)
 				sb.WriteString("\n")
@@ -88,14 +88,14 @@ func MessageTokenCounter(ctx context.Context, msg *schema.Message) int {
 	return textTokens + messageImageTokenCount(msg)
 }
 
-func messageImageTokenCount(msg *schema.Message) int {
+func messageImageTokenCount(msg *chatmessage.Message) int {
 	if msg == nil {
 		return 0
 	}
 	total := 0
 	seenPaths := make(map[string]struct{})
 	for _, content := range msg.UserInputMultiContent {
-		if content.Type != schema.ChatMessagePartTypeImageURL || content.Image == nil {
+		if content.Type != chatmessage.ImagePart || content.Image == nil {
 			continue
 		}
 		total += imageTokenCount(content.Image)
@@ -109,7 +109,7 @@ func messageImageTokenCount(msg *schema.Message) int {
 			continue
 		}
 		pathCopy := path
-		total += imageTokenCount(&schema.MessageInputImage{MessagePartCommon: schema.MessagePartCommon{Extra: map[string]any{msgextra.KeyLocalPath: pathCopy}}})
+		total += imageTokenCount(&chatmessage.InputImage{Media: chatmessage.Media{Extra: map[string]any{msgextra.KeyLocalPath: pathCopy}}})
 		seenPaths[path] = struct{}{}
 	}
 	return total
@@ -140,7 +140,7 @@ func leadingLocalImagePaths(content string) (string, []string) {
 	return rest, paths
 }
 
-func imageTokenCount(input *schema.MessageInputImage) int {
+func imageTokenCount(input *chatmessage.InputImage) int {
 	reader, closeReader := imageReader(input)
 	if reader == nil {
 		return 0
@@ -156,7 +156,7 @@ func imageTokenCount(input *schema.MessageInputImage) int {
 	return ceilDiv(width, imagePatchSize) * ceilDiv(height, imagePatchSize)
 }
 
-func imageReader(input *schema.MessageInputImage) (io.Reader, func()) {
+func imageReader(input *chatmessage.InputImage) (io.Reader, func()) {
 	if input == nil {
 		return nil, nil
 	}
@@ -176,7 +176,7 @@ func imageReader(input *schema.MessageInputImage) (io.Reader, func()) {
 	return f, func() { _ = f.Close() }
 }
 
-func localImagePath(input *schema.MessageInputImage) string {
+func localImagePath(input *chatmessage.InputImage) string {
 	if input.URL != nil && *input.URL != "" {
 		if path := localPathFromReference(*input.URL); path != "" {
 			return path
@@ -249,7 +249,7 @@ func ceilDiv(value, divisor int) int {
 	return (value + divisor - 1) / divisor
 }
 
-func getCachedTokenCount(msg *schema.Message) (int, bool) {
+func getCachedTokenCount(msg *chatmessage.Message) (int, bool) {
 	if msg == nil || msg.Extra == nil {
 		return 0, false
 	}
@@ -269,11 +269,11 @@ func getCachedTokenCount(msg *schema.Message) (int, bool) {
 	}
 }
 
-func setCachedTokenCount(msg *schema.Message, n int) {
+func setCachedTokenCount(msg *chatmessage.Message, n int) {
 	setMessageExtra(msg, tokenCountExtraKey, n)
 }
 
-func setMessageExtra[T any](msg *schema.Message, k string, v T) {
+func setMessageExtra[T any](msg *chatmessage.Message, k string, v T) {
 	if msg == nil {
 		return
 	}

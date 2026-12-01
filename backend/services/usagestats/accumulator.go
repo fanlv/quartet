@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/cloudwego/eino/schema"
 	"github.com/fanlv/quartet/backend/pkg/tokenizer"
+	"github.com/fanlv/quartet/backend/types/chatmessage"
 )
 
 // Accumulator is held per-step (per chat round / loop iteration / shell
@@ -49,12 +49,12 @@ func NewAccumulator() *Accumulator {
 // OnAssistantText counts a finished assistant segment and estimates its tokens.
 func (a *Accumulator) OnAssistantText(ctx context.Context, text string) {
 	a.assistantCount++
-	a.tokens.Assistant += estimateText(ctx, schema.Assistant, text)
+	a.tokens.Assistant += estimateText(ctx, chatmessage.Assistant, text)
 }
 
 func (a *Accumulator) OnThoughtText(ctx context.Context, text string) {
 	a.thoughtCount++
-	a.tokens.Thought += estimateText(ctx, schema.Assistant, text)
+	a.tokens.Thought += estimateText(ctx, chatmessage.Assistant, text)
 }
 
 // OnToolCallStart records the starting timestamp and tool name for one
@@ -137,7 +137,7 @@ func (a *Accumulator) OnToolCallEnd(ctx context.Context, id string, finishedAtMs
 	tb.Count++
 	tb.TotalMs += dur
 
-	a.tokens.ToolCall += estimateText(ctx, schema.Assistant, pt.name+args)
+	a.tokens.ToolCall += estimateText(ctx, chatmessage.Assistant, pt.name+args)
 }
 
 // OnTokenUsage records the last local whole-context estimate as the fallback
@@ -303,12 +303,12 @@ func (a *Accumulator) SnapshotWithEventID(eventID, workspaceID, modelID string, 
 }
 
 // estimateText runs the tokenizer over a short ad-hoc string. Used when the
-// caller does not have a schema.Message handy.
-func estimateText(ctx context.Context, role schema.RoleType, text string) int {
+// caller does not have a chatmessage.Message handy.
+func estimateText(ctx context.Context, role chatmessage.Role, text string) int {
 	if text == "" {
 		return 0
 	}
-	msg := &schema.Message{Role: role, Content: text}
+	msg := &chatmessage.Message{Role: role, Content: text}
 	return tokenizer.MessageTokenCounter(ctx, msg)
 }
 

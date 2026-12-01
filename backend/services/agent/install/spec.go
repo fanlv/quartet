@@ -374,12 +374,6 @@ func RemovePathsStep(paths ...string) InstallStep {
 	}
 }
 
-// GoBuildInstallStep builds the project-owned eino-cli directly. It works on
-// Windows, macOS and Linux without depending on make or cp.
-func GoBuildInstallStep() InstallStep {
-	return InstallStep{Program: InternalProgramBuildEinoCLI, Display: "go build ./cmd/eino-cli and install to the user executable directory"}
-}
-
 func NPMInstallFlow(packages ...string) PlatformSteps {
 	steps := make([]InstallStep, 0, len(packages))
 	for _, pkg := range packages {

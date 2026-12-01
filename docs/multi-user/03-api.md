@@ -83,7 +83,6 @@
 | Handler 的 session service 缓存 | `jobID` | `userID:jobID` |
 | **Scheduler 的 runningCount** | `scheduleID` | `userID:scheduleID` |
 | **Scheduler 的 taskLocks** | `scheduleID` | `userID:scheduleID` |
-| **Eino Agent cache** | `wsID/jobID/sessionID` | `userID:wsID/jobID/sessionID` |
 | **ACP Agent cache** | `wsID/jobID/sessionID` | `userID:wsID/jobID/sessionID` |
 | **Sandbox Manager entries / bringUps / singleflight** | `workspaceID` | `userID:workspaceID` |
 | **Sandbox compose project name** | 由 `workspaceID` 派生 | 由 `userID:workspaceID` 派生（内存 map key 可直接使用 `userID:workspaceID`，但 Docker Compose project name 需 sanitize，如 `quartet-${sha256(userID + ":" + workspaceID)[:12]}`，因为冒号不是合法 project name 字符） |

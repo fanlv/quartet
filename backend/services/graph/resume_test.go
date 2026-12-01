@@ -6,8 +6,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/cloudwego/eino/schema"
 	"github.com/fanlv/quartet/backend/types/agui"
+	"github.com/fanlv/quartet/backend/types/chatmessage"
 	"github.com/fanlv/quartet/backend/types/model"
 )
 
@@ -30,7 +30,7 @@ func (r *countingRunner) InitSession(context.Context, string, *model.SessionOver
 	return "session-1", nil
 }
 
-func (r *countingRunner) RunIteration(_ context.Context, _ string, messages []*schema.Message, handler agui.EventHandler) error {
+func (r *countingRunner) RunIteration(_ context.Context, _ string, messages []*chatmessage.Message, handler agui.EventHandler) error {
 	node := ""
 	if len(messages) > 0 {
 		node = messages[0].Content

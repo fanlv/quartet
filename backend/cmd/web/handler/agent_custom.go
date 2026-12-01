@@ -940,7 +940,7 @@ func unregisterCustomAgentRuntimes(agent model.CustomAgent) {
 func (h *Handler) reconcileOrphanedAgentSettings(ctx context.Context) error {
 	settings, err := h.settingsService.GetSettings()
 	if err != nil {
-		return fmt.Errorf("read settings for custom Agent reconciliation failed: %w", err)
+		return fmt.Errorf("read settings for Agent reconciliation failed: %w", err)
 	}
 	customAgents, err := h.agentCatalog.Custom(ctx)
 	if err != nil {
@@ -953,37 +953,44 @@ func (h *Handler) reconcileOrphanedAgentSettings(ctx context.Context) error {
 			active[agent.AgentID] = true
 		}
 	}
+	// Recognize saved identifiers from before the built-in Agent was removed.
+	retired := map[string]bool{"eino": true, "eino-cli": true, "eino-cli acp": true}
 	candidates := make(map[string]bool)
-	for agentID := range settings.ACPEnvVars {
-		if strings.HasPrefix(agentID, "custom-") {
+	addCandidate := func(agentID string) {
+		if retired[agentID] || strings.HasPrefix(agentID, "custom-") {
 			candidates[agentID] = true
 		}
+	}
+	for agentID := range settings.ACPEnvVars {
+		addCandidate(agentID)
 	}
 	for agentID := range settings.ACPEnvVersions {
-		if strings.HasPrefix(agentID, "custom-") {
-			candidates[agentID] = true
-		}
+		addCandidate(agentID)
+	}
+	for agentID := range settings.ACPProxyBindings {
+		addCandidate(agentID)
 	}
 	for agentID := range settings.AgentPrefs {
-		if strings.HasPrefix(agentID, "custom-") {
-			candidates[agentID] = true
-		}
+		addCandidate(agentID)
 	}
 	for _, roleAgentID := range []string{
 		agentRoleID(settings.TitleGenerationAgent),
 		agentRoleID(settings.GroupReplyAgent),
 		imSessionAgentRoleID(settings.IMSessionAgent),
 	} {
-		if strings.HasPrefix(roleAgentID, "custom-") {
-			candidates[roleAgentID] = true
-		}
+		addCandidate(roleAgentID)
 	}
 	for agentID := range candidates {
 		if active[agentID] {
 			continue
 		}
 		if err := h.settingsService.ClearAgentSettings(agentID); err != nil {
-			return fmt.Errorf("clear orphaned custom Agent settings for AgentID %q failed: %w", agentID, err)
+			return fmt.Errorf("clear orphaned Agent settings for AgentID %q failed: %w", agentID, err)
+		}
+	}
+	for agentID := range retired {
+		if err := h.workspaceService.ClearAgentDefaults(agentID); err != nil {
+			return err
 		}
 	}
 	return nil

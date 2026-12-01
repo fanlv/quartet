@@ -58,11 +58,14 @@ func Modes(resp *pkgacp.SessionResponse) *model.SessionModeState {
 		return nil
 	}
 	if resp.Modes != nil {
-		ms := &model.SessionModeState{CurrentModeId: string(resp.Modes.CurrentModeID)}
+		ms := &model.SessionModeState{CurrentModeId: resp.Modes.CurrentModeId}
 		for _, m := range resp.Modes.AvailableModes {
+			if m.Description != nil && *m.Description == "" {
+				m.Description = nil
+			}
 			ms.AvailableModes = append(ms.AvailableModes, model.ACPSessionMode{
-				Description: optDesc(m.Description),
-				Id:          string(m.ID),
+				Description: m.Description,
+				Id:          m.Id,
 				Name:        m.Name,
 			})
 		}

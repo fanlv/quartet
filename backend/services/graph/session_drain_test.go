@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cloudwego/eino/schema"
 	"github.com/fanlv/quartet/backend/types/agui"
+	"github.com/fanlv/quartet/backend/types/chatmessage"
 	"github.com/fanlv/quartet/backend/types/model"
 )
 
@@ -63,7 +63,7 @@ func (r *sessionDrainCancelAwareRunner) InitSession(ctx context.Context, _ strin
 	return "session-drain-cancel-aware", nil
 }
 
-func (*sessionDrainCancelAwareRunner) RunIteration(ctx context.Context, _ string, _ []*schema.Message, _ agui.EventHandler) error {
+func (*sessionDrainCancelAwareRunner) RunIteration(ctx context.Context, _ string, _ []*chatmessage.Message, _ agui.EventHandler) error {
 	return ctx.Err()
 }
 
@@ -88,7 +88,7 @@ func (r *sessionDrainIgnoredCancelRunner) InitSession(ctx context.Context, _ str
 	return "session-drain-ignores-cancel", nil
 }
 
-func (*sessionDrainIgnoredCancelRunner) RunIteration(ctx context.Context, _ string, _ []*schema.Message, _ agui.EventHandler) error {
+func (*sessionDrainIgnoredCancelRunner) RunIteration(ctx context.Context, _ string, _ []*chatmessage.Message, _ agui.EventHandler) error {
 	return ctx.Err()
 }
 

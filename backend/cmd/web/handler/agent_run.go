@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/cloudwego/eino/schema"
 	pkgacp "github.com/fanlv/quartet/backend/pkg/acp"
 	"github.com/fanlv/quartet/backend/pkg/logger"
 	"github.com/fanlv/quartet/backend/pkg/strutil"
@@ -14,6 +13,7 @@ import (
 	"github.com/fanlv/quartet/backend/services/agent/probe"
 	"github.com/fanlv/quartet/backend/services/session"
 	"github.com/fanlv/quartet/backend/types/agui"
+	"github.com/fanlv/quartet/backend/types/chatmessage"
 	"github.com/fanlv/quartet/backend/types/consts"
 	"github.com/fanlv/quartet/backend/types/model"
 )
@@ -37,7 +37,7 @@ func (h *Handler) tryUpdateSessionTitleFromUserContent(ctx context.Context, s *m
 }
 
 // runACPInternal executes the ACP agent for a Job turn.
-func (h *Handler) runACPInternal(ctx context.Context, s *model.Session, userMessages []*schema.Message, handler agui.EventHandler) error {
+func (h *Handler) runACPInternal(ctx context.Context, s *model.Session, userMessages []*chatmessage.Message, handler agui.EventHandler) error {
 	ss, err := h.getOrCreateSessionService(s.WorkspaceID, s.JobID)
 	if err != nil {
 		return fmt.Errorf("get session service: %w", err)

@@ -20,7 +20,7 @@
 
 | 决策点 | 选择 | 含义 |
 |---|---|---|
-| 模型输出来源 | **直连真实 API** | E2E 每次真打真实 provider（Claude / ARK 等），不再有回放模型 / 测试 Model / 固定 Agent 列表。E2E 为本地手动 / 带 key 的环境执行，不要求在无 key 的 CI 中确定性通过。 |
+| 模型输出来源 | **通过 ACP 调用真实模型** | 真实对话用例使用已登录的 ACP Agent。其他用例在隔离后端中验证业务 API 和前端。 |
 | 故障注入能力 | **下沉组件层 / Go 单测** | 发送失败、SSE 断开、resume 410 过期、snapshot 重拉失败等真实模型无法触发的链路，从 E2E 移到 Vitest 组件层（mock fetch / SSE）与 Go 单测（直接驱动事件缓冲），生产代码删除全部故障注入钩子。 |
 | 场景 / 夹具侵入 | **全删** | 删除 `services/e2e/`、`cmd/web/handler/e2e.go`、`Job.E2EScenario`、`X-QUARTET-E2E-SCENARIO` 请求头、所有 `fixture/*` 接口与场景枚举。E2E 需要的数据改用真实业务接口创建。 |
 
@@ -29,8 +29,8 @@
 ### 3.1 E2E（Playwright，真实模型）
 
 - 启动仍用专用隔离环境：临时 `LOCAL_MEMORY`、专用前后端端口、初始化测试管理员并注入 Cookie/CSRF、`workers: 1`、失败保留产物。这部分与 E2E 专用代码无关，保留。
-- 不再设置 `QUARTET_E2E`；后端按生产模式运行，使用真实 provider 配置。
-- E2E 运行依赖真实模型凭证（如 API key / base url），由环境变量提供；缺失凭证时 E2E 直接失败并完整展示缺失原因，不静默跳过、不回退假数据。
+- 不再设置 `QUARTET_E2E`；后端按生产模式运行，从 Agent 目录选择已配置的 ACP Agent。
+- 真实模型用例使用该 ACP Agent 的登录状态。
 - 测试数据全部经真实业务接口创建：建 Job 走 `/job/create`，发消息走 `/job/message`，历史 / 侧边栏多 Job 经真实建 Job + 发消息预置。
 - 断言对象调整为「真实模型流程下稳定可观察的结构信号」：消息节点出现、assistant 流式增量完成、工具块进终态、运行态 loading→idle、错误完整展示、列表排序 / 选中 / Rename / Delete / Pin 等纯前端行为。**不再断言固定自然语言文本片段**（真实模型输出不确定）。
 
@@ -74,9 +74,6 @@
 
 - `cmd/web/handler/e2e.go`（全部 E2E 路由与 fixture handler）
 - `services/e2e/`（E2E 控制服务）
-- `services/agent/eino/e2e_replay_model.go`（回放模型）
-- `services/agent/eino/e2e_tool.go` 与 `e2e_tool_test.go`（E2E 测试工具）
-- `services/agent/eino/manager_test.go` 中 E2E 指纹相关用例随指纹字段移除一并清理
 
 ### 4.2 路由清除
 
@@ -103,7 +100,7 @@
 
 ## 5. 风险与处理
 
-- **CI 无凭证**：真实模型 E2E 不在无 key 环境确定性通过。`make e2e` 在缺凭证时直接失败并完整展示原因；CI 是否纳入 E2E 由后续单独决定，组件层 + Go 单测仍是无 key 可跑的回归主力。
+- **无 ACP 凭证的环境**可以运行 Web 组件测试、Go 测试，以及无需真实模型的浏览器用例。
 - **断言稳定性**：真实模型输出不确定，所有断言改为结构 / 状态信号，禁止比对固定自然语言；工具用例断言「进入终态」而非具体内容。
 - **指纹逻辑变更**：移除 Agent 指纹中的 E2E 参数后，需确认指纹仍能正确反映 workdir / model / systemPrompt 变更，避免缓存污染。
 - **事件缓冲 GC**：移除 GC 暂停钩子后，resume / 410 行为以 Go 单测兜底回归，确认高并发 SSE 行为不受影响。
@@ -117,20 +114,11 @@
 2. **[已完成]** 清除 Handler / Agent / Job / 事件缓冲 / 数据模型 / 仓储里的 27 处生产侵入分支与字段（§4.3），并修复编译；连带清理因侵入删除而失去调用方的 Seed / SeedModel 死代码链。
 3. **[已完成]** Go 单测：事件缓冲 resume / GC / 410 行为已由现有 `event_buffer_test.go` 充分覆盖（`TestBuffer_SubscribeStaleSeqReturnsErrSeqGone` / `TestBuffer_ResumeGCNoReaderRace` 等）。删除的 `ExpireResumePoint` 仅是测试钩子，生产 410 路径由 `gcLocked` 产生且已被覆盖，无需新增（§3.3）。
 4. **[已完成]** 组件层：新增 `web/src/utils/sse-client.test.ts`（8 用例），覆盖 401/403 鉴权拒绝→可见错误+停止重连、410→`onResumePointGone`(body) 一次+停止重连、错误体解析（§3.2）。resume 双段错误格式拼接仍由 `useJobChat` 持有，留给真实 E2E 真实 410 覆盖。
-5. **[已完成]** E2E 基建：启动夹具移除 `QUARTET_E2E` 与关闭态后端夹具，新增从 `QUARTET_E2E_MODEL_*` env 写入隔离 `models.json` / `settings.json`，缺凭证即抛错（§3.1、§4.4）。
+5. **[已完成]** E2E 基建使用隔离的工作区与设置，真实对话通过已配置的 ACP Agent 执行。
 6. **[已完成]** E2E 用例：`startup.spec.ts` 按 §3.4 重写为 10 个用例（5 模型无关 + 真实 API 数据的列表/导航/Rename/Delete + 1 真实模型流式冒烟），删除全部 replay / scenario / 控制 API / closed-mode / ACP 拒绝用例。
 7. **[已完成]** `docs/feature-2026-06-03-web-e2e.md` 已加顶部"已被取代"提示。
 8. **[部分完成]** `go build ./...` 通过；改动包 Go 单测通过；组件层 `npm test` 41 用例通过；`npx playwright test --list` 列出 10 用例无编译错误。`services/job` 包内 3 个失败为本次改造前既有失败（与本方案无关，已比对基线确认）。**剩余**：在带真实模型凭证的环境跑 `make e2e` 跑通真实模型主链路。
 
-## 7. 真实凭证环境变量
+## 7. 真实模型验证
 
-`make e2e` 缺凭证会直接失败并打印缺失原因（§5）。需提供：
-
-| 变量 | 必填 | 说明 |
-|---|---|---|
-| `QUARTET_E2E_MODEL_API_KEY` | 是 | 真实 provider API key |
-| `QUARTET_E2E_MODEL_NAME` | 是 | 上游模型标识（provider 的 model id） |
-| `QUARTET_E2E_MODEL_CLASS` | 否 | provider 类型，默认 `ark`（可选 `claude` / `openai` 等） |
-| `QUARTET_E2E_MODEL_BASE_URL` | 否 | 自定义 base url |
-| `QUARTET_E2E_MODEL_ID` | 否 | 隔离 models.json 的本地数字 id，默认 `1000001` |
-| `QUARTET_E2E_MODEL_DISPLAY_NAME` | 否 | 展示名 |
+执行 `make e2e` 前，为一个支持 ACP 的 Agent 完成登录，并在后端的 PATH 上提供对应的 ACP 程序。

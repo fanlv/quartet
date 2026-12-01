@@ -1,9 +1,4 @@
-// Package model defines the Quartet-local file and JSONL request/result
-// types. The fileserver adapter converts these to the current upstream sandbox
-// SDK types, which keeps the rest of the codebase decoupled from that SDK.
-//
-// Only File* and JSONL* types live here; Agent runtime types stay in their own
-// execution package.
+// Package model defines Quartet's file and JSONL storage requests and results.
 package model
 
 type FileReadRequest struct {
@@ -49,11 +44,6 @@ type FileMoveRequest struct {
 	Destination string `json:"destination" vd:"len($)>0"`
 }
 
-type FileCopyRequest struct {
-	Source      string `json:"source" vd:"len($)>0"`
-	Destination string `json:"destination" vd:"len($)>0"`
-}
-
 type MkDirRequest struct {
 	Path string `json:"path" vd:"len($)>0"`
 }
@@ -65,31 +55,6 @@ type FileExistsResult struct {
 type FileUploadResult struct {
 	File string `json:"file"`
 	Size int64  `json:"size"`
-}
-
-type FileCreateTempRequest struct {
-	Dir     string `json:"dir,omitempty"`
-	Pattern string `json:"pattern,omitempty"`
-	Content string `json:"content,omitempty"`
-	Base64  bool   `json:"base64,omitempty"`
-	Mode    uint32 `json:"mode,omitempty"`
-}
-
-type FileCreateTempResult struct {
-	File string `json:"file"`
-}
-
-type FileGlobRequest struct {
-	Path    string `json:"path,omitempty"`
-	Pattern string `json:"pattern" vd:"len($)>0"`
-	Limit   int    `json:"limit,omitempty"`
-}
-
-type FileGlobResult struct {
-	Files     []string `json:"files"`
-	Count     int      `json:"count"`
-	Truncated bool     `json:"truncated"`
-	Output    string   `json:"output,omitempty"`
 }
 
 type FileEvalSymlinksRequest struct {

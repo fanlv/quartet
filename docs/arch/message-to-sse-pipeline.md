@@ -1,7 +1,7 @@
 # 用户消息 → SSE 推送链路
 
 > 范围：从前端发送一条用户消息，到 SSE 把 agent 产生的事件实时推回前端的完整调用链。
-> 适用：所有 agent（含 eino-cli）统一走 ACP 子进程一条接入路径，共用同一套事件 buffer 与 SSE 通道。
+> 适用：所有 Agent统一走 ACP 子进程一条接入路径，共用同一套事件 buffer 与 SSE 通道。
 > 关联：`docs/feature-2026-05-13-sse-event-buffer-detail.md`（事件 buffer 重构方案，本架构落地于该方案之上）。
 
 ---
@@ -72,20 +72,9 @@
 | 入口 | `backend/cmd/web/handler/job_runner.go` `RunIteration` | 取 Session（必要时从磁盘 reload），统一走 ACP 路径 |
 | ACP 执行 | `backend/cmd/web/handler/agent_run.go` `runACPInternal` | 取 ACP agent lease → 按 modelId / acpMode / jobId 执行 |
 
-**关键约定**：所有 agent（含 eino-cli）都是 ACP 子进程，注入同一个 `agentEventHandler` 实例，产出的事件 schema 完全一致，前端无需区分 agent 类型。
+**关键约定**：所有 Agent都是 ACP 子进程，注入同一个 `agentEventHandler` 实例，产出的事件 schema 完全一致，前端无需区分 agent 类型。
 
-### ④ eino-cli 子进程内部（参考）
-
-eino-cli 是仓库内自带的 ACP agent（入口 `cmd/eino-cli`，实现集中在 `cmd/eino-cli/internal/`，与 quartet 后端零依赖）。quartet 侧对它无任何特判；其内部推理链路为：
-
-1. `BeginRun` 持久化用户消息
-2. 装载历史上下文供 LLM 使用
-3. 配置 round 构建器的回调（flush / stitch）
-4. 创建 round 适配器
-5. 调用 eino adk runner，得到流式 iterator
-6. 在迭代循环里把每个 eino event 翻译为 ACP `session/update` 事件吐给 quartet
-
-### ⑤ EventHandler → model.Event
+### ④ EventHandler → model.Event
 
 `backend/services/job/agent_event_handler.go` 实现 `agui.EventHandler` 接口，把回调转换成统一的 `model.Event`：
 
@@ -98,7 +87,7 @@ eino-cli 是仓库内自带的 ACP agent（入口 `cmd/eino-cli`，实现集中�
 
 每个事件都套上公共字段（`sessionId / runId / jobId / path / timestamp`），最终交给事件 buffer 入队。
 
-### ⑥ Event Buffer（per-job in-memory，append-only）
+### ⑤ Event Buffer（per-job in-memory，append-only）
 
 `backend/services/job/event_buffer.go` 与 `backend/services/job/executor_pubsub.go`：
 
@@ -111,7 +100,7 @@ eino-cli 是仓库内自带的 ACP agent（入口 `cmd/eino-cli`，实现集中�
 4. **无终端特殊路径**：终态事件（`JOB_COMPLETED / STOPPED / FAILED`）走与其他事件相同的发布 / 投递 / cursor 推进流程；不再有 5s 超时强制交付与"超时丢弃"。
 5. **无慢订阅者驱逐**：慢订阅者只让自己的 cursor 推进慢，不影响其他订阅者、不反压 producer；GC 等所有 cursor 越过即可。
 
-### ⑦ SSE Handler 写回
+### ⑥ SSE Handler 写回
 
 `backend/cmd/web/handler/job_lifecycle.go` `JobEvents`：
 
@@ -127,7 +116,7 @@ eino-cli 是仓库内自带的 ACP agent（入口 `cmd/eino-cli`，实现集中�
 
 **单写者契约**：SSE writer 不是 goroutine-safe，因此事件写、keep-alive 写、`[DONE]` 写都从同一个 goroutine 发出，避免并发写竞争。
 
-### ⑧ 前端消费
+### ⑦ 前端消费
 
 - `web/src/utils/sse-client.ts` —— 用 fetch + ReadableStream 自实现 SSE：手动维护 `Last-Event-ID`、指数退避重连、心跳监测、`[DONE]` 终止识别、`410` 触发 fallback。
 - `web/src/hooks/useJobChat.ts` —— `onEvent` 按 `event.type` 分发：更新 message 列表、token 计数、tool call 状态等。
@@ -167,7 +156,6 @@ eino-cli 是仓库内自带的 ACP agent（入口 `cmd/eino-cli`，实现集中�
 | Job Service - 异步调度 | `backend/services/job/executor_run.go` |
 | Job Service - Agent turn | `backend/services/job/executor_step.go` |
 | ACP Agent 会话与运行 | `backend/services/agent/acp/` |
-| eino-cli（自带 ACP agent） | `cmd/eino-cli` + `cmd/eino-cli/internal/` |
 | EventHandler 实现 | `backend/services/job/agent_event_handler.go` |
 | Event Buffer / 分类 GC | `backend/services/job/event_buffer.go` |
 | EventBus / Pub/Sub | `backend/services/job/executor_pubsub.go` |

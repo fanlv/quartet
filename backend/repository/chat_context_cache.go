@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"sync"
 
-	"github.com/cloudwego/eino/schema"
+	"github.com/fanlv/quartet/backend/types/chatmessage"
 )
 
 // messagesCache is a process-wide, byte-bounded LRU over the parsed contents of
@@ -34,7 +34,7 @@ import (
 //
 // The cached slice is returned by reference. Callers (loadAllMessagesLocked's
 // consumers) treat the history as read-only — the handler projects into fresh
-// model.HistoryMessage values and never mutates the schema.Message pointers — so
+// model.HistoryMessage values and never mutates the chatmessage.Message pointers — so
 // sharing the backing slice across requests is safe.
 type messagesCache struct {
 	mu       sync.Mutex
@@ -48,7 +48,7 @@ type messagesCacheEntry struct {
 	key   string
 	size  int64
 	mtime int64
-	msgs  []*schema.Message
+	msgs  []*chatmessage.Message
 	bytes int64 // approximate retained size, for the byte budget
 }
 
@@ -88,7 +88,7 @@ func newMessagesCache(maxBytes int64) *messagesCache {
 // get returns the cached messages for key iff the entry exists and its recorded
 // (size, mtime) match the freshly-stat'd file. A returned slice is shared, not
 // copied — see the type doc for why that is safe.
-func (c *messagesCache) get(key string, size, mtime int64) ([]*schema.Message, bool) {
+func (c *messagesCache) get(key string, size, mtime int64) ([]*chatmessage.Message, bool) {
 	if c.maxBytes == 0 {
 		return nil, false
 	}
@@ -110,7 +110,7 @@ func (c *messagesCache) get(key string, size, mtime int64) ([]*schema.Message, b
 
 // put stores (or refreshes) the parsed messages for key under the recorded file
 // signature, evicting least-recently-used entries to stay within the budget.
-func (c *messagesCache) put(key string, size, mtime int64, msgs []*schema.Message, bytes int64) {
+func (c *messagesCache) put(key string, size, mtime int64, msgs []*chatmessage.Message, bytes int64) {
 	if c.maxBytes == 0 {
 		return
 	}
@@ -169,7 +169,7 @@ func (c *messagesCache) removeElement(el *list.Element) {
 // track gross magnitude so a few huge sessions don't blow the cache. We bill
 // each message its content length plus a flat per-message overhead covering the
 // struct, role, ids, and tool-call metadata.
-func estimateMessagesBytes(msgs []*schema.Message) int64 {
+func estimateMessagesBytes(msgs []*chatmessage.Message) int64 {
 	const perMessageOverhead = 256
 	var total int64
 	for _, m := range msgs {

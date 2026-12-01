@@ -9,7 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cloudwego/eino/schema"
 	"github.com/cloudwego/hertz/pkg/app"
 	"github.com/cloudwego/hertz/pkg/route/param"
 	"github.com/fanlv/quartet/backend/services/agent/acp"
@@ -18,6 +17,7 @@ import (
 	"github.com/fanlv/quartet/backend/services/session"
 	workspacesvc "github.com/fanlv/quartet/backend/services/workspace"
 	"github.com/fanlv/quartet/backend/types/agui"
+	"github.com/fanlv/quartet/backend/types/chatmessage"
 	"github.com/fanlv/quartet/backend/types/model"
 	typepath "github.com/fanlv/quartet/backend/types/path"
 )
@@ -499,7 +499,7 @@ func (r *graphDeleteBlockingRunner) InitSession(context.Context, string, *model.
 	return r.sessionID, nil
 }
 
-func (r *graphDeleteBlockingRunner) RunIteration(ctx context.Context, _ string, _ []*schema.Message, _ agui.EventHandler) error {
+func (r *graphDeleteBlockingRunner) RunIteration(ctx context.Context, _ string, _ []*chatmessage.Message, _ agui.EventHandler) error {
 	if r.started != nil {
 		r.startOnce.Do(func() { close(r.started) })
 	}

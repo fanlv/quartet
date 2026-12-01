@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cloudwego/eino/schema"
 	"github.com/fanlv/quartet/backend/types/agui"
+	"github.com/fanlv/quartet/backend/types/chatmessage"
 	"github.com/fanlv/quartet/backend/types/model"
 )
 
@@ -68,7 +68,7 @@ func (r *lifecycleBlockingRunner) InitSession(context.Context, string, *model.Se
 	return "session-lifecycle", nil
 }
 
-func (r *lifecycleBlockingRunner) RunIteration(ctx context.Context, _ string, _ []*schema.Message, _ agui.EventHandler) error {
+func (r *lifecycleBlockingRunner) RunIteration(ctx context.Context, _ string, _ []*chatmessage.Message, _ agui.EventHandler) error {
 	r.once.Do(func() { close(r.started) })
 	<-ctx.Done()
 	close(r.exited)

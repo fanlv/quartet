@@ -1,9 +1,9 @@
 .PHONY: help
-.PHONY: build build-all build-cli build-eino-cli build-web build-frontend build-ios pod-install
+.PHONY: build build-all build-cli build-web build-frontend build-ios pod-install
 .PHONY: test test-go test-web lint-web e2e test-ios e2e-ios frontend-test-ready test-web-run lint-web-run e2e-run
 .PHONY: run-cli run-frontend run-backend web web-logs web-stop web-status backend-stop web-watch web-watch-stop web-watch-logs
 .PHONY: autostart-install autostart-uninstall autostart-status
-.PHONY: install-eino-cli install-project-tools install-skill install-skill-copy install-skill-list clean
+.PHONY: install-project-tools install-skill install-skill-copy install-skill-list clean
 .PHONY: stage-web activate-web-stage install-skill-cli install-skill-run
 
 CERTS_DIR := $(CURDIR)/certs
@@ -62,10 +62,9 @@ SKILL_COPY_FLAG ?=
 help:
 	@printf 'Usage: make <target>\n\n'
 	@printf 'Build targets:\n'
-	@printf '  %-24s %s\n' 'build' 'Build CLI, Eino, backend, and frontend artifacts'
+	@printf '  %-24s %s\n' 'build' 'Build CLI, backend, and frontend artifacts'
 	@printf '  %-24s %s\n' 'build-all' 'Run go build ./...'
 	@printf '  %-24s %s\n' 'build-cli' 'Build bin/quartet-cli'
-	@printf '  %-24s %s\n' 'build-eino-cli' 'Build bin/eino-cli'
 	@printf '  %-24s %s\n' 'build-web' 'Build bin/quartet-web'
 	@printf '  %-24s %s\n' 'build-frontend' 'Build frontend SPA into static/'
 	@printf '  %-24s %s\n' 'pod-install' 'Install iOS CocoaPods dependencies'
@@ -95,7 +94,6 @@ help:
 	@printf '  %-24s %s\n' 'autostart-status' 'Show LaunchAgent, watchdog, and backend status'
 	@printf '  %-24s %s\n\n' 'autostart-uninstall' 'Unload and remove the LaunchAgent (backend keeps running)'
 	@printf 'Install targets:\n'
-	@printf '  %-24s %s\n' 'install-eino-cli' 'Build and install eino-cli to INSTALL_BIN_DIR'
 	@printf '  %-24s %s\n' 'install-project-tools' 'Install quartet-cli and every skill shipped by this project'
 	@printf '  %-24s %s\n' 'install-skill' 'Build/install quartet-cli and register the skill'
 	@printf '  %-24s %s\n' 'install-skill-copy' 'Install skill files by copying instead of symlinking'
@@ -109,7 +107,7 @@ build-all:
 	go build ./...
 	@echo "All applications built successfully!"
 
-build: build-cli build-eino-cli build-web build-frontend
+build: build-cli build-web build-frontend
 
 test: frontend-test-ready
 	@$(MAKE) --no-print-directory -j3 test-go test-web-run e2e-run
@@ -146,26 +144,6 @@ e2e-run:
 build-cli:
 	@mkdir -p bin
 	go build -o bin/quartet-cli ./cmd/quartet-cli
-
-build-eino-cli:
-	@mkdir -p bin
-	@echo "==> Building bin/eino-cli"
-	go build -o bin/eino-cli ./cmd/eino-cli
-
-# The backend discovers eino-cli through PATH. Keep installation separate from
-# compilation so build targets never mutate the user's executable directory.
-install-eino-cli: build-eino-cli
-	@echo "==> Installing eino-cli to $(INSTALL_BIN_DIR)"
-	@mkdir -p "$(INSTALL_BIN_DIR)"
-	@cp bin/eino-cli "$(INSTALL_BIN_DIR)/eino-cli"
-	@installed="$$(cd "$(INSTALL_BIN_DIR)" && pwd)/eino-cli"; \
-	found="$$(command -v eino-cli 2>/dev/null || true)"; \
-	printf '[ok] eino-cli installed: %s\n' "$$installed"; \
-	if test "$$found" = "$$installed"; then \
-		printf '  PATH resolves to installed eino-cli\n'; \
-	else \
-		printf 'warning: %s is installed but eino-cli is not resolvable on PATH (found=%q); add %s to PATH\n' "$$installed" "$$found" "$$(cd "$(INSTALL_BIN_DIR)" && pwd)" >&2; \
-	fi
 
 # quartet-web is signed with a stable identity after every build (see
 # scripts/codesign-darwin.sh): ad-hoc binaries get a new CDHash per build and

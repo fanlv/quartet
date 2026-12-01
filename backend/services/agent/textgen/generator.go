@@ -63,8 +63,6 @@ func printArgs(role model.AgentRoleConfig, bin, prompt string) []string {
 	var modelFlag, thoughtFlag string
 	name := strings.ToLower(filepath.Base(bin))
 	switch {
-	case role.AgentID == "eino-cli" || name == "eino-cli":
-		modelFlag, thoughtFlag = "--model", "--thought"
 	case role.AgentID == "codebuddy" || name == "codebuddy" || name == "cbc":
 		modelFlag, thoughtFlag = "--model", "--effort"
 	case role.AgentID == "claude" || name == "claude":

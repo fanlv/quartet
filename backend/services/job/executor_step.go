@@ -4,9 +4,9 @@ import (
 	"context"
 	"time"
 
-	"github.com/cloudwego/eino/schema"
 	"github.com/fanlv/quartet/backend/pkg/logger"
 	"github.com/fanlv/quartet/backend/pkg/strutil"
+	"github.com/fanlv/quartet/backend/types/chatmessage"
 	"github.com/fanlv/quartet/backend/types/model"
 )
 
@@ -21,7 +21,7 @@ func (s *serviceImpl) executeAgentTurn(ctx context.Context, job *model.Job, runn
 	}
 	messages := opts.getMessages()
 	if messages == nil {
-		messages = []*schema.Message{schema.UserMessage(msg)}
+		messages = []*chatmessage.Message{chatmessage.UserMessage(msg)}
 	}
 	handler := newAgentEventHandler(ctx, job.ID, sessionID, clientMessageID, messages, s)
 	// An interactive send treats RUN_STARTED as the run's semantic boundary

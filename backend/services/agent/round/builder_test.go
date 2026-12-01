@@ -3,8 +3,8 @@ package round
 import (
 	"testing"
 
-	"github.com/cloudwego/eino/schema"
 	"github.com/fanlv/quartet/backend/types/agentstream"
+	"github.com/fanlv/quartet/backend/types/chatmessage"
 	"github.com/fanlv/quartet/backend/types/msgextra"
 )
 
@@ -105,11 +105,11 @@ func (h *stubHandler) OnError(error)                {}
 
 // assertToolResultOrder checks that `roleTool` messages in `msgs` appear
 // in the exact order given by `wantIDs`. Non-tool messages are ignored.
-func assertToolResultOrder(t *testing.T, msgs []*schema.Message, wantIDs []string) {
+func assertToolResultOrder(t *testing.T, msgs []*chatmessage.Message, wantIDs []string) {
 	t.Helper()
 	got := []string{}
 	for _, m := range msgs {
-		if m.Role == schema.Tool {
+		if m.Role == chatmessage.Tool {
 			got = append(got, m.ToolCallID)
 		}
 	}
@@ -130,8 +130,8 @@ func assertToolResultOrder(t *testing.T, msgs []*schema.Message, wantIDs []strin
 func TestRound_PlaceholderSynthesisOnPartialRound(t *testing.T) {
 	b := New()
 	h := &stubHandler{}
-	var flushed [][]*schema.Message
-	b.Reset(h, func(msgs []*schema.Message) {
+	var flushed [][]*chatmessage.Message
+	b.Reset(h, func(msgs []*chatmessage.Message) {
 		flushed = append(flushed, msgs)
 	})
 
@@ -151,7 +151,7 @@ func TestRound_PlaceholderSynthesisOnPartialRound(t *testing.T) {
 
 	// Verify tc-A and tc-C are placeholders; tc-B is not.
 	for _, m := range collected {
-		if m.Role != schema.Tool {
+		if m.Role != chatmessage.Tool {
 			continue
 		}
 		isPh := isPlaceholder(m)
@@ -182,7 +182,7 @@ func TestRound_PlaceholderSynthesisOnPartialRound(t *testing.T) {
 func TestRound_StableSortByDeclaration(t *testing.T) {
 	b := New()
 	h := &stubHandler{}
-	b.Reset(h, func([]*schema.Message) {})
+	b.Reset(h, func([]*chatmessage.Message) {})
 
 	b.OnMessageChunk("thinking")
 	b.OnToolCall("tc-A", "ToolA")
@@ -199,7 +199,7 @@ func TestRound_StableSortByDeclaration(t *testing.T) {
 	}
 	assertToolResultOrder(t, collected, []string{"tc-A", "tc-B", "tc-C"})
 	for _, m := range collected {
-		if m.Role == schema.Tool && isPlaceholder(m) {
+		if m.Role == chatmessage.Tool && isPlaceholder(m) {
 			t.Errorf("did not expect placeholders when all results arrived: %s", m.ToolCallID)
 		}
 	}
@@ -216,17 +216,17 @@ func TestRound_StableSortByDeclaration(t *testing.T) {
 func TestRound_LateTerminalAfterSupersededStitchesBack(t *testing.T) {
 	b := New()
 	h := &stubHandler{}
-	var flushed [][]*schema.Message
-	b.Reset(h, func(msgs []*schema.Message) {
+	var flushed [][]*chatmessage.Message
+	b.Reset(h, func(msgs []*chatmessage.Message) {
 		flushed = append(flushed, msgs)
 	})
 
 	type stitchCall struct {
 		id   string
-		real *schema.Message
+		real *chatmessage.Message
 	}
 	var stitches []stitchCall
-	b.SetStitcher(func(toolCallID string, real *schema.Message) {
+	b.SetStitcher(func(toolCallID string, real *chatmessage.Message) {
 		stitches = append(stitches, stitchCall{id: toolCallID, real: real})
 	})
 
@@ -243,9 +243,9 @@ func TestRound_LateTerminalAfterSupersededStitchesBack(t *testing.T) {
 		t.Fatalf("expected exactly 1 eager flush, got %d", len(flushed))
 	}
 	// Sanity check: the flushed round has a placeholder for tc-A.
-	var placeholderBefore *schema.Message
+	var placeholderBefore *chatmessage.Message
 	for _, m := range flushed[0] {
-		if m.Role == schema.Tool && m.ToolCallID == "tc-A" {
+		if m.Role == chatmessage.Tool && m.ToolCallID == "tc-A" {
 			placeholderBefore = m
 		}
 	}
@@ -264,7 +264,7 @@ func TestRound_LateTerminalAfterSupersededStitchesBack(t *testing.T) {
 	if got.id != "tc-A" {
 		t.Errorf("stitch id: got %q want %q", got.id, "tc-A")
 	}
-	if got.real == nil || got.real.Role != schema.Tool || got.real.ToolCallID != "tc-A" {
+	if got.real == nil || got.real.Role != chatmessage.Tool || got.real.ToolCallID != "tc-A" {
 		t.Fatalf("stitch payload malformed: %+v", got.real)
 	}
 	if got.real.Content != "A late result" {
@@ -279,9 +279,9 @@ func TestRound_LateTerminalAfterSupersededStitchesBack(t *testing.T) {
 	// We drain via CollectMessages so this asserts the same buffer that
 	// downstream consumers (e.g. ACP agent.CollectMessages) read.
 	collected := b.CollectMessages(ReasonInterrupted)
-	var stitchedInMemory *schema.Message
+	var stitchedInMemory *chatmessage.Message
 	for _, m := range collected {
-		if m.Role == schema.Tool && m.ToolCallID == "tc-A" {
+		if m.Role == chatmessage.Tool && m.ToolCallID == "tc-A" {
 			stitchedInMemory = m
 			break
 		}
@@ -320,10 +320,10 @@ func TestRound_LateTerminalAfterSupersededStitchesBack(t *testing.T) {
 func TestRound_LateFailedTerminalAfterSupersededStitchesWithFailedPrefix(t *testing.T) {
 	b := New()
 	h := &stubHandler{}
-	b.Reset(h, func([]*schema.Message) {})
+	b.Reset(h, func([]*chatmessage.Message) {})
 
-	var stitched *schema.Message
-	b.SetStitcher(func(toolCallID string, real *schema.Message) {
+	var stitched *chatmessage.Message
+	b.SetStitcher(func(toolCallID string, real *chatmessage.Message) {
 		if toolCallID == "tc-A" {
 			stitched = real
 		}
@@ -363,8 +363,8 @@ func TestRound_LateFailedTerminalAfterSupersededStitchesWithFailedPrefix(t *test
 func TestRound_EagerFlushSupersededByNewMessage(t *testing.T) {
 	b := New()
 	h := &stubHandler{}
-	var flushed [][]*schema.Message
-	b.Reset(h, func(msgs []*schema.Message) {
+	var flushed [][]*chatmessage.Message
+	b.Reset(h, func(msgs []*chatmessage.Message) {
 		flushed = append(flushed, msgs)
 	})
 
@@ -385,7 +385,7 @@ func TestRound_EagerFlushSupersededByNewMessage(t *testing.T) {
 	assertToolResultOrder(t, round1, []string{"tc-A", "tc-B"})
 
 	for _, m := range round1 {
-		if m.Role != schema.Tool {
+		if m.Role != chatmessage.Tool {
 			continue
 		}
 		if m.ToolCallID == "tc-A" {
@@ -407,8 +407,8 @@ func TestRound_EagerFlushSupersededByNewMessage(t *testing.T) {
 func TestRound_CompleteRoundFlushesOnLastTerminal(t *testing.T) {
 	b := New()
 	h := &stubHandler{}
-	var flushed [][]*schema.Message
-	b.Reset(h, func(msgs []*schema.Message) {
+	var flushed [][]*chatmessage.Message
+	b.Reset(h, func(msgs []*chatmessage.Message) {
 		flushed = append(flushed, msgs)
 	})
 
@@ -422,7 +422,7 @@ func TestRound_CompleteRoundFlushesOnLastTerminal(t *testing.T) {
 	round := flushed[0]
 	assertToolResultOrder(t, round, []string{"tc-A"})
 	for _, m := range round {
-		if m.Role == schema.Tool && isPlaceholder(m) {
+		if m.Role == chatmessage.Tool && isPlaceholder(m) {
 			t.Errorf("did not expect placeholder for complete round")
 		}
 	}
@@ -436,8 +436,8 @@ func TestRound_CompleteRoundFlushesOnLastTerminal(t *testing.T) {
 func TestRound_MsgIDCapturedAtStartNotFlush(t *testing.T) {
 	b := New()
 	h := &stubHandler{}
-	var flushed [][]*schema.Message
-	b.Reset(h, func(msgs []*schema.Message) {
+	var flushed [][]*chatmessage.Message
+	b.Reset(h, func(msgs []*chatmessage.Message) {
 		flushed = append(flushed, msgs)
 	})
 
@@ -456,7 +456,7 @@ func TestRound_MsgIDCapturedAtStartNotFlush(t *testing.T) {
 		t.Fatalf("expected 1 eager flush, got %d", len(flushed))
 	}
 	round1 := flushed[0]
-	if len(round1) == 0 || round1[0].Role != schema.Assistant {
+	if len(round1) == 0 || round1[0].Role != chatmessage.Assistant {
 		t.Fatalf("round1 must start with assistant message")
 	}
 	if got, _ := round1[0].Extra[msgextra.KeyMsgID].(string); got != "M1" {
@@ -467,9 +467,9 @@ func TestRound_MsgIDCapturedAtStartNotFlush(t *testing.T) {
 	// and the newly flushed round2) plus any in-flight round at the
 	// time of call. Round2 is the last assistant in the returned slice.
 	all := b.CollectMessages(ReasonInterrupted)
-	var round2Assistant *schema.Message
+	var round2Assistant *chatmessage.Message
 	for i := len(all) - 1; i >= 0; i-- {
-		if all[i].Role == schema.Assistant {
+		if all[i].Role == chatmessage.Assistant {
 			round2Assistant = all[i]
 			break
 		}
@@ -493,7 +493,7 @@ func TestRound_MsgIDCapturedAtStartNotFlush(t *testing.T) {
 func TestEmitPendingEnds_ToolCallsPendingOnStop(t *testing.T) {
 	b := New()
 	h := &stubHandler{}
-	b.Reset(h, func([]*schema.Message) {})
+	b.Reset(h, func([]*chatmessage.Message) {})
 
 	b.OnMessageChunk("msg before tool")
 	b.OnToolCall("tc-A", "ToolA")
@@ -522,7 +522,7 @@ func TestEmitPendingEnds_ToolCallsPendingOnStop(t *testing.T) {
 func TestEmitPendingEnds_InFlightMessage(t *testing.T) {
 	b := New()
 	h := &stubHandler{}
-	b.Reset(h, func([]*schema.Message) {})
+	b.Reset(h, func([]*chatmessage.Message) {})
 
 	b.OnMessageChunk("streaming msg...")
 	// inMessage=true, accToolCalls=[] — typical "user hit stop mid-sentence".
@@ -542,7 +542,7 @@ func TestEmitPendingEnds_InFlightMessage(t *testing.T) {
 func TestEmitPendingEnds_InFlightThought(t *testing.T) {
 	b := New()
 	h := &stubHandler{}
-	b.Reset(h, func([]*schema.Message) {})
+	b.Reset(h, func([]*chatmessage.Message) {})
 
 	b.OnThoughtChunk("thinking...")
 	b.EmitPendingEnds(ReasonCanceled)
@@ -552,11 +552,11 @@ func TestEmitPendingEnds_InFlightThought(t *testing.T) {
 }
 
 // TestEmitPendingEnds_ClearedHandlerIsNoOp: ClearHandler is called by
-// the acp/eino agents when the subprocess is torn down out of order.
+// ACP agents when the subprocess is torn down out of order.
 // EmitPendingEnds on a nil handler must not panic.
 func TestEmitPendingEnds_ClearedHandlerIsNoOp(t *testing.T) {
 	b := New()
-	b.Reset(&stubHandler{}, func([]*schema.Message) {})
+	b.Reset(&stubHandler{}, func([]*chatmessage.Message) {})
 	b.OnMessageChunk("hi")
 	b.ClearHandler()
 
@@ -575,7 +575,7 @@ func TestEmitPendingEnds_ClearedHandlerIsNoOp(t *testing.T) {
 func TestEmitPendingEnds_ReasonMatchesCollectMessages(t *testing.T) {
 	b := New()
 	h := &stubHandler{}
-	b.Reset(h, func([]*schema.Message) {})
+	b.Reset(h, func([]*chatmessage.Message) {})
 
 	b.OnMessageChunk("plan")
 	b.OnToolCall("tc-A", "ToolA")
@@ -595,8 +595,8 @@ func TestEmitPendingEnds_ReasonMatchesCollectMessages(t *testing.T) {
 func TestRound_FailedToolCall_PropagatesToHandlerAndDisk(t *testing.T) {
 	b := New()
 	h := &stubHandler{}
-	var flushed [][]*schema.Message
-	b.Reset(h, func(msgs []*schema.Message) {
+	var flushed [][]*chatmessage.Message
+	b.Reset(h, func(msgs []*chatmessage.Message) {
 		flushed = append(flushed, msgs)
 	})
 
@@ -625,9 +625,9 @@ func TestRound_FailedToolCall_PropagatesToHandlerAndDisk(t *testing.T) {
 	if len(flushed) != 1 {
 		t.Fatalf("expected one flush, got %d", len(flushed))
 	}
-	var toolMsg *schema.Message
+	var toolMsg *chatmessage.Message
 	for _, m := range flushed[0] {
-		if m.Role == schema.Tool && m.ToolCallID == "tc-A" {
+		if m.Role == chatmessage.Tool && m.ToolCallID == "tc-A" {
 			toolMsg = m
 			break
 		}
@@ -647,7 +647,7 @@ func TestRound_FailedToolCall_PropagatesToHandlerAndDisk(t *testing.T) {
 func TestRound_CompletedToolCall_MarksSuccess(t *testing.T) {
 	b := New()
 	h := &stubHandler{}
-	b.Reset(h, func([]*schema.Message) {})
+	b.Reset(h, func([]*chatmessage.Message) {})
 
 	b.OnMessageChunk("calling tool")
 	b.OnToolCall("tc-A", "ToolA")
@@ -674,7 +674,7 @@ func TestRound_CompletedToolCall_MarksSuccess(t *testing.T) {
 func TestRound_EmptyToolResult_StillEmitsOnToolCallResult(t *testing.T) {
 	b := New()
 	h := &stubHandler{}
-	b.Reset(h, func([]*schema.Message) {})
+	b.Reset(h, func([]*chatmessage.Message) {})
 
 	b.OnMessageChunk("calling tool")
 	b.OnToolCall("tc-A", "ToolA")
@@ -728,10 +728,10 @@ func (p *panicOnMessageDelta) OnMessageDelta(string) error {
 func TestRound_HandlerPanicMidEagerFlush_DoesNotLoseRound(t *testing.T) {
 	b := New()
 	h := &panicOnMessageDelta{}
-	var flushed [][]*schema.Message
-	b.Reset(h, func(msgs []*schema.Message) {
+	var flushed [][]*chatmessage.Message
+	b.Reset(h, func(msgs []*chatmessage.Message) {
 		// Copy to avoid sharing a slice the builder may reset later.
-		cp := make([]*schema.Message, len(msgs))
+		cp := make([]*chatmessage.Message, len(msgs))
 		copy(cp, msgs)
 		flushed = append(flushed, cp)
 	})
@@ -747,7 +747,7 @@ func TestRound_HandlerPanicMidEagerFlush_DoesNotLoseRound(t *testing.T) {
 		round1 := flushed[0]
 		var sawToolPlaceholder bool
 		for _, m := range round1 {
-			if m.Role == schema.Tool && m.ToolCallID == "tc-A" && isPlaceholder(m) {
+			if m.Role == chatmessage.Tool && m.ToolCallID == "tc-A" && isPlaceholder(m) {
 				sawToolPlaceholder = true
 			}
 		}
@@ -785,8 +785,8 @@ func TestRound_HandlerPanicMidEagerFlush_DoesNotLoseRound(t *testing.T) {
 func TestRound_UndeclaredTerminalDropped(t *testing.T) {
 	b := New()
 	h := &stubHandler{}
-	var flushed [][]*schema.Message
-	b.Reset(h, func(msgs []*schema.Message) {
+	var flushed [][]*chatmessage.Message
+	b.Reset(h, func(msgs []*chatmessage.Message) {
 		flushed = append(flushed, msgs)
 	})
 
@@ -829,7 +829,7 @@ func TestRound_UndeclaredTerminalDropped(t *testing.T) {
 	}
 	assertToolResultOrder(t, flushed[1], []string{"tc-B"})
 	for _, m := range flushed[1] {
-		if m.Role == schema.Tool && m.ToolCallID == "tc-B" && m.Content != "B result" {
+		if m.Role == chatmessage.Tool && m.ToolCallID == "tc-B" && m.Content != "B result" {
 			t.Fatalf("round 2 tc-B content: got %q want %q", m.Content, "B result")
 		}
 	}
@@ -844,8 +844,8 @@ func TestRound_UndeclaredTerminalDropped(t *testing.T) {
 func TestRound_DuplicateTerminalDropped(t *testing.T) {
 	b := New()
 	h := &stubHandler{}
-	var flushed [][]*schema.Message
-	b.Reset(h, func(msgs []*schema.Message) {
+	var flushed [][]*chatmessage.Message
+	b.Reset(h, func(msgs []*chatmessage.Message) {
 		flushed = append(flushed, msgs)
 	})
 
@@ -875,7 +875,7 @@ func TestRound_DuplicateTerminalDropped(t *testing.T) {
 
 	assertToolResultOrder(t, flushed[0], []string{"tc-A", "tc-B"})
 	for _, m := range flushed[0] {
-		if m.Role != schema.Tool {
+		if m.Role != chatmessage.Tool {
 			continue
 		}
 		if isPlaceholder(m) {

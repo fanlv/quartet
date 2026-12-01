@@ -73,20 +73,6 @@ const grokIconURL = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53M
 // builtinAgents defines the agents currently supported by the built-in catalog.
 var builtinAgents = []BuiltinAgent{
 	{
-		AgentID: "eino-cli", Bin: "eino-cli", ACPProgram: "eino-cli", ACPArgs: []string{"acp"}, Command: "eino-cli acp", EnvKey: "eino-cli",
-		DisplayName: "Eino", IconURL: "https://avatars.githubusercontent.com/u/79236453", SupportsHeadlessPrint: true,
-		Install: agentinstall.InstallSpec{
-			Method:       agentinstall.InstallMethodProject,
-			InstallSteps: allPlatforms(agentinstall.GoBuildInstallStep()),
-			UninstallSteps: agentinstall.PlatformSteps{
-				Darwin:  []agentinstall.InstallStep{agentinstall.RemovePathsStep(".local/bin/eino-cli")},
-				Linux:   []agentinstall.InstallStep{agentinstall.RemovePathsStep(".local/bin/eino-cli")},
-				Windows: []agentinstall.InstallStep{agentinstall.RemovePathsStep(".local/bin/eino-cli.exe")},
-			},
-			Instructions: "eino-cli 由本项目源代码构建，并安装到用户可执行目录。",
-		},
-	},
-	{
 		AgentID: "traex", Bin: "traex", ACPProgram: "traex", ACPArgs: []string{"acp", "serve"}, Command: "traex acp serve", EnvKey: "traex",
 		DisplayName: "TraeCLI", IconURL: "https://avatars.githubusercontent.com/u/192691831", SupportsHeadlessPrint: false,
 		Install: agentinstall.InstallSpec{

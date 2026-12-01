@@ -1,9 +1,9 @@
 // Package msgextra centralises the well-known keys stored on
-// schema.Message.Extra. Keeping them as constants (rather than scattered
+// chatmessage.Message.Extra. Keeping them as constants (rather than scattered
 // string literals) lets us spot naming collisions at one site when adding
 // new keys and prevents drift between writers and readers.
 //
-// Scope: keys on schema.Message.Extra only. Runtime-only event payload
+// Scope: keys on chatmessage.Message.Extra only. Runtime-only event payload
 // fields (e.g. agui event.External) live in their own namespace and are
 // intentionally NOT mirrored here even when they share a name.
 package msgextra
@@ -38,7 +38,7 @@ const (
 	KeyPrePersisted = "pre_persisted"
 
 	// KeyLocalPath is the local filesystem path for an image attached in a
-	// UserInputMultiContent.Image.Extra (not schema.Message.Extra itself —
+	// UserInputMultiContent.Image.Extra (not chatmessage.Message.Extra itself —
 	// see session handler usage). Kept here as a single source of truth
 	// for the key name.
 	KeyLocalPath = "local_path"

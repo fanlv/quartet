@@ -14,24 +14,8 @@ import {
   installE2EAuthCookie,
 } from '../fixtures/e2e-environment'
 
-// This suite drives REAL agent links. There is no QUARTET_E2E mode, no replay
-// model, and no /api/v1/e2e/* control or fixture API. Test data is created
-// through the same business APIs a user hits, and assertions check structural
-// / state signals (message nodes appear, stream reaches a terminal state, list
-// ordering, rename/delete persistence) rather than fixed model text — a live
-// agent's wording is not deterministic.
-//
-// The primary chat-link coverage runs against an ACP agent discovered at
-// runtime from the backend's own probe list (GET /api/v1/agent/list). ACP
-// needs no quartet-side model config — the subprocess carries its own login
-// state (eino-cli reads isolated LOCAL_MEMORY config and EINO_HOME sessions;
-// other agents use $HOME). If
-// no ACP agent is installed the chat spec skips itself rather than failing.
-//
-// Fault links that a real agent cannot trigger (HTTP send failure, SSE auth
-// rejection, resume 410 recovery, event-buffer GC) are covered at the
-// component layer (web/src/utils/sse-client.test.ts) and in Go unit tests
-// (backend/services/job/event_buffer_test.go), not here.
+// These tests exercise Quartet's regular APIs with jobs in an isolated backend.
+// Chat streaming uses an installed ACP agent discovered by that backend.
 
 const MODEL_ID = e2eModelID
 
@@ -79,8 +63,7 @@ async function pathExists(filePath: string) {
   }
 }
 
-// createInteractiveJob creates a real interactive job through the public API,
-// returning its id. No scenario header — the job runs against the live model.
+// createInteractiveJob creates an interactive job through the public API.
 async function createInteractiveJob(request: APIRequestContext, workspaceId = 'ws-1', title?: string) {
   const headers = e2eAuthHeaders()
   const res = await request.post('/api/v1/job/create', {

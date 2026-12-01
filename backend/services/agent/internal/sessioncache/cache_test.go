@@ -23,7 +23,7 @@ func (f *fakeEntry) Close()          { f.closed.Store(true) }
 func newEntry(id string) *fakeEntry { return &fakeEntry{id: id} }
 
 // TestCache_EvictIfFullLocked_UsesConfiguredCapAndSkipsRunning ports the
-// old eino-level test for the core LRU contract: when capacity is hit,
+// earlier Agent test for the core LRU contract: when capacity is hit,
 // pick the least-recently-used non-running entry, skip the keeper id,
 // and never evict an entry whose IsRunning reports true.
 func TestCache_EvictIfFullLocked_UsesConfiguredCapAndSkipsRunning(t *testing.T) {

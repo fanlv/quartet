@@ -8,7 +8,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -21,7 +20,6 @@ const processTreeWaitDelay = 2 * time.Second
 
 const (
 	InternalProgramRemovePaths           = "quartet-internal:remove-user-paths"
-	InternalProgramBuildEinoCLI          = "quartet-internal:build-eino-cli"
 	InternalProgramInstallAntigravityACP = "quartet-internal:install-antigravity-acp"
 )
 
@@ -207,8 +205,6 @@ func runInternalStep(ctx context.Context, step InstallStep, started time.Time, e
 	switch step.Program {
 	case InternalProgramRemovePaths:
 		err = removeUserPaths(ctx, step.Args, &result)
-	case InternalProgramBuildEinoCLI:
-		err = buildEinoCLI(ctx, env, &result)
 	case InternalProgramInstallAntigravityACP:
 		err = installOfficialAntigravityACP(ctx, env, &result)
 	default:
@@ -288,49 +284,6 @@ func validateExistingParentInsideHome(realHome, target string) error {
 		}
 		parent = next
 	}
-}
-
-func buildEinoCLI(ctx context.Context, env map[string]string, result *StepResult) error {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return fmt.Errorf("resolve user home for eino-cli install failed: %w", err)
-	}
-	installDir := strings.TrimSpace(os.Getenv("INSTALL_BIN_DIR"))
-	if installDir == "" {
-		installDir = filepath.Join(home, ".local", "bin")
-	}
-	installDir, err = filepath.Abs(installDir)
-	if err != nil {
-		return fmt.Errorf("resolve eino-cli install directory failed: %w", err)
-	}
-	if err := os.MkdirAll(installDir, 0o755); err != nil {
-		return fmt.Errorf("create eino-cli install directory %q failed: %w", installDir, err)
-	}
-	binaryName := "eino-cli"
-	if runtime.GOOS == "windows" {
-		binaryName += ".exe"
-	}
-	target := filepath.Join(installDir, binaryName)
-	temporary := target + fmt.Sprintf(".tmp.%d", os.Getpid())
-	cmd := executil.CommandContext(ctx, "go", "build", "-o", temporary, "./cmd/eino-cli")
-	cmd.Dir = "."
-	cmd.Env = executil.AgentEnv(cmd, env)
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
-	err = cmd.Run()
-	result.Stdout += stdout.String()
-	result.Stderr += stderr.String()
-	if err != nil {
-		_ = os.Remove(temporary)
-		return fmt.Errorf("build eino-cli failed: %w", err)
-	}
-	if err := replaceFile(temporary, target); err != nil {
-		_ = os.Remove(temporary)
-		return fmt.Errorf("install eino-cli to %q failed: %w", target, err)
-	}
-	result.Stdout += fmt.Sprintf("installed eino-cli to %s\n", target)
-	return nil
 }
 
 func replaceFile(source, target string) error {

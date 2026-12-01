@@ -3,15 +3,14 @@ package acp
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"os/exec"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
-	acp "github.com/eino-contrib/acp"
-	acpconn "github.com/eino-contrib/acp/conn"
-	"github.com/eino-contrib/acp/transport/stdio"
+	acpsdk "github.com/caelis-labs/acp-go-sdk"
 
 	"github.com/fanlv/quartet/backend/pkg/executil"
 	"github.com/fanlv/quartet/backend/pkg/json"
@@ -61,7 +60,7 @@ type Conn struct {
 	processDone chan struct{}
 
 	// --- RPC layer ---
-	conn   *acpconn.ClientConnection
+	conn   *acpsdk.Connection
 	client *sdkClient
 
 	// --- Prompt serialization ---
@@ -71,7 +70,7 @@ type Conn struct {
 	// activeSessionMu protects activeSessionID, used to cancel the running
 	// prompt before a new one starts.
 	activeSessionMu sync.Mutex
-	activeSessionID acp.SessionID
+	activeSessionID SessionID
 
 	// --- Idle management & use tracking ---
 	lastUsedAt time.Time
@@ -96,7 +95,7 @@ type Conn struct {
 	// the duplicate-message bug where load-time replay events are treated
 	// as freshly generated output and re-persisted / re-pushed.
 	supportsResume bool
-	authMethods    []acp.AuthMethod
+	authMethods    []AuthMethod
 }
 
 type connOptions struct {
@@ -290,11 +289,11 @@ func (c *Conn) CancelActivePrompt(ctx context.Context) {
 	c.activeSessionMu.Unlock()
 
 	if sid != "" {
-		_ = c.conn.SessionCancel(ctx, acp.CancelNotification{SessionID: sid})
+		_ = c.CancelSession(ctx, sid)
 	}
 }
 
-func (c *Conn) setActiveSession(sid acp.SessionID) {
+func (c *Conn) setActiveSession(sid SessionID) {
 	c.activeSessionMu.Lock()
 	c.activeSessionID = sid
 	c.activeSessionMu.Unlock()
@@ -302,7 +301,7 @@ func (c *Conn) setActiveSession(sid acp.SessionID) {
 
 // clearActiveSession clears the active session record, but only if it still
 // matches the given session (avoids clearing a newer session's record).
-func (c *Conn) clearActiveSession(sid acp.SessionID) {
+func (c *Conn) clearActiveSession(sid SessionID) {
 	c.activeSessionMu.Lock()
 	if c.activeSessionID == sid {
 		c.activeSessionID = ""
@@ -459,62 +458,50 @@ func newConn(ctx context.Context, agentType, workdir string, options connOptions
 		return nil, fmt.Errorf("failed to start acp agent: %w", err)
 	}
 
-	client := newSDKClient()
-	client.onAuthLink = options.onAuthLink
-
-	// stdio.NewTransport takes (reader, writer): reader = subprocess stdout,
-	// writer = subprocess stdin. Wrap with fixLineTypeTransport to repair
-	// known type mismatches (e.g. ToolCallLocation.line sent as string).
-	//
-	// The stdio transport reads newline-delimited JSON via bufio.Scanner with
-	// a per-message size cap (SDK default 10MB). When an agent returns a very
-	// large single message (e.g. a tool result carrying big file contents or
-	// base64 payloads), the scanner exceeds that cap and fails with
-	// "bufio.Scanner: token too long", tearing down the connection. Raise the
-	// cap to 64MB to tolerate large tool results — quartet runs single-user on
-	// a personal machine / sandbox, so the memory tradeoff is acceptable.
-	rawTransport := stdio.NewTransport(stdout, stdin, stdio.WithMaxMessageSize(64*1024*1024))
-	transport := newFixLineTypeTransport(rawTransport, agentType)
-	sdkConn := acpconn.NewClientConnection(client, transport,
-		acpconn.WithNotificationErrorHandler(func(method string, err error) {
-			logger.Errorf(context.Background(),
-				"[ACP] notification unmarshal failed: method=%s err=%v", method, err)
-		}),
-	)
-
 	c := &Conn{
 		runtimeKey:  envKey,
-		conn:        sdkConn,
 		cmd:         cmd,
-		client:      client,
 		stderrBuf:   &stderrBuf,
 		processDone: make(chan struct{}),
 		lastUsedAt:  time.Now(),
 		promptSem:   make(chan struct{}, 1),
 	}
-	client.onActivity = c.TouchLastUsed
+	c.client = &sdkClient{
+		onAuthLink: options.onAuthLink,
+		onActivity: c.TouchLastUsed,
+		handlers:   make(map[SessionID]*registeredHandler),
+	}
 	c.startProcessMonitor()
 
-	// Start the JSON-RPC I/O loop before any outbound call. This must
-	// happen inside a lifetime context; we use Background so the loop
-	// is torn down only by c.conn.Close() in Conn.Close().
-	if err := sdkConn.Start(context.Background()); err != nil {
+	// Keep the frame limit large enough for tool results containing files.
+	const maxACPFrameSize = 64 * 1024 * 1024
+	c.conn, err = acpsdk.NewConnectionWithOptions(c.client.handle, stdin, stdout, acpsdk.ConnectionOptions{
+		MaxFrameSize:         maxACPFrameSize,
+		MaxNotificationBytes: maxACPFrameSize,
+		Logger:               slog.New(sdkLogHandler{}),
+	})
+	if err != nil {
+		_ = stdin.Close()
+		_ = stdout.Close()
 		c.Close()
 		return nil, fmt.Errorf("acp start failed: %w, stderr: %s", err, stderrBuf.String())
 	}
 
-	var capabilities *acp.ClientCapabilities
+	initRequest := struct {
+		ProtocolVersion int                        `json:"protocolVersion"`
+		ClientInfo      acpsdk.Implementation      `json:"clientInfo"`
+		Capabilities    *acpsdk.ClientCapabilities `json:"clientCapabilities,omitempty"`
+	}{
+		ProtocolVersion: acpsdk.ProtocolVersionNumber,
+		ClientInfo:      acpsdk.Implementation{Name: "quartet", Version: "0.1.0"},
+	}
 	if options.noBrowser || options.onAuthLink != nil {
-		capabilities = &acp.ClientCapabilities{
-			Auth:        &acp.AuthCapabilities{Terminal: true},
-			Elicitation: &acp.ElicitationCapabilities{URL: &acp.ElicitationURLCapabilities{}},
+		initRequest.Capabilities = &acpsdk.ClientCapabilities{
+			Auth:        acpsdk.AuthCapabilities{Terminal: true},
+			Elicitation: &acpsdk.ElicitationCapabilities{Url: &acpsdk.ElicitationUrlCapabilities{}},
 		}
 	}
-	initResp, err := sdkConn.Initialize(ctx, acp.InitializeRequest{
-		ProtocolVersion:    acp.ProtocolVersion(acp.CurrentProtocolVersion),
-		ClientInfo:         &acp.Implementation{Name: "quartet", Version: "0.1.0"},
-		ClientCapabilities: capabilities,
-	})
+	initResp, err := acpsdk.SendRequest[initializeResponse](c.conn, ctx, acpsdk.AgentMethodInitialize, initRequest)
 	if err != nil {
 		c.Close()
 		return nil, fmt.Errorf("acp initialize failed: %w, stderr: %s", err, stderrBuf.String())
@@ -527,11 +514,9 @@ func newConn(ctx context.Context, agentType, workdir string, options connOptions
 	// session/update, which our stream handler would mis-attribute as new
 	// output). The capability uses {}-as-presence semantics: a non-nil
 	// Resume pointer means the agent supports session/resume.
-	if caps := initResp.AgentCapabilities; caps != nil && caps.SessionCapabilities != nil {
-		c.supportsResume = caps.SessionCapabilities.Resume != nil
-	}
+	c.supportsResume = initResp.AgentCapabilities.SessionCapabilities.Resume != nil
 	logger.Infof(ctx, "[ACP] capabilities: agentType=%s loadSession=%v resume=%v",
-		agentType, initResp.AgentCapabilities != nil && initResp.AgentCapabilities.LoadSession, c.supportsResume)
+		agentType, initResp.AgentCapabilities.LoadSession, c.supportsResume)
 
 	runtimeMaintenance.Lock()
 	if runtimeMaintenance.blocked[envKey] || ctx.Err() != nil {
@@ -545,4 +530,11 @@ func newConn(ctx context.Context, agentType, workdir string, options connOptions
 	runtimeMaintenance.conns[c] = options.noBrowser
 	runtimeMaintenance.Unlock()
 	return c, nil
+}
+
+type initializeResponse struct {
+	ProtocolVersion   int                      `json:"protocolVersion"`
+	AgentInfo         *acpsdk.Implementation   `json:"agentInfo,omitempty"`
+	AgentCapabilities acpsdk.AgentCapabilities `json:"agentCapabilities"`
+	AuthMethods       []AuthMethod             `json:"authMethods"`
 }

@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/cloudwego/eino/schema"
+	"github.com/fanlv/quartet/backend/types/chatmessage"
 )
 
 func TestMessagesTokenCounter(t *testing.T) {
@@ -17,15 +17,15 @@ func TestMessagesTokenCounter(t *testing.T) {
 	})
 
 	t.Run("empty slice", func(t *testing.T) {
-		if got := MessagesTokenCounter(ctx, []*schema.Message{}); got != 0 {
+		if got := MessagesTokenCounter(ctx, []*chatmessage.Message{}); got != 0 {
 			t.Fatalf("expected 0, got %d", got)
 		}
 	})
 
 	t.Run("sums messages and skips nil", func(t *testing.T) {
-		msg1 := schema.UserMessage("hello")
-		msg2 := schema.AssistantMessage("world", nil)
-		msgs := []*schema.Message{nil, msg1, msg2}
+		msg1 := chatmessage.UserMessage("hello")
+		msg2 := chatmessage.AssistantMessage("world", nil)
+		msgs := []*chatmessage.Message{nil, msg1, msg2}
 
 		want := MessageTokenCounter(ctx, msg1) + MessageTokenCounter(ctx, msg2)
 		got := MessagesTokenCounter(ctx, msgs)

@@ -10,7 +10,7 @@
 - **聊天消息**是 per-session 的 `.meta/messages.jsonl`，**追加为主**，截断/缝合时整文件原子重写。
 - 并发写由**进程级 sessionDir 锁**串行化；读加速由**进程级 LRU 缓存**承担。
 - **持久化是唯一事实源**：SSE 事件纯内存，页面任意时刻都能从磁盘重建。
-- 历史压缩（summary）已下沉到 agent 子进程内部（如 eino-cli 的 `~/.eino/`），quartet 不再维护 session 级 summary 文件，历史按镜像原样返回。
+- Agent 在子进程中管理自己的上下文。Quartet 按保存顺序返回消息。
 
 ## 磁盘布局
 
@@ -37,7 +37,7 @@
 
 ## 写入路径
 
-消息单元直接复用 eino 的 `schema.Message`（存储层没有自定义消息结构体），每条序列化为一行 JSON。落盘经过统一编排层与仓库层：
+Quartet 使用自己的聊天消息类型，将每条消息保存为一行 JSON。
 
 ```
 Agent 执行器（acp / shell）

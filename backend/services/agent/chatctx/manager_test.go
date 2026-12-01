@@ -6,8 +6,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/cloudwego/eino/schema"
 	"github.com/fanlv/quartet/backend/repository"
+	"github.com/fanlv/quartet/backend/types/chatmessage"
 	"github.com/fanlv/quartet/backend/types/msgextra"
 )
 
@@ -20,7 +20,7 @@ type fakeRepo struct {
 	// flow stays atomic across instances, mirroring the production
 	// repository's session-keyed lock.
 	mu   sync.Mutex
-	msgs []*schema.Message
+	msgs []*chatmessage.Message
 	// replaceErr, if set, is returned from ReplaceMessages to simulate an
 	// atomic-rewrite failure (disk full, EACCES on temp file, etc.).
 	// BeginRun must NOT silently append the user message when the
@@ -29,10 +29,10 @@ type fakeRepo struct {
 	replaceErr error
 	// Track the last snapshot seen by ReplaceMessages so tests can
 	// verify atomic rewrite behaviour.
-	replacedSnapshots [][]*schema.Message
+	replacedSnapshots [][]*chatmessage.Message
 }
 
-func (r *fakeRepo) LoadAllMessages(context.Context) ([]*schema.Message, error) {
+func (r *fakeRepo) LoadAllMessages(context.Context) ([]*chatmessage.Message, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.loadAllMessagesLocked()
@@ -50,24 +50,24 @@ func (r *fakeRepo) MessagesFingerprint(context.Context) (repository.MessagesFing
 	// keeps the stub minimal while still satisfying the interface.
 	return repository.MessagesFingerprint{Count: len(r.msgs)}, nil
 }
-func (r *fakeRepo) AppendMessages(_ context.Context, msgs []*schema.Message) error {
+func (r *fakeRepo) AppendMessages(_ context.Context, msgs []*chatmessage.Message) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.appendMessagesLocked(msgs)
 }
-func (r *fakeRepo) ReplaceMessages(_ context.Context, msgs []*schema.Message) error {
+func (r *fakeRepo) ReplaceMessages(_ context.Context, msgs []*chatmessage.Message) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.replaceMessagesLocked(msgs)
 }
-func (r *fakeRepo) ReplacePlaceholderToolResult(_ context.Context, toolCallID string, real *schema.Message) (bool, error) {
+func (r *fakeRepo) ReplacePlaceholderToolResult(_ context.Context, toolCallID string, real *chatmessage.Message) (bool, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if toolCallID == "" || real == nil {
 		return false, nil
 	}
 	for i, m := range r.msgs {
-		if m == nil || m.Role != schema.Tool || m.ToolCallID != toolCallID {
+		if m == nil || m.Role != chatmessage.Tool || m.ToolCallID != toolCallID {
 			continue
 		}
 		if m.Extra == nil {
@@ -90,18 +90,18 @@ func (r *fakeRepo) WithLock(_ context.Context, fn func(tx repository.LockedRepo)
 	return fn(&fakeLockedRepo{r: r})
 }
 
-func (r *fakeRepo) loadAllMessagesLocked() ([]*schema.Message, error) {
+func (r *fakeRepo) loadAllMessagesLocked() ([]*chatmessage.Message, error) {
 	return r.msgs, nil
 }
-func (r *fakeRepo) appendMessagesLocked(msgs []*schema.Message) error {
+func (r *fakeRepo) appendMessagesLocked(msgs []*chatmessage.Message) error {
 	r.msgs = append(r.msgs, msgs...)
 	return nil
 }
-func (r *fakeRepo) replaceMessagesLocked(msgs []*schema.Message) error {
+func (r *fakeRepo) replaceMessagesLocked(msgs []*chatmessage.Message) error {
 	if r.replaceErr != nil {
 		return r.replaceErr
 	}
-	snap := make([]*schema.Message, len(msgs))
+	snap := make([]*chatmessage.Message, len(msgs))
 	copy(snap, msgs)
 	r.replacedSnapshots = append(r.replacedSnapshots, snap)
 	r.msgs = snap
@@ -113,54 +113,54 @@ func (r *fakeRepo) replaceMessagesLocked(msgs []*schema.Message) error {
 // because the caller already holds it.
 type fakeLockedRepo struct{ r *fakeRepo }
 
-func (v *fakeLockedRepo) LoadAllMessages(context.Context) ([]*schema.Message, error) {
+func (v *fakeLockedRepo) LoadAllMessages(context.Context) ([]*chatmessage.Message, error) {
 	return v.r.loadAllMessagesLocked()
 }
-func (v *fakeLockedRepo) AppendMessages(_ context.Context, msgs []*schema.Message) error {
+func (v *fakeLockedRepo) AppendMessages(_ context.Context, msgs []*chatmessage.Message) error {
 	return v.r.appendMessagesLocked(msgs)
 }
-func (v *fakeLockedRepo) ReplaceMessages(_ context.Context, msgs []*schema.Message) error {
+func (v *fakeLockedRepo) ReplaceMessages(_ context.Context, msgs []*chatmessage.Message) error {
 	return v.r.replaceMessagesLocked(msgs)
 }
 
-func shellUser(content string) *schema.Message {
-	m := schema.UserMessage(content)
+func shellUser(content string) *chatmessage.Message {
+	m := chatmessage.UserMessage(content)
 	m.Extra = map[string]any{msgextra.KeyShellOutput: true}
 	return m
 }
 
-func shellAssistant(stdout string) *schema.Message {
-	return &schema.Message{
-		Role:    schema.Assistant,
+func shellAssistant(stdout string) *chatmessage.Message {
+	return &chatmessage.Message{
+		Role:    chatmessage.Assistant,
 		Content: stdout,
 		Extra:   map[string]any{msgextra.KeyShellOutput: true},
 	}
 }
 
-func assistantWithToolCalls(content string, toolIDs ...string) *schema.Message {
-	tcs := make([]schema.ToolCall, 0, len(toolIDs))
+func assistantWithToolCalls(content string, toolIDs ...string) *chatmessage.Message {
+	tcs := make([]chatmessage.ToolCall, 0, len(toolIDs))
 	for _, id := range toolIDs {
-		tcs = append(tcs, schema.ToolCall{ID: id, Function: schema.FunctionCall{Name: "T"}})
+		tcs = append(tcs, chatmessage.ToolCall{ID: id, Function: chatmessage.FunctionCall{Name: "T"}})
 	}
-	return &schema.Message{Role: schema.Assistant, Content: content, ToolCalls: tcs}
+	return &chatmessage.Message{Role: chatmessage.Assistant, Content: content, ToolCalls: tcs}
 }
 
-func toolResult(id, content string) *schema.Message {
-	return &schema.Message{Role: schema.Tool, ToolCallID: id, Content: content}
+func toolResult(id, content string) *chatmessage.Message {
+	return &chatmessage.Message{Role: chatmessage.Tool, ToolCallID: id, Content: content}
 }
 
 // TestBeginRun_NoOpOnCleanHistory: when every tool_call is paired, the
 // tail is not modified and BeginRun simply appends the user message.
 func TestBeginRun_NoOpOnCleanHistory(t *testing.T) {
 	repo := &fakeRepo{
-		msgs: []*schema.Message{
-			schema.UserMessage("hi"),
+		msgs: []*chatmessage.Message{
+			chatmessage.UserMessage("hi"),
 			assistantWithToolCalls("calling", "tc-A"),
 			toolResult("tc-A", "A done"),
 		},
 	}
 	m := &ChatContextManager{repo: repo}
-	truncated, err := m.BeginRun(context.Background(), schema.UserMessage("next"))
+	truncated, err := m.BeginRun(context.Background(), chatmessage.UserMessage("next"))
 	if err != nil {
 		t.Fatalf("BeginRun error: %v", err)
 	}
@@ -170,7 +170,7 @@ func TestBeginRun_NoOpOnCleanHistory(t *testing.T) {
 	if len(repo.replacedSnapshots) != 0 {
 		t.Fatalf("expected no ReplaceMessages, got %d", len(repo.replacedSnapshots))
 	}
-	if len(repo.msgs) != 4 || repo.msgs[3].Role != schema.User {
+	if len(repo.msgs) != 4 || repo.msgs[3].Role != chatmessage.User {
 		t.Fatalf("expected user message appended, got msgs=%d", len(repo.msgs))
 	}
 }
@@ -179,8 +179,8 @@ func TestBeginRun_NoOpOnCleanHistory(t *testing.T) {
 // tool_call at the tail is removed along with everything after it.
 func TestBeginRun_TruncatesOrphanAtTail(t *testing.T) {
 	repo := &fakeRepo{
-		msgs: []*schema.Message{
-			schema.UserMessage("hi"),
+		msgs: []*chatmessage.Message{
+			chatmessage.UserMessage("hi"),
 			assistantWithToolCalls("r1", "tc-A"),
 			toolResult("tc-A", "A done"),
 			// Orphan: declared B but no tool result ever arrived.
@@ -188,7 +188,7 @@ func TestBeginRun_TruncatesOrphanAtTail(t *testing.T) {
 		},
 	}
 	m := &ChatContextManager{repo: repo}
-	truncated, err := m.BeginRun(context.Background(), schema.UserMessage("next"))
+	truncated, err := m.BeginRun(context.Background(), chatmessage.UserMessage("next"))
 	if err != nil {
 		t.Fatalf("BeginRun error: %v", err)
 	}
@@ -206,7 +206,7 @@ func TestBeginRun_TruncatesOrphanAtTail(t *testing.T) {
 	if len(repo.msgs) != 4 {
 		t.Fatalf("final msg count: got %d want 4", len(repo.msgs))
 	}
-	if repo.msgs[3].Role != schema.User || repo.msgs[3].Content != "next" {
+	if repo.msgs[3].Role != chatmessage.User || repo.msgs[3].Content != "next" {
 		t.Fatalf("expected final message to be the new user message")
 	}
 }
@@ -219,14 +219,14 @@ func TestBeginRun_PreservesPlaceholderAsPaired(t *testing.T) {
 	placeholder.Extra = map[string]any{msgextra.KeyPlaceholderToolResult: true}
 
 	repo := &fakeRepo{
-		msgs: []*schema.Message{
-			schema.UserMessage("hi"),
+		msgs: []*chatmessage.Message{
+			chatmessage.UserMessage("hi"),
 			assistantWithToolCalls("r1", "tc-A"),
 			placeholder,
 		},
 	}
 	m := &ChatContextManager{repo: repo}
-	if _, err := m.BeginRun(context.Background(), schema.UserMessage("next")); err != nil {
+	if _, err := m.BeginRun(context.Background(), chatmessage.UserMessage("next")); err != nil {
 		t.Fatalf("BeginRun error: %v", err)
 	}
 	if len(repo.replacedSnapshots) != 0 {
@@ -243,8 +243,8 @@ func TestBeginRun_PreservesPlaceholderAsPaired(t *testing.T) {
 // untouched. Regression guard for "tail rewrite eating shell history".
 func TestBeginRun_ShellOutputNotTruncated(t *testing.T) {
 	repo := &fakeRepo{
-		msgs: []*schema.Message{
-			schema.UserMessage("hi"),
+		msgs: []*chatmessage.Message{
+			chatmessage.UserMessage("hi"),
 			assistantWithToolCalls("r1", "tc-A"),
 			toolResult("tc-A", "A done"),
 			// Shell step result: a user(script) + assistant(stdout) pair.
@@ -255,13 +255,13 @@ func TestBeginRun_ShellOutputNotTruncated(t *testing.T) {
 		},
 	}
 	m := &ChatContextManager{repo: repo}
-	if _, err := m.BeginRun(context.Background(), schema.UserMessage("next")); err != nil {
+	if _, err := m.BeginRun(context.Background(), chatmessage.UserMessage("next")); err != nil {
 		t.Fatalf("BeginRun error: %v", err)
 	}
 	if len(repo.replacedSnapshots) != 0 {
 		t.Fatalf("shell-output tail must not trigger truncate, got %d", len(repo.replacedSnapshots))
 	}
-	if len(repo.msgs) != 6 || repo.msgs[5].Role != schema.User || repo.msgs[5].Content != "next" {
+	if len(repo.msgs) != 6 || repo.msgs[5].Role != chatmessage.User || repo.msgs[5].Content != "next" {
 		t.Fatalf("expected shell rows preserved + new user appended, got %d msgs last=%+v", len(repo.msgs), repo.msgs[len(repo.msgs)-1])
 	}
 }
@@ -275,8 +275,8 @@ func TestBeginRun_ShellOutputNotTruncated(t *testing.T) {
 // to append so the user can retry cleanly.
 func TestBeginRun_TruncateFailureDoesNotAppendUser(t *testing.T) {
 	repo := &fakeRepo{
-		msgs: []*schema.Message{
-			schema.UserMessage("hi"),
+		msgs: []*chatmessage.Message{
+			chatmessage.UserMessage("hi"),
 			// Orphan: declared A but no tool result.
 			assistantWithToolCalls("r1 orphan", "tc-A"),
 		},
@@ -284,7 +284,7 @@ func TestBeginRun_TruncateFailureDoesNotAppendUser(t *testing.T) {
 	}
 	m := &ChatContextManager{repo: repo}
 
-	_, err := m.BeginRun(context.Background(), schema.UserMessage("next"))
+	_, err := m.BeginRun(context.Background(), chatmessage.UserMessage("next"))
 	if err == nil {
 		t.Fatalf("BeginRun must return error when truncate fails, got nil")
 	}
@@ -294,7 +294,7 @@ func TestBeginRun_TruncateFailureDoesNotAppendUser(t *testing.T) {
 	if len(repo.msgs) != 2 {
 		t.Fatalf("user message must not be appended when truncate fails: got %d msgs want 2 (msgs=%+v)", len(repo.msgs), repo.msgs)
 	}
-	if repo.msgs[1].Role != schema.Assistant {
+	if repo.msgs[1].Role != chatmessage.Assistant {
 		t.Fatalf("tail must still be the orphan assistant, got %+v", repo.msgs[1])
 	}
 }
@@ -310,15 +310,15 @@ func TestBeginRun_MidOrphanWithCompleteTailTruncatesAll(t *testing.T) {
 	// Layout: [user, assistant(tc-A orphan), assistant(tc-B), tool(tc-B)]
 	//                 ^ earliest orphan           ^ complete round AFTER orphan
 	repo := &fakeRepo{
-		msgs: []*schema.Message{
-			schema.UserMessage("hi"),
+		msgs: []*chatmessage.Message{
+			chatmessage.UserMessage("hi"),
 			assistantWithToolCalls("r1 orphan", "tc-A"), // tc-A unpaired
 			assistantWithToolCalls("r2 complete", "tc-B"),
 			toolResult("tc-B", "B done"),
 		},
 	}
 	m := &ChatContextManager{repo: repo}
-	if _, err := m.BeginRun(context.Background(), schema.UserMessage("next")); err != nil {
+	if _, err := m.BeginRun(context.Background(), chatmessage.UserMessage("next")); err != nil {
 		t.Fatalf("BeginRun error: %v", err)
 	}
 	if len(repo.replacedSnapshots) != 1 {
@@ -326,7 +326,7 @@ func TestBeginRun_MidOrphanWithCompleteTailTruncatesAll(t *testing.T) {
 	}
 	snap := repo.replacedSnapshots[0]
 	// Earliest orphan was at index 1; truncate keeps only index 0.
-	if len(snap) != 1 || snap[0].Role != schema.User {
+	if len(snap) != 1 || snap[0].Role != chatmessage.User {
 		t.Fatalf("expected truncation from earliest orphan, got %+v", snap)
 	}
 	// Final state after append: [user(hi), user(next)] — the complete
@@ -360,7 +360,7 @@ func TestBeginRun_ConcurrentSameSessionSerialises(t *testing.T) {
 			// ChatContextManager instances against the same sessionID.
 			m := &ChatContextManager{repo: repo, sessionID: sessionID}
 			for range msgsPerG {
-				if _, err := m.BeginRun(context.Background(), schema.UserMessage("u")); err != nil {
+				if _, err := m.BeginRun(context.Background(), chatmessage.UserMessage("u")); err != nil {
 					t.Errorf("goroutine %d BeginRun: %v", gID, err)
 					return
 				}

@@ -96,7 +96,7 @@ release.
 
 | Usage statistics | Daily token details |
 |---|---|
-| ![Sophia usage statistics](./docs/images/ios-usage-statistics.jpg) | ![Sophia daily token details](./docs/images/ios-usage-daily-token.png) |
+| ![Sophia usage statistics](./docs/images/ios-usage-statistics.png) | ![Sophia daily token details](./docs/images/ios-usage-daily-token.png) |
 
 ## Graph Workflows
 
@@ -277,10 +277,6 @@ scope and verification boundaries in more detail.
 
 ## Agent Support
 
-Quartet includes the source for **Eino**, a standalone ACP agent that can be
-configured with Ark, OpenAI-compatible, Claude, DeepSeek, Gemini, Ollama, and
-Qwen model providers.
-
 Quartet's built-in catalog currently supports the following ACP CLIs. The Agent
 management page can install, upgrade, uninstall, and validate entries whose
 catalog definitions provide those operations; custom ACP launch definitions can
@@ -288,7 +284,6 @@ be added alongside them.
 
 | Agent | Required CLI | ACP command used by Quartet | ACP setup |
 |---|---|---|---|
-| Eino | `eino-cli` | `eino-cli acp` | Build and install from this repository with `make install-eino-cli` |
 | TraeCLI | `traex` | `traex acp serve` | Provided by the CLI |
 | Grok | `grok` | `grok --no-auto-update agent stdio` | Provided by the CLI |
 | OpenClaw | `openclaw` | `openclaw acp` | Provided by the CLI |
@@ -387,7 +382,7 @@ Quartet requires both `claude` and `claude-agent-acp` for Claude Code, and both
 
 | Command | Description |
 |---|---|
-| `make build` | Build CLI, Eino, backend, and frontend artifacts |
+| `make build` | Build CLI, backend, and frontend artifacts |
 | `make web` | Build the UI and backend, then start or restart the detached web service |
 | `make web-status` | Show backend and watchdog status |
 | `make web-logs` | Follow `/tmp/quartet-backend.log` |
@@ -399,8 +394,6 @@ Quartet requires both `claude` and `claude-agent-acp` for Claude Code, and both
 | `make build-frontend` | Rebuild the SPA into `static/` without restarting the backend |
 | `make build-web` | Build `bin/quartet-web` without restarting the service |
 | `make build-cli` | Build `bin/quartet-cli` |
-| `make build-eino-cli` | Build `bin/eino-cli` |
-| `make install-eino-cli` | Build and install the standalone Eino ACP agent |
 | `make install-project-tools` | Install `quartet-cli` and all project skills |
 | `make test-go` | Run all Go tests |
 | `make test-web` | Run frontend component tests |
@@ -488,8 +481,8 @@ flowchart LR
 
 HTTP handlers validate and authorize requests, business services own behavior,
 repositories own persistence, and `backend/types/path` owns the storage layout.
-All agents, including Eino, enter through the same ACP session and event pipeline.
-The root `go.mod` covers the backend, both CLIs, and the iOS Go contract tests.
+All agents use the shared ACP session and event pipeline.
+The root `go.mod` covers the backend, the CLI, and the iOS Go contract tests.
 
 | Path | Purpose |
 |---|---|
@@ -500,7 +493,6 @@ The root `go.mod` covers the backend, both CLIs, and the iOS Go contract tests.
 | `backend/types/model` | Shared request, response, and domain models |
 | `backend/types/path` | Canonical paths for configuration, business data, and runtime state |
 | `cmd/quartet-cli` | Authenticated workflow, schedule, workspace, job, agent, and WeChat CLI |
-| `cmd/eino-cli` | Bundled standalone Eino ACP agent with its implementation under `internal/` |
 | `web` | React frontend |
 | `ios` | Native SwiftUI client (Sophia) for personal LAN use |
 | `skill` | Workflow, schedule, and WeChat skills driven by `quartet-cli` |
@@ -538,8 +530,6 @@ make install-skill SKILL_NAME=quartet-workflow
 make build           # Build all application artifacts
 make build-all       # Build all Go applications
 make build-cli       # Build quartet-cli
-make build-eino-cli  # Build the standalone Eino ACP agent
-make install-eino-cli # Build and install Eino to INSTALL_BIN_DIR
 make build-frontend  # Type-check and build the React application
 make test-go          # Run all Go tests
 make test-ios        # Build the iOS Simulator target on macOS without signing

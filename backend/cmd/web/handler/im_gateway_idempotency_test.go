@@ -6,10 +6,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cloudwego/eino/schema"
 	"github.com/fanlv/quartet/backend/pkg/messaging"
 	"github.com/fanlv/quartet/backend/services/job"
 	"github.com/fanlv/quartet/backend/types/agui"
+	"github.com/fanlv/quartet/backend/types/chatmessage"
 	"github.com/fanlv/quartet/backend/types/model"
 )
 
@@ -21,7 +21,7 @@ func (*imIdempotencyRunner) InitSession(context.Context, string, *model.SessionO
 	return "session-im", nil
 }
 
-func (r *imIdempotencyRunner) RunIteration(context.Context, string, []*schema.Message, agui.EventHandler) error {
+func (r *imIdempotencyRunner) RunIteration(context.Context, string, []*chatmessage.Message, agui.EventHandler) error {
 	r.calls.Add(1)
 	return nil
 }
@@ -70,7 +70,7 @@ func TestIMFirstMessageRedeliveryReusesJobAndRunsAgentOnce(t *testing.T) {
 	opts := &job.SendMessageOptions{
 		SessionID:       "session-im",
 		ClientMessageID: imClientMessageID(msg),
-		Messages:        []*schema.Message{schema.UserMessage(msg.Content)},
+		Messages:        []*chatmessage.Message{chatmessage.UserMessage(msg.Content)},
 		AgentType:       "codex",
 		ModelID:         config.ModelID,
 	}

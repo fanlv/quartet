@@ -116,8 +116,8 @@ Quartet 当前使用 `X_AGENT_AUTH` 环境变量和 `X-AGENT-AUTH` 请求头保�
 | `file.share` | 查看、创建和取消文件分享 |
 | `agent.read` | 查看 Agent、目录、显示信息、用量、版本和安装候选项 |
 | `agent.manage` | 安装、升级、卸载、自定义、恢复、删除和重新验证 Agent |
-| `config.read` | 查看 Quartet、Prompt、Eino 和 Agent 配置 |
-| `config.write` | 修改 Quartet、Prompt、Eino 和 Agent 配置 |
+| `config.read` | 查看 Quartet、Prompt 和 Agent 配置 |
+| `config.write` | 修改 Quartet、Prompt 和 Agent 配置 |
 | `im.read` | 查看微信账号、登录状态、待处理项和 outbox 状态 |
 | `im.manage` | 登录或退出微信、处理管理员与待处理项 |
 | `im.send` | 发送微信主动消息 |
@@ -169,9 +169,6 @@ Quartet 当前使用 `X_AGENT_AUTH` 环境变量和 `X-AGENT-AUTH` 请求头保�
 | `/api/v1/sessions/:sessionId/messages` | GET | `job.read` |
 | `/api/v1/prompt/get` | POST | `config.read` |
 | `/api/v1/prompt/save` | POST | `config.write` |
-| `/api/v1/config/eino/model/list`、`/api/v1/config/eino/system-prompt` | GET | `config.read` |
-| `/api/v1/config/eino/model/create`、`/api/v1/config/eino/system-prompt` | POST | `config.write` |
-| `/api/v1/config/eino/model/:modelId` | DELETE | `config.write` |
 | `/api/v1/config/settings/get`、`/api/v1/config/settings/title-generation-agent`、`/api/v1/config/settings/group-reply-agent`、`/api/v1/config/settings/im-session-agent` | GET | `config.read` |
 | `/api/v1/config/settings/save` | POST | `config.write` |
 | `/api/v1/config/settings/title-generation-agent`、`/api/v1/config/settings/group-reply-agent`、`/api/v1/config/settings/im-session-agent`、`/api/v1/config/settings/agent/:agentId/env`、`/api/v1/config/settings/agent/:agentId/prefs` | PUT | `config.write` |

@@ -81,7 +81,7 @@ Quartet 面向在个人电脑或其他受控环境中运行的可信共享实例
 
 | 用量统计 | 每日 Token 明细 |
 |---|---|
-| ![Sophia 用量统计](./docs/images/ios-usage-statistics.jpg) | ![Sophia 每日 Token 明细](./docs/images/ios-usage-daily-token.png) |
+| ![Sophia 用量统计](./docs/images/ios-usage-statistics.png) | ![Sophia 每日 Token 明细](./docs/images/ios-usage-daily-token.png) |
 
 ## Graph Workflow
 
@@ -214,15 +214,11 @@ make e2e-ios       # 在模拟器运行原生 XCUITest 端到端测试
 
 ## Agent 支持
 
-Quartet 仓库内置 **Eino** 的源码。Eino 是一个独立 ACP Agent，可配置 Ark、OpenAI
-兼容接口、Claude、DeepSeek、Gemini、Ollama 和 Qwen 等模型提供方。
-
 Quartet 的内置目录目前支持以下 ACP CLI。Agent 管理页面可对目录中声明了对应能力的条目执行
 安装、升级、卸载和可用性检查，也可以在同一目录中添加自定义 ACP 启动定义。
 
 | Agent | 必需的 CLI | Quartet 使用的 ACP 命令 | ACP 接入方式 |
 |---|---|---|---|
-| Eino | `eino-cli` | `eino-cli acp` | 在本仓库执行 `make install-eino-cli` 构建并安装 |
 | TraeCLI | `traex` | `traex acp serve` | CLI 内置 |
 | Grok | `grok` | `grok --no-auto-update agent stdio` | CLI 内置 |
 | OpenClaw | `openclaw` | `openclaw acp` | CLI 内置 |
@@ -312,7 +308,7 @@ Claude Code 要求后端的 `PATH` 中同时能找到 `claude` 和 `claude-agent
 
 | 命令 | 说明 |
 |---|---|
-| `make build` | 构建 CLI、Eino、后端和前端产物 |
+| `make build` | 构建 CLI、后端和前端产物 |
 | `make web` | 构建前端和后端，并启动或重启脱离终端运行的 Web 服务 |
 | `make web-status` | 查看后端与 watchdog 状态 |
 | `make web-logs` | 持续查看 `/tmp/quartet-backend.log` |
@@ -324,8 +320,6 @@ Claude Code 要求后端的 `PATH` 中同时能找到 `claude` 和 `claude-agent
 | `make build-frontend` | 将 SPA 重新构建到 `static/`，不重启后端 |
 | `make build-web` | 构建 `bin/quartet-web`，不重启服务 |
 | `make build-cli` | 构建 `bin/quartet-cli` |
-| `make build-eino-cli` | 构建 `bin/eino-cli` |
-| `make install-eino-cli` | 构建并安装独立 Eino ACP Agent |
 | `make install-project-tools` | 安装 `quartet-cli` 与全部项目 Skill |
 | `make test-go` | 运行全部 Go 测试 |
 | `make test-web` | 运行前端组件测试 |
@@ -403,8 +397,8 @@ flowchart LR
 ```
 
 HTTP handler 只负责参数校验、鉴权与服务编排，业务规则由 service 维护，repository 负责
-持久化，`backend/types/path` 统一管理存储布局。包括 Eino 在内的所有 Agent 都通过同一套 ACP
-会话与事件链路接入。根目录的 `go.mod` 管理后端、两个 CLI 和 iOS Go 契约测试。
+持久化，`backend/types/path` 统一管理存储布局。所有 Agent 都通过同一套 ACP 会话与事件
+链路接入。根目录的 `go.mod` 管理后端、CLI 和 iOS Go 契约测试。
 
 | 路径 | 作用 |
 |---|---|
@@ -415,7 +409,6 @@ HTTP handler 只负责参数校验、鉴权与服务编排，业务规则由 ser
 | `backend/types/model` | 共享请求、响应与领域模型 |
 | `backend/types/path` | 配置、业务数据和运行状态的统一路径规则 |
 | `cmd/quartet-cli` | 通过认证 API 管理工作流、定时任务、工作区、Job、Agent 与微信 |
-| `cmd/eino-cli` | 内置的独立 Eino ACP Agent，实现位于 `internal/` |
 | `web` | React 前端 |
 | `ios` | 面向个人局域网使用的原生 SwiftUI 客户端（Sophia） |
 | `skill` | 由 `quartet-cli` 驱动的工作流、定时任务与微信 Skill |
@@ -450,8 +443,6 @@ make install-skill SKILL_NAME=quartet-workflow
 make build           # 构建全部应用产物
 make build-all       # 构建所有 Go 应用
 make build-cli       # 构建 quartet-cli
-make build-eino-cli  # 构建独立 Eino ACP Agent
-make install-eino-cli # 构建并安装 Eino 到 INSTALL_BIN_DIR
 make build-frontend  # 类型检查并构建 React 应用
 make test-go          # 运行全部 Go 测试
 make test-ios        # 在 macOS 上无签名构建 iOS Simulator 目标

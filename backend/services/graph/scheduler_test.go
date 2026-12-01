@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cloudwego/eino/schema"
 	"github.com/fanlv/quartet/backend/types/agui"
+	"github.com/fanlv/quartet/backend/types/chatmessage"
 	"github.com/fanlv/quartet/backend/types/model"
 )
 
@@ -460,7 +460,7 @@ func (g *gatedRunner) InitSession(context.Context, string, *model.SessionOverrid
 	return "session-1", nil
 }
 
-func (g *gatedRunner) RunIteration(_ context.Context, _ string, _ []*schema.Message, _ agui.EventHandler) error {
+func (g *gatedRunner) RunIteration(_ context.Context, _ string, _ []*chatmessage.Message, _ agui.EventHandler) error {
 	n := atomic.AddInt32(&g.cur, 1)
 	g.mu.Lock()
 	if n > g.peak {
@@ -493,7 +493,7 @@ func (blockingGraphRunner) InitSession(context.Context, string, *model.SessionOv
 	return "session-1", nil
 }
 
-func (blockingGraphRunner) RunIteration(ctx context.Context, _ string, _ []*schema.Message, _ agui.EventHandler) error {
+func (blockingGraphRunner) RunIteration(ctx context.Context, _ string, _ []*chatmessage.Message, _ agui.EventHandler) error {
 	<-ctx.Done()
 	return ctx.Err()
 }
@@ -512,7 +512,7 @@ func (r *sequenceGraphRunner) InitSession(context.Context, string, *model.Sessio
 	return "session-1", nil
 }
 
-func (r *sequenceGraphRunner) RunIteration(_ context.Context, _ string, _ []*schema.Message, handler agui.EventHandler) error {
+func (r *sequenceGraphRunner) RunIteration(_ context.Context, _ string, _ []*chatmessage.Message, handler agui.EventHandler) error {
 	r.mu.Lock()
 	idx := r.calls
 	r.calls++

@@ -24,7 +24,6 @@ import (
 	"github.com/fanlv/quartet/backend/services/agentproxy"
 	"github.com/fanlv/quartet/backend/services/auth"
 	"github.com/fanlv/quartet/backend/services/config"
-	"github.com/fanlv/quartet/backend/services/einocli"
 	"github.com/fanlv/quartet/backend/services/fileshare"
 	"github.com/fanlv/quartet/backend/services/graph"
 	imservice "github.com/fanlv/quartet/backend/services/im"
@@ -139,12 +138,9 @@ type Handler struct {
 	systemStats          *systemstats.Service
 	storage              storage.Service
 	storageTLSFiles      []model.StorageItem
-	usageModelMu         sync.RWMutex
-	usageModelAliases    map[string]string
 	usageService         usage.Service
 	agentVersions        *agentversion.Service
 	acpProbeCache        *probe.CacheService
-	einoCLI              *einocli.Service
 	skillsService        *skills.Service
 	wechatOutbox         *wechatoutbox.Service
 	taskPush             *taskpush.Service
@@ -337,11 +333,9 @@ func newHandler(ctx context.Context, startupCheck bool) (*Handler, error) {
 		scheduleDefinitions:  scheduleDefinitions,
 		usageStats:           usageStats,
 		systemStats:          systemstats.NewService(ctx),
-		usageModelAliases:    make(map[string]string),
 		usageService:         usage.NewService(ss, agentCatalog),
 		agentVersions:        agentversion.NewService(agentCatalog, ss.GetACPEnvVars),
 		acpProbeCache:        acpProbeCache,
-		einoCLI:              einocli.NewService(),
 		skillsService:        skillsSvc,
 		authService:          authSvc,
 	}
@@ -358,14 +352,6 @@ func newHandler(ctx context.Context, startupCheck bool) (*Handler, error) {
 	if !startupCheck {
 		if err := h.codexAccounts.Initialize(ctx); err != nil {
 			logger.Errorf(ctx, "[codex.accounts] recover interrupted account switch: %v", err)
-		}
-	}
-	if !startupCheck {
-		if err := h.initializeEinoUsageModels(ctx); err != nil {
-			// Eino is optional, so a missing/broken local eino-cli must not make the
-			// whole web service unavailable. The raw ACP model ID remains a safe
-			// fallback attribution key and the full error is kept in the log.
-			logger.Warnf(ctx, "[usagestats] initialize Eino model aliases failed: %v", err)
 		}
 	}
 	wechatOutbox, err := wechatoutbox.NewService(func() messaging.Replier {

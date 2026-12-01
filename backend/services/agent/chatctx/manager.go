@@ -4,9 +4,9 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/cloudwego/eino/schema"
 	"github.com/fanlv/quartet/backend/pkg/logger"
 	"github.com/fanlv/quartet/backend/repository"
+	"github.com/fanlv/quartet/backend/types/chatmessage"
 	"github.com/fanlv/quartet/backend/types/msgextra"
 )
 
@@ -59,7 +59,7 @@ func (m *ChatContextManager) MessagesFingerprint(ctx context.Context) (repositor
 // LoadAllMessages returns the full on-disk mirror history for this session.
 // The mirror is rebuilt from ACP events; any history compression happens
 // inside the agent subprocess and is invisible to this read path.
-func (m *ChatContextManager) LoadAllMessages(ctx context.Context) ([]*schema.Message, error) {
+func (m *ChatContextManager) LoadAllMessages(ctx context.Context) ([]*chatmessage.Message, error) {
 	msgs, err := m.repo.LoadAllMessages(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("load all messages failed: %w", err)
@@ -67,7 +67,7 @@ func (m *ChatContextManager) LoadAllMessages(ctx context.Context) ([]*schema.Mes
 	return msgs, nil
 }
 
-func (m *ChatContextManager) AppendMessages(ctx context.Context, msgs ...*schema.Message) error {
+func (m *ChatContextManager) AppendMessages(ctx context.Context, msgs ...*chatmessage.Message) error {
 	if err := m.repo.AppendMessages(ctx, msgs); err != nil {
 		logger.Errorf(ctx, "[ChatContextManager] persist messages failed (count=%d): %v", len(msgs), err)
 		return err
@@ -82,7 +82,7 @@ func (m *ChatContextManager) AppendMessages(ctx context.Context, msgs ...*schema
 // a truncate), and error on I/O failure. Callers typically pair this with
 // an in-memory fix-up of the builder's completedMessages so a subsequent
 // CollectMessages sees the real result too.
-func (m *ChatContextManager) ReplacePlaceholderToolResult(ctx context.Context, toolCallID string, real *schema.Message) (bool, error) {
+func (m *ChatContextManager) ReplacePlaceholderToolResult(ctx context.Context, toolCallID string, real *chatmessage.Message) (bool, error) {
 	stitched, err := m.repo.ReplacePlaceholderToolResult(ctx, toolCallID, real)
 	if err != nil {
 		logger.Errorf(ctx, "[ChatContextManager] stitch placeholder tool_result failed: toolCallID=%s err=%v", toolCallID, err)
@@ -145,7 +145,7 @@ func (m *ChatContextManager) ReplacePlaceholderToolResult(ctx context.Context, t
 // layer (backend/repository/session_locks.go) so every write entry-point on
 // the same sessionDir shares it, regardless of which package built
 // the repo instance.
-func (m *ChatContextManager) BeginRun(ctx context.Context, userMessages ...*schema.Message) (bool, error) {
+func (m *ChatContextManager) BeginRun(ctx context.Context, userMessages ...*chatmessage.Message) (bool, error) {
 	// Skip the append when every user message was already persisted upstream
 	// (graph Prompt/评估 nodes write the rendered prompt at enqueue time so the
 	// Chat sidebar shows it before the agent replies — see
@@ -186,7 +186,7 @@ func (m *ChatContextManager) BeginRun(ctx context.Context, userMessages ...*sche
 // upstream caller and BeginRun must not append it again. A single unmarked
 // message makes this false so a mixed batch is appended normally rather than
 // silently dropped.
-func allPrePersisted(msgs []*schema.Message) bool {
+func allPrePersisted(msgs []*chatmessage.Message) bool {
 	for _, m := range msgs {
 		if m == nil || m.Extra == nil {
 			return false
@@ -267,7 +267,7 @@ func (m *ChatContextManager) truncateOrphanedTailLocked(ctx context.Context, tx 
 			continue
 		}
 		switch m.Role {
-		case schema.Assistant:
+		case chatmessage.Assistant:
 			if len(m.ToolCalls) == 0 {
 				continue
 			}
@@ -285,7 +285,7 @@ func (m *ChatContextManager) truncateOrphanedTailLocked(ctx context.Context, tx 
 				continue
 			}
 			pendings = append(pendings, p)
-		case schema.Tool:
+		case chatmessage.Tool:
 			if m.ToolCallID == "" {
 				continue
 			}

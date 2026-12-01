@@ -6,8 +6,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/cloudwego/eino/schema"
 	"github.com/fanlv/quartet/backend/types/agui"
+	"github.com/fanlv/quartet/backend/types/chatmessage"
 	"github.com/fanlv/quartet/backend/types/model"
 )
 
@@ -37,7 +37,7 @@ func (r *sessionRunner) InitSession(context.Context, string, *model.SessionOverr
 	return id, nil
 }
 
-func (r *sessionRunner) RunIteration(_ context.Context, sessionID string, _ []*schema.Message, handler agui.EventHandler) error {
+func (r *sessionRunner) RunIteration(_ context.Context, sessionID string, _ []*chatmessage.Message, handler agui.EventHandler) error {
 	r.mu.Lock()
 	r.runs[sessionID]++
 	r.mu.Unlock()

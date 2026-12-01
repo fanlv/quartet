@@ -20,7 +20,6 @@
 - `backend/services/agent/acp` 管理对话、Agent 会话和回放。标题与群聊回复等单次文本生成由 `backend/services/agent/textgen` 调用 CLI。
 - `backend/services/agent/catalog` 管理稳定的 Agent ID 与历史运行定义。`probe`、`authentication`、`install`、`versioncheck` 和 `usage` 分别负责探测、登录、安装、版本检查及订阅配额。`codexaccounts` 管理 Codex 账号切换与凭据协调，对客户端仅返回元信息。
 - 获取 Agent 用量时并行获取 CLI 版本，并将版本填入用量响应。
-- Quartet 对话经 ACP 使用 Eino，设置页经 `backend/services/einocli` 调用 `eino-cli` 的配置子命令。
 - `backend/services/job` 管理对话执行、队列与恢复，`backend/services/session` 管理会话。`backend/services/graph` 管理图工作流，`backend/services/schedule` 管理 Prompt 与工作流定时器、执行记录和对应会话。 [定时任务设计](../docs/feature/feature-2026-11-27-timer-management.md)
 - `backend/services/usagestats` 归集 Token 和工具调用。IM 接入由 `backend/pkg/messaging` 和 `backend/services/im` 承担，主动微信消息的持久队列在 `backend/services/wechatoutbox`。
 

@@ -13,7 +13,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/cloudwego/eino/schema"
 	"github.com/fanlv/quartet/backend/pkg/fileserver"
 	fsmodel "github.com/fanlv/quartet/backend/pkg/fileserver/model"
 	"github.com/fanlv/quartet/backend/pkg/logger"
@@ -23,6 +22,7 @@ import (
 	"github.com/fanlv/quartet/backend/services/usagestats"
 	workspacesvc "github.com/fanlv/quartet/backend/services/workspace"
 	"github.com/fanlv/quartet/backend/types/agui"
+	"github.com/fanlv/quartet/backend/types/chatmessage"
 	"github.com/fanlv/quartet/backend/types/consts"
 	"github.com/fanlv/quartet/backend/types/model"
 )
@@ -249,14 +249,11 @@ type serviceImpl struct {
 
 type Runner interface {
 	InitSession(ctx context.Context, jobID string, overrides *model.SessionOverrides) (sessionID string, err error)
-	RunIteration(ctx context.Context, sessionID string, messages []*schema.Message, handler agui.EventHandler) error
+	RunIteration(ctx context.Context, sessionID string, messages []*chatmessage.Message, handler agui.EventHandler) error
 	SessionModelID(sessionID string) string
 	// ResolveModelSnapshot returns the display form of the model bound to
-	// modelID, so a GraphRun can freeze it into its snapshot. The numeric eino
-	// model-config store is gone; a graph node's ModelID is now the ACP model
-	// identifier, which is already display-ready and snapshotted as-is.
-	// ok=false when modelID is empty — the caller treats this as a degraded
-	// (best-effort) snapshot rather than a start failure.
+	// modelID for the GraphRun snapshot. An empty model ID degrades the
+	// snapshot without failing the run.
 	ResolveModelSnapshot(ctx context.Context, modelID string) (string, bool)
 }
 

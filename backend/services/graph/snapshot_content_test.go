@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/cloudwego/eino/schema"
 	"github.com/fanlv/quartet/backend/types/agui"
+	"github.com/fanlv/quartet/backend/types/chatmessage"
 	"github.com/fanlv/quartet/backend/types/model"
 )
 
@@ -20,7 +20,7 @@ func (snapshotRunner) InitSession(context.Context, string, *model.SessionOverrid
 	return "session-1", nil
 }
 
-func (snapshotRunner) RunIteration(context.Context, string, []*schema.Message, agui.EventHandler) error {
+func (snapshotRunner) RunIteration(context.Context, string, []*chatmessage.Message, agui.EventHandler) error {
 	return nil
 }
 
@@ -53,9 +53,9 @@ func TestStartRunCapturesSnapshotContent(t *testing.T) {
 		Workdir: t.TempDir(),
 		Nodes: []model.GraphNode{
 			node("s", model.GraphNodeTypeStart),
-			promptNodeWithModel("a", "10", "eino"),
-			promptNodeWithModel("b", "10", "eino"), // shares model 10 with a
-			shellNode("sh", "echo hi"),             // not an Agent node: no snapshot
+			promptNodeWithModel("a", "10", "codex"),
+			promptNodeWithModel("b", "10", "codex"), // shares model 10 with a
+			shellNode("sh", "echo hi"),              // not an Agent node: no snapshot
 			node("e", model.GraphNodeTypeEnd),
 		},
 		Edges: []model.GraphEdge{
@@ -91,7 +91,7 @@ func TestStartRunCapturesSnapshotContent(t *testing.T) {
 		if !ok {
 			t.Fatalf("missing agent snapshot for node %q", id)
 		}
-		if ag.ModelID != "10" || ag.AgentType != "eino" {
+		if ag.ModelID != "10" || ag.AgentType != "codex" {
 			t.Fatalf("agent snapshot %q wrong: %+v", id, ag)
 		}
 	}
@@ -118,7 +118,7 @@ func TestStartRunDegradedSnapshotDoesNotBlock(t *testing.T) {
 		Workdir: t.TempDir(),
 		Nodes: []model.GraphNode{
 			node("s", model.GraphNodeTypeStart),
-			promptNodeWithModel("a", "999", "eino"), // 999 won't resolve
+			promptNodeWithModel("a", "999", "codex"), // 999 won't resolve
 			node("e", model.GraphNodeTypeEnd),
 		},
 		Edges: []model.GraphEdge{edge("s_a", "s", "a"), edge("a_e", "a", "e")},

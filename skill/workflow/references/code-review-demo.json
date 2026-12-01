@@ -157,7 +157,7 @@
     "Info": "",
     "MultiWorker": "0",
     "Notice": " ",
-    "PR": "https://github.com/cloudwego/eino/pull/1099"
+    "PR": "https://github.com/example/demo/pull/123"
   },
   "disabledVars": ["Notice", "Info"],
   "runConfig": { "concurrencyLimit": 8 },

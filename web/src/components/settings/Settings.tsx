@@ -47,7 +47,6 @@ const categoryDefs = [
       { key: 'agent-env', labelKey: 'settings.agentManagement.tabs.env', anyPermissions: ['agent.manage'] },
       { key: 'agent-defaults', labelKey: 'settings.agentManagement.tabs.defaults', anyPermissions: ['agent.manage'] },
       { key: 'agent-roles', labelKey: 'settings.agentManagement.tabs.roles', anyPermissions: ['agent.manage'] },
-      { key: 'eino', labelKey: 'settings.tabs.eino', anyPermissions: ['config.write'] },
     ],
   },
   {

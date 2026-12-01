@@ -5,7 +5,6 @@ import (
 	"errors"
 	"net/http"
 	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/cloudwego/hertz/pkg/app"
@@ -179,27 +178,6 @@ func (h *Handler) storageDependencies(workspaces []*model.Workspace) []model.Sto
 	codex, err := typepath.CodexHome(h.settingsService.GetACPEnvVars("codex"))
 	addStoragePath(&items, "codex", "Codex", codex, err, false)
 
-	einoEnv := h.settingsService.GetACPEnvVars("eino-cli")
-	eino, configured := einoEnv["EINO_HOME"]
-	if !configured {
-		eino = os.Getenv("EINO_HOME")
-	}
-	if eino == "" {
-		if home, err := os.UserHomeDir(); err == nil {
-			eino = filepath.Join(home, ".eino")
-		} else {
-			eino = ".eino" // Matches eino-cli when HOME is unavailable.
-		}
-	}
-	if filepath.IsAbs(eino) {
-		addStoragePath(&items, "eino", "Eino", filepath.Join(eino, "sessions"), nil, !configured)
-	} else {
-		for _, ws := range workspaces {
-			if ws.Workdir != "" {
-				addStoragePath(&items, "eino-"+ws.ID, "Eino", filepath.Join(ws.Workdir, eino, "sessions"), nil, !configured)
-			}
-		}
-	}
 	for _, directory := range usage.LocalStorageDirectories() {
 		addStoragePath(&items, "agent-"+directory.Path, directory.Agent, directory.Path, nil, true)
 	}

@@ -5,11 +5,11 @@ import (
 	"errors"
 	"time"
 
-	"github.com/cloudwego/eino/schema"
 	"github.com/fanlv/quartet/backend/pkg/fileserver"
 	"github.com/fanlv/quartet/backend/repository"
 	"github.com/fanlv/quartet/backend/services/usagestats"
 	"github.com/fanlv/quartet/backend/services/workspace"
+	"github.com/fanlv/quartet/backend/types/chatmessage"
 	"github.com/fanlv/quartet/backend/types/model"
 )
 
@@ -205,7 +205,7 @@ type SendMessageOptions struct {
 	IdempotencySessionID string
 	ClientMessageID      string
 	ActorID              string
-	Messages             []*schema.Message
+	Messages             []*chatmessage.Message
 
 	// Agent/model configuration for this message run.
 	AgentType    string
@@ -263,7 +263,7 @@ func (r SendMessageResult) Started() bool {
 }
 
 // getMessages returns the Messages if opts is non-nil, otherwise nil.
-func (o *SendMessageOptions) getMessages() []*schema.Message {
+func (o *SendMessageOptions) getMessages() []*chatmessage.Message {
 	if o == nil {
 		return nil
 	}

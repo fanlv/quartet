@@ -12,7 +12,7 @@ The error recurs during ACP-backed Claude Code runs.
 
 1. Quartet sends overlapping `session/prompt` requests on the same ACP connection, causing upstream tool-use state corruption.
 2. Quartet records or replays malformed tool-call history into ACP, causing Claude Code to send invalid `tool_use` / `tool_result` sequences.
-3. The `github.com/eino-contrib/acp` SDK misroutes or reorders `session/update` / `session/prompt` messages.
+3. The ACP client misroutes or reorders `session/update` / `session/prompt` messages.
 4. `claude-agent-acp` / Claude Code normalizes its internal transcript incorrectly after image/tool results, causing `tool_use_mismatch`.
 5. The upstream Claude API rejects a valid-looking Claude Code request because of beta/tool-use limitations under long context or image blocks.
 

@@ -19,11 +19,11 @@ Quartet 是开源项目。不得提交任何用户的个人信息（如真实姓
 
 | 任务 | 命令 |
 | --- | --- |
-| 构建 | `make build` 构建 `quartet-cli`、`eino-cli`、后端和前端。单独构建用 `make build-web` 或 `make build-frontend` |
+| 构建 | `make build` 构建 `quartet-cli`、后端和前端。单独构建用 `make build-web` 或 `make build-frontend` |
 | 检查 | `make test-go`、`make test-web`、`make lint-web`、`make e2e`。`make test` 汇总 Go、Web 组件和 Playwright 测试 |
 | iOS | `make build-ios` 构建应用，`make test-ios` 无签名构建模拟器目标，`make e2e-ios` 运行 UI 测试 |
 | 开发服务 | `make run-backend`、`make run-frontend`。Vite 服务用于开发，正式后端同源提供 SPA 构建 |
-| 安装项目工具 | `make install-project-tools` 安装 `quartet-cli` 和项目 Skills，`make install-eino-cli` 安装独立的 `eino-cli` |
+| 安装项目工具 | `make install-project-tools` 安装 `quartet-cli` 和项目 Skills |
 
 当前后端由用户手动重启。 [后端运行](backend/AGENTS.md#后端运行)
 
@@ -31,7 +31,6 @@ Quartet 是开源项目。不得提交任何用户的个人信息（如真实姓
 
 - `backend/` 是 Go 后端，`web/` 是 React/Vite SPA，`ios/` 是 SwiftUI 客户端。
 - `cmd/quartet-cli` 通过 HTTP API 驱动项目 Skills，按后端地址保存 Cookie 和 CSRF 会话。`skill/` 包含 `quartet-workflow`、`quartet-schedule`、`quartet-wechat`。
-- `cmd/eino-cli` 是独立 CLI，配置和运行时实现位于 `cmd/eino-cli/internal/`。
 
 ## 客户端事件流
 

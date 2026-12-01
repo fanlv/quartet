@@ -1,7 +1,7 @@
 # 首页发送消息 → ACP Agent 运行链路
 
 > 范围：从首页点击发送一条消息，到该消息被交给 **ACP 类型 Agent**（子进程）执行、并把流式结果推回前端的完整链路。
-> 关联：通用的「用户消息 → SSE 推送」时序（Eino / ACP 共用的事件 buffer 与 SSE 通道）见 [message-to-sse-pipeline.md](./message-to-sse-pipeline.md)。本文只展开 ACP 分支特有的部分：ACP session 初始化、子进程握手、prompt 发送、事件两跳翻译。
+> 关联：通用的「用户消息 → SSE 推送」时序见 [message-to-sse-pipeline.md](./message-to-sse-pipeline.md)。本文说明 ACP 会话初始化、子进程握手、发送 prompt 和转换事件的流程。
 
 ---
 
@@ -16,12 +16,8 @@
        │
        ▼
   JobMessage ─► jobService.SendMessage ─► 异步 runInteractive ─► JobRunner.RunIteration
-                                                                     │ switch session.Type
-                                                            "eino" ──┤── 内置 eino runner
-                                                            其它  ───┘── runACPInternal   ⭐ ACP 分支
-                                                                          │
-                              acpAgentService.GetOrCreate（缓存/新建）─────┤
-                              NewACPAgent（初始化 acpSession）────────────┘
+                                                                     │
+                              runACPInternal → 获取或创建 ACP Agent ◄─┘
                               agent.Run（单轮 prompt）
                                  │
                           backend/pkg/acp：NewConn(子进程+initialize) → session/new|load|resume
@@ -47,13 +43,13 @@
 
 **ACP agent 的识别与配置**：ACP agent 在 agent 列表里带 `modes`（session mode）与 `thoughtLevels`（思考等级）字段；前端切换 model / mode / thoughtLevel 走 `POST /api/v1/agent/config`（首页态无 session，按 agentType 生效），发送时把当前 mode / thoughtLevel 一并带出。
 
-### ② 后端路由与 ACP / eino 判定 ⭐
+### ② 后端路由与 Agent 选择
 
 `JobMessage`（`backend/cmd/web/handler/job_message.go`）：校验 job、解析请求、`/command` 快速路径分流（命令直接执行、不落库不转发 Agent），`prepareJobSend → prepareInteractiveRun` 构建运行参数并做 `resolveSessionID`——**若已有 session 的 `Type` 与本次 `agentType` 不一致，则新建 session 让新类型生效**。随后落 `user_input`，调 `jobService.SendMessage`。
 
 `jobService.SendMessage`（`backend/services/job/executor_run.go`）置 `Status=Running`、持久化 job，异步 `runInteractive` → `executeAgentTurn` → `JobRunner.RunIteration`。
 
-**判定 ACP 还是 eino 的唯一依据是 `session.Type`**（`backend/cmd/web/handler/job_runner.go` `RunIteration`）：等于 `consts.AgentTypeEino`（`"eino"`）走内置 runner，其它一律走 `runACPInternal`。session 的 `Type` 就是创建时传入的 `agentType`；ACP agent 的 `agentType` 是它的 **serve 命令字符串**（如 `claude-agent-acp` / `codex-acp`，来自 agent 列表探测）。
+Quartet 使用会话绑定的 Agent ID 与版本确定启动定义。Agent 或工作目录变更时，后续消息使用新的会话绑定。
 
 ### ③ ACP session 初始化 ⭐
 
@@ -67,7 +63,7 @@
 
 1. **启动子进程连接**（`backend/pkg/acp` `NewConn` / `NewTrackedConn`）：校验 agentType 在白名单 → 启动子进程、注入子进程标记与配置的额外 env → 建 stdio 传输（缓冲上限提高以容纳大 tool result）→ 发 `initialize` 握手（ClientInfo="quartet"），读取子进程能力 `LoadSession` / `Resume`。连接注册进全局池，有创建超时与空闲回收（默认 30 分钟）。
 2. **读持久化状态**：从 SessionStore 取上次的 ACP session id 与消息指纹 `{Count, Hash}`。
-3. **冷启动漂移检测**：磁盘 `messages.jsonl` 当前指纹与持久化指纹不一致（说明 eino Run / 摘要压缩 / 外部编辑改过磁盘）时记录告警，随后照常恢复持久化的 ACP session（子进程 session 是上下文的事实来源），恢复成功后把同步基线重对齐到当前磁盘快照。
+3. **冷启动漂移检测**：磁盘 `messages.jsonl` 当前指纹与持久化指纹不一致时记录告警，随后照常恢复持久化的 ACP session（子进程 session 是上下文的事实来源），恢复成功后把同步基线重对齐到当前磁盘快照。
 4. **恢复 / 新建 acpSession**：有旧 id 优先 `ResumeSession`，不支持 resume 则 `LoadSession`，失败则报错；无旧 id 才 `NewSession` 并持久化新 id + 指纹。恢复只依赖 ACP 原生的 session/resume 与 session/load，不再新建替代 session、也不把磁盘历史作为文本前缀重放。
 5. 组装 `ACPAgent`（持有 conn、acpSession、chatctx 上下文管理器、round.Builder、串行运行信号量）。
 
@@ -88,7 +84,7 @@
 - **第一跳**（`backend/pkg/acp` `client.go`）：子进程回发的 `session/update` 按 SessionID 找到注册的 `StreamHandler`，分派为 chunk 级回调——message chunk、thought chunk、tool call / tool call update、usage。
 - **第二跳**（`backend/services/agent/round` `builder.go`）：`round.Builder` 既实现 `agentstream.StreamHandler`，又持有 `agui.EventHandler`；把 chunk 聚合成「消息轮次」并转成 UI 事件（消息起止 / 思考起止 / 工具调用起止与结果 / token usage），含迟到 terminal 缝合逻辑保证 tool_use 与 tool_result 成对，同时增量落盘到 `messages.jsonl`。
 
-此后 agui 事件经 `Publish` 进入每 job 的事件 buffer，再由 SSE handler 推回前端——这段与 Eino 分支完全一致，细节见 [message-to-sse-pipeline.md](./message-to-sse-pipeline.md)。
+此后 agui 事件经 `Publish` 进入每 job 的事件 buffer，再由 SSE handler 推回前端。事件分发流程见 [message-to-sse-pipeline.md](./message-to-sse-pipeline.md)。
 
 ---
 
@@ -103,10 +99,10 @@
 
 ## 4. 关键约束 & 易踩坑点
 
-1. **判定依据只有 `session.Type`**：非 `eino` 即走 ACP；ACP 的 agentType 是 serve 命令字符串，不是普通标签。
+1. **会话绑定**包含 Agent ID 与版本，用来确定对应的 ACP 启动定义。
 2. **agentType / workdir 不可热切换**：二者烘焙进子进程连接，变更必须重建 agent（运行中会被拒绝）。
 3. **两个 session id 分层**：缓存 key 用 quartet 级 `sessionID`；ACP 协议级 `acpSession` 可被 reset / reconnect 更换，漂移检测与重连都围绕它。
-4. **漂移检测是每轮做的**：因为实例复用，磁盘被其它路径（eino Run / 摘要压缩 / 外部编辑）改动后，靠指纹比对触发 ACP session 重置，避免子进程上下文与磁盘错位。
+4. **每轮检查历史指纹**。发现磁盘记录变动时更新指纹基线。发现并清理孤儿尾部后，从 Agent 恢复会话。
 5. **接线顺序**：必须先 `AcquirePromptSlot` 再 `SetStreamHandler` 再 `SendPrompt`，否则上一轮残余的 `session/update` 会错误路由到本轮 handler。
 6. **仅支持纯文本 prompt**：ACP 分支当前不支持多模态附件（带附件直接报错），图片等由前端在文本里以 markdown 形式表达。
 7. **子进程生命周期**：连接进全局池，有创建超时、空闲回收、进程存活监控与透明重连；运行中通过占用标记防止被空闲回收误杀。
@@ -123,8 +119,8 @@
 | ACP 配置切换（前端） | `web/src/utils/acpConfig.ts` |
 | 路由注册 | `backend/cmd/web/api.go` |
 | 发送消息 Handler | `backend/cmd/web/handler/job_message.go` |
-| Job Runner 适配 / ACP·eino 分流 | `backend/cmd/web/handler/job_runner.go` |
-| Agent 分流（ACP / eino 执行） | `backend/cmd/web/handler/agent_run.go` |
+| Job Runner 适配 | `backend/cmd/web/handler/job_runner.go` |
+| ACP Agent 执行 | `backend/cmd/web/handler/agent_run.go` |
 | Job Service - 异步调度 | `backend/services/job/executor_run.go` |
 | ACP Service - 缓存 / 取建 | `backend/services/agent/acp/manager.go` |
 | ACP Agent - 初始化 / 单轮运行 | `backend/services/agent/acp/agent.go` |

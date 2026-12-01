@@ -49,10 +49,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/cloudwego/eino/schema"
 	"github.com/fanlv/quartet/backend/pkg/logger"
 	"github.com/fanlv/quartet/backend/types/agentstream"
 	"github.com/fanlv/quartet/backend/types/agui"
+	"github.com/fanlv/quartet/backend/types/chatmessage"
 	"github.com/fanlv/quartet/backend/types/msgextra"
 )
 
@@ -121,8 +121,8 @@ type Builder struct {
 	mu sync.Mutex
 
 	handler  agui.EventHandler
-	onFlush  func([]*schema.Message)
-	onStitch func(toolCallID string, real *schema.Message)
+	onFlush  func([]*chatmessage.Message)
+	onStitch func(toolCallID string, real *chatmessage.Message)
 
 	inMessage bool
 	inThought bool
@@ -139,8 +139,8 @@ type Builder struct {
 
 	accMessageParts []string
 	accThoughtParts []string
-	accToolCalls    []schema.ToolCall
-	accToolResults  []*schema.Message
+	accToolCalls    []chatmessage.ToolCall
+	accToolResults  []*chatmessage.Message
 
 	// Duration tracking: timestamps (unix millis) for each phase
 	msgStartedAt      int64
@@ -150,7 +150,7 @@ type Builder struct {
 	toolStartedAt     map[string]int64
 	toolFinishedAt    map[string]int64
 
-	completedMessages []*schema.Message
+	completedMessages []*chatmessage.Message
 	sawTokenUsage     bool
 
 	// logLabel is an opaque identifier the caller can attach via
@@ -223,7 +223,7 @@ func New() *Builder { return &Builder{} }
 // for a new Run. onStitch is also cleared — production callers that care
 // about late-terminal stitch must call SetStitcher after Reset (the ACP
 // runner does). Safe to call between Runs on the same Builder.
-func (b *Builder) Reset(h agui.EventHandler, onFlush func([]*schema.Message)) {
+func (b *Builder) Reset(h agui.EventHandler, onFlush func([]*chatmessage.Message)) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 
@@ -296,7 +296,7 @@ func (b *Builder) Reset(h agui.EventHandler, onFlush func([]*schema.Message)) {
 // fixes up its in-memory completedMessages before invoking this. Call
 // AFTER Reset and before feeding any events. nil disables stitching
 // (tests that don't care can skip it).
-func (b *Builder) SetStitcher(fn func(toolCallID string, real *schema.Message)) {
+func (b *Builder) SetStitcher(fn func(toolCallID string, real *chatmessage.Message)) {
 	b.mu.Lock()
 	b.onStitch = fn
 	b.mu.Unlock()
@@ -393,7 +393,7 @@ func (b *Builder) SetLogLabel(label string) {
 // stalled terminal. Without the pairing the log has a flat toolNames list
 // and the operator has to cross reference ids manually.
 // Caller must hold b.mu so b.toolStartedAt stays consistent with the read.
-func (b *Builder) missingToolEntriesLocked(tcs []schema.ToolCall, missingIDs []string) []string {
+func (b *Builder) missingToolEntriesLocked(tcs []chatmessage.ToolCall, missingIDs []string) []string {
 	if len(missingIDs) == 0 {
 		return nil
 	}
@@ -579,7 +579,7 @@ func (b *Builder) EmitPendingEnds(reason PlaceholderReason) {
 // Typical use: on Run end use ReasonCanceled when ctx was cancelled,
 // ReasonInterrupted when the Run errored, or pass ReasonInterrupted
 // unconditionally — the reason only affects placeholder content.
-func (b *Builder) CollectMessages(reason PlaceholderReason) []*schema.Message {
+func (b *Builder) CollectMessages(reason PlaceholderReason) []*chatmessage.Message {
 	b.mu.Lock()
 	msgs, onFlush := b.flushCurrentRoundDeferredLocked(reason)
 	collected := b.completedMessages
@@ -634,7 +634,7 @@ func (b *Builder) stampPendingToolsFinishedLocked() ([]string, int64) {
 // resets the accumulators. Returns the round messages + onFlush callback
 // so the caller can invoke onFlush outside the lock. Caller must hold
 // b.mu.
-func (b *Builder) flushCurrentRoundDeferredLocked(reason PlaceholderReason) ([]*schema.Message, func([]*schema.Message)) {
+func (b *Builder) flushCurrentRoundDeferredLocked(reason PlaceholderReason) ([]*chatmessage.Message, func([]*chatmessage.Message)) {
 	content := strings.Join(b.accMessageParts, "")
 	reasoning := strings.Join(b.accThoughtParts, "")
 	toolCalls := b.accToolCalls
@@ -644,8 +644,8 @@ func (b *Builder) flushCurrentRoundDeferredLocked(reason PlaceholderReason) ([]*
 		return nil, nil
 	}
 
-	assistantMsg := &schema.Message{
-		Role:             schema.Assistant,
+	assistantMsg := &chatmessage.Message{
+		Role:             chatmessage.Assistant,
 		Content:          content,
 		ReasoningContent: reasoning,
 		ToolCalls:        toolCalls,
@@ -711,7 +711,7 @@ func (b *Builder) flushCurrentRoundDeferredLocked(reason PlaceholderReason) ([]*
 
 	orderedResults := reorderToolResults(toolCalls, toolResults, reason, toolStarted, toolFinished)
 
-	roundMsgs := make([]*schema.Message, 0, 1+len(orderedResults))
+	roundMsgs := make([]*chatmessage.Message, 0, 1+len(orderedResults))
 	roundMsgs = append(roundMsgs, assistantMsg)
 	roundMsgs = append(roundMsgs, orderedResults...)
 
@@ -733,7 +733,7 @@ func (b *Builder) flushCurrentRoundDeferredLocked(reason PlaceholderReason) ([]*
 // carry the builder's running timing for each declared tool call so
 // placeholders can persist started_at / finished_at; real results already
 // embedded their own timing at OnToolCallUpdate time.
-func reorderToolResults(toolCalls []schema.ToolCall, realResults []*schema.Message, reason PlaceholderReason, toolStartedAt, toolFinishedAt map[string]int64) []*schema.Message {
+func reorderToolResults(toolCalls []chatmessage.ToolCall, realResults []*chatmessage.Message, reason PlaceholderReason, toolStartedAt, toolFinishedAt map[string]int64) []*chatmessage.Message {
 	if len(toolCalls) == 0 {
 		// No declared tool_calls: any stray tool results can only be
 		// preserved in arrival order (this path is not exercised by
@@ -741,7 +741,7 @@ func reorderToolResults(toolCalls []schema.ToolCall, realResults []*schema.Messa
 		if len(realResults) == 0 {
 			return nil
 		}
-		out := make([]*schema.Message, len(realResults))
+		out := make([]*chatmessage.Message, len(realResults))
 		copy(out, realResults)
 		return out
 	}
@@ -750,7 +750,7 @@ func reorderToolResults(toolCalls []schema.ToolCall, realResults []*schema.Messa
 	// terminal result, but if the upstream misbehaves and sends two,
 	// keep the first (the rest are dropped silently — this is the same
 	// behaviour all other builders have today).
-	realByID := make(map[string]*schema.Message, len(realResults))
+	realByID := make(map[string]*chatmessage.Message, len(realResults))
 	for _, r := range realResults {
 		if _, exists := realByID[r.ToolCallID]; exists {
 			continue
@@ -758,7 +758,7 @@ func reorderToolResults(toolCalls []schema.ToolCall, realResults []*schema.Messa
 		realByID[r.ToolCallID] = r
 	}
 
-	out := make([]*schema.Message, 0, len(toolCalls))
+	out := make([]*chatmessage.Message, 0, len(toolCalls))
 	for _, tc := range toolCalls {
 		if r, ok := realByID[tc.ID]; ok {
 			out = append(out, r)
@@ -769,7 +769,7 @@ func reorderToolResults(toolCalls []schema.ToolCall, realResults []*schema.Messa
 	return out
 }
 
-func newPlaceholder(toolCallID string, reason PlaceholderReason, startedAt, finishedAt int64) *schema.Message {
+func newPlaceholder(toolCallID string, reason PlaceholderReason, startedAt, finishedAt int64) *chatmessage.Message {
 	content := msgextra.PlaceholderPrefix + " " + string(reason)
 	extra := map[string]any{
 		msgextra.KeyPlaceholderToolResult: true,
@@ -780,15 +780,15 @@ func newPlaceholder(toolCallID string, reason PlaceholderReason, startedAt, fini
 	if finishedAt > 0 {
 		extra[msgextra.KeyFinishedAt] = finishedAt
 	}
-	return &schema.Message{
-		Role:       schema.Tool,
+	return &chatmessage.Message{
+		Role:       chatmessage.Tool,
 		Content:    content,
 		ToolCallID: toolCallID,
 		Extra:      extra,
 	}
 }
 
-func isPlaceholder(m *schema.Message) bool {
+func isPlaceholder(m *chatmessage.Message) bool {
 	if m == nil || m.Extra == nil {
 		return false
 	}
@@ -845,7 +845,7 @@ const flushSlowThreshold = 500 * time.Millisecond
 // longer than flushSlowThreshold. label identifies the trigger site so a
 // single log line is enough to localise the slow path. Caller must already
 // have ensured fn != nil and len(msgs) > 0.
-func (b *Builder) invokeFlush(label string, fn func([]*schema.Message), msgs []*schema.Message) {
+func (b *Builder) invokeFlush(label string, fn func([]*chatmessage.Message), msgs []*chatmessage.Message) {
 	start := time.Now()
 	fn(msgs)
 	if cost := time.Since(start); cost >= flushSlowThreshold {
@@ -870,8 +870,8 @@ func (b *Builder) OnMessageChunk(text string) {
 		thoughtEndedAt    int64
 		msgStartedAt      int64
 		supersededTs      int64
-		flushMsgs         []*schema.Message
-		flushFn           func([]*schema.Message)
+		flushMsgs         []*chatmessage.Message
+		flushFn           func([]*chatmessage.Message)
 		supersededToolIDs []string
 	)
 
@@ -948,8 +948,8 @@ func (b *Builder) OnThoughtChunk(text string) {
 		msgEndedAt        int64
 		thoughtStartedAt  int64
 		supersededTs      int64
-		flushMsgs         []*schema.Message
-		flushFn           func([]*schema.Message)
+		flushMsgs         []*chatmessage.Message
+		flushFn           func([]*chatmessage.Message)
 		supersededToolIDs []string
 	)
 
@@ -1070,9 +1070,9 @@ func (b *Builder) OnToolCall(id, title string) {
 		endedThought = true
 		b.thoughtFinishedAt = now
 	}
-	b.accToolCalls = append(b.accToolCalls, schema.ToolCall{
+	b.accToolCalls = append(b.accToolCalls, chatmessage.ToolCall{
 		ID:       id,
-		Function: schema.FunctionCall{Name: title},
+		Function: chatmessage.FunctionCall{Name: title},
 	})
 	if b.toolStartedAt == nil {
 		b.toolStartedAt = make(map[string]int64)
@@ -1108,8 +1108,8 @@ func (b *Builder) OnToolCallUpdate(id, content string, status agentstream.ToolCa
 		resultForHandler string
 		success          bool
 		toolFinishedAt   int64
-		flushMsgs        []*schema.Message
-		flushFn          func([]*schema.Message)
+		flushMsgs        []*chatmessage.Message
+		flushFn          func([]*chatmessage.Message)
 	)
 
 	b.mu.Lock()
@@ -1247,8 +1247,8 @@ func (b *Builder) OnToolCallUpdate(id, content string, status agentstream.ToolCa
 			}
 		}
 
-		b.accToolResults = append(b.accToolResults, &schema.Message{
-			Role:       schema.Tool,
+		b.accToolResults = append(b.accToolResults, &chatmessage.Message{
+			Role:       chatmessage.Tool,
 			Content:    resultContent,
 			ToolCallID: id,
 			Extra:      toolExtra,
@@ -1359,8 +1359,8 @@ func (b *Builder) handleLateTerminalStitchLocked(id, content string, status agen
 		}
 	}
 	toolExtra[msgextra.KeyFinishedAt] = finishedAt
-	real := &schema.Message{
-		Role:       schema.Tool,
+	real := &chatmessage.Message{
+		Role:       chatmessage.Tool,
 		Content:    resultContent,
 		ToolCallID: id,
 		Extra:      toolExtra,
@@ -1371,7 +1371,7 @@ func (b *Builder) handleLateTerminalStitchLocked(id, content string, status agen
 	memoryStitched := false
 	for i := len(b.completedMessages) - 1; i >= 0; i-- {
 		m := b.completedMessages[i]
-		if m == nil || m.Role != schema.Tool || m.ToolCallID != id {
+		if m == nil || m.Role != chatmessage.Tool || m.ToolCallID != id {
 			continue
 		}
 		if !isPlaceholder(m) {

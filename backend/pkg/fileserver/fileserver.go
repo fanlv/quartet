@@ -1,16 +1,11 @@
-// Package fileserver is the storage abstraction used by all repository and
-// handler code that reads or writes files. It currently wraps a local
-// implementation (process-in-memory calls into the upstream SDK's local
-// client), but the Storage / FileManager interfaces are the same ones served
-// by a remote file server — so a future remote-backed implementation can be
-// swapped in without touching callers.
-//
-// Scope: files + JSONL. Agent runtime tools use their own execution backend.
+// Package fileserver provides local file and JSONL storage for Quartet.
 package fileserver
 
 import (
 	"bufio"
 	"bytes"
+	"encoding/base64"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -18,28 +13,20 @@ import (
 	"strings"
 	"sync"
 
-	sdkSandbox "github.com/deep-agent/sandbox/sdk/go"
-	localSandbox "github.com/deep-agent/sandbox/sdk/go/local"
-	sbmodel "github.com/deep-agent/sandbox/types/model"
 	fsmodel "github.com/fanlv/quartet/backend/pkg/fileserver/model"
 )
 
-// FileManager is the file-only capability surface (read/write/list/delete/
-// stat/glob/temp/...). It is Quartet-local; the adapter below translates to
-// the current upstream SDK.
+// FileManager provides the file operations used by repositories and handlers.
 type FileManager interface {
 	FileRead(req *fsmodel.FileReadRequest) (*fsmodel.FileReadResult, error)
 	FileWrite(req *fsmodel.FileWriteRequest) error
 	FileList(req *fsmodel.FileListRequest) (*fsmodel.FileListResult, error)
 	FileDelete(req *fsmodel.FileDeleteRequest) error
 	FileMove(req *fsmodel.FileMoveRequest) error
-	FileCopy(req *fsmodel.FileCopyRequest) error
 	MkDir(req *fsmodel.MkDirRequest) error
 	FileExists(path string) (*fsmodel.FileExistsResult, error)
 	FileUpload(filename string, reader io.Reader, destPath string) (*fsmodel.FileUploadResult, error)
-	FileDownload(filePath string) (io.ReadCloser, string, error)
-	FileCreateTemp(req *fsmodel.FileCreateTempRequest) (*fsmodel.FileCreateTempResult, error)
-	FileGlob(req *fsmodel.FileGlobRequest) (*fsmodel.FileGlobResult, error)
+	FileDownload(filePath string) (io.ReadCloser, error)
 	FileEvalSymlinks(req *fsmodel.FileEvalSymlinksRequest) (*fsmodel.FileEvalSymlinksResult, error)
 	FileAppend(req *fsmodel.FileAppendRequest) error
 	FileStat(req *fsmodel.FileStatRequest) (*fsmodel.FileStatResult, error)
@@ -57,36 +44,11 @@ type Storage interface {
 	JSONLAppendLine(req *fsmodel.JSONLAppendRequest) error
 }
 
-type upstreamStorage interface {
-	sdkSandbox.FileManager
-	sdkSandbox.JSONLReader
-}
-
-type adapter struct {
-	up upstreamStorage
-}
-
-// localAdapter overrides FileUpload with a direct-to-disk streaming
-// implementation. The embedded adapter's upstream is always the in-process
-// local client, so writing straight to the destination file (after the same
-// path-safety checks) avoids the upstream SDK's io.ReadAll buffer that would
-// otherwise pin the whole upload in memory during concurrent uploads.
-//
-// The streaming path is selected by construction, not by type-asserting the
-// upstream at call time: any future remote-backed Storage gets a separate
-// adapter (and should implement its own streaming path against its transport)
-// rather than falling back to this one and silently re-introducing the buffer.
-type localAdapter struct {
-	*adapter
-}
+type localStorage struct{}
 
 const UploadTempPrefix = ".upload-"
 
-var (
-	localOnce      sync.Once
-	localInst      Storage
-	uploadCommitMu sync.Mutex
-)
+var uploadCommitMu sync.Mutex
 
 // WithUploadCommitLock keeps a final upload rename from racing a cleanup
 // check and unlink of the previously committed file. Upload streaming runs
@@ -97,25 +59,18 @@ func WithUploadCommitLock(action func() error) error {
 	return action()
 }
 
-// GetStorage returns the process-wide local Storage singleton. The local
-// client is stateless, so sharing a single instance across goroutines is safe.
+// GetStorage returns the local file and JSONL storage implementation.
 func GetStorage() Storage {
-	localOnce.Do(func() {
-		localInst = NewLocal()
-	})
-	return localInst
+	return localStorage{}
 }
 
-// GetFileManager returns the same local singleton, narrowed to FileManager
-// for callers that don't need JSONL.
+// GetFileManager narrows local storage to its file operations.
 func GetFileManager() FileManager {
 	return GetStorage()
 }
 
-// NewLocal returns a fresh local Storage. Prefer GetStorage unless you
-// specifically need an isolated instance.
 func NewLocal() Storage {
-	return &localAdapter{adapter: &adapter{up: localSandbox.NewClient()}}
+	return GetStorage()
 }
 
 // UserHomeDir returns the current user's home directory via the local client.
@@ -136,84 +91,149 @@ func TempDir() (string, error) {
 	return r.Path, nil
 }
 
-func (a *adapter) FileRead(req *fsmodel.FileReadRequest) (*fsmodel.FileReadResult, error) {
-	r, err := a.up.FileRead(&sbmodel.FileReadRequest{File: req.File, Base64: req.Base64})
+func (localStorage) FileRead(req *fsmodel.FileReadRequest) (*fsmodel.FileReadResult, error) {
+	path, err := cleanPath(req.File)
 	if err != nil {
 		return nil, err
 	}
-	return &fsmodel.FileReadResult{Content: r.Content}, nil
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read file: %w", err)
+	}
+	if req.Base64 {
+		return &fsmodel.FileReadResult{Content: base64.StdEncoding.EncodeToString(data)}, nil
+	}
+	return &fsmodel.FileReadResult{Content: string(data)}, nil
 }
 
-func (a *adapter) FileWrite(req *fsmodel.FileWriteRequest) error {
-	return a.up.FileWrite(&sbmodel.FileWriteRequest{
-		File:    req.File,
-		Content: req.Content,
-		Base64:  req.Base64,
-		Mode:    req.Mode,
-		Atomic:  req.Atomic,
-	})
+func (localStorage) FileWrite(req *fsmodel.FileWriteRequest) error {
+	path, err := cleanPath(req.File)
+	if err != nil {
+		return err
+	}
+	var data []byte
+	if req.Base64 {
+		data, err = base64.StdEncoding.DecodeString(req.Content)
+		if err != nil {
+			return fmt.Errorf("invalid base64 content: %w", err)
+		}
+	} else {
+		data = []byte(req.Content)
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return fmt.Errorf("failed to create directory: %w", err)
+	}
+
+	mode := os.FileMode(req.Mode)
+	if mode == 0 {
+		mode = 0o644
+		if req.Atomic {
+			if info, err := os.Stat(path); err == nil {
+				mode = info.Mode().Perm()
+			}
+		}
+	}
+	if req.Atomic {
+		return atomicWriteFile(path, data, mode)
+	}
+	return os.WriteFile(path, data, mode)
 }
 
-func (a *adapter) FileList(req *fsmodel.FileListRequest) (*fsmodel.FileListResult, error) {
-	r, err := a.up.FileList(&sbmodel.FileListRequest{Path: req.Path})
+func atomicWriteFile(path string, data []byte, mode os.FileMode) error {
+	dir := filepath.Dir(path)
+	file, err := os.CreateTemp(dir, ".atomic-*")
+	if err != nil {
+		return err
+	}
+	defer func() {
+		_ = file.Close()
+		_ = os.Remove(file.Name())
+	}()
+	if _, err := file.Write(data); err != nil {
+		return err
+	}
+	if err := file.Chmod(mode); err != nil {
+		return err
+	}
+	if err := file.Sync(); err != nil {
+		return err
+	}
+	if err := file.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(file.Name(), path); err != nil {
+		return err
+	}
+	if parent, err := os.Open(dir); err == nil {
+		_ = parent.Sync()
+		_ = parent.Close()
+	}
+	return nil
+}
+
+func (localStorage) FileList(req *fsmodel.FileListRequest) (*fsmodel.FileListResult, error) {
+	path, err := cleanPath(req.Path)
 	if err != nil {
 		return nil, err
 	}
-	files := make([]fsmodel.FileInfo, 0, len(r.Files))
-	for _, f := range r.Files {
+	entries, err := os.ReadDir(path)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list directory: %w", err)
+	}
+	files := make([]fsmodel.FileInfo, 0, len(entries))
+	for _, entry := range entries {
+		info, err := entry.Info()
+		if err != nil {
+			continue
+		}
 		files = append(files, fsmodel.FileInfo{
-			Name:        f.Name,
-			Path:        f.Path,
-			Size:        f.Size,
-			IsDir:       f.IsDir,
-			Mode:        f.Mode,
-			ModTimeUnix: f.ModTimeUnix,
+			Name:        entry.Name(),
+			Path:        filepath.Join(req.Path, entry.Name()),
+			Size:        info.Size(),
+			IsDir:       entry.IsDir(),
+			Mode:        info.Mode().String(),
+			ModTimeUnix: info.ModTime().Unix(),
 		})
 	}
 	return &fsmodel.FileListResult{Files: files}, nil
 }
 
-func (a *adapter) FileDelete(req *fsmodel.FileDeleteRequest) error {
-	return a.up.FileDelete(&sbmodel.FileDeleteRequest{Path: req.Path})
-}
-
-func (a *adapter) FileMove(req *fsmodel.FileMoveRequest) error {
-	return a.up.FileMove(&sbmodel.FileMoveRequest{Source: req.Source, Destination: req.Destination})
-}
-
-func (a *adapter) FileCopy(req *fsmodel.FileCopyRequest) error {
-	return a.up.FileCopy(&sbmodel.FileCopyRequest{Source: req.Source, Destination: req.Destination})
-}
-
-func (a *adapter) MkDir(req *fsmodel.MkDirRequest) error {
-	return a.up.MkDir(&sbmodel.MkDirRequest{Path: req.Path})
-}
-
-func (a *adapter) FileExists(path string) (*fsmodel.FileExistsResult, error) {
-	r, err := a.up.FileExists(path)
+func (localStorage) FileDelete(req *fsmodel.FileDeleteRequest) error {
+	path, err := cleanPath(req.Path)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	return &fsmodel.FileExistsResult{Exists: r.Exists}, nil
+	return os.RemoveAll(path)
 }
 
-func (a *adapter) FileUpload(filename string, reader io.Reader, destPath string) (*fsmodel.FileUploadResult, error) {
-	// Generic path for non-local adapters: delegate to the upstream SDK.
-	// The in-process local client has a streaming override in localAdapter
-	// below; any future remote-backed adapter should either provide its
-	// own streaming path or live with the SDK's buffering semantics here.
-	r, err := a.up.FileUpload(filename, reader, destPath)
+func (localStorage) FileMove(req *fsmodel.FileMoveRequest) error {
+	src, err := cleanPath(req.Source)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	return &fsmodel.FileUploadResult{File: r.File, Size: r.Size}, nil
+	dst, err := cleanPath(req.Destination)
+	if err != nil {
+		return err
+	}
+	return os.Rename(src, dst)
 }
 
-// FileUpload streams the request body straight to disk, bypassing the
-// upstream SDK's io.ReadAll so concurrent large uploads don't accumulate
-// in memory. Only applicable to localAdapter — the upstream is guaranteed
-// to be the in-process local client by construction.
-func (a *localAdapter) FileUpload(filename string, reader io.Reader, destPath string) (*fsmodel.FileUploadResult, error) {
+func (localStorage) MkDir(req *fsmodel.MkDirRequest) error {
+	path, err := cleanPath(req.Path)
+	if err != nil {
+		return err
+	}
+	return os.MkdirAll(path, 0o755)
+}
+
+func (s localStorage) FileExists(path string) (*fsmodel.FileExistsResult, error) {
+	stat, err := s.FileStat(&fsmodel.FileStatRequest{Path: path})
+	return &fsmodel.FileExistsResult{Exists: err == nil && stat.Exists}, nil
+}
+
+// FileUpload streams into the destination directory and publishes the file
+// with a rename once the body has been copied successfully.
+func (localStorage) FileUpload(filename string, reader io.Reader, destPath string) (*fsmodel.FileUploadResult, error) {
 	if strings.HasSuffix(destPath, "/") {
 		// filepath.Join alone does NOT guarantee the result stays
 		// inside destPath — a filename containing "../" would resolve
@@ -263,78 +283,94 @@ func (a *localAdapter) FileUpload(filename string, reader io.Reader, destPath st
 	return &fsmodel.FileUploadResult{File: destPath, Size: size}, nil
 }
 
-func (a *adapter) FileDownload(filePath string) (io.ReadCloser, string, error) {
-	return a.up.FileDownload(filePath)
-}
-
-func (a *adapter) FileCreateTemp(req *fsmodel.FileCreateTempRequest) (*fsmodel.FileCreateTempResult, error) {
-	r, err := a.up.FileCreateTemp(&sbmodel.FileCreateTempRequest{
-		Dir:     req.Dir,
-		Pattern: req.Pattern,
-		Content: req.Content,
-		Base64:  req.Base64,
-		Mode:    req.Mode,
-	})
+func (localStorage) FileDownload(filePath string) (io.ReadCloser, error) {
+	file, err := os.Open(filePath)
 	if err != nil {
 		return nil, err
 	}
-	return &fsmodel.FileCreateTempResult{File: r.File}, nil
+	info, err := file.Stat()
+	if err != nil {
+		_ = file.Close()
+		return nil, err
+	}
+	if info.IsDir() {
+		_ = file.Close()
+		return nil, fmt.Errorf("path is a directory, not a file")
+	}
+	return file, nil
 }
 
-func (a *adapter) FileGlob(req *fsmodel.FileGlobRequest) (*fsmodel.FileGlobResult, error) {
-	r, err := a.up.FileGlob(&sbmodel.FileGlobRequest{Path: req.Path, Pattern: req.Pattern, Limit: req.Limit})
+func (localStorage) FileEvalSymlinks(req *fsmodel.FileEvalSymlinksRequest) (*fsmodel.FileEvalSymlinksResult, error) {
+	path, err := cleanPath(req.Path)
 	if err != nil {
 		return nil, err
 	}
-	files := append([]string(nil), r.Files...)
-	return &fsmodel.FileGlobResult{Files: files, Count: r.Count, Truncated: r.Truncated, Output: r.Output}, nil
-}
-
-func (a *adapter) FileEvalSymlinks(req *fsmodel.FileEvalSymlinksRequest) (*fsmodel.FileEvalSymlinksResult, error) {
-	r, err := a.up.FileEvalSymlinks(&sbmodel.FileEvalSymlinksRequest{Path: req.Path})
+	resolved, err := filepath.EvalSymlinks(path)
 	if err != nil {
 		return nil, err
 	}
-	return &fsmodel.FileEvalSymlinksResult{ResolvedPath: r.ResolvedPath}, nil
+	return &fsmodel.FileEvalSymlinksResult{ResolvedPath: resolved}, nil
 }
 
-func (a *adapter) FileAppend(req *fsmodel.FileAppendRequest) error {
-	return a.up.FileAppend(&sbmodel.FileAppendRequest{File: req.File, Content: req.Content})
+func (localStorage) FileAppend(req *fsmodel.FileAppendRequest) error {
+	path, err := cleanPath(req.File)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	file, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		return err
+	}
+	_, writeErr := file.WriteString(req.Content)
+	return errors.Join(writeErr, file.Close())
 }
 
-func (a *adapter) FileStat(req *fsmodel.FileStatRequest) (*fsmodel.FileStatResult, error) {
-	r, err := a.up.FileStat(&sbmodel.FileStatRequest{Path: req.Path})
+func (localStorage) FileStat(req *fsmodel.FileStatRequest) (*fsmodel.FileStatResult, error) {
+	path, err := cleanPath(req.Path)
+	if err != nil {
+		return nil, err
+	}
+	info, err := os.Stat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return &fsmodel.FileStatResult{}, nil
+	}
 	if err != nil {
 		return nil, err
 	}
 	return &fsmodel.FileStatResult{
-		Exists:      r.Exists,
-		IsDir:       r.IsDir,
-		Size:        r.Size,
-		Mode:        r.Mode,
-		ModTimeUnix: r.ModTimeUnix,
+		Exists:      true,
+		IsDir:       info.IsDir(),
+		Size:        info.Size(),
+		Mode:        info.Mode().String(),
+		ModTimeUnix: info.ModTime().Unix(),
 	}, nil
 }
 
-func (a *adapter) TempDir() (*fsmodel.TempDirResult, error) {
-	r, err := a.up.TempDir()
-	if err != nil {
-		return nil, err
-	}
-	return &fsmodel.TempDirResult{Path: r.Path}, nil
+func (localStorage) TempDir() (*fsmodel.TempDirResult, error) {
+	return &fsmodel.TempDirResult{Path: os.TempDir()}, nil
 }
 
-func (a *adapter) UserHomeDir() (*fsmodel.UserHomeDirResult, error) {
-	r, err := a.up.UserHomeDir()
+func (localStorage) UserHomeDir() (*fsmodel.UserHomeDirResult, error) {
+	home, err := os.UserHomeDir()
 	if err != nil {
 		return nil, err
 	}
-	return &fsmodel.UserHomeDirResult{Path: r.Path}, nil
+	return &fsmodel.UserHomeDirResult{Path: home}, nil
+}
+
+func cleanPath(path string) (string, error) {
+	if path == "" {
+		return "", fmt.Errorf("invalid path: path cannot be empty")
+	}
+	return filepath.Clean(path), nil
 }
 
 const jsonlReadBufferSize = 64 * 1024
 
-func (a *localAdapter) JSONLCountLines(req *fsmodel.JSONLCountRequest) (*fsmodel.JSONLCountResult, error) {
+func (localStorage) JSONLCountLines(req *fsmodel.JSONLCountRequest) (*fsmodel.JSONLCountResult, error) {
 	f, err := os.Open(req.File)
 	if err != nil {
 		return nil, err
@@ -357,7 +393,7 @@ func (a *localAdapter) JSONLCountLines(req *fsmodel.JSONLCountRequest) (*fsmodel
 	}
 }
 
-func (a *localAdapter) JSONLReadLines(req *fsmodel.JSONLReadRequest) (*fsmodel.JSONLReadResult, error) {
+func (localStorage) JSONLReadLines(req *fsmodel.JSONLReadRequest) (*fsmodel.JSONLReadResult, error) {
 	f, err := os.Open(req.File)
 	if err != nil {
 		return nil, err
@@ -403,37 +439,11 @@ func discardJSONLLine(reader *bufio.Reader) (bool, error) {
 	}
 }
 
-// JSONLReadTail is the generic adapter fallback. The current public constructor
-// returns localAdapter, whose override below performs an actual reverse range
-// read; a future remote adapter should provide an equivalent ranged operation.
-func (a *adapter) JSONLReadTail(req *fsmodel.JSONLTailRequest) (*fsmodel.JSONLTailResult, error) {
-	if req.Count <= 0 {
-		return nil, fmt.Errorf("count must be positive")
-	}
-	read, err := a.FileRead(&fsmodel.FileReadRequest{File: req.File})
-	if err != nil {
-		return nil, err
-	}
-	if req.BeforeOffset > int64(len(read.Content)) {
-		return nil, fmt.Errorf("before offset %d exceeds file size %d", req.BeforeOffset, len(read.Content))
-	}
-	return jsonlTailFromBytes([]byte(read.Content), req.BeforeOffset, req.Count), nil
-}
-
 // JSONLReadTail reads only the suffix needed for a reverse page. A bounded
 // doubling window keeps the common case to one ReadAt while still supporting
 // unusually large individual records without imposing a line-size limit.
-func (a *localAdapter) JSONLReadTail(req *fsmodel.JSONLTailRequest) (*fsmodel.JSONLTailResult, error) {
+func (localStorage) JSONLReadTail(req *fsmodel.JSONLTailRequest) (*fsmodel.JSONLTailResult, error) {
 	return readJSONLTailFile(req.File, req.BeforeOffset, req.Count)
-}
-
-func jsonlTailFromBytes(content []byte, beforeOffset int64, count int) *fsmodel.JSONLTailResult {
-	fileSize := int64(len(content))
-	end := beforeOffset
-	if end <= 0 || end > fileSize {
-		end = fileSize
-	}
-	return jsonlTailWindow(content[:end], 0, end, fileSize, count)
 }
 
 func readJSONLTailFile(file string, beforeOffset int64, count int) (*fsmodel.JSONLTailResult, error) {
@@ -535,7 +545,49 @@ func jsonlTailWindow(buf []byte, absoluteStart, end, fileSize int64, count int) 
 	}
 }
 
-func (a *adapter) JSONLAppendLine(req *fsmodel.JSONLAppendRequest) error {
-	jsonLines := append([]string(nil), req.JSONString...)
-	return a.up.JSONLAppendLine(&sbmodel.JSONLAppendRequest{File: req.File, JSONString: jsonLines})
+func (localStorage) JSONLAppendLine(req *fsmodel.JSONLAppendRequest) error {
+	for index, line := range req.JSONString {
+		if strings.TrimSpace(line) == "" {
+			return fmt.Errorf("json_string[%d] is empty", index)
+		}
+	}
+
+	file, err := os.OpenFile(req.File, os.O_APPEND|os.O_CREATE|os.O_RDWR, 0o644)
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		return err
+	}
+
+	writer := bufio.NewWriter(file)
+	if info.Size() > 0 {
+		// Older files may omit the final newline. Separate the new record
+		// from the last one while holding the caller's per-file write lock.
+		var last [1]byte
+		if _, err := file.ReadAt(last[:], info.Size()-1); err != nil {
+			return err
+		}
+		if last[0] != '\n' {
+			if err := writer.WriteByte('\n'); err != nil {
+				return err
+			}
+		}
+	}
+	for _, line := range req.JSONString {
+		if _, err := writer.WriteString(line); err != nil {
+			return err
+		}
+		if !strings.HasSuffix(line, "\n") {
+			if err := writer.WriteByte('\n'); err != nil {
+				return err
+			}
+		}
+	}
+	if err := writer.Flush(); err != nil {
+		return err
+	}
+	return file.Sync()
 }

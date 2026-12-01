@@ -3,8 +3,8 @@ package job
 import (
 	"context"
 
-	"github.com/cloudwego/eino/schema"
 	"github.com/fanlv/quartet/backend/types/agui"
+	"github.com/fanlv/quartet/backend/types/chatmessage"
 	"github.com/fanlv/quartet/backend/types/model"
 )
 
@@ -18,7 +18,7 @@ type JobRunner interface {
 
 	// RunIteration executes one Agent turn on the given session with the messages.
 	// Agent events are delivered via the handler callback.
-	RunIteration(ctx context.Context, sessionID string, messages []*schema.Message, handler agui.EventHandler) error
+	RunIteration(ctx context.Context, sessionID string, messages []*chatmessage.Message, handler agui.EventHandler) error
 
 	// SessionModelID returns the canonical usage-attribution model currently
 	// bound to sessionID. Returns "" when the session is unknown or has no

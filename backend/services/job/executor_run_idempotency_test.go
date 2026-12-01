@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cloudwego/eino/schema"
 	"github.com/fanlv/quartet/backend/repository"
 	"github.com/fanlv/quartet/backend/types/agui"
+	"github.com/fanlv/quartet/backend/types/chatmessage"
 	"github.com/fanlv/quartet/backend/types/model"
 )
 
@@ -136,7 +136,7 @@ func (r *idempotencyTestRunner) InitSession(context.Context, string, *model.Sess
 	return "session-idempotency", nil
 }
 
-func (r *idempotencyTestRunner) RunIteration(ctx context.Context, _ string, _ []*schema.Message, _ agui.EventHandler) error {
+func (r *idempotencyTestRunner) RunIteration(ctx context.Context, _ string, _ []*chatmessage.Message, _ agui.EventHandler) error {
 	r.calls.Add(1)
 	r.startOnce.Do(func() { close(r.started) })
 	if r.release != nil {
@@ -183,7 +183,7 @@ func idempotencyTestOptions(clientMessageID, content string) *SendMessageOptions
 		SessionID:            "session-idempotency",
 		IdempotencySessionID: "session-idempotency",
 		ClientMessageID:      clientMessageID,
-		Messages:             []*schema.Message{schema.UserMessage(content)},
+		Messages:             []*chatmessage.Message{chatmessage.UserMessage(content)},
 	}
 }
 

@@ -146,17 +146,6 @@ func registerRoutes(s *server.Hertz, h *handler.Handler) {
 
 	config := api.Group("/config")
 
-	// eino tab: model catalog + system prompt owned by the standalone
-	// eino-cli binary; these handlers only exec `eino-cli ...` and pass JSON
-	// through (secrets never touch quartet storage).
-	einoCfg := config.Group("/eino")
-	einoModel := einoCfg.Group("/model")
-	einoModel.GET("/list", permit(auth.PermissionConfigRead), h.GetEinoModelList)
-	einoModel.POST("/create", permit(auth.PermissionConfigWrite), h.CreateEinoModel)
-	einoModel.DELETE("/:modelId", permit(auth.PermissionConfigWrite), h.DeleteEinoModel)
-	einoCfg.GET("/system-prompt", permit(auth.PermissionConfigRead), h.GetEinoSystemPrompt)
-	einoCfg.POST("/system-prompt", permit(auth.PermissionConfigWrite), h.SaveEinoSystemPrompt)
-
 	settings := config.Group("/settings")
 	settings.GET("/get", permit(auth.PermissionConfigRead), h.GetSettings)
 	settings.POST("/save", permit(auth.PermissionConfigWrite), h.SaveSettings)

@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cloudwego/eino/schema"
 	"github.com/fanlv/quartet/backend/repository"
 	"github.com/fanlv/quartet/backend/types/agui"
+	"github.com/fanlv/quartet/backend/types/chatmessage"
 	"github.com/fanlv/quartet/backend/types/model"
 	typepath "github.com/fanlv/quartet/backend/types/path"
 )
@@ -123,7 +123,7 @@ func (r *lifecycleCancellableRunner) InitSession(context.Context, string, *model
 	return "lifecycle-session", nil
 }
 
-func (r *lifecycleCancellableRunner) RunIteration(ctx context.Context, _ string, _ []*schema.Message, _ agui.EventHandler) error {
+func (r *lifecycleCancellableRunner) RunIteration(ctx context.Context, _ string, _ []*chatmessage.Message, _ agui.EventHandler) error {
 	r.once.Do(func() { close(r.started) })
 	<-ctx.Done()
 	close(r.canceled)
@@ -143,7 +143,7 @@ func (r *lifecycleSingleAttemptRunner) InitSession(context.Context, string, *mod
 	return "single-resume-session", nil
 }
 
-func (r *lifecycleSingleAttemptRunner) RunIteration(context.Context, string, []*schema.Message, agui.EventHandler) error {
+func (r *lifecycleSingleAttemptRunner) RunIteration(context.Context, string, []*chatmessage.Message, agui.EventHandler) error {
 	if r.calls.Add(1) != 1 {
 		return errors.New("unexpected second scheduler attempt")
 	}

@@ -15,12 +15,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/cloudwego/eino/schema"
 	"github.com/fanlv/quartet/backend/pkg/logger"
 	"github.com/fanlv/quartet/backend/pkg/shellhook"
 	"github.com/fanlv/quartet/backend/pkg/tokenizer"
 	"github.com/fanlv/quartet/backend/services/usagestats"
 	"github.com/fanlv/quartet/backend/types/agui"
+	"github.com/fanlv/quartet/backend/types/chatmessage"
 	"github.com/fanlv/quartet/backend/types/consts"
 	"github.com/fanlv/quartet/backend/types/model"
 	"github.com/fanlv/quartet/backend/types/msgextra"
@@ -461,8 +461,8 @@ func (s *serviceImpl) executeNode(ctx context.Context, run *model.GraphRun, node
 			return nodeOutcome{}, err
 		}
 		startedAt := time.Now().UnixMilli()
-		userMsg := &schema.Message{
-			Role:    schema.User,
+		userMsg := &chatmessage.Message{
+			Role:    chatmessage.User,
 			Content: prompt,
 			Extra: map[string]any{
 				msgextra.KeyStartedAt: startedAt,
@@ -497,7 +497,7 @@ func (s *serviceImpl) executeNode(ctx context.Context, run *model.GraphRun, node
 			notify(sessionID)
 		}
 		modelID := firstNonEmpty(runner.SessionModelID(sessionID), node.Config.ModelID)
-		result := s.runPromptWithRetries(ctx, run.ID, run.JobID, sessionID, node.ID, key, runner, []*schema.Message{userMsg})
+		result := s.runPromptWithRetries(ctx, run.ID, run.JobID, sessionID, node.ID, key, runner, []*chatmessage.Message{userMsg})
 		if result.err != nil {
 			return nodeOutcome{output: result.handler.AccumulatedContent(), sessionID: sessionID, usage: result.usage, modelID: modelID}, withGraphRetryCount(result.err, result.retryCount)
 		}
@@ -548,8 +548,8 @@ func (s *serviceImpl) executeClarifyNode(ctx context.Context, run *model.GraphRu
 	prompt := node.Config.Prompt + buildOutputProtocolSuffix(node.Config.OutputVariables)
 	prompt = substituteVariables(prompt, mergeLoopVars(vars, loopVars), disabled)
 	startedAt := time.Now().UnixMilli()
-	userMsg := &schema.Message{
-		Role:    schema.User,
+	userMsg := &chatmessage.Message{
+		Role:    chatmessage.User,
 		Content: prompt,
 		Extra: map[string]any{
 			msgextra.KeyStartedAt: startedAt,
@@ -567,7 +567,7 @@ func (s *serviceImpl) executeClarifyNode(ctx context.Context, run *model.GraphRu
 	if notify != nil {
 		notify(sessionID)
 	}
-	result := s.runPromptWithRetries(ctx, run.ID, run.JobID, sessionID, node.ID, key, runner, []*schema.Message{userMsg})
+	result := s.runPromptWithRetries(ctx, run.ID, run.JobID, sessionID, node.ID, key, runner, []*chatmessage.Message{userMsg})
 	if result.err != nil {
 		return nodeOutcome{output: result.handler.AccumulatedContent(), sessionID: sessionID, usage: result.usage, modelID: modelID}, withGraphRetryCount(result.err, result.retryCount)
 	}
@@ -1314,7 +1314,7 @@ type graphEventHandler struct {
 var _ agui.EventHandler = (*graphEventHandler)(nil)
 var _ agui.BoundaryTimestampSetter = (*graphEventHandler)(nil)
 
-func (s *serviceImpl) newGraphEventHandler(ctx context.Context, runID, jobID, sessionID, nodeID string, key model.GraphInstanceKey, messages []*schema.Message) *graphEventHandler {
+func (s *serviceImpl) newGraphEventHandler(ctx context.Context, runID, jobID, sessionID, nodeID string, key model.GraphInstanceKey, messages []*chatmessage.Message) *graphEventHandler {
 	usage := usagestats.NewAccumulator()
 	usage.SetImageEstimate(tokenizer.MessagesImageTokenCounter(ctx, messages))
 	return &graphEventHandler{

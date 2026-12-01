@@ -11,11 +11,11 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/cloudwego/eino/schema"
 	"github.com/cloudwego/hertz/pkg/app"
 	"github.com/fanlv/quartet/backend/pkg/httputil"
 	"github.com/fanlv/quartet/backend/pkg/tokenizer"
 	"github.com/fanlv/quartet/backend/repository"
+	"github.com/fanlv/quartet/backend/types/chatmessage"
 	"github.com/fanlv/quartet/backend/types/model"
 	"github.com/fanlv/quartet/backend/types/msgextra"
 )
@@ -60,7 +60,7 @@ func (h *Handler) GetSessionMessages(ctx context.Context, c *app.RequestContext)
 	// no-query behaviour full-history avoids changing internal/debug callers in
 	// the same release while both shipped clients move to the paged contract.
 	paged := strings.EqualFold(strings.TrimSpace(string(c.Query("paged"))), "true")
-	var chatMessages []*schema.Message
+	var chatMessages []*chatmessage.Message
 	var sourceOffsets []int64
 	var pageInfo *model.MessagePageInfo
 	if paged {
@@ -120,7 +120,7 @@ func (h *Handler) GetSessionMessages(ctx context.Context, c *app.RequestContext)
 	messages := make([]model.HistoryMessage, 0, len(chatMessages))
 
 	for i, msg := range chatMessages {
-		if msg.Role == schema.System {
+		if msg.Role == chatmessage.System {
 			continue
 		}
 
@@ -133,11 +133,11 @@ func (h *Handler) GetSessionMessages(ctx context.Context, c *app.RequestContext)
 			var textParts []string
 			for _, part := range msg.UserInputMultiContent {
 				switch part.Type {
-				case schema.ChatMessagePartTypeText:
+				case chatmessage.TextPart:
 					if part.Text != "" {
 						textParts = append(textParts, part.Text)
 					}
-				case schema.ChatMessagePartTypeImageURL:
+				case chatmessage.ImagePart:
 					if part.Image != nil {
 						if lp, ok := part.Image.Extra[msgextra.KeyLocalPath].(string); ok && lp != "" {
 							imageUrls = append(imageUrls, lp)
@@ -151,7 +151,7 @@ func (h *Handler) GetSessionMessages(ctx context.Context, c *app.RequestContext)
 							imageUrls = append(imageUrls, fmt.Sprintf("data:%s;base64,%s", mimeType, *part.Image.Base64Data))
 						}
 					}
-				case schema.ChatMessagePartTypeFileURL:
+				case chatmessage.FilePart:
 					if part.File != nil {
 						path := ""
 						if lp, ok := part.File.Extra[msgextra.KeyLocalPath].(string); ok {
@@ -171,7 +171,7 @@ func (h *Handler) GetSessionMessages(ctx context.Context, c *app.RequestContext)
 			if len(textParts) > 0 {
 				content = strings.Join(textParts, "\n")
 			}
-		} else if msg.Role == schema.User {
+		} else if msg.Role == chatmessage.User {
 			content, imageUrls = extractHistoryLocalImageURLs(content)
 		}
 		if msg.Extra != nil {

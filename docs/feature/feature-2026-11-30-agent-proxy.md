@@ -33,7 +33,7 @@
 
 - 选择 Agent 后点击「使用 Quartet 代理」，后端保存该 Agent 的代理绑定并展示启用的 `http_proxy`、`https_proxy`，例如两项均为 `http://127.0.0.1:17890`。按 Agent 的兼容要求提供同值的大写变量。合并已有的 `no_proxy` / `NO_PROXY` 规则，使回环地址和用户指定的本地模型地址直连。已有规则让所有请求直连时显示具体原因。
 - 环境变量页显示代理设置来源。应用期间以 Quartet 的代理地址优先，并保留手工配置供「取消使用」时恢复。保存走现有 Agent 设置生效流程，新启动的进程读取当前有效值，运行中的一轮可用原进程完成。换节点时，已接入的 Agent 继续使用同一代理地址。 [Agent 环境保存与生效](../../backend/cmd/web/handler/agent_role_settings.go)
-- 首期覆盖选中 Agent 的普通对话、图工作流和定时任务，验证 Codex、Claude Code 与 Eino 的模型请求及必要的登录流程。继承 Agent 环境的工具子进程也能读取代理设置。后端自行发起的用量、安装和版本检查请求按各自入口接入同一份有效代理配置，逐项验收后扩展支持范围。 [安装请求的代理配置](../../backend/services/agent/install/proxy.go) · [用量请求的代理配置](../../backend/services/agent/usage/http.go) · [版本检查请求](../../backend/services/agent/versioncheck/service.go) · [Claude Code 代理变量](https://code.claude.com/docs/en/network-config#proxy-configuration)
+- 首期覆盖选中 Agent 的普通对话、图工作流和定时任务，验证 Codex 与 Claude Code 的模型请求及必要的登录流程。继承 Agent 环境的工具子进程也能读取代理设置。后端自行发起的用量、安装和版本检查请求按各自入口接入同一份有效代理配置，逐项验收后扩展支持范围。 [安装请求的代理配置](../../backend/services/agent/install/proxy.go) · [用量请求的代理配置](../../backend/services/agent/usage/http.go) · [版本检查请求](../../backend/services/agent/versioncheck/service.go) · [Claude Code 代理变量](https://code.claude.com/docs/en/network-config#proxy-configuration)
 
 ### FR-5 实例权限与凭据
 
@@ -50,5 +50,5 @@
 - [ ] 更新单个订阅及全部订阅，核对新增、更新和移除数量。让一个订阅更新失败，确认仍可查看上次成功的列表。删除一个订阅，确认该组节点和测速结果清除，包括删除时仍在进行的测试或刷新。删除最后一个订阅后核对空列表及当前选择已清除。
 - [ ] 用包含 AnyTLS、VMess、Hysteria2 的订阅验证导入与可达节点的 HTTPS 请求。使用实际部署机确认用户订阅的返回格式、TLS 参数与节点连通性。
 - [ ] 同一代理地址上切换节点，已有流式响应完成，新连接经选中的新节点出站。模拟刷新失败、节点被移除、进程退出及后端重启，核对当前节点、连接结果和错误详情。首次启用时占用 TCP 17890，确认代理使用并保存其他空闲端口。恢复时占用已保存的端口，确认页面显示具体冲突错误。
-- [ ] 让 Codex、Claude Code 和 Eino 各完成一次带流式响应的模型调用，覆盖普通对话、Graph 和定时任务。核对本地模型直连，取消使用后手工代理配置恢复。
+- [ ] 让 Codex 和 Claude Code 各完成一次带流式响应的模型调用，覆盖普通对话、Graph 和定时任务。核对本地模型直连，取消使用后手工代理配置恢复。
 - [ ] 用权限不足的账号尝试维护内核、管理订阅和应用代理，确认请求被拒绝。模拟订阅跳转到内网、令牌失效和异常大的订阅响应，核对对应错误及错误详情、调试日志和导出中的凭据脱敏。

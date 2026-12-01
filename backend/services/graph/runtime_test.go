@@ -9,11 +9,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cloudwego/eino/schema"
 	jobsvc "github.com/fanlv/quartet/backend/services/job"
 	"github.com/fanlv/quartet/backend/services/usagestats"
 	"github.com/fanlv/quartet/backend/services/workspace"
 	"github.com/fanlv/quartet/backend/types/agui"
+	"github.com/fanlv/quartet/backend/types/chatmessage"
 	"github.com/fanlv/quartet/backend/types/consts"
 	"github.com/fanlv/quartet/backend/types/model"
 	typepath "github.com/fanlv/quartet/backend/types/path"
@@ -25,7 +25,7 @@ func (stubGraphRunner) InitSession(context.Context, string, *model.SessionOverri
 	return "session-1", nil
 }
 
-func (stubGraphRunner) RunIteration(context.Context, string, []*schema.Message, agui.EventHandler) error {
+func (stubGraphRunner) RunIteration(context.Context, string, []*chatmessage.Message, agui.EventHandler) error {
 	return nil
 }
 
@@ -261,7 +261,7 @@ func (streamingGraphRunner) InitSession(context.Context, string, *model.SessionO
 	return "session-stream", nil
 }
 
-func (r streamingGraphRunner) RunIteration(_ context.Context, _ string, _ []*schema.Message, handler agui.EventHandler) error {
+func (r streamingGraphRunner) RunIteration(_ context.Context, _ string, _ []*chatmessage.Message, handler agui.EventHandler) error {
 	if r.gate != nil {
 		<-r.gate
 	}

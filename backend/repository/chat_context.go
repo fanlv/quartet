@@ -11,16 +11,16 @@ import (
 	"os"
 	"strings"
 
-	"github.com/cloudwego/eino/schema"
 	"github.com/fanlv/quartet/backend/pkg/fileserver"
 	"github.com/fanlv/quartet/backend/pkg/fileserver/model"
 	"github.com/fanlv/quartet/backend/pkg/logger"
+	"github.com/fanlv/quartet/backend/types/chatmessage"
 	"github.com/fanlv/quartet/backend/types/msgextra"
 	"github.com/fanlv/quartet/backend/types/path"
 )
 
 type ChatContextRepo interface {
-	LoadAllMessages(ctx context.Context) ([]*schema.Message, error)
+	LoadAllMessages(ctx context.Context) ([]*chatmessage.Message, error)
 	CountMessage(ctx context.Context) (int, error)
 	// MessagesFingerprint returns a content-aware identifier for the
 	// current state of messages.jsonl. Used by the ACP drift check to
@@ -32,9 +32,9 @@ type ChatContextRepo interface {
 	// / missing file yields a zero-valued fingerprint.
 	MessagesFingerprint(ctx context.Context) (MessagesFingerprint, error)
 	// AppendMessages appends the chat messages to the file.
-	AppendMessages(ctx context.Context, msgs []*schema.Message) error
+	AppendMessages(ctx context.Context, msgs []*chatmessage.Message) error
 	// ReplaceMessages rewrites the full message history.
-	ReplaceMessages(ctx context.Context, msgs []*schema.Message) error
+	ReplaceMessages(ctx context.Context, msgs []*chatmessage.Message) error
 	// ReplacePlaceholderToolResult swaps a previously-persisted placeholder
 	// tool_result (matching toolCallID and carrying the placeholder flag)
 	// with the real tool result. Used by the round builder when a terminal
@@ -47,7 +47,7 @@ type ChatContextRepo interface {
 	// replaced. Returns stitched=false (no error) when the placeholder is
 	// gone — e.g. a concurrent orphan-tail truncate already cut the row.
 	// Errors surface I/O failures only.
-	ReplacePlaceholderToolResult(ctx context.Context, toolCallID string, real *schema.Message) (bool, error)
+	ReplacePlaceholderToolResult(ctx context.Context, toolCallID string, real *chatmessage.Message) (bool, error)
 	// WithLock acquires the per-session write lock and runs fn with a
 	// LockedRepo handle whose methods bypass the per-call locking. Used
 	// by callers that need a multi-step compound operation (e.g.
@@ -94,7 +94,7 @@ type MessagesFingerprint struct {
 var ErrMessagePageChanged = errors.New("message history changed while paging")
 
 type MessagePage struct {
-	Messages []*schema.Message
+	Messages []*chatmessage.Message
 	Offsets  []int64
 	// StartOffset is the cursor for the next older page. Boundary* identifies
 	// the first raw row in this page so the next request can detect a rewrite.
@@ -121,9 +121,9 @@ func (f MessagesFingerprint) Equal(other MessagesFingerprint) bool {
 // future ctx-aware fileserver calls). The lock itself stays held for
 // the full WithLock body — fn is the natural cancellation boundary.
 type LockedRepo interface {
-	LoadAllMessages(ctx context.Context) ([]*schema.Message, error)
-	AppendMessages(ctx context.Context, msgs []*schema.Message) error
-	ReplaceMessages(ctx context.Context, msgs []*schema.Message) error
+	LoadAllMessages(ctx context.Context) ([]*chatmessage.Message, error)
+	AppendMessages(ctx context.Context, msgs []*chatmessage.Message) error
+	ReplaceMessages(ctx context.Context, msgs []*chatmessage.Message) error
 }
 
 // isNotFoundError returns true if the error indicates a missing file/path.
@@ -155,7 +155,7 @@ type truncatedToolCallArgsMarker struct {
 // place before the message is written to messages.jsonl. Mutating the
 // in-memory copy is intentional: anything holding the same pointer
 // (session caches, later LLM rounds) then agrees with what is on disk.
-func sanitizeMessageForPersist(msg *schema.Message) {
+func sanitizeMessageForPersist(msg *chatmessage.Message) {
 	if msg == nil {
 		return
 	}
@@ -224,19 +224,19 @@ func (r *chatContextRepo) WithLock(ctx context.Context, fn func(tx LockedRepo) e
 // WithLock already holds the write lock).
 type lockedRepoView struct{ r *chatContextRepo }
 
-func (v *lockedRepoView) LoadAllMessages(ctx context.Context) ([]*schema.Message, error) {
+func (v *lockedRepoView) LoadAllMessages(ctx context.Context) ([]*chatmessage.Message, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	return v.r.loadAllMessagesLocked()
 }
-func (v *lockedRepoView) AppendMessages(ctx context.Context, msgs []*schema.Message) error {
+func (v *lockedRepoView) AppendMessages(ctx context.Context, msgs []*chatmessage.Message) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 	return v.r.appendMessagesLocked(msgs)
 }
-func (v *lockedRepoView) ReplaceMessages(ctx context.Context, msgs []*schema.Message) error {
+func (v *lockedRepoView) ReplaceMessages(ctx context.Context, msgs []*chatmessage.Message) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -244,7 +244,7 @@ func (v *lockedRepoView) ReplaceMessages(ctx context.Context, msgs []*schema.Mes
 }
 
 // LoadAllMessages reads all chat messages from {sessionDir}/.meta/messages.jsonl
-func (r *chatContextRepo) LoadAllMessages(ctx context.Context) ([]*schema.Message, error) {
+func (r *chatContextRepo) LoadAllMessages(ctx context.Context) ([]*chatmessage.Message, error) {
 	mu := sessionFileLock(r.sessionDir)
 	if err := mu.RLock(ctx); err != nil {
 		return nil, err
@@ -303,7 +303,7 @@ func (r *chatContextRepo) LoadMessagePage(
 	// precedes it. If a nominal page starts inside that result block, extend
 	// backwards through the owning assistant row so clients never receive an
 	// orphaned half-round.
-	for tail.HasMore && firstValidMessageRole(tail.Lines) == schema.Tool {
+	for tail.HasMore && firstValidMessageRole(tail.Lines) == chatmessage.Tool {
 		earlier, readErr := r.sandbox.JSONLReadTail(&model.JSONLTailRequest{
 			File: filePath, BeforeOffset: tail.StartOffset, Count: 1,
 		})
@@ -319,13 +319,13 @@ func (r *chatContextRepo) LoadMessagePage(
 		tail.StartOffset = earlier.StartOffset
 		tail.HasMore = earlier.HasMore
 	}
-	messages := make([]*schema.Message, 0, len(tail.Lines))
+	messages := make([]*chatmessage.Message, 0, len(tail.Lines))
 	offsets := make([]int64, 0, len(tail.Lines))
 	for i, line := range tail.Lines {
 		if line == "" {
 			continue
 		}
-		var msg schema.Message
+		var msg chatmessage.Message
 		if err := json.Unmarshal([]byte(line), &msg); err != nil {
 			logger.Warnf(context.Background(), "[chatContextRepo] skip invalid paged line (offset=%d len=%d): %v", tail.LineOffsets[i], len(line), err)
 			continue
@@ -344,10 +344,10 @@ func (r *chatContextRepo) LoadMessagePage(
 	return page, nil
 }
 
-func firstValidMessageRole(lines []string) schema.RoleType {
+func firstValidMessageRole(lines []string) chatmessage.Role {
 	for _, line := range lines {
-		var msg schema.Message
-		if json.Unmarshal([]byte(line), &msg) == nil && msg.Role != schema.System {
+		var msg chatmessage.Message
+		if json.Unmarshal([]byte(line), &msg) == nil && msg.Role != chatmessage.System {
 			return msg.Role
 		}
 	}
@@ -359,7 +359,7 @@ func hashMessagePageLine(line string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func (r *chatContextRepo) loadAllMessagesLocked() ([]*schema.Message, error) {
+func (r *chatContextRepo) loadAllMessagesLocked() ([]*chatmessage.Message, error) {
 	filePath := path.MessagesFilePath(r.sessionDir)
 
 	// Cache fast path: if the file's current (size, mtime) matches a cached
@@ -392,13 +392,13 @@ func (r *chatContextRepo) loadAllMessagesLocked() ([]*schema.Message, error) {
 		return nil, nil
 	}
 
-	var messages []*schema.Message
+	var messages []*chatmessage.Message
 	lines := strings.Split(strings.TrimSpace(result.Content), "\n")
 	for _, line := range lines {
 		if line == "" {
 			continue
 		}
-		var msg schema.Message
+		var msg chatmessage.Message
 		if err := json.Unmarshal([]byte(line), &msg); err != nil {
 			logger.Warnf(context.Background(), "[chatContextRepo] skip invalid line (len=%d): %v", len(line), err)
 			continue
@@ -419,7 +419,7 @@ func (r *chatContextRepo) loadAllMessagesLocked() ([]*schema.Message, error) {
 // CountMessage returns the number of well-formed messages on disk.
 //
 // "Well-formed" means a JSONL line that successfully parses as
-// schema.Message. Empty lines and lines that fail to parse are skipped,
+// chatmessage.Message. Empty lines and lines that fail to parse are skipped,
 // matching the semantics of LoadAllMessages so that drift detection in
 // backend/services/agent/acp (which compares CountMessage against the count
 // returned by a previous Run) and replay-by-LoadAllMessages stay in
@@ -485,7 +485,7 @@ func (r *chatContextRepo) countAndHashLocked() (int, string, error) {
 		if line == "" {
 			continue
 		}
-		var msg schema.Message
+		var msg chatmessage.Message
 		if err := json.Unmarshal([]byte(line), &msg); err != nil {
 			// Mirror LoadAllMessages' tolerance: corrupt lines are
 			// skipped here too. A single bad line triggering an ACP
@@ -503,7 +503,7 @@ func (r *chatContextRepo) countAndHashLocked() (int, string, error) {
 }
 
 // AppendMessages appends chat messages to {sessionDir}/.meta/messages.jsonl
-func (r *chatContextRepo) AppendMessages(ctx context.Context, msgs []*schema.Message) error {
+func (r *chatContextRepo) AppendMessages(ctx context.Context, msgs []*chatmessage.Message) error {
 	if len(msgs) == 0 {
 		return nil
 	}
@@ -515,7 +515,7 @@ func (r *chatContextRepo) AppendMessages(ctx context.Context, msgs []*schema.Mes
 	return r.appendMessagesLocked(msgs)
 }
 
-func (r *chatContextRepo) appendMessagesLocked(msgs []*schema.Message) error {
+func (r *chatContextRepo) appendMessagesLocked(msgs []*chatmessage.Message) error {
 	if len(msgs) == 0 {
 		return nil
 	}
@@ -545,7 +545,7 @@ func (r *chatContextRepo) appendMessagesLocked(msgs []*schema.Message) error {
 
 // ReplaceMessages rewrites chat messages to {sessionDir}/.meta/messages.jsonl
 // Uses atomic write (write-to-temp + rename) so a crash mid-write cannot corrupt the file.
-func (r *chatContextRepo) ReplaceMessages(ctx context.Context, msgs []*schema.Message) error {
+func (r *chatContextRepo) ReplaceMessages(ctx context.Context, msgs []*chatmessage.Message) error {
 	mu := sessionFileLock(r.sessionDir)
 	if err := mu.Lock(ctx); err != nil {
 		return err
@@ -554,7 +554,7 @@ func (r *chatContextRepo) ReplaceMessages(ctx context.Context, msgs []*schema.Me
 	return r.replaceMessagesLocked(msgs)
 }
 
-func (r *chatContextRepo) replaceMessagesLocked(msgs []*schema.Message) error {
+func (r *chatContextRepo) replaceMessagesLocked(msgs []*chatmessage.Message) error {
 	if err := r.ensureMetaDir(); err != nil {
 		return fmt.Errorf("ensure quartet dir failed: %w", err)
 	}
@@ -594,11 +594,11 @@ func (r *chatContextRepo) replaceMessagesLocked(msgs []*schema.Message) error {
 // load and replace.
 //
 // Bad-line handling: the function operates on raw JSONL lines. Lines
-// that fail to parse as schema.Message are scanned but left untouched
+// that fail to parse as chatmessage.Message are scanned but left untouched
 // — never re-marshaled, never dropped — so that a localized JSON
 // corruption cannot be silently amplified into permanent data loss when
 // stitching lands.
-func (r *chatContextRepo) ReplacePlaceholderToolResult(ctx context.Context, toolCallID string, real *schema.Message) (bool, error) {
+func (r *chatContextRepo) ReplacePlaceholderToolResult(ctx context.Context, toolCallID string, real *chatmessage.Message) (bool, error) {
 	if toolCallID == "" || real == nil {
 		return false, nil
 	}
@@ -631,7 +631,7 @@ func (r *chatContextRepo) ReplacePlaceholderToolResult(ctx context.Context, tool
 		if line == "" {
 			continue
 		}
-		var msg schema.Message
+		var msg chatmessage.Message
 		if err := json.Unmarshal([]byte(line), &msg); err != nil {
 			// Tolerate corruption: skip the line for matching purposes
 			// but preserve it in the output. Rewriting the whole file
@@ -641,7 +641,7 @@ func (r *chatContextRepo) ReplacePlaceholderToolResult(ctx context.Context, tool
 			logger.Warnf(context.Background(), "[chatContextRepo] preserve invalid line during stitch (idx=%d len=%d): %v", i, len(line), err)
 			continue
 		}
-		if msg.Role == schema.Tool && msg.ToolCallID == toolCallID && isPlaceholderTool(&msg) {
+		if msg.Role == chatmessage.Tool && msg.ToolCallID == toolCallID && isPlaceholderTool(&msg) {
 			replaceIdx = i
 			oldExtra = msg.Extra
 			break
@@ -694,7 +694,7 @@ func (r *chatContextRepo) ReplacePlaceholderToolResult(ctx context.Context, tool
 // isPlaceholderTool reports whether a role=tool message is a synthetic
 // placeholder (written by round.Builder when a round flushed without a
 // real terminal).
-func isPlaceholderTool(m *schema.Message) bool {
+func isPlaceholderTool(m *chatmessage.Message) bool {
 	if m == nil || m.Extra == nil {
 		return false
 	}

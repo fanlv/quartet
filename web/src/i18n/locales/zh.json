@@ -404,7 +404,6 @@
       "account": "账号",
       "users": "用户管理",
       "roles": "角色权限",
-      "eino": "Eino 配置",
       "prompt": "Prompt 设置",
       "skill": "技能管理",
       "lark": "Lark 配置",
@@ -788,38 +787,6 @@
       "endHookEnvGraph": "仅图工作流",
       "endHookEnvChat": "仅对话",
       "endHookSourceNote": "$QUARTET_HOOK_SOURCE 取值：end（工作流终点）/ prompt（结点 Hook）/ interactive（对话轮次）；图工作流还会注入结点可见的业务变量。"
-    },
-    "model": {
-      "addModel": "+ 添加模型",
-      "noModels": "暂无配置的模型",
-      "confirmDelete": "确认删除该模型？删除后不可恢复",
-      "deleteFailed": "删除失败",
-      "createFailed": "创建失败",
-      "displayName": "显示名称",
-      "modelName": "模型名称",
-      "apiKey": "API Key",
-      "baseUrl": "Base URL",
-      "baseUrlPlaceholder": "选填",
-      "thinkingMode": "思考模式",
-      "fillRequired": "请填写显示名称和模型名称",
-      "fillApiKey": "请填写 API Key",
-      "notConfigured": "未配置",
-      "model": "模型",
-      "thinkingModeLabel": "思考模式:",
-      "loadModelListFailed": "加载模型列表失败",
-      "placeholders": {
-        "displayName": "例如：{{example}}",
-        "model": "例如：{{example}}",
-        "apiKey": "密钥"
-      }
-    },
-    "eino": {
-      "modelSectionTitle": "Eino 模型列表",
-      "modelSectionDesc": "配置独立 eino-cli Agent 可用的模型，保存在 eino-cli 自己的配置中。",
-      "modelClass": "模型提供方",
-      "systemPromptTitle": "Eino 系统提示词",
-      "systemPromptDesc": "独立 eino-cli Agent 使用的系统提示词。",
-      "systemPromptPlaceholder": "输入系统提示词..."
     },
     "prompt": {
       "groups": {

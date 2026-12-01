@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/cloudwego/eino/schema"
 	"github.com/fanlv/quartet/backend/pkg/logger"
 	"github.com/fanlv/quartet/backend/pkg/safe"
+	"github.com/fanlv/quartet/backend/types/chatmessage"
 	"github.com/fanlv/quartet/backend/types/model"
 	"github.com/fanlv/quartet/backend/types/msgextra"
 )
@@ -597,9 +597,9 @@ func (s *serviceImpl) completeClaimedQueueItem(ctx context.Context, jobID, clien
 }
 
 func queuedMessageOptions(message model.QueuedJobMessage) *SendMessageOptions {
-	messages := make([]*schema.Message, 0, len(message.Messages))
+	messages := make([]*chatmessage.Message, 0, len(message.Messages))
 	for _, input := range message.Messages {
-		msg := schema.UserMessage(input.AgentContent())
+		msg := chatmessage.UserMessage(input.AgentContent())
 		if len(input.FileAttachments) > 0 {
 			msg.Extra = map[string]any{
 				msgextra.KeyFileAttachments:     input.FileAttachments,

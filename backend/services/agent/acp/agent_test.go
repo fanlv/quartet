@@ -6,9 +6,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/cloudwego/eino/schema"
 	"github.com/fanlv/quartet/backend/repository"
 	"github.com/fanlv/quartet/backend/services/agent/chatctx"
+	"github.com/fanlv/quartet/backend/types/chatmessage"
 	"github.com/fanlv/quartet/backend/types/model"
 )
 
@@ -22,7 +22,7 @@ type stubRepo struct {
 	countErr error
 }
 
-func (r *stubRepo) LoadAllMessages(context.Context) ([]*schema.Message, error) { return nil, nil }
+func (r *stubRepo) LoadAllMessages(context.Context) ([]*chatmessage.Message, error) { return nil, nil }
 func (r *stubRepo) CountMessage(context.Context) (int, error) {
 	if r.countErr != nil {
 		return 0, r.countErr
@@ -35,12 +35,12 @@ func (r *stubRepo) MessagesFingerprint(context.Context) (repository.MessagesFing
 	}
 	return repository.MessagesFingerprint{Count: r.count, Hash: r.hash}, nil
 }
-func (r *stubRepo) AppendMessages(context.Context, []*schema.Message) error  { return nil }
-func (r *stubRepo) ReplaceMessages(context.Context, []*schema.Message) error { return nil }
-func (r *stubRepo) ReplacePlaceholderToolResult(context.Context, string, *schema.Message) (bool, error) {
+func (r *stubRepo) AppendMessages(context.Context, []*chatmessage.Message) error  { return nil }
+func (r *stubRepo) ReplaceMessages(context.Context, []*chatmessage.Message) error { return nil }
+func (r *stubRepo) ReplacePlaceholderToolResult(context.Context, string, *chatmessage.Message) (bool, error) {
 	return false, nil
 }
-func (r *stubRepo) WithLock(context.Context, func(repository.LockedRepo) error) error    { return nil }
+func (r *stubRepo) WithLock(context.Context, func(repository.LockedRepo) error) error { return nil }
 
 // stubSessionStore captures sync-fingerprint writes so tests can assert
 // whether persistence ran. Only UpdateACPSyncFingerprint is exercised by

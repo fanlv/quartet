@@ -3,7 +3,6 @@ import { GeneralSettings } from './GeneralSettings';
 import { AccountSettings } from './AccountSettings';
 import { UserManagement } from './UserManagement';
 import { RoleManagement } from './RoleManagement';
-import { EinoSettings } from './EinoSettings';
 import { PromptSettings } from './PromptSettings';
 import { SkillSettings } from './SkillSettings';
 import { AgentInstallSettings } from './AgentInstallSettings';
@@ -47,8 +46,6 @@ export function SettingsPanel({
       return <UserManagement />;
     case 'roles':
       return <RoleManagement />;
-    case 'eino':
-      return <EinoSettings />;
     case 'prompt':
       return <PromptSettings />;
     case 'skill':

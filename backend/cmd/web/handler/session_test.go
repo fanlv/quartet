@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/cloudwego/eino/schema"
+	"github.com/fanlv/quartet/backend/types/chatmessage"
 )
 
 func TestExtractHistoryLocalImageURLs_RemovesAbsoluteLocalTags(t *testing.T) {
@@ -88,17 +88,17 @@ func TestExtractHistoryLocalImageURLs_OnlyReadsGeneratedPrefix(t *testing.T) {
 }
 
 func TestHistoryImageExtractionIsLimitedToUserMessages(t *testing.T) {
-	roles := []schema.RoleType{schema.User, schema.Assistant, schema.Tool}
+	roles := []chatmessage.Role{chatmessage.User, chatmessage.Assistant, chatmessage.Tool}
 	for _, role := range roles {
 		t.Run(string(role), func(t *testing.T) {
 			content := "![image](/tmp/output.png)\nbody"
 			cleaned := content
 			var imageURLs []string
-			if role == schema.User {
+			if role == chatmessage.User {
 				cleaned, imageURLs = extractHistoryLocalImageURLs(content)
 			}
 
-			if role == schema.User {
+			if role == chatmessage.User {
 				if cleaned != "body" || !reflect.DeepEqual(imageURLs, []string{"/tmp/output.png"}) {
 					t.Fatalf("user projection = (%q, %v), want body plus image URL", cleaned, imageURLs)
 				}

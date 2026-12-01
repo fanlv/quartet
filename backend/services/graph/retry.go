@@ -11,10 +11,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cloudwego/eino/schema"
 	"github.com/fanlv/quartet/backend/pkg/logger"
 	"github.com/fanlv/quartet/backend/services/usagestats"
 	"github.com/fanlv/quartet/backend/types/agui"
+	"github.com/fanlv/quartet/backend/types/chatmessage"
 	"github.com/fanlv/quartet/backend/types/model"
 )
 
@@ -45,7 +45,7 @@ type graphRetryPolicy struct {
 // transient/rate-limit retry driver. The event handler is recreated on every
 // attempt so accumulated content reflects only the final (successful or last
 // failed) iteration.
-func (s *serviceImpl) runPromptWithRetries(ctx context.Context, runID, jobID, sessionID, nodeID string, key model.GraphInstanceKey, runner Runner, messages []*schema.Message) graphRetryResult {
+func (s *serviceImpl) runPromptWithRetries(ctx context.Context, runID, jobID, sessionID, nodeID string, key model.GraphInstanceKey, runner Runner, messages []*chatmessage.Message) graphRetryResult {
 	var handler *graphEventHandler
 	aggregate := usagestats.NewAccumulator()
 	attempt := func(ctx context.Context) error {

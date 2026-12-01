@@ -15,7 +15,6 @@ import (
 	"sync"
 	"time"
 
-	acpsdk "github.com/eino-contrib/acp"
 	pkgacp "github.com/fanlv/quartet/backend/pkg/acp"
 	"github.com/fanlv/quartet/backend/pkg/executil"
 	"github.com/fanlv/quartet/backend/pkg/fileserver"
@@ -131,12 +130,13 @@ func (s *Service) Info(ctx context.Context, agentID string) (model.AgentAuthResp
 	return model.AgentAuthResponse{AgentID: agentID, Revision: binding.Revision, Methods: s.methods(binding, conn.AuthMethods()), Attempt: previousView}, nil
 }
 
-func (s *Service) methods(binding model.AgentRuntimeBinding, advertised []acpsdk.AuthMethod) []model.AgentAuthMethod {
+func (s *Service) methods(binding model.AgentRuntimeBinding, advertised []pkgacp.AuthMethod) []model.AgentAuthMethod {
 	methods := make([]model.AgentAuthMethod, 0, len(advertised))
 	for _, method := range advertised {
-		view := model.AgentAuthMethod{}
-		if v, ok := method.AsAgentVariant(); ok {
-			view.ID, view.Name, view.Description, view.Type = string(v.ID), v.Name, v.Description, "agent"
+		view := model.AgentAuthMethod{ID: method.ID, Name: method.Name, Description: method.Description, Type: method.Type}
+		switch method.Type {
+		case "", "agent":
+			view.Type = "agent"
 			// Older adapters express API-key methods as agent authentication.
 			if view.ID == "gemini-api-key" {
 				view.Environment = []string{consts.EnvKeyGeminiAPIKey}
@@ -144,24 +144,22 @@ func (s *Service) methods(binding model.AgentRuntimeBinding, advertised []acpsdk
 			if view.ID == "api-key" && binding.AgentID == "codex" {
 				view.Environment = []string{consts.EnvKeyOpenAIAPIKey}
 			}
-		} else if v, ok := method.AsTerminalVariant(); ok {
-			view.ID, view.Name, view.Description, view.Type = string(v.ID), v.Name, v.Description, "terminal"
+		case "terminal":
 			program := binding.Definition.ACPProgram
 			if path, err := executil.LookPath(program); err == nil {
 				program = path
 			}
-			args := append(append([]string(nil), binding.Definition.ACPArgs...), v.Args...)
-			view.Command = executil.ShellCommand(program, args, v.Env)
+			args := append(append([]string(nil), binding.Definition.ACPArgs...), method.Args...)
+			view.Command = executil.ShellCommand(program, args, method.Env)
 			for key := range s.settings.GetACPEnvVars(binding.AgentID) {
 				view.Environment = append(view.Environment, key)
 			}
 			sort.Strings(view.Environment)
-		} else if v, ok := method.AsEnvVarVariant(); ok {
-			view.ID, view.Name, view.Description, view.Type = string(v.ID), v.Name, v.Description, "env_var"
-			for _, variable := range v.Vars {
+		case "env_var":
+			for _, variable := range method.Vars {
 				view.Environment = append(view.Environment, variable.Name)
 			}
-		} else {
+		default:
 			continue
 		}
 		methods = append(methods, view)

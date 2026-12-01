@@ -7,22 +7,36 @@ import (
 	"strings"
 	"time"
 
-	acp "github.com/eino-contrib/acp"
+	acpsdk "github.com/caelis-labs/acp-go-sdk"
 )
+
+// AuthMethod describes the authentication options advertised by an ACP peer.
+// An omitted type indicates an agent-handled authentication method.
+type AuthMethod struct {
+	ID          string            `json:"id"`
+	Name        string            `json:"name"`
+	Description string            `json:"description,omitempty"`
+	Type        string            `json:"type,omitempty"`
+	Args        []string          `json:"args,omitempty"`
+	Env         map[string]string `json:"env,omitempty"`
+	Vars        []struct {
+		Name string `json:"name"`
+	} `json:"vars,omitempty"`
+}
 
 // AuthenticationRequiredError preserves the original protocol error and all
 // diagnostics while allowing management code to distinguish missing login.
 type AuthenticationRequiredError struct {
 	Err     error
-	Methods []acp.AuthMethod
+	Methods []AuthMethod
 }
 
 func (e *AuthenticationRequiredError) Error() string { return e.Err.Error() }
 func (e *AuthenticationRequiredError) Unwrap() error { return e.Err }
 
 // AuthMethods is connection-scoped and immutable after initialize.
-func (c *Conn) AuthMethods() []acp.AuthMethod {
-	return append([]acp.AuthMethod(nil), c.authMethods...)
+func (c *Conn) AuthMethods() []AuthMethod {
+	return append([]AuthMethod(nil), c.authMethods...)
 }
 
 // NewAuthenticationConn only initializes the protocol. Authentication itself
@@ -36,7 +50,7 @@ func NewAuthenticationConn(ctx context.Context, agentType, workdir string, outpu
 func (c *Conn) Authenticate(ctx context.Context, methodID string) error {
 	found := false
 	for _, method := range c.authMethods {
-		if v, ok := method.AsAgentVariant(); ok && string(v.ID) == methodID {
+		if method.ID == methodID && (method.Type == "" || method.Type == "agent") {
 			found = true
 			break
 		}
@@ -44,7 +58,7 @@ func (c *Conn) Authenticate(ctx context.Context, methodID string) error {
 	if !found {
 		return fmt.Errorf("ACP agent did not advertise an agent authentication method %q", methodID)
 	}
-	_, err := c.conn.Authenticate(ctx, acp.AuthenticateRequest{MethodID: acp.AuthMethodID(methodID)})
+	err := c.conn.SendRequestNoResult(ctx, acpsdk.AgentMethodAuthenticate, acpsdk.AuthenticateRequest{MethodId: acpsdk.AuthMethodId(methodID)})
 	if err != nil {
 		return fmt.Errorf("acp authenticate failed: method=%q: %w, stderr: %s", methodID, err, c.Stderr())
 	}
@@ -81,11 +95,12 @@ func (c *Conn) ProbeSession(ctx context.Context, workdir string) (*SessionRespon
 		return response, nil
 	}
 	var authErr *AuthenticationRequiredError
-	var rpcErr *acp.RPCError
+	var rpcErr *acpsdk.RequestError
 	if errors.As(err, &authErr) {
 		return nil, err
 	}
-	if (errors.As(err, &rpcErr) && rpcErr.Code == int(acp.ErrorCodeAuthenticationRequired)) ||
+	const authenticationRequired = -32000
+	if (errors.As(err, &rpcErr) && rpcErr.Code == authenticationRequired) ||
 		loginPrompt(c.Stderr()) || c.client.loginRequired.Load() {
 		return nil, &AuthenticationRequiredError{Err: fmt.Errorf("authentication required; interactive login is disabled during ACP validation: %w", err), Methods: c.AuthMethods()}
 	}

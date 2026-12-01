@@ -3,8 +3,8 @@ package round
 import (
 	"context"
 
-	"github.com/cloudwego/eino/schema"
 	"github.com/fanlv/quartet/backend/pkg/logger"
+	"github.com/fanlv/quartet/backend/types/chatmessage"
 )
 
 // FlushPending drains any in-flight round from the builder and persists the
@@ -26,7 +26,7 @@ import (
 // acpSession=…"). FlushPending is typically called from a cleanup path
 // that has no live ctx (external Cancel()), so log fallback uses
 // context.Background(); callers with a live ctx can log around it.
-func FlushPending(b *Builder, persist func([]*schema.Message) error, label string) {
+func FlushPending(b *Builder, persist func([]*chatmessage.Message) error, label string) {
 	b.EmitPendingEnds(ReasonCanceled)
 	hasOnFlush := b.HasOnFlush()
 	msgs := b.CollectMessages(ReasonCanceled)

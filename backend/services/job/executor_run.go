@@ -7,9 +7,9 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/cloudwego/eino/schema"
 	"github.com/fanlv/quartet/backend/pkg/logger"
 	"github.com/fanlv/quartet/backend/pkg/safe"
+	"github.com/fanlv/quartet/backend/types/chatmessage"
 	"github.com/fanlv/quartet/backend/types/model"
 )
 
@@ -223,10 +223,10 @@ func clientMessagePayloadHash(opts *SendMessageOptions) (string, error) {
 }
 
 type clientMessagePayloadPart struct {
-	Role                  schema.RoleType           `json:"role"`
-	Content               string                    `json:"content,omitempty"`
-	MultiContent          []schema.ChatMessagePart  `json:"multiContent,omitempty"`
-	UserInputMultiContent []schema.MessageInputPart `json:"userInputMultiContent,omitempty"`
+	Role                  chatmessage.Role        `json:"role"`
+	Content               string                  `json:"content,omitempty"`
+	MultiContent          []json.RawMessage       `json:"multiContent,omitempty"`
+	UserInputMultiContent []chatmessage.InputPart `json:"userInputMultiContent,omitempty"`
 }
 
 func newMessageReceipt(clientMessageID string, receipt model.ClientMessageReceipt) MessageReceipt {

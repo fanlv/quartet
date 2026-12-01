@@ -153,11 +153,11 @@ func (h *Handler) StatsUsage(ctx context.Context, c *app.RequestContext) {
 	resp := statsResponse{
 		Range:  statsRange{From: report.From, To: report.To},
 		ByTool: ensureToolRows(report.ByTool),
-		Daily:  h.enrichDailyRows(ctx, report.Daily),
+		Daily:  h.enrichDailyRows(report.Daily),
 		Note:   noteText,
 	}
 	resp.ByWorkspace = h.enrichWorkspaceRows(report.ByWorkspace)
-	resp.ByModel = h.enrichModelRows(ctx, report.ByModel)
+	resp.ByModel = h.enrichModelRows(report.ByModel)
 	if err != nil {
 		resp.Failed = true
 		resp.Error = err.Error()
@@ -269,13 +269,7 @@ func (h *Handler) enrichWorkspaceRows(rows []usagestats.WorkspaceAggregate) []st
 	return out
 }
 
-// enrichModelRows fills in the display name for each model id. Usage recording
-// already canonicalizes provider-specific catalog IDs (notably Eino's random
-// short IDs) to their actual model names. Other ACP model identifiers are
-// already display-ready; the empty bucket (the "couldn't attribute" pile) is
-// surfaced with the special id "(unknown model)" so the UI can render it as
-// a labelled row rather than a silent gap.
-func (h *Handler) enrichModelRows(ctx context.Context, rows []usagestats.ModelAggregate) []statsModelRow {
+func (h *Handler) enrichModelRows(rows []usagestats.ModelAggregate) []statsModelRow {
 	if len(rows) == 0 {
 		return []statsModelRow{}
 	}
@@ -288,18 +282,17 @@ func (h *Handler) enrichModelRows(ctx context.Context, rows []usagestats.ModelAg
 		if entry.ModelID == "" {
 			entry.ModelID = unknownModelID
 		}
-		entry.ModelName = h.canonicalUsageModelID(entry.ModelID)
+		entry.ModelName = entry.ModelID
 		out = append(out, entry)
 	}
 	return out
 }
 
-func (h *Handler) enrichDailyRows(ctx context.Context, rows []usagestats.DailyAggregate) []statsDailyRow {
+func (h *Handler) enrichDailyRows(rows []usagestats.DailyAggregate) []statsDailyRow {
 	if len(rows) == 0 {
 		return []statsDailyRow{}
 	}
 	out := make([]statsDailyRow, 0, len(rows))
-	nameCache := make(map[string]string)
 	for _, row := range rows {
 		entry := statsDailyRow{
 			Date:          row.Date,
@@ -309,14 +302,6 @@ func (h *Handler) enrichDailyRows(ctx context.Context, rows []usagestats.DailyAg
 			entry.Models = make(map[string]usagestats.SectionTotals, len(row.Models))
 			entry.ModelNames = make(map[string]string, len(row.Models))
 			for rawID, totals := range row.Models {
-				name, ok := nameCache[rawID]
-				if !ok {
-					name = h.canonicalUsageModelID(rawID)
-					if name == "" {
-						name = unknownModelID
-					}
-					nameCache[rawID] = name
-				}
 				modelID := rawID
 				if modelID == "" {
 					modelID = unknownModelID
@@ -324,10 +309,7 @@ func (h *Handler) enrichDailyRows(ctx context.Context, rows []usagestats.DailyAg
 				cur := entry.Models[modelID]
 				addStatsSection(&cur, &totals)
 				entry.Models[modelID] = cur
-				if name == "" {
-					name = modelID
-				}
-				entry.ModelNames[modelID] = name
+				entry.ModelNames[modelID] = modelID
 			}
 		}
 		out = append(out, entry)

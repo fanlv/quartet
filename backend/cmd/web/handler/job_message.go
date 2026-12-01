@@ -11,12 +11,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cloudwego/eino/schema"
 	"github.com/cloudwego/hertz/pkg/app"
 	"github.com/fanlv/quartet/backend/pkg/httputil"
 	"github.com/fanlv/quartet/backend/pkg/logger"
 	"github.com/fanlv/quartet/backend/services/command"
 	"github.com/fanlv/quartet/backend/services/job"
+	"github.com/fanlv/quartet/backend/types/chatmessage"
 	"github.com/fanlv/quartet/backend/types/model"
 	"github.com/fanlv/quartet/backend/types/msgextra"
 	"github.com/google/uuid"
@@ -574,7 +574,7 @@ func validateFileAttachments(messages []model.RequestMessage) error {
 
 // prepareInteractiveRun handles interactive mode: build messages, resolve session, update model.
 //
-// All agents (ACP CLIs, including eino-cli) receive attachment paths in the
+// ACP agents receive attachment paths in the
 // flattened text prompt. Ordinary-file metadata is also stored on the message
 // so history can render it without parsing prompt text.
 func (h *Handler) prepareInteractiveRun(j *model.Job, req *model.JobMessageRequest) (*job.SendMessageOptions, error) {
@@ -634,10 +634,10 @@ func (h *Handler) prepareInteractiveRun(j *model.Job, req *model.JobMessageReque
 // It deliberately excludes server receive timestamps and generated msg_id
 // values so an otherwise identical HTTP retry hashes to the same payload.
 func (h *Handler) prepareIdempotencyOptions(req *model.JobMessageRequest) *job.SendMessageOptions {
-	msgs := make([]*schema.Message, 0, len(req.Messages))
+	msgs := make([]*chatmessage.Message, 0, len(req.Messages))
 	for i := range req.Messages {
 		m := &req.Messages[i]
-		message := schema.UserMessage(m.AgentContent())
+		message := chatmessage.UserMessage(m.AgentContent())
 		if len(m.FileAttachments) > 0 {
 			message.Extra = map[string]any{
 				msgextra.KeyFileAttachments:     m.FileAttachments,

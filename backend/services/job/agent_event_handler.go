@@ -4,11 +4,11 @@ import (
 	"context"
 	"strings"
 
-	"github.com/cloudwego/eino/schema"
 	"github.com/fanlv/quartet/backend/pkg/logger"
 	"github.com/fanlv/quartet/backend/pkg/tokenizer"
 	"github.com/fanlv/quartet/backend/services/usagestats"
 	"github.com/fanlv/quartet/backend/types/agui"
+	"github.com/fanlv/quartet/backend/types/chatmessage"
 	"github.com/fanlv/quartet/backend/types/model"
 	"github.com/google/uuid"
 )
@@ -65,7 +65,7 @@ type eventPublisher interface {
 var _ agui.EventHandler = (*agentEventHandler)(nil)
 var _ agui.BoundaryTimestampSetter = (*agentEventHandler)(nil)
 
-func newAgentEventHandler(ctx context.Context, jobID, sessionID, clientMessageID string, messages []*schema.Message, publisher eventPublisher) *agentEventHandler {
+func newAgentEventHandler(ctx context.Context, jobID, sessionID, clientMessageID string, messages []*chatmessage.Message, publisher eventPublisher) *agentEventHandler {
 	runID := uuid.New().String()
 	eventID := "job:" + jobID + ":run:" + runID
 	if clientMessageID != "" {

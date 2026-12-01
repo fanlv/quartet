@@ -8,7 +8,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/cloudwego/eino/schema"
 	pkgacp "github.com/fanlv/quartet/backend/pkg/acp"
 	"github.com/fanlv/quartet/backend/pkg/logger"
 	"github.com/fanlv/quartet/backend/pkg/safe"
@@ -18,6 +17,7 @@ import (
 	"github.com/fanlv/quartet/backend/services/agent/internal/acpstate"
 	"github.com/fanlv/quartet/backend/services/agent/round"
 	"github.com/fanlv/quartet/backend/types/agui"
+	"github.com/fanlv/quartet/backend/types/chatmessage"
 	"github.com/fanlv/quartet/backend/types/model"
 )
 
@@ -669,7 +669,7 @@ type PhaseReporter func(phase, detail string)
 // jobID is threaded into the round builder's log label so WARN lines
 // ([round] eager flush superseded / drop terminal ...) can be traced back
 // to the concrete job, not just the session pair.
-func (a *ACPAgent) Run(ctx context.Context, userMessages []*schema.Message, handler agui.EventHandler, jobID string, report PhaseReporter) (retErr error) {
+func (a *ACPAgent) Run(ctx context.Context, userMessages []*chatmessage.Message, handler agui.EventHandler, jobID string, report PhaseReporter) (retErr error) {
 	if report == nil {
 		report = func(string, string) {}
 	}
@@ -933,7 +933,7 @@ func (a *ACPAgent) Run(ctx context.Context, userMessages []*schema.Message, hand
 	}
 
 	a.builder.SetLogLabel(fmt.Sprintf("acp jobId=%s sessionId=%s acpSession=%s", jobID, a.sessionID, acpSession))
-	a.builder.Reset(handler, func(msgs []*schema.Message) {
+	a.builder.Reset(handler, func(msgs []*chatmessage.Message) {
 		if len(msgs) == 0 {
 			return
 		}
@@ -948,7 +948,7 @@ func (a *ACPAgent) Run(ctx context.Context, userMessages []*schema.Message, hand
 		}
 		recomputeTokenUsage(false)
 	})
-	a.builder.SetStitcher(func(toolCallID string, real *schema.Message) {
+	a.builder.SetStitcher(func(toolCallID string, real *chatmessage.Message) {
 		// Error logging happens inside ReplacePlaceholderToolResult; we
 		// still record it so a stitch failure surfaces as a Run error
 		// rather than only living in logs.
@@ -1371,7 +1371,7 @@ func (a *ACPAgent) StopAndFlush() {
 // no).
 func (a *ACPAgent) FlushPendingMessages() {
 	_, acpSession := a.snapshotTransport()
-	round.FlushPending(a.builder, func(msgs []*schema.Message) error {
+	round.FlushPending(a.builder, func(msgs []*chatmessage.Message) error {
 		ctx, cancel := round.PersistContext(context.Background())
 		defer cancel()
 		return a.ctxManager.AppendMessages(ctx, msgs...)
@@ -1742,7 +1742,7 @@ func (a *ACPAgent) persistedConfig() (modelID, acpMode, thoughtLevel string) {
 	return s.ModelID, s.ACPMode, s.ACPThoughtLevel
 }
 
-func extractTextFromMessages(messages []*schema.Message) string {
+func extractTextFromMessages(messages []*chatmessage.Message) string {
 	var parts []string
 	for _, m := range messages {
 		if m == nil {
@@ -1768,7 +1768,7 @@ func extractTextFromMessages(messages []*schema.Message) string {
 // alongside extractTextFromMessages so the ACP Run can distinguish an
 // "empty user input" turn (genuine bug) from an "attachment-only" turn
 // (capability gap, not a bug) and surface the right error.
-func userMessagesHaveAttachment(messages []*schema.Message) bool {
+func userMessagesHaveAttachment(messages []*chatmessage.Message) bool {
 	for _, m := range messages {
 		if m == nil {
 			continue

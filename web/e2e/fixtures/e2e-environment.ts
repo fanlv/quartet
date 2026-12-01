@@ -41,28 +41,10 @@ const frontendURL = `http://127.0.0.1:${frontendPort}`
 export const e2eBackendURL = backendURL
 export const e2eFrontendURL = frontendURL
 
-// E2E drives REAL agent links (no replay model, no QUARTET_E2E mode). The
-// primary chat-link coverage runs against an installed ACP agent discovered
-// at runtime from the backend's own probe list (/api/v1/agent/list), so the
-// default run needs NO model credentials — the ACP subprocess carries its own
-// login state in $HOME.
-//
-// Seeding an eino-cli model is OPTIONAL: only when QUARTET_E2E_MODEL_API_KEY
-// is supplied do we build eino-cli onto the backend's PATH and write an
-// isolated model catalog (EINO_HOME) so the eino-cli chat/title link can also
-// be exercised. Without it the run still boots and the ACP + link-agnostic
-// specs run normally against whatever ACP agents the machine has installed.
-//
-// e2eAgentType is the ACP serve command of the in-repo eino-cli agent — the
-// value Session.Type carries for it. Job-record fixtures use it as a
-// realistic stand-in agent type.
-export const e2eAgentType = 'eino-cli acp'
-export const e2eModelClass = process.env.QUARTET_E2E_MODEL_CLASS || 'ark'
-export const e2eModelID = process.env.QUARTET_E2E_MODEL_ID || '1000001'
-const e2eModelDisplayName = process.env.QUARTET_E2E_MODEL_DISPLAY_NAME || 'Quartet E2E Model'
-const e2eModelName = process.env.QUARTET_E2E_MODEL_NAME || ''
-const e2eModelAPIKey = process.env.QUARTET_E2E_MODEL_API_KEY || ''
-const e2eModelBaseURL = process.env.QUARTET_E2E_MODEL_BASE_URL || ''
+// Static job fixtures use the built-in Codex Agent ID. Tests that send prompts
+// use the Agent selected by the test or discovered at runtime.
+export const e2eAgentType = 'codex'
+export const e2eModelID = 'test-model'
 
 const thisFile = fileURLToPath(import.meta.url)
 const fixturesDir = path.dirname(thisFile)
@@ -254,57 +236,12 @@ function prepareLocalMemory(localMemory: string) {
   }, null, 2)}\n`)
 }
 
-// seedAgentConfig writes settings.json (always) and, when E2E model
-// credentials are supplied, an isolated model into the eino-cli model catalog
-// under the persistent configuration directory.
-//
-//   - settings.json always carries the E2E username + default IM workspace.
-//   - When QUARTET_E2E_MODEL_API_KEY (and _MODEL_NAME) are set, an eino-cli
-//     model is seeded and title/message agents point at it (`eino-cli acp`),
-//     enabling the headless `eino-cli -p` title link.
-//   - Otherwise the eino-cli catalog stays empty: the default run relies on an installed
-//     ACP agent (discovered at runtime) for chat-link coverage. The ACP
-//     subprocess uses its own login state in $HOME, so the run must NOT fail
-//     for lack of eino-cli model credentials.
-function seedAgentConfig(localMemory: string) {
-  const settings: Record<string, unknown> = {
+function seedSettings(localMemory: string) {
+  const settings = {
     username: 'Quartet E2E',
     avatar_url: '',
     im_workspace_id: 'ws-1',
   }
-
-  if (e2eModelAPIKey) {
-    if (!e2eModelName) {
-      throw new Error(
-        'QUARTET_E2E_MODEL_API_KEY was set but QUARTET_E2E_MODEL_NAME (the ' +
-          'upstream model identifier) was empty — cannot seed an eino-cli model. ' +
-          'Set both, or unset the API key to run the default ACP-only flow.',
-      )
-    }
-    const now = Date.now()
-    const models = [
-      {
-        id: e2eModelID,
-        model_class: e2eModelClass,
-        display_name: e2eModelDisplayName,
-        connection: {
-          api_key: e2eModelAPIKey,
-          base_url: e2eModelBaseURL || undefined,
-          model: e2eModelName,
-        },
-        created_at: now,
-        updated_at: now,
-      },
-    ]
-    const einoConfigDir = path.join(localMemory, 'quartet', 'config', 'eino')
-    fs.mkdirSync(einoConfigDir, { recursive: true })
-    fs.writeFileSync(path.join(einoConfigDir, 'models.json'), `${JSON.stringify(models, null, 2)}\n`, { mode: 0o600 })
-    settings.agent_role_settings_version = 1
-    settings.title_generation_agent = { agent_id: 'eino-cli' }
-    settings.group_reply_agent = { agent_id: 'eino-cli' }
-    settings.im_session_agent = { agent_id: 'eino-cli', model_id: e2eModelID }
-  }
-
   fs.writeFileSync(path.join(localMemory, 'quartet', 'data', 'settings.json'), `${JSON.stringify(settings, null, 2)}\n`)
 }
 
@@ -479,29 +416,8 @@ async function globalSetup() {
     stdio: 'inherit',
   })
 
-  // Build the in-repo eino-cli and put it on the backend's PATH ONLY when E2E
-  // model credentials are supplied (seedAgentConfig then also seeds its model
-  // catalog). eino-cli tops the probe list, so without a seeded model it would
-  // become the homepage default agent and every chat would fail with
-  // "no model configured"; without credentials the run must fall back to an
-  // installed ACP agent, exactly like a machine without eino-cli. EINO_HOME
-  // points at an isolated per-run dir for session state; model configuration
-  // is isolated by LOCAL_MEMORY.
-  const einoOnPath = Boolean(e2eModelAPIKey)
-  const einoBinDir = path.join(runDir, 'eino-bin')
-  const einoHome = path.join(runDir, 'eino-home')
-  fs.mkdirSync(einoHome, { recursive: true })
-  if (einoOnPath) {
-    fs.mkdirSync(einoBinDir, { recursive: true })
-    execFileSync('go', ['build', '-o', path.join(einoBinDir, 'eino-cli'), './cmd/eino-cli'], {
-      cwd: repoRoot,
-      env: { ...process.env, GOTMPDIR: goTmp },
-      stdio: 'inherit',
-    })
-  }
-
   prepareLocalMemory(localMemory)
-  seedAgentConfig(localMemory)
+  seedSettings(localMemory)
   seedLegacyFirstModelIDFixture(localMemory)
   seedInterruptedRunningJobFixture(localMemory)
   seedPagedHistoryJobFixture(localMemory)
@@ -530,11 +446,6 @@ async function globalSetup() {
         ...process.env,
         LOCAL_MEMORY: localMemory,
         GOTMPDIR: goTmp,
-        // In-repo eino-cli on PATH (probe discovery) + isolated eino-cli home —
-        // only when E2E model credentials seeded its catalog (see above).
-        ...(einoOnPath
-          ? { PATH: `${einoBinDir}${path.delimiter}${process.env.PATH || ''}`, EINO_HOME: einoHome }
-          : {}),
         QUARTET_LISTEN_ADDR: `127.0.0.1:${backendPort}`,
         // The repository may contain production certs. E2E always exercises
         // its isolated loopback backend over plain HTTP.

@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cloudwego/eino/schema"
 	"github.com/fanlv/quartet/backend/types/agui"
+	"github.com/fanlv/quartet/backend/types/chatmessage"
 	"github.com/fanlv/quartet/backend/types/model"
 )
 
@@ -18,7 +18,7 @@ func (r stubRunner) InitSession(ctx context.Context, jobID string, overrides *mo
 	return "", nil
 }
 
-func (r stubRunner) RunIteration(ctx context.Context, sessionID string, messages []*schema.Message, handler agui.EventHandler) error {
+func (r stubRunner) RunIteration(ctx context.Context, sessionID string, messages []*chatmessage.Message, handler agui.EventHandler) error {
 	return nil
 }
 
@@ -189,7 +189,7 @@ func (r errStubRunner) InitSession(ctx context.Context, jobID string, overrides 
 	return "", nil
 }
 
-func (r errStubRunner) RunIteration(ctx context.Context, sessionID string, messages []*schema.Message, handler agui.EventHandler) error {
+func (r errStubRunner) RunIteration(ctx context.Context, sessionID string, messages []*chatmessage.Message, handler agui.EventHandler) error {
 	return errStubFailure
 }
 
@@ -211,7 +211,7 @@ func (r cancelStubRunner) InitSession(ctx context.Context, jobID string, overrid
 	return "", nil
 }
 
-func (r cancelStubRunner) RunIteration(ctx context.Context, sessionID string, messages []*schema.Message, handler agui.EventHandler) error {
+func (r cancelStubRunner) RunIteration(ctx context.Context, sessionID string, messages []*chatmessage.Message, handler agui.EventHandler) error {
 	return context.Canceled
 }
 

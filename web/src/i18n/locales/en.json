@@ -407,7 +407,6 @@
       "account": "Account",
       "users": "Users",
       "roles": "Roles",
-      "eino": "Eino",
       "prompt": "Prompts",
       "skill": "Skills",
       "lark": "Lark",
@@ -796,38 +795,6 @@
       "endHookEnvGraph": "Graph only",
       "endHookEnvChat": "Chat only",
       "endHookSourceNote": "$QUARTET_HOOK_SOURCE is end (workflow end node) / prompt (node hook) / interactive (chat round). Graph runs also inject the node's visible workflow variables."
-    },
-    "model": {
-      "addModel": "+ Add Model",
-      "noModels": "No models configured",
-      "confirmDelete": "Confirm delete this model? This cannot be undone",
-      "deleteFailed": "Delete failed",
-      "createFailed": "Create failed",
-      "displayName": "Display Name",
-      "modelName": "Model Name",
-      "apiKey": "API Key",
-      "baseUrl": "Base URL",
-      "baseUrlPlaceholder": "Optional",
-      "thinkingMode": "Thinking Mode",
-      "fillRequired": "Please fill in display name and model name",
-      "fillApiKey": "Please fill in API Key",
-      "notConfigured": "Not configured",
-      "model": "Model",
-      "thinkingModeLabel": "Thinking:",
-      "loadModelListFailed": "Failed to load model list",
-      "placeholders": {
-        "displayName": "e.g.: {{example}}",
-        "model": "e.g.: {{example}}",
-        "apiKey": "Secret key"
-      }
-    },
-    "eino": {
-      "modelSectionTitle": "eino Models",
-      "modelSectionDesc": "Models available to the standalone eino-cli agent, stored in eino-cli's own config.",
-      "modelClass": "Provider",
-      "systemPromptTitle": "eino System Prompt",
-      "systemPromptDesc": "System prompt used by the standalone eino-cli agent.",
-      "systemPromptPlaceholder": "Enter system prompt..."
     },
     "prompt": {
       "groups": {

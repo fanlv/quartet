@@ -6,12 +6,12 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/cloudwego/eino/schema"
 	"github.com/fanlv/quartet/backend/pkg/logger"
 	"github.com/fanlv/quartet/backend/repository"
 	"github.com/fanlv/quartet/backend/services/agent/chatctx"
 	"github.com/fanlv/quartet/backend/services/agent/internal/sessioncache"
 	"github.com/fanlv/quartet/backend/services/agent/round"
+	"github.com/fanlv/quartet/backend/types/chatmessage"
 	"github.com/fanlv/quartet/backend/types/model"
 )
 
@@ -53,7 +53,7 @@ type ACPService interface {
 	// PersistPendingMessages records user input when agent construction fails
 	// before ACPAgent.Run gets a chance to call ChatContextManager.BeginRun.
 	// Messages already tagged as pre-persisted are not appended twice.
-	PersistPendingMessages(ctx context.Context, store SessionStore, wsID, jobID, sessionID string, messages []*schema.Message) error
+	PersistPendingMessages(ctx context.Context, store SessionStore, wsID, jobID, sessionID string, messages []*chatmessage.Message) error
 
 	// SetModel / SetMode / SetThoughtLevel apply a live config switch on the
 	// session's ACP agent and return the refreshed selector lists. They
@@ -211,7 +211,7 @@ func (s *acpService) DeleteByAgentIdentifiers(identifiers []string) int {
 	})
 }
 
-func (s *acpService) PersistPendingMessages(ctx context.Context, store SessionStore, wsID, jobID, sessionID string, messages []*schema.Message) error {
+func (s *acpService) PersistPendingMessages(ctx context.Context, store SessionStore, wsID, jobID, sessionID string, messages []*chatmessage.Message) error {
 	if len(messages) == 0 {
 		return nil
 	}

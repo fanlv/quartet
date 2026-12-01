@@ -101,7 +101,7 @@ func (h *Handler) ReadFile(ctx context.Context, c *app.RequestContext) {
 		return
 	}
 
-	reader, _, err := sb.FileDownload(filePath)
+	reader, err := sb.FileDownload(filePath)
 	if err != nil {
 		httputil.InternalErrorLog(ctx, c, "FileRead", err)
 		return
@@ -330,7 +330,7 @@ func (h *Handler) ServeFile(ctx context.Context, c *app.RequestContext) {
 		return
 	}
 
-	reader, _, err := sb.FileDownload(filePath)
+	reader, err := sb.FileDownload(filePath)
 	if err != nil {
 		httputil.InternalErrorLog(ctx, c, "ServeFile/download", err)
 		return

@@ -7,7 +7,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/cloudwego/eino/schema"
+	"github.com/fanlv/quartet/backend/types/chatmessage"
 )
 
 func newTestChatRepo(t *testing.T) ChatContextRepo {
@@ -24,8 +24,8 @@ func newTestChatRepo(t *testing.T) ChatContextRepo {
 	return repo
 }
 
-func userMsg(content string) *schema.Message {
-	return &schema.Message{Role: schema.User, Content: content}
+func userMsg(content string) *chatmessage.Message {
+	return &chatmessage.Message{Role: chatmessage.User, Content: content}
 }
 
 // TestMessagesCacheColdThenWarmConsistent asserts that a second read (cache
@@ -33,7 +33,7 @@ func userMsg(content string) *schema.Message {
 func TestMessagesCacheColdThenWarmConsistent(t *testing.T) {
 	repo := newTestChatRepo(t)
 	ctx := context.Background()
-	if err := repo.AppendMessages(ctx, []*schema.Message{userMsg("a"), userMsg("b")}); err != nil {
+	if err := repo.AppendMessages(ctx, []*chatmessage.Message{userMsg("a"), userMsg("b")}); err != nil {
 		t.Fatalf("append: %v", err)
 	}
 	cold, err := repo.LoadAllMessages(ctx)
@@ -57,13 +57,13 @@ func TestMessagesCacheColdThenWarmConsistent(t *testing.T) {
 func TestMessagesCacheInvalidatedOnAppend(t *testing.T) {
 	repo := newTestChatRepo(t)
 	ctx := context.Background()
-	if err := repo.AppendMessages(ctx, []*schema.Message{userMsg("a")}); err != nil {
+	if err := repo.AppendMessages(ctx, []*chatmessage.Message{userMsg("a")}); err != nil {
 		t.Fatalf("append 1: %v", err)
 	}
 	if _, err := repo.LoadAllMessages(ctx); err != nil { // warm the cache
 		t.Fatalf("warm: %v", err)
 	}
-	if err := repo.AppendMessages(ctx, []*schema.Message{userMsg("b")}); err != nil {
+	if err := repo.AppendMessages(ctx, []*chatmessage.Message{userMsg("b")}); err != nil {
 		t.Fatalf("append 2: %v", err)
 	}
 	got, err := repo.LoadAllMessages(ctx)
@@ -79,13 +79,13 @@ func TestMessagesCacheInvalidatedOnAppend(t *testing.T) {
 func TestMessagesCacheInvalidatedOnReplace(t *testing.T) {
 	repo := newTestChatRepo(t)
 	ctx := context.Background()
-	if err := repo.AppendMessages(ctx, []*schema.Message{userMsg("a"), userMsg("b")}); err != nil {
+	if err := repo.AppendMessages(ctx, []*chatmessage.Message{userMsg("a"), userMsg("b")}); err != nil {
 		t.Fatalf("append: %v", err)
 	}
 	if _, err := repo.LoadAllMessages(ctx); err != nil { // warm
 		t.Fatalf("warm: %v", err)
 	}
-	if err := repo.ReplaceMessages(ctx, []*schema.Message{userMsg("c")}); err != nil {
+	if err := repo.ReplaceMessages(ctx, []*chatmessage.Message{userMsg("c")}); err != nil {
 		t.Fatalf("replace: %v", err)
 	}
 	got, err := repo.LoadAllMessages(ctx)
@@ -101,7 +101,7 @@ func TestMessagesCacheInvalidatedOnReplace(t *testing.T) {
 // correct, just never served from cache).
 func TestMessagesCacheDisabled(t *testing.T) {
 	c := newMessagesCache(0)
-	c.put("k", 1, 1, []*schema.Message{userMsg("x")}, 100)
+	c.put("k", 1, 1, []*chatmessage.Message{userMsg("x")}, 100)
 	if _, ok := c.get("k", 1, 1); ok {
 		t.Fatal("disabled cache returned a hit")
 	}
@@ -110,7 +110,7 @@ func TestMessagesCacheDisabled(t *testing.T) {
 // TestMessagesCacheStaleSignatureMiss asserts a changed (size, mtime) is a miss.
 func TestMessagesCacheStaleSignatureMiss(t *testing.T) {
 	c := newMessagesCache(1 << 20)
-	c.put("k", 10, 100, []*schema.Message{userMsg("x")}, 100)
+	c.put("k", 10, 100, []*chatmessage.Message{userMsg("x")}, 100)
 	if _, ok := c.get("k", 10, 100); !ok {
 		t.Fatal("matching signature should hit")
 	}
@@ -126,13 +126,13 @@ func TestMessagesCacheStaleSignatureMiss(t *testing.T) {
 // byte budget.
 func TestMessagesCacheByteBudgetEvicts(t *testing.T) {
 	c := newMessagesCache(250)
-	c.put("a", 1, 1, []*schema.Message{userMsg("a")}, 100)
-	c.put("b", 1, 1, []*schema.Message{userMsg("b")}, 100)
+	c.put("a", 1, 1, []*chatmessage.Message{userMsg("a")}, 100)
+	c.put("b", 1, 1, []*chatmessage.Message{userMsg("b")}, 100)
 	// Touch "a" so "b" becomes least-recently-used.
 	if _, ok := c.get("a", 1, 1); !ok {
 		t.Fatal("a should still be present")
 	}
-	c.put("c", 1, 1, []*schema.Message{userMsg("c")}, 100) // total would be 300 > 250
+	c.put("c", 1, 1, []*chatmessage.Message{userMsg("c")}, 100) // total would be 300 > 250
 	if _, ok := c.get("b", 1, 1); ok {
 		t.Fatal("b should have been evicted as LRU")
 	}
@@ -150,7 +150,7 @@ func TestMessagesCacheByteBudgetEvicts(t *testing.T) {
 func TestMessagesCacheConcurrentReadWrite(t *testing.T) {
 	repo := newTestChatRepo(t)
 	ctx := context.Background()
-	if err := repo.AppendMessages(ctx, []*schema.Message{userMsg("seed")}); err != nil {
+	if err := repo.AppendMessages(ctx, []*chatmessage.Message{userMsg("seed")}); err != nil {
 		t.Fatalf("seed: %v", err)
 	}
 	var wg sync.WaitGroup
@@ -167,7 +167,7 @@ func TestMessagesCacheConcurrentReadWrite(t *testing.T) {
 	for range 4 {
 		wg.Go(func() {
 			for range 20 {
-				if err := repo.AppendMessages(ctx, []*schema.Message{userMsg("x")}); err != nil {
+				if err := repo.AppendMessages(ctx, []*chatmessage.Message{userMsg("x")}); err != nil {
 					t.Errorf("concurrent append: %v", err)
 					return
 				}
@@ -177,14 +177,14 @@ func TestMessagesCacheConcurrentReadWrite(t *testing.T) {
 	wg.Wait()
 }
 
-func lastContent(msgs []*schema.Message) string {
+func lastContent(msgs []*chatmessage.Message) string {
 	if len(msgs) == 0 {
 		return ""
 	}
 	return msgs[len(msgs)-1].Content
 }
 
-func firstContent(msgs []*schema.Message) string {
+func firstContent(msgs []*chatmessage.Message) string {
 	if len(msgs) == 0 {
 		return ""
 	}

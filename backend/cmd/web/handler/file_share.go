@@ -167,7 +167,7 @@ func (h *Handler) publicReadFileContent(c *app.RequestContext, filePath string) 
 		return
 	}
 
-	reader, _, err := sb.FileDownload(filePath)
+	reader, err := sb.FileDownload(filePath)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, map[string]string{"error": "read failed"})
 		return

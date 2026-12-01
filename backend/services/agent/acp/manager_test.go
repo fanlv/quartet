@@ -31,12 +31,12 @@ func happyFactory(_ context.Context, _ SessionStore, _, agentType, workdir, _, _
 func TestGetOrCreate_CreateHonoursRequestedInputs(t *testing.T) {
 	svc := newTestACPService(happyFactory)
 
-	lease, err := svc.GetOrCreate(context.Background(), nil, "ws", "job", "sess", "eino", "/wd")
+	lease, err := svc.GetOrCreate(context.Background(), nil, "ws", "job", "sess", "test-acp", "/wd")
 	if err != nil {
 		t.Fatalf("GetOrCreate failed: %v", err)
 	}
 	defer lease.Release()
-	if lease.Value.RequiresRebuild("eino", "/wd") {
+	if lease.Value.RequiresRebuild("test-acp", "/wd") {
 		t.Error("freshly created agent must not require rebuild for the inputs it was created with")
 	}
 }
