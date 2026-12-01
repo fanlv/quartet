@@ -9,7 +9,10 @@
 .storage-history-date-trigger {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 7px;
+  background: var(--elevated);
+  font-weight: 500;
   text-align: start;
   white-space: nowrap;
   cursor: pointer;
@@ -20,16 +23,10 @@
   background: var(--accent-soft-surface);
 }
 
-.storage-history-date-trigger > .timer-icon:first-child {
+.storage-history-date-trigger > .timer-icon {
   color: var(--accent-deep);
 }
 
-.storage-history-date-trigger > .timer-icon:last-child {
-  margin-inline-start: auto;
-  color: var(--muted);
-}
-
-.storage-history-date-trigger[aria-expanded='true'] > .timer-icon:last-child,
 .storage-calendar-heading[aria-expanded='true'] > .timer-icon {
   transform: rotate(-90deg);
 }
@@ -55,7 +52,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
   color: var(--fg);
-  background: var(--canvas);
+  background: var(--surface);
 }
 
 .storage-calendar-header,
@@ -108,7 +105,7 @@
 .storage-calendar-nav > button {
   width: var(--compact-control-height);
   color: var(--muted);
-  background: var(--surface);
+  background: var(--elevated);
 }
 
 .storage-calendar-down { transform: rotate(90deg); }

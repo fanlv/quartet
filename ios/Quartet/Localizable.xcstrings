@@ -1348,12 +1348,12 @@
         }
       }
     },
-    "结束日期（YYYY-MM-DD）" : {
+    "计划日期" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "End date (YYYY-MM-DD)"
+            "value" : "Scheduled date"
           }
         }
       }

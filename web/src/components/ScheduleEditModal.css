@@ -190,6 +190,11 @@
   line-height: 1.4;
 }
 
+.timer-control:is([type='date'], [type='datetime-local']) {
+  background-color: var(--elevated);
+  font-variant-numeric: tabular-nums;
+}
+
 .timer-control:disabled {
   color: var(--muted);
   background-color: var(--canvas);

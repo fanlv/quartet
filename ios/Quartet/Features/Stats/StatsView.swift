@@ -140,12 +140,10 @@ struct StatsView: View {
             .scrollIndicators(.hidden)
 
             if preset == .custom {
-                VStack(spacing: 8) {
-                    DatePicker("开始日期", selection: $customFrom, displayedComponents: .date)
-                    Divider().overlay(QuartetTheme.divider)
-                    DatePicker("结束日期", selection: $customTo, displayedComponents: .date)
+                QuartetDateFieldPair {
+                    QuartetCalendarDateField(title: "开始日期", selection: $customFrom, identifier: "stats-custom-from")
+                    QuartetCalendarDateField(title: "结束日期", selection: $customTo, identifier: "stats-custom-to")
                 }
-                .font(.quartet(.control))
                 .onChange(of: customFrom) { _, value in
                     if value > customTo { customTo = value }
                 }

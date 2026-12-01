@@ -282,21 +282,24 @@ export function StatsPage({ currentWorkspaceId, onJumpToWorkspace }: StatsPagePr
           </div>
           {preset === 'custom' && (
             <div className="stats-custom-range">
-              <input
-                type="date"
-                aria-label={t('stats.customFrom')}
-                value={customFrom}
-                max={customTo || undefined}
-                onChange={(e) => setCustomFrom(e.target.value)}
-              />
-              <span className="stats-custom-sep">→</span>
-              <input
-                type="date"
-                aria-label={t('stats.customTo')}
-                value={customTo}
-                min={customFrom || undefined}
-                onChange={(e) => setCustomTo(e.target.value)}
-              />
+              <label>
+                {t('stats.customFrom')}
+                <input
+                  type="date"
+                  value={customFrom}
+                  max={customTo || undefined}
+                  onChange={(e) => setCustomFrom(e.target.value)}
+                />
+              </label>
+              <label>
+                {t('stats.customTo')}
+                <input
+                  type="date"
+                  value={customTo}
+                  min={customFrom || undefined}
+                  onChange={(e) => setCustomTo(e.target.value)}
+                />
+              </label>
             </div>
           )}
         </div>

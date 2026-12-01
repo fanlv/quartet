@@ -33,6 +33,10 @@ export function StorageHistoryCleanupDialog({ target, workspaces, onClose, onApp
 
   const isTasks = target === 'tasks';
   const locale = i18n.resolvedLanguage || i18n.language;
+  const date = review?.filter.beforeDate ?? beforeDate;
+  const dateLabel = date && new Intl.DateTimeFormat(locale, {
+    calendar: 'gregory', timeZone: 'UTC', dateStyle: 'medium',
+  }).format(new Date(`${date}T00:00:00Z`));
   const reviewWorkspaceId = review?.filter.workspaceId;
   const workspaceTitle = reviewWorkspaceId
     ? workspaces.find((workspace) => workspace.id === reviewWorkspaceId)?.title || reviewWorkspaceId
@@ -104,7 +108,7 @@ export function StorageHistoryCleanupDialog({ target, workspaces, onClose, onApp
         {error && <pre className="data-storage-error" role="alert">{error}</pre>}
         {result || review ? <>
           {!result && review && <div className="storage-history-scope">
-            <p>{t(`${key}.cutoff`, { date: review.filter.beforeDate })}</p>
+            <p>{t(`${key}.cutoff`, { date: dateLabel })}</p>
             {isTasks && <p className="timer-dialog-message">{t('settings.storage.workspace', { name: workspaceTitle })}</p>}
           </div>}
           <div role="status">
@@ -141,11 +145,10 @@ export function StorageHistoryCleanupDialog({ target, workspaces, onClose, onApp
                 aria-expanded={calendarOpen} aria-controls={calendarOpen ? `${dateFieldId}-calendar` : undefined}
                 aria-labelledby={`${dateFieldId}-label ${dateFieldId}-value`} aria-describedby={`${dateFieldId}-hint`}
                 onClick={() => setCalendarOpen((open) => !open)}>
-                <TimerIcon name="calendar" />
                 <span className="storage-history-date-value" id={`${dateFieldId}-value`} data-placeholder={!beforeDate || undefined}>
-                  {beforeDate || t(`${key}.calendar.chooseDate`)}
+                  {dateLabel || t(`${key}.calendar.chooseDate`)}
                 </span>
-                <TimerIcon name="chevron" className="timer-icon storage-calendar-down" />
+                <TimerIcon name="calendar" />
               </button>
             </div>
             {calendarOpen && <StorageHistoryCalendar id={`${dateFieldId}-calendar`} value={beforeDate} onSelect={(date) => {

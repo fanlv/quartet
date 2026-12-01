@@ -77,24 +77,40 @@
 }
 
 .stats-custom-range {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  align-items: center;
+  display: grid;
+  flex: 0 1 332px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 144px), 1fr));
+  gap: 8px 12px;
+  min-width: 0;
+}
+
+.stats-custom-range label {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  min-width: 0;
   font-size: var(--text-caption);
-  color: #46564b;
+  font-weight: 500;
+  color: var(--muted);
 }
 
 .stats-custom-range input[type='date'] {
-  border: 1px solid #dbe4dd;
-  border-radius: 6px;
-  padding: 4px 8px;
+  width: 100%;
+  min-width: 0;
   min-height: var(--compact-control-height);
-  font-size: var(--text-caption);
-  color: #142019;
+  padding: 5px 9px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  color: var(--fg);
+  background: var(--elevated);
+  font-size: var(--text-compact-input);
+  font-variant-numeric: tabular-nums;
 }
 
-.stats-custom-sep { color: var(--muted); }
+.stats-custom-range input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
 
 /* ---- Body scroll container ----------------------------------------------- */
 

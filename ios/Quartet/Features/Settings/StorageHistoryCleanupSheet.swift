@@ -151,7 +151,8 @@ struct StorageHistoryCleanupSheet: View {
     private func reviewCard(_ review: Review) -> some View {
         AgentSettingsCard {
             VStack(alignment: .leading, spacing: 4) {
-                Text(AppLanguage.localizedFormat("清理 %@ 之前的数据，保留当天。", review.request.beforeDate))
+                let date = QuartetCalendarDateField.formattedDate(review.request.beforeDate, locale: locale)
+                Text(AppLanguage.localizedFormat("清理 %@ 之前的数据，保留当天。", date))
                     .font(.quartet(.control, weight: .medium))
                 if isTasks {
                     agentSettingsHint(AppLanguage.localizedFormat("工作空间 · %@", workspaceTitle(for: review.request.workspaceId)))

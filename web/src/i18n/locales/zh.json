@@ -1334,8 +1334,8 @@
     "range90d": "90 天",
     "rangeAll": "全部",
     "rangeCustom": "自定义",
-    "customFrom": "从",
-    "customTo": "到",
+    "customFrom": "开始日期",
+    "customTo": "结束日期",
     "kpi": {
       "duration": "总耗时",
       "turns": "Turn",

@@ -935,9 +935,16 @@ private struct ScheduleEditorView: View {
                             .accessibilityIdentifier("schedule-timing")
                             editorTextField("时区（留空使用后端默认）", text: $timeZone, identifier: "schedule-time-zone")
                             if single {
-                                DatePicker("计划时间", selection: $runAt, displayedComponents: [.date, .hourAndMinute])
-                                    .environment(\.timeZone, TimeZone(identifier: timeZone) ?? .current)
-                                    .accessibilityIdentifier("schedule-once")
+                                QuartetDateFieldPair {
+                                    QuartetCalendarDateField(
+                                        title: "计划日期",
+                                        selection: $runAt,
+                                        identifier: "schedule-once",
+                                        timeZone: scheduleTimeZone
+                                    )
+                                    QuartetTimeField(title: "计划时间", selection: $runAt, identifier: "schedule-once-time")
+                                        .environment(\.timeZone, scheduleTimeZone)
+                                }
                             } else {
                                 Picker("重复频率", selection: $frequency) {
                                     Text("每小时").tag("0 * * * *")
@@ -950,7 +957,12 @@ private struct ScheduleEditorView: View {
                                 if frequency.isEmpty {
                                     editorTextField("Cron 表达式", text: $cronExpr, identifier: "schedule-cron", monospaced: true)
                                 }
-                                editorTextField("结束日期（YYYY-MM-DD）", text: $endDate, identifier: "schedule-end-date")
+                                QuartetCalendarDateField(
+                                    title: "结束日期",
+                                    value: $endDate,
+                                    identifier: "schedule-end-date",
+                                    timeZone: scheduleTimeZone
+                                )
                                 editorTextField("最大执行次数", text: $maxRuns, identifier: "schedule-max-runs")
                             }
                         }
@@ -1058,6 +1070,7 @@ private struct ScheduleEditorView: View {
     private var selectedAgent: AgentSummary? { agents.first { $0.id == agentId } }
     private var selectedWorkflow: GraphWorkflowSummary? { workflows.first { $0.id == graphWorkflowId } }
     private var selectedWorkspace: WorkspaceSummary? { workspaces.first { $0.id == workspaceId } }
+    private var scheduleTimeZone: TimeZone { TimeZone(identifier: timeZone) ?? .current }
 
     private var isValid: Bool {
         !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
@@ -1252,7 +1265,7 @@ private struct ScheduleEditorView: View {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.calendar = Calendar(identifier: .gregorian)
-        formatter.timeZone = TimeZone(identifier: timeZone) ?? .current
+        formatter.timeZone = scheduleTimeZone
         formatter.dateFormat = "yyyy-MM-dd'T'HH:mm"
         let request = ScheduleMutationRequest(
             name: name.trimmingCharacters(in: .whitespacesAndNewlines),
