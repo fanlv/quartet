@@ -2,6 +2,7 @@ package usagestats
 
 import (
 	"context"
+	"maps"
 	"strings"
 	"sync"
 	"time"
@@ -92,6 +93,7 @@ type Service interface {
 	Recorder
 	Reader
 	GetDashboard(ctx context.Context, from, to time.Time, workspaceID string, pastDay bool) (UsageDashboard, error)
+	GetActivity(ctx context.Context, query ActivityQuery) (ActivityReport, error)
 
 	// BackfillWorkspaceNames persists names for legacy daily buckets that only
 	// contain a workspace ID. Existing historical names are never overwritten.
@@ -233,21 +235,22 @@ func (s *service) Record(snap Snapshot) {
 
 	applySnapshotToBucket(snap, &day.SectionTotals)
 	mergeToolsInto(&day.Tools, snap.Tools)
-	if snap.SessionID != "" {
-		entry := turnUsage{
-			FinishedAtMs: snap.FinishedAtMs,
-			SessionID:    snap.SessionID,
-			AgentID:      snap.AgentID,
-			ModelID:      snap.ModelID,
-			Tokens:       snap.Tokens.Total,
-			Models:       snap.modelUsage,
-		}
-		if snap.Breakdown.total() > 0 {
-			b := snap.Breakdown
-			entry.Breakdown = &b
-		}
-		day.Usage = append(day.Usage, entry)
+	activity := &turnActivity{Tools: maps.Clone(snap.Tools)}
+	applySnapshotToBucket(snap, &activity.SectionTotals)
+	entry := turnUsage{
+		FinishedAtMs: snap.FinishedAtMs,
+		SessionID:    snap.SessionID,
+		AgentID:      snap.AgentID,
+		ModelID:      snap.ModelID,
+		Tokens:       snap.Tokens.Total,
+		Models:       snap.modelUsage,
+		Activity:     activity,
 	}
+	if snap.Breakdown.total() > 0 {
+		b := snap.Breakdown
+		entry.Breakdown = &b
+	}
+	day.Usage = append(day.Usage, entry)
 
 	if snap.ModelID != "" {
 		if day.Models == nil {

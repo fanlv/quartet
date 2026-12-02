@@ -12,7 +12,11 @@ struct StatsView: View {
     @State private var agentId = ""
     @State private var customFrom = Calendar.current.date(byAdding: .day, value: -29, to: Date()) ?? Date()
     @State private var customTo = Date()
-    @State private var metric: StatsTrendMetric = .tokens
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    let onOpenWorkspace: (String) -> Void
+
+    @State private var availableWorkspaces: [UsageDashboardWorkspace] = []
+    @State private var knownAgents: [String: UsageDashboardAgent] = [:]
     @State private var loadedReport: UsageStatsReport?
     @State private var loadedSelection: String?
     @State private var isLoading = false
@@ -25,11 +29,14 @@ struct StatsView: View {
     }
 
     private var workspaceOptions: [UsageDashboardWorkspace] {
-        report?.workspaces ?? model.workspaces.map { UsageDashboardWorkspace(id: $0.id, title: $0.title) }
+        availableWorkspaces.isEmpty
+            ? model.workspaces.map { UsageDashboardWorkspace(id: $0.id, title: $0.displayName) }
+            : availableWorkspaces
     }
 
-    private var selectedAgent: String {
-        report?.dashboard?.agents[agentId] == nil ? "" : agentId
+    private var agentOptions: [String] {
+        let values = report?.agentIds ?? report?.dashboard?.agents.keys.map { $0 } ?? []
+        return Set(values.filter { !$0.isEmpty } + (agentId.isEmpty ? [] : [agentId])).sorted()
     }
 
     var body: some View {
@@ -42,14 +49,27 @@ struct StatsView: View {
                         errorCard(errorDetail)
                     }
 
-                    if mode != .activity, let report, let dashboard = report.dashboard {
-                        StatsUsageOverview(
-                            report: dashboard, mode: mode, agentId: selectedAgent,
-                            agents: report.agents ?? [:], agentError: report.agentError,
-                            showIcons: model.can("agent.read")
-                        )
-                    } else if mode == .activity || report != nil {
-                        activityBody
+                    if let report {
+                        if let agentError = report.agentError { errorCard(agentError) }
+                        if let comparisonError = report.comparisonError { errorCard(comparisonError) }
+
+                        if let dashboard = report.dashboard, mode == .cost {
+                            StatsUsageOverview(
+                                report: dashboard, mode: mode, agentId: agentId,
+                                agents: report.agents ?? [:],
+                                showIcons: model.can("agent.read")
+                            )
+                        } else if let activity = report.activity {
+                            if report.byWorkspace.isEmpty, activity.partial != true {
+                                emptyState
+                            } else {
+                                StatsActivityDashboard(
+                                    report: report, activity: activity, mode: mode,
+                                    showIcons: model.can("agent.read"), onOpenWorkspace: onOpenWorkspace
+                                )
+                                .id(mode)
+                            }
+                        }
                     } else if errorDetail == nil {
                         loadingState
                     }
@@ -86,6 +106,8 @@ struct StatsView: View {
         .onChange(of: model.connectionRevision) { _, _ in
             workspaceId = ""
             agentId = ""
+            availableWorkspaces = []
+            knownAgents = [:]
             errorDetail = nil
         }
         .task(id: loadKey) {
@@ -93,41 +115,34 @@ struct StatsView: View {
         }
     }
 
-    @ViewBuilder
-    private var activityBody: some View {
-        if let report, report.hasData {
-            StatsKPIGrid(report: report, periodDays: periodDays(in: report.range))
-            StatsTrendCard(report: report, metric: $metric)
-            StatsWorkspaceRankCard(rows: report.byWorkspace)
-            StatsModelRankCard(rows: report.byModel)
-            StatsToolRankCard(rows: report.byTool)
-        } else if isLoading || (report == nil && errorDetail == nil) {
-            loadingState
-        } else if errorDetail == nil {
-            emptyState
-        }
-    }
-
     private var controls: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Picker("统计视图", selection: $mode) {
+            Menu {
                 ForEach(StatsDisplayMode.allCases) { item in
-                    Text(item.title.localized(in: locale))
-                        .tag(item)
-                        .accessibilityIdentifier("stats-mode-\(item.rawValue)")
+                    Button {
+                        mode = item
+                    } label: {
+                        if mode == item {
+                            Label(item.title.localized(in: locale), systemImage: "checkmark")
+                        } else {
+                            Text(item.title.localized(in: locale))
+                        }
+                    }
+                    .accessibilityIdentifier("stats-mode-\(item.rawValue)")
                 }
+            } label: {
+                scopeLabel(mode.title.localized(in: locale))
+                    .font(.quartet(.control, weight: .semibold))
             }
-            .pickerStyle(.segmented)
+            .accessibilityLabel("统计视图")
+            .accessibilityValue(mode.title.localized(in: locale))
             .accessibilityIdentifier("stats-mode")
-            .onChange(of: mode) { _, value in
-                if value == .activity, preset == .pastDay { preset = .thirtyDays }
-                errorDetail = nil
-            }
+            .onChange(of: mode) { _, _ in errorDetail = nil }
 
             scopeFilters
             ScrollView(.horizontal) {
                 HStack(spacing: 5) {
-                    ForEach(StatsRangePreset.allCases.filter { mode != .activity || $0 != .pastDay }) { item in
+                    ForEach(StatsRangePreset.allCases) { item in
                         Button { preset = item } label: {
                             Text(item.title.localized(in: locale))
                                 .font(.quartet(.detail, weight: .semibold))
@@ -162,39 +177,39 @@ struct StatsView: View {
     }
 
     private var scopeFilters: some View {
-        HStack(spacing: 12) {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading))
+            : AnyLayout(HStackLayout(spacing: 12))
+        return layout {
             Menu {
                 Picker("工作区", selection: $workspaceId) {
                     Text("所有工作区").tag("")
                     ForEach(workspaceOptions) { workspace in
                         Text(workspace.title).tag(workspace.id)
                     }
+                    if !workspaceId.isEmpty, !workspaceOptions.contains(where: { $0.id == workspaceId }) {
+                        Text(workspaceId).tag(workspaceId)
+                    }
                 }
             } label: {
-                scopeLabel(workspaceOptions.first(where: { $0.id == workspaceId })?.title ?? "所有工作区".localized(in: locale))
+                scopeLabel(workspaceOptions.first { $0.id == workspaceId }?.title
+                    ?? (workspaceId.isEmpty ? "所有工作区".localized(in: locale) : workspaceId))
             }
             .accessibilityIdentifier("stats-workspace")
-            .onChange(of: workspaceId) { _, _ in agentId = "" }
 
-            if mode != .activity, let report, let dashboard = report.dashboard {
-                let ids = dashboard.agents.keys.filter { !$0.isEmpty }.sorted()
-                if !ids.isEmpty {
-                    Menu {
-                        Picker("Agent", selection: $agentId) {
-                            Text("所有 Agent").tag("")
-                            ForEach(ids, id: \.self) { id in
-                                Text(report.agents?[id]?.displayName ?? id).tag(id)
-                            }
+            if !agentOptions.isEmpty {
+                Menu {
+                    Picker("Agent", selection: $agentId) {
+                        Text("所有 Agent").tag("")
+                        ForEach(agentOptions, id: \.self) { id in
+                            Text(knownAgents[id]?.displayName ?? id).tag(id)
                         }
-                    } label: {
-                        scopeLabel(selectedAgent.isEmpty
-                            ? "所有 Agent".localized(in: locale)
-                            : (report.agents?[selectedAgent]?.displayName ?? selectedAgent))
                     }
-                    .accessibilityIdentifier("stats-agent")
+                } label: {
+                    scopeLabel(agentId.isEmpty ? "所有 Agent".localized(in: locale) : (knownAgents[agentId]?.displayName ?? agentId))
                 }
+                .accessibilityIdentifier("stats-agent")
             }
-            Spacer(minLength: 0)
         }
         .font(.quartet(.control, weight: .semibold))
     }
@@ -265,8 +280,8 @@ struct StatsView: View {
     private var selectionKey: String {
         let from = preset == .custom ? StatsFormat.dateKey(customFrom) : ""
         let to = preset == .custom ? StatsFormat.dateKey(customTo) : ""
-        let view = mode == .activity ? mode.rawValue : "usage"
-        return "\(view)|\(preset.rawValue)|\(from)|\(to)|\(workspaceId)|\(model.connectionRevision)"
+        let scope = mode == .cost ? "cost" : "activity|\(agentId)"
+        return "\(scope)|\(preset.rawValue)|\(from)|\(to)|\(workspaceId)|\(model.connectionRevision)"
     }
 
     private var loadKey: String {
@@ -286,14 +301,18 @@ struct StatsView: View {
                 from: bounds.from,
                 to: bounds.to,
                 allTime: preset == .allTime,
-                compareWithPrevious: mode == .activity && preset != .allTime,
-                dashboard: mode != .activity,
-                workspaceId: workspaceId,
+                compareWithPrevious: mode != .cost && preset != .allTime,
+                dashboard: mode == .cost,
+                workspaceId: workspaceId, agentId: agentId,
                 pastDay: preset == .pastDay
             )
             guard !Task.isCancelled, sequence == requestSequence, selection == selectionKey else { return }
             loadedReport = loaded
             loadedSelection = selection
+            if let workspaces = loaded.workspaces {
+                availableWorkspaces = workspaces
+            }
+            knownAgents.merge(loaded.agents ?? [:]) { _, current in current }
         } catch is CancellationError {
             return
         } catch {
@@ -318,10 +337,6 @@ struct StatsView: View {
         return (StatsFormat.dateKey(from), StatsFormat.dateKey(today))
     }
 
-    private func periodDays(in range: UsageStatsRange) -> Int {
-        guard let from = StatsFormat.date(range.from), let to = StatsFormat.date(range.to) else { return 0 }
-        return (Calendar.current.dateComponents([.day], from: from, to: to).day ?? -1) + 1
-    }
 }
 
 private enum StatsRangePreset: String, CaseIterable, Identifiable {
@@ -355,1056 +370,602 @@ private enum StatsRangePreset: String, CaseIterable, Identifiable {
     }
 }
 
-enum StatsTrendMetric: String, CaseIterable, Identifiable {
-    case duration
-    case turns
-    case tokens
-    case cache
+private enum StatsActivityGroup: String, Identifiable {
+    case models, workspaces, tools, periods
+    var id: Self { self }
 
-    var id: String { rawValue }
-
-    var title: String {
+    func title(hourly: Bool) -> String {
         switch self {
-        case .duration: "耗时"
-        case .turns: "Turn"
-        case .tokens: "Token"
-        case .cache: "缓存"
+        case .models: "模型"
+        case .workspaces: "工作区"
+        case .tools: "工具"
+        case .periods: hourly ? "小时" : "天"
         }
     }
 }
 
-private struct StatsKPIGrid: View {
+private extension StatsDisplayMode {
+    var statisticTitle: String {
+        switch self {
+        case .tokens: "总 Token"
+        case .duration: "总耗时"
+        case .cache: "缓存命中率"
+        case .workspaces: "活跃工作区"
+        case .cost, .turns, .tools: title
+        }
+    }
+
+    var detailGroups: [StatsActivityGroup] {
+        switch self {
+        case .duration, .turns: [.models, .workspaces, .periods]
+        case .tools: [.tools, .periods]
+        case .workspaces: [.workspaces, .periods]
+        default: [.models, .periods]
+        }
+    }
+
+    var needsTiming: Bool { self == .duration || self == .tools }
+    var showsModelSeries: Bool { self == .tokens || self == .duration || self == .turns || self == .cache }
+
+    func activityChartTitle(hourly: Bool) -> String {
+        switch self {
+        case .duration: hourly ? "每小时耗时" : "每日耗时"
+        case .turns: hourly ? "每小时 Turn" : "每日 Turn"
+        case .tools: hourly ? "每小时工具调用" : "每日工具调用"
+        case .cache: hourly ? "每小时缓存命中率" : "每日缓存命中率"
+        case .workspaces: hourly ? "每小时活跃工作区" : "每日活跃工作区"
+        case .tokens, .cost: chartTitle(hourly: hourly)
+        }
+    }
+
+    func activityValue(_ totals: some UsageStatsTotals, workspaceCount: Int = 0) -> Double? {
+        switch self {
+        case .duration: Double(totals.totalMs)
+        case .turns: Double(totals.turnCount)
+        case .tokens: Double(totals.tokens.total)
+        case .tools: Double(totals.toolCallCount)
+        case .cache: StatsFormat.cacheHitRate(totals.tokens)
+        case .workspaces: Double(workspaceCount)
+        case .cost: nil
+        }
+    }
+
+    func previousValue(_ totals: UsageStatsPreviousTotals) -> Double? {
+        switch self {
+        case .duration: Double(totals.totalMs)
+        case .turns: Double(totals.turnCount)
+        case .tokens: Double(totals.tokensTotal)
+        case .tools: Double(totals.toolCallCount)
+        case .cache: totals.cacheHitRate
+        case .workspaces: Double(totals.workspaceCount)
+        case .cost: nil
+        }
+    }
+
+    func formatActivity(_ value: Double?, locale: Locale) -> String {
+        guard let value else { return "—" }
+        switch self {
+        case .duration: return StatsFormat.duration(Int64(clamping: UInt64(max(0, value))))
+        case .cache: return StatsFormat.percentage(value, locale: locale)
+        default: return StatsFormat.count(Int(clamping: UInt64(max(0, value))))
+        }
+    }
+}
+
+private struct StatsActivityDashboard: View {
+    @Environment(\.locale) private var locale
+    @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State private var group: StatsActivityGroup?
+    @State private var trendByAgent = true
+    @State private var hiddenSeries: Set<String> = []
+    @State private var selectedStartAt: Int64?
+    @State private var allTools = false
+
     let report: UsageStatsReport
-    let periodDays: Int
+    let activity: UsageActivityReport
+    let mode: StatsDisplayMode
+    let showIcons: Bool
+    let onOpenWorkspace: (String) -> Void
 
-    var body: some View {
-        let cards = self.cards
-        VStack(spacing: 0) {
-            if dynamicTypeSize.isAccessibilitySize {
-                ForEach(Array(cards.enumerated()), id: \.element.id) { index, card in
-                    StatsKPIAccessibilityRow(card: card, periodDays: periodDays)
-                    if index < cards.count - 1 {
-                        Divider().overlay(QuartetTheme.divider)
-                    }
-                }
-            } else {
-                StatsKPIRow(cards: Array(cards.prefix(3)), periodDays: periodDays)
-                Divider().overlay(QuartetTheme.divider)
-                StatsKPIRow(cards: Array(cards.suffix(3)), periodDays: periodDays)
-            }
-        }
-        .statsCard(contentPadding: 4)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("stats-kpis")
+    private var groups: [StatsActivityGroup] { mode.detailGroups }
+    private var activeGroup: StatsActivityGroup { group ?? groups[0] }
+    private var total: Double? {
+        if activity.partial == true, report.byWorkspace.isEmpty { return nil }
+        guard !mode.needsTiming || activity.partial != true || activity.detailedTurns > 0 else { return nil }
+        return mode.activityValue(activity.totals, workspaceCount: report.byWorkspace.count)
     }
 
-    private var cards: [StatsKPICard] {
-        var totalMs: Int64 = 0
-        var turns = 0
-        var tokens = 0
-        var reported = 0
-        var input = 0
-        var output = 0
-        var cachedRead = 0
-        var cachedWrite = 0
-        var tools = 0
-        for row in report.byWorkspace {
-            totalMs += row.totalMs
-            turns += row.turnCount
-            tokens += row.tokens.total
-            reported += row.tokens.reported
-            input += row.tokens.input
-            output += row.tokens.output
-            cachedRead += row.tokens.cachedRead
-            cachedWrite += row.tokens.cachedWrite
-            tools += row.toolCallCount
-        }
-        let cacheHitRate = StatsFormat.cacheHitRate(UsageStatsTokenTotals(
-            total: tokens,
-            reported: reported,
-            input: input,
-            output: output,
-            cachedRead: cachedRead,
-            cachedWrite: cachedWrite
-        ))
-        return [
-            StatsKPICard(id: "duration", title: "总耗时", value: StatsFormat.duration(totalMs), current: Double(totalMs), previous: report.previous.map { Double($0.totalMs) }, icon: "clock", color: QuartetTheme.accent),
-            StatsKPICard(id: "turns", title: "Turn", value: StatsFormat.count(turns), current: Double(turns), previous: report.previous.map { Double($0.turnCount) }, icon: "bubble.left.and.bubble.right", color: QuartetTheme.chartGreen),
-            StatsKPICard(id: "tokens", title: "Token", value: StatsFormat.count(tokens), current: Double(tokens), previous: report.previous.map { Double($0.tokensTotal) }, icon: "text.word.spacing", color: QuartetTheme.running),
-            StatsKPICard(id: "tools", title: "工具调用", value: StatsFormat.count(tools), current: Double(tools), previous: report.previous.map { Double($0.toolCallCount) }, icon: "wrench.and.screwdriver", color: QuartetTheme.chartForest),
-            StatsKPICard(id: "cache", title: "缓存命中率", value: StatsFormat.percentage(cacheHitRate), current: cacheHitRate, previous: report.previous?.cacheHitRate, icon: "archivebox", color: QuartetTheme.chartMutedGreen),
-            StatsKPICard(id: "workspaces", title: "统计工作区", value: StatsFormat.count(report.byWorkspace.count), current: Double(report.byWorkspace.count), previous: report.previous.map { Double($0.workspaceCount) }, icon: "square.grid.2x2", color: QuartetTheme.chartGraphite)
-        ]
-    }
-}
-
-private struct StatsKPIRow: View {
-    let cards: [StatsKPICard]
-    let periodDays: Int
-
     var body: some View {
-        HStack(spacing: 0) {
-            ForEach(Array(cards.enumerated()), id: \.element.id) { index, card in
-                StatsKPICell(card: card, periodDays: periodDays)
-                if index < cards.count - 1 {
-                    Divider()
-                        .overlay(QuartetTheme.divider)
-                        .padding(.vertical, 10)
-                }
-            }
-        }
-    }
-}
-
-private struct StatsKPICell: View {
-    @Environment(\.locale) private var locale
-    let card: StatsKPICard
-    let periodDays: Int
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 5) {
-                Image(systemName: card.icon)
-                    .font(.quartet(.compact, weight: .semibold))
-                    .foregroundStyle(card.color)
-                    .accessibilityHidden(true)
-                Text(card.title.localized(in: locale))
-                    .font(.quartet(.compact, weight: .medium))
+        VStack(alignment: .leading, spacing: 22) {
+            if activity.partial == true {
+                Text("部分历史记录缺少所需的时段、Agent 或测量明细。此处汇总可用记录。")
+                    .font(.quartet(.detail))
                     .foregroundStyle(QuartetTheme.secondaryText)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
             }
+            let wide = sizeClass == .regular && !dynamicTypeSize.isAccessibilitySize
+            let layout = wide ? AnyLayout(HStackLayout(alignment: .top, spacing: 24))
+                : AnyLayout(VStackLayout(alignment: .leading, spacing: 18))
+            layout {
+                headline.frame(maxWidth: wide ? 260 : .infinity, alignment: .leading)
+                trend.frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if mode == .tokens { StatsTokenComposition(totals: activity.totals) }
+            details
+        }
+        .padding(.horizontal, 2)
+        .foregroundStyle(QuartetTheme.primaryText)
+    }
 
-            Text(card.value)
-                .font(.quartet(.headline, weight: .semibold))
+    private var headline: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(mode.formatActivity(total, locale: locale))
+                .font(.quartet(.display, weight: .bold))
                 .monospacedDigit()
-                .foregroundStyle(QuartetTheme.primaryText)
-                .minimumScaleFactor(0.72)
-                .lineLimit(1)
-
-            StatsDeltaLabel(current: card.current, previous: card.previous, periodDays: periodDays)
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 9)
-        .frame(maxWidth: .infinity, minHeight: 76, alignment: .leading)
-    }
-}
-
-private struct StatsKPIAccessibilityRow: View {
-    @Environment(\.locale) private var locale
-    let card: StatsKPICard
-    let periodDays: Int
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Image(systemName: card.icon)
-                .foregroundStyle(card.color)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(card.title.localized(in: locale))
-                    .font(.quartet(.detail, weight: .medium))
+                .accessibilityIdentifier("stats-usage-total")
+            Text(mode.statisticTitle.localized(in: locale))
+                .font(.quartet(.detail))
+                .foregroundStyle(QuartetTheme.secondaryText)
+            if let change = comparison {
+                Text(change)
+                    .font(.quartet(.detail))
                     .foregroundStyle(QuartetTheme.secondaryText)
-                StatsDeltaLabel(current: card.current, previous: card.previous, periodDays: periodDays)
             }
-            Spacer(minLength: 12)
-            Text(card.value)
-                .font(.quartet(.headline, weight: .semibold))
-                .monospacedDigit()
-                .foregroundStyle(QuartetTheme.primaryText)
-                .multilineTextAlignment(.trailing)
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-    }
-}
-
-private struct StatsKPICard: Identifiable {
-    let id: String
-    let title: String
-    let value: String
-    let current: Double?
-    let previous: Double?
-    let icon: String
-    let color: Color
-}
-
-private struct StatsDeltaLabel: View {
-    @Environment(\.locale) private var locale
-    let current: Double?
-    let previous: Double?
-    let periodDays: Int
-
-    var body: some View {
-        Group {
-            if let current, let previous, previous > 0 {
-                let delta = (current - previous) / previous * 100
-                let roundedDelta = Int(abs(delta).rounded())
-                Label(
-                    "\(roundedDelta)%",
-                    systemImage: delta >= 0 ? "arrow.up.right" : "arrow.down.right"
-                )
-                .foregroundStyle(delta >= 0 ? QuartetTheme.accent : QuartetTheme.secondaryText)
-                .accessibilityLabel(String(
-                    format: (delta >= 0 ? "较前 %lld 天增加 %lld%%" : "较前 %lld 天减少 %lld%%").localized(in: locale),
-                    locale: locale,
-                    Int64(periodDays),
-                    Int64(roundedDelta)
-                ))
-            } else if let current, previous == 0, current > 0 {
-                Text("—  前期无数据")
+            if mode == .cache {
+                Text("按厂商上报的缓存读取占输入总量计算；本地估算 Turn 不参与。")
+                    .font(.quartet(.detail))
                     .foregroundStyle(QuartetTheme.secondaryText)
-            } else if previous != nil {
-                Text("无对比周期")
-                    .foregroundStyle(QuartetTheme.secondaryText)
-            } else {
-                Text(" ")
-                    .accessibilityHidden(true)
             }
-        }
-        .font(.quartet(.compact, weight: .medium))
-        .frame(minHeight: 14)
-    }
-}
-
-private struct StatsTrendCard: View {
-    @Environment(\.locale) private var locale
-    let report: UsageStatsReport
-    @Binding var metric: StatsTrendMetric
-
-    var body: some View {
-        // 派生数据在这里算一次后按值下传：图内选中日变化只会重算内容视图，
-        // 不会再走一遍补齐日期、解析日期串和拆分模型序列的计算。
-        StatsTrendCardContent(
-            data: StatsTrendData(report: report, metric: metric, locale: locale),
-            metric: $metric
-        )
-    }
-}
-
-private struct StatsTrendCardContent: View {
-    @Environment(\.locale) private var locale
-    let data: StatsTrendData
-    @Binding var metric: StatsTrendMetric
-    @State private var selectedDate: Date?
-
-    var body: some View {
-        let selectedIndex = data.nearestIndex(to: selectedDate ?? Calendar.current.startOfDay(for: Date()))
-        let selectedDay = selectedIndex.map { data.days[$0] }
-        let entries = selectedIndex.map { data.entries(at: $0, metric: metric) } ?? []
-
-        VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 10) {
-                Text(trendTitle.localized(in: locale))
-                    .font(.quartet(.headline, weight: .semibold))
-                    .foregroundStyle(QuartetTheme.primaryText)
-
-                Picker("趋势指标", selection: $metric) {
-                    ForEach(StatsTrendMetric.allCases) { item in
-                        Text(item.title.localized(in: locale)).tag(item)
-                    }
+            if mode == .tokens {
+                if let sessions = activity.sessions, sessions > 0 {
+                    Text(String(format: "%lld 个会话".localized(in: locale), locale: locale, Int64(sessions)))
+                        .font(.quartet(.detail))
+                        .foregroundStyle(QuartetTheme.secondaryText)
                 }
-                .quartetAdaptiveSegmentedPicker()
-                .font(.quartet(.compact, weight: .semibold))
-                .frame(maxWidth: .infinity)
-                .accessibilityLabel("趋势指标")
-                .accessibilityValue(metric.title.localized(in: locale))
-                .accessibilityIdentifier("stats-trend-metric")
-            }
-
-            if metric == .cache {
-                Label("按厂商上报的缓存读取占输入总量计算；本地估算 Turn 不参与。", systemImage: "externaldrive.badge.checkmark")
-                    .font(.quartet(.compact))
-                    .foregroundStyle(QuartetTheme.secondaryText)
-            }
-
-            if !data.hasData {
-                Text((metric == .cache ? "所选范围内没有可计算缓存命中率的模型输入数据。" : "所选范围暂无数据").localized(in: locale))
-                    .font(.quartet(.control))
-                    .foregroundStyle(QuartetTheme.secondaryText)
-                    .frame(maxWidth: .infinity, minHeight: 180)
-            } else {
-                StatsTrendPlot(
-                    series: data.series.map(\.plot),
-                    periodCount: data.days.count,
-                    selectedIndex: chartSelection(current: selectedIndex),
-                    labelAt: { data.dates[$0].formatted(.dateTime.month(.abbreviated).day().locale(locale)) },
-                    formatAxis: { StatsFormat.trend($0, metric: metric) },
-                    minimumScale: metric == .duration ? 3_000 : 1,
-                    axisMaximum: metric == .cache ? 1 : nil
-                )
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(String(
-                    format: "%@使用趋势图".localized(in: locale),
-                    locale: locale,
-                    metric.title.localized(in: locale)
-                ))
-                .accessibilityValue(accessibilityValue(for: selectedDay))
-                .accessibilityHint("上下轻扫以逐日浏览")
-                .accessibilityAdjustableAction { direction in
-                    adjustAccessibilitySelection(direction, from: selectedIndex)
-                }
-
-                if let selectedDay {
-                    if metric == .tokens {
-                        StatsTokenDayDetail(
-                            day: selectedDay,
-                            modelEntries: entries.filter { !$0.isTotal }
-                        )
-                    } else {
-                        StatsTrendDayTip(
-                            date: selectedDay.date,
-                            metric: metric,
-                            entries: entries
-                        )
-                    }
-                }
-
-                ScrollView(.horizontal) {
-                    HStack(spacing: 14) {
-                        ForEach(data.series) { line in
-                            Label {
-                                Text(line.name).lineLimit(1)
-                            } icon: {
-                                Circle().fill(line.plot.color).frame(width: 8, height: 8)
-                            }
-                            .font(.quartet(.detail))
-                            .foregroundStyle(QuartetTheme.secondaryText)
+                ForEach(activity.agentTokens.keys.sorted {
+                    let lhs = activity.agentTokens[$0, default: 0]
+                    let rhs = activity.agentTokens[$1, default: 0]
+                    return lhs == rhs ? $0 < $1 : lhs > rhs
+                }.filter { activity.agentTokens[$0, default: 0] > 0 }, id: \.self) { id in
+                    let amount = activity.agentTokens[id, default: 0]
+                    HStack {
+                        if showIcons, let icon = report.agents?[id]?.iconUrl, icon.hasPrefix("/api/v1/icon?") {
+                            AgentIdentityIcon(iconUrl: icon)
+                        }
+                        Text(agentName(id))
+                        Spacer()
+                        Text(StatsFormat.count(amount)).monospacedDigit()
+                        if let share = share(Double(amount)) {
+                            Text(share).font(.quartet(.detail)).foregroundStyle(QuartetTheme.secondaryText)
                         }
                     }
+                    .font(.quartet(.regular))
+                    .accessibilityElement(children: .combine)
                 }
-                .scrollIndicators(.hidden)
             }
         }
-        .statsCard()
-        .accessibilityIdentifier("stats-trend")
     }
 
-    private func chartSelection(current: Int?) -> Binding<Int?> {
-        Binding(
-            get: { current },
-            set: { index in
-                guard let index else { return }
-                selectedDate = data.dates[index]
-            }
-        )
-    }
-
-    private var trendTitle: String {
-        switch metric {
-        case .tokens: "每日 Token"
-        case .cache: "每日缓存命中率"
-        case .duration, .turns: "使用趋势"
-        }
-    }
-
-    private func accessibilityValue(for selectedDay: UsageStatsDailyRow?) -> String {
-        guard let selectedDay else {
-            return String(
-                format: "共 %lld 天".localized(in: locale),
-                locale: locale,
-                Int64(data.days.count)
-            )
-        }
-        let value = metric == .tokens
-            ? StatsFormat.count(selectedDay.tokens.total)
-            : StatsFormat.trend(StatsFormat.optionalMetricValue(selectedDay, metric: metric), metric: metric)
-        return String(
-            format: "%@，%@".localized(in: locale),
-            locale: locale,
-            selectedDay.date,
-            value
-        )
-    }
-
-    private func adjustAccessibilitySelection(
-        _ direction: AccessibilityAdjustmentDirection,
-        from currentIndex: Int?
-    ) {
-        guard !data.days.isEmpty else { return }
-        let targetIndex: Int
-        switch direction {
-        case .increment:
-            targetIndex = min((currentIndex ?? -1) + 1, data.days.count - 1)
-        case .decrement:
-            targetIndex = max((currentIndex ?? data.days.count) - 1, 0)
-        @unknown default:
-            return
-        }
-        selectedDate = data.dates[targetIndex]
-    }
-}
-
-// 趋势图需要的全部派生数据。补齐范围内缺失的日期、解析日期串、按模型拆分
-// 序列都集中在初始化里做一次，视图只做读取，避免在图表内容闭包里对每个数据
-// 点重复做日历运算——90 天范围下这曾让页面卡住。
-private struct StatsTrendData {
-    // 与 dates 一一对应，按日期升序且已补齐范围内缺失的天。
-    let days: [UsageStatsDailyRow]
-    let dates: [Date]
-    let series: [StatsTrendSeries]
-    let hasData: Bool
-
-    private static let totalSeriesID = "__total__"
-
-    init(report: UsageStatsReport, metric: StatsTrendMetric, locale: Locale) {
-        let calendar = Calendar.current
-        var days: [UsageStatsDailyRow] = []
-        var dates: [Date] = []
-
-        if let from = StatsFormat.date(report.range.from, calendar: calendar),
-           let to = StatsFormat.date(report.range.to, calendar: calendar),
-           from <= to {
-            let byDate = Dictionary(report.daily.map { ($0.date, $0) }, uniquingKeysWith: { _, latest in latest })
-            var current = from
-            while current <= to {
-                let key = StatsFormat.dateKey(current, calendar: calendar)
-                days.append(byDate[key] ?? .empty(date: key))
-                dates.append(current)
-                guard let next = calendar.date(byAdding: .day, value: 1, to: current) else { break }
-                current = next
-            }
+    private var comparison: String? {
+        guard activity.partial != true, let total, let prior = report.previous, prior.partial != true,
+              let previous = mode.previousValue(prior) else { return nil }
+        let change: String
+        if mode == .cache {
+            let points = ((total - previous) * 100).formatted(.number.precision(.fractionLength(0...1))
+                .sign(strategy: .always(includingZero: false)).locale(locale))
+            change = String(format: "%@ 个百分点".localized(in: locale), points)
+        } else if previous > 0 {
+            change = ((total - previous) / previous).formatted(.percent.precision(.fractionLength(0...1))
+                .sign(strategy: .always(includingZero: false)).locale(locale))
         } else {
-            for row in report.daily.sorted(by: { $0.date < $1.date }) {
-                guard let date = StatsFormat.date(row.date, calendar: calendar) else { continue }
-                days.append(row)
-                dates.append(date)
-            }
+            change = "上期为 0".localized(in: locale)
         }
-
-        let series = Self.makeSeries(days: days, metric: metric, locale: locale)
-        self.days = days
-        self.dates = dates
-        self.series = series
-        self.hasData = series.contains { line in
-            line.plot.values.contains { value in metric == .cache ? value != nil : (value ?? 0) > 0 }
-        }
+        let title = activity.hourly ? "对比前 24 小时 · %@" : "对比前一等长区间 · %@"
+        return String(format: title.localized(in: locale), change)
     }
 
-    // dates 已按升序排列，二分定位最接近的一天。
-    func nearestIndex(to date: Date) -> Int? {
-        guard !dates.isEmpty else { return nil }
-        var low = 0
-        var high = dates.count - 1
-        while low < high {
-            let middle = low + (high - low) / 2
-            if dates[middle] < date {
-                low = middle + 1
-            } else {
-                high = middle
-            }
-        }
-        guard low > 0 else { return low }
-        let previousGap = abs(dates[low - 1].timeIntervalSince(date))
-        let currentGap = abs(dates[low].timeIntervalSince(date))
-        return previousGap <= currentGap ? low - 1 : low
+    private func agentName(_ id: String) -> String {
+        id.isEmpty ? "未记录 Agent".localized(in: locale) : report.agents?[id]?.displayName ?? id
     }
 
-    func entries(at index: Int, metric: StatsTrendMetric) -> [StatsTrendTipEntry] {
-        series.compactMap { line in
-            guard let value = line.plot.values[index] else { return nil }
-            guard line.isTotal || metric == .cache || value > 0 else { return nil }
-            return StatsTrendTipEntry(
-                id: line.id,
-                name: line.name,
-                value: value,
-                color: line.plot.color,
-                isTotal: line.isTotal
-            )
-        }
+    private func modelName(_ id: String) -> String { StatsFormat.modelName(id, locale: locale) }
+
+    private func periodValue(_ period: UsageActivityPeriod) -> Double? {
+        if period.partial == true, period.workspaces?.isEmpty != false { return nil }
+        guard !mode.needsTiming || period.partial != true || period.detailedTurns > 0 else { return nil }
+        return mode.activityValue(period.totals, workspaceCount: period.workspaces?.count ?? 0)
     }
 
-    private static func makeSeries(
-        days: [UsageStatsDailyRow],
-        metric: StatsTrendMetric,
-        locale: Locale
-    ) -> [StatsTrendSeries] {
-        guard !days.isEmpty else { return [] }
+    private func label(_ period: UsageActivityPeriod, full: Bool = true) -> String {
+        StatsFormat.periodLabel(startAt: period.startAt, date: period.date, hourly: activity.hourly, full: full, locale: locale)
+    }
 
-        var result = [StatsTrendSeries(
-            plot: StatsTrendPlotSeries(
-                id: totalSeriesID,
-                color: QuartetTheme.accent,
-                values: days.map { StatsFormat.optionalMetricValue($0, metric: metric) }
-            ),
-            name: "总计".localized(in: locale),
-            isTotal: true
-        )]
-
-        // 每天已归属到具体模型的量，用来补出未归属的差额。
-        var attributed = [Double](repeating: 0, count: days.count)
-        if metric != .cache {
-            for (index, row) in days.enumerated() {
-                attributed[index] = row.models?.values.reduce(0) { partial, totals in
-                    partial + StatsFormat.metricValue(totals, metric: metric)
-                } ?? 0
-            }
+    private var series: [StatsActivitySeries] {
+        let palette = [QuartetTheme.chartBlue, QuartetTheme.chartOrange, QuartetTheme.chartViolet,
+                       QuartetTheme.chartRose, QuartetTheme.chartCyan, QuartetTheme.chartAmber]
+        let byAgent = mode == .tokens && trendByAgent
+        let ids: [String]
+        if byAgent {
+            ids = activity.agentTokens.keys.sorted()
+        } else if mode.showsModelSeries {
+            ids = Set(activity.periods.flatMap { $0.models?.keys.map { $0 } ?? [] }).sorted()
+        } else {
+            ids = []
         }
-
-        var modelIDSet = Set<String>()
-        // 模型显示名按日期升序取首次出现的那个，一次遍历收齐，不用按模型反复扫全部天。
-        var modelNames: [String: String] = [:]
-        for row in days {
-            if let names = row.modelNames {
-                for (modelID, name) in names where modelNames[modelID] == nil {
-                    modelNames[modelID] = name
-                }
+        let total = StatsActivitySeries(title: "总计".localized(in: locale), plot: StatsTrendPlotSeries(
+            id: "total", color: QuartetTheme.accent, values: activity.periods.map(periodValue)
+        ))
+        let groups = ids.enumerated().map { index, id in
+            let values = activity.periods.map { period -> Double? in
+                if period.partial == true, period.workspaces?.isEmpty != false { return nil }
+                if byAgent { return Double(period.agentTokens?[id] ?? 0) }
+                if mode.needsTiming && periodValue(period) == nil { return nil }
+                if let model = period.models?[id] { return mode.activityValue(model) }
+                return mode == .cache ? nil : 0
             }
-            guard let models = row.models else { continue }
-            for (modelID, totals) in models
-            where StatsFormat.optionalMetricValue(totals, metric: metric) != nil {
-                modelIDSet.insert(modelID)
-            }
-        }
-        if metric != .cache, days.indices.contains(where: { index in
-            StatsFormat.metricValue(days[index], metric: metric) > attributed[index]
-        }) {
-            modelIDSet.insert(StatsFormat.unknownModelID)
-        }
-
-        let palette: [Color] = [
-            QuartetTheme.chartBlue,
-            QuartetTheme.chartOrange,
-            QuartetTheme.chartViolet,
-            QuartetTheme.chartRose,
-            QuartetTheme.chartCyan,
-            QuartetTheme.chartAmber,
-            QuartetTheme.chartGraphite
-        ]
-        for (index, modelID) in modelIDSet.sorted().enumerated() {
-            let name = modelNames[modelID] ?? StatsFormat.modelName(modelID, locale: locale)
-            let values: [Double?] = days.enumerated().map { dayIndex, row in
-                if metric == .cache {
-                    return row.models?[modelID].flatMap { StatsFormat.optionalMetricValue($0, metric: metric) }
-                }
-                var value = row.models?[modelID].map { StatsFormat.metricValue($0, metric: metric) } ?? 0
-                if modelID == StatsFormat.unknownModelID {
-                    value += max(0, StatsFormat.metricValue(row, metric: metric) - attributed[dayIndex])
-                }
-                return value
-            }
-            result.append(StatsTrendSeries(
-                plot: StatsTrendPlotSeries(id: modelID, color: palette[index % palette.count], values: values),
-                name: StatsFormat.modelName(name, locale: locale),
-                isTotal: false
+            return StatsActivitySeries(title: byAgent ? agentName(id) : modelName(id), plot: StatsTrendPlotSeries(
+                id: "\(byAgent ? "agent" : "model"):\(id)", color: palette[index % palette.count], values: values
             ))
         }
-        return result
+        return ([total] + groups).filter { $0.plot.values.contains { $0 != nil } }
+    }
+
+    private var selectedIndex: Int? {
+        activity.periods.firstIndex { $0.startAt == selectedStartAt } ?? activity.periods.indices.last
+    }
+
+    private var trend: some View {
+        let series = self.series
+        let visible = series.filter { !hiddenSeries.contains($0.id) }
+        let title = mode.activityChartTitle(hourly: activity.hourly)
+        return VStack(alignment: .leading, spacing: 8) {
+            heading(title)
+            if mode == .tokens {
+                Picker("趋势分组", selection: $trendByAgent) {
+                    Text("Agent").tag(true)
+                    Text("模型").tag(false)
+                }
+                .quartetAdaptiveSegmentedPicker()
+                .onChange(of: trendByAgent) { _, _ in hiddenSeries = [] }
+            }
+            if series.isEmpty {
+                Text((mode == .cache ? "所选范围内没有可计算缓存命中率的模型输入数据。" : "所选范围暂无数据").localized(in: locale))
+                    .font(.quartet(.detail))
+                    .foregroundStyle(QuartetTheme.secondaryText)
+            } else {
+                StatsTrendPlot(
+                    series: (visible.isEmpty ? series : visible).map(\.plot),
+                    periodCount: activity.periods.count,
+                    selectedIndex: Binding(get: { selectedIndex }, set: { index in
+                        if let index { selectedStartAt = activity.periods[index].startAt }
+                    }),
+                    labelAt: { label(activity.periods[$0], full: false) },
+                    formatAxis: { mode.formatActivity($0, locale: locale) },
+                    minimumScale: mode == .duration ? 3_000 : 1,
+                    axisMaximum: mode == .cache ? 1 : nil
+                )
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(title.localized(in: locale))
+                .accessibilityValue(selectedIndex.map { index in
+                    let period = activity.periods[index]
+                    return "\(label(period)) · \(mode.formatActivity(periodValue(period), locale: locale))"
+                } ?? "")
+                .accessibilityHint(activity.hourly ? "上下轻扫以逐小时浏览" : "上下轻扫以逐日浏览")
+                .accessibilityAdjustableAction { direction in
+                    guard let index = selectedIndex else { return }
+                    switch direction {
+                    case .increment: selectedStartAt = activity.periods[min(index + 1, activity.periods.count - 1)].startAt
+                    case .decrement: selectedStartAt = activity.periods[max(index - 1, 0)].startAt
+                    @unknown default: break
+                    }
+                }
+                .accessibilityIdentifier("stats-usage-chart")
+                if series.count > 1 {
+                    ScrollView(.horizontal) {
+                        HStack(spacing: 12) {
+                            ForEach(series) { line in
+                                let shown = visible.isEmpty || !hiddenSeries.contains(line.id)
+                                Button {
+                                    if visible.isEmpty { hiddenSeries = [] }
+                                    if hiddenSeries.contains(line.id) { hiddenSeries.remove(line.id) }
+                                    else if visible.count > 1 || visible.isEmpty { hiddenSeries.insert(line.id) }
+                                } label: {
+                                    Label {
+                                        Text(line.title).strikethrough(!shown)
+                                    } icon: {
+                                        Circle().fill(line.plot.color.opacity(shown ? 1 : 0.35)).frame(width: 7, height: 7)
+                                    }
+                                    .font(.quartet(.detail))
+                                    .frame(minHeight: 44)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityAddTraits(shown ? .isSelected : [])
+                            }
+                        }
+                    }
+                    .scrollIndicators(.hidden)
+                }
+            }
+            if let index = selectedIndex { periodDetail(activity.periods[index]) }
+        }
+    }
+
+    private func periodDetail(_ period: UsageActivityPeriod) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            heading(label(period))
+            LabeledContent(mode.statisticTitle.localized(in: locale), value: mode.formatActivity(periodValue(period), locale: locale))
+            if mode == .tokens {
+                LabeledContent("Turn", value: StatsFormat.count(period.totals.turnCount))
+                LabeledContent("缓存命中率", value: StatsFormat.percentage(StatsFormat.cacheHitRate(period.totals.tokens), locale: locale))
+            }
+            ForEach(periodRows(period)) { row in
+                LabeledContent(row.title, value: (mode == .workspaces ? StatsDisplayMode.duration : mode)
+                    .formatActivity(row.value, locale: locale))
+                    .accessibilityElement(children: .combine)
+            }
+            if mode == .tokens { StatsTokenComposition(totals: period.totals, selected: true) }
+        }
+        .font(.quartet(.detail))
+        .statsCard(contentPadding: 11)
+        .accessibilityIdentifier("stats-period-detail")
+    }
+
+    private func workspaceRow(_ workspace: UsageStatsWorkspaceRow, timing: Bool) -> StatsActivityRow {
+        StatsActivityRow(
+            id: "\(workspace.workspaceId)|\(workspace.workspaceName ?? "")",
+            title: workspace.workspaceName ?? workspace.workspaceId,
+            value: (mode == .workspaces || mode.needsTiming) && !timing ? nil
+                : mode == .workspaces ? Double(workspace.totalMs) : mode.activityValue(workspace),
+            tokens: workspace.tokens, turns: workspace.turnCount, toolCalls: workspace.toolCallCount, workspace: workspace
+        )
+    }
+
+    private func toolRow(_ tool: UsageStatsToolRow) -> StatsActivityRow {
+        StatsActivityRow(id: tool.toolKey, title: tool.toolKey, value: Double(tool.count), toolMs: tool.totalMs)
+    }
+
+    private func sorted(_ rows: [StatsActivityRow]) -> [StatsActivityRow] {
+        rows.sorted {
+            if $0.value == $1.value { return $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+            return ($0.value ?? -1) > ($1.value ?? -1)
+        }
+    }
+
+    private func periodRows(_ period: UsageActivityPeriod) -> [StatsActivityRow] {
+        switch mode {
+        case .tools: sorted((period.tools ?? []).map(toolRow))
+        case .workspaces:
+            sorted((period.workspaces ?? []).map { workspaceRow($0, timing: period.partial != true || period.detailedTurns > 0) })
+        default:
+            sorted((period.models ?? [:]).map { id, totals in
+                StatsActivityRow(id: id, title: modelName(id), value: mode.needsTiming && periodValue(period) == nil
+                    ? nil : mode.activityValue(totals))
+            })
+        }
+    }
+
+    private var detailRows: [StatsActivityRow] {
+        switch activeGroup {
+        case .periods:
+            return activity.periods.reversed().filter { $0.workspaces?.isEmpty == false || $0.partial == true }.map { period in
+                StatsActivityRow(id: String(period.startAt), title: label(period), value: periodValue(period),
+                    tokens: period.totals.tokens, turns: period.totals.turnCount, toolCalls: period.totals.toolCallCount)
+            }
+        case .models:
+            return sorted(report.byModel.map { model in
+                StatsActivityRow(id: model.id, title: modelName(model.modelName ?? model.id),
+                    value: mode.needsTiming && total == nil ? nil : mode.activityValue(model), tokens: model.tokens)
+            })
+        case .workspaces:
+            return sorted(report.byWorkspace.map { workspaceRow($0, timing: activity.partial != true || activity.detailedTurns > 0) })
+        case .tools: return sorted(report.byTool.map(toolRow))
+        }
+    }
+
+    private var details: some View {
+        let rows = detailRows
+        let capped = activeGroup == .tools && rows.count > 8
+        return VStack(alignment: .leading, spacing: 8) {
+            heading("明细")
+            Picker("明细", selection: Binding(get: { activeGroup }, set: { group = $0 })) {
+                ForEach(groups) { item in
+                    Text(item.title(hourly: activity.hourly).localized(in: locale)).tag(item)
+                }
+            }
+            .quartetAdaptiveSegmentedPicker()
+            .accessibilityIdentifier("stats-usage-detail")
+            if rows.isEmpty {
+                Text((mode == .tools ? "所选范围内没有工具调用" : "所选范围暂无数据").localized(in: locale))
+                    .font(.quartet(.detail))
+                    .foregroundStyle(QuartetTheme.secondaryText)
+            }
+            LazyVStack(alignment: .leading, spacing: 0) {
+                ForEach(rows.prefix(capped && !allTools ? 8 : rows.count)) { row in
+                    detailRow(row)
+                    Divider().overlay(QuartetTheme.divider)
+                }
+            }
+            if capped {
+                Button(allTools ? "收起排行".localized(in: locale)
+                       : String(format: "显示全部 %lld 项".localized(in: locale), Int64(rows.count))) {
+                    allTools.toggle()
+                }
+                .font(.quartet(.control, weight: .semibold))
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("stats-tools-expand")
+            }
+        }
+    }
+
+    private func detailRow(_ row: StatsActivityRow) -> some View {
+        let valueMode: StatsDisplayMode = mode == .workspaces && activeGroup == .workspaces ? .duration : mode
+        let display = mode.needsTiming && total == nil ? nil : row.value
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                if let workspace = row.workspace, workspace.deleted != true, !workspace.workspaceId.isEmpty {
+                    Button {
+                        onOpenWorkspace(workspace.workspaceId)
+                    } label: {
+                        Text(row.title).frame(minHeight: 44, alignment: .leading)
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(QuartetTheme.accent)
+                    .accessibilityIdentifier("stats-open-workspace-\(workspace.workspaceId)")
+                } else {
+                    Text(row.title)
+                    if row.workspace?.deleted == true {
+                        Text("（已删除）").font(.quartet(.detail)).foregroundStyle(QuartetTheme.secondaryText)
+                    }
+                }
+                Spacer(minLength: 4)
+                Text(valueMode.formatActivity(display, locale: locale)).fontWeight(.semibold).monospacedDigit()
+                if mode != .cache, mode != .workspaces, let share = share(display) {
+                    Text(share).font(.quartet(.detail)).foregroundStyle(QuartetTheme.secondaryText)
+                }
+            }
+            let fields = rowFields(row)
+            if !fields.isEmpty { StatsActivityValueGrid(fields: fields) }
+        }
+        .font(.quartet(.control))
+        .padding(.vertical, 7)
+        .accessibilityElement(children: .contain)
+    }
+
+    private func rowFields(_ row: StatsActivityRow) -> [StatsActivityField] {
+        if mode == .tools, let toolMs = row.toolMs {
+            return [StatsActivityField("总耗时", StatsFormat.duration(toolMs))]
+        }
+        guard let tokens = row.tokens else { return [] }
+        if mode == .cache {
+            return [
+                StatsActivityField("缓存读取", StatsFormat.count(tokens.cachedRead)),
+                StatsActivityField("缓存写入", StatsFormat.count(tokens.cachedWrite)),
+                StatsActivityField("输入 Token", StatsFormat.count(Int(clamping: UInt64(StatsFormat.providerInput(tokens)))))
+            ]
+        }
+        if mode == .workspaces {
+            return [
+                StatsActivityField("Turn", StatsFormat.count(row.turns ?? 0)),
+                StatsActivityField("总 Token", StatsFormat.count(tokens.total)),
+                StatsActivityField("工具调用", StatsFormat.count(row.toolCalls ?? 0))
+            ]
+        }
+        return []
+    }
+
+    private func share(_ value: Double?) -> String? {
+        guard let value, let total, total > 0 else { return nil }
+        return StatsFormat.percentage(value / total, locale: locale)
+    }
+
+    private func heading(_ title: String) -> some View {
+        Text(title.localized(in: locale))
+            .font(.quartet(.headline, weight: .semibold))
+            .accessibilityAddTraits(.isHeader)
     }
 }
 
-private struct StatsTrendSeries: Identifiable {
+private struct StatsActivitySeries: Identifiable {
+    let title: String
     let plot: StatsTrendPlotSeries
-    let name: String
-    let isTotal: Bool
-
     var id: String { plot.id }
 }
 
-private struct StatsTrendTipEntry: Identifiable {
+private struct StatsActivityRow: Identifiable {
     let id: String
-    let name: String
-    let value: Double
-    let color: Color
-    let isTotal: Bool
+    let title: String
+    let value: Double?
+    var tokens: UsageStatsTokenTotals?
+    var turns: Int?
+    var toolCalls: Int?
+    var toolMs: Int64?
+    var workspace: UsageStatsWorkspaceRow?
 }
 
-private struct StatsTrendDayTip: View {
-    @Environment(\.locale) private var locale
-    let date: String
-    let metric: StatsTrendMetric
-    let entries: [StatsTrendTipEntry]
+private struct StatsActivityField: Identifiable {
+    let title: String
+    let value: String
+    var id: String { title }
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            Text(date)
-                .font(.quartet(.detail, weight: .semibold))
-                .foregroundStyle(QuartetTheme.primaryText)
-
-            if entries.isEmpty {
-                Text((metric == .cache ? "该日没有可计算的缓存命中率。" : "所选范围暂无数据").localized(in: locale))
-                    .font(.quartet(.compact))
-                    .foregroundStyle(QuartetTheme.secondaryText)
-            } else {
-                ForEach(entries) { entry in
-                    HStack(spacing: 8) {
-                        Circle()
-                            .fill(entry.color)
-                            .frame(width: entry.isTotal ? 9 : 7, height: entry.isTotal ? 9 : 7)
-                            .accessibilityHidden(true)
-
-                        Text(entry.name)
-                            .font(.quartet(.detail, weight: entry.isTotal ? .semibold : .regular))
-                            .foregroundStyle(entry.isTotal ? QuartetTheme.primaryText : QuartetTheme.secondaryText)
-                            .lineLimit(1)
-
-                        Spacer(minLength: 12)
-
-                        Text(StatsFormat.trend(entry.value, metric: metric))
-                            .font(.quartet(.detail, weight: .semibold))
-                            .monospacedDigit()
-                            .foregroundStyle(QuartetTheme.primaryText)
-                    }
-                    .accessibilityElement(children: .combine)
-                }
-            }
-        }
-        .padding(10)
-        .background(QuartetTheme.elevated, in: RoundedRectangle(cornerRadius: 9))
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("stats-trend-day-tip")
+    init(_ title: String, _ value: String) {
+        self.title = title
+        self.value = value
     }
 }
 
-private struct StatsTokenSourceSummary: View {
+private struct StatsActivityValueGrid: View {
     @Environment(\.locale) private var locale
-    let rows: [UsageStatsDailyRow]
-    var compact = false
-    var title = "Token 统计方式（按 Turn）"
+    let fields: [StatsActivityField]
 
     var body: some View {
-        let coverage = StatsTokenCoverage(rows: rows)
-        VStack(alignment: .leading, spacing: 9) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(title.localized(in: locale))
-                    .font(.quartet(.detail, weight: .semibold))
-                    .foregroundStyle(QuartetTheme.primaryText)
-                Spacer(minLength: 8)
-                if coverage.totalTurns > 0 {
-                    Text(String(
-                        format: "%lld Turn".localized(in: locale),
-                        locale: locale,
-                        Int64(coverage.totalTurns)
-                    ))
-                        .font(.quartet(.compact))
-                        .foregroundStyle(QuartetTheme.secondaryText)
-                        .multilineTextAlignment(.trailing)
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 112), alignment: .leading)], alignment: .leading, spacing: 7) {
+            ForEach(fields) { field in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(field.title.localized(in: locale)).foregroundStyle(QuartetTheme.secondaryText)
+                    Text(field.value).fontWeight(.semibold).monospacedDigit()
                 }
+                .font(.quartet(.detail))
+                .accessibilityElement(children: .combine)
             }
+        }
+    }
+}
 
-            if coverage.totalTurns <= 0 {
-                Text("暂无可计算来源的 Turn。")
-                    .font(.quartet(.compact))
-                    .foregroundStyle(QuartetTheme.secondaryText)
-            } else {
+private struct StatsTokenComposition: View {
+    @Environment(\.locale) private var locale
+    let totals: UsageStatsSectionTotals
+    var selected = false
+
+    var body: some View {
+        let tokens = totals.tokens
+        let unclassified = max(0, tokens.total - tokens.reported - tokens.estimated)
+        let unknownTurns = max(0, totals.turnCount - tokens.reportedTurns - tokens.estimatedTurns)
+        let sources = [
+            source("厂商上报", count: tokens.reported, turns: tokens.reportedTurns),
+            source("本地估算", count: tokens.estimated, turns: tokens.estimatedTurns)
+        ] + (unclassified > 0 || unknownTurns > 0 ? [source("未记录来源", count: unclassified, turns: unknownTurns)] : [])
+        VStack(alignment: .leading, spacing: 8) {
+            Text(selected ? "所选时段的 Token 来源" : "Token 统计方式（按 Turn）")
+                .font(.quartet(.control, weight: .semibold))
+                .accessibilityAddTraits(.isHeader)
+            if totals.turnCount > 0 {
+                let counts = [tokens.reportedTurns, tokens.estimatedTurns, unknownTurns]
+                let colors = [QuartetTheme.accent, QuartetTheme.chartBlue, QuartetTheme.secondaryText]
                 GeometryReader { proxy in
                     HStack(spacing: 0) {
-                        Rectangle()
-                            .fill(QuartetTheme.accent)
-                            .frame(width: proxy.size.width * coverage.reportedRatio)
-                        Rectangle()
-                            .fill(QuartetTheme.secondaryText.opacity(0.48))
+                        ForEach(counts.indices, id: \.self) { index in
+                            Rectangle().fill(colors[index]).frame(width: proxy.size.width * CGFloat(counts[index]) / CGFloat(totals.turnCount))
+                        }
                     }
                     .clipShape(Capsule())
                 }
-                .frame(height: 7)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(String(
-                    format: "按 Turn：厂商上报占 %lld%%，本地估算占 %lld%%".localized(in: locale),
-                    locale: locale,
-                    Int64(coverage.reportedPercent),
-                    Int64(coverage.estimatedPercent)
-                ))
-
-                VStack(spacing: 0) {
-                    StatsTokenSourceRow(
-                        title: "厂商上报",
-                        tokenCount: coverage.reportedTokens,
-                        runCount: coverage.reportedTurns,
-                        percent: coverage.reportedPercent,
-                        detail: compact ? nil : "由厂商 CLI 提供的 Token 用量，通常更准确。",
-                        color: QuartetTheme.accent
-                    )
-                    Divider().overlay(QuartetTheme.divider)
-                    StatsTokenSourceRow(
-                        title: "本地估算",
-                        tokenCount: coverage.estimatedTokens,
-                        runCount: coverage.estimatedTurns,
-                        percent: coverage.estimatedPercent,
-                        detail: compact ? nil : "未收到厂商用量时，由 Quartet 根据可见内容在本地估算，仅供参考。",
-                        color: QuartetTheme.secondaryText.opacity(0.65)
-                    )
-                }
-                .background(QuartetTheme.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .stroke(QuartetTheme.divider.opacity(0.75), lineWidth: 1)
-                }
-
-            }
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("stats-token-coverage")
-    }
-}
-
-private struct StatsTokenSourceRow: View {
-    @Environment(\.locale) private var locale
-    let title: String
-    let tokenCount: Int
-    let runCount: Int
-    let percent: Int
-    let detail: String?
-    let color: Color
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 9) {
-            RoundedRectangle(cornerRadius: 2)
-                .fill(color)
-                .frame(width: 8, height: 8)
-                .padding(.top, 4)
+                .frame(height: 8)
                 .accessibilityHidden(true)
-
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title.localized(in: locale))
-                    .font(.quartet(.detail, weight: .semibold))
-                    .foregroundStyle(QuartetTheme.primaryText)
-                Text(String(
-                    format: "%lld Turn · %lld%%".localized(in: locale),
-                    locale: locale,
-                    Int64(runCount),
-                    Int64(percent)
-                ))
-                    .font(.quartet(.compact))
-                    .foregroundStyle(QuartetTheme.secondaryText)
-                if let detail {
-                    Text(detail.localized(in: locale))
-                        .font(.quartet(.compact))
-                        .foregroundStyle(QuartetTheme.secondaryText.opacity(0.82))
-                        .fixedSize(horizontal: false, vertical: true)
-                }
             }
-
-            Spacer(minLength: 8)
-
-            Text(StatsFormat.count(tokenCount))
-                .font(.quartet(.headline, weight: .semibold))
-                .monospacedDigit()
-                .foregroundStyle(QuartetTheme.primaryText)
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 9)
-    }
-}
-
-// Every recorded turn is classified as either vendor-reported or locally
-// estimated, so the two counters always add up to the turn count.
-private struct StatsTokenCoverage {
-    let totalTurns: Int
-    let reportedTurns: Int
-    let estimatedTurns: Int
-    let reportedPercent: Int
-    let estimatedPercent: Int
-    let reportedTokens: Int
-    let estimatedTokens: Int
-
-    var reportedRatio: Double {
-        totalTurns > 0 ? min(1, max(0, Double(reportedTurns) / Double(totalTurns))) : 0
-    }
-
-    init(rows: [UsageStatsDailyRow]) {
-        totalTurns = rows.reduce(0) { $0 + max(0, $1.turnCount) }
-        reportedTurns = rows.reduce(0) { $0 + max(0, $1.tokens.reportedTurns) }
-        estimatedTurns = rows.reduce(0) { $0 + max(0, $1.tokens.estimatedTurns) }
-        reportedTokens = rows.reduce(0) { $0 + max(0, $1.tokens.reported) }
-        estimatedTokens = rows.reduce(0) { $0 + max(0, $1.tokens.estimated) }
-        reportedPercent = totalTurns > 0
-            ? Int((Double(reportedTurns) / Double(totalTurns) * 100).rounded())
-            : 0
-        estimatedPercent = totalTurns > 0 ? max(0, 100 - reportedPercent) : 0
-    }
-}
-
-private struct StatsTokenDayDetail: View {
-    @Environment(\.locale) private var locale
-    let day: UsageStatsDailyRow
-    let modelEntries: [StatsTrendTipEntry]
-
-    var body: some View {
-        let cacheHitRate = StatsFormat.cacheHitRate(day.tokens)
-
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(day.date)
-                        .font(.quartet(.detail))
-                        .foregroundStyle(QuartetTheme.secondaryText)
-                    Text("总 Token")
-                        .font(.quartet(.compact))
-                        .foregroundStyle(QuartetTheme.secondaryText)
-                }
-                Spacer(minLength: 12)
-                VStack(alignment: .trailing, spacing: 3) {
-                    Text(StatsFormat.count(day.tokens.total))
-                        .contentTransition(.numericText())
-                        .font(.quartet(.headline, weight: .semibold))
-                        .monospacedDigit()
-                        .foregroundStyle(QuartetTheme.primaryText)
-
-                    HStack(spacing: 5) {
-                        Text("缓存命中率")
-                            .foregroundStyle(QuartetTheme.secondaryText)
-                        Text(StatsFormat.percentage(cacheHitRate, locale: locale))
-                            .contentTransition(.numericText())
-                            .foregroundStyle(QuartetTheme.accent)
-                    }
-                    .font(.quartet(.compact, weight: .semibold))
-                    .monospacedDigit()
-                }
-            }
-
-            StatsTokenSourceSummary(rows: [day], compact: true, title: "当日 Token 统计方式（按 Turn）")
-
-            if !modelEntries.isEmpty {
-                Divider().overlay(QuartetTheme.divider)
-
-                Text("模型".localized(in: locale))
-                    .font(.quartet(.detail, weight: .semibold))
-                    .foregroundStyle(QuartetTheme.primaryText)
-
-                ForEach(modelEntries) { entry in
-                    HStack(spacing: 8) {
-                        Circle()
-                            .fill(entry.color)
-                            .frame(width: 7, height: 7)
-                            .accessibilityHidden(true)
-
-                        Text(entry.name)
-                            .font(.quartet(.detail))
-                            .foregroundStyle(QuartetTheme.secondaryText)
-                            .lineLimit(1)
-
-                        Spacer(minLength: 12)
-
-                        Text(StatsFormat.count(Int(max(0, entry.value))))
-                            .font(.quartet(.detail, weight: .semibold))
-                            .monospacedDigit()
-                            .foregroundStyle(QuartetTheme.primaryText)
-                    }
-                    .accessibilityElement(children: .combine)
-                }
-            }
-
-            Divider().overlay(QuartetTheme.divider)
-
+            StatsActivityValueGrid(fields: sources)
             Text("厂商上报的用量明细")
-                .font(.quartet(.detail, weight: .semibold))
-                .foregroundStyle(QuartetTheme.primaryText)
-
-            Text("仅统计“厂商上报”的 Token；缓存与推理是其中的明细，不能与输入、输出重复相加。")
-                .font(.quartet(.compact))
-                .foregroundStyle(QuartetTheme.secondaryText)
-
-            LazyVGrid(columns: columns, alignment: .leading, spacing: 9) {
-                ForEach(details) { detail in
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(detail.title.localized(in: locale))
-                            .font(.quartet(.compact))
-                            .foregroundStyle(QuartetTheme.secondaryText)
-                        Text(StatsFormat.count(detail.value))
-                            .font(.quartet(.detail, weight: .semibold))
-                            .monospacedDigit()
-                            .foregroundStyle(QuartetTheme.primaryText)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .accessibilityElement(children: .combine)
-                    .accessibilityLabel(String(
-                        format: "%@，%@".localized(in: locale),
-                        locale: locale,
-                        detail.title.localized(in: locale),
-                        StatsFormat.count(detail.value)
-                    ))
-                }
-            }
-
-            Text("按厂商上报的缓存读取占输入总量计算；本地估算 Turn 不参与。")
-                .font(.quartet(.compact))
+                .font(.quartet(.control, weight: .semibold))
+                .accessibilityAddTraits(.isHeader)
+            StatsActivityValueGrid(fields: [
+                StatsActivityField("输入 Token", StatsFormat.count(tokens.input)),
+                StatsActivityField("输出 Token", StatsFormat.count(tokens.output)),
+                StatsActivityField("缓存读取", StatsFormat.count(tokens.cachedRead)),
+                StatsActivityField("缓存写入", StatsFormat.count(tokens.cachedWrite)),
+                StatsActivityField("推理 Token", StatsFormat.count(tokens.reasoning)),
+                StatsActivityField("图片估算", StatsFormat.count(tokens.imageEstimate))
+            ])
+            Text("总 Token 由厂商上报与本地估算合并。缓存、推理和图片估算用于解释总量。")
+                .font(.quartet(.detail))
                 .foregroundStyle(QuartetTheme.secondaryText)
         }
-        .padding(12)
-        .background(QuartetTheme.elevated, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(String(
-            format: "%@ Token 明细，总 Token %@，缓存命中率 %@".localized(in: locale),
-            locale: locale,
-            day.date,
-            StatsFormat.count(day.tokens.total),
-            StatsFormat.percentage(cacheHitRate, locale: locale)
-        ))
-        .accessibilityIdentifier("stats-token-day-detail")
     }
 
-    private var columns: [GridItem] {
-        [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
+    private func source(_ title: String, count: Int, turns: Int) -> StatsActivityField {
+        let amount = "\(StatsFormat.count(count)) Token"
+        guard totals.turnCount > 0 else { return StatsActivityField(title, amount) }
+        let portion = StatsFormat.percentage(Double(turns) / Double(totals.turnCount), locale: locale)
+        return StatsActivityField(title, "\(amount) · \(StatsFormat.count(turns)) Turn · \(portion)")
     }
-
-    private var details: [StatsTokenDetail] {
-        [
-            StatsTokenDetail(id: "input", title: "输入 Token", value: day.tokens.input),
-            StatsTokenDetail(id: "output", title: "输出 Token", value: day.tokens.output),
-            StatsTokenDetail(id: "cached-read", title: "缓存读取", value: day.tokens.cachedRead),
-            StatsTokenDetail(id: "cached-write", title: "缓存写入", value: day.tokens.cachedWrite),
-            StatsTokenDetail(id: "reasoning", title: "推理 Token", value: day.tokens.reasoning),
-            StatsTokenDetail(id: "image-estimate", title: "图片估算", value: day.tokens.imageEstimate)
-        ]
-    }
-}
-
-private struct StatsTokenDetail: Identifiable {
-    let id: String
-    let title: String
-    let value: Int
-}
-
-private struct StatsWorkspaceRankCard: View {
-    @Environment(\.locale) private var locale
-    let rows: [UsageStatsWorkspaceRow]
-
-    var body: some View {
-        StatsRankCard(
-            title: "按工作区",
-            icon: "folder",
-            color: QuartetTheme.chartBlue,
-            emptyText: "所选范围暂无数据",
-            items: rows.map { row in
-                StatsRankItem(
-                    id: row.workspaceId,
-                    label: (row.workspaceName?.isEmpty == false ? row.workspaceName! : row.workspaceId)
-                        + (row.deleted == true ? "（已删除）".localized(in: locale) : ""),
-                    value: StatsFormat.duration(row.totalMs),
-                    raw: Double(row.totalMs)
-                )
-            }
-        )
-    }
-}
-
-private struct StatsModelRankCard: View {
-    @Environment(\.locale) private var locale
-    let rows: [UsageStatsModelRow]
-
-    var body: some View {
-        StatsRankCard(
-            title: "按模型",
-            icon: "cpu",
-            color: QuartetTheme.chartViolet,
-            emptyText: "所选范围暂无数据",
-            items: rows.map { row in
-                StatsRankItem(
-                    id: row.modelId,
-                    label: StatsFormat.modelName(
-                        row.modelName?.isEmpty == false ? row.modelName! : row.modelId,
-                        locale: locale
-                    ),
-                    value: StatsFormat.duration(row.totalMs),
-                    raw: Double(row.totalMs)
-                )
-            }
-        )
-    }
-}
-
-private struct StatsToolRankCard: View {
-    let rows: [UsageStatsToolRow]
-
-    var body: some View {
-        StatsRankCard(
-            title: "按工具",
-            icon: "wrench.and.screwdriver",
-            color: QuartetTheme.accentDeep,
-            emptyText: "所选范围内没有工具调用",
-            items: rows.map { row in
-                StatsRankItem(id: row.toolKey, label: row.toolKey, value: StatsFormat.count(row.count), raw: Double(row.count))
-            }
-        )
-    }
-}
-
-private struct StatsRankCard: View {
-    @Environment(\.locale) private var locale
-    let title: String
-    let icon: String
-    let color: Color
-    let emptyText: String
-    let items: [StatsRankItem]
-
-    var body: some View {
-        let sorted = items.filter { $0.raw > 0 }.sorted { lhs, rhs in
-            lhs.raw == rhs.raw ? lhs.label.localizedStandardCompare(rhs.label) == .orderedAscending : lhs.raw > rhs.raw
-        }
-        let ranked = sorted.prefix(8)
-        let hiddenCount = sorted.count - ranked.count
-        let maximum = ranked.first?.raw ?? 1
-
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                Image(systemName: icon)
-                    .font(.quartet(.detail, weight: .semibold))
-                    .foregroundStyle(color)
-                    .frame(width: 28, height: 28)
-                    .background(color.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
-                    .accessibilityHidden(true)
-                Text(title.localized(in: locale))
-                    .font(.quartet(.headline, weight: .semibold))
-                    .foregroundStyle(QuartetTheme.primaryText)
-                    .accessibilityAddTraits(.isHeader)
-            }
-
-            if ranked.isEmpty {
-                Text(emptyText.localized(in: locale))
-                    .font(.quartet(.control))
-                    .foregroundStyle(QuartetTheme.secondaryText)
-                    .frame(maxWidth: .infinity, minHeight: 72)
-            } else {
-                ForEach(ranked) { item in
-                    VStack(spacing: 4) {
-                        HStack(spacing: 12) {
-                            Text(item.label)
-                                .font(.quartet(.control))
-                                .foregroundStyle(QuartetTheme.primaryText)
-                                .lineLimit(1)
-                            Spacer(minLength: 8)
-                            Text(item.value)
-                                .font(.quartet(.detail, weight: .semibold))
-                                .monospacedDigit()
-                                .foregroundStyle(QuartetTheme.secondaryText)
-                        }
-                        GeometryReader { proxy in
-                            Capsule()
-                                .fill(color)
-                                .frame(width: max(2, proxy.size.width * (item.raw / maximum)))
-                        }
-                        .frame(height: 8)
-                        .accessibilityHidden(true)
-                    }
-                    .accessibilityElement(children: .combine)
-                    .accessibilityLabel(String(
-                        format: "%@，%@".localized(in: locale),
-                        locale: locale,
-                        item.label,
-                        item.value
-                    ))
-                }
-
-                if hiddenCount > 0 {
-                    Text("另有 \(hiddenCount) 项未显示")
-                        .font(.quartet(.detail))
-                        .foregroundStyle(QuartetTheme.secondaryText)
-                }
-            }
-        }
-        .statsCard()
-        .accessibilityIdentifier("stats-rank-\(title)")
-    }
-}
-
-private struct StatsRankItem: Identifiable {
-    let id: String
-    let label: String
-    let value: String
-    let raw: Double
 }
 
 enum StatsFormat {
@@ -1440,41 +1001,23 @@ enum StatsFormat {
     // Provider APIs differ on whether input already includes cache reads and
     // writes. Provider total minus output gives the shared input total; the
     // other candidates preserve partial reports and cap the rate at 100%.
-    static func cacheHitRate(_ tokens: UsageStatsTokenTotals) -> Double? {
+    static func providerInput(_ tokens: UsageStatsTokenTotals) -> Double {
         let reportedInput = max(0, Double(tokens.reported) - Double(tokens.output))
         let input = max(0, Double(tokens.input))
         let cachedRead = max(0, Double(tokens.cachedRead))
         let cachedWrite = max(0, Double(tokens.cachedWrite))
-        let providerInput = max(max(reportedInput, input), cachedRead + cachedWrite)
+        return max(max(reportedInput, input), cachedRead + cachedWrite)
+    }
+
+    static func cacheHitRate(_ tokens: UsageStatsTokenTotals) -> Double? {
+        let providerInput = providerInput(tokens)
         guard providerInput > 0 else { return nil }
-        return min(1, cachedRead / providerInput)
+        return min(1, max(0, Double(tokens.cachedRead)) / providerInput)
     }
 
     static func percentage(_ value: Double?, locale: Locale = AppLanguage.currentLocale) -> String {
         guard let value else { return "—" }
         return value.formatted(.percent.precision(.fractionLength(1)).locale(locale))
-    }
-
-    static func metricValue(_ totals: some UsageStatsTotals, metric: StatsTrendMetric) -> Double {
-        optionalMetricValue(totals, metric: metric) ?? 0
-    }
-
-    static func optionalMetricValue(_ totals: some UsageStatsTotals, metric: StatsTrendMetric) -> Double? {
-        switch metric {
-        case .duration: Double(totals.totalMs)
-        case .turns: Double(totals.turnCount)
-        case .tokens: Double(totals.tokens.total)
-        case .cache: cacheHitRate(totals.tokens)
-        }
-    }
-
-    static func trend(_ value: Double?, metric: StatsTrendMetric) -> String {
-        guard let value else { return "—" }
-        return switch metric {
-        case .duration: duration(Int64(max(0, value)))
-        case .turns, .tokens: count(Int(max(0, value)))
-        case .cache: percentage(value)
-        }
     }
 
     // 批量转换时传入同一个 Calendar：Calendar.current 每次取值都会复制一份日历。
@@ -1493,15 +1036,5 @@ enum StatsFormat {
         value.isEmpty || value == unknownModelID || value == "__unknown_model__"
             ? "未知模型".localized(in: locale)
             : value
-    }
-}
-
-private extension UsageStatsDailyRow {
-    static func empty(date: String) -> UsageStatsDailyRow {
-        UsageStatsDailyRow(
-            date: date, totalMs: 0, turnCount: 0, assistantCount: 0, thoughtCount: 0, toolCallCount: 0,
-            tokens: UsageStatsTokenTotals(total: 0),
-            models: [:], modelNames: [:]
-        )
     }
 }

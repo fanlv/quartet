@@ -1407,6 +1407,57 @@
       "share": "Share",
       "view": "View"
     },
+    "activity": {
+      "label": {
+        "duration": "Duration",
+        "turns": "Turn",
+        "tools": "Tool Calls",
+        "cache": "Cache",
+        "workspaces": "Workspaces"
+      },
+      "metric": {
+        "tokens": "Total Token",
+        "duration": "Total time",
+        "turns": "Turn",
+        "tools": "Tool calls",
+        "cache": "Cache hit rate",
+        "workspaces": "Active workspaces"
+      },
+      "daily": {
+        "tokens": "Daily tokens",
+        "duration": "Daily duration",
+        "turns": "Daily turns",
+        "tools": "Daily tool calls",
+        "cache": "Daily cache hit rate",
+        "workspaces": "Daily active workspaces"
+      },
+      "hourly": {
+        "tokens": "Hourly tokens",
+        "duration": "Hourly duration",
+        "turns": "Hourly turns",
+        "tools": "Hourly tool calls",
+        "cache": "Hourly cache hit rate",
+        "workspaces": "Hourly active workspaces"
+      },
+      "group": {
+        "agents": "Agent",
+        "models": "Models",
+        "workspaces": "Workspaces",
+        "tools": "Tools"
+      },
+      "series": "Trend grouping",
+      "unknownSource": "Unknown source",
+      "periodSource": "Token sources for selected period",
+      "points": "{{value}} percentage points",
+      "zeroBaseline": "Previous period: 0",
+      "previousPeriod": "Vs. preceding equal period · {{change}}",
+      "previousHours": "Vs. preceding 24 hours · {{change}}",
+      "partial": "Some historical records lack time, Agent, or measurement details for this selection. Totals include available records.",
+      "unavailable": "The response is missing data for this view.",
+      "hourChartLabel": "Usage trend by hour. Click a time or use the arrow keys.",
+      "showAll": "Show all {{count}} entries",
+      "showLess": "Collapse ranking"
+    },
     "range24h": "Past 24 hours",
     "rangeLabel": "Range",
     "range7d": "7 days",

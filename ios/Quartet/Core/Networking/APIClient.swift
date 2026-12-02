@@ -356,6 +356,7 @@ struct APIClient: @unchecked Sendable {
         compareWithPrevious: Bool,
         dashboard: Bool = false,
         workspaceId: String? = nil,
+        agentId: String? = nil,
         pastDay: Bool = false
     ) async throws -> UsageStatsReport {
         var query: [URLQueryItem] = []
@@ -373,6 +374,11 @@ struct APIClient: @unchecked Sendable {
         }
         if dashboard {
             query.append(URLQueryItem(name: "dashboard", value: "1"))
+        } else {
+            query.append(URLQueryItem(name: "activity", value: "1"))
+            if let agentId, !agentId.isEmpty {
+                query.append(URLQueryItem(name: "agentId", value: agentId))
+            }
         }
         if let workspaceId, !workspaceId.isEmpty {
             query.append(URLQueryItem(name: "workspaceId", value: workspaceId))
@@ -423,7 +429,7 @@ struct APIClient: @unchecked Sendable {
                 detail: "GET \(endpoint.absoluteString)\nHTTP \(http.statusCode)\n\n解析错误：\(String(describing: error))\n\n原始响应：\n\(body)"
             )
         }
-        if report.failed == true || report.error?.isEmpty == false {
+        if report.failed == true || report.error?.isEmpty == false || (dashboard ? report.dashboard == nil : report.activity == nil) {
             throw APIError(
                 summary: "使用统计加载失败",
                 detail: "GET \(endpoint.absoluteString)\nHTTP \(http.statusCode)\n\n\(body)"

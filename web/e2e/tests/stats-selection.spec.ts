@@ -75,7 +75,11 @@ test('selecting a usage-statistics date does not draw a focus frame', async ({ p
       byWorkspace: [{ workspaceId: 'ws-1', workspaceName: 'E2E Workspace', ...totals(21_600_000, 6_000) }],
       byModel: [],
       byTool: [],
-      daily: dates.map((date, index) => ({ date, ...daily[index], models: {}, modelNames: {} })),
+      dashboard: { hourly: false, totals: { tokens: 0 }, agents: {}, models: [], periods: [] },
+      activity: {
+        hourly: false, totals: totals(21_600_000, 6_000), detailedTurns: 6, agentTokens: {},
+        periods: dates.map((date, index) => ({ date, startAt: Date.parse(date), totals: daily[index], detailedTurns: 2 })),
+      },
       note: '',
     }),
   }))
@@ -84,9 +88,9 @@ test('selecting a usage-statistics date does not draw a focus frame', async ({ p
   const stats = page.locator('main.stats-page')
   await expect(stats).toBeVisible()
   await expect(stats.getByRole('group', { name: 'View', exact: true }).getByRole('button')).toHaveText([
-    'Cost', 'Token', 'Activity',
+    'Cost', 'Token', 'Duration', 'Turn', 'Tool Calls', 'Cache', 'Workspaces',
   ])
-  await stats.getByRole('button', { name: 'Activity', exact: true }).click()
+  await stats.getByRole('button', { name: 'Token', exact: true }).click()
   const days = stats.getByRole('group', { name: /Usage trend by day/ }).getByRole('button')
   await expect(days).toHaveCount(3)
 

@@ -437,24 +437,24 @@ final class QuartetUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["使用统计"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.staticTexts["stats-usage-total"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.staticTexts["每日费用"].exists)
-        let modes = app.segmentedControls["stats-mode"]
-        XCTAssertEqual(modes.buttons.count, 3)
-        modes.buttons["stats-mode-tokens"].tap()
-        XCTAssertTrue(app.staticTexts["每日 Token"].exists)
+        let modes = app.buttons["stats-mode"]
+        modes.tap()
+        app.buttons["stats-mode-tokens"].tap()
+        XCTAssertTrue(app.staticTexts["每日 Token"].waitForExistence(timeout: 3))
         app.buttons["stats-range-24h"].tap()
         XCTAssertTrue(app.staticTexts["每小时 Token"].waitForExistence(timeout: 3))
-        modes.buttons["stats-mode-activity"].tap()
-        XCTAssertTrue(app.otherElements["stats-kpis"].waitForExistence(timeout: 3))
-        XCTAssertTrue(app.staticTexts["总耗时"].exists)
-        XCTAssertTrue(app.staticTexts["Turn"].exists)
-        XCTAssertTrue(app.staticTexts["缓存命中率"].exists)
-        XCTAssertTrue(app.staticTexts["工作区"].exists)
-        let trend = app.otherElements["stats-trend"]
-        for _ in 0..<3 where !trend.exists { app.swipeUp() }
-        XCTAssertTrue(trend.waitForExistence(timeout: 2))
-        let workspaceSection = app.staticTexts["按工作区"]
-        for _ in 0..<4 where !workspaceSection.exists { app.swipeUp() }
-        XCTAssertTrue(workspaceSection.waitForExistence(timeout: 2))
+        let views = [
+            ("duration", "每小时耗时"),
+            ("turns", "每小时 Turn"),
+            ("tools", "每小时工具调用"),
+            ("cache", "每小时缓存命中率"),
+            ("workspaces", "每小时活跃工作区")
+        ]
+        for (mode, chartTitle) in views {
+            modes.tap()
+            app.buttons["stats-mode-\(mode)"].tap()
+            XCTAssertTrue(app.staticTexts[chartTitle].waitForExistence(timeout: 3))
+        }
     }
 
     func testUsageStatsEnglishLocalization() {
@@ -466,21 +466,17 @@ final class QuartetUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Usage Statistics"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.staticTexts["stats-usage-total"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.staticTexts["Daily cost"].exists)
-        let modes = app.segmentedControls["stats-mode"]
-        XCTAssertEqual(modes.buttons.count, 3)
-        modes.buttons["stats-mode-activity"].tap()
-        XCTAssertTrue(app.otherElements["stats-kpis"].waitForExistence(timeout: 3))
+        let modes = app.buttons["stats-mode"]
+        modes.tap()
+        app.buttons["stats-mode-duration"].tap()
+        XCTAssertTrue(app.staticTexts["Daily Duration"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.staticTexts["Total time"].exists)
-        XCTAssertTrue(app.staticTexts["Turn"].exists)
-        XCTAssertTrue(app.staticTexts["Cache hit rate"].exists)
-        XCTAssertTrue(app.staticTexts["Workspaces"].exists)
-        let dailyTokens = app.staticTexts["Daily tokens"]
-        for _ in 0..<3 where !dailyTokens.exists { app.swipeUp() }
-        XCTAssertTrue(dailyTokens.waitForExistence(timeout: 2))
-        let workspaceSection = app.staticTexts["By Workspace"]
-        for _ in 0..<4 where !workspaceSection.exists { app.swipeUp() }
-        XCTAssertTrue(workspaceSection.waitForExistence(timeout: 2))
-        XCTAssertTrue(app.staticTexts["Total"].exists)
+        modes.tap()
+        app.buttons["stats-mode-tokens"].tap()
+        XCTAssertTrue(app.staticTexts["Daily tokens"].waitForExistence(timeout: 3))
+        let imageEstimate = app.staticTexts["Image estimate"].firstMatch
+        for _ in 0..<4 where !imageEstimate.exists { app.swipeUp() }
+        XCTAssertTrue(imageEstimate.exists)
         XCTAssertFalse(app.staticTexts["总耗时"].exists)
         XCTAssertFalse(app.staticTexts["总计"].exists)
     }

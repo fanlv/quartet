@@ -33,16 +33,21 @@ describe('StatsPage token trend accessibility', () => {
         toolCall: 0,
       },
     });
+    const daily = [
+      { date: '2026-08-24', totals: totals(100, 10) },
+      { date: '2026-08-25', totals: totals(200, 20) },
+      { date: '2026-08-26', totals: totals(300, 30) },
+    ];
     const report = {
       range: { from: '2026-08-24', to: '2026-08-26' },
-      byWorkspace: [],
+      byWorkspace: [{ workspaceId: 'example', workspaceName: 'Example', ...totals(600, 60) }],
       byModel: [],
       byTool: [],
-      daily: [
-        { date: '2026-08-24', ...totals(100, 10), models: {} },
-        { date: '2026-08-25', ...totals(200, 20), models: {} },
-        { date: '2026-08-26', ...totals(300, 30), models: {} },
-      ],
+      dashboard: { hourly: false, totals: { tokens: 0 }, agents: {}, models: [], periods: [] },
+      activity: {
+        hourly: false, totals: totals(600, 60), detailedTurns: 3, agentTokens: {},
+        periods: daily.map((period) => ({ ...period, startAt: Date.parse(period.date), detailedTurns: 1 })),
+      },
       note: 'stats.tokensLocalEstimateNote',
     };
     vi.mocked(fetch).mockImplementation(async (input) => jsonResponse(
@@ -52,6 +57,7 @@ describe('StatsPage token trend accessibility', () => {
     ));
 
     render(<StatsPage />);
+    fireEvent.click(screen.getByRole('button', { name: /^Token$/ }));
 
     const chart = await screen.findByRole('group', { name: /Usage trend by day/ });
     const days = within(chart).getAllByRole('button');
@@ -66,7 +72,7 @@ describe('StatsPage token trend accessibility', () => {
     act(() => {
       days[0].focus();
     });
-    expect(await screen.findByText('Image estimate')).toBeInTheDocument();
+    expect(within(screen.getByLabelText(/Token breakdown for 2026-08-24/)).getByText('Image estimate')).toBeInTheDocument();
     fireEvent.keyDown(days[0], { key: 'ArrowRight' });
 
     expect(document.activeElement).toBe(days[1]);

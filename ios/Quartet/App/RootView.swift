@@ -129,6 +129,7 @@ extension View {
 }
 
 private struct MainView: View {
+    @EnvironmentObject private var model: AppModel
     @Binding var selectedTab: Int
     let taskPushDestination: TaskPushDestination?
     @State private var jobsPath: [JobsView.Destination]
@@ -167,7 +168,12 @@ private struct MainView: View {
                     case 2:
                         WorkspaceFilesView()
                     case 3:
-                        StatsView()
+                        StatsView { workspaceID in
+                            jobsPath = []
+                            pendingJobRoute = nil
+                            selectedTab = 0
+                            Task { await model.selectWorkspace(workspaceID) }
+                        }
                     case 4:
                         SettingsView()
                     default:

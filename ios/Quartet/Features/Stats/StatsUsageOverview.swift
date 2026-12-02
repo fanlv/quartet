@@ -2,7 +2,7 @@ import Charts
 import SwiftUI
 
 enum StatsDisplayMode: String, CaseIterable, Identifiable {
-    case cost, tokens, activity
+    case cost, tokens, duration, turns, tools, cache, workspaces
 
     var id: String { rawValue }
 
@@ -10,7 +10,11 @@ enum StatsDisplayMode: String, CaseIterable, Identifiable {
         switch self {
         case .cost: "费用"
         case .tokens: "Token"
-        case .activity: "活动"
+        case .duration: "耗时"
+        case .turns: "Turn"
+        case .tools: "工具调用"
+        case .cache: "缓存"
+        case .workspaces: "工作区"
         }
     }
 
@@ -47,7 +51,6 @@ struct StatsUsageOverview: View {
     let mode: StatsDisplayMode
     let agentId: String
     let agents: [String: UsageDashboardAgent]
-    let agentError: String?
     let showIcons: Bool
 
     private enum Detail: String, CaseIterable {
@@ -83,9 +86,6 @@ struct StatsUsageOverview: View {
                 .accessibilityIdentifier("stats-empty")
         } else {
             VStack(alignment: .leading, spacing: 22) {
-                if let agentError {
-                    errorDetails("Agent 信息加载失败", error: agentError)
-                }
                 if mode == .cost, let error = report.pricingError {
                     errorDetails("模型价格表刷新失败", error: error)
                 }
@@ -608,13 +608,19 @@ struct StatsTrendPlot: View {
 
 private extension UsageDashboardPeriod {
     func label(hourly: Bool, full: Bool, locale: Locale) -> String {
+        StatsFormat.periodLabel(startAt: startAt, date: date, hourly: hourly, full: full, locale: locale)
+    }
+}
+
+extension StatsFormat {
+    static func periodLabel(startAt: Int64, date: String, hourly: Bool, full: Bool, locale: Locale) -> String {
         if hourly {
             let date = Date(timeIntervalSince1970: Double(startAt) / 1_000)
             let style = Date.FormatStyle.dateTime.hour().minute()
             return date.formatted((full ? style.month(.abbreviated).day() : style).locale(locale))
         }
-        guard let date = StatsFormat.date(date) else { return self.date }
+        guard let day = StatsFormat.date(date) else { return date }
         let style = Date.FormatStyle.dateTime.month(.abbreviated).day()
-        return date.formatted((full ? style.year() : style).locale(locale))
+        return day.formatted((full ? style.year() : style).locale(locale))
     }
 }

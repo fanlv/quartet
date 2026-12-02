@@ -60,3 +60,17 @@ export function formatTokenCount(n: number): string {
   if (n < 1_000_000) return `${(n / 1000).toFixed(2)}K`;
   return `${(n / 1_000_000).toFixed(2)}M`;
 }
+
+export function usagePeriodFormatter(hourly: boolean, locale: string, full = false) {
+  if (hourly) {
+    const formatter = new Intl.DateTimeFormat(locale, {
+      ...(full ? { month: 'short', day: 'numeric' } as const : {}), hour: '2-digit', minute: '2-digit',
+    });
+    return (period: { startAt: number; date: string }) => formatter.format(period.startAt);
+  }
+  const formatter = new Intl.DateTimeFormat(locale, {
+    ...(full ? { year: 'numeric' } as const : {}),
+    month: 'short', day: 'numeric', timeZone: 'UTC',
+  });
+  return (period: { startAt: number; date: string }) => formatter.format(new Date(`${period.date}T12:00:00Z`));
+}

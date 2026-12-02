@@ -1,6 +1,6 @@
 import { useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
-import { formatStatsCount } from '../../utils/statsFormat';
+import { formatStatsCount, usagePeriodFormatter } from '../../utils/statsFormat';
 import { UsageTrendChart } from './UsageTrendChart';
 
 export type DashboardMetric = 'cost' | 'tokens';
@@ -53,20 +53,6 @@ function trendAmount(totals: UsageTotals | undefined, metric: DashboardMetric) {
   return totals && (totals.tokens > 0 || totals.sessions) ? amount(totals, metric) : 0;
 }
 
-function periodFormatter(hourly: boolean, locale: string, full = false) {
-  if (hourly) {
-    const formatter = new Intl.DateTimeFormat(locale, {
-      ...(full ? { month: 'short', day: 'numeric' } as const : {}), hour: '2-digit', minute: '2-digit',
-    });
-    return (period: UsagePeriod) => formatter.format(period.startAt);
-  }
-  const formatter = new Intl.DateTimeFormat(locale, {
-    ...(full ? { year: 'numeric' } as const : {}),
-    month: 'short', day: 'numeric', timeZone: 'UTC',
-  });
-  return (period: UsagePeriod) => formatter.format(new Date(`${period.date}T12:00:00Z`));
-}
-
 interface AgentSeries {
   id: string;
   title: string;
@@ -75,18 +61,17 @@ interface AgentSeries {
   totals: UsageTotals;
 }
 
-export function UsageDashboardPanel({ dashboard, metric, agentId, agents, agentError, showIcons }: {
+export function UsageDashboardPanel({ dashboard, metric, agentId, agents, showIcons }: {
   dashboard: UsageDashboard;
   metric: DashboardMetric;
   agentId: string;
   agents?: Record<string, UsageAgent>;
-  agentError?: string;
   showIcons: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const [group, setGroup] = useState<'models' | 'periods'>('models');
   const locale = i18n.resolvedLanguage || i18n.language;
-  const fullDate = periodFormatter(dashboard.hourly, locale, true);
+  const fullDate = usagePeriodFormatter(dashboard.hourly, locale, true);
   const totals = agentId ? dashboard.agents[agentId] ?? EMPTY : dashboard.totals;
   const total = amount(totals, metric);
   const fmtMoney = new Intl.NumberFormat(locale, { style: 'currency', currency: 'USD', currencyDisplay: 'code' });
@@ -138,7 +123,6 @@ export function UsageDashboardPanel({ dashboard, metric, agentId, agents, agentE
 
   return (
     <div className="usage-dashboard">
-      {agentError && <p className="stats-status stats-error" role="alert">{agentError}</p>}
       {metric === 'cost' && dashboard.pricingError && (
         <details className="usage-pricing-error">
           <summary>{t('stats.dashboard.pricingError')}</summary>
@@ -266,7 +250,7 @@ export function UsageDashboardPanel({ dashboard, metric, agentId, agents, agentE
   );
 }
 
-function UsageAgentIcon({ icon }: { icon?: string }) {
+export function UsageAgentIcon({ icon }: { icon?: string }) {
   const [failedIcon, setFailedIcon] = useState('');
   return icon?.startsWith('/api/v1/icon?') && icon !== failedIcon
     ? <img className="usage-agent-icon" src={icon} alt="" onError={() => setFailedIcon(icon)} />
@@ -285,8 +269,8 @@ function UsageChart({ periods, series, metric, title, hourly, locale, format }: 
   const { t } = useTranslation();
   const [chosen, setChosen] = useState<number>();
   const visible = series.filter((entry) => amount(entry.totals, metric) !== undefined);
-  const tickDate = periodFormatter(hourly, locale);
-  const fullDate = periodFormatter(hourly, locale, true);
+  const tickDate = usagePeriodFormatter(hourly, locale);
+  const fullDate = usagePeriodFormatter(hourly, locale, true);
   const chosenIndex = periods.findIndex((period) => period.startAt === chosen);
   const selected = periods[chosenIndex];
 

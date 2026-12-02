@@ -249,7 +249,7 @@ func (s *service) GetDashboard(ctx context.Context, from, to time.Time, workspac
 				}
 				dayStart := start.UnixMilli()
 				for _, entry := range day.Usage {
-					if entry.AgentID == "" {
+					if entry.AgentID == "" || entry.SessionID == "" {
 						continue
 					}
 					at := dayStart

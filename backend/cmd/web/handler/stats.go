@@ -40,14 +40,17 @@ type statsResponse struct {
 	// frontend can render period-over-period deltas on the overview cards.
 	// Only populated when the caller passes compare=1 and the range is not
 	// All Time (which has no meaningful "previous period").
-	Previous   *statsKPITotals                   `json:"previous,omitempty"`
-	Note       string                            `json:"note"`
-	Failed     bool                              `json:"failed,omitempty"`
-	Error      string                            `json:"error,omitempty"`
-	Dashboard  *usagestats.UsageDashboard        `json:"dashboard,omitempty"`
-	Workspaces []statsWorkspaceOption            `json:"workspaces,omitempty"`
-	Agents     map[string]model.AgentDisplayInfo `json:"agents,omitempty"`
-	AgentError string                            `json:"agentError,omitempty"`
+	Previous        *statsKPITotals                   `json:"previous,omitempty"`
+	Note            string                            `json:"note"`
+	Failed          bool                              `json:"failed,omitempty"`
+	Error           string                            `json:"error,omitempty"`
+	Dashboard       *usagestats.UsageDashboard        `json:"dashboard,omitempty"`
+	Activity        *usagestats.ActivityReport        `json:"activity,omitempty"`
+	Workspaces      []statsWorkspaceOption            `json:"workspaces,omitempty"`
+	AgentIDs        []string                          `json:"agentIds,omitempty"`
+	Agents          map[string]model.AgentDisplayInfo `json:"agents,omitempty"`
+	AgentError      string                            `json:"agentError,omitempty"`
+	ComparisonError string                            `json:"comparisonError,omitempty"`
 }
 
 type statsWorkspaceOption struct {
@@ -65,6 +68,7 @@ type statsKPITotals struct {
 	TokensTotal    int      `json:"tokensTotal"`
 	CacheHitRate   *float64 `json:"cacheHitRate"`
 	WorkspaceCount int      `json:"workspaceCount"`
+	Partial        bool     `json:"partial,omitempty"`
 }
 
 // statsRange echoes the inclusive date range that was actually used to
@@ -161,8 +165,21 @@ func (h *Handler) StatsUsage(ctx context.Context, c *app.RequestContext) {
 	}
 
 	workspaceID := strings.TrimSpace(string(c.Query("workspaceId")))
+	pastDay := string(c.Query("hours")) == "24"
+	if string(c.Query("activity")) == "1" {
+		query := usagestats.ActivityQuery{
+			From: from, To: to, WorkspaceID: workspaceID,
+			AgentID: strings.TrimSpace(string(c.Query("agentId"))), Hourly: pastDay,
+		}
+		if pastDay {
+			query.To = now.Truncate(time.Millisecond)
+			query.From = query.To.Add(-24 * time.Hour)
+		}
+		h.statsUsageActivity(ctx, c, query, !allTime && string(c.Query("compare")) == "1")
+		return
+	}
 	if string(c.Query("dashboard")) == "1" {
-		h.statsUsageDashboard(ctx, c, from, to, workspaceID, string(c.Query("hours")) == "24")
+		h.statsUsageDashboard(ctx, c, from, to, workspaceID, pastDay)
 		return
 	}
 
@@ -192,9 +209,7 @@ func (h *Handler) StatsUsage(ctx context.Context, c *app.RequestContext) {
 	if compare && !resp.Failed && !allTime && !from.IsZero() && !to.IsZero() {
 		// Length in days of the current inclusive window, then shift back by
 		// that many days to land on the immediately-preceding equal window.
-		days := int(to.Sub(from).Hours()/24) + 1
-		prevTo := from.AddDate(0, 0, -1)
-		prevFrom := prevTo.AddDate(0, 0, -(days - 1))
+		prevFrom, prevTo := previousStatsDates(from, to)
 		if prevReport, prevErr := getUsage(prevFrom, prevTo); prevErr == nil {
 			resp.Previous = kpiTotals(prevReport)
 		} else {
@@ -202,6 +217,47 @@ func (h *Handler) StatsUsage(ctx context.Context, c *app.RequestContext) {
 		}
 	}
 
+	c.JSON(http.StatusOK, resp)
+}
+
+func previousStatsDates(from, to time.Time) (time.Time, time.Time) {
+	calendarDay := func(t time.Time) time.Time {
+		return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
+	}
+	days := int(calendarDay(to).Sub(calendarDay(from)).Hours() / 24)
+	prevTo := from.AddDate(0, 0, -1)
+	return prevTo.AddDate(0, 0, -days), prevTo
+}
+
+func (h *Handler) statsUsageActivity(ctx context.Context, c *app.RequestContext, query usagestats.ActivityQuery, compare bool) {
+	report, err := h.usageStats.GetActivity(ctx, query)
+	resp := statsResponse{
+		Range: statsRange{From: report.From, To: report.To}, Activity: &report,
+		ByWorkspace: h.enrichWorkspaceRows(report.ByWorkspace), ByModel: h.enrichModelRows(report.ByModel),
+		ByTool: ensureToolRows(report.ByTool), Daily: []statsDailyRow{}, Note: noteText,
+		AgentError: report.AttributionError,
+	}
+	if err != nil {
+		resp.Failed, resp.Error = true, err.Error()
+	} else if compare && !query.From.IsZero() && !query.To.IsZero() {
+		previous := query
+		if query.Hourly {
+			previous.From, previous.To = query.From.Add(-24*time.Hour), query.From
+		} else {
+			previous.From, previous.To = previousStatsDates(query.From, query.To)
+		}
+		if prior, err := h.usageStats.GetActivity(ctx, previous); err == nil {
+			resp.Previous = kpiTotals(prior.UsageReport)
+			resp.Previous.Partial = prior.Partial
+		} else {
+			resp.ComparisonError = err.Error()
+		}
+	}
+	for id := range report.AgentIDs {
+		resp.AgentIDs = append(resp.AgentIDs, id)
+	}
+	h.enrichStatsScopes(ctx, &resp, report.Workspaces)
+	c.Header("Cache-Control", "no-store")
 	c.JSON(http.StatusOK, resp)
 }
 
@@ -215,7 +271,17 @@ func (h *Handler) statsUsageDashboard(ctx context.Context, c *app.RequestContext
 	if err != nil {
 		resp.Failed, resp.Error = true, err.Error()
 	}
-	workspaces := dashboard.Workspaces
+	for id := range dashboard.Agents {
+		if id != "" {
+			resp.AgentIDs = append(resp.AgentIDs, id)
+		}
+	}
+	h.enrichStatsScopes(ctx, &resp, dashboard.Workspaces)
+	c.Header("Cache-Control", "no-store")
+	c.JSON(http.StatusOK, resp)
+}
+
+func (h *Handler) enrichStatsScopes(ctx context.Context, resp *statsResponse, workspaces map[string]string) {
 	if h.workspaceService != nil {
 		for _, workspace := range h.workspaceService.List() {
 			if workspace != nil {
@@ -236,27 +302,18 @@ func (h *Handler) statsUsageDashboard(ctx context.Context, c *app.RequestContext
 		}
 		return a.ID < b.ID
 	})
-	if h.agentCatalog != nil {
-		ids := make([]string, 0, len(dashboard.Agents))
-		for id := range dashboard.Agents {
-			if id != "" {
-				ids = append(ids, id)
-			}
+	sort.Strings(resp.AgentIDs)
+	if h.agentCatalog != nil && len(resp.AgentIDs) > 0 {
+		agents, err := h.agentCatalog.ResolveDisplayInfos(ctx, resp.AgentIDs)
+		if err != nil {
+			resp.AgentError = strings.TrimSpace(resp.AgentError + "\n" + err.Error())
 		}
-		if len(ids) > 0 {
-			agents, err := h.agentCatalog.ResolveDisplayInfos(ctx, ids)
-			if err != nil {
-				resp.AgentError = err.Error()
-			}
-			for id, info := range agents {
-				info.IconURL = IconCacheURL(info.IconURL)
-				agents[id] = info
-			}
-			resp.Agents = agents
+		for id, info := range agents {
+			info.IconURL = IconCacheURL(info.IconURL)
+			agents[id] = info
 		}
+		resp.Agents = agents
 	}
-	c.Header("Cache-Control", "no-store")
-	c.JSON(http.StatusOK, resp)
 }
 
 // kpiTotals folds a usage report down to the six headline metrics shown on

@@ -139,12 +139,20 @@ type Snapshot struct {
 // deduplication boundary with the existing counters.
 type turnUsage struct {
 	FinishedAtMs int64            `json:"at"`
-	SessionID    string           `json:"sessionId"`
+	SessionID    string           `json:"sessionId,omitempty"`
 	AgentID      string           `json:"agentId,omitempty"`
 	ModelID      string           `json:"modelId,omitempty"`
 	Tokens       int              `json:"tokens"`
 	Breakdown    *UsageBreakdown  `json:"breakdown,omitempty"`
 	Models       []turnModelUsage `json:"models,omitempty"`
+	Activity     *turnActivity    `json:"activity,omitempty"`
+}
+
+// The recorder owns these values after appending the Turn. Month snapshots
+// share them because neither the totals nor the tool map is mutated.
+type turnActivity struct {
+	SectionTotals
+	Tools map[string]ToolBucket `json:"tools,omitempty"`
 }
 
 type turnModelUsage struct {

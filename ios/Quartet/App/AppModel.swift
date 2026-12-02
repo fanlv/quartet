@@ -758,14 +758,20 @@ final class AppModel: ObservableObject {
         compareWithPrevious: Bool,
         dashboard: Bool = false,
         workspaceId: String? = nil,
+        agentId: String? = nil,
         pastDay: Bool = false
     ) async throws -> UsageStatsReport {
         if isRunningUITests {
             var report = uiTestUsageStats(from: from, to: to)
             if dashboard {
                 report.dashboard = uiTestUsageDashboard(report, workspaceId: workspaceId, pastDay: pastDay)
-                report.agents = ["codex": UsageDashboardAgent(displayName: "Codex", iconUrl: nil)]
+            } else {
+                report = uiTestActivityStats(report, workspaceId: workspaceId, agentId: agentId,
+                                             pastDay: pastDay, compare: compareWithPrevious)
             }
+            report.agents = ["codex": UsageDashboardAgent(displayName: "Codex", iconUrl: nil)]
+            report.agentIds = ["codex"]
+            report.workspaces = workspaces.map { UsageDashboardWorkspace(id: $0.id, title: $0.displayName) }
             return report
         }
         return try await makeClient().usageStats(
@@ -775,6 +781,7 @@ final class AppModel: ObservableObject {
             compareWithPrevious: compareWithPrevious,
             dashboard: dashboard,
             workspaceId: workspaceId,
+            agentId: agentId,
             pastDay: pastDay
         )
     }
@@ -2556,6 +2563,73 @@ final class AppModel: ObservableObject {
                 totalMs: 2_640_000, turnCount: 22, toolCallCount: 38, tokensTotal: 17_400, cacheHitRate: 0.21, workspaceCount: 2
             ),
             note: "stats.tokensLocalEstimateNote", failed: false, error: nil
+        )
+    }
+
+    private func uiTestActivityStats(
+        _ report: UsageStatsReport, workspaceId: String?, agentId: String?, pastDay: Bool, compare: Bool
+    ) -> UsageStatsReport {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: Date())
+        let hour = calendar.dateInterval(of: .hour, for: Date())?.start ?? today
+        let start = pastDay ? hour.addingTimeInterval(-24 * 3_600) : StatsFormat.date(report.range.from) ?? today
+        let end = pastDay ? hour : StatsFormat.date(report.range.to) ?? today
+        let unit: Calendar.Component = pastDay ? .hour : .day
+        let steps = min(100, max(-1, calendar.dateComponents([unit], from: start, to: end).value(for: unit) ?? 0))
+        let scopedWorkspaces = report.byWorkspace.filter { row in
+            (workspaceId?.isEmpty != false || workspaceId == row.workspaceId) && (agentId?.isEmpty != false || agentId == "codex")
+        }
+        let workspaceIdForModel = ["gpt-5.6": "ws-studio", "gpt-5.4": "ws-lab"]
+        let allowed = Set(scopedWorkspaces.map(\.workspaceId))
+        let tools = scopedWorkspaces.isEmpty ? [] : report.byTool
+        let empty = UsageStatsSectionTotals(
+            totalMs: 0, turnCount: 0, assistantCount: 0, thoughtCount: 0, toolCallCount: 0,
+            tokens: UsageStatsTokenTotals(total: 0)
+        )
+        let periods = (0..<max(0, steps + 1)).compactMap { index -> UsageActivityPeriod? in
+            guard let date = calendar.date(byAdding: unit, value: index, to: start) else { return nil }
+            let key = StatsFormat.dateKey(date)
+            let day = (!pastDay || date == hour) ? report.daily.first { $0.date == key } : nil
+            let models = (day?.models ?? [:]).filter { allowed.contains(workspaceIdForModel[$0.key] ?? "") }
+            let totals = models.values.reduce(empty, mergeUITestActivity)
+            let workspaces = scopedWorkspaces.filter { workspace in
+                models.keys.contains { workspaceIdForModel[$0] == workspace.workspaceId }
+            }
+            return UsageActivityPeriod(
+                startAt: Int64(date.timeIntervalSince1970 * 1_000), date: key,
+                totals: totals, models: models, agentTokens: ["codex": totals.tokens.total],
+                workspaces: workspaces, tools: workspaces.isEmpty ? [] : tools, detailedTurns: totals.turnCount
+            )
+        }
+        let totals = periods.map(\.totals).reduce(empty, mergeUITestActivity)
+        let active = scopedWorkspaces.filter { workspace in periods.contains { $0.workspaces?.contains(workspace) == true } }
+        let tracking = UsageActivityReport(
+            hourly: pastDay, totals: totals, periods: periods, agentTokens: ["codex": totals.tokens.total],
+            sessions: totals.turnCount > 0 ? active.count : nil, detailedTurns: totals.turnCount
+        )
+        return UsageStatsReport(
+            range: report.range, byWorkspace: active,
+            byModel: report.byModel.filter { row in periods.contains { $0.models?[row.modelId] != nil } },
+            byTool: active.isEmpty ? [] : tools, daily: [], previous: compare ? report.previous : nil,
+            note: report.note, failed: false, error: nil, activity: tracking
+        )
+    }
+
+    private func mergeUITestActivity(_ lhs: UsageStatsSectionTotals, _ rhs: UsageStatsSectionTotals) -> UsageStatsSectionTotals {
+        let a = lhs.tokens
+        let b = rhs.tokens
+        return UsageStatsSectionTotals(
+            totalMs: lhs.totalMs + rhs.totalMs, turnCount: lhs.turnCount + rhs.turnCount,
+            assistantCount: lhs.assistantCount + rhs.assistantCount, thoughtCount: lhs.thoughtCount + rhs.thoughtCount,
+            toolCallCount: lhs.toolCallCount + rhs.toolCallCount,
+            tokens: UsageStatsTokenTotals(
+                total: a.total + b.total, reported: a.reported + b.reported,
+                input: a.input + b.input, output: a.output + b.output,
+                cachedRead: a.cachedRead + b.cachedRead, cachedWrite: a.cachedWrite + b.cachedWrite,
+                reasoning: a.reasoning + b.reasoning, imageEstimate: a.imageEstimate + b.imageEstimate,
+                estimated: a.estimated + b.estimated, reportedTurns: a.reportedTurns + b.reportedTurns,
+                estimatedTurns: a.estimatedTurns + b.estimatedTurns
+            )
         )
     }
 

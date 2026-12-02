@@ -414,13 +414,36 @@ struct UsageStatsReport: Decodable, Sendable {
     let failed: Bool?
     let error: String?
     var dashboard: UsageDashboardReport?
+    var activity: UsageActivityReport?
     var workspaces: [UsageDashboardWorkspace]?
+    var agentIds: [String]?
     var agents: [String: UsageDashboardAgent]?
     var agentError: String?
+    var comparisonError: String?
+}
 
-    var hasData: Bool {
-        !byWorkspace.isEmpty || !byModel.isEmpty || !byTool.isEmpty || !daily.isEmpty
-    }
+struct UsageActivityReport: Decodable, Sendable {
+    let hourly: Bool
+    let totals: UsageStatsSectionTotals
+    let periods: [UsageActivityPeriod]
+    let agentTokens: [String: Int]
+    let sessions: Int?
+    var partial: Bool?
+    let detailedTurns: Int
+}
+
+struct UsageActivityPeriod: Decodable, Identifiable, Sendable {
+    let startAt: Int64
+    let date: String
+    let totals: UsageStatsSectionTotals
+    let models: [String: UsageStatsSectionTotals]?
+    let agentTokens: [String: Int]?
+    let workspaces: [UsageStatsWorkspaceRow]?
+    let tools: [UsageStatsToolRow]?
+    var partial: Bool?
+    let detailedTurns: Int
+
+    var id: Int64 { startAt }
 }
 
 struct UsageDashboardReport: Decodable, Sendable {
@@ -665,6 +688,7 @@ struct UsageStatsPreviousTotals: Decodable, Hashable, Sendable {
     let tokensTotal: Int
     let cacheHitRate: Double?
     let workspaceCount: Int
+    var partial: Bool?
 }
 
 struct WorkspaceSummary: Codable, Identifiable, Hashable, Sendable {

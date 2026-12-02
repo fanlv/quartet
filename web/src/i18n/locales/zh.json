@@ -1389,6 +1389,57 @@
       "share": "占比",
       "view": "统计视图"
     },
+    "activity": {
+      "label": {
+        "duration": "耗时",
+        "turns": "Turn",
+        "tools": "工具调用",
+        "cache": "缓存",
+        "workspaces": "工作区"
+      },
+      "metric": {
+        "tokens": "总 Token",
+        "duration": "总耗时",
+        "turns": "Turn",
+        "tools": "工具调用",
+        "cache": "缓存命中率",
+        "workspaces": "活跃工作区"
+      },
+      "daily": {
+        "tokens": "每日 Token",
+        "duration": "每日耗时",
+        "turns": "每日 Turn",
+        "tools": "每日工具调用",
+        "cache": "每日缓存命中率",
+        "workspaces": "每日活跃工作区"
+      },
+      "hourly": {
+        "tokens": "每小时 Token",
+        "duration": "每小时耗时",
+        "turns": "每小时 Turn",
+        "tools": "每小时工具调用",
+        "cache": "每小时缓存命中率",
+        "workspaces": "每小时活跃工作区"
+      },
+      "group": {
+        "agents": "Agent",
+        "models": "模型",
+        "workspaces": "工作区",
+        "tools": "工具"
+      },
+      "series": "趋势分组",
+      "unknownSource": "未记录来源",
+      "periodSource": "所选时段的 Token 来源",
+      "points": "{{value}} 个百分点",
+      "zeroBaseline": "上期为 0",
+      "previousPeriod": "对比前一等长区间 · {{change}}",
+      "previousHours": "对比前 24 小时 · {{change}}",
+      "partial": "部分历史记录缺少所需的时段、Agent 或测量明细。此处汇总可用记录。",
+      "unavailable": "响应缺少当前统计视图的数据。",
+      "hourChartLabel": "每小时使用趋势，可点击时段或用左右方向键查看。",
+      "showAll": "显示全部 {{count}} 项",
+      "showLess": "收起排行"
+    },
     "range24h": "过去 24 小时",
     "rangeLabel": "范围",
     "range7d": "7 天",
