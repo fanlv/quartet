@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityDashboard, type Activity, type ActivityRows } from './ActivityDashboard';
 import { UsageDashboardPanel, type UsageDashboard, type UsageAgent } from './UsageDashboard';
@@ -49,6 +49,8 @@ export function StatsPage({ currentWorkspaceId, onJumpToWorkspace, canReadAgents
   const [knownAgents, setKnownAgents] = useState<Record<string, UsageAgent>>({});
   const [refresh, setRefresh] = useState(0);
   const [result, setResult] = useState<{ url: string; refresh: number; report?: UsageReport; error?: string }>();
+  const customRangeRef = useRef<HTMLDivElement>(null);
+  const revealCustomRange = useRef(false);
 
   const cost = mode === 'cost';
   const params = new URLSearchParams();
@@ -74,6 +76,18 @@ export function StatsPage({ currentWorkspaceId, onJumpToWorkspace, canReadAgents
   const report = current?.report;
   const loading = current?.refresh !== refresh;
   const modeLabel = (item: StatsMode) => t(item === 'cost' || item === 'tokens' ? `stats.dashboard.${item}` : `stats.activity.label.${item}`);
+  const selectPreset = (range: RangePreset) => {
+    if (range === preset) return;
+    revealCustomRange.current = range === 'custom';
+    setPreset(range);
+  };
+
+  useEffect(() => {
+    if (!revealCustomRange.current || preset !== 'custom') return;
+    // The Agent filter can change the scroll position when the new report arrives.
+    customRangeRef.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    if (!loading) revealCustomRange.current = false;
+  }, [loading, preset]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -120,23 +134,15 @@ export function StatsPage({ currentWorkspaceId, onJumpToWorkspace, canReadAgents
     <main className="stats-page">
       <div className="stats-shell">
         <header className="stats-toolbar usage-toolbar">
-          <div className="usage-navigation">
-            <div className="usage-mode-tabs stats-segmented usage-segmented" role="group" aria-label={t('stats.dashboard.view')}>
-              {MODES.map((item) => <button type="button" key={item}
-                className={`stats-segmented-btn ${mode === item ? 'active' : ''}`}
-                aria-pressed={mode === item} onClick={() => setMode(item)}>{modeLabel(item)}</button>)}
-            </div>
-            <select className="usage-mode-menu" aria-label={t('stats.dashboard.view')} value={mode}
-              onChange={(event) => setMode(event.target.value as StatsMode)}>
-              {MODES.map((item) => <option key={item} value={item}>{modeLabel(item)}</option>)}
-            </select>
-            <button type="button" className="usage-refresh" aria-label={t('stats.dashboard.refresh')} title={t('stats.dashboard.refresh')}
-              disabled={loading} onClick={retry}>
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M20 7v5h-5M4 17v-5h5M6.1 7a7 7 0 0 1 11.5-1L20 9M4 15l2.4 3A7 7 0 0 0 17.9 17" />
-              </svg>
-            </button>
+          <div className="usage-mode-tabs stats-segmented usage-segmented" role="group" aria-label={t('stats.dashboard.view')}>
+            {MODES.map((item) => <button type="button" key={item}
+              className={`stats-segmented-btn ${mode === item ? 'active' : ''}`}
+              aria-pressed={mode === item} onClick={() => setMode(item)}>{modeLabel(item)}</button>)}
           </div>
+          <select className="usage-mode-menu" aria-label={t('stats.dashboard.view')} value={mode}
+            onChange={(event) => setMode(event.target.value as StatsMode)}>
+            {MODES.map((item) => <option key={item} value={item}>{modeLabel(item)}</option>)}
+          </select>
           <div className="usage-scopes">
             <select aria-label={t('stats.kpi.workspaces')} value={workspaceId} onChange={(event) => setWorkspaceId(event.target.value)}>
               <option value="">{t('stats.dashboard.allWorkspaces')}</option>
@@ -148,14 +154,14 @@ export function StatsPage({ currentWorkspaceId, onJumpToWorkspace, canReadAgents
               {availableAgents.map((id) => <option key={id} value={id}>{knownAgents[id]?.displayName || id}</option>)}
             </select>}
           </div>
-          <div className="stats-segmented usage-segmented" role="group" aria-label={t('stats.rangeLabel')}>
+          <div className="usage-range stats-segmented usage-segmented" role="group" aria-label={t('stats.rangeLabel')}>
             {RANGES.map((range) => <button type="button" key={range}
               className={`stats-segmented-btn ${preset === range ? 'active' : ''}`}
-              aria-pressed={preset === range} onClick={() => setPreset(range)}>
+              aria-pressed={preset === range} onClick={() => selectPreset(range)}>
               {t(`stats.range${range === 'all' ? 'All' : range === 'custom' ? 'Custom' : range}`)}
             </button>)}
           </div>
-          {preset === 'custom' && <div className="stats-custom-range">
+          {preset === 'custom' && <div className="stats-custom-range" ref={customRangeRef}>
             <label>{t('stats.customFrom')}
               <input type="date" value={customFrom} max={customTo || undefined}
                 onChange={(event) => setCustomFrom(event.target.value)} />
@@ -165,6 +171,12 @@ export function StatsPage({ currentWorkspaceId, onJumpToWorkspace, canReadAgents
                 onChange={(event) => setCustomTo(event.target.value)} />
             </label>
           </div>}
+          <button type="button" className="usage-refresh" aria-label={t('stats.dashboard.refresh')} title={t('stats.dashboard.refresh')}
+            disabled={loading} onClick={retry}>
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M20 7v5h-5M4 17v-5h5M6.1 7a7 7 0 0 1 11.5-1L20 9M4 15l2.4 3A7 7 0 0 0 17.9 17" />
+            </svg>
+          </button>
         </header>
 
         <div className="stats-body" aria-busy={loading}>

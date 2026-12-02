@@ -12,7 +12,7 @@ struct StatsView: View {
     @State private var agentId = ""
     @State private var customFrom = Calendar.current.date(byAdding: .day, value: -29, to: Date()) ?? Date()
     @State private var customTo = Date()
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State private var controlsPosition = ScrollPosition(idType: String.self)
     let onOpenWorkspace: (String) -> Void
 
     @State private var availableWorkspaces: [UsageDashboardWorkspace] = []
@@ -116,71 +116,61 @@ struct StatsView: View {
     }
 
     private var controls: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Menu {
-                ForEach(StatsDisplayMode.allCases) { item in
-                    Button {
-                        mode = item
-                    } label: {
-                        if mode == item {
-                            Label(item.title.localized(in: locale), systemImage: "checkmark")
-                        } else {
-                            Text(item.title.localized(in: locale))
-                        }
-                    }
-                    .accessibilityIdentifier("stats-mode-\(item.rawValue)")
-                }
-            } label: {
-                scopeLabel(mode.title.localized(in: locale))
-                    .font(.quartet(.control, weight: .semibold))
-            }
-            .accessibilityLabel("统计视图")
-            .accessibilityValue(mode.title.localized(in: locale))
-            .accessibilityIdentifier("stats-mode")
-            .onChange(of: mode) { _, _ in errorDetail = nil }
+        ScrollView(.horizontal) {
+            HStack(spacing: 12) {
+                modeFilter
+                scopeFilters
+                rangePresets
 
-            scopeFilters
-            ScrollView(.horizontal) {
-                HStack(spacing: 5) {
-                    ForEach(StatsRangePreset.allCases) { item in
-                        Button { preset = item } label: {
-                            Text(item.title.localized(in: locale))
-                                .font(.quartet(.detail, weight: .semibold))
-                                .foregroundStyle(preset == item ? QuartetTheme.onAccent : QuartetTheme.secondaryText)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 6)
-                                .background(preset == item ? QuartetTheme.accent : QuartetTheme.elevated, in: Capsule())
-                                .frame(minHeight: 44)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(preset == item ? .isSelected : [])
-                        .accessibilityIdentifier("stats-range-\(item.rawValue)")
+                if preset == .custom {
+                    HStack(alignment: .top, spacing: 12) {
+                        QuartetCalendarDateField(title: "开始日期", selection: $customFrom, identifier: "stats-custom-from")
+                        QuartetCalendarDateField(title: "结束日期", selection: $customTo, identifier: "stats-custom-to")
+                    }
+                    .id("stats-custom-range")
+                    .onAppear {
+                        controlsPosition.scrollTo(id: "stats-custom-range", anchor: .leading)
+                    }
+                    .onChange(of: customFrom) { _, value in
+                        if value > customTo { customTo = value }
+                    }
+                    .onChange(of: customTo) { _, value in
+                        if value < customFrom { customFrom = value }
                     }
                 }
             }
-            .scrollIndicators(.hidden)
-            if preset == .custom {
-                QuartetDateFieldPair {
-                    QuartetCalendarDateField(title: "开始日期", selection: $customFrom, identifier: "stats-custom-from")
-                    QuartetCalendarDateField(title: "结束日期", selection: $customTo, identifier: "stats-custom-to")
-                }
-                .onChange(of: customFrom) { _, value in
-                    if value > customTo { customTo = value }
-                }
-                .onChange(of: customTo) { _, value in
-                    if value < customFrom { customFrom = value }
-                }
-            }
+            .scrollTargetLayout()
         }
+        .scrollPosition($controlsPosition)
         .statsCard()
     }
 
+    private var modeFilter: some View {
+        Menu {
+            ForEach(StatsDisplayMode.allCases) { item in
+                Button {
+                    mode = item
+                } label: {
+                    if mode == item {
+                        Label(item.title.localized(in: locale), systemImage: "checkmark")
+                    } else {
+                        Text(item.title.localized(in: locale))
+                    }
+                }
+                .accessibilityIdentifier("stats-mode-\(item.rawValue)")
+            }
+        } label: {
+            scopeLabel(mode.title.localized(in: locale))
+                .font(.quartet(.control, weight: .semibold))
+        }
+        .accessibilityLabel("统计视图")
+        .accessibilityValue(mode.title.localized(in: locale))
+        .accessibilityIdentifier("stats-mode")
+        .onChange(of: mode) { _, _ in errorDetail = nil }
+    }
+
     private var scopeFilters: some View {
-        let layout = dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading))
-            : AnyLayout(HStackLayout(spacing: 12))
-        return layout {
+        HStack(spacing: 12) {
             Menu {
                 Picker("工作区", selection: $workspaceId) {
                     Text("所有工作区").tag("")
@@ -214,13 +204,34 @@ struct StatsView: View {
         .font(.quartet(.control, weight: .semibold))
     }
 
+    private var rangePresets: some View {
+        HStack(spacing: 5) {
+            ForEach(StatsRangePreset.allCases) { item in
+                Button { preset = item } label: {
+                    Text(item.title.localized(in: locale))
+                        .font(.quartet(.detail, weight: .semibold))
+                        .foregroundStyle(preset == item ? QuartetTheme.onAccent : QuartetTheme.secondaryText)
+                        .lineLimit(1)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(preset == item ? QuartetTheme.accent : QuartetTheme.elevated, in: Capsule())
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(preset == item ? .isSelected : [])
+                .accessibilityIdentifier("stats-range-\(item.rawValue)")
+            }
+        }
+    }
+
     private func scopeLabel(_ title: String) -> some View {
         HStack(spacing: 4) {
             Text(title).lineLimit(1)
             Image(systemName: "chevron.down").font(.quartet(.compact, weight: .semibold))
                 .accessibilityHidden(true)
         }
-        .frame(minHeight: 44)
+        .frame(minWidth: 44, minHeight: 44)
         .contentShape(Rectangle())
     }
 

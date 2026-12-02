@@ -26,14 +26,19 @@
 /* ---- Date range toolbar -------------------------------------------------- */
 
 .stats-toolbar {
+  --stats-toolbar-padding-inline: 20px;
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
-  padding: 14px 20px;
+  gap: 16px;
+  padding: 9px var(--stats-toolbar-padding-inline);
   border-bottom: 1px solid var(--border-strong);
   flex-shrink: 0;
+  overflow-x: auto;
+  scroll-padding-inline: var(--stats-toolbar-padding-inline);
+  scrollbar-width: thin;
 }
+
+.stats-toolbar > * { flex-shrink: 0; }
 
 /* ---- Segmented control --------------------------------------------------- */
 
@@ -65,10 +70,9 @@
 
 .stats-custom-range {
   display: grid;
-  flex: 0 1 332px;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 144px), 1fr));
-  gap: 8px 12px;
-  min-width: 0;
+  width: clamp(18rem, 100%, 20.75rem);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
 }
 
 .stats-custom-range label {

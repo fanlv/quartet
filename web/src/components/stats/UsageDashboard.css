@@ -1,24 +1,14 @@
-.stats-toolbar.usage-toolbar {
-  justify-content: space-between;
-  gap: 8px 16px;
-  padding: 9px 20px;
-  border-color: var(--border-strong);
-}
-
-.usage-scopes,
-.usage-navigation {
-  min-width: 0;
+.usage-scopes {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
 
-.usage-navigation { flex-basis: 100%; justify-content: space-between; }
+.usage-range { margin-inline-start: auto; }
 
 .usage-scopes select,
 .usage-mode-menu {
-  max-width: min(180px, 100%);
+  max-width: 180px;
   min-height: var(--compact-control-height);
   padding: 4px 8px;
   border: 1px solid var(--border);
@@ -39,6 +29,12 @@
   gap: 2px;
   background: var(--elevated);
   border: 0;
+}
+
+.usage-toolbar .usage-segmented {
+  flex-wrap: nowrap;
+  max-width: none;
+  white-space: nowrap;
 }
 
 .usage-segmented .stats-segmented-btn {
@@ -76,8 +72,6 @@
 
 .usage-refresh:hover { background: var(--elevated); }
 .usage-refresh:disabled { opacity: 0.45; cursor: default; }
-
-.usage-toolbar .stats-custom-range { flex-basis: 100%; width: 100%; max-width: 340px; }
 
 .usage-dashboard {
   width: min(100%, 1080px);
@@ -259,7 +253,10 @@
 .stats-trend-legend-item.muted .usage-dot { opacity: 0.35; }
 
 @media (max-width: 680px) {
-  .stats-toolbar.usage-toolbar { padding: 8px 12px; }
+  .stats-toolbar {
+    --stats-toolbar-padding-inline: 12px;
+    padding-block: 8px;
+  }
   .stats-body:has(> .usage-dashboard) { padding: 14px 12px 24px; }
   .usage-dashboard { padding-inline: 0; }
   .usage-overview { grid-template-columns: minmax(0, 1fr); gap: 20px; }
