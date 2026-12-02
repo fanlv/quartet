@@ -113,22 +113,6 @@
         }
       }
     },
-    "所选时段的 Token 来源" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Token Sources for Selected Period"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "所选时段的 Token 来源"
-          }
-        }
-      }
-    },
     "收起排行" : {
       "localizations" : {
         "en" : {
@@ -209,18 +193,18 @@
         }
       }
     },
-    "每小时活跃工作区" : {
+    "每小时工作区用量" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hourly Active Workspaces"
+            "value" : "Hourly usage by workspace"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "每小时活跃工作区"
+            "value" : "每小时工作区用量"
           }
         }
       }
@@ -289,18 +273,18 @@
         }
       }
     },
-    "每日活跃工作区" : {
+    "每日工作区用量" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Daily Active Workspaces"
+            "value" : "Daily usage by workspace"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "每日活跃工作区"
+            "value" : "每日工作区用量"
           }
         }
       }
@@ -333,6 +317,134 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "活跃工作区"
+          }
+        }
+      }
+    },
+    "范围" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Date range"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "范围"
+          }
+        }
+      }
+    },
+    "整个区间" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entire range"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "整个区间"
+          }
+        }
+      }
+    },
+    "仅看这一天" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only this day"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仅看这一天"
+          }
+        }
+      }
+    },
+    "仅看这一小时" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only this hour"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仅看这一小时"
+          }
+        }
+      }
+    },
+    "返回整个区间" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back to entire range"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "返回整个区间"
+          }
+        }
+      }
+    },
+    "计算口径" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "How it’s calculated"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "计算口径"
+          }
+        }
+      }
+    },
+    "累计工具耗时" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Total tool time"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "累计工具耗时"
+          }
+        }
+      }
+    },
+    "工作区汇总" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Workspace totals"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "工作区汇总"
           }
         }
       }

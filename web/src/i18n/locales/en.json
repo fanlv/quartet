@@ -1429,7 +1429,7 @@
         "turns": "Daily turns",
         "tools": "Daily tool calls",
         "cache": "Daily cache hit rate",
-        "workspaces": "Daily active workspaces"
+        "workspaces": "Daily usage by workspace"
       },
       "hourly": {
         "tokens": "Hourly tokens",
@@ -1437,7 +1437,7 @@
         "turns": "Hourly turns",
         "tools": "Hourly tool calls",
         "cache": "Hourly cache hit rate",
-        "workspaces": "Hourly active workspaces"
+        "workspaces": "Hourly usage by workspace"
       },
       "group": {
         "agents": "Agent",
@@ -1446,8 +1446,14 @@
         "tools": "Tools"
       },
       "series": "Trend grouping",
+      "workspaceTotals": "Workspace totals",
+      "entireRange": "Entire range",
+      "onlyDay": "Only this day",
+      "onlyHour": "Only this hour",
+      "backToRange": "Back to entire range",
+      "calculation": "How it’s calculated",
+      "toolDuration": "Total tool time",
       "unknownSource": "Unknown source",
-      "periodSource": "Token sources for selected period",
       "points": "{{value}} percentage points",
       "zeroBaseline": "Previous period: 0",
       "previousPeriod": "Vs. preceding equal period · {{change}}",
@@ -1514,7 +1520,7 @@
       "axisUnit": "Unit: {{unit}}",
       "chartAriaLabel": "Usage trend by day. Click a date, or use Left and Right Arrow keys to inspect adjacent days.",
       "dayAriaLabel": "{{date}}, {{metric}}: {{value}}. Click or focus for details.",
-      "dayDetailAriaLabel": "Usage details for {{date}}",
+      "periodValueAriaLabel": "{{date}}, {{metric}}: {{value}}",
       "unit": {
         "minute": "min",
         "hour": "hours",
@@ -1553,7 +1559,6 @@
       "modelBreakdown": "By model",
       "dayPanelTitle": "Token breakdown for the day",
       "dayPanelHint": "The total is computed by the server; the sources and details below can overlap, so do not add them up.",
-      "dayPanelAriaLabel": "Token breakdown for {{date}}, total tokens {{value}}",
       "coverageLabel": "Source",
       "coverageAllReported_one": "The single recorded Turn is vendor-reported.",
       "coverageAllReported_other": "All {{count}} Turn records are vendor-reported.",

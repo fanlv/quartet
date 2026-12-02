@@ -22,6 +22,7 @@ interface UsageTrendChartProps {
   series: TrendSeries[];
   label: string;
   selectedIndex?: number;
+  allowNoSelection?: boolean;
   onSelect: (index: number) => void;
   formatAxis: (value: number) => string;
   axisWidth?: number;
@@ -52,7 +53,7 @@ function smoothLine(points: PlotPoint[]) {
 }
 
 export function UsageTrendChart({
-  periods, series, label, selectedIndex, onSelect, formatAxis,
+  periods, series, label, selectedIndex, allowNoSelection = false, onSelect, formatAxis,
   axisWidth = 54, minimumStep = 1, axisMaximum,
 }: UsageTrendChartProps) {
   const chartRef = useRef<HTMLDivElement>(null);
@@ -89,6 +90,7 @@ export function UsageTrendChart({
   const xAt = (index: number) => periods.length === 1 ? (axisWidth + right) / 2 : axisWidth + dx * index;
   const yAt = (value: number) => baseline - value / (intervals * step) * (baseline - top);
   const active = selectedIndex ?? periods.length - 1;
+  const pressed = allowNoSelection ? selectedIndex : active;
   const ticks = [...new Set([0, Math.floor(periods.length / 2), periods.length - 1])];
   const selectOnKey = (event: KeyboardEvent<SVGRectElement>, index: number) => {
     const next = { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: periods.length - 1 }[event.key];
@@ -142,7 +144,7 @@ export function UsageTrendChart({
           return <rect key={period.key} ref={(node) => { hitboxes.current[index] = node; }}
             x={start} y={top} width={end - start} height={baseline - top}
             className="usage-chart-hitbox" fill="transparent" role="button" tabIndex={active === index ? 0 : -1}
-            aria-pressed={active === index} aria-label={period.ariaLabel}
+            aria-pressed={pressed === index} aria-label={period.ariaLabel}
             onClick={() => onSelect(index)} onFocus={() => onSelect(index)}
             onKeyDown={(event) => selectOnKey(event, index)}
           />;

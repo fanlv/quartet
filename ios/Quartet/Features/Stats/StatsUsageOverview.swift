@@ -526,6 +526,7 @@ struct StatsTrendPlot: View {
     let formatAxis: (Double) -> String
     var minimumScale: Double = 1
     var axisMaximum: Double?
+    var tapToSelect = false
 
     private var chartSelection: Binding<Double?> {
         Binding(
@@ -538,11 +539,21 @@ struct StatsTrendPlot: View {
     }
 
     var body: some View {
+        if tapToSelect {
+            plot.chartGesture { proxy in
+                SpatialTapGesture().onEnded { proxy.selectXValue(at: $0.location.x) }
+            }
+        } else {
+            plot
+        }
+    }
+
+    private var plot: some View {
         let labels = Array(Set([0, periodCount / 2, periodCount - 1])).sorted()
         let maxValue = series.lazy.flatMap(\.points).map(\.value).max() ?? 0
         let xDomain = periodCount == 1 ? -1.0...1.0 : 0.0...Double(periodCount - 1)
 
-        Chart {
+        return Chart {
             ForEach(series) { line in
                 ForEach(line.points) { point in
                     if !point.isIsolated {

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityDashboard, type Activity, type ActivityRows } from './ActivityDashboard';
+import { ActivityDashboard, type Activity, type ActivityRows, type WorkspaceMetric } from './ActivityDashboard';
 import { UsageDashboardPanel, type UsageDashboard, type UsageAgent } from './UsageDashboard';
 import './StatsPage.css';
 import './UsageDashboard.css';
@@ -43,6 +43,7 @@ export function StatsPage({ currentWorkspaceId, onJumpToWorkspace, canReadAgents
   const [customFrom, setCustomFrom] = useState(() => dateKey(-29));
   const [customTo, setCustomTo] = useState(() => dateKey());
   const [mode, setMode] = useState<StatsMode>('cost');
+  const [workspaceMetric, setWorkspaceMetric] = useState<WorkspaceMetric>('turns');
   const [workspaceId, setWorkspaceId] = useState('');
   const [agentId, setAgentId] = useState('');
   const [workspaces, setWorkspaces] = useState<WorkspaceOption[]>([]);
@@ -53,6 +54,7 @@ export function StatsPage({ currentWorkspaceId, onJumpToWorkspace, canReadAgents
   const revealCustomRange = useRef(false);
 
   const cost = mode === 'cost';
+  const activityFilters = !cost && mode !== 'tokens';
   const params = new URLSearchParams();
   if (workspaceId) params.set('workspaceId', workspaceId);
   if (preset === 'all') params.set('all', '1');
@@ -76,6 +78,7 @@ export function StatsPage({ currentWorkspaceId, onJumpToWorkspace, canReadAgents
   const report = current?.report;
   const loading = current?.refresh !== refresh;
   const modeLabel = (item: StatsMode) => t(item === 'cost' || item === 'tokens' ? `stats.dashboard.${item}` : `stats.activity.label.${item}`);
+  const rangeLabel = (range: RangePreset) => t(`stats.range${range === 'all' ? 'All' : range === 'custom' ? 'Custom' : range}`);
   const selectPreset = (range: RangePreset) => {
     if (range === preset) return;
     revealCustomRange.current = range === 'custom';
@@ -133,7 +136,7 @@ export function StatsPage({ currentWorkspaceId, onJumpToWorkspace, canReadAgents
   return (
     <main className="stats-page">
       <div className="stats-shell">
-        <header className="stats-toolbar usage-toolbar">
+        <header className={`stats-toolbar usage-toolbar${activityFilters ? ' usage-activity-toolbar' : ''}`}>
           <div className="usage-mode-tabs stats-segmented usage-segmented" role="group" aria-label={t('stats.dashboard.view')}>
             {MODES.map((item) => <button type="button" key={item}
               className={`stats-segmented-btn ${mode === item ? 'active' : ''}`}
@@ -143,6 +146,10 @@ export function StatsPage({ currentWorkspaceId, onJumpToWorkspace, canReadAgents
             onChange={(event) => setMode(event.target.value as StatsMode)}>
             {MODES.map((item) => <option key={item} value={item}>{modeLabel(item)}</option>)}
           </select>
+          {activityFilters && <select className="usage-range-menu" aria-label={t('stats.rangeLabel')} value={preset}
+            onChange={(event) => selectPreset(event.target.value as RangePreset)}>
+            {RANGES.map((range) => <option key={range} value={range}>{rangeLabel(range)}</option>)}
+          </select>}
           <div className="usage-scopes">
             <select aria-label={t('stats.kpi.workspaces')} value={workspaceId} onChange={(event) => setWorkspaceId(event.target.value)}>
               <option value="">{t('stats.dashboard.allWorkspaces')}</option>
@@ -158,7 +165,7 @@ export function StatsPage({ currentWorkspaceId, onJumpToWorkspace, canReadAgents
             {RANGES.map((range) => <button type="button" key={range}
               className={`stats-segmented-btn ${preset === range ? 'active' : ''}`}
               aria-pressed={preset === range} onClick={() => selectPreset(range)}>
-              {t(`stats.range${range === 'all' ? 'All' : range === 'custom' ? 'Custom' : range}`)}
+              {rangeLabel(range)}
             </button>)}
           </div>
           {preset === 'custom' && <div className="stats-custom-range" ref={customRangeRef}>
@@ -192,6 +199,7 @@ export function StatsPage({ currentWorkspaceId, onJumpToWorkspace, canReadAgents
           {cost && report?.dashboard && <UsageDashboardPanel dashboard={report.dashboard} metric="cost" agentId={agentId}
             agents={report.agents} showIcons={canReadAgents} />}
           {!cost && report?.activity && <ActivityDashboard key={mode} activity={report.activity} rows={report} mode={mode}
+            workspaceMetric={workspaceMetric} onWorkspaceMetricChange={setWorkspaceMetric}
             agents={report.agents} showIcons={canReadAgents} currentWorkspaceId={currentWorkspaceId} onOpenWorkspace={onJumpToWorkspace} />}
         </div>
       </div>

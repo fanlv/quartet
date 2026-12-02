@@ -8,6 +8,7 @@ struct StatsView: View {
 
     @State private var preset: StatsRangePreset = .thirtyDays
     @State private var mode: StatsDisplayMode = .cost
+    @State private var workspaceMetric: StatsDisplayMode = .turns
     @State private var workspaceId = ""
     @State private var agentId = ""
     @State private var customFrom = Calendar.current.date(byAdding: .day, value: -29, to: Date()) ?? Date()
@@ -65,6 +66,7 @@ struct StatsView: View {
                             } else {
                                 StatsActivityDashboard(
                                     report: report, activity: activity, mode: mode,
+                                    workspaceMetric: $workspaceMetric,
                                     showIcons: model.can("agent.read"), onOpenWorkspace: onOpenWorkspace
                                 )
                                 .id(mode)
@@ -119,8 +121,9 @@ struct StatsView: View {
         ScrollView(.horizontal) {
             HStack(spacing: 12) {
                 modeFilter
+                if mode.usesActivityLayout { rangeFilter }
                 scopeFilters
-                rangePresets
+                if !mode.usesActivityLayout { rangePresets }
 
                 if preset == .custom {
                     HStack(alignment: .top, spacing: 12) {
@@ -223,6 +226,23 @@ struct StatsView: View {
                 .accessibilityIdentifier("stats-range-\(item.rawValue)")
             }
         }
+    }
+
+    private var rangeFilter: some View {
+        Menu {
+            Picker("范围", selection: $preset) {
+                ForEach(StatsRangePreset.allCases) { item in
+                    Text(item.title.localized(in: locale)).tag(item)
+                        .accessibilityIdentifier("stats-range-\(item.rawValue)")
+                }
+            }
+        } label: {
+            scopeLabel(preset.title.localized(in: locale))
+                .font(.quartet(.control, weight: .semibold))
+        }
+        .accessibilityLabel("范围")
+        .accessibilityValue(preset.title.localized(in: locale))
+        .accessibilityIdentifier("stats-range-menu")
     }
 
     private func scopeLabel(_ title: String) -> some View {
@@ -396,6 +416,9 @@ private enum StatsActivityGroup: String, Identifiable {
 }
 
 private extension StatsDisplayMode {
+    static var workspaceMetrics: [Self] { [.turns, .tokens, .tools] }
+    var usesActivityLayout: Bool { self != .cost && self != .tokens }
+
     var statisticTitle: String {
         switch self {
         case .tokens: "总 Token"
@@ -408,15 +431,16 @@ private extension StatsDisplayMode {
 
     var detailGroups: [StatsActivityGroup] {
         switch self {
-        case .duration, .turns: [.models, .workspaces, .periods]
-        case .tools: [.tools, .periods]
-        case .workspaces: [.workspaces, .periods]
+        case .duration: [.models, .workspaces]
+        case .turns: [.workspaces, .models]
+        case .tools: [.tools]
+        case .cache: [.models]
+        case .workspaces: [.workspaces]
         default: [.models, .periods]
         }
     }
 
     var needsTiming: Bool { self == .duration || self == .tools }
-    var showsModelSeries: Bool { self == .tokens || self == .duration || self == .turns || self == .cache }
 
     func activityChartTitle(hourly: Bool) -> String {
         switch self {
@@ -424,7 +448,7 @@ private extension StatsDisplayMode {
         case .turns: hourly ? "每小时 Turn" : "每日 Turn"
         case .tools: hourly ? "每小时工具调用" : "每日工具调用"
         case .cache: hourly ? "每小时缓存命中率" : "每日缓存命中率"
-        case .workspaces: hourly ? "每小时活跃工作区" : "每日活跃工作区"
+        case .workspaces: hourly ? "每小时工作区用量" : "每日工作区用量"
         case .tokens, .cost: chartTitle(hourly: hourly)
         }
     }
@@ -464,6 +488,7 @@ private extension StatsDisplayMode {
 }
 
 private struct StatsActivityDashboard: View {
+    @EnvironmentObject private var model: AppModel
     @Environment(\.locale) private var locale
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -471,20 +496,28 @@ private struct StatsActivityDashboard: View {
     @State private var trendByAgent = true
     @State private var hiddenSeries: Set<String> = []
     @State private var selectedStartAt: Int64?
+    @State private var periodOnly = false
     @State private var allTools = false
 
     let report: UsageStatsReport
     let activity: UsageActivityReport
     let mode: StatsDisplayMode
+    @Binding var workspaceMetric: StatsDisplayMode
     let showIcons: Bool
     let onOpenWorkspace: (String) -> Void
 
     private var groups: [StatsActivityGroup] { mode.detailGroups }
     private var activeGroup: StatsActivityGroup { group ?? groups[0] }
-    private var total: Double? {
+    private var trendMetric: StatsDisplayMode { mode == .workspaces ? workspaceMetric : mode }
+    private var workspaceColumns: [StatsDisplayMode] {
+        StatsDisplayMode.workspaceMetrics.filter { $0 != workspaceMetric } + [.duration]
+    }
+    private var total: Double? { rangeValue(as: mode) }
+
+    private func rangeValue(as metric: StatsDisplayMode) -> Double? {
         if activity.partial == true, report.byWorkspace.isEmpty { return nil }
-        guard !mode.needsTiming || activity.partial != true || activity.detailedTurns > 0 else { return nil }
-        return mode.activityValue(activity.totals, workspaceCount: report.byWorkspace.count)
+        guard !metric.needsTiming || activity.partial != true || activity.detailedTurns > 0 else { return nil }
+        return metric.activityValue(activity.totals, workspaceCount: report.byWorkspace.count)
     }
 
     var body: some View {
@@ -494,7 +527,7 @@ private struct StatsActivityDashboard: View {
                     .font(.quartet(.detail))
                     .foregroundStyle(QuartetTheme.secondaryText)
             }
-            let wide = sizeClass == .regular && !dynamicTypeSize.isAccessibilitySize
+            let wide = mode == .tokens && sizeClass == .regular && !dynamicTypeSize.isAccessibilitySize
             let layout = wide ? AnyLayout(HStackLayout(alignment: .top, spacing: 24))
                 : AnyLayout(VStackLayout(alignment: .leading, spacing: 18))
             layout {
@@ -523,9 +556,14 @@ private struct StatsActivityDashboard: View {
                     .foregroundStyle(QuartetTheme.secondaryText)
             }
             if mode == .cache {
-                Text("按厂商上报的缓存读取占输入总量计算；本地估算 Turn 不参与。")
-                    .font(.quartet(.detail))
-                    .foregroundStyle(QuartetTheme.secondaryText)
+                DisclosureGroup("计算口径") {
+                    Text("按厂商上报的缓存读取占输入总量计算；本地估算 Turn 不参与。")
+                        .foregroundStyle(QuartetTheme.secondaryText)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .font(.quartet(.detail))
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("stats-cache-calculation")
             }
             if mode == .tokens {
                 if let sessions = activity.sessions, sessions > 0 {
@@ -546,7 +584,7 @@ private struct StatsActivityDashboard: View {
                         Text(agentName(id))
                         Spacer()
                         Text(StatsFormat.count(amount)).monospacedDigit()
-                        if let share = share(Double(amount)) {
+                        if let share = share(Double(amount), of: total) {
                             Text(share).font(.quartet(.detail)).foregroundStyle(QuartetTheme.secondaryText)
                         }
                     }
@@ -581,10 +619,10 @@ private struct StatsActivityDashboard: View {
 
     private func modelName(_ id: String) -> String { StatsFormat.modelName(id, locale: locale) }
 
-    private func periodValue(_ period: UsageActivityPeriod) -> Double? {
+    private func periodValue(_ period: UsageActivityPeriod, as metric: StatsDisplayMode) -> Double? {
         if period.partial == true, period.workspaces?.isEmpty != false { return nil }
-        guard !mode.needsTiming || period.partial != true || period.detailedTurns > 0 else { return nil }
-        return mode.activityValue(period.totals, workspaceCount: period.workspaces?.count ?? 0)
+        guard !metric.needsTiming || period.partial != true || period.detailedTurns > 0 else { return nil }
+        return metric.activityValue(period.totals)
     }
 
     private func label(_ period: UsageActivityPeriod, full: Bool = true) -> String {
@@ -598,21 +636,19 @@ private struct StatsActivityDashboard: View {
         let ids: [String]
         if byAgent {
             ids = activity.agentTokens.keys.sorted()
-        } else if mode.showsModelSeries {
+        } else if mode == .tokens {
             ids = Set(activity.periods.flatMap { $0.models?.keys.map { $0 } ?? [] }).sorted()
         } else {
             ids = []
         }
         let total = StatsActivitySeries(title: "总计".localized(in: locale), plot: StatsTrendPlotSeries(
-            id: "total", color: QuartetTheme.accent, values: activity.periods.map(periodValue)
+            id: "total", color: QuartetTheme.accent, values: activity.periods.map { periodValue($0, as: mode) }
         ))
         let groups = ids.enumerated().map { index, id in
             let values = activity.periods.map { period -> Double? in
                 if period.partial == true, period.workspaces?.isEmpty != false { return nil }
                 if byAgent { return Double(period.agentTokens?[id] ?? 0) }
-                if mode.needsTiming && periodValue(period) == nil { return nil }
-                if let model = period.models?[id] { return mode.activityValue(model) }
-                return mode == .cache ? nil : 0
+                return Double(period.models?[id]?.tokens.total ?? 0)
             }
             return StatsActivitySeries(title: byAgent ? agentName(id) : modelName(id), plot: StatsTrendPlotSeries(
                 id: "\(byAgent ? "agent" : "model"):\(id)", color: palette[index % palette.count], values: values
@@ -621,12 +657,44 @@ private struct StatsActivityDashboard: View {
         return ([total] + groups).filter { $0.plot.values.contains { $0 != nil } }
     }
 
-    private var selectedIndex: Int? {
-        activity.periods.firstIndex { $0.startAt == selectedStartAt } ?? activity.periods.indices.last
+    private func workspaceColor(_ id: String) -> Color {
+        model.workspaces.first { $0.id == id }.map(QuartetTheme.workspaceTint) ?? QuartetTheme.workspaceTint(id)
     }
 
+    private func workspaceValue(_ entries: [UsageStatsWorkspaceRow], as metric: StatsDisplayMode) -> Double {
+        entries.reduce(0) { $0 + (metric.activityValue($1) ?? 0) }
+    }
+
+    private func workspaceSeries(_ trend: StatsWorkspaceTrend) -> [StatsActivitySeries] {
+        let workspaces = trend.identities.values.sorted {
+            $0.title.localizedStandardCompare($1.title) == .orderedAscending
+        }
+        return workspaces.compactMap { workspace in
+            let id = workspace.id
+            let values = activity.periods.enumerated().map { index, period -> Double? in
+                let entries = trend.byPeriod[index][id]
+                if period.partial == true, entries == nil || workspaceMetric.needsTiming && period.detailedTurns == 0 {
+                    return nil
+                }
+                return workspaceValue(entries ?? [], as: workspaceMetric)
+            }
+            guard values.contains(where: { $0 != nil }) else { return nil }
+            return StatsActivitySeries(title: workspace.title, plot: StatsTrendPlotSeries(
+                id: id, color: workspaceColor(id), values: values
+            ))
+        }
+    }
+
+    private var selectedIndex: Int? {
+        activity.periods.firstIndex { $0.startAt == selectedStartAt }
+            ?? (mode == .tokens ? activity.periods.indices.last : nil)
+    }
+
+    private var selectedPeriod: UsageActivityPeriod? { selectedIndex.map { activity.periods[$0] } }
+
     private var trend: some View {
-        let series = self.series
+        let workspaceTrend = mode == .workspaces ? StatsWorkspaceTrend(periods: activity.periods, summary: report.byWorkspace) : nil
+        let series = workspaceTrend.map(workspaceSeries) ?? self.series
         let visible = series.filter { !hiddenSeries.contains($0.id) }
         let title = mode.activityChartTitle(hourly: activity.hourly)
         return VStack(alignment: .leading, spacing: 8) {
@@ -638,6 +706,17 @@ private struct StatsActivityDashboard: View {
                 }
                 .quartetAdaptiveSegmentedPicker()
                 .onChange(of: trendByAgent) { _, _ in hiddenSeries = [] }
+            }
+            if mode == .workspaces {
+                Picker("趋势指标", selection: $workspaceMetric) {
+                    ForEach(StatsDisplayMode.workspaceMetrics) { metric in
+                        Text(metric.statisticTitle.localized(in: locale)).tag(metric)
+                            .accessibilityIdentifier("stats-workspace-metric-\(metric.rawValue)")
+                    }
+                }
+                .quartetAdaptiveSegmentedPicker()
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("stats-workspace-metric")
             }
             if series.isEmpty {
                 Text((mode == .cache ? "所选范围内没有可计算缓存命中率的模型输入数据。" : "所选范围暂无数据").localized(in: locale))
@@ -651,19 +730,17 @@ private struct StatsActivityDashboard: View {
                         if let index { selectedStartAt = activity.periods[index].startAt }
                     }),
                     labelAt: { label(activity.periods[$0], full: false) },
-                    formatAxis: { mode.formatActivity($0, locale: locale) },
-                    minimumScale: mode == .duration ? 3_000 : 1,
-                    axisMaximum: mode == .cache ? 1 : nil
+                    formatAxis: { trendMetric.formatActivity($0, locale: locale) },
+                    minimumScale: mode == .duration ? 3_000 : mode == .workspaces ? 3 : 1,
+                    axisMaximum: mode == .cache ? 1 : nil,
+                    tapToSelect: mode.usesActivityLayout
                 )
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(title.localized(in: locale))
-                .accessibilityValue(selectedIndex.map { index in
-                    let period = activity.periods[index]
-                    return "\(label(period)) · \(mode.formatActivity(periodValue(period), locale: locale))"
-                } ?? "")
+                .accessibilityValue(selectedPeriod.map(periodCaption) ?? "")
                 .accessibilityHint(activity.hourly ? "上下轻扫以逐小时浏览" : "上下轻扫以逐日浏览")
                 .accessibilityAdjustableAction { direction in
-                    guard let index = selectedIndex else { return }
+                    guard let index = selectedIndex ?? activity.periods.indices.last else { return }
                     switch direction {
                     case .increment: selectedStartAt = activity.periods[min(index + 1, activity.periods.count - 1)].startAt
                     case .decrement: selectedStartAt = activity.periods[max(index - 1, 0)].startAt
@@ -671,7 +748,7 @@ private struct StatsActivityDashboard: View {
                     }
                 }
                 .accessibilityIdentifier("stats-usage-chart")
-                if series.count > 1 {
+                if series.count > 1 || mode == .workspaces {
                     ScrollView(.horizontal) {
                         HStack(spacing: 12) {
                             ForEach(series) { line in
@@ -697,42 +774,33 @@ private struct StatsActivityDashboard: View {
                     .scrollIndicators(.hidden)
                 }
             }
-            if let index = selectedIndex { periodDetail(activity.periods[index]) }
+            if mode.usesActivityLayout, let selectedPeriod {
+                Text(periodCaption(selectedPeriod))
+                    .font(.quartet(.detail))
+                    .foregroundStyle(QuartetTheme.secondaryText)
+                    .accessibilityHidden(true)
+            }
         }
     }
 
-    private func periodDetail(_ period: UsageActivityPeriod) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            heading(label(period))
-            LabeledContent(mode.statisticTitle.localized(in: locale), value: mode.formatActivity(periodValue(period), locale: locale))
-            if mode == .tokens {
-                LabeledContent("Turn", value: StatsFormat.count(period.totals.turnCount))
-                LabeledContent("缓存命中率", value: StatsFormat.percentage(StatsFormat.cacheHitRate(period.totals.tokens), locale: locale))
-            }
-            ForEach(periodRows(period)) { row in
-                LabeledContent(row.title, value: (mode == .workspaces ? StatsDisplayMode.duration : mode)
-                    .formatActivity(row.value, locale: locale))
-                    .accessibilityElement(children: .combine)
-            }
-            if mode == .tokens { StatsTokenComposition(totals: period.totals, selected: true) }
-        }
-        .font(.quartet(.detail))
-        .statsCard(contentPadding: 11)
-        .accessibilityIdentifier("stats-period-detail")
+    private func periodCaption(_ period: UsageActivityPeriod) -> String {
+        let value = trendMetric.formatActivity(periodValue(period, as: trendMetric), locale: locale)
+        let name = trendMetric.statisticTitle.localized(in: locale)
+        return "\(label(period)) · \(name) \(value)"
     }
 
-    private func workspaceRow(_ workspace: UsageStatsWorkspaceRow, timing: Bool) -> StatsActivityRow {
+    private func workspaceRow(_ workspace: StatsWorkspaceIdentity, entries: [UsageStatsWorkspaceRow], timing: Bool) -> StatsActivityRow {
         StatsActivityRow(
-            id: "\(workspace.workspaceId)|\(workspace.workspaceName ?? "")",
-            title: workspace.workspaceName ?? workspace.workspaceId,
-            value: (mode == .workspaces || mode.needsTiming) && !timing ? nil
-                : mode == .workspaces ? Double(workspace.totalMs) : mode.activityValue(workspace),
-            tokens: workspace.tokens, turns: workspace.turnCount, toolCalls: workspace.toolCallCount, workspace: workspace
+            id: "\(workspace.id)|\(workspace.title)",
+            title: workspace.title,
+            value: trendMetric.needsTiming && !timing ? nil : workspaceValue(entries, as: trendMetric),
+            workspace: workspace, workspaceEntries: entries
         )
     }
 
-    private func toolRow(_ tool: UsageStatsToolRow) -> StatsActivityRow {
-        StatsActivityRow(id: tool.toolKey, title: tool.toolKey, value: Double(tool.count), toolMs: tool.totalMs)
+    private func modelRow(id: String, title: String, totals: some UsageStatsTotals, timing: Bool) -> StatsActivityRow {
+        StatsActivityRow(id: id, title: modelName(title),
+                         value: mode.needsTiming && !timing ? nil : mode.activityValue(totals), tokens: totals.tokens)
     }
 
     private func sorted(_ rows: [StatsActivityRow]) -> [StatsActivityRow] {
@@ -742,58 +810,80 @@ private struct StatsActivityDashboard: View {
         }
     }
 
-    private func periodRows(_ period: UsageActivityPeriod) -> [StatsActivityRow] {
-        switch mode {
-        case .tools: sorted((period.tools ?? []).map(toolRow))
-        case .workspaces:
-            sorted((period.workspaces ?? []).map { workspaceRow($0, timing: period.partial != true || period.detailedTurns > 0) })
-        default:
-            sorted((period.models ?? [:]).map { id, totals in
-                StatsActivityRow(id: id, title: modelName(id), value: mode.needsTiming && periodValue(period) == nil
-                    ? nil : mode.activityValue(totals))
-            })
-        }
-    }
-
-    private var detailRows: [StatsActivityRow] {
+    private func detailRows(period: UsageActivityPeriod?, timing: Bool) -> [StatsActivityRow] {
         switch activeGroup {
         case .periods:
             return activity.periods.reversed().filter { $0.workspaces?.isEmpty == false || $0.partial == true }.map { period in
-                StatsActivityRow(id: String(period.startAt), title: label(period), value: periodValue(period),
-                    tokens: period.totals.tokens, turns: period.totals.turnCount, toolCalls: period.totals.toolCallCount)
+                StatsActivityRow(id: String(period.startAt), title: label(period), value: periodValue(period, as: mode))
             }
         case .models:
+            if let period {
+                let names = Dictionary(report.byModel.map { ($0.id, $0.modelName ?? $0.id) }, uniquingKeysWith: { first, _ in first })
+                return sorted((period.models ?? [:]).map { id, totals in
+                    modelRow(id: id, title: names[id] ?? id, totals: totals, timing: timing)
+                })
+            }
             return sorted(report.byModel.map { model in
-                StatsActivityRow(id: model.id, title: modelName(model.modelName ?? model.id),
-                    value: mode.needsTiming && total == nil ? nil : mode.activityValue(model), tokens: model.tokens)
+                modelRow(id: model.id, title: model.modelName ?? model.id, totals: model, timing: timing)
             })
         case .workspaces:
-            return sorted(report.byWorkspace.map { workspaceRow($0, timing: activity.partial != true || activity.detailedTurns > 0) })
-        case .tools: return sorted(report.byTool.map(toolRow))
+            if let period {
+                let workspaceUsage = StatsWorkspaceTrend(periods: [period], summary: report.byWorkspace)
+                return sorted(workspaceUsage.byPeriod[0].compactMap { id, entries in
+                    workspaceUsage.identities[id].map { workspaceRow($0, entries: entries, timing: timing) }
+                })
+            }
+            return sorted(report.byWorkspace.map { workspaceRow(StatsWorkspaceIdentity($0), entries: [$0], timing: timing) })
+        case .tools:
+            let tools = period.map { $0.tools ?? [] } ?? report.byTool
+            return sorted(tools.map { tool in
+                StatsActivityRow(id: tool.toolKey, title: tool.toolKey,
+                                 value: timing ? Double(tool.count) : nil, toolMs: timing ? tool.totalMs : nil)
+            })
         }
     }
 
     private var details: some View {
-        let rows = detailRows
+        let period = periodOnly ? selectedPeriod : nil
+        let timing = period.map { $0.partial != true || $0.detailedTurns > 0 }
+            ?? (activity.partial != true || activity.detailedTurns > 0)
+        let total = detailValue(as: trendMetric, period: period)
+        let rows = detailRows(period: period, timing: timing)
         let capped = activeGroup == .tools && rows.count > 8
         return VStack(alignment: .leading, spacing: 8) {
-            heading("明细")
-            Picker("明细", selection: Binding(get: { activeGroup }, set: { group = $0 })) {
-                ForEach(groups) { item in
-                    Text(item.title(hourly: activity.hourly).localized(in: locale)).tag(item)
+            heading(mode == .workspaces ? "工作区汇总" : "明细")
+            if mode.usesActivityLayout { detailScope(period) }
+            if groups.count > 1 {
+                Picker("明细", selection: Binding(get: { activeGroup }, set: { group = $0 })) {
+                    ForEach(groups) { item in
+                        Text(item.title(hourly: activity.hourly).localized(in: locale)).tag(item)
+                    }
                 }
+                .quartetAdaptiveSegmentedPicker()
+                .accessibilityIdentifier("stats-usage-detail")
             }
-            .quartetAdaptiveSegmentedPicker()
-            .accessibilityIdentifier("stats-usage-detail")
             if rows.isEmpty {
                 Text((mode == .tools ? "所选范围内没有工具调用" : "所选范围暂无数据").localized(in: locale))
                     .font(.quartet(.detail))
                     .foregroundStyle(QuartetTheme.secondaryText)
             }
             LazyVStack(alignment: .leading, spacing: 0) {
+                if mode == .workspaces, !rows.isEmpty {
+                    HStack {
+                        Text("工作区")
+                        Spacer()
+                        Text(trendMetric.statisticTitle.localized(in: locale))
+                    }
+                    .font(.quartet(.detail))
+                    .foregroundStyle(QuartetTheme.secondaryText)
+                    .accessibilityHidden(true)
+                }
                 ForEach(rows.prefix(capped && !allTools ? 8 : rows.count)) { row in
-                    detailRow(row)
+                    detailRow(row, total: total, timing: timing)
                     Divider().overlay(QuartetTheme.divider)
+                }
+                if mode == .workspaces, !rows.isEmpty {
+                    workspaceTotals(period)
                 }
             }
             if capped {
@@ -808,20 +898,77 @@ private struct StatsActivityDashboard: View {
         }
     }
 
-    private func detailRow(_ row: StatsActivityRow) -> some View {
-        let valueMode: StatsDisplayMode = mode == .workspaces && activeGroup == .workspaces ? .duration : mode
-        let display = mode.needsTiming && total == nil ? nil : row.value
-        return VStack(alignment: .leading, spacing: 4) {
+    private func detailScope(_ period: UsageActivityPeriod?) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10) { detailScopeControls(period) }
+            VStack(alignment: .leading, spacing: 4) { detailScopeControls(period) }
+        }
+        .font(.quartet(.detail))
+    }
+
+    @ViewBuilder
+    private func detailScopeControls(_ period: UsageActivityPeriod?) -> some View {
+        Text(period.map { label($0) } ?? "整个区间".localized(in: locale))
+            .foregroundStyle(QuartetTheme.secondaryText)
+            .accessibilityIdentifier("stats-detail-scope")
+        if selectedPeriod != nil {
+            let action = period != nil ? "返回整个区间" : activity.hourly ? "仅看这一小时" : "仅看这一天"
+            Button {
+                periodOnly = period == nil
+            } label: {
+                Text(action.localized(in: locale))
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(QuartetTheme.accent)
+            .accessibilityIdentifier("stats-detail-period-toggle")
+        }
+    }
+
+    private func detailValue(as metric: StatsDisplayMode, period: UsageActivityPeriod?) -> Double? {
+        if let period { return periodValue(period, as: metric) }
+        return rangeValue(as: metric)
+    }
+
+    private func workspaceTotals(_ period: UsageActivityPeriod?) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text("总计")
+                Spacer()
+                metricValue(detailValue(as: trendMetric, period: period))
+            }
+            .font(.quartet(.control, weight: .semibold))
+            StatsActivityValueGrid(fields: workspaceFields { detailValue(as: $0, period: period) })
+        }
+        .padding(.vertical, 7)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("stats-workspace-totals")
+    }
+
+    private func metricValue(_ value: Double?) -> some View {
+        let formatted = trendMetric.formatActivity(value, locale: locale)
+        return Text(formatted)
+            .fontWeight(.semibold)
+            .monospacedDigit()
+            .accessibilityLabel("\(trendMetric.statisticTitle.localized(in: locale)) \(formatted)")
+    }
+
+    private func detailRow(_ row: StatsActivityRow, total: Double?, timing: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                if let workspace = row.workspace, workspace.deleted != true, !workspace.workspaceId.isEmpty {
+                if mode == .workspaces, let workspace = row.workspace {
+                    Circle().fill(workspaceColor(workspace.id)).frame(width: 7, height: 7).accessibilityHidden(true)
+                }
+                if let workspace = row.workspace, !workspace.deleted, !workspace.id.isEmpty {
                     Button {
-                        onOpenWorkspace(workspace.workspaceId)
+                        onOpenWorkspace(workspace.id)
                     } label: {
                         Text(row.title).frame(minHeight: 44, alignment: .leading)
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(QuartetTheme.accent)
-                    .accessibilityIdentifier("stats-open-workspace-\(workspace.workspaceId)")
+                    .accessibilityIdentifier("stats-open-workspace-\(workspace.id)")
                 } else {
                     Text(row.title)
                     if row.workspace?.deleted == true {
@@ -829,12 +976,12 @@ private struct StatsActivityDashboard: View {
                     }
                 }
                 Spacer(minLength: 4)
-                Text(valueMode.formatActivity(display, locale: locale)).fontWeight(.semibold).monospacedDigit()
-                if mode != .cache, mode != .workspaces, let share = share(display) {
+                metricValue(row.value)
+                if mode != .cache, mode != .workspaces, let share = share(row.value, of: total) {
                     Text(share).font(.quartet(.detail)).foregroundStyle(QuartetTheme.secondaryText)
                 }
             }
-            let fields = rowFields(row)
+            let fields = rowFields(row, timing: timing)
             if !fields.isEmpty { StatsActivityValueGrid(fields: fields) }
         }
         .font(.quartet(.control))
@@ -842,12 +989,11 @@ private struct StatsActivityDashboard: View {
         .accessibilityElement(children: .contain)
     }
 
-    private func rowFields(_ row: StatsActivityRow) -> [StatsActivityField] {
-        if mode == .tools, let toolMs = row.toolMs {
-            return [StatsActivityField("总耗时", StatsFormat.duration(toolMs))]
+    private func rowFields(_ row: StatsActivityRow, timing: Bool) -> [StatsActivityField] {
+        if mode == .tools {
+            return [StatsActivityField("累计工具耗时", row.toolMs.map(StatsFormat.duration) ?? "—")]
         }
-        guard let tokens = row.tokens else { return [] }
-        if mode == .cache {
+        if mode == .cache, let tokens = row.tokens {
             return [
                 StatsActivityField("缓存读取", StatsFormat.count(tokens.cachedRead)),
                 StatsActivityField("缓存写入", StatsFormat.count(tokens.cachedWrite)),
@@ -855,16 +1001,21 @@ private struct StatsActivityDashboard: View {
             ]
         }
         if mode == .workspaces {
-            return [
-                StatsActivityField("Turn", StatsFormat.count(row.turns ?? 0)),
-                StatsActivityField("总 Token", StatsFormat.count(tokens.total)),
-                StatsActivityField("工具调用", StatsFormat.count(row.toolCalls ?? 0))
-            ]
+            return workspaceFields { metric in
+                if metric.needsTiming && !timing { return nil }
+                return workspaceValue(row.workspaceEntries, as: metric)
+            }
         }
         return []
     }
 
-    private func share(_ value: Double?) -> String? {
+    private func workspaceFields(_ value: (StatsDisplayMode) -> Double?) -> [StatsActivityField] {
+        workspaceColumns.map { metric in
+            StatsActivityField(metric.statisticTitle, metric.formatActivity(value(metric), locale: locale))
+        }
+    }
+
+    private func share(_ value: Double?, of total: Double?) -> String? {
         guard let value, let total, total > 0 else { return nil }
         return StatsFormat.percentage(value / total, locale: locale)
     }
@@ -873,6 +1024,41 @@ private struct StatsActivityDashboard: View {
         Text(title.localized(in: locale))
             .font(.quartet(.headline, weight: .semibold))
             .accessibilityAddTraits(.isHeader)
+    }
+}
+
+private struct StatsWorkspaceTrend {
+    let identities: [String: StatsWorkspaceIdentity]
+    let byPeriod: [[String: [UsageStatsWorkspaceRow]]]
+
+    init(periods: [UsageActivityPeriod], summary: [UsageStatsWorkspaceRow]) {
+        let byId = Dictionary(summary.map { ($0.workspaceId, $0) }, uniquingKeysWith: { _, last in last })
+        let byName = Dictionary(summary.compactMap { row in row.workspaceName.map { ($0, row) } }, uniquingKeysWith: { _, last in last })
+        var identities: [String: StatsWorkspaceIdentity] = [:]
+        byPeriod = periods.map { period in
+            Dictionary(grouping: period.workspaces ?? []) { workspace in
+                // The range summary can bind historical IDs to a current workspace by name.
+                let row = byId[workspace.workspaceId] ?? workspace.workspaceName.flatMap { byName[$0] }
+                let id = row?.workspaceId ?? workspace.workspaceId
+                let fallback = workspace.workspaceName.flatMap { $0.isEmpty ? nil : $0 } ?? identities[id]?.title
+                let identity = StatsWorkspaceIdentity(row ?? workspace, fallbackTitle: fallback, unmatched: row == nil)
+                identities[identity.id] = identity
+                return identity.id
+            }
+        }
+        self.identities = identities
+    }
+}
+
+private struct StatsWorkspaceIdentity {
+    let id: String
+    let title: String
+    let deleted: Bool
+
+    init(_ row: UsageStatsWorkspaceRow, fallbackTitle: String? = nil, unmatched: Bool = false) {
+        id = row.workspaceId
+        title = row.workspaceName.flatMap { $0.isEmpty ? nil : $0 } ?? fallbackTitle ?? row.workspaceId
+        deleted = unmatched || row.deleted == true
     }
 }
 
@@ -887,10 +1073,9 @@ private struct StatsActivityRow: Identifiable {
     let title: String
     let value: Double?
     var tokens: UsageStatsTokenTotals?
-    var turns: Int?
-    var toolCalls: Int?
     var toolMs: Int64?
-    var workspace: UsageStatsWorkspaceRow?
+    var workspace: StatsWorkspaceIdentity?
+    var workspaceEntries: [UsageStatsWorkspaceRow] = []
 }
 
 private struct StatsActivityField: Identifiable {
@@ -925,7 +1110,6 @@ private struct StatsActivityValueGrid: View {
 private struct StatsTokenComposition: View {
     @Environment(\.locale) private var locale
     let totals: UsageStatsSectionTotals
-    var selected = false
 
     var body: some View {
         let tokens = totals.tokens
@@ -936,7 +1120,7 @@ private struct StatsTokenComposition: View {
             source("本地估算", count: tokens.estimated, turns: tokens.estimatedTurns)
         ] + (unclassified > 0 || unknownTurns > 0 ? [source("未记录来源", count: unclassified, turns: unknownTurns)] : [])
         VStack(alignment: .leading, spacing: 8) {
-            Text(selected ? "所选时段的 Token 来源" : "Token 统计方式（按 Turn）")
+            Text("Token 统计方式（按 Turn）")
                 .font(.quartet(.control, weight: .semibold))
                 .accessibilityAddTraits(.isHeader)
             if totals.turnCount > 0 {

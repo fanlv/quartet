@@ -37,13 +37,13 @@ function shiftedDateKey(days: number) {
   return dateKey(date)
 }
 
-function totals(totalMs: number, tokens: number): Totals {
+function totals(totalMs: number, tokens: number, turnCount = 2, toolCallCount = 1): Totals {
   return {
     totalMs,
-    turnCount: 2,
-    assistantCount: 2,
+    turnCount,
+    assistantCount: turnCount,
     thoughtCount: 0,
-    toolCallCount: 1,
+    toolCallCount,
     tokens: {
       total: tokens,
       reported: tokens,
@@ -54,7 +54,7 @@ function totals(totalMs: number, tokens: number): Totals {
       reasoning: 0,
       imageEstimate: 0,
       estimated: 0,
-      reportedTurns: 2,
+      reportedTurns: turnCount,
       estimatedTurns: 0,
       assistant: 0,
       thought: 0,
@@ -97,6 +97,8 @@ test('selecting a usage-statistics date does not draw a focus frame', async ({ p
   const selectedDay = days.first()
   await selectedDay.click()
   await expect(selectedDay).toHaveAttribute('aria-pressed', 'true')
+  await expect(stats.locator('.usage-period-detail')).toHaveCount(0)
+  await expect(stats.getByRole('heading', { name: 'Token accounting method (by Turn)' })).toHaveCount(1)
 
   const focusStyle = await selectedDay.evaluate((element) => {
     const style = getComputedStyle(element)
@@ -113,4 +115,91 @@ test('selecting a usage-statistics date does not draw a focus frame', async ({ p
   })
 
   await page.screenshot({ path: testInfo.outputPath('stats-date-selected.png'), fullPage: true })
+})
+
+test('workspace trends and the single breakdown follow the chosen metric and period', async ({ page }, testInfo) => {
+  const dates = [shiftedDateKey(-1), shiftedDateKey(0)]
+  const studio = { workspaceId: 'ws-1', workspaceName: 'Studio' }
+  const lab = { workspaceId: 'ws-lab', workspaceName: 'Lab' }
+  const periods = [
+    {
+      date: dates[0], startAt: Date.parse(dates[0]), totals: totals(0, 600, 1, 0), partial: true, detailedTurns: 0,
+      workspaces: [{ ...studio, workspaceId: 'ws-old-studio', ...totals(0, 600, 1, 0) }],
+    },
+    {
+      date: dates[1], startAt: Date.parse(dates[1]), totals: totals(3000, 2300, 5, 18), detailedTurns: 5,
+      workspaces: [{ ...studio, ...totals(2000, 800, 3, 12) }, { ...lab, ...totals(1000, 1500, 2, 6) }],
+    },
+  ]
+  await page.route('**/api/v1/stats/usage**', route => route.fulfill({
+    json: {
+      byWorkspace: [{ ...studio, ...totals(2000, 1400, 4, 12) }, { ...lab, ...totals(1000, 1500, 2, 6) }],
+      byModel: [], byTool: [],
+      dashboard: { hourly: false, totals: { tokens: 0 }, agents: {}, models: [], periods: [] },
+      activity: {
+        hourly: new URL(route.request().url()).searchParams.get('hours') === '24',
+        totals: totals(3000, 2900, 6, 18), partial: true, detailedTurns: 5, agentTokens: {}, periods,
+      },
+    },
+  }))
+  await page.goto('/?workspaceId=ws-1&view=stats')
+
+  const stats = page.locator('main.stats-page')
+  await stats.getByRole('button', { name: 'Workspaces', exact: true }).click()
+  await expect(stats.getByRole('heading', { name: 'Daily usage by workspace' })).toBeVisible()
+  const metrics = stats.getByRole('group', { name: 'Trend metric' })
+  const chartDays = stats.getByRole('group', { name: /Usage trend by day/ }).getByRole('button')
+  const table = stats.getByRole('table')
+  const firstWorkspace = table.locator('tbody tr').first().getByRole('rowheader')
+  const scope = stats.locator('.usage-detail-scope')
+
+  await expect(metrics.getByRole('button', { name: 'Turn' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(stats.getByRole('button', { name: 'Studio', exact: true }).filter({ has: page.locator('.usage-dot') })).toHaveCount(1)
+  await expect(table).toHaveCount(1)
+  await expect(scope).toHaveText('Entire range')
+  await expect(chartDays.last()).toHaveAttribute('aria-pressed', 'false')
+  await expect(firstWorkspace).toHaveText('Studio')
+  await expect(table.getByRole('row', { name: /^Total/ }).getByRole('cell')).toHaveText(['6', '2.9K', '18', '3s'])
+  await expect(stats.getByRole('heading', { name: 'Workspace totals' })).toBeVisible()
+  await expect(stats.getByRole('group', { name: 'Details', exact: true })).toHaveCount(0)
+  await page.screenshot({ path: testInfo.outputPath('workspace-usage.png'), fullPage: true })
+
+  await metrics.getByRole('button', { name: 'Total Token' }).click()
+  await expect(chartDays.last()).toHaveAccessibleName(/Total Token: 2\.3K/i)
+  await expect(table.getByRole('columnheader', { name: 'Total Token' })).toHaveAttribute('aria-sort', 'descending')
+  await expect(firstWorkspace).toHaveText('Lab')
+  await chartDays.last().click()
+  await expect(scope).toContainText('Entire range')
+  await expect(table.getByRole('row', { name: /^Studio/ }).getByRole('cell')).toHaveText(['1.4K', '4', '12', '2s'])
+  await scope.getByRole('button', { name: 'Only this day' }).click()
+  await expect(table.getByRole('row', { name: /^Studio/ }).getByRole('cell')).toHaveText(['800', '3', '12', '2s'])
+  await expect(table.getByRole('row', { name: /^Total/ }).getByRole('cell')).toHaveText(['2.3K', '5', '18', '3s'])
+
+  await metrics.getByRole('button', { name: 'Tool Calls' }).click()
+  await expect(chartDays.last()).toHaveAccessibleName(/Tool Calls: 18/i)
+  await expect(firstWorkspace).toHaveText('Studio')
+  await chartDays.first().click()
+  await expect(table.getByRole('row', { name: /^Studio/ }).getByRole('cell')).toHaveText(['—', '1', '600', '—'])
+  await expect(table.getByRole('row', { name: /^Lab/ })).toHaveCount(0)
+  await expect(table.getByRole('row', { name: /^Total/ }).getByRole('cell')).toHaveText(['—', '1', '600', '—'])
+  await scope.getByRole('button', { name: 'Back to entire range' }).click()
+  await expect(table.getByRole('row', { name: /^Lab/ })).toBeVisible()
+
+  await stats.getByRole('button', { name: 'Past 24 hours' }).click()
+  await expect(stats.getByRole('heading', { name: 'Hourly usage by workspace' })).toBeVisible()
+  await expect(metrics.getByRole('button', { name: 'Tool Calls' })).toHaveAttribute('aria-pressed', 'true')
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  const range = stats.getByRole('combobox', { name: 'Range' })
+  await expect(range).toBeInViewport({ ratio: 1 })
+  await expect(range).toHaveValue('24h')
+  await metrics.getByRole('button', { name: 'Turn' }).click()
+  const hours = stats.getByRole('group', { name: /Usage trend by hour/ }).getByRole('button')
+  await expect(hours.last()).toHaveAccessibleName(/Turn: 5/i)
+  await hours.last().click()
+  await scope.getByRole('button', { name: 'Only this hour' }).click()
+  await expect(table.getByRole('row', { name: /^Studio/ }).getByRole('cell')).toHaveText(['3', '800', '12', '2s'])
+  await range.selectOption('7d')
+  await expect(stats.getByRole('heading', { name: 'Daily usage by workspace' })).toBeVisible()
+  await expect(scope).toHaveText('Entire range')
 })

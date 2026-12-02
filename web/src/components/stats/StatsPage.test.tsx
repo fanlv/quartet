@@ -64,21 +64,24 @@ describe('StatsPage token trend accessibility', () => {
     expect(days).toHaveLength(3);
     expect(days.map((day) => day.getAttribute('tabindex'))).toEqual(['-1', '-1', '0']);
     expect(days.map((day) => day.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'true']);
-    expect(screen.getByLabelText(/Token breakdown for 2026-08-26/)).toBeInTheDocument();
+    expect(days[2]).toHaveAccessibleName('Aug 26, 2026, Total Token: 300');
 
     fireEvent.mouseEnter(days[0]);
-    expect(screen.getByLabelText(/Token breakdown for 2026-08-26/)).toBeInTheDocument();
+    expect(days[2]).toHaveAttribute('aria-pressed', 'true');
 
     act(() => {
       days[0].focus();
     });
-    expect(within(screen.getByLabelText(/Token breakdown for 2026-08-24/)).getByText('Image estimate')).toBeInTheDocument();
+    expect(days[0]).toHaveAttribute('aria-pressed', 'true');
+    expect(days[0]).toHaveAccessibleName('Aug 24, 2026, Total Token: 100');
     fireEvent.keyDown(days[0], { key: 'ArrowRight' });
 
     expect(document.activeElement).toBe(days[1]);
     expect(days.map((day) => day.getAttribute('tabindex'))).toEqual(['-1', '0', '-1']);
     expect(days.map((day) => day.getAttribute('aria-pressed'))).toEqual(['false', 'true', 'false']);
-    expect(screen.getByLabelText(/Token breakdown for 2026-08-25/)).toBeInTheDocument();
+    expect(days[1]).toHaveAccessibleName('Aug 25, 2026, Total Token: 200');
+    expect(screen.queryByRole('region', { name: /Token breakdown for/ })).not.toBeInTheDocument();
+    expect(screen.getAllByText('Image estimate')).toHaveLength(1);
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 });

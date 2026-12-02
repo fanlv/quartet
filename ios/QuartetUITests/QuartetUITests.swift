@@ -441,6 +441,7 @@ final class QuartetUITests: XCTestCase {
         modes.tap()
         app.buttons["stats-mode-tokens"].tap()
         XCTAssertTrue(app.staticTexts["每日 Token"].waitForExistence(timeout: 3))
+        XCTAssertFalse(app.descendants(matching: .any)["stats-period-detail"].exists)
         app.buttons["stats-range-24h"].tap()
         XCTAssertTrue(app.staticTexts["每小时 Token"].waitForExistence(timeout: 3))
         let views = [
@@ -448,13 +449,41 @@ final class QuartetUITests: XCTestCase {
             ("turns", "每小时 Turn"),
             ("tools", "每小时工具调用"),
             ("cache", "每小时缓存命中率"),
-            ("workspaces", "每小时活跃工作区")
+            ("workspaces", "每小时工作区用量")
         ]
         for (mode, chartTitle) in views {
             modes.tap()
             app.buttons["stats-mode-\(mode)"].tap()
             XCTAssertTrue(app.staticTexts[chartTitle].waitForExistence(timeout: 3))
         }
+        let chart = app.descendants(matching: .any)["stats-usage-chart"]
+        let periodToggle = app.buttons["stats-detail-period-toggle"]
+        XCTAssertFalse(periodToggle.exists)
+        chart.coordinate(withNormalizedOffset: CGVector(dx: 0.99, dy: 0.45)).tap()
+        XCTAssertTrue((chart.value as? String)?.contains("Turn 6") == true, "Chart selection: \(String(describing: chart.value))")
+        let metrics = app.segmentedControls["stats-workspace-metric"]
+        metrics.buttons["总 Token"].tap()
+        XCTAssertTrue((chart.value as? String)?.contains("总 Token 4.7K") == true)
+        metrics.buttons["工具调用"].tap()
+        XCTAssertTrue((chart.value as? String)?.contains("工具调用 13") == true, "Chart selection: \(String(describing: chart.value))")
+
+        for _ in 0..<3 where !periodToggle.isHittable { app.swipeUp() }
+        XCTAssertEqual(periodToggle.label, "仅看这一小时")
+        periodToggle.tap()
+        XCTAssertEqual(periodToggle.label, "返回整个区间")
+        periodToggle.tap()
+        XCTAssertTrue(app.staticTexts["stats-detail-scope"].exists)
+
+        let range = app.buttons["stats-range-menu"]
+        for _ in 0..<3 where !range.isHittable { app.swipeDown() }
+        XCTAssertEqual(range.value as? String, "过去 24 小时")
+        range.tap()
+        app.buttons["stats-range-7d"].tap()
+        XCTAssertTrue(app.staticTexts["每日工作区用量"].waitForExistence(timeout: 3))
+        XCTAssertFalse(periodToggle.exists)
+        chart.coordinate(withNormalizedOffset: CGVector(dx: 0.99, dy: 0.45)).tap()
+        XCTAssertTrue((chart.value as? String)?.contains("工具调用 13") == true)
+        XCTAssertFalse(app.descendants(matching: .any)["stats-usage-detail"].exists)
     }
 
     func testUsageStatsEnglishLocalization() {

@@ -2586,14 +2586,23 @@ final class AppModel: ObservableObject {
             totalMs: 0, turnCount: 0, assistantCount: 0, thoughtCount: 0, toolCallCount: 0,
             tokens: UsageStatsTokenTotals(total: 0)
         )
+        func workspaceRow(_ workspace: UsageStatsWorkspaceRow, totals: UsageStatsSectionTotals) -> UsageStatsWorkspaceRow {
+            UsageStatsWorkspaceRow(
+                workspaceId: workspace.workspaceId, workspaceName: workspace.workspaceName, deleted: workspace.deleted,
+                totalMs: totals.totalMs, turnCount: totals.turnCount, assistantCount: totals.assistantCount,
+                thoughtCount: totals.thoughtCount, toolCallCount: totals.toolCallCount, tokens: totals.tokens
+            )
+        }
         let periods = (0..<max(0, steps + 1)).compactMap { index -> UsageActivityPeriod? in
             guard let date = calendar.date(byAdding: unit, value: index, to: start) else { return nil }
             let key = StatsFormat.dateKey(date)
             let day = (!pastDay || date == hour) ? report.daily.first { $0.date == key } : nil
             let models = (day?.models ?? [:]).filter { allowed.contains(workspaceIdForModel[$0.key] ?? "") }
             let totals = models.values.reduce(empty, mergeUITestActivity)
-            let workspaces = scopedWorkspaces.filter { workspace in
-                models.keys.contains { workspaceIdForModel[$0] == workspace.workspaceId }
+            let workspaces = scopedWorkspaces.compactMap { workspace -> UsageStatsWorkspaceRow? in
+                let sections = models.filter { workspaceIdForModel[$0.key] == workspace.workspaceId }.values
+                guard !sections.isEmpty else { return nil }
+                return workspaceRow(workspace, totals: sections.reduce(empty, mergeUITestActivity))
             }
             return UsageActivityPeriod(
                 startAt: Int64(date.timeIntervalSince1970 * 1_000), date: key,
@@ -2602,7 +2611,12 @@ final class AppModel: ObservableObject {
             )
         }
         let totals = periods.map(\.totals).reduce(empty, mergeUITestActivity)
-        let active = scopedWorkspaces.filter { workspace in periods.contains { $0.workspaces?.contains(workspace) == true } }
+        let workspacePeriods = Dictionary(grouping: periods.flatMap { $0.workspaces ?? [] }, by: \.workspaceId)
+        let active = scopedWorkspaces.compactMap { workspace -> UsageStatsWorkspaceRow? in
+            guard let rows = workspacePeriods[workspace.workspaceId] else { return nil }
+            let totals = rows.reduce(empty) { mergeUITestActivity($0, $1) }
+            return workspaceRow(workspace, totals: totals)
+        }
         let tracking = UsageActivityReport(
             hourly: pastDay, totals: totals, periods: periods, agentTokens: ["codex": totals.tokens.total],
             sessions: totals.turnCount > 0 ? active.count : nil, detailedTurns: totals.turnCount
@@ -2615,7 +2629,7 @@ final class AppModel: ObservableObject {
         )
     }
 
-    private func mergeUITestActivity(_ lhs: UsageStatsSectionTotals, _ rhs: UsageStatsSectionTotals) -> UsageStatsSectionTotals {
+    private func mergeUITestActivity(_ lhs: UsageStatsSectionTotals, _ rhs: some UsageStatsTotals) -> UsageStatsSectionTotals {
         let a = lhs.tokens
         let b = rhs.tokens
         return UsageStatsSectionTotals(

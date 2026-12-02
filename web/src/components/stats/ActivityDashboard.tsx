@@ -1,10 +1,14 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatStatsCount as count, formatStatsDuration as duration, usagePeriodFormatter } from '../../utils/statsFormat';
+import { workspaceColor } from '../../utils/workspace';
 import { UsageAgentIcon, type UsageAgent } from './UsageDashboard';
 import { UsageTrendChart } from './UsageTrendChart';
 
 export type ActivityMode = 'tokens' | 'duration' | 'turns' | 'tools' | 'cache' | 'workspaces';
+const WORKSPACE_METRICS = ['turns', 'tokens', 'tools'] as const;
+export type WorkspaceMetric = (typeof WORKSPACE_METRICS)[number];
+type WorkspaceColumn = WorkspaceMetric | 'duration';
 type Group = 'models' | 'workspaces' | 'tools' | 'periods';
 
 interface TokenTotals {
@@ -33,6 +37,8 @@ interface Workspace extends Totals {
   workspaceName?: string;
   deleted?: boolean;
 }
+
+type WorkspaceIdentity = Pick<Workspace, 'workspaceId' | 'workspaceName' | 'deleted'>;
 
 interface Model extends Totals {
   modelId: string;
@@ -85,11 +91,11 @@ export interface ActivityRows {
 const COLORS = ['var(--chart-blue)', 'var(--chart-orange)', 'var(--chart-violet)', 'var(--chart-rose)', 'var(--chart-cyan)', 'var(--chart-amber)'];
 const GROUPS: Record<ActivityMode, Group[]> = {
   tokens: ['models', 'periods'],
-  duration: ['models', 'workspaces', 'periods'],
-  turns: ['models', 'workspaces', 'periods'],
-  tools: ['tools', 'periods'],
-  cache: ['models', 'periods'],
-  workspaces: ['workspaces', 'periods'],
+  duration: ['models', 'workspaces'],
+  turns: ['workspaces', 'models'],
+  tools: ['tools'],
+  cache: ['models'],
+  workspaces: ['workspaces'],
 };
 
 function providerInput(tokens: TokenTotals) {
@@ -113,13 +119,54 @@ function metric(totals: Totals, mode: ActivityMode, workspaceCount = 0): number 
   }
 }
 
+function hasTiming(value: { partial?: boolean; detailedTurns: number }) {
+  return !value.partial || value.detailedTurns > 0;
+}
+
+function needsTiming(mode: ActivityMode) {
+  return mode === 'duration' || mode === 'tools';
+}
+
+function periodValue(period: ActivityPeriod, mode: ActivityMode) {
+  if (period.partial && !period.workspaces?.length) return null;
+  if (needsTiming(mode) && !hasTiming(period)) return null;
+  return metric(period.totals, mode);
+}
+
+function groupWorkspaceUsage(periods: ActivityPeriod[], summary: Workspace[]) {
+  const byId = new Map(summary.map((row) => [row.workspaceId, row]));
+  const byName = new Map(summary.filter((row) => row.workspaceName).map((row) => [row.workspaceName, row]));
+  const identities = new Map<string, WorkspaceIdentity>();
+  const byPeriod = periods.map((period) => {
+    const grouped = new Map<string, Workspace[]>();
+    for (const workspace of period.workspaces ?? []) {
+      // The range summary can bind historical IDs to a current workspace by name.
+      const row = byId.get(workspace.workspaceId) ?? byName.get(workspace.workspaceName);
+      const id = row?.workspaceId ?? workspace.workspaceId;
+      identities.set(id, {
+        workspaceId: id, workspaceName: row?.workspaceName || workspace.workspaceName || identities.get(id)?.workspaceName,
+        deleted: row ? row.deleted : true,
+      });
+      const entries = grouped.get(id);
+      if (entries) entries.push(workspace);
+      else grouped.set(id, [workspace]);
+    }
+    return grouped;
+  });
+  return { identities, byPeriod };
+}
+
+function workspaceValue(entries: Workspace[], key: ActivityMode) {
+  return entries.reduce((sum, entry) => sum + (metric(entry, key) ?? 0), 0);
+}
+
 function modelName(id: string, unknown: string) {
   return !id || id === '(unknown model)' || id === '__unknown_model__' ? unknown : id;
 }
 
 const TOKEN_FIELDS = ['input', 'output', 'cachedRead', 'cachedWrite', 'reasoning', 'imageEstimate'] as const;
 
-function TokenComposition({ totals, selected = false }: { totals: Totals; selected?: boolean }) {
+function TokenComposition({ totals }: { totals: Totals }) {
   const { t, i18n } = useTranslation();
   const { tokens, turnCount } = totals;
   const reported = tokens.reported ?? 0;
@@ -135,7 +182,7 @@ function TokenComposition({ totals, selected = false }: { totals: Totals; select
     ...(unknown || unknownTurns ? [[t('stats.activity.unknownSource'), unknown, unknownTurns, 'var(--muted)'] as const] : []),
   ] as const;
   return <>
-    <h3>{t(selected ? 'stats.activity.periodSource' : 'stats.tokens.sourceTitle')}</h3>
+    <h3>{t('stats.tokens.sourceTitle')}</h3>
     {turnCount > 0 && <div className="usage-stack" aria-hidden="true">
       {sources.map(([label, , turns, color]) => turns > 0 && <span key={label} style={{ flexGrow: turns / turnCount, backgroundColor: color }} />)}
     </div>}
@@ -160,13 +207,16 @@ interface DetailRow {
   value: number | null;
   totals?: Totals;
   toolMs?: number;
-  workspace?: Workspace;
+  workspace?: WorkspaceIdentity;
+  workspaceEntries?: Workspace[];
 }
 
-export function ActivityDashboard({ activity, rows, mode, agents, showIcons, currentWorkspaceId, onOpenWorkspace }: {
+export function ActivityDashboard({ activity, rows, mode, workspaceMetric, onWorkspaceMetricChange, agents, showIcons, currentWorkspaceId, onOpenWorkspace }: {
   activity: Activity;
   rows: ActivityRows;
   mode: ActivityMode;
+  workspaceMetric: WorkspaceMetric;
+  onWorkspaceMetricChange: (metric: WorkspaceMetric) => void;
   agents?: Record<string, UsageAgent>;
   showIcons: boolean;
   currentWorkspaceId?: string;
@@ -177,8 +227,11 @@ export function ActivityDashboard({ activity, rows, mode, agents, showIcons, cur
   const [tokenTrend, setTokenTrend] = useState<'agents' | 'models'>('agents');
   const [hidden, setHidden] = useState<Set<string>>(() => new Set());
   const [startAt, setStartAt] = useState<number>();
+  const [periodOnly, setPeriodOnly] = useState(false);
   const [allTools, setAllTools] = useState(false);
   const { periods, hourly, totals, partial } = activity;
+  const workspaceUsage = useMemo(() => GROUPS[mode].includes('workspaces') ? groupWorkspaceUsage(periods, rows.byWorkspace) : undefined,
+    [mode, periods, rows.byWorkspace]);
   const locale = i18n.resolvedLanguage || i18n.language;
   const percent = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1 });
   const deltaPercent = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1, signDisplay: 'exceptZero' });
@@ -186,17 +239,17 @@ export function ActivityDashboard({ activity, rows, mode, agents, showIcons, cur
   const tickDate = usagePeriodFormatter(hourly, locale);
   const fullDate = usagePeriodFormatter(hourly, locale, true);
   const metricLabel = t(`stats.activity.metric.${mode}`);
+  const trendMode = mode === 'workspaces' ? workspaceMetric : mode;
+  const tokensMode = mode === 'tokens';
+  const trendMetricLabel = t(`stats.activity.metric.${trendMode}`);
   const chartTitle = t(`stats.activity.${hourly ? 'hourly' : 'daily'}.${mode}`);
   const timeLabel = t(hourly ? 'stats.dashboard.hours' : 'stats.dashboard.periods');
   const groupLabel = (key: Group) => key === 'periods' ? timeLabel : t(`stats.activity.group.${key}`);
   const format = (value: number | null, as = mode) => value == null ? '—'
     : as === 'cache' ? percent.format(value) : as === 'duration' ? duration(value) : count(value);
-  const hasTiming = (value: { partial?: boolean; detailedTurns: number }) => !value.partial || value.detailedTurns > 0;
-  const needsTiming = mode === 'duration' || mode === 'tools';
-  const total = (partial && !rows.byWorkspace.length) || (needsTiming && !hasTiming(activity))
-    ? null : metric(totals, mode, rows.byWorkspace.length);
-  const periodValue = (period: ActivityPeriod) => (period.partial && !period.workspaces?.length) || (needsTiming && !hasTiming(period))
-    ? null : metric(period.totals, mode, period.workspaces?.length ?? 0);
+  const rangeValue = (key: ActivityMode) => (partial && !rows.byWorkspace.length) || (needsTiming(key) && !hasTiming(activity))
+    ? null : metric(totals, key, rows.byWorkspace.length);
+  const total = rangeValue(mode);
   const prior = rows.previous;
   const previous = prior ? {
     tokens: prior.tokensTotal, duration: prior.totalMs, turns: prior.turnCount,
@@ -208,28 +261,36 @@ export function ActivityDashboard({ activity, rows, mode, agents, showIcons, cur
     : undefined;
   const agentName = (id: string) => id ? agents?.[id]?.displayName || id : t('stats.dashboard.unattributed');
   const nameForModel = (id: string) => modelName(id, t('stats.unknownModel'));
-  const byAgent = mode === 'tokens' && tokenTrend === 'agents';
-  const modelSeries = mode === 'tokens' || mode === 'duration' || mode === 'turns' || mode === 'cache';
+  const byAgent = tokensMode && tokenTrend === 'agents';
   const subSeries = byAgent ? Object.keys(activity.agentTokens)
-    : modelSeries ? [...new Set(periods.flatMap((period) => Object.keys(period.models ?? {})))] : [];
-  const series = [
-    { id: 'total', title: t('stats.chart.totalLabel'), color: 'var(--accent)', values: periods.map(periodValue) },
+    : tokensMode ? [...new Set(periods.flatMap((period) => Object.keys(period.models ?? {})))] : [];
+  const workspaceSeries = mode === 'workspaces' && workspaceUsage && Array.from(workspaceUsage.identities, ([id, workspace]) => ({
+    id, title: workspace.workspaceName || id, color: workspaceColor(id),
+    values: periods.map((period, index) => {
+      const entries = workspaceUsage.byPeriod[index].get(id);
+      if (period.partial && (!entries || (needsTiming(workspaceMetric) && !hasTiming(period)))) return null;
+      return entries ? workspaceValue(entries, workspaceMetric) : 0;
+    }),
+  })).sort((a, b) => a.title.localeCompare(b.title, locale));
+  const series = (workspaceSeries || [
+    { id: 'total', title: t('stats.chart.totalLabel'), color: 'var(--accent)', values: periods.map((period) => periodValue(period, mode)) },
     ...subSeries.sort().map((id, index) => ({
       id: `${byAgent ? 'agent' : 'model'}:${id}`, title: byAgent ? agentName(id) : nameForModel(id),
       color: COLORS[index % COLORS.length],
       values: periods.map((period) => {
         if (period.partial && !period.workspaces?.length) return null;
         if (byAgent) return period.agentTokens?.[id] ?? 0;
-        if (needsTiming && !hasTiming(period)) return null;
-        const row = period.models?.[id];
-        return row ? metric(row, mode) : mode === 'cache' ? null : 0;
+        return period.models?.[id]?.tokens.total ?? 0;
       }),
     })),
-  ].filter((entry) => entry.values.some((value) => value != null));
+  ]).filter((entry) => entry.values.some((value) => value != null));
   const visible = series.filter((entry) => !hidden.has(entry.id));
   const selectedIndex = periods.findIndex((period) => period.startAt === startAt);
-  const index = selectedIndex >= 0 ? selectedIndex : periods.length - 1;
-  const selected = periods[index];
+  const chartIndex = selectedIndex < 0 && tokensMode ? periods.length - 1 : selectedIndex;
+  const selected = periods[selectedIndex];
+  const detailPeriod = periodOnly ? selected : undefined;
+  const detailScope = detailPeriod ?? activity;
+  const scopeValue = (key: ActivityMode) => detailPeriod ? periodValue(detailPeriod, key) : rangeValue(key);
   const toggleSeries = (id: string) => setHidden((old) => {
     const next = new Set(old);
     if (next.has(id)) next.delete(id);
@@ -237,33 +298,50 @@ export function ActivityDashboard({ activity, rows, mode, agents, showIcons, cur
     return next;
   });
 
-  const workspaceRow = (workspace: Workspace, timing: boolean): DetailRow => ({
+  const workspaceMeasure = (entries: Workspace[], key: ActivityMode) => needsTiming(key) && !hasTiming(detailScope)
+    ? null : workspaceValue(entries, key);
+  const workspaceRow = (workspace: WorkspaceIdentity, entries: Workspace[]): DetailRow => ({
     id: JSON.stringify([workspace.workspaceId, workspace.workspaceName]), title: workspace.workspaceName || workspace.workspaceId,
-    value: (needsTiming || mode === 'workspaces') && !timing ? null
-      : mode === 'workspaces' ? workspace.totalMs : metric(workspace, mode),
-    totals: workspace, workspace,
+    value: workspaceMeasure(entries, trendMode),
+    workspace, workspaceEntries: entries,
   });
-  const toolRow = (tool: Tool): DetailRow => ({ id: tool.toolKey, title: tool.toolKey, value: tool.count, toolMs: tool.totalMs });
-  const sortRows = (items: DetailRow[]) => items.sort((a, b) => (b.value ?? -1) - (a.value ?? -1) || a.title.localeCompare(b.title, locale));
-  const details = group === 'periods' ? periods.filter((period) => period.workspaces?.length || period.partial).slice().reverse().map((period): DetailRow => ({
-    id: period.startAt, title: fullDate(period), value: periodValue(period), totals: period.totals,
-  })) : sortRows(group === 'tools' ? rows.byTool.map(toolRow)
-    : group === 'workspaces' ? rows.byWorkspace.map((workspace) => workspaceRow(workspace, hasTiming(activity)))
-      : rows.byModel.map((model) => ({
-        id: model.modelId, title: nameForModel(model.modelName || model.modelId),
-        value: needsTiming && !hasTiming(activity) ? null : metric(model, mode), totals: model,
-      })));
-  const selectedRows = !selected ? [] : sortRows(
-    mode === 'tools' ? (selected.tools ?? []).map(toolRow)
-      : mode === 'workspaces' ? (selected.workspaces ?? []).map((workspace) => workspaceRow(workspace, hasTiming(selected)))
-        : Object.entries(selected.models ?? {}).map(([id, values]) => ({
-          id, title: nameForModel(id), value: needsTiming && !hasTiming(selected) ? null : metric(values, mode),
-        })),
-  );
+  const toolRow = (tool: Tool): DetailRow => ({
+    id: tool.toolKey, title: tool.toolKey, value: hasTiming(detailScope) ? tool.count : null,
+    toolMs: hasTiming(detailScope) ? tool.totalMs : undefined,
+  });
+  const modelRow = (id: string, values: Totals, title = id): DetailRow => ({
+    id, title: nameForModel(title), value: needsTiming(mode) && !hasTiming(detailScope) ? null : metric(values, mode),
+    totals: values,
+  });
+  const rowsForGroup = (): DetailRow[] => {
+    switch (group) {
+      case 'tools':
+        return (detailPeriod ? detailPeriod.tools ?? [] : rows.byTool).map(toolRow);
+      case 'workspaces':
+        if (detailPeriod && workspaceUsage) {
+          return Array.from(workspaceUsage.byPeriod[selectedIndex], ([id, entries]) => workspaceRow(workspaceUsage.identities.get(id)!, entries));
+        }
+        return rows.byWorkspace.map((workspace) => workspaceRow(workspace, [workspace]));
+      case 'models': {
+        if (!detailPeriod) return rows.byModel.map((row) => modelRow(row.modelId, row, row.modelName || row.modelId));
+        const names = new Map(rows.byModel.map((row) => [row.modelId, row.modelName || row.modelId]));
+        return Object.entries(detailPeriod.models ?? {}).map(([id, values]) => modelRow(id, values, names.get(id)));
+      }
+      case 'periods':
+        return periods.filter((period) => period.workspaces?.length || period.partial).reverse().map((period) => ({
+          id: period.startAt, title: fullDate(period), value: periodValue(period, mode),
+        }));
+    }
+  };
+  const details = rowsForGroup();
+  if (group !== 'periods') details.sort((a, b) => (b.value ?? -1) - (a.value ?? -1) || a.title.localeCompare(b.title, locale));
   const cap = group === 'tools' && !allTools ? 8 : details.length;
   const showShare = mode !== 'cache' && mode !== 'workspaces';
-  const detailMetric = mode === 'workspaces' && group === 'workspaces' ? 'duration' : mode;
-  const share = (value: number | null) => total != null && total > 0 && value != null ? percent.format(value / total) : '—';
+  const workspaceColumns: WorkspaceColumn[] = mode === 'workspaces' ? [...WORKSPACE_METRICS.filter((key) => key !== workspaceMetric), 'duration'] : [];
+  const detailTotal = scopeValue(trendMode);
+  const share = (value: number | null, sum: number | null) => sum != null && sum > 0 && value != null ? percent.format(value / sum) : '—';
+  const selectedDate = selected && fullDate(selected);
+  const detailTitle = t(mode === 'workspaces' ? 'stats.activity.workspaceTotals' : 'stats.dashboard.details');
 
   if (!rows.byWorkspace.length && !partial) return <div className="stats-empty">
     <div className="stats-empty-title">{t('stats.noDataInRange')}</div>
@@ -272,7 +350,7 @@ export function ActivityDashboard({ activity, rows, mode, agents, showIcons, cur
 
   return <div className="usage-dashboard">
     {partial && <p className="usage-muted usage-note">{t('stats.activity.partial')}</p>}
-    <div className="usage-overview">
+    <div className={`usage-overview${tokensMode ? '' : ' usage-activity-overview'}`}>
       <section className="usage-headline" aria-label={metricLabel}>
         <div className="usage-big-number">{format(total)}</div>
         <div className="usage-muted usage-headline-meta">
@@ -280,12 +358,15 @@ export function ActivityDashboard({ activity, rows, mode, agents, showIcons, cur
           {mode === 'tokens' && !!activity.sessions && <span>{t('stats.dashboard.sessions', { count: activity.sessions })}</span>}
         </div>
         {delta && <p className="usage-muted usage-note">{t(hourly ? 'stats.activity.previousHours' : 'stats.activity.previousPeriod', { change: delta })}</p>}
-        {mode === 'cache' && <p className="usage-muted usage-note">{t('stats.tokens.cacheHitRateHint')}</p>}
+        {mode === 'cache' && <details className="usage-metric-definition">
+          <summary>{t('stats.activity.calculation')}</summary>
+          <p className="usage-muted usage-note">{t('stats.tokens.cacheHitRateHint')}</p>
+        </details>}
         {mode === 'tokens' && <ul className="usage-agents">
           {Object.entries(activity.agentTokens).filter(([, value]) => value > 0).sort((a, b) => b[1] - a[1]).map(([id, value]) => (
             <li key={id} className="usage-agent-row">
               <span className="usage-agent-name"><UsageAgentIcon icon={showIcons ? agents?.[id]?.iconUrl : undefined} />{agentName(id)}</span>
-              <strong>{count(value)} <small className="usage-muted">{share(value)}</small></strong>
+              <strong>{count(value)} <small className="usage-muted">{share(value, total)}</small></strong>
             </li>
           ))}
         </ul>}
@@ -298,84 +379,92 @@ export function ActivityDashboard({ activity, rows, mode, agents, showIcons, cur
               className={`stats-segmented-btn ${tokenTrend === key ? 'active' : ''}`} aria-pressed={tokenTrend === key}
               onClick={() => { setTokenTrend(key); setHidden(new Set()); }}>{t(`stats.activity.group.${key}`)}</button>)}
           </div>}
+          {mode === 'workspaces' && <div className="stats-segmented usage-segmented" role="group" aria-label={t('stats.metric.selectorLabel')}>
+            {WORKSPACE_METRICS.map((key) => <button key={key} type="button"
+              className={`stats-segmented-btn ${workspaceMetric === key ? 'active' : ''}`} aria-pressed={workspaceMetric === key}
+              onClick={() => onWorkspaceMetricChange(key)}>{t(`stats.activity.metric.${key}`)}</button>)}
+          </div>}
         </div>
         {series.length > 0 ? <UsageTrendChart
           label={hourly ? t('stats.activity.hourChartLabel') : t('stats.trend.chartAriaLabel')}
           periods={periods.map((period) => ({
             key: period.startAt, label: tickDate(period),
-            ariaLabel: t('stats.trend.dayAriaLabel', { date: fullDate(period), metric: metricLabel, value: format(periodValue(period)) }),
+            ariaLabel: t('stats.trend.periodValueAriaLabel', {
+              date: fullDate(period), metric: trendMetricLabel, value: format(periodValue(period, trendMode), trendMode),
+            }),
           }))}
           series={visible.length ? visible : series}
-          selectedIndex={index}
+          selectedIndex={chartIndex >= 0 ? chartIndex : undefined}
+          allowNoSelection={!tokensMode}
           onSelect={(next) => setStartAt(periods[next].startAt)}
-          formatAxis={(value) => format(value)}
+          formatAxis={(value) => format(value, trendMode)}
           axisWidth={mode === 'duration' ? 68 : undefined}
           minimumStep={mode === 'duration' ? 1000 : undefined}
           axisMaximum={mode === 'cache' ? 1 : undefined}
         /> : <p className="usage-chart-empty usage-muted">{t(mode === 'cache' ? 'stats.tokens.cacheUnavailable' : 'stats.noDataInRange')}</p>}
-        {series.length > 1 && <div className="stats-trend-legend">
+        {(series.length > 1 || (mode === 'workspaces' && series.length > 0)) && <div className="stats-trend-legend">
           {series.map(({ id, title, color }) => <button key={id} type="button"
             className={`stats-trend-legend-item${hidden.has(id) && visible.length ? ' muted' : ''}`}
             aria-pressed={!hidden.has(id) || visible.length === 0} onClick={() => toggleSeries(id)}>
             <span className="usage-dot" aria-hidden="true" style={{ backgroundColor: color }} /><span>{title}</span>
           </button>)}
         </div>}
-        {selected && <section className="usage-period-detail" aria-label={t(
-          mode === 'tokens' ? 'stats.tokens.dayPanelAriaLabel' : 'stats.trend.dayDetailAriaLabel',
-          { date: mode === 'tokens' && !hourly ? selected.date : fullDate(selected), value: format(periodValue(selected)) },
-        )}>
-          <div className="usage-chart-caption"><strong>{fullDate(selected)}</strong><span>{metricLabel} <b>{format(periodValue(selected))}</b></span>
-            {mode === 'tokens' && <>
-              <span>Turn <b>{count(selected.totals.turnCount)}</b></span>
-              <span>{t('stats.tokens.cacheHitRate')} <b>{format(cacheRate(selected.totals.tokens), 'cache')}</b></span>
-            </>}
-          </div>
-          {selectedRows.length > 0 && <dl className="usage-period-rows">
-            {selectedRows.map((row) => <div key={row.id}>
-              <dt>{row.title}</dt><dd>{format(row.value, mode === 'workspaces' ? 'duration' : mode)}</dd>
-            </div>)}
-          </dl>}
-          {mode === 'tokens' && <TokenComposition totals={selected.totals} selected />}
-        </section>}
+        {!tokensMode && selected && <div className="usage-chart-caption">
+          <strong>{selectedDate}</strong>
+          <span>{trendMetricLabel} <b>{format(periodValue(selected, trendMode), trendMode)}</b></span>
+        </div>}
       </section>
     </div>
     {mode === 'tokens' && <section className="usage-section"><TokenComposition totals={totals} /></section>}
-    <section className="usage-section">
+    <section className={`usage-section${tokensMode ? '' : ' usage-activity-details'}`}>
       <div className="usage-details-head">
-        <h2>{t('stats.dashboard.details')}</h2>
-        <div className="stats-segmented usage-segmented" role="group" aria-label={t('stats.dashboard.details')}>
+        <h2>{detailTitle}</h2>
+        {GROUPS[mode].length > 1 && <div className="stats-segmented usage-segmented" role="group" aria-label={t('stats.dashboard.details')}>
           {GROUPS[mode].map((key) => <button key={key} type="button"
             className={`stats-segmented-btn ${group === key ? 'active' : ''}`} aria-pressed={group === key}
             onClick={() => setGroup(key)}>{groupLabel(key)}</button>)}
-        </div>
+        </div>}
       </div>
+      {!tokensMode && <div className="usage-detail-scope">
+        <span aria-live="polite">{detailPeriod ? selectedDate : t('stats.activity.entireRange')}</span>
+        {selected && <button type="button" onClick={() => setPeriodOnly(!detailPeriod)}>
+          {t(detailPeriod ? 'stats.activity.backToRange' : hourly ? 'stats.activity.onlyHour' : 'stats.activity.onlyDay')}
+        </button>}
+      </div>}
       {details.length ? <div className="usage-detail-scroll"><table className="usage-details">
         <thead><tr>
           <th scope="col">{groupLabel(group)}</th>
-          <th scope="col">{t(`stats.activity.metric.${detailMetric}`)}</th>
+          <th scope="col" aria-sort={mode === 'workspaces' ? 'descending' : undefined}>{trendMetricLabel}</th>
           {showShare && <th scope="col">{t('stats.dashboard.share')}</th>}
-          {mode === 'tools' && group === 'tools' && <th scope="col">{t('stats.kpi.duration')}</th>}
+          {mode === 'tools' && <th scope="col">{t('stats.activity.toolDuration')}</th>}
           {mode === 'cache' && ['cachedRead', 'cachedWrite', 'input'].map((key) => <th key={key} scope="col">{t(`stats.tokens.${key}`)}</th>)}
-          {mode === 'workspaces' && ['turns', 'tokens', 'tools'].map((key) => <th key={key} scope="col">{t(`stats.activity.metric.${key}`)}</th>)}
+          {workspaceColumns.map((key) => <th key={key} scope="col">{t(`stats.activity.metric.${key}`)}</th>)}
         </tr></thead>
         <tbody>{details.slice(0, cap).map((row) => <tr key={row.id}>
-          <th scope="row">
-            {row.workspace && !row.workspace.deleted && onOpenWorkspace
+          <th scope="row"><span className={row.workspace ? 'usage-detail-label' : undefined}>
+            {mode === 'workspaces' && row.workspace && <span className="usage-dot" aria-hidden="true"
+              style={{ backgroundColor: workspaceColor(row.workspace.workspaceId) }} />}
+            {row.workspace?.workspaceId && !row.workspace.deleted && onOpenWorkspace
               ? <button type="button" className="usage-workspace-link" aria-current={row.workspace.workspaceId === currentWorkspaceId || undefined}
                 onClick={() => onOpenWorkspace(row.workspace!.workspaceId)}>{row.title}</button> : row.title}
             {row.workspace?.deleted && <small className="usage-muted"> {t('stats.table.deletedSuffix')}</small>}
-          </th>
-          <td>{format(row.value, detailMetric)}</td>
-          {showShare && <td>{share(row.value)}</td>}
-          {mode === 'tools' && group === 'tools' && <td>{duration(row.toolMs ?? 0)}</td>}
+          </span></th>
+          <td className={mode === 'workspaces' ? 'usage-primary-metric' : undefined}>{format(row.value, trendMode)}</td>
+          {showShare && <td>{share(row.value, detailTotal)}</td>}
+          {mode === 'tools' && <td>{format(row.toolMs ?? null, 'duration')}</td>}
           {mode === 'cache' && <>
             <td>{count(row.totals?.tokens.cachedRead ?? 0)}</td><td>{count(row.totals?.tokens.cachedWrite ?? 0)}</td>
             <td>{count(providerInput(row.totals!.tokens))}</td>
           </>}
-          {mode === 'workspaces' && <>
-            <td>{count(row.totals!.turnCount)}</td><td>{count(row.totals!.tokens.total)}</td><td>{count(row.totals!.toolCallCount)}</td>
-          </>}
+          {workspaceColumns.map((key) => <td key={key}>
+            {format(workspaceMeasure(row.workspaceEntries ?? [], key), key)}
+          </td>)}
         </tr>)}</tbody>
+        {mode === 'workspaces' && <tfoot><tr>
+          <th scope="row">{t('stats.chart.totalLabel')}</th>
+          <td>{format(detailTotal, trendMode)}</td>
+          {workspaceColumns.map((key) => <td key={key}>{format(scopeValue(key), key)}</td>)}
+        </tr></tfoot>}
       </table></div> : <p className="usage-muted usage-note">{t(mode === 'tools' ? 'stats.tools.noToolsInRange' : 'stats.noDataInRange')}</p>}
       {group === 'tools' && details.length > 8 && <button type="button" className="usage-show-all" aria-expanded={allTools}
         onClick={() => setAllTools((expanded) => !expanded)}>{t(allTools ? 'stats.activity.showLess' : 'stats.activity.showAll', { count: details.length })}</button>}

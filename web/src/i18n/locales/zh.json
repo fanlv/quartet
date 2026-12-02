@@ -1411,7 +1411,7 @@
         "turns": "每日 Turn",
         "tools": "每日工具调用",
         "cache": "每日缓存命中率",
-        "workspaces": "每日活跃工作区"
+        "workspaces": "每日工作区用量"
       },
       "hourly": {
         "tokens": "每小时 Token",
@@ -1419,7 +1419,7 @@
         "turns": "每小时 Turn",
         "tools": "每小时工具调用",
         "cache": "每小时缓存命中率",
-        "workspaces": "每小时活跃工作区"
+        "workspaces": "每小时工作区用量"
       },
       "group": {
         "agents": "Agent",
@@ -1428,8 +1428,14 @@
         "tools": "工具"
       },
       "series": "趋势分组",
+      "workspaceTotals": "工作区汇总",
+      "entireRange": "整个区间",
+      "onlyDay": "仅看这一天",
+      "onlyHour": "仅看这一小时",
+      "backToRange": "返回整个区间",
+      "calculation": "计算口径",
+      "toolDuration": "累计工具耗时",
       "unknownSource": "未记录来源",
-      "periodSource": "所选时段的 Token 来源",
       "points": "{{value}} 个百分点",
       "zeroBaseline": "上期为 0",
       "previousPeriod": "对比前一等长区间 · {{change}}",
@@ -1496,7 +1502,7 @@
       "axisUnit": "单位：{{unit}}",
       "chartAriaLabel": "每日使用趋势，可点击日期，或用左右方向键查看相邻日期。",
       "dayAriaLabel": "{{date}}，{{metric}}：{{value}}。点击或聚焦查看详情。",
-      "dayDetailAriaLabel": "{{date}} 使用明细",
+      "periodValueAriaLabel": "{{date}}，{{metric}}：{{value}}",
       "unit": {
         "minute": "分钟",
         "hour": "小时",
@@ -1533,7 +1539,6 @@
       "modelBreakdown": "按模型",
       "dayPanelTitle": "当日 Token 明细",
       "dayPanelHint": "总量由服务端计算；下列来源与明细可能重叠，请勿相加。",
-      "dayPanelAriaLabel": "{{date}} Token 明细，总 Token {{value}}",
       "coverageLabel": "数据来源",
       "coverageAllReported": "全部 {{count}} Turn 均由厂商上报。",
       "coverageSummary": "{{reported}}/{{total}} Turn 由厂商上报（{{percent}}%）；{{estimated}} Turn 使用本地估算。",
