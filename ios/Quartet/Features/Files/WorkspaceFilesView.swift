@@ -392,6 +392,32 @@ private struct WorkspaceDirectoryView: View {
         }
         .background(QuartetTheme.canvas)
         .mainTabBarBottomInset(mainTabBarInset)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    Task { await load() }
+                } label: {
+                    Group {
+                        if isLoading {
+                            ProgressView()
+                                .controlSize(.small)
+                                .tint(QuartetTheme.accent)
+                        } else {
+                            Image(systemName: "arrow.clockwise")
+                                .font(.quartet(.control, weight: .semibold))
+                                .foregroundStyle(QuartetTheme.accent)
+                        }
+                    }
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(isLoading)
+                .accessibilityLabel("刷新".localizedForApp)
+                .accessibilityIdentifier("files-refresh")
+            }
+            .sharedBackgroundVisibility(.hidden)
+        }
         .task(id: directory) { await load() }
         .onChange(of: reloadToken) { _, _ in
             Task { await load() }
@@ -405,28 +431,20 @@ private struct WorkspaceDirectoryView: View {
 
     @ViewBuilder
     private var directoryContent: some View {
-        if isLoading, !isEmptyDirectory {
-            HStack {
-                Spacer()
-                ProgressView().tint(QuartetTheme.accent)
-                Spacer()
-            }
-            .frame(height: 36)
-            .background(QuartetTheme.surface)
-        }
-
         if let error {
             WorkspaceBrowserErrorCard(error: error) {
                 Task { await load() }
             }
             .padding(.horizontal, 18)
             .padding(.top, 10)
-        } else if isLoading, isEmptyDirectory {
-            loadingCard
-        } else if isEmptyDirectory {
-            emptyCard
-        } else {
+        }
+
+        if !isEmptyDirectory {
             entryRows
+        } else if isLoading {
+            loadingCard
+        } else if error == nil {
+            emptyCard
         }
     }
 
@@ -541,27 +559,36 @@ private struct WorkspaceDirectoryView: View {
     }
 
     private func load() async {
+        guard !Task.isCancelled else { return }
         requestGeneration += 1
         let generation = requestGeneration
+        let connectionGeneration = model.currentConnectionGeneration
         isLoading = true
+        error = nil
+        defer {
+            if generation == requestGeneration {
+                isLoading = false
+            }
+        }
 
         do {
             let listing = try await model.apiClient().listDirectory(path: directory)
-            guard generation == requestGeneration else { return }
+            guard generation == requestGeneration,
+                  connectionGeneration == model.currentConnectionGeneration,
+                  !Task.isCancelled else { return }
             directories = listing.dirs.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
             files = listing.files.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-            error = nil
-            isLoading = false
         } catch is CancellationError {
             return
         } catch let caught {
-            guard generation == requestGeneration else { return }
+            guard generation == requestGeneration,
+                  connectionGeneration == model.currentConnectionGeneration,
+                  !Task.isCancelled else { return }
             if let apiError = caught as? APIError {
                 error = PresentedError(title: apiError.summary, detail: apiError.detail)
             } else {
                 error = PresentedError(title: "目录读取失败", detail: String(describing: caught))
             }
-            isLoading = false
         }
     }
 

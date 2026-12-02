@@ -80,6 +80,7 @@
   },
   "fileBrowser": {
     "files": "Files",
+    "refresh": "Refresh",
     "copyAbsolutePath": "Copy absolute path",
     "copiedAbsolutePath": "Absolute path copied",
     "download": "Download",

@@ -1,3 +1,21 @@
+.fb-refresh-button {
+  min-width: var(--compact-control-height);
+  min-height: var(--compact-control-height);
+}
+
+.fb-refresh-button[aria-busy='true'] {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.fb-refresh-button[aria-busy='true'] svg {
+  animation: fb-refresh-spin 0.8s linear infinite;
+}
+
+@keyframes fb-refresh-spin {
+  to { transform: rotate(360deg); }
+}
+
 .filebrowser-path {
   flex: none;
   overflow: hidden;
@@ -76,6 +94,10 @@
 .fb-row-label:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
+}
+
+.fb-row-label:disabled {
+  cursor: default;
 }
 
 .fb-tree-item .fb-icon {

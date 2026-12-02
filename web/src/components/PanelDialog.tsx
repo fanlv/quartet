@@ -6,11 +6,12 @@ interface PanelDialogProps {
   title: string;
   onClose: () => void;
   onEscape?: () => void;
+  headerActions?: ReactNode;
   children: ReactNode;
   testId?: string;
 }
 
-export function PanelDialog({ title, onClose, onEscape = onClose, children, testId }: PanelDialogProps) {
+export function PanelDialog({ title, onClose, onEscape = onClose, headerActions, children, testId }: PanelDialogProps) {
   const { t } = useTranslation();
   const titleId = useId();
   const overlayRef = useRef<HTMLDivElement>(null);
@@ -105,15 +106,18 @@ export function PanelDialog({ title, onClose, onEscape = onClose, children, test
       >
         <header className="panel-dialog-header">
           <h2 className="panel-dialog-title" id={titleId}>{title}</h2>
-          <button
-            type="button"
-            className="panel-dialog-close"
-            aria-label={t('common.close')}
-            onClick={onClose}
-            data-testid={testId && `${testId}-close-button`}
-          >
-            ×
-          </button>
+          <div className="panel-dialog-actions">
+            {headerActions}
+            <button
+              type="button"
+              className="panel-dialog-action panel-dialog-close"
+              aria-label={t('common.close')}
+              onClick={onClose}
+              data-testid={testId && `${testId}-close-button`}
+            >
+              ×
+            </button>
+          </div>
         </header>
         {children}
       </div>

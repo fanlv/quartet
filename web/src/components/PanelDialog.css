@@ -50,7 +50,14 @@
   line-height: 1.3;
 }
 
-.panel-dialog-close {
+.panel-dialog-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+
+.panel-dialog-action {
   display: grid;
   flex: none;
   place-items: center;
@@ -61,12 +68,15 @@
   border-radius: var(--radius-control);
   background: transparent;
   color: var(--muted);
-  font-size: 24px;
-  line-height: 1;
   cursor: pointer;
 }
 
-.panel-dialog-close:hover {
+.panel-dialog-close {
+  font-size: 24px;
+  line-height: 1;
+}
+
+.panel-dialog-action:hover:not([aria-disabled='true']) {
   color: var(--fg);
   background: var(--elevated);
 }

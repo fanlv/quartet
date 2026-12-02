@@ -80,6 +80,7 @@
   },
   "fileBrowser": {
     "files": "文件",
+    "refresh": "刷新",
     "copyAbsolutePath": "复制绝对路径",
     "copiedAbsolutePath": "已复制绝对路径",
     "download": "下载",

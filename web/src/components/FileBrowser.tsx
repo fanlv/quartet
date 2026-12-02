@@ -64,10 +64,10 @@ interface FileBrowserProps {
   selectedPath?: string;
 }
 
-async function fetchDirContents(path: string, signal?: AbortSignal): Promise<DirContents> {
+async function fetchDirContents(path: string, signal: AbortSignal): Promise<DirContents> {
   const params = path ? `?path=${encodeURIComponent(path)}&showFiles=true` : '?showFiles=true';
   const endpoint = `/api/v1/list-dir${params}`;
-  const res = await fetch(endpoint, { signal });
+  const res = await fetch(endpoint, { cache: 'no-store', signal });
   const rawBody = await res.text();
   if (!res.ok) {
     throw new Error(`GET ${endpoint} returned HTTP ${res.status}${res.statusText ? ` ${res.statusText}` : ''}${rawBody ? `\n${rawBody}` : ''}`);
@@ -82,33 +82,72 @@ async function fetchDirContents(path: string, signal?: AbortSignal): Promise<Dir
   return { dirs: data.dirs || [], files: data.files || [], current: data.current };
 }
 
+function errorDetail(reason: unknown): string {
+  return reason instanceof Error ? reason.stack || reason.message : String(reason);
+}
+
+async function loadDirectoryTree(
+  path: string,
+  signal: AbortSignal,
+  previous: DirNode | null,
+  errors: unknown[],
+): Promise<DirNode> {
+  const data = await fetchDirContents(path, signal);
+  const node = directoryNode(previous?.path ?? data.current, data);
+  const expanded = new Map(previous?.dirs.filter((dir) => dir.expanded).map((dir) => [dir.path, dir]));
+  if (expanded.size === 0) return node;
+
+  node.dirs = await Promise.all(node.dirs.map(async (dir) => {
+    const openDir = expanded.get(dir.path);
+    if (!openDir) return dir;
+    try {
+      return await loadDirectoryTree(dir.path, signal, openDir, errors);
+    } catch (reason) {
+      errors.push(reason);
+      return openDir;
+    }
+  }));
+  return node;
+}
+
 export function FileBrowser({ rootPath, jobId, onClose, onFileSelect, selectedPath }: FileBrowserProps) {
   const { t } = useTranslation();
   const [root, setRoot] = useState<DirNode | null>(null);
+  const [loadingTree, setLoadingTree] = useState(true);
   const [error, setError] = useState('');
   const [locatingPath, setLocatingPath] = useState(selectedPath);
+  const directoryRequests = useRef<AbortController | null>(null);
   const selectedFileRef = useRef<HTMLDivElement>(null);
   const loadedRootPath = root?.path;
   const { file: viewingFile, open: openViewer, close: closeViewer } = useFileViewer(jobId);
   const [downloadingPath, setDownloadingPath] = useState('');
   const isMobile = useIsMobile();
 
-  // Load root directory on mount
-  useEffect(() => {
+  const loadTree = useCallback(async (path: string, previous: DirNode | null) => {
+    directoryRequests.current?.abort();
     const controller = new AbortController();
-    setRoot(null);
+    directoryRequests.current = controller;
+    const { signal } = controller;
+    setLoadingTree(true);
     setError('');
-    const loadRoot = async () => {
-      const data = await fetchDirContents(rootPath || '', controller.signal);
-      if (!controller.signal.aborted) {
-        setRoot(directoryNode(data.current, data));
-      }
-    };
-    void loadRoot().catch((reason: unknown) => {
-      if (!controller.signal.aborted) setError(reason instanceof Error ? reason.stack || reason.message : String(reason));
-    });
-    return () => controller.abort();
-  }, [rootPath]);
+    const errors: unknown[] = [];
+    try {
+      const tree = await loadDirectoryTree(path, signal, previous, errors);
+      if (signal.aborted) return;
+      setRoot(tree);
+      if (errors.length > 0) setError(errors.map(errorDetail).join('\n\n'));
+    } catch (reason) {
+      if (!signal.aborted) setError(errorDetail(reason));
+    } finally {
+      if (!signal.aborted) setLoadingTree(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    setRoot(null);
+    void loadTree(rootPath, null);
+    return () => directoryRequests.current?.abort();
+  }, [rootPath, loadTree]);
 
   // Locate once per selection or root load, so manually collapsing a folder
   // after locating the file does not immediately reopen it.
@@ -117,7 +156,8 @@ export function FileBrowser({ rootPath, jobId, onClose, onFileSelect, selectedPa
   }, [selectedPath, loadedRootPath]);
 
   useEffect(() => {
-    if (!root || !locatingPath || locatingPath !== selectedPath) return;
+    const signal = directoryRequests.current?.signal;
+    if (loadingTree || !signal || signal.aborted || !root || !locatingPath || locatingPath !== selectedPath) return;
     const prefix = root.path === '/' ? '/' : root.path.replace(/\/+$/, '') + '/';
     if (!locatingPath.startsWith(prefix)) {
       setLocatingPath(undefined);
@@ -135,13 +175,13 @@ export function FileBrowser({ rootPath, jobId, onClose, onFileSelect, selectedPa
       if (!dir.loaded) {
         const controller = new AbortController();
         void fetchDirContents(dir.path, controller.signal).then((data) => {
-          if (controller.signal.aborted) return;
+          if (controller.signal.aborted || signal.aborted) return;
           setRoot((current) => current ? updateNode(current, dir.path, (child) => (
             child.loaded ? { ...child, expanded: true } : directoryNode(dir.path, data)
           )) : current);
         }).catch((reason: unknown) => {
-          if (controller.signal.aborted) return;
-          setError(reason instanceof Error ? reason.stack || reason.message : String(reason));
+          if (controller.signal.aborted || signal.aborted) return;
+          setError(errorDetail(reason));
           setLocatingPath(undefined);
         });
         return () => controller.abort();
@@ -155,9 +195,11 @@ export function FileBrowser({ rootPath, jobId, onClose, onFileSelect, selectedPa
 
     selectedFileRef.current?.scrollIntoView({ block: 'center', inline: 'nearest' });
     setLocatingPath(undefined);
-  }, [root, locatingPath, selectedPath]);
+  }, [root, locatingPath, selectedPath, loadingTree]);
 
   const toggleDir = useCallback(async (node: DirNode) => {
+    const signal = directoryRequests.current?.signal;
+    if (loadingTree || !signal || signal.aborted) return;
     if (node.expanded) {
       setRoot((r) => r ? updateNode(r, node.path, (n) => ({ ...n, expanded: false })) : r);
       return;
@@ -166,18 +208,19 @@ export function FileBrowser({ rootPath, jobId, onClose, onFileSelect, selectedPa
     if (!node.loaded) {
       setError('');
       try {
-        const data = await fetchDirContents(node.path);
+        const data = await fetchDirContents(node.path, signal);
+        if (signal.aborted) return;
         setRoot((r) => r ? updateNode(r, node.path, (n) => (
           n.loaded ? { ...n, expanded: true } : directoryNode(node.path, data)
         )) : r);
         return;
       } catch (reason) {
-        setError(reason instanceof Error ? reason.stack || reason.message : String(reason));
+        if (!signal.aborted) setError(errorDetail(reason));
         return;
       }
     }
     setRoot((r) => r ? updateNode(r, node.path, (n) => ({ ...n, expanded: true })) : r);
-  }, []);
+  }, [loadingTree]);
 
   // Images vs text, stale-response guarding and blob lifecycle all live in
   // useFileViewer, shared with the chat message viewer.
@@ -195,7 +238,7 @@ export function FileBrowser({ rootPath, jobId, onClose, onFileSelect, selectedPa
     copyToClipboard(absPath).then(() => {
       showToast(t('fileBrowser.copiedAbsolutePath'));
     }).catch((reason: unknown) => {
-      setError(reason instanceof Error ? reason.stack || reason.message : String(reason));
+      setError(errorDetail(reason));
     });
   };
 
@@ -205,7 +248,7 @@ export function FileBrowser({ rootPath, jobId, onClose, onFileSelect, selectedPa
     setDownloadingPath(filePath);
     setError('');
     void downloadWorkspaceFile(filePath, fileName).catch((reason: unknown) => {
-      setError(reason instanceof Error ? reason.stack || reason.message : String(reason));
+      setError(errorDetail(reason));
     }).finally(() => {
       setDownloadingPath((current) => (current === filePath ? '' : current));
     });
@@ -223,6 +266,7 @@ export function FileBrowser({ rootPath, jobId, onClose, onFileSelect, selectedPa
                 type="button"
                 className="fb-row-label"
                 aria-expanded={dir.expanded}
+                disabled={loadingTree}
                 onClick={() => toggleDir(dir)}
               >
                 <svg className={`fb-arrow ${dir.expanded ? 'expanded' : ''}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -316,6 +360,23 @@ export function FileBrowser({ rootPath, jobId, onClose, onFileSelect, selectedPa
       title={t('chat.headerActions.files')}
       onClose={onClose}
       onEscape={viewingFile ? closeViewer : onClose}
+      headerActions={
+        <button
+          type="button"
+          className="panel-dialog-action fb-refresh-button"
+          title={t('fileBrowser.refresh')}
+          aria-label={t('fileBrowser.refresh')}
+          aria-busy={loadingTree}
+          aria-disabled={loadingTree}
+          onClick={() => {
+            if (!loadingTree) void loadTree(directoryPath, root);
+          }}
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M20 7v5h-5M4 17v-5h5M6.1 7a7 7 0 0 1 11.5-1L20 9M4 15l2.4 3A7 7 0 0 0 17.9 17" />
+          </svg>
+        </button>
+      }
     >
       {directoryPath && <div className="filebrowser-path" title={directoryPath}>{directoryPath}</div>}
       <div className={`filebrowser-content ${isMobile && viewingFile ? 'mobile-viewing' : ''}`}>
