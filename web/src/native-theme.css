@@ -397,22 +397,6 @@
   background: var(--elevated);
 }
 
-#root :is(.stats-kpi-card, .stats-card) {
-  background: var(--surface);
-  border-color: var(--border-strong);
-  border-radius: var(--radius-card);
-  box-shadow: 0 2px 10px rgba(20, 32, 25, 0.025);
-}
-
-#root :is(.stats-kpi-value, .stats-card-title) {
-  color: var(--fg);
-}
-
-#root .stats-kpi-value {
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.03em;
-}
-
 #root .stats-segmented {
   padding: 3px;
   border-color: var(--border);

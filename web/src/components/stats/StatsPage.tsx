@@ -196,7 +196,7 @@ export function StatsPage({ currentWorkspaceId, onJumpToWorkspace, canReadAgents
               <button type="button" className="stats-retry-btn" onClick={retry}>{t('stats.retry')}</button>
             </div>
           )}
-          {cost && report?.dashboard && <UsageDashboardPanel dashboard={report.dashboard} metric="cost" agentId={agentId}
+          {cost && report?.dashboard && <UsageDashboardPanel dashboard={report.dashboard} agentId={agentId}
             agents={report.agents} showIcons={canReadAgents} />}
           {!cost && report?.activity && <ActivityDashboard key={mode} activity={report.activity} rows={report} mode={mode}
             workspaceMetric={workspaceMetric} onWorkspaceMetricChange={setWorkspaceMetric}

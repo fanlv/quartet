@@ -18,20 +18,6 @@ enum StatsDisplayMode: String, CaseIterable, Identifiable {
         }
     }
 
-    func amount(_ totals: UsageDashboardTotals) -> Double? {
-        self == .cost ? totals.cost?.total : Double(totals.tokens)
-    }
-
-    func format(_ value: Double?, locale: Locale) -> String {
-        guard let value else { return self == .cost ? "未计价".localized(in: locale) : "—" }
-        if self == .cost {
-            let currency = FloatingPointFormatStyle<Double>.Currency(code: "USD", locale: locale).presentation(.isoCode)
-            if value > 0 && value < 0.01 { return "< \(0.01.formatted(currency))" }
-            return value.formatted(currency)
-        }
-        return StatsFormat.count(Int(clamping: UInt64(max(0, value))))
-    }
-
     func chartTitle(hourly: Bool) -> String {
         switch (self, hourly) {
         case (.cost, true): "每小时费用"
@@ -48,7 +34,6 @@ struct StatsUsageOverview: View {
     @State private var detail: Detail = .models
 
     let report: UsageDashboardReport
-    let mode: StatsDisplayMode
     let agentId: String
     let agents: [String: UsageDashboardAgent]
     let showIcons: Bool
@@ -76,7 +61,7 @@ struct StatsUsageOverview: View {
                 totals: entry.value
             )
         }.sorted { a, b in
-            (mode.amount(a.totals) ?? -1) > (mode.amount(b.totals) ?? -1)
+            (a.totals.cost?.total ?? -1) > (b.totals.cost?.total ?? -1)
         }
     }
 
@@ -86,7 +71,7 @@ struct StatsUsageOverview: View {
                 .accessibilityIdentifier("stats-empty")
         } else {
             VStack(alignment: .leading, spacing: 22) {
-                if mode == .cost, let error = report.pricingError {
+                if let error = report.pricingError {
                     errorDetails("模型价格表刷新失败", error: error)
                 }
                 let layout = sizeClass == .regular
@@ -94,7 +79,7 @@ struct StatsUsageOverview: View {
                     : AnyLayout(VStackLayout(alignment: .leading, spacing: 20))
                 layout {
                     headline.frame(maxWidth: sizeClass == .regular ? 270 : .infinity, alignment: .leading)
-                    StatsUsageTrend(periods: report.periods, series: series, mode: mode, hourly: report.hourly)
+                    StatsUsageTrend(periods: report.periods, series: series, hourly: report.hourly)
                         .id("\(agentId):\(report.hourly)")
                 }
                 summary
@@ -109,7 +94,7 @@ struct StatsUsageOverview: View {
     private var headline: some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(mode.format(mode.amount(totals), locale: locale))
+                Text(StatsFormat.cost(totals.cost?.total, locale: locale))
                     .font(.quartet(.display, weight: .bold))
                     .monospacedDigit()
                     .accessibilityIdentifier("stats-usage-total")
@@ -117,13 +102,13 @@ struct StatsUsageOverview: View {
                     if let count = totals.sessions {
                         Text(sessionLabel(count))
                     }
-                    Text((mode == .cost ? "API 估算" : "处理的 Token").localized(in: locale))
+                    Text("API 估算".localized(in: locale))
                 }
                 .font(.quartet(.detail))
                 .foregroundStyle(QuartetTheme.secondaryText)
-                .accessibilityHint(mode == .cost ? "按 Agent 提供的金额或公开 API 标准费率估算。".localized(in: locale) : "")
+                .accessibilityHint("按 Agent 提供的金额或公开 API 标准费率估算。".localized(in: locale))
                 let unpricedTokens = totals.tokens - (totals.cost?.pricedTokens ?? 0)
-                if mode == .cost, unpricedTokens > 0 {
+                if unpricedTokens > 0 {
                     Text(String(
                         format: "%@ 个 Token 未计价".localized(in: locale),
                         StatsFormat.count(unpricedTokens)
@@ -143,7 +128,7 @@ struct StatsUsageOverview: View {
                         }
                         Text(entry.title)
                         Spacer(minLength: 6)
-                        Text(mode.format(mode.amount(entry.totals), locale: locale))
+                        Text(StatsFormat.cost(entry.totals.cost?.total, locale: locale))
                             .fontWeight(.semibold)
                             .monospacedDigit()
                     }
@@ -155,9 +140,7 @@ struct StatsUsageOverview: View {
                         if let share = share(entry.totals) {
                             Text(String(format: "占比 %@".localized(in: locale), share.formatted(.percent.precision(.fractionLength(1)).locale(locale))))
                         }
-                        if mode == .cost {
-                            Text("\(StatsFormat.count(entry.totals.tokens)) Token")
-                        }
+                        Text("\(StatsFormat.count(entry.totals.tokens)) Token")
                     }
                     .font(.quartet(.detail))
                     .foregroundStyle(QuartetTheme.secondaryText)
@@ -181,7 +164,7 @@ struct StatsUsageOverview: View {
                     summaryItem("输出", value: StatsFormat.count(breakdown.output))
                 }
                 if let savings = totals.cost?.cacheSavings {
-                    summaryItem("缓存节省", value: StatsDisplayMode.cost.format(savings, locale: locale))
+                    summaryItem("缓存节省", value: StatsFormat.cost(savings, locale: locale))
                 }
             }
         }
@@ -202,12 +185,12 @@ struct StatsUsageOverview: View {
     @ViewBuilder
     private var categories: some View {
         let segments = StatsUsageCategory.allCases.compactMap { category -> StatsUsageSegment? in
-            guard let value = category.amount(totals, mode: mode), value > 0 else { return nil }
+            guard let value = category.amount(totals), value > 0 else { return nil }
             return StatsUsageSegment(category: category, value: value)
         }
         if !segments.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
-                heading(mode == .cost ? "按类型统计的费用" : "按类型统计的 Token")
+                heading("按类型统计的费用")
                 let total = segments.reduce(0) { $0 + $1.value }
                 GeometryReader { proxy in
                     HStack(spacing: 2) {
@@ -229,7 +212,7 @@ struct StatsUsageOverview: View {
                                 .accessibilityHidden(true)
                             Text(segment.category.title.localized(in: locale))
                                 .foregroundStyle(QuartetTheme.secondaryText)
-                            Text(mode.format(segment.value, locale: locale))
+                            Text(StatsFormat.cost(segment.value, locale: locale))
                                 .monospacedDigit()
                         }
                         .font(.quartet(.detail))
@@ -257,7 +240,7 @@ struct StatsUsageOverview: View {
                 GridRow {
                     Text((detail == .models ? "模型" : report.hourly ? "小时" : "天").localized(in: locale))
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    if mode == .cost { Text("费用").gridColumnAlignment(.trailing) }
+                    Text("费用").gridColumnAlignment(.trailing)
                     Text("占比").gridColumnAlignment(.trailing)
                     Text("Token").gridColumnAlignment(.trailing)
                 }
@@ -266,7 +249,7 @@ struct StatsUsageOverview: View {
 
                 if detail == .models {
                     let visible = report.models.filter { agentId.isEmpty || $0.agentId == agentId }.sorted {
-                        let a = mode.amount($0.totals) ?? -1, b = mode.amount($1.totals) ?? -1
+                        let a = $0.totals.cost?.total ?? -1, b = $1.totals.cost?.total ?? -1
                         return a == b ? $0.totals.tokens > $1.totals.tokens : a > b
                     }
                     ForEach(Array(visible.enumerated()), id: \.offset) { _, row in
@@ -305,7 +288,7 @@ struct StatsUsageOverview: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if mode == .cost { Text(mode.format(mode.amount(totals), locale: locale)) }
+            Text(StatsFormat.cost(totals.cost?.total, locale: locale))
             Text(StatsFormat.percentage(share(totals), locale: locale))
                 .foregroundStyle(QuartetTheme.secondaryText)
             Text(StatsFormat.count(totals.tokens))
@@ -323,7 +306,7 @@ struct StatsUsageOverview: View {
     }
 
     private func share(_ usage: UsageDashboardTotals) -> Double? {
-        guard let total = mode.amount(totals), total > 0, let value = mode.amount(usage) else { return nil }
+        guard let total = totals.cost?.total, total > 0, let value = usage.cost?.total else { return nil }
         return min(1, value / total)
     }
 
@@ -373,26 +356,16 @@ private enum StatsUsageCategory: CaseIterable {
         }
     }
 
-    func amount(_ totals: UsageDashboardTotals, mode: StatsDisplayMode) -> Double? {
-        if mode == .cost {
-            guard let cost = totals.cost else { return nil }
-            return switch self {
-            case .input: cost.input
-            case .cacheRead: cost.cacheRead
-            case .cacheWrite: cost.cacheWrite
-            case .output: cost.output
-            case .uncategorized:
-                cost.total - cost.input - cost.cacheRead - cost.cacheWrite - cost.output > 1e-8
-                    ? cost.total - cost.input - cost.cacheRead - cost.cacheWrite - cost.output : nil
-            }
-        }
-        guard let breakdown = totals.breakdown else { return nil }
-        return switch self {
-        case .input: Double(breakdown.input)
-        case .cacheRead: Double(breakdown.cacheRead)
-        case .cacheWrite: Double(breakdown.cacheWrite)
-        case .output: Double(breakdown.output)
-        case .uncategorized: nil
+    func amount(_ totals: UsageDashboardTotals) -> Double? {
+        guard let cost = totals.cost else { return nil }
+        switch self {
+        case .input: return cost.input
+        case .cacheRead: return cost.cacheRead
+        case .cacheWrite: return cost.cacheWrite
+        case .output: return cost.output
+        case .uncategorized:
+            let uncategorized = cost.total - cost.input - cost.cacheRead - cost.cacheWrite - cost.output
+            return uncategorized > 1e-8 ? uncategorized : nil
         }
     }
 }
@@ -409,12 +382,11 @@ private struct StatsUsageTrend: View {
 
     let periods: [UsageDashboardPeriod]
     let series: [StatsUsageSeries]
-    let mode: StatsDisplayMode
     let hourly: Bool
 
     var body: some View {
-        let visible = series.filter { mode.amount($0.totals) != nil }
-        let title = mode.chartTitle(hourly: hourly).localized(in: locale)
+        let visible = series.filter { $0.totals.cost?.total != nil }
+        let title = StatsDisplayMode.cost.chartTitle(hourly: hourly).localized(in: locale)
         VStack(alignment: .leading, spacing: 8) {
             Text(title)
                 .font(.quartet(.headline, weight: .semibold))
@@ -438,7 +410,7 @@ private struct StatsUsageTrend: View {
                 id: entry.id, color: entry.color,
                 values: periods.map { period in
                     guard let totals = period.agents?[entry.id] else { return 0 }
-                    return mode.amount(totals)
+                    return totals.cost?.total
                 }
             )
         }
@@ -449,8 +421,8 @@ private struct StatsUsageTrend: View {
                 periodCount: periods.count,
                 selectedIndex: $selectedIndex,
                 labelAt: { periods[$0].label(hourly: hourly, full: false, locale: locale) },
-                formatAxis: { $0 == 0 ? "0" : mode.format($0, locale: locale) },
-                minimumScale: mode == .cost ? 0.03 : 1
+                formatAxis: { $0 == 0 ? "0" : StatsFormat.cost($0, locale: locale) },
+                minimumScale: 0.03
             )
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(title)
@@ -482,8 +454,8 @@ private struct StatsUsageTrend: View {
     }
 
     private func caption(_ entry: StatsUsageSeries, _ period: UsageDashboardPeriod) -> String {
-        let value = period.agents?[entry.id].map { mode.amount($0) } ?? 0
-        return "\(entry.title) \(mode.format(value, locale: locale))"
+        let value = period.agents?[entry.id].map { $0.cost?.total } ?? 0
+        return "\(entry.title) \(StatsFormat.cost(value, locale: locale))"
     }
 }
 
@@ -627,6 +599,13 @@ private extension UsageDashboardPeriod {
 }
 
 extension StatsFormat {
+    fileprivate static func cost(_ value: Double?, locale: Locale) -> String {
+        guard let value else { return "未计价".localized(in: locale) }
+        let currency = FloatingPointFormatStyle<Double>.Currency(code: "USD", locale: locale).presentation(.isoCode)
+        if value > 0 && value < 0.01 { return "< \(0.01.formatted(currency))" }
+        return value.formatted(currency)
+    }
+
     static func periodLabel(startAt: Int64, date: String, hourly: Bool, full: Bool, locale: Locale) -> String {
         if hourly {
             let date = Date(timeIntervalSince1970: Double(startAt) / 1_000)

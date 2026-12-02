@@ -193,11 +193,6 @@
   color: var(--muted-2);
 }
 
-.settings-textarea {
-  min-height: 100px;
-  resize: vertical;
-}
-
 /* Custom model dropdown (matching agent type dropdown style) */
 .settings-agent-selectors {
   display: flex;

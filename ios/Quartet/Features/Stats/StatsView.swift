@@ -56,7 +56,7 @@ struct StatsView: View {
 
                         if let dashboard = report.dashboard, mode == .cost {
                             StatsUsageOverview(
-                                report: dashboard, mode: mode, agentId: agentId,
+                                report: dashboard, agentId: agentId,
                                 agents: report.agents ?? [:],
                                 showIcons: model.can("agent.read")
                             )

@@ -508,7 +508,6 @@
     "输出" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Output"}}}},
     "缓存节省" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Cache savings"}}}},
     "按类型统计的费用" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Cost by type"}}}},
-    "按类型统计的 Token" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Tokens by type"}}}},
     "明细" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Breakdown"}}}},
     "天" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Day"}}}},
     "小时" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Hour"}}}},

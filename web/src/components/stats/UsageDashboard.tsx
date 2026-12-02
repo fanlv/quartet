@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next';
 import { formatStatsCount, usagePeriodFormatter } from '../../utils/statsFormat';
 import { UsageTrendChart } from './UsageTrendChart';
 
-export type DashboardMetric = 'cost' | 'tokens';
 type Category = 'input' | 'cacheRead' | 'cacheWrite' | 'output';
 
 type Breakdown = Record<Category, number>;
@@ -45,12 +44,8 @@ const COLORS = ['var(--fg)', 'var(--chart-blue)', 'var(--accent-deep)', 'var(--c
 const CATEGORIES: Category[] = ['input', 'cacheRead', 'cacheWrite', 'output'];
 const CATEGORY_COLORS = ['var(--muted)', 'var(--chart-blue)', 'var(--chart-violet)', 'var(--fg)'];
 
-function amount(totals: UsageTotals | undefined, metric: DashboardMetric) {
-  return metric === 'cost' ? totals?.cost?.total : totals?.tokens;
-}
-
-function trendAmount(totals: UsageTotals | undefined, metric: DashboardMetric) {
-  return totals && (totals.tokens > 0 || totals.sessions) ? amount(totals, metric) : 0;
+function trendCost(totals: UsageTotals | undefined) {
+  return totals && (totals.tokens > 0 || totals.sessions) ? totals.cost?.total : 0;
 }
 
 interface AgentSeries {
@@ -61,9 +56,8 @@ interface AgentSeries {
   totals: UsageTotals;
 }
 
-export function UsageDashboardPanel({ dashboard, metric, agentId, agents, showIcons }: {
+export function UsageDashboardPanel({ dashboard, agentId, agents, showIcons }: {
   dashboard: UsageDashboard;
-  metric: DashboardMetric;
   agentId: string;
   agents?: Record<string, UsageAgent>;
   showIcons: boolean;
@@ -73,14 +67,12 @@ export function UsageDashboardPanel({ dashboard, metric, agentId, agents, showIc
   const locale = i18n.resolvedLanguage || i18n.language;
   const fullDate = usagePeriodFormatter(dashboard.hourly, locale, true);
   const totals = agentId ? dashboard.agents[agentId] ?? EMPTY : dashboard.totals;
-  const total = amount(totals, metric);
+  const cost = totals.cost;
+  const total = cost?.total;
   const fmtMoney = new Intl.NumberFormat(locale, { style: 'currency', currency: 'USD', currencyDisplay: 'code' });
   const fmtPercent = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1 });
   const money = (value: number) => value > 0 && value < 0.01 ? `< ${fmtMoney.format(0.01)}` : fmtMoney.format(value);
-  const format = (value?: number) => {
-    if (value === undefined) return metric === 'cost' ? t('stats.dashboard.unpricedLabel') : '—';
-    return metric === 'cost' ? money(value) : formatStatsCount(value);
-  };
+  const format = (value?: number) => value === undefined ? t('stats.dashboard.unpricedLabel') : money(value);
   const share = (value?: number) => value === undefined || !total ? undefined : Math.min(1, value / total);
   const agentName = (id: string) => id ? agents?.[id]?.displayName || id : t('stats.dashboard.unattributed');
   const series: AgentSeries[] = Object.entries(dashboard.agents)
@@ -90,11 +82,11 @@ export function UsageDashboardPanel({ dashboard, metric, agentId, agents, showIc
       icon: showIcons ? agents?.[id]?.iconUrl : undefined,
     }))
     .filter((entry) => !agentId || entry.id === agentId)
-    .sort((a, b) => (amount(b.totals, metric) ?? -1) - (amount(a.totals, metric) ?? -1));
+    .sort((a, b) => (b.totals.cost?.total ?? -1) - (a.totals.cost?.total ?? -1));
   const seriesByID = new Map(series.map((entry) => [entry.id, entry]));
   const rows = group === 'models'
     ? dashboard.models.filter((row) => !agentId || row.agentId === agentId)
-      .sort((a, b) => (amount(b, metric) ?? -1) - (amount(a, metric) ?? -1) || b.tokens - a.tokens)
+      .sort((a, b) => (b.cost?.total ?? -1) - (a.cost?.total ?? -1) || b.tokens - a.tokens)
       .map((row) => ({
         key: JSON.stringify([row.agentId, row.modelId]), label: row.modelId || t('stats.unknownModel'),
         agent: seriesByID.get(row.agentId), totals: row,
@@ -106,24 +98,21 @@ export function UsageDashboardPanel({ dashboard, metric, agentId, agents, showIc
       }] : [];
     });
 
-  const headline = metric === 'cost'
-    ? t('stats.dashboard.costEstimate')
-    : t('stats.dashboard.processed');
-  const chartTitle = t(`stats.dashboard.${dashboard.hourly ? 'hourly' : 'daily'}${metric === 'cost' ? 'Cost' : 'Tokens'}`);
-  const breakdown = metric === 'cost' ? totals.cost : totals.breakdown;
+  const headline = t('stats.dashboard.costEstimate');
+  const chartTitle = t(dashboard.hourly ? 'stats.dashboard.hourlyCost' : 'stats.dashboard.dailyCost');
   const categories: { key: Category | 'uncategorized'; value: number; color: string }[] = CATEGORIES.flatMap((key, index) =>
-    breakdown && breakdown[key] > 0 ? [{ key, value: breakdown[key], color: CATEGORY_COLORS[index] }] : [],
+    cost && cost[key] > 0 ? [{ key, value: cost[key], color: CATEGORY_COLORS[index] }] : [],
   );
-  if (metric === 'cost' && totals.cost) {
-    const uncategorized = totals.cost.total - categories.reduce((sum, category) => sum + category.value, 0);
+  if (cost) {
+    const uncategorized = cost.total - categories.reduce((sum, category) => sum + category.value, 0);
     if (uncategorized > 1e-8) categories.push({ key: 'uncategorized', value: uncategorized, color: 'var(--chart-graphite)' });
   }
   const categoryTotal = categories.reduce((sum, category) => sum + category.value, 0);
-  const missingPrice = totals.tokens - (totals.cost?.pricedTokens ?? 0);
+  const missingPrice = totals.tokens - (cost?.pricedTokens ?? 0);
 
   return (
     <div className="usage-dashboard">
-      {metric === 'cost' && dashboard.pricingError && (
+      {dashboard.pricingError && (
         <details className="usage-pricing-error">
           <summary>{t('stats.dashboard.pricingError')}</summary>
           <div className="stats-error">{dashboard.pricingError}</div>
@@ -140,16 +129,16 @@ export function UsageDashboardPanel({ dashboard, metric, agentId, agents, showIc
             <div className="usage-big-number">{format(total)}</div>
             <div className="usage-muted usage-headline-meta">
               {totals.sessions ? <span>{t('stats.dashboard.sessions', { count: totals.sessions })}</span> : null}
-              <span title={metric === 'cost' ? t('stats.dashboard.estimateHint') : undefined}>{headline}</span>
+              <span title={t('stats.dashboard.estimateHint')}>{headline}</span>
             </div>
-            {metric === 'cost' && missingPrice > 0 && (
+            {missingPrice > 0 && (
               <p className="usage-muted usage-coverage">
                 {t('stats.dashboard.unpriced', { value: formatStatsCount(missingPrice) })}
               </p>
             )}
             <ul className="usage-agents">
               {series.map((agent) => {
-                const value = amount(agent.totals, metric);
+                const value = agent.totals.cost?.total;
                 const ratio = share(value);
                 return (
                   <li key={agent.id}>
@@ -164,7 +153,7 @@ export function UsageDashboardPanel({ dashboard, metric, agentId, agents, showIc
                     <div className="usage-agent-meta usage-muted">
                       {agent.totals.sessions ? <span>{t('stats.dashboard.sessions', { count: agent.totals.sessions })}</span> : null}
                       {ratio !== undefined && <span>{t('stats.dashboard.shareValue', { value: fmtPercent.format(ratio) })}</span>}
-                      {metric === 'cost' && <span>{formatStatsCount(agent.totals.tokens)} Token</span>}
+                      <span>{formatStatsCount(agent.totals.tokens)} Token</span>
                     </div>
                   </li>
                 );
@@ -172,7 +161,7 @@ export function UsageDashboardPanel({ dashboard, metric, agentId, agents, showIc
             </ul>
           </section>
           <UsageChart key={`${agentId}:${dashboard.hourly}`} periods={dashboard.periods} series={series}
-            metric={metric} title={chartTitle} hourly={dashboard.hourly} locale={locale} format={format} />
+            title={chartTitle} hourly={dashboard.hourly} locale={locale} format={format} />
         </div>
         <section className="usage-section">
           <h2>{t('stats.chart.totalLabel')}</h2>
@@ -184,12 +173,12 @@ export function UsageDashboardPanel({ dashboard, metric, agentId, agents, showIc
               {totals.breakdown.cacheWrite > 0 && <div><dt>{t('stats.dashboard.cacheWrite')}</dt><dd>{formatStatsCount(totals.breakdown.cacheWrite)}</dd></div>}
               <div><dt>{t('stats.dashboard.output')}</dt><dd>{formatStatsCount(totals.breakdown.output)}</dd></div>
             </>}
-            {totals.cost?.cacheSavings !== undefined && <div><dt>{t('stats.dashboard.cacheSavings')}</dt><dd>{money(totals.cost.cacheSavings)}</dd></div>}
+            {cost?.cacheSavings !== undefined && <div><dt>{t('stats.dashboard.cacheSavings')}</dt><dd>{money(cost.cacheSavings)}</dd></div>}
           </dl>
         </section>
         {categories.length > 0 && (
           <section className="usage-section usage-categories">
-            <h2>{t(metric === 'cost' ? 'stats.dashboard.costByType' : 'stats.dashboard.tokensByType')}</h2>
+            <h2>{t('stats.dashboard.costByType')}</h2>
             <div className="usage-stack" aria-hidden="true">
               {categories.map(({ key, value, color }) => (
                 <span key={key} style={{ flexGrow: value / categoryTotal, backgroundColor: color }} />
@@ -218,13 +207,13 @@ export function UsageDashboardPanel({ dashboard, metric, agentId, agents, showIc
           <table className="usage-details">
             <thead><tr>
               <th scope="col">{t(group === 'models' ? 'stats.dashboard.models' : dashboard.hourly ? 'stats.dashboard.hours' : 'stats.dashboard.periods')}</th>
-              {metric === 'cost' && <th scope="col">{t('stats.dashboard.cost')}</th>}
+              <th scope="col">{t('stats.dashboard.cost')}</th>
               <th scope="col">{t('stats.dashboard.share')}</th>
               <th scope="col">Token</th>
             </tr></thead>
             <tbody>
               {rows.map((row) => {
-                const value = amount(row.totals, metric);
+                const value = row.totals.cost?.total;
                 const ratio = share(value);
                 return (
                   <tr key={row.key}>
@@ -236,7 +225,7 @@ export function UsageDashboardPanel({ dashboard, metric, agentId, agents, showIc
                       {ratio !== undefined && ratio > 0 && <span className="usage-share-track" aria-hidden="true"
                         style={{ '--usage-share': ratio, color: row.agent?.color } as CSSProperties} />}
                     </th>
-                    {metric === 'cost' && <td>{format(value)}</td>}
+                    <td>{format(value)}</td>
                     <td>{ratio === undefined ? '—' : fmtPercent.format(ratio)}</td>
                     <td title={String(row.totals.tokens)}>{formatStatsCount(row.totals.tokens)}</td>
                   </tr>
@@ -257,10 +246,9 @@ export function UsageAgentIcon({ icon }: { icon?: string }) {
     : null;
 }
 
-function UsageChart({ periods, series, metric, title, hourly, locale, format }: {
+function UsageChart({ periods, series, title, hourly, locale, format }: {
   periods: UsagePeriod[];
   series: AgentSeries[];
-  metric: DashboardMetric;
   title: string;
   hourly: boolean;
   locale: string;
@@ -268,7 +256,7 @@ function UsageChart({ periods, series, metric, title, hourly, locale, format }: 
 }) {
   const { t } = useTranslation();
   const [chosen, setChosen] = useState<number>();
-  const visible = series.filter((entry) => amount(entry.totals, metric) !== undefined);
+  const visible = series.filter((entry) => entry.totals.cost?.total !== undefined);
   const tickDate = usagePeriodFormatter(hourly, locale);
   const fullDate = usagePeriodFormatter(hourly, locale, true);
   const chosenIndex = periods.findIndex((period) => period.startAt === chosen);
@@ -289,25 +277,25 @@ function UsageChart({ periods, series, metric, title, hourly, locale, format }: 
               label: tickDate(period),
               ariaLabel: t('stats.trend.dayAriaLabel', {
                 date: fullDate(period),
-                metric: t(`stats.dashboard.${metric}`),
-                value: format(trendAmount(totals, metric)),
+                metric: t('stats.dashboard.cost'),
+                value: format(trendCost(totals)),
               }),
             };
           })}
           series={visible.map(({ id, color }) => ({
-            id, color, values: periods.map((period) => trendAmount(period.agents?.[id], metric) ?? null),
+            id, color, values: periods.map((period) => trendCost(period.agents?.[id]) ?? null),
           }))}
           selectedIndex={selected ? chosenIndex : undefined}
           onSelect={(index) => setChosen(periods[index].startAt)}
           formatAxis={(value) => value === 0 ? '0' : format(value)}
-          axisWidth={metric === 'cost' ? 80 : undefined}
-          minimumStep={metric === 'cost' ? 0.01 : undefined}
+          axisWidth={80}
+          minimumStep={0.01}
         />
       )}
       {selected && (
         <div className="usage-chart-caption" aria-live="polite">
           <strong>{fullDate(selected)}</strong>
-          {series.map((entry) => <span key={entry.id}>{entry.title} <b>{format(trendAmount(selected.agents?.[entry.id], metric))}</b></span>)}
+          {series.map((entry) => <span key={entry.id}>{entry.title} <b>{format(trendCost(selected.agents?.[entry.id]))}</b></span>)}
         </div>
       )}
     </section>

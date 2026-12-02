@@ -122,7 +122,7 @@ test.describe('agent icon rendering', () => {
   test('icon proxy endpoint returns image content-type', async ({ request }) => {
     // Use the isolated frontend as a deterministic local image upstream. The
     // proxy behavior stays covered without depending on public network access.
-    const upstream = `${e2eFrontendURL}/vite.svg`
+    const upstream = `${e2eFrontendURL}/e2e/fixtures/icon-upstream.svg`
     const iconRes = await request.get(`/api/v1/icon?url=${encodeURIComponent(upstream)}`)
 
     // Should return successfully with an image content type
