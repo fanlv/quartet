@@ -67,6 +67,7 @@
   --chart-cyan: #0e7490;
   --chart-amber: #a16207;
   --chart-graphite: #4f4942;
+  --chart-lime: #4d7c0f;
 
   /* iOS status semantics */
   --success: #16a34a;
@@ -166,6 +167,7 @@
   --chart-cyan: #22d3ee;
   --chart-amber: #facc15;
   --chart-graphite: #c4bbb0;
+  --chart-lime: #a3e635;
 
   --success: #4ade80;
   --running: #34d399;

@@ -488,6 +488,11 @@ private extension StatsDisplayMode {
 }
 
 private struct StatsActivityDashboard: View {
+    private static let tokenColors = [QuartetTheme.chartBlue, QuartetTheme.chartOrange, QuartetTheme.chartViolet,
+                                      QuartetTheme.chartRose, QuartetTheme.chartCyan, QuartetTheme.chartAmber]
+    private static let groupedColors = tokenColors + [QuartetTheme.chartGraphite, QuartetTheme.accentDeep,
+                                                      QuartetTheme.failed, QuartetTheme.chartMutedGreen]
+
     @EnvironmentObject private var model: AppModel
     @Environment(\.locale) private var locale
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -509,6 +514,7 @@ private struct StatsActivityDashboard: View {
     private var groups: [StatsActivityGroup] { mode.detailGroups }
     private var activeGroup: StatsActivityGroup { group ?? groups[0] }
     private var trendMetric: StatsDisplayMode { mode == .workspaces ? workspaceMetric : mode }
+    private var dailyGrouped: Bool { !activity.hourly && mode.usesActivityLayout && mode != .workspaces }
     private var workspaceColumns: [StatsDisplayMode] {
         StatsDisplayMode.workspaceMetrics.filter { $0 != workspaceMetric } + [.duration]
     }
@@ -619,6 +625,14 @@ private struct StatsActivityDashboard: View {
 
     private func modelName(_ id: String) -> String { StatsFormat.modelName(id, locale: locale) }
 
+    private var modelNames: [String: String] {
+        Dictionary(report.byModel.map { ($0.id, $0.modelName ?? $0.id) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    private var periodModelIds: [String] {
+        Set(activity.periods.flatMap { $0.models?.keys.map { $0 } ?? [] }).sorted()
+    }
+
     private func periodValue(_ period: UsageActivityPeriod, as metric: StatsDisplayMode) -> Double? {
         if period.partial == true, period.workspaces?.isEmpty != false { return nil }
         guard !metric.needsTiming || period.partial != true || period.detailedTurns > 0 else { return nil }
@@ -630,20 +644,20 @@ private struct StatsActivityDashboard: View {
     }
 
     private var series: [StatsActivitySeries] {
-        let palette = [QuartetTheme.chartBlue, QuartetTheme.chartOrange, QuartetTheme.chartViolet,
-                       QuartetTheme.chartRose, QuartetTheme.chartCyan, QuartetTheme.chartAmber]
-        let byAgent = mode == .tokens && trendByAgent
-        let ids: [String]
-        if byAgent {
-            ids = activity.agentTokens.keys.sorted()
-        } else if mode == .tokens {
-            ids = Set(activity.periods.flatMap { $0.models?.keys.map { $0 } ?? [] }).sorted()
-        } else {
-            ids = []
+        if mode == .workspaces || (dailyGrouped && mode == .turns) {
+            return workspaceSeries(StatsWorkspaceTrend(periods: activity.periods, summary: report.byWorkspace))
         }
+        if dailyGrouped && (mode == .duration || mode == .cache) { return modelSeries(as: mode) }
+        if dailyGrouped && mode == .tools { return toolSeries }
+
         let total = StatsActivitySeries(title: "总计".localized(in: locale), plot: StatsTrendPlotSeries(
             id: "total", color: QuartetTheme.accent, values: activity.periods.map { periodValue($0, as: mode) }
         ))
+        guard mode == .tokens else { return [total] }
+
+        let byAgent = trendByAgent
+        let ids = byAgent ? activity.agentTokens.keys.sorted() : periodModelIds
+        let palette = Self.tokenColors
         let groups = ids.enumerated().map { index, id in
             let values = activity.periods.map { period -> Double? in
                 if period.partial == true, period.workspaces?.isEmpty != false { return nil }
@@ -654,7 +668,39 @@ private struct StatsActivityDashboard: View {
                 id: "\(byAgent ? "agent" : "model"):\(id)", color: palette[index % palette.count], values: values
             ))
         }
-        return ([total] + groups).filter { $0.plot.values.contains { $0 != nil } }
+        return [total] + groups
+    }
+
+    private func modelSeries(as metric: StatsDisplayMode) -> [StatsActivitySeries] {
+        let names = modelNames
+        let palette = Self.groupedColors
+        return periodModelIds.enumerated().map { index, id in
+            let values = activity.periods.map { period -> Double? in
+                let row = period.models?[id]
+                if metric == .cache { return row.flatMap { StatsFormat.cacheHitRate($0.tokens) } }
+                if period.partial == true, row == nil || period.detailedTurns == 0 { return nil }
+                return Double(row?.totalMs ?? 0)
+            }
+            return StatsActivitySeries(title: modelName(names[id] ?? id), plot: StatsTrendPlotSeries(
+                id: "model:\(id)", color: palette[index % palette.count], values: values
+            ))
+        }
+    }
+
+    private var toolSeries: [StatsActivitySeries] {
+        let topTools = report.byTool.filter { $0.count > 0 }.sorted { $0.count > $1.count }.prefix(10)
+        let counts = activity.periods.map { period in
+            Dictionary((period.tools ?? []).map { ($0.toolKey, $0.count) }, uniquingKeysWith: +)
+        }
+        return topTools.enumerated().map { index, tool in
+            let values = activity.periods.enumerated().map { i, period -> Double? in
+                if let count = counts[i][tool.toolKey] { return Double(count) }
+                return period.partial == true ? nil : 0
+            }
+            return StatsActivitySeries(title: tool.toolKey, plot: StatsTrendPlotSeries(
+                id: "tool:\(tool.toolKey)", color: Self.groupedColors[index], values: values
+            ))
+        }
     }
 
     private func workspaceColor(_ id: String) -> Color {
@@ -669,16 +715,15 @@ private struct StatsActivityDashboard: View {
         let workspaces = trend.identities.values.sorted {
             $0.title.localizedStandardCompare($1.title) == .orderedAscending
         }
-        return workspaces.compactMap { workspace in
+        return workspaces.map { workspace in
             let id = workspace.id
             let values = activity.periods.enumerated().map { index, period -> Double? in
                 let entries = trend.byPeriod[index][id]
-                if period.partial == true, entries == nil || workspaceMetric.needsTiming && period.detailedTurns == 0 {
+                if period.partial == true, entries == nil || trendMetric.needsTiming && period.detailedTurns == 0 {
                     return nil
                 }
-                return workspaceValue(entries ?? [], as: workspaceMetric)
+                return workspaceValue(entries ?? [], as: trendMetric)
             }
-            guard values.contains(where: { $0 != nil }) else { return nil }
             return StatsActivitySeries(title: workspace.title, plot: StatsTrendPlotSeries(
                 id: id, color: workspaceColor(id), values: values
             ))
@@ -693,8 +738,7 @@ private struct StatsActivityDashboard: View {
     private var selectedPeriod: UsageActivityPeriod? { selectedIndex.map { activity.periods[$0] } }
 
     private var trend: some View {
-        let workspaceTrend = mode == .workspaces ? StatsWorkspaceTrend(periods: activity.periods, summary: report.byWorkspace) : nil
-        let series = workspaceTrend.map(workspaceSeries) ?? self.series
+        let series = self.series.filter { $0.plot.values.contains { $0 != nil } }
         let visible = series.filter { !hiddenSeries.contains($0.id) }
         let title = mode.activityChartTitle(hourly: activity.hourly)
         return VStack(alignment: .leading, spacing: 8) {
@@ -719,7 +763,8 @@ private struct StatsActivityDashboard: View {
                 .accessibilityIdentifier("stats-workspace-metric")
             }
             if series.isEmpty {
-                Text((mode == .cache ? "所选范围内没有可计算缓存命中率的模型输入数据。" : "所选范围暂无数据").localized(in: locale))
+                Text((mode == .cache ? "所选范围内没有可计算缓存命中率的模型输入数据。"
+                    : mode == .tools ? "所选范围内没有工具调用" : "所选范围暂无数据").localized(in: locale))
                     .font(.quartet(.detail))
                     .foregroundStyle(QuartetTheme.secondaryText)
             } else {
@@ -733,7 +778,8 @@ private struct StatsActivityDashboard: View {
                     formatAxis: { trendMetric.formatActivity($0, locale: locale) },
                     minimumScale: mode == .duration ? 3_000 : mode == .workspaces ? 3 : 1,
                     axisMaximum: mode == .cache ? 1 : nil,
-                    tapToSelect: mode.usesActivityLayout
+                    tapToSelect: mode.usesActivityLayout,
+                    showArea: !dailyGrouped
                 )
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(title.localized(in: locale))
@@ -748,18 +794,24 @@ private struct StatsActivityDashboard: View {
                     }
                 }
                 .accessibilityIdentifier("stats-usage-chart")
-                if series.count > 1 || mode == .workspaces {
+                if series.count > 1 || dailyGrouped || mode == .workspaces {
                     ScrollView(.horizontal) {
                         HStack(spacing: 12) {
                             ForEach(series) { line in
                                 let shown = visible.isEmpty || !hiddenSeries.contains(line.id)
+                                let value = dailyGrouped && shown ? selectedIndex.map {
+                                    trendMetric.formatActivity(line.plot.values[$0], locale: locale)
+                                } : nil
                                 Button {
                                     if visible.isEmpty { hiddenSeries = [] }
                                     if hiddenSeries.contains(line.id) { hiddenSeries.remove(line.id) }
                                     else if visible.count > 1 || visible.isEmpty { hiddenSeries.insert(line.id) }
                                 } label: {
                                     Label {
-                                        Text(line.title).strikethrough(!shown)
+                                        HStack(spacing: 5) {
+                                            Text(line.title).strikethrough(!shown)
+                                            if let value { Text(value).fontWeight(.semibold).monospacedDigit() }
+                                        }
                                     } icon: {
                                         Circle().fill(line.plot.color.opacity(shown ? 1 : 0.35)).frame(width: 7, height: 7)
                                     }
@@ -767,11 +819,14 @@ private struct StatsActivityDashboard: View {
                                     .frame(minHeight: 44)
                                 }
                                 .buttonStyle(.plain)
+                                .accessibilityLabel(line.title)
+                                .accessibilityValue(value ?? "")
                                 .accessibilityAddTraits(shown ? .isSelected : [])
+                                .accessibilityIdentifier("stats-series-\(line.id)")
                             }
                         }
                     }
-                    .scrollIndicators(.hidden)
+                    .scrollIndicators(dailyGrouped ? .visible : .hidden)
                 }
             }
             if mode.usesActivityLayout, let selectedPeriod {
@@ -818,7 +873,7 @@ private struct StatsActivityDashboard: View {
             }
         case .models:
             if let period {
-                let names = Dictionary(report.byModel.map { ($0.id, $0.modelName ?? $0.id) }, uniquingKeysWith: { first, _ in first })
+                let names = modelNames
                 return sorted((period.models ?? [:]).map { id, totals in
                     modelRow(id: id, title: names[id] ?? id, totals: totals, timing: timing)
                 })

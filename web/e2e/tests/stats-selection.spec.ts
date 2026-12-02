@@ -117,6 +117,80 @@ test('selecting a usage-statistics date does not draw a focus frame', async ({ p
   await page.screenshot({ path: testInfo.outputPath('stats-date-selected.png'), fullPage: true })
 })
 
+test('daily charts show each model, workspace, and top tool', async ({ page }, testInfo) => {
+  const dates = [shiftedDateKey(-1), shiftedDateKey(0)]
+  const studio = { workspaceId: 'ws-1', workspaceName: 'Studio' }
+  const lab = { workspaceId: 'ws-lab', workspaceName: 'Lab' }
+  const alpha = totals(120_000, 1_000, 3, 5)
+  const beta = totals(240_000, 2_000, 5, 6)
+  alpha.tokens.cachedRead = 200
+  beta.tokens.cachedRead = 960
+  const firstDayTotals = totals(360_000, 3_000, 8, 11)
+  firstDayTotals.tokens.cachedRead = alpha.tokens.cachedRead + beta.tokens.cachedRead
+  const nextDayAlpha = totals(180_000, 1_500, 4, 55)
+  // The report orders tools by time spent. The trend ranks them by calls.
+  const byTool = Array.from({ length: 11 }, (_, i) => ({ toolKey: `tool-${i + 1}`, count: i + 1, totalMs: (11 - i) * 1_000 }))
+  const periods = [
+    {
+      date: dates[0], startAt: Date.parse(dates[0]), totals: firstDayTotals, detailedTurns: 8,
+      models: { alpha, beta }, workspaces: [{ ...studio, workspaceId: 'ws-old-studio', ...alpha }, { ...lab, ...beta }],
+      tools: byTool.map((tool) => ({ ...tool, count: 1, totalMs: tool.count === 1 ? tool.totalMs : 500 })),
+    },
+    {
+      date: dates[1], startAt: Date.parse(dates[1]), totals: nextDayAlpha, detailedTurns: 4,
+      models: { alpha: nextDayAlpha }, workspaces: [{ ...studio, ...nextDayAlpha }],
+      tools: byTool.filter((tool) => tool.count > 1).map((tool) => ({ ...tool, count: tool.count - 1, totalMs: tool.totalMs - 500 })),
+    },
+  ]
+  const alphaTotal = totals(300_000, 2_500, 7, 60)
+  alphaTotal.tokens.cachedRead = alpha.tokens.cachedRead
+  const rangeTotals = totals(540_000, 4_500, 12, 66)
+  rangeTotals.tokens.cachedRead = firstDayTotals.tokens.cachedRead
+  await page.route('**/api/v1/stats/usage**', route => route.fulfill({ json: {
+    byWorkspace: [{ ...studio, ...alphaTotal }, { ...lab, ...beta }],
+    byModel: [{ modelId: 'alpha', modelName: 'Model A', ...alphaTotal }, { modelId: 'beta', modelName: 'Model B', ...beta }],
+    byTool,
+    dashboard: { hourly: false, totals: { tokens: 0 }, agents: {}, models: [], periods: [] },
+    activity: { hourly: false, totals: rangeTotals, detailedTurns: 12, agentTokens: {}, periods },
+  } }))
+  await page.goto('/?workspaceId=ws-1&view=stats')
+
+  const stats = page.locator('main.stats-page')
+  const tabs = stats.getByRole('group', { name: 'View', exact: true })
+  const chart = stats.locator('section.usage-chart')
+  const legend = chart.locator('.stats-trend-legend')
+  const days = chart.getByRole('group', { name: /Usage trend by day/ }).getByRole('button')
+
+  await tabs.getByRole('button', { name: 'Duration', exact: true }).click()
+  await expect(legend.getByRole('button')).toHaveText(['Model A', 'Model B'])
+  await days.first().click()
+  await expect(legend.locator('b')).toHaveText(['2m', '4m'])
+  const betaLine = legend.getByRole('button', { name: /Model B/ })
+  await betaLine.click()
+  await expect(betaLine).toHaveAttribute('aria-pressed', 'false')
+  await expect(chart.locator('svg path[stroke-width="2"]')).toHaveCount(1)
+
+  await tabs.getByRole('button', { name: 'Turn', exact: true }).click()
+  await expect(legend.getByRole('button')).toHaveText(['Lab', 'Studio'])
+  await days.first().click()
+  await expect(legend.locator('b')).toHaveText(['5', '3'])
+  await days.last().click()
+  await expect(legend.locator('b')).toHaveText(['0', '4'])
+
+  await tabs.getByRole('button', { name: 'Tool Calls', exact: true }).click()
+  await expect(legend.getByRole('button')).toHaveText(Array.from({ length: 10 }, (_, i) => `tool-${11 - i}`))
+  await days.last().click()
+  await expect(legend.locator('b')).toHaveText(Array.from({ length: 10 }, (_, i) => String(10 - i)))
+  await page.screenshot({ path: testInfo.outputPath('daily-tool-trends.png'), fullPage: true })
+
+  await tabs.getByRole('button', { name: 'Cache', exact: true }).click()
+  await expect(legend.getByRole('button')).toHaveText(['Model A', 'Model B'])
+  await days.first().click()
+  await expect(legend.locator('b')).toHaveText(['25%', '60%'])
+  await days.last().click()
+  await expect(legend.locator('b')).toHaveText(['0%', '—'])
+})
+
 test('workspace trends and the single breakdown follow the chosen metric and period', async ({ page }, testInfo) => {
   const dates = [shiftedDateKey(-1), shiftedDateKey(0)]
   const studio = { workspaceId: 'ws-1', workspaceName: 'Studio' }

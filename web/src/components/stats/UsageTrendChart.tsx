@@ -28,6 +28,7 @@ interface UsageTrendChartProps {
   axisWidth?: number;
   minimumStep?: number;
   axisMaximum?: number;
+  showArea?: boolean;
 }
 
 function smoothLine(points: PlotPoint[]) {
@@ -54,7 +55,7 @@ function smoothLine(points: PlotPoint[]) {
 
 export function UsageTrendChart({
   periods, series, label, selectedIndex, allowNoSelection = false, onSelect, formatAxis,
-  axisWidth = 54, minimumStep = 1, axisMaximum,
+  axisWidth = 54, minimumStep = 1, axisMaximum, showArea = true,
 }: UsageTrendChartProps) {
   const chartRef = useRef<HTMLDivElement>(null);
   const hitboxes = useRef<Array<SVGRectElement | null>>([]);
@@ -125,7 +126,7 @@ export function UsageTrendChart({
               if (path.length === 1) return <circle key={first.x} cx={first.x} cy={first.y} r={3} fill={entry.color} />;
               const line = smoothLine(path);
               return <g key={first.x}>
-                <path fill={entry.color} fillOpacity="0.12" d={`${line} L${last.x},${baseline} L${first.x},${baseline} Z`} />
+                {showArea && <path fill={entry.color} fillOpacity="0.12" d={`${line} L${last.x},${baseline} L${first.x},${baseline} Z`} />}
                 <path fill="none" stroke={entry.color} strokeWidth="2" d={line} />
               </g>;
             })}

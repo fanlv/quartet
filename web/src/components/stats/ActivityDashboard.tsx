@@ -89,6 +89,7 @@ export interface ActivityRows {
 }
 
 const COLORS = ['var(--chart-blue)', 'var(--chart-orange)', 'var(--chart-violet)', 'var(--chart-rose)', 'var(--chart-cyan)', 'var(--chart-amber)'];
+const GROUPED_COLORS = [...COLORS, 'var(--chart-graphite)', 'var(--accent-deep)', 'var(--danger)', 'var(--chart-lime)'];
 const GROUPS: Record<ActivityMode, Group[]> = {
   tokens: ['models', 'periods'],
   duration: ['models', 'workspaces'],
@@ -162,6 +163,38 @@ function workspaceValue(entries: Workspace[], key: ActivityMode) {
 
 function modelName(id: string, unknown: string) {
   return !id || id === '(unknown model)' || id === '__unknown_model__' ? unknown : id;
+}
+
+interface ActivitySeries {
+  id: string;
+  title: string;
+  color: string;
+  values: (number | null)[];
+}
+
+function periodModelIds(periods: ActivityPeriod[]) {
+  return [...new Set(periods.flatMap((period) => Object.keys(period.models ?? {})))].sort();
+}
+
+function modelSeries(periods: ActivityPeriod[], mode: 'duration' | 'cache', title: (id: string) => string): ActivitySeries[] {
+  return periodModelIds(periods).map((id, index) => ({
+    id: `model:${id}`, title: title(id), color: GROUPED_COLORS[index % GROUPED_COLORS.length],
+    values: periods.map((period) => {
+      const row = period.models && Object.hasOwn(period.models, id) ? period.models[id] : undefined;
+      if (mode === 'cache') return row ? cacheRate(row.tokens) : null;
+      if (period.partial && (!row || !hasTiming(period))) return null;
+      return row?.totalMs ?? 0;
+    }),
+  }));
+}
+
+function toolSeries(periods: ActivityPeriod[], tools: Tool[]): ActivitySeries[] {
+  const topTools = tools.filter((tool) => tool.count > 0).sort((a, b) => b.count - a.count).slice(0, 10);
+  const counts = periods.map((period) => new Map(period.tools?.map((tool) => [tool.toolKey, tool.count])));
+  return topTools.map(({ toolKey }, index) => ({
+    id: `tool:${toolKey}`, title: toolKey, color: GROUPED_COLORS[index],
+    values: periods.map((period, i) => counts[i].get(toolKey) ?? (period.partial ? null : 0)),
+  }));
 }
 
 const TOKEN_FIELDS = ['input', 'output', 'cachedRead', 'cachedWrite', 'reasoning', 'imageEstimate'] as const;
@@ -241,6 +274,7 @@ export function ActivityDashboard({ activity, rows, mode, workspaceMetric, onWor
   const metricLabel = t(`stats.activity.metric.${mode}`);
   const trendMode = mode === 'workspaces' ? workspaceMetric : mode;
   const tokensMode = mode === 'tokens';
+  const dailyGrouped = !hourly && !tokensMode && mode !== 'workspaces';
   const trendMetricLabel = t(`stats.activity.metric.${trendMode}`);
   const chartTitle = t(`stats.activity.${hourly ? 'hourly' : 'daily'}.${mode}`);
   const timeLabel = t(hourly ? 'stats.dashboard.hours' : 'stats.dashboard.periods');
@@ -261,20 +295,28 @@ export function ActivityDashboard({ activity, rows, mode, workspaceMetric, onWor
     : undefined;
   const agentName = (id: string) => id ? agents?.[id]?.displayName || id : t('stats.dashboard.unattributed');
   const nameForModel = (id: string) => modelName(id, t('stats.unknownModel'));
-  const byAgent = tokensMode && tokenTrend === 'agents';
-  const subSeries = byAgent ? Object.keys(activity.agentTokens)
-    : tokensMode ? [...new Set(periods.flatMap((period) => Object.keys(period.models ?? {})))] : [];
-  const workspaceSeries = mode === 'workspaces' && workspaceUsage && Array.from(workspaceUsage.identities, ([id, workspace]) => ({
-    id, title: workspace.workspaceName || id, color: workspaceColor(id),
-    values: periods.map((period, index) => {
-      const entries = workspaceUsage.byPeriod[index].get(id);
-      if (period.partial && (!entries || (needsTiming(workspaceMetric) && !hasTiming(period)))) return null;
-      return entries ? workspaceValue(entries, workspaceMetric) : 0;
-    }),
-  })).sort((a, b) => a.title.localeCompare(b.title, locale));
-  const series = (workspaceSeries || [
-    { id: 'total', title: t('stats.chart.totalLabel'), color: 'var(--accent)', values: periods.map((period) => periodValue(period, mode)) },
-    ...subSeries.sort().map((id, index) => ({
+  const modelNames = new Map(rows.byModel.map((row) => [row.modelId, row.modelName || row.modelId]));
+  const trendSeries = (): ActivitySeries[] => {
+    if (workspaceUsage && (mode === 'workspaces' || (dailyGrouped && mode === 'turns'))) {
+      return Array.from(workspaceUsage.identities, ([id, workspace]) => ({
+        id, title: workspace.workspaceName || id, color: workspaceColor(id),
+        values: periods.map((period, index) => {
+          const entries = workspaceUsage.byPeriod[index].get(id);
+          if (period.partial && (!entries || (needsTiming(trendMode) && !hasTiming(period)))) return null;
+          return entries ? workspaceValue(entries, trendMode) : 0;
+        }),
+      })).sort((a, b) => a.title.localeCompare(b.title, locale));
+    }
+    if (dailyGrouped && (mode === 'duration' || mode === 'cache')) {
+      return modelSeries(periods, mode, (id) => nameForModel(modelNames.get(id) ?? id));
+    }
+    if (dailyGrouped && mode === 'tools') return toolSeries(periods, rows.byTool);
+
+    const total = { id: 'total', title: t('stats.chart.totalLabel'), color: 'var(--accent)', values: periods.map((period) => periodValue(period, mode)) };
+    if (!tokensMode) return [total];
+    const byAgent = tokenTrend === 'agents';
+    const ids = byAgent ? Object.keys(activity.agentTokens).sort() : periodModelIds(periods);
+    return [total, ...ids.map((id, index) => ({
       id: `${byAgent ? 'agent' : 'model'}:${id}`, title: byAgent ? agentName(id) : nameForModel(id),
       color: COLORS[index % COLORS.length],
       values: periods.map((period) => {
@@ -282,8 +324,9 @@ export function ActivityDashboard({ activity, rows, mode, workspaceMetric, onWor
         if (byAgent) return period.agentTokens?.[id] ?? 0;
         return period.models?.[id]?.tokens.total ?? 0;
       }),
-    })),
-  ]).filter((entry) => entry.values.some((value) => value != null));
+    }))];
+  };
+  const series = trendSeries().filter((entry) => entry.values.some((value) => value != null));
   const visible = series.filter((entry) => !hidden.has(entry.id));
   const selectedIndex = periods.findIndex((period) => period.startAt === startAt);
   const chartIndex = selectedIndex < 0 && tokensMode ? periods.length - 1 : selectedIndex;
@@ -324,8 +367,7 @@ export function ActivityDashboard({ activity, rows, mode, workspaceMetric, onWor
         return rows.byWorkspace.map((workspace) => workspaceRow(workspace, [workspace]));
       case 'models': {
         if (!detailPeriod) return rows.byModel.map((row) => modelRow(row.modelId, row, row.modelName || row.modelId));
-        const names = new Map(rows.byModel.map((row) => [row.modelId, row.modelName || row.modelId]));
-        return Object.entries(detailPeriod.models ?? {}).map(([id, values]) => modelRow(id, values, names.get(id)));
+        return Object.entries(detailPeriod.models ?? {}).map(([id, values]) => modelRow(id, values, modelNames.get(id)));
       }
       case 'periods':
         return periods.filter((period) => period.workspaces?.length || period.partial).reverse().map((period) => ({
@@ -401,13 +443,19 @@ export function ActivityDashboard({ activity, rows, mode, workspaceMetric, onWor
           axisWidth={mode === 'duration' ? 68 : undefined}
           minimumStep={mode === 'duration' ? 1000 : undefined}
           axisMaximum={mode === 'cache' ? 1 : undefined}
-        /> : <p className="usage-chart-empty usage-muted">{t(mode === 'cache' ? 'stats.tokens.cacheUnavailable' : 'stats.noDataInRange')}</p>}
-        {(series.length > 1 || (mode === 'workspaces' && series.length > 0)) && <div className="stats-trend-legend">
-          {series.map(({ id, title, color }) => <button key={id} type="button"
-            className={`stats-trend-legend-item${hidden.has(id) && visible.length ? ' muted' : ''}`}
-            aria-pressed={!hidden.has(id) || visible.length === 0} onClick={() => toggleSeries(id)}>
-            <span className="usage-dot" aria-hidden="true" style={{ backgroundColor: color }} /><span>{title}</span>
-          </button>)}
+          showArea={!dailyGrouped}
+        /> : <p className="usage-chart-empty usage-muted">{t(mode === 'cache' ? 'stats.tokens.cacheUnavailable'
+          : mode === 'tools' ? 'stats.tools.noToolsInRange' : 'stats.noDataInRange')}</p>}
+        {series.length > 0 && (series.length > 1 || dailyGrouped || mode === 'workspaces') && <div className="stats-trend-legend">
+          {series.map(({ id, title, color, values }) => {
+            const shown = !hidden.has(id) || visible.length === 0;
+            const value = dailyGrouped && shown && selectedIndex >= 0 ? format(values[selectedIndex], trendMode) : undefined;
+            return <button key={id} type="button" className={`stats-trend-legend-item${shown ? '' : ' muted'}`}
+              aria-label={title} aria-description={value} aria-pressed={shown} onClick={() => toggleSeries(id)}>
+              <span className="usage-dot" aria-hidden="true" style={{ backgroundColor: color }} /><span>{title}</span>
+              {value !== undefined && <b>{value}</b>}
+            </button>;
+          })}
         </div>}
         {!tokensMode && selected && <div className="usage-chart-caption">
           <strong>{selectedDate}</strong>

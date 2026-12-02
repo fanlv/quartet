@@ -527,6 +527,7 @@ struct StatsTrendPlot: View {
     var minimumScale: Double = 1
     var axisMaximum: Double?
     var tapToSelect = false
+    var showArea = true
 
     private var chartSelection: Binding<Double?> {
         Binding(
@@ -558,14 +559,16 @@ struct StatsTrendPlot: View {
                 ForEach(line.points) { point in
                     if !point.isIsolated {
                         let key = "\(line.id):\(point.run)"
-                        AreaMark(
-                            x: .value("Period", Double(point.index)),
-                            yStart: .value("Baseline", 0),
-                            yEnd: .value("Usage", point.value),
-                            series: .value("Series", key)
-                        )
-                        .foregroundStyle(line.color.opacity(0.12))
-                        .interpolationMethod(.monotone)
+                        if showArea {
+                            AreaMark(
+                                x: .value("Period", Double(point.index)),
+                                yStart: .value("Baseline", 0),
+                                yEnd: .value("Usage", point.value),
+                                series: .value("Series", key)
+                            )
+                            .foregroundStyle(line.color.opacity(0.12))
+                            .interpolationMethod(.monotone)
+                        }
                         LineMark(
                             x: .value("Period", Double(point.index)),
                             y: .value("Usage", point.value),

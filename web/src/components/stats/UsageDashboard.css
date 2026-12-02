@@ -264,13 +264,17 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  max-width: 100%;
   padding: 4px 0;
   border: 0;
   background: transparent;
   color: var(--fg);
   font-size: var(--text-caption);
+  text-align: start;
+  overflow-wrap: anywhere;
   cursor: pointer;
 }
+.stats-trend-legend-item b { flex: none; font-variant-numeric: tabular-nums; }
 .stats-trend-legend-item.muted { color: var(--muted); text-decoration: line-through; }
 .stats-trend-legend-item.muted .usage-dot { opacity: 0.35; }
 

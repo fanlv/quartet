@@ -500,6 +500,27 @@ final class QuartetUITests: XCTestCase {
         app.buttons["stats-mode-duration"].tap()
         XCTAssertTrue(app.staticTexts["Daily Duration"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.staticTexts["Total time"].exists)
+        XCTAssertTrue(app.buttons["stats-series-model:gpt-5.4"].exists)
+        XCTAssertTrue(app.buttons["stats-series-model:gpt-5.6"].exists)
+
+        let dailyTrends = [
+            ("turns", "Daily Turns", ["ws-lab", "ws-studio"]),
+            ("tools", "Daily Tool Calls", ["tool:exec_command", "tool:apply_patch", "tool:view_image"]),
+            ("cache", "Daily cache hit rate", ["model:gpt-5.4", "model:gpt-5.6"])
+        ]
+        for (mode, title, series) in dailyTrends {
+            modes.tap()
+            app.buttons["stats-mode-\(mode)"].tap()
+            XCTAssertTrue(app.staticTexts[title].waitForExistence(timeout: 3))
+            for id in series {
+                XCTAssertTrue(app.buttons["stats-series-\(id)"].exists, id)
+            }
+        }
+        let chart = app.descendants(matching: .any)["stats-usage-chart"]
+        chart.coordinate(withNormalizedOffset: CGVector(dx: 0.99, dy: 0.45)).tap()
+        XCTAssertEqual(app.buttons["stats-series-model:gpt-5.6"].value as? String, "25.9%")
+        XCTAssertEqual(app.buttons["stats-series-model:gpt-5.4"].value as? String, "—")
+
         modes.tap()
         app.buttons["stats-mode-tokens"].tap()
         XCTAssertTrue(app.staticTexts["Daily tokens"].waitForExistence(timeout: 3))
