@@ -7,6 +7,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"sync"
 	"time"
@@ -18,6 +19,8 @@ import (
 )
 
 var ErrBusy = errors.New("another proxy operation is in progress")
+
+const proxyOperationTimeout = 20 * time.Minute
 
 type Action struct {
 	Kind           string `json:"kind"`
@@ -51,6 +54,7 @@ type Service struct {
 	warpLogin       warpLogin
 	warpConnections int
 	warpIdle        chan struct{}
+	warpCancelPipe  *os.File
 }
 
 func New(ctx context.Context, serve bool) *Service {
@@ -163,6 +167,7 @@ func (s *Service) Status() model.AgentProxyStatus {
 	for _, subscription := range s.state.Subscriptions {
 		row := model.AgentProxySubscriptionStatus{
 			ID: subscription.ID, Name: subscription.Name, UpdatedAt: subscription.UpdatedAt,
+			Quota:  subscription.Quota,
 			Issues: subscription.Issues, Changes: subscription.Changes, Error: subscription.Error,
 			Nodes: make([]model.AgentProxyNodeStatus, 0, len(subscription.Nodes)),
 		}
@@ -223,12 +228,23 @@ func (s *Service) start(action Action, restoring bool) error {
 	}
 	s.operation = &model.AgentProxyOperation{ID: uuid.NewString(), Kind: action.Kind, Phase: "working"}
 	go func() {
-		ctx, cancel := context.WithTimeout(s.ctx, 20*time.Minute)
-		defer cancel()
+		ctx := s.ctx
+		macOSWarpDownload := runtime.GOOS == "darwin" &&
+			slices.Contains([]string{"warp-authorize-install", "warp-install", "warp-update"}, action.Kind)
+		if !macOSWarpDownload {
+			timed, cancel := context.WithTimeout(ctx, proxyOperationTimeout)
+			defer cancel()
+			ctx = timed
+		}
 		err := s.run(ctx, action)
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		s.operation.Phase = "done"
+		s.operation.CanCancel = false
+		if errors.Is(err, errWarpDownloadCancelled) {
+			s.operation.Cancelled = true
+			return
+		}
 		if err != nil {
 			s.operation.Phase, s.operation.Error = "failed", err.Error()
 			if restoring && s.state.Enabled && s.core == nil {
@@ -247,6 +263,7 @@ func (s *Service) progress(phase string, completed, total int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.operation.Phase, s.operation.Completed, s.operation.Total = phase, completed, total
+	s.operation.CanCancel = false
 }
 
 func (s *Service) run(ctx context.Context, action Action) error {

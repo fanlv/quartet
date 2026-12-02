@@ -26,7 +26,7 @@ func (s *serviceImpl) SetUsageRecorder(r usagestats.Recorder) {
 // the per-step or session model has moved on.
 //
 // Called when an interactive or Graph Agent turn finishes.
-func (s *serviceImpl) recordUsageSnapshot(job *model.Job, handler *agentEventHandler, modelID string, finishedAtMs, durationMs int64) {
+func (s *serviceImpl) recordUsageSnapshot(job *model.Job, handler *agentEventHandler, agentID, modelID string, finishedAtMs, durationMs int64) {
 	s.mu.RLock()
 	recorder := s.usageRecorder
 	s.mu.RUnlock()
@@ -42,5 +42,7 @@ func (s *serviceImpl) recordUsageSnapshot(job *model.Job, handler *agentEventHan
 	}
 	handler.finalizeUsageEstimate()
 	snap := handler.usage.SnapshotWithEventID(handler.usageEventID, wsID, modelID, finishedAtMs, durationMs)
+	snap.AgentID = agentID
+	snap.SessionID = handler.sessionID
 	recorder.Record(snap)
 }

@@ -319,7 +319,7 @@ final class QuartetUITests: XCTestCase {
 
             app.buttons["main-tab-3"].tap()
             XCTAssertTrue(app.navigationBars["使用统计"].waitForExistence(timeout: 3))
-            XCTAssertTrue(app.otherElements["stats-kpis"].exists)
+            XCTAssertTrue(app.staticTexts["stats-usage-total"].waitForExistence(timeout: 3))
             app.buttons["main-tab-0"].tap()
             XCTAssertTrue(app.buttons["job-job-chat-running"].waitForExistence(timeout: 3))
         }
@@ -376,7 +376,7 @@ final class QuartetUITests: XCTestCase {
         start.press(forDuration: 0.05, thenDragTo: end)
 
         XCTAssertTrue(app.navigationBars["使用统计"].waitForExistence(timeout: 2))
-        XCTAssertTrue(app.otherElements["stats-kpis"].exists)
+        XCTAssertTrue(app.staticTexts["stats-usage-total"].waitForExistence(timeout: 3))
         XCTAssertFalse(app.buttons["new-conversation-button"].exists)
     }
 
@@ -435,17 +435,20 @@ final class QuartetUITests: XCTestCase {
 
         app.buttons["main-tab-3"].tap()
         XCTAssertTrue(app.navigationBars["使用统计"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["stats-usage-total"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["每日费用"].exists)
+        let modes = app.segmentedControls["stats-mode"]
+        XCTAssertEqual(modes.buttons.count, 3)
+        modes.buttons["stats-mode-tokens"].tap()
+        XCTAssertTrue(app.staticTexts["每日 Token"].exists)
+        app.buttons["stats-range-24h"].tap()
+        XCTAssertTrue(app.staticTexts["每小时 Token"].waitForExistence(timeout: 3))
+        modes.buttons["stats-mode-activity"].tap()
         XCTAssertTrue(app.otherElements["stats-kpis"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.staticTexts["总耗时"].exists)
         XCTAssertTrue(app.staticTexts["Turn"].exists)
         XCTAssertTrue(app.staticTexts["缓存命中率"].exists)
         XCTAssertTrue(app.staticTexts["工作区"].exists)
-        let agentUsage = app.otherElements["stats-agent-usage"]
-        for _ in 0..<3 where !agentUsage.exists { app.swipeUp() }
-        XCTAssertTrue(agentUsage.waitForExistence(timeout: 2))
-        XCTAssertTrue(app.staticTexts["Agent 版本与套餐"].exists)
-        XCTAssertTrue(app.staticTexts["Claude"].exists)
-        XCTAssertTrue(app.staticTexts["Max"].exists)
         let trend = app.otherElements["stats-trend"]
         for _ in 0..<3 where !trend.exists { app.swipeUp() }
         XCTAssertTrue(trend.waitForExistence(timeout: 2))
@@ -461,16 +464,16 @@ final class QuartetUITests: XCTestCase {
         XCTAssertTrue(app.buttons["main-tab-3"].waitForExistence(timeout: 5))
         app.buttons["main-tab-3"].tap()
         XCTAssertTrue(app.navigationBars["Usage Statistics"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["stats-usage-total"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["Daily cost"].exists)
+        let modes = app.segmentedControls["stats-mode"]
+        XCTAssertEqual(modes.buttons.count, 3)
+        modes.buttons["stats-mode-activity"].tap()
         XCTAssertTrue(app.otherElements["stats-kpis"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.staticTexts["Total time"].exists)
         XCTAssertTrue(app.staticTexts["Turn"].exists)
         XCTAssertTrue(app.staticTexts["Cache hit rate"].exists)
         XCTAssertTrue(app.staticTexts["Workspaces"].exists)
-        let agentUsage = app.otherElements["stats-agent-usage"]
-        for _ in 0..<3 where !agentUsage.exists { app.swipeUp() }
-        XCTAssertTrue(agentUsage.waitForExistence(timeout: 2))
-        XCTAssertTrue(app.staticTexts["Agent Versions & Plans"].exists)
-        XCTAssertTrue(app.staticTexts["Plan"].exists)
         let dailyTokens = app.staticTexts["Daily tokens"]
         for _ in 0..<3 where !dailyTokens.exists { app.swipeUp() }
         XCTAssertTrue(dailyTokens.waitForExistence(timeout: 2))
@@ -718,23 +721,29 @@ final class QuartetUITests: XCTestCase {
     func testLiveBackendMessagePagination() throws {
         let env = ProcessInfo.processInfo.environment
         let server = env["QUARTET_SERVER"] ?? "http://127.0.0.1:8090/"
-        let user = env["QUARTET_USER"] ?? "fanlv"
-        let pass = env["QUARTET_PASS"] ?? "fanlv1988."
+        guard let jobLabel = env["QUARTET_PAGINATION_JOB_LABEL"], !jobLabel.isEmpty,
+              let earliestText = env["QUARTET_PAGINATION_EARLIEST_TEXT"], !earliestText.isEmpty else {
+            throw XCTSkip("Set QUARTET_PAGINATION_JOB_LABEL and QUARTET_PAGINATION_EARLIEST_TEXT for a seeded chat.")
+        }
 
         app.launch()
 
         let serverField = app.textFields["connection-server"]
         if serverField.waitForExistence(timeout: 5) {
+            guard let username = env["QUARTET_USER"], !username.isEmpty,
+                  let password = env["QUARTET_PASS"], !password.isEmpty else {
+                throw XCTSkip("Set QUARTET_USER and QUARTET_PASS to log in to the test backend.")
+            }
             serverField.tap()
-            serverField.clearAndTypeText(ProcessInfo.processInfo.environment["QUARTET_SERVER"] ?? "http://127.0.0.1:8090/")
+            serverField.clearAndTypeText(server)
 
             let userField = app.textFields["connection-username"]
             userField.tap()
-            userField.clearAndTypeText(ProcessInfo.processInfo.environment["QUARTET_USER"] ?? "fanlv")
+            userField.clearAndTypeText(username)
 
             let passField = app.secureTextFields["connection-password"]
             passField.tap()
-            passField.typeText(ProcessInfo.processInfo.environment["QUARTET_PASS"] ?? "fanlv1988.")
+            passField.typeText(password)
 
             app.buttons["connection-submit"].tap()
             let httpConfirm = app.buttons["继续连接"]
@@ -746,7 +755,7 @@ final class QuartetUITests: XCTestCase {
         XCTAssertTrue(app.buttons["main-tab-0"].waitForExistence(timeout: 20))
 
         let targetJob = app.buttons.matching(
-            NSPredicate(format: "label CONTAINS %@", "node")
+            NSPredicate(format: "label CONTAINS %@", jobLabel)
         ).firstMatch
         XCTAssertTrue(targetJob.waitForExistence(timeout: 10), "Target node job not found in dashboard")
         targetJob.tap()
@@ -754,7 +763,7 @@ final class QuartetUITests: XCTestCase {
         XCTAssertTrue(app.textFields["chat-composer"].waitForExistence(timeout: 15))
 
         let earliestMessage = app.staticTexts.matching(
-            NSPredicate(format: "label CONTAINS %@", "我来帮你排查")
+            NSPredicate(format: "label CONTAINS %@", earliestText)
         ).firstMatch
 
         XCTAssertFalse(earliestMessage.exists, "The earliest message should not be visible before pagination")
@@ -1113,13 +1122,15 @@ final class QuartetScreenshotCapture: XCTestCase {
         }
         let env = ProcessInfo.processInfo.environment
         let server = env["QUARTET_SHOT_SERVER"] ?? "http://127.0.0.1:8090/"
-        let user = env["QUARTET_SHOT_USER"] ?? "demo"
-        let pass = env["QUARTET_SHOT_PASS"] ?? "QuartetDemo!2026"
         continueAfterFailure = true
         app.launch()
 
         let serverField = app.textFields["connection-server"]
         if serverField.waitForExistence(timeout: 20) {
+            guard let username = env["QUARTET_SHOT_USER"], !username.isEmpty,
+                  let password = env["QUARTET_SHOT_PASS"], !password.isEmpty else {
+                throw XCTSkip("Set QUARTET_SHOT_USER and QUARTET_SHOT_PASS to log in to the test backend.")
+            }
             serverField.tap()
             serverField.press(forDuration: 0.9)
             if app.menuItems["全选"].waitForExistence(timeout: 1.2) {
@@ -1131,11 +1142,11 @@ final class QuartetScreenshotCapture: XCTestCase {
 
             let userField = app.textFields["connection-username"]
             userField.tap()
-            userField.typeText(user)
+            userField.typeText(username)
 
             let passField = app.secureTextFields["connection-password"]
             passField.tap()
-            passField.typeText(pass)
+            passField.typeText(password)
 
             capture("ios-connect", settle: 0.8)
 

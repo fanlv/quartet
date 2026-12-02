@@ -1,0 +1,219 @@
+.stats-toolbar.usage-toolbar {
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 9px 20px;
+  border-color: var(--border-strong);
+}
+
+.usage-scopes,
+.usage-actions {
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.usage-scopes select {
+  max-width: min(180px, 100%);
+  min-height: var(--compact-control-height);
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--fg);
+  font: inherit;
+  font-size: var(--text-control);
+  text-overflow: ellipsis;
+}
+
+.usage-segmented.stats-segmented {
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 2px;
+  gap: 2px;
+  background: var(--elevated);
+  border: 0;
+}
+
+.usage-segmented .stats-segmented-btn {
+  min-height: 30px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 4px;
+  font-size: var(--text-control);
+  font-weight: 550;
+  background: transparent;
+  color: var(--muted);
+}
+
+.usage-segmented .stats-segmented-btn:hover,
+.usage-segmented .stats-segmented-btn.active {
+  color: var(--fg);
+  background: var(--surface);
+}
+
+.usage-segmented .stats-segmented-btn.active {
+  box-shadow: 0 1px 2px var(--border);
+}
+
+.usage-refresh {
+  width: var(--compact-control-height);
+  height: var(--compact-control-height);
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.usage-refresh:hover { background: var(--elevated); }
+.usage-refresh:disabled { opacity: 0.45; cursor: default; }
+
+.usage-toolbar .stats-custom-range { flex-basis: 100%; width: 100%; max-width: 340px; }
+
+.usage-dashboard {
+  width: min(100%, 1080px);
+  margin: 0 auto;
+  padding: 10px 8px 24px;
+  font-variant-numeric: tabular-nums;
+}
+
+.usage-dashboard h2,
+.usage-chart h2 {
+  font-size: var(--text-heading);
+  font-weight: 650;
+  margin-bottom: 12px;
+}
+
+.usage-muted { color: var(--muted); }
+
+.usage-overview {
+  display: grid;
+  grid-template-columns: minmax(190px, 0.85fr) minmax(0, 1.85fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.usage-big-number {
+  color: var(--fg);
+  font-size: var(--text-title);
+  font-weight: 750;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.usage-headline-meta,
+.usage-agent-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  font-size: var(--text-caption);
+  margin-top: 4px;
+}
+
+.usage-coverage { margin-top: 8px; font-size: var(--text-control); }
+.usage-pricing-error { margin-bottom: 12px; font-size: var(--text-control); }
+.usage-pricing-error summary { cursor: pointer; color: var(--muted); }
+.usage-pricing-error div { overflow-wrap: anywhere; white-space: pre-wrap; }
+
+.usage-agents {
+  display: grid;
+  gap: 14px;
+  list-style: none;
+  margin-top: 18px;
+}
+
+.usage-agent-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  font-size: var(--text-body);
+}
+
+.usage-agent-row strong { white-space: nowrap; font-weight: 650; }
+.usage-agent-name,
+.usage-detail-label { display: flex; min-width: 0; align-items: center; gap: 7px; overflow-wrap: anywhere; }
+.usage-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.usage-agent-icon { display: block; width: 16px; height: 16px; object-fit: contain; border-radius: 3px; flex: none; }
+
+.usage-chart-plot { min-width: 0; overflow: hidden; }
+.usage-chart-plot svg { display: block; }
+.usage-axis { font-size: var(--text-caption); fill: var(--muted); pointer-events: none; }
+.usage-axis line { stroke: var(--border-strong); stroke-width: 1; }
+.usage-chart-guide { stroke: var(--muted); stroke-dasharray: 4 3; pointer-events: none; }
+.usage-chart-hitbox { cursor: pointer; }
+.usage-chart-hitbox:focus { outline: none; }
+.usage-chart-hitbox:focus-visible { fill: var(--accent-soft); }
+.usage-chart-caption {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  color: var(--muted);
+  font-size: var(--text-caption);
+}
+.usage-chart-caption b,
+.usage-chart-caption strong { color: var(--fg); }
+.usage-chart-empty {
+  display: grid;
+  min-height: 148px;
+  padding: 14px;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  text-align: center;
+}
+
+.usage-section { margin-top: 24px; }
+.usage-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(128px, 100%), 1fr));
+  gap: 12px 24px;
+}
+.usage-totals dt { color: var(--muted); font-size: var(--text-control); }
+.usage-totals dd { margin: 3px 0 0; font-size: var(--text-heading); font-weight: 650; }
+
+.usage-stack {
+  display: flex;
+  gap: 2px;
+  height: 9px;
+  max-width: 520px;
+  overflow: hidden;
+  border-radius: 6px;
+}
+.usage-stack span { flex-basis: 0; min-width: 0; }
+.usage-category-labels { display: flex; gap: 6px 16px; flex-wrap: wrap; margin-top: 8px; list-style: none; }
+.usage-category-labels li { display: inline-flex; align-items: center; gap: 5px; font-size: var(--text-control); }
+
+.usage-details-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 7px; gap: 10px; }
+.usage-details-head h2 { margin-bottom: 0; }
+.usage-details { width: 100%; border-collapse: collapse; text-align: right; font-size: var(--text-control); }
+.usage-details th,
+.usage-details td { padding: 8px 6px; border-bottom: 1px solid var(--border); }
+.usage-details th:first-child { text-align: left; padding-left: 0; }
+.usage-details td { white-space: nowrap; }
+.usage-details tbody th { font-weight: 550; width: 100%; }
+.usage-details thead th { color: var(--muted); font-size: var(--text-caption); font-weight: 500; white-space: nowrap; }
+.usage-details small { font-size: var(--text-caption); font-weight: 400; }
+.usage-share-track {
+  display: block;
+  height: 2px;
+  width: min(100%, 190px);
+  margin-top: 5px;
+  background: currentColor;
+  transform: scaleX(var(--usage-share));
+  transform-origin: left;
+}
+
+@media (max-width: 680px) {
+  .stats-toolbar.usage-toolbar { padding: 8px 12px; }
+  .stats-body:has(> .usage-dashboard) { padding: 14px 12px 24px; }
+  .usage-dashboard { padding-inline: 0; }
+  .usage-overview { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .usage-segmented .stats-segmented-btn,
+  .usage-scopes select { min-height: 40px; }
+  .usage-refresh { width: 44px; height: 44px; }
+}

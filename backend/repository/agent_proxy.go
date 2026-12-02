@@ -30,14 +30,15 @@ type AgentProxySelection struct {
 }
 
 type AgentProxySubscription struct {
-	ID        string                  `json:"id"`
-	Name      string                  `json:"name"`
-	URL       string                  `json:"url"`
-	UpdatedAt time.Time               `json:"updated_at"`
-	Nodes     []AgentProxyNode        `json:"nodes"`
-	Issues    []string                `json:"issues,omitempty"`
-	Changes   model.AgentProxyChanges `json:"changes"`
-	Error     string                  `json:"error,omitempty"`
+	ID        string                             `json:"id"`
+	Name      string                             `json:"name"`
+	URL       string                             `json:"url"`
+	UpdatedAt time.Time                          `json:"updated_at"`
+	Quota     *model.AgentProxySubscriptionQuota `json:"quota,omitempty"`
+	Nodes     []AgentProxyNode                   `json:"nodes"`
+	Issues    []string                           `json:"issues,omitempty"`
+	Changes   model.AgentProxyChanges            `json:"changes"`
+	Error     string                             `json:"error,omitempty"`
 }
 
 type AgentProxyNode struct {

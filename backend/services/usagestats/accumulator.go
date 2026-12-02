@@ -3,9 +3,11 @@ package usagestats
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 
 	"github.com/fanlv/quartet/backend/pkg/tokenizer"
+	"github.com/fanlv/quartet/backend/types/agui"
 	"github.com/fanlv/quartet/backend/types/chatmessage"
 )
 
@@ -23,6 +25,8 @@ type Accumulator struct {
 
 	tokens        TokenTotals
 	providerUsage bool
+	breakdown     UsageBreakdown
+	modelUsage    []turnModelUsage
 
 	// pendingTools[id] is set on OnToolCallStart and cleared on OnToolCallEnd.
 	// The map outlives the tool call only if the step ends mid-call; in that
@@ -157,6 +161,8 @@ func (a *Accumulator) SetProviderUsage(usage ProviderTokenUsage) {
 	usage.CachedWrite = max(0, usage.CachedWrite)
 	usage.Reasoning = max(0, usage.Reasoning)
 	usage.Total = max(0, usage.Total)
+	a.breakdown = normalizeUsageBreakdown(usage)
+	a.modelUsage = nil
 	if usage.Total <= 0 {
 		// A few third-party ACP adapters have emitted a non-nil usage object
 		// without filling totalTokens. Preserve the useful provider fields and
@@ -177,6 +183,55 @@ func (a *Accumulator) SetProviderUsage(usage ProviderTokenUsage) {
 	a.tokens.ReportedTurns = 1
 	a.tokens.Estimated = 0
 	a.tokens.EstimatedTurns = 0
+}
+
+func (a *Accumulator) RecordPromptUsage(usage agui.PromptUsage) {
+	if len(usage.Models) > 0 {
+		var sum UsageBreakdown
+		var reasoning int
+		models := make([]turnModelUsage, 0, len(usage.Models))
+		for _, model := range usage.Models {
+			breakdown := UsageBreakdown{
+				Input: usageInt(model.Input), CacheRead: usageInt(model.CacheRead),
+				CacheWrite: usageInt(model.CacheWrite), Output: usageInt(model.Output),
+			}
+			if breakdown.total() == 0 {
+				continue
+			}
+			sum.add(breakdown)
+			reasoning = saturatingTokenSum(reasoning, usageInt(model.Reasoning))
+			models = append(models, turnModelUsage{
+				ModelID: model.ModelID, Breakdown: breakdown, CostUSD: max(0, model.CostUSD),
+			})
+		}
+		a.SetProviderUsage(ProviderTokenUsage{
+			Total: sum.total(), Input: sum.Input, Output: sum.Output,
+			CachedRead: sum.CacheRead, CachedWrite: sum.CacheWrite, Reasoning: reasoning,
+		})
+		a.modelUsage = models
+		a.breakdown = UsageBreakdown{}
+		return
+	}
+
+	a.SetProviderUsage(ProviderTokenUsage{
+		Total: usageInt(usage.TotalTokens), Input: usageInt(usage.InputTokens),
+		Output: usageInt(usage.OutputTokens), CachedRead: optionalUsageInt(usage.CachedReadTokens),
+		CachedWrite: optionalUsageInt(usage.CachedWriteTokens), Reasoning: optionalUsageInt(usage.ThoughtTokens),
+	})
+	if usage.Partial {
+		a.breakdown = UsageBreakdown{}
+	}
+}
+
+func usageInt(value int64) int {
+	return int(min(max(0, value), int64(^uint(0)>>1)))
+}
+
+func optionalUsageInt(value *int64) int {
+	if value == nil {
+		return 0
+	}
+	return usageInt(*value)
 }
 
 // SetEstimatedUsage stores the local whole-turn fallback. It is ignored once
@@ -224,6 +279,8 @@ func (a *Accumulator) Merge(other *Accumulator) {
 	a.thoughtCount += other.thoughtCount
 	a.toolCallCount += other.toolCallCount
 	addTokenTotals(&a.tokens, &other.tokens)
+	a.breakdown.add(other.breakdown)
+	a.modelUsage = append(a.modelUsage, other.modelUsage...)
 	a.providerUsage = a.providerUsage || other.providerUsage
 	if len(other.tools) == 0 {
 		return
@@ -299,6 +356,8 @@ func (a *Accumulator) SnapshotWithEventID(eventID, workspaceID, modelID string, 
 		ToolCallCount:  a.toolCallCount,
 		Tokens:         a.tokens,
 		Tools:          tools,
+		Breakdown:      a.breakdown,
+		modelUsage:     slices.Clone(a.modelUsage),
 	}
 }
 

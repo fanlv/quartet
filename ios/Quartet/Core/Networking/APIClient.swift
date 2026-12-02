@@ -353,7 +353,10 @@ struct APIClient: @unchecked Sendable {
         from: String?,
         to: String?,
         allTime: Bool,
-        compareWithPrevious: Bool
+        compareWithPrevious: Bool,
+        dashboard: Bool = false,
+        workspaceId: String? = nil,
+        pastDay: Bool = false
     ) async throws -> UsageStatsReport {
         var query: [URLQueryItem] = []
         if let from, !from.isEmpty {
@@ -367,6 +370,15 @@ struct APIClient: @unchecked Sendable {
         }
         if compareWithPrevious {
             query.append(URLQueryItem(name: "compare", value: "1"))
+        }
+        if dashboard {
+            query.append(URLQueryItem(name: "dashboard", value: "1"))
+        }
+        if let workspaceId, !workspaceId.isEmpty {
+            query.append(URLQueryItem(name: "workspaceId", value: workspaceId))
+        }
+        if pastDay {
+            query.append(URLQueryItem(name: "hours", value: "24"))
         }
 
         let endpoint = endpointURL(path: "api/v1/stats/usage", query: query)
@@ -686,6 +698,10 @@ struct APIClient: @unchecked Sendable {
 
     func startAgentProxyOperation(_ body: AgentProxyAction) async throws -> AgentProxyStatus {
         try await request(path: "api/v1/system/agent-proxy/operations", method: "POST", body: body)
+    }
+
+    func cancelAgentProxyDownload(id: String) async throws -> AgentProxyStatus {
+        try await request(path: "api/v1/system/agent-proxy/operations/\(id)/cancel", method: "POST")
     }
 
     func deleteAgentProxySubscription(id: String) async throws -> AgentProxyStatus {

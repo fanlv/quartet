@@ -4,7 +4,7 @@
  * component styles without changing component behavior or page structure.
  */
 
-#root :is(.home-page, .chatbot-container, .graph-page, .stats-page) {
+#root :is(.home-page, .chatbot-container, .graph-page) {
   color: var(--fg);
   background: var(--canvas);
 }
@@ -397,31 +397,6 @@
   background: var(--elevated);
 }
 
-/* Statistics and graph pages use the same canvas / surface hierarchy. */
-#root .stats-page {
-  padding: 20px;
-}
-
-#root .stats-shell {
-  max-width: 1220px;
-  background: var(--canvas);
-  border-color: transparent;
-  border-radius: var(--radius-card);
-  box-shadow: none;
-}
-
-#root .stats-toolbar {
-  min-height: 58px;
-  padding: 13px 18px;
-  background: var(--surface);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-card);
-}
-
-#root .stats-body {
-  padding: 16px 0 0;
-}
-
 #root :is(.stats-kpi-card, .stats-card) {
   background: var(--surface);
   border-color: var(--border-strong);
@@ -536,9 +511,5 @@
   #root .settings-section {
     padding: 16px;
     border-radius: 14px;
-  }
-
-  #root .stats-page {
-    padding: 10px;
   }
 }

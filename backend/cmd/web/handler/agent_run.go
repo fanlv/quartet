@@ -107,7 +107,7 @@ func (h *Handler) runACPInternal(ctx context.Context, s *model.Session, userMess
 	// agent under us via concurrent eviction or Delete.
 	defer lease.Release()
 
-	return lease.Value.Run(ctx, userMessages, handler, s.JobID, report)
+	return lease.Value.Run(ctx, userMessages, handler, s.JobID, binding.AgentID, report)
 }
 
 func (h *Handler) acquireSessionExecution(

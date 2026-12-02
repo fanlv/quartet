@@ -413,10 +413,105 @@ struct UsageStatsReport: Decodable, Sendable {
     let note: String
     let failed: Bool?
     let error: String?
+    var dashboard: UsageDashboardReport?
+    var workspaces: [UsageDashboardWorkspace]?
+    var agents: [String: UsageDashboardAgent]?
+    var agentError: String?
 
     var hasData: Bool {
         !byWorkspace.isEmpty || !byModel.isEmpty || !byTool.isEmpty || !daily.isEmpty
     }
+}
+
+struct UsageDashboardReport: Decodable, Sendable {
+    let hourly: Bool
+    let totals: UsageDashboardTotals
+    let agents: [String: UsageDashboardTotals]
+    let models: [UsageDashboardModel]
+    let periods: [UsageDashboardPeriod]
+    let pricingError: String?
+}
+
+struct UsageDashboardTotals: Decodable, Sendable {
+    let tokens: Int
+    let sessions: Int?
+    let breakdown: UsageDashboardBreakdown?
+    let cost: UsageDashboardCost?
+
+    static let empty = Self(tokens: 0, sessions: nil, breakdown: nil, cost: nil)
+}
+
+struct UsageDashboardBreakdown: Decodable, Sendable {
+    let input: Int
+    let cacheRead: Int
+    let cacheWrite: Int
+    let output: Int
+}
+
+struct UsageDashboardCost: Decodable, Sendable {
+    let total: Double
+    let input: Double
+    let cacheRead: Double
+    let cacheWrite: Double
+    let output: Double
+    let cacheSavings: Double?
+    let pricedTokens: Int
+}
+
+struct UsageDashboardModel: Decodable, Sendable {
+    let agentId: String
+    let modelId: String
+    let totals: UsageDashboardTotals
+
+    private enum CodingKeys: String, CodingKey { case agentId, modelId }
+
+    init(agentId: String, modelId: String, totals: UsageDashboardTotals) {
+        self.agentId = agentId
+        self.modelId = modelId
+        self.totals = totals
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        agentId = try container.decode(String.self, forKey: .agentId)
+        modelId = try container.decode(String.self, forKey: .modelId)
+        totals = try UsageDashboardTotals(from: decoder)
+    }
+}
+
+struct UsageDashboardPeriod: Decodable, Identifiable, Sendable {
+    let startAt: Int64
+    let date: String
+    let agents: [String: UsageDashboardTotals]?
+    let totals: UsageDashboardTotals
+    var id: Int64 { startAt }
+
+    private enum CodingKeys: String, CodingKey { case startAt, date, agents }
+
+    init(startAt: Int64, date: String, agents: [String: UsageDashboardTotals]?, totals: UsageDashboardTotals) {
+        self.startAt = startAt
+        self.date = date
+        self.agents = agents
+        self.totals = totals
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        startAt = try container.decode(Int64.self, forKey: .startAt)
+        date = try container.decode(String.self, forKey: .date)
+        agents = try container.decodeIfPresent([String: UsageDashboardTotals].self, forKey: .agents)
+        totals = try UsageDashboardTotals(from: decoder)
+    }
+}
+
+struct UsageDashboardWorkspace: Decodable, Identifiable, Sendable {
+    let id: String
+    let title: String
+}
+
+struct UsageDashboardAgent: Decodable, Sendable {
+    let displayName: String
+    let iconUrl: String?
 }
 
 struct UsageStatsRange: Decodable, Hashable, Sendable {
@@ -3137,20 +3232,25 @@ struct AgentProxyStatus: Decodable, Equatable, Sendable {
 struct AgentProxyWarpStatus: Decodable, Equatable, Sendable {
     let port: Int
     let manager: Bool
+    let managerNeedsUpdate: Bool?
     let canAuthorize: Bool?
     let version: String?
     let registered: Bool
     let connected: Bool
     let localProxy: Bool
+    let localProxyPort: Int?
+    let account: String?
     let loginPending: Bool?
     let loginURL: URL?
     let latencyMS: Int?
     let error: String?
 
     enum CodingKeys: String, CodingKey {
-        case port, manager, version, registered, connected, error
+        case port, manager, version, registered, connected, account, error
+        case managerNeedsUpdate = "manager_needs_update"
         case canAuthorize = "can_authorize"
         case localProxy = "local_proxy"
+        case localProxyPort = "local_proxy_port"
         case loginPending = "login_pending"
         case loginURL = "login_url"
         case latencyMS = "latency_ms"
@@ -3163,7 +3263,14 @@ struct AgentProxyOperation: Decodable, Equatable, Sendable {
     let phase: String
     let completed: Int
     let total: Int
+    let canCancel: Bool?
+    let cancelled: Bool?
     let error: String?
+
+    enum CodingKeys: String, CodingKey {
+        case id, kind, phase, completed, total, cancelled, error
+        case canCancel = "can_cancel"
+    }
 
     var active: Bool { phase != "done" && phase != "failed" }
 }
@@ -3172,14 +3279,29 @@ struct AgentProxySubscription: Decodable, Equatable, Identifiable, Sendable {
     let id: String
     let name: String
     let updatedAt: String
+    let quota: Quota?
     let nodes: [AgentProxyNode]
     let changes: Changes
     let issues: [String]?
     let error: String?
 
     enum CodingKeys: String, CodingKey {
-        case id, name, nodes, changes, issues, error
+        case id, name, quota, nodes, changes, issues, error
         case updatedAt = "updated_at"
+    }
+
+    struct Quota: Decodable, Equatable, Sendable {
+        let remainingBytes: Int64
+        let totalBytes: Int64
+        let expiresAt: Int64?
+        let updatedAt: String
+
+        enum CodingKeys: String, CodingKey {
+            case remainingBytes = "remaining_bytes"
+            case totalBytes = "total_bytes"
+            case expiresAt = "expires_at"
+            case updatedAt = "updated_at"
+        }
     }
 
     struct Changes: Decodable, Equatable, Sendable {

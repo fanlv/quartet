@@ -204,7 +204,7 @@ function CodexQuotaDetails({ value }: { value: CodexUsage }) {
 export function AgentUsageCard({ agentType, displayName, refreshKey }: AgentUsageCardProps) {
   const provider = agentUsageProvider(agentType, displayName);
   if (provider && agentType) return <AgentQuotaCard provider={provider} command={agentType} refreshKey={refreshKey} />;
-  if (agentType) return <AgentVersionChip command={agentType} />;
+  if (agentType) return <AgentVersionChip command={agentType} refreshKey={refreshKey} />;
   return null;
 }
 
@@ -249,6 +249,15 @@ function AgentQuotaCard({ provider, command, refreshKey }: { provider: AgentUsag
     const sequence = ++requestSequence.current;
     setLoading(true);
     setError(null);
+    const probeVersion = () => {
+      void fetchAgentVersion(command).then((version) => {
+        if (sequence !== requestSequence.current) return;
+        setCachedVersion(command, version);
+        setFallbackVersion(version);
+      }).catch(() => {
+        // The quota response and its error remain usable without version metadata.
+      });
+    };
     fetchAgentUsage(p)
       .then((data) => {
         if (sequence !== requestSequence.current) return;
@@ -259,36 +268,15 @@ function AgentQuotaCard({ provider, command, refreshKey }: { provider: AgentUsag
         else if (p === 'kimi') setKimi(data.kimi ?? null);
         else if (p === 'qoder') setQoder(data.qoder ?? null);
         else if (p === 'cursor') setCursor(data.cursor ?? null);
-        else if (p === 'codebuddy') {
-          setCodebuddy(data.codebuddy ?? null);
-          // An unconfigured PAT yields a null payload — the quota view is
-          // opt-in, so fall back to the plain version chip exactly like
-          // agents without a quota view, with no error surfaced.
-          if (data.codebuddy == null) {
-            void fetchAgentVersion(command).then((version) => {
-              if (sequence !== requestSequence.current) return;
-              setCachedVersion(command, version);
-              setFallbackVersion(version);
-            }).catch(() => {
-              // No quota data and no version — the strip stays empty, which
-              // matches the pre-quota behavior for unknown versions.
-            });
-          }
-        }
+        else if (p === 'codebuddy') setCodebuddy(data.codebuddy ?? null);
+        if (!data[p]?.version) probeVersion();
       })
       .catch((reason: unknown) => {
         if (sequence !== requestSequence.current) return;
         // Preserve the last successful snapshot, but do not hide the live
         // refresh failure. The warning exposes the complete server message.
         setError(reason instanceof Error ? reason.message : String(reason));
-        void fetchAgentVersion(command).then((version) => {
-          if (sequence !== requestSequence.current) return;
-          setCachedVersion(command, version);
-          setFallbackVersion(version);
-        }).catch(() => {
-          // The complete quota error is already visible. Version fallback is
-          // supplementary and must not replace that primary failure.
-        });
+        probeVersion();
       })
       .finally(() => {
         if (sequence === requestSequence.current) setLoading(false);
@@ -587,7 +575,7 @@ function AgentQuotaCard({ provider, command, refreshKey }: { provider: AgentUsag
  *  Version is supplementary, so the chip renders nothing until it actually has
  *  a version: agents without a parseable version — or non-ACP agents like the
  *  built-in runner — show no empty strip and no loading flash. */
-function AgentVersionChip({ command }: { command: string }) {
+function AgentVersionChip({ command, refreshKey }: { command: string; refreshKey?: number }) {
   const [version, setVersion] = useState<string>(() => getCachedVersion(command));
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -622,7 +610,7 @@ function AgentVersionChip({ command }: { command: string }) {
     // refresh it in the background.
     setVersion(getCachedVersion(command));
     return load(command);
-  }, [command, load]);
+  }, [command, load, refreshKey]);
 
   if (!version && !error) return null;
 

@@ -269,6 +269,7 @@ func registerRoutes(s *server.Hertz, h *handler.Handler) {
 	agentProxy := systemGroup.Group("/agent-proxy", permit(auth.PermissionSystemManage))
 	agentProxy.GET("", h.AgentProxyStatus)
 	agentProxy.POST("/operations", h.StartAgentProxyOperation)
+	agentProxy.POST("/operations/:operationId/cancel", h.CancelAgentProxyDownload)
 	agentProxy.DELETE("/subscriptions/:subscriptionId", h.DeleteAgentProxySubscription)
 	apns := systemGroup.Group("/apns", permit(auth.PermissionSystemManage))
 	apns.GET("", h.APNSSettings)

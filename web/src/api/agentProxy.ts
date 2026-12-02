@@ -26,6 +26,12 @@ export interface ProxySubscription {
   id: string;
   name: string;
   updated_at: string;
+  quota?: {
+    remaining_bytes: number;
+    total_bytes: number;
+    expires_at?: number;
+    updated_at: string;
+  };
   nodes: ProxyNode[];
   changes: { added: number; updated: number; removed: number };
   issues?: string[];
@@ -37,15 +43,21 @@ export interface AgentProxyStatus extends AgentProxySummary {
   available_version?: string;
   selection_outdated: boolean;
   subscriptions: ProxySubscription[];
-  operation?: { id: string; kind: string; phase: string; completed: number; total: number; error?: string };
+  operation?: {
+    id: string; kind: string; phase: string; completed: number; total: number;
+    can_cancel?: boolean; cancelled?: boolean; error?: string;
+  };
   warp?: {
     port: number;
     manager: boolean;
+    manager_needs_update?: boolean;
     can_authorize?: boolean;
     version?: string;
     registered: boolean;
     connected: boolean;
     local_proxy: boolean;
+    local_proxy_port?: number;
+    account?: string;
     login_pending?: boolean;
     login_url?: string;
     latency_ms?: number;
@@ -77,6 +89,12 @@ export async function fetchAgentProxy(signal: AbortSignal) {
 export async function startProxyOperation(action: ProxyAction, signal: AbortSignal) {
   return readAPIResponse<AgentProxyStatus>(await fetch(systemProxyPath + '/operations', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(action), signal,
+  }));
+}
+
+export async function cancelProxyDownload(id: string, signal: AbortSignal) {
+  return readAPIResponse<AgentProxyStatus>(await fetch(systemProxyPath + '/operations/' + encodeURIComponent(id) + '/cancel', {
+    method: 'POST', signal,
   }));
 }
 

@@ -68,6 +68,10 @@ struct AgentProxySettingsView: View {
     }
 
     private var operation: AgentProxyOperation? { status?.operation }
+    private var warpOperationError: String? {
+        guard status?.warp != nil, operation?.kind.hasPrefix("warp-") == true else { return nil }
+        return operation?.error
+    }
     private var active: Bool { operation?.active == true }
     private var busy: Bool { submitting != nil || active }
     private var adding: Bool { submitting == "add" || (active && operation?.kind == "add") }
@@ -85,7 +89,8 @@ struct AgentProxySettingsView: View {
                     if !busy, let operation { operationProgress(operation) }
                     coreCard(status)
                     if let warp = status.warp {
-                        WarpProxyCard(warp: warp, active: status.source == "warp" && status.enabled, busy: busy) {
+                        WarpProxyCard(warp: warp, active: status.source == "warp" && status.enabled, busy: busy,
+                                      operationError: warpOperationError) {
                             perform($0)
                         }
                     }
@@ -104,7 +109,8 @@ struct AgentProxySettingsView: View {
         }
         .safeAreaInset(edge: .top, spacing: 0) {
             if busy {
-                operationProgress(submitting == nil || (submitting == "delete" && active) ? operation : nil)
+                operationProgress(submitting == nil || submitting == "warp-cancel-download" ||
+                    (submitting == "delete" && active) ? operation : nil)
                     .padding(.horizontal, 18)
                     .padding(.vertical, 6)
                     .background(QuartetTheme.canvas)
@@ -172,7 +178,9 @@ struct AgentProxySettingsView: View {
                     .foregroundStyle(QuartetTheme.warning)
             }
             let operationError = showsImport && operation?.kind == "add" ? nil : operation?.error
-            ForEach(Array(Set([loadError, status.error, operationError].compactMap { $0 })).sorted(), id: \.self) {
+            let errors = Set([loadError, status.error, operationError].compactMap { $0 })
+                .subtracting([status.warp?.error, warpOperationError].compactMap { $0 })
+            ForEach(errors.sorted(), id: \.self) {
                 proxyError($0, model: model, title: "操作失败")
             }
         }
@@ -286,6 +294,7 @@ struct AgentProxySettingsView: View {
                     }
                 }
             }
+            agentSettingsHint(subscriptionQuotaText(subscription))
             if let error = subscription.error {
                 proxyError(error, model: model, title: "操作失败", id: "proxy-subscription-error-\(subscription.id)")
             }
@@ -316,11 +325,8 @@ struct AgentProxySettingsView: View {
     }
 
     private func subscriptionHeader(_ subscription: AgentProxySubscription, expanded: Bool) -> some View {
-        let date = (try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(subscription.updatedAt))
-            ?? (try? Date.ISO8601FormatStyle().parse(subscription.updatedAt))
         let count = AppLanguage.localizedFormat("%d 个节点", subscription.nodes.count)
-        let dateFormat = Date.FormatStyle(date: .abbreviated, time: .shortened).locale(locale)
-        let metadata = date.map { count + " · " + $0.formatted(dateFormat) } ?? count
+        let metadata = subscriptionUpdateTime(subscription.updatedAt).map { count + " · " + $0 } ?? count
         return Button {
             if expanded {
                 collapsedSubscriptions.insert(subscription.id)
@@ -344,6 +350,33 @@ struct AgentProxySettingsView: View {
         .buttonStyle(.plain)
         .accessibilityValue((expanded ? "已展开" : "已收起").localizedForApp)
         .accessibilityIdentifier("proxy-subscription-\(subscription.id)")
+    }
+
+    private func subscriptionUpdateTime(_ timestamp: String) -> String? {
+        let date = (try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(timestamp))
+            ?? (try? Date.ISO8601FormatStyle().parse(timestamp))
+        return date?.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(locale))
+    }
+
+    private func subscriptionQuotaText(_ subscription: AgentProxySubscription) -> String {
+        guard let quota = subscription.quota else { return "暂无套餐信息".localizedForApp }
+        let size = ByteCountFormatStyle(style: .binary, spellsOutZero: false).locale(locale)
+        let remaining = AppLanguage.localizedFormat("套餐余量 %@ / %@", size.format(quota.remainingBytes), size.format(quota.totalBytes))
+        let expiry: String
+        switch quota.expiresAt {
+        case nil:
+            expiry = "到期时间未提供".localizedForApp
+        case 0:
+            expiry = "长期有效".localizedForApp
+        case let seconds?:
+            let date = Date(timeIntervalSince1970: Double(seconds))
+            expiry = AppLanguage.localizedFormat("%@ 到期", date.formatted(.dateTime.year().month().day().locale(locale)))
+        }
+        var parts = [remaining, expiry]
+        if quota.updatedAt != subscription.updatedAt, let updated = subscriptionUpdateTime(quota.updatedAt) {
+            parts.append(AppLanguage.localizedFormat("套餐更新于 %@", updated))
+        }
+        return parts.joined(separator: " · ")
     }
 
     @ViewBuilder
@@ -435,10 +468,13 @@ struct AgentProxySettingsView: View {
     }
 
     private func operationProgress(_ operation: AgentProxyOperation?) -> some View {
-        let phase = operation?.phase ?? "working"
-        let label = phaseLabel(phase, kind: operation?.kind ?? submitting).localizedForApp
+        let phase = operation?.cancelled == true ? "cancelled" : (operation?.phase ?? "working")
+        let kind = operation?.kind ?? submitting
+        let label = phaseLabel(phase, kind: kind).localizedForApp
         let total = operation?.total ?? 0
         let completed = operation?.completed ?? 0
+        let warp = kind?.hasPrefix("warp-") == true
+        let sizeFormat = ByteCountFormatStyle(style: .binary).locale(locale)
         return VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
                 if busy && total == 0 {
@@ -446,7 +482,13 @@ struct AgentProxySettingsView: View {
                 }
                 Text(label).frame(maxWidth: .infinity, alignment: .leading)
                 if total > 0 {
-                    Text("\(completed) / \(total)").monospacedDigit()
+                    if warp {
+                        Text(verbatim: "\(sizeFormat.format(Int64(completed))) / \(sizeFormat.format(Int64(total)))").monospacedDigit()
+                    } else {
+                        Text("\(completed) / \(total)").monospacedDigit()
+                    }
+                } else if warp && completed > 0 {
+                    Text(verbatim: sizeFormat.format(Int64(completed))).monospacedDigit()
                 }
             }
             .accessibilityElement(children: .combine)
@@ -454,6 +496,11 @@ struct AgentProxySettingsView: View {
                 ProgressView(value: Double(completed), total: Double(total))
                     .tint(QuartetTheme.accentDeep)
                     .accessibilityLabel(label)
+            }
+            if let operation, operation.canCancel == true {
+                proxyButton("取消下载", id: "warp-cancel-download", disabled: submitting != nil) {
+                    submit("warp-cancel-download") { try await $0.cancelAgentProxyDownload(id: operation.id) }
+                }
             }
         }
         .font(.quartet(.detail))
@@ -466,10 +513,14 @@ struct AgentProxySettingsView: View {
     }
 
     private func phaseLabel(_ phase: String, kind: String?) -> String {
-        switch phase {
+        let warp = kind?.hasPrefix("warp-") == true
+        return switch phase {
         case "authorizing": "请在运行 Quartet 的 Mac 上确认系统授权…"
-        case "downloading": "正在下载内核…"
-        case "verifying": "正在验证内核…"
+        case "downloading": warp ? "正在下载 WARP 安装包…" : "正在下载内核…"
+        case "verifying": warp ? "正在验证 WARP 安装包…" : "正在验证内核…"
+        case "installing": "正在安装 WARP…"
+        case "cancelling": "正在取消 WARP 下载…"
+        case "cancelled": "WARP 下载已取消"
         case "draining": "等待已有连接结束…"
         case "refreshing": "正在更新订阅…"
         case "testing": "正在测速…"
@@ -554,19 +605,29 @@ private struct WarpProxyCard: View {
     let warp: AgentProxyWarpStatus
     let active: Bool
     let busy: Bool
+    let operationError: String?
     let perform: (AgentProxyAction) -> Void
 
-    private var canAuthorize: Bool { !warp.manager && warp.canAuthorize == true }
+    private var canAuthorize: Bool { warp.canAuthorize == true }
+    private var personal: Bool { warp.account == "free" || warp.account == "unlimited" }
+    private var managed: Bool { warp.account == "organization" }
+    private var proxyConnected: Bool { warp.connected && warp.localProxy }
+    private var canConnect: Bool { warp.localProxy || (personal && !warp.connected) }
+    private var fixedPort: Int? { warp.connected || !personal ? warp.localProxyPort : nil }
+    private var portValue: String {
+        if let fixedPort { return String(fixedPort) }
+        return port.isEmpty ? String(warp.localProxyPort ?? warp.port) : port
+    }
 
     private var selectedPort: Int? {
-        let value = port.isEmpty ? warp.port : Int(port)
-        guard let value, (1...65535).contains(value) else { return nil }
+        guard let value = Int(portValue), (1...65535).contains(value) else { return nil }
         return value
     }
 
     private var connection: String {
         if warp.version == nil { return "WARP 未安装" }
-        if warp.connected { return "WARP 已连接" }
+        if proxyConnected { return "WARP 本地代理已连接" }
+        if warp.connected { return "WARP 已连接（本地代理不可用）" }
         return warp.registered ? "WARP 已断开" : "设备未注册"
     }
 
@@ -582,13 +643,19 @@ private struct WarpProxyCard: View {
                 HStack { packageActions }
                 VStack(alignment: .leading, spacing: 4) { packageActions }
             }
-            if !warp.manager && !canAuthorize {
-                agentSettingsHint("在后端仓库目录授权 WARP 管理，使用运行 Quartet 的系统账号。".localizedForApp)
+            if (!warp.manager || warp.managerNeedsUpdate == true) && !canAuthorize {
+                let hint = warp.managerNeedsUpdate == true
+                    ? "在后端仓库目录用运行 Quartet 的系统账号更新 WARP 管理器，以显示下载进度。"
+                    : "在后端仓库目录授权 WARP 管理，使用运行 Quartet 的系统账号。"
+                agentSettingsHint(hint.localizedForApp)
                 Text(verbatim: "sudo /bin/sh scripts/warp-manager.sh setup \"$(id -un)\"")
                     .font(.system(.footnote, design: .monospaced))
                     .textSelection(.enabled)
             }
             if let error = warp.error { proxyError(error, model: model, id: "warp-status-error") }
+            if let operationError, operationError != warp.error {
+                proxyError(operationError, model: model, title: "操作失败", id: "warp-operation-error")
+            }
             if warp.registered {
                 connectionForm
             } else if warp.version != nil {
@@ -613,7 +680,10 @@ private struct WarpProxyCard: View {
     private var packageActions: some View {
         if canAuthorize {
             let installed = warp.version != nil
-            proxyButton(installed ? "授权管理 WARP" : "授权并安装 WARP", id: "warp-authorize", disabled: busy, prominent: true) {
+            let title = installed
+                ? (warp.managerNeedsUpdate == true ? "更新 WARP 管理器" : "授权管理 WARP")
+                : "授权并安装 WARP"
+            proxyButton(title, id: "warp-authorize", disabled: busy, prominent: true) {
                 perform(.init(kind: installed ? "warp-authorize" : "warp-authorize-install"))
             }
         } else if warp.version == nil {
@@ -657,7 +727,7 @@ private struct WarpProxyCard: View {
                     .accessibilityIdentifier("warp-open-login")
             }
             if warp.loginPending == true {
-                agentSettingsHint("请在 Cloudflare 完成认证。远程登录时，可粘贴成功页面的授权链接。".localizedForApp)
+                agentSettingsHint("登录成功后，若设备仍未注册，请粘贴 Cloudflare 成功页中的授权链接，再点「完成注册」。".localizedForApp)
                 SecureField("Cloudflare 授权链接", text: $authorization)
                     .textFieldStyle(.roundedBorder)
                     .autocorrectionDisabled()
@@ -683,37 +753,53 @@ private struct WarpProxyCard: View {
     private var connectionForm: some View {
         VStack(alignment: .leading, spacing: 8) {
             agentSettingsDivider()
+            agentSettingsHint("本地代理只转发显式使用它的请求。")
+            if !canConnect {
+                agentSettingsHint(managed
+                    ? "在 Cloudflare Zero Trust 中，为这台后端主机的设备配置选择 Local proxy 和 MASQUE，然后回到这里连接。"
+                    : "请在后端主机的 Cloudflare WARP 客户端配置本地代理（MASQUE），然后回到这里连接。")
+                if managed {
+                    Link("Cloudflare 配置指南", destination: URL(string: "https://developers.cloudflare.com/cloudflare-one/team-and-resources/devices/cloudflare-one-client/configure/modes/#set-up-local-proxy-mode")!)
+                        .accessibilityIdentifier("warp-setup-guide")
+                }
+            } else if !proxyConnected {
+                agentSettingsHint("先连接本地代理，再测试连接或设为 Agent 代理出口。")
+            }
             TextField("WARP 本地端口", text: Binding(
-                get: { port.isEmpty ? String(warp.port) : port },
+                get: { portValue },
                 set: { port = $0 }
             ))
             .keyboardType(.numberPad)
             .textFieldStyle(.roundedBorder)
-            .disabled(busy)
+            .disabled(busy || !canConnect || fixedPort != nil)
             .accessibilityIdentifier("warp-port")
             ViewThatFits(in: .horizontal) {
                 HStack { connectionActions }
                 VStack(alignment: .leading, spacing: 4) { connectionActions }
+            }
+            if active || proxyConnected {
+                agentSettingsHint("设为出口后，在所需 Agent 的环境变量设置中开启「使用 Quartet 代理」。")
             }
         }
     }
 
     @ViewBuilder
     private var connectionActions: some View {
-        if warp.connected && warp.localProxy {
+        if proxyConnected {
             proxyButton("断开 WARP", id: "warp-disconnect", disabled: busy) { perform(.init(kind: "warp-disconnect")) }
         } else {
-            proxyButton("连接本地代理", id: "warp-connect", disabled: busy || selectedPort == nil) {
+            proxyButton("连接本地代理", id: "warp-connect", disabled: busy || !canConnect || selectedPort == nil, prominent: true) {
                 perform(.init(kind: "warp-connect", warpPort: selectedPort))
             }
         }
-        proxyButton("注销设备", id: "warp-logout", disabled: busy) { confirmsLogout = true }
-        proxyButton("测试连接", id: "warp-test", disabled: busy || selectedPort == nil) {
+        proxyButton("测试连接", id: "warp-test", disabled: busy || !proxyConnected || selectedPort == nil) {
             perform(.init(kind: "warp-test", warpPort: selectedPort))
         }
-        proxyButton("使用 WARP", id: "warp-use", disabled: busy || selectedPort == nil, prominent: true) {
+        proxyButton("设为 Agent 代理出口", id: "warp-use", disabled: busy || !proxyConnected || selectedPort == nil,
+                    prominent: proxyConnected) {
             perform(.init(kind: "warp-use", warpPort: selectedPort))
         }
+        proxyButton("注销设备", id: "warp-logout", disabled: busy) { confirmsLogout = true }
     }
 }
 

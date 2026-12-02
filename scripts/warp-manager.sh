@@ -16,6 +16,10 @@ fail() {
     exit 1
 }
 
+report_progress() {
+    printf 'quartet-warp-progress %s %s %s\n' "$1" "${2:-0}" "${3:-0}"
+}
+
 check_platform() {
     case "$os" in
         Darwin) ;;
@@ -85,12 +89,14 @@ manage_linux() {
             installed_linux && return 0
             prepare_apt
             apt-get update
+            report_progress installing
             apt-get install -y cloudflare-warp
             ;;
         update)
             installed_linux || fail "Install cloudflare-warp before updating it."
             prepare_apt
             apt-get update
+            report_progress installing
             apt-get install -y --only-upgrade cloudflare-warp
             ;;
         uninstall)
@@ -98,6 +104,153 @@ manage_linux() {
             apt-get remove -y cloudflare-warp
             ;;
     esac
+}
+
+read_macos_response() {
+    IFS=' ' read -r response_status response_start response_total response_tag <<EOF
+$(awk '
+    BEGIN { start = -1; tag = "-" }
+    /^HTTP\// { status = $2 + 0; start = -1; end = -1; size = 0; total = 0; tag = "-"; closed = 0; next }
+    { sub(/\r$/, "") }
+    /^$/ { closed = 1; next }
+    closed { next }
+    tolower($1) == "content-length:" && $2 ~ /^[0-9]+$/ { size = $2 }
+    tolower($1) == "etag:" && $2 ~ /^"[A-Za-z0-9._:-]+"$/ && NF == 2 { tag = $2 }
+    tolower($1) == "content-range:" && $2 == "bytes" && $3 ~ /^[0-9]+-[0-9]+\/[0-9]+$/ {
+        split($3, range, /[-\/]/)
+        start = range[1]; end = range[2]; total = range[3]
+    }
+    END {
+        if (status == 200) total = size
+        else if (status != 206 || start < 0 || start > end || end + 1 != total || (size && size != total - start)) total = 0
+        printf "%.0f %.0f %.0f %s\n", closed ? status : 0, start, total, tag
+    }
+' "$1")
+EOF
+}
+
+watch_download_cancel() {
+    (
+        if IFS= read -r command <&3 && [ "$command" = cancel ]; then
+            : >"$work/cancel"
+        fi
+    ) &
+    cancel_pid=$!
+}
+
+stop_download_watch() {
+    if [ -n "$cancel_pid" ]; then
+        kill "$cancel_pid" 2>/dev/null || true
+        wait "$cancel_pid" 2>/dev/null || true
+        cancel_pid=
+    fi
+}
+
+read_macos_progress() {
+    read_macos_response "$headers"
+    base=-1
+    case "$response_status" in
+        200) base=0 ;;
+        206)
+            if [ "$offset" -gt 0 ] && [ "$response_start" -eq "$offset" ] &&
+                [ "$response_total" -eq "$cached_total" ] && [ "$response_tag" = "$cached_tag" ]; then
+                base=$offset
+            fi
+            ;;
+    esac
+    received=0
+    if [ -f "$payload" ]; then received=$(stat -f '%z' "$payload"); fi
+}
+
+transfer_macos_package() {
+    rm -f "$headers" "$payload"
+    : >"$headers"
+    report_progress download-ready "$offset" "$cached_total"
+    curl -q -fsSL --proto '=https' --proto-redir '=https' \
+        -H 'Accept-Encoding: identity' --dump-header "$headers" -o "$payload" "$@" \
+        https://downloads.cloudflareclient.com/v1/download/macos/ga &
+    download_pid=$!
+    while kill -0 "$download_pid" 2>/dev/null; do
+        if [ -f "$work/cancel" ]; then
+            kill "$download_pid" 2>/dev/null || true
+            break
+        fi
+        completed=$offset total=$cached_total
+        if [ -s "$headers" ]; then
+            read_macos_progress
+            if [ "$base" -ge 0 ]; then
+                completed=$((base + received)) total=$response_total
+            elif [ "$response_status" = 206 ]; then
+                kill "$download_pid" 2>/dev/null || true
+                break
+            fi
+        fi
+        # Keep detecting a closed backend pipe even before the server sends headers.
+        report_progress downloading "$completed" "$total"
+        sleep 1
+    done
+    transfer_result=0
+    wait "$download_pid" || transfer_result=$?
+    download_pid=
+    read_macos_progress
+}
+
+download_macos_package() {
+    cache="$manager_dir/warp-download"
+    install -d -m 0700 "$cache"
+    partial="$cache/Cloudflare_WARP.pkg.part"
+    cache_metadata="$cache/metadata"
+    payload="$work/download"
+    headers="$work/headers"
+    offset=0 cached_total=0 cached_tag=-
+    if [ -s "$partial" ] && [ -s "$cache_metadata" ]; then
+        IFS=' ' read -r saved_total saved_tag <"$cache_metadata"
+        size=$(stat -f '%z' "$partial")
+        if [ "$size" -lt "$saved_total" ]; then
+            offset=$size cached_total=$saved_total cached_tag=$saved_tag
+        fi
+    fi
+
+    watch_download_cancel 3<&0
+    if [ "$offset" -gt 0 ]; then
+        transfer_macos_package --range "$offset-" -H "If-Range: $cached_tag"
+        if [ ! -f "$work/cancel" ] && [ "$base" -lt 0 ] && { [ "$response_status" = 416 ] || [ "$response_status" = 206 ]; }; then
+            offset=0 cached_total=0
+            transfer_macos_package
+        fi
+    else
+        transfer_macos_package
+    fi
+
+    # Append only a response proven to match the retained prefix. A 200 response
+    # already contains the whole file and can replace the prefix directly.
+    if [ "$base" -ge 0 ] && [ "$received" -gt 0 ]; then
+        if [ "$response_total" -gt 0 ] && [ "$((base + received))" -gt "$response_total" ]; then
+            fail "Cloudflare returned more WARP package data than advertised."
+        fi
+        if [ "$base" -gt 0 ]; then
+            cat "$payload" >>"$partial"
+        elif [ "$transfer_result" -eq 0 ] || { [ "$response_tag" != - ] && [ "$response_total" -gt 0 ]; }; then
+            rm -f "$cache_metadata"
+            mv -f "$payload" "$partial"
+            if [ "$response_tag" != - ] && [ "$response_total" -gt 0 ]; then
+                printf '%s %s\n' "$response_total" "$response_tag" >"$work/metadata"
+                mv -f "$work/metadata" "$cache_metadata"
+            fi
+        fi
+    fi
+    stop_download_watch
+    if [ -f "$work/cancel" ]; then
+        report_progress cancelled
+        exit 0
+    fi
+    [ "$transfer_result" -eq 0 ] || return "$transfer_result"
+    [ "$base" -ge 0 ] && [ "$received" -gt 0 ] || fail "Invalid WARP package download response."
+    if [ "$response_total" -gt 0 ] && [ "$((base + received))" -ne "$response_total" ]; then
+        fail "The WARP package download is incomplete."
+    fi
+    mv -f "$partial" "$package"
+    rm -f "$cache_metadata"
 }
 
 manage_macos() {
@@ -115,14 +268,15 @@ manage_macos() {
         return
     fi
     package="$work/Cloudflare_WARP.pkg"
-    curl -q -fsSL --proto '=https' --proto-redir '=https' --max-time 900 \
-        https://downloads.cloudflareclient.com/v1/download/macos/ga -o "$package"
+    download_macos_package
+    report_progress verifying
     pkgutil --check-signature "$package" >"$work/signature"
     if ! grep -F '1. Developer ID Installer: Cloudflare Inc. (68WVV388M8)' "$work/signature" >/dev/null; then
         cat "$work/signature" >&2
         fail "The package does not have the expected Cloudflare Developer ID signature."
     fi
     spctl --assess --type install --verbose "$package"
+    report_progress installing
     installer -pkg "$package" -target /
 }
 
@@ -131,7 +285,7 @@ check_platform
 operation=${1:-}
 case "$operation" in
     setup) shift; setup "$@"; exit ;;
-    check) [ "$#" -eq 1 ]; exit ;;
+    check) [ "$#" -eq 1 ]; printf '%s\n' quartet-warp-progress-v3; exit ;;
     install|update|uninstall)
         [ "$#" -eq 1 ] || fail "Unexpected management arguments."
         lock="$manager_dir/warp.lock"
@@ -153,7 +307,18 @@ esac
 
 cd /
 work=$(mktemp -d "$manager_dir/warp.XXXXXX")
-trap 'find "$work" -type f -exec unlink {} \; && rmdir "$work"' EXIT
+download_pid=
+cancel_pid=
+cleanup() {
+    stop_download_watch
+    if [ -n "$download_pid" ]; then
+        kill "$download_pid" 2>/dev/null || true
+        wait "$download_pid" 2>/dev/null || true
+    fi
+    find "$work" -type f -exec unlink {} \; && rmdir "$work"
+}
+trap cleanup EXIT
+trap 'exit 1' HUP INT PIPE TERM
 case "$os" in
     Darwin) manage_macos ;;
     Linux) manage_linux ;;

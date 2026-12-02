@@ -669,7 +669,7 @@ type PhaseReporter func(phase, detail string)
 // jobID is threaded into the round builder's log label so WARN lines
 // ([round] eager flush superseded / drop terminal ...) can be traced back
 // to the concrete job, not just the session pair.
-func (a *ACPAgent) Run(ctx context.Context, userMessages []*chatmessage.Message, handler agui.EventHandler, jobID string, report PhaseReporter) (retErr error) {
+func (a *ACPAgent) Run(ctx context.Context, userMessages []*chatmessage.Message, handler agui.EventHandler, jobID, agentID string, report PhaseReporter) (retErr error) {
 	if report == nil {
 		report = func(string, string) {}
 	}
@@ -1064,8 +1064,9 @@ func (a *ACPAgent) Run(ctx context.Context, userMessages []*chatmessage.Message,
 	// Send the prompt on the held slot. Serialization across sessions on
 	// this subprocess and active-session tracking are the slot's job; we
 	// just send the text and wait for the turn to finish.
+	promptStartedAt := time.Now()
 	promptResult, err := slot.SendPrompt(runCtx, prompt)
-	reportPromptUsage(a.sessionID, handler, a.takePromptUsageDelta(acpSession, promptResult.Usage))
+	a.reportPromptUsage(runCtx, conn, acpSession, agentID, handler, promptResult, promptStartedAt)
 	if err != nil {
 		if runCtx.Err() != nil {
 			return runCtx.Err()
@@ -1297,12 +1298,34 @@ func cloneOptionalInt64(value *int64) *int64 {
 // reportPromptUsage forwards one prompt's provider accounting separately from
 // the live usage_update gauge. PromptResponse.usage is optional and still an
 // unstable ACP extension, so consumers opt in through a narrow type assertion.
-func reportPromptUsage(sessionID string, handler agui.EventHandler, usage *pkgacp.PromptUsage) {
-	if usage == nil || handler == nil {
-		return
-	}
+func (a *ACPAgent) reportPromptUsage(ctx context.Context, conn *pkgacp.Conn, sessionID pkgacp.SessionID, agentID string, handler agui.EventHandler, result pkgacp.PromptResult, startedAt time.Time) {
 	receiver, ok := handler.(agui.PromptUsageHandler)
 	if !ok {
+		return
+	}
+	if agentID == "opencode" && (result.UserMessageID != "" || result.Usage != nil) {
+		models, err := conn.OpenCodePromptUsage(context.WithoutCancel(ctx), sessionID, result.UserMessageID, startedAt, time.Now())
+		if err != nil {
+			logger.Warnf(ctx, "[acp] OpenCode prompt accounting: %v", err)
+		}
+		if len(models) > 0 {
+			if err := receiver.OnPromptUsage(agui.PromptUsage{Models: models}); err != nil {
+				logger.Debugf(ctx, "[acp] handler OnPromptUsage failed: sessionId=%s err=%v", a.sessionID, err)
+			}
+			return
+		}
+	}
+	usage := result.Usage
+	switch agentID {
+	case "codex", "claude", "opencode":
+		// Prompt-scoped counts from these adapters must not be differenced.
+		if usage != nil && promptUsageHasNegative(usage) {
+			usage = nil
+		}
+	default:
+		usage = a.takePromptUsageDelta(sessionID, usage)
+	}
+	if usage == nil {
 		return
 	}
 	if err := receiver.OnPromptUsage(agui.PromptUsage{
@@ -1312,8 +1335,9 @@ func reportPromptUsage(sessionID string, handler agui.EventHandler, usage *pkgac
 		CachedReadTokens:  usage.CachedReadTokens,
 		CachedWriteTokens: usage.CachedWriteTokens,
 		ThoughtTokens:     usage.ThoughtTokens,
+		Partial:           agentID == "opencode",
 	}); err != nil {
-		logger.Debugf(context.Background(), "[acp] handler OnPromptUsage failed: sessionId=%s err=%v", sessionID, err)
+		logger.Debugf(ctx, "[acp] handler OnPromptUsage failed: sessionId=%s err=%v", a.sessionID, err)
 	}
 }
 

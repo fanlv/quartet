@@ -6,6 +6,7 @@ import (
 
 	"github.com/fanlv/quartet/backend/pkg/logger"
 	"github.com/fanlv/quartet/backend/pkg/strutil"
+	"github.com/fanlv/quartet/backend/services/usagestats"
 	"github.com/fanlv/quartet/backend/types/chatmessage"
 	"github.com/fanlv/quartet/backend/types/model"
 )
@@ -66,6 +67,7 @@ func (s *serviceImpl) executeAgentTurn(ctx context.Context, job *model.Job, runn
 		duration:    duration,
 		err:         err,
 		stepModelID: stepModelID,
+		agentID:     usagestats.SessionAgentID(runner, sessionID),
 	}
 	if isInterruptedRun(err) {
 		s.finalizeInterruptedAgentTurn(fin)
@@ -84,6 +86,7 @@ type agentTurnFinalization struct {
 	duration    time.Duration
 	err         error
 	stepModelID string
+	agentID     string
 }
 
 func (s *serviceImpl) finalizeInterruptedAgentTurn(fin agentTurnFinalization) {
@@ -96,7 +99,7 @@ func (s *serviceImpl) finalizeInterruptedAgentTurn(fin agentTurnFinalization) {
 	// the accumulator captured so usage stats reflect reality (spec
 	// 01-data-model: "Completed / Failed / Stopped 都计入").
 	interruptedAt := fin.start.Add(fin.duration).UnixMilli()
-	s.recordUsageSnapshot(fin.job, fin.handler, fin.stepModelID, interruptedAt, fin.duration.Milliseconds())
+	s.recordUsageSnapshot(fin.job, fin.handler, fin.agentID, fin.stepModelID, interruptedAt, fin.duration.Milliseconds())
 	// Close the buffer round even on cancel: RUN_STARTED was already
 	// published, so the buffer's openRoundID points at this round. Without
 	// the closing event, ResumeGC on the next SendMessage cannot reclaim the
@@ -116,7 +119,7 @@ func (s *serviceImpl) finalizeAgentTurn(fin agentTurnFinalization) {
 
 	// Record per-turn usage stats; the run-finished timestamp doubles as the
 	// finalize moment.
-	s.recordUsageSnapshot(fin.job, fin.handler, fin.stepModelID, runFinishedAt, fin.duration.Milliseconds())
+	s.recordUsageSnapshot(fin.job, fin.handler, fin.agentID, fin.stepModelID, runFinishedAt, fin.duration.Milliseconds())
 }
 
 func resolveUsageSessionModelID(runner JobRunner, sessionID string) string {

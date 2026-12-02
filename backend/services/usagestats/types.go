@@ -98,6 +98,7 @@ type DayBucket struct {
 	WorkspaceName string                  `json:"workspaceName,omitempty"`
 	Tools         map[string]*ToolBucket  `json:"tools,omitempty"`
 	Models        map[string]*ModelBucket `json:"models,omitempty"`
+	Usage         []turnUsage             `json:"usage,omitempty"`
 }
 
 // MonthFile is the on-disk shape of one month-sharded JSON file. The outer
@@ -121,6 +122,8 @@ type Snapshot struct {
 	WorkspaceID    string
 	WorkspaceName  string
 	ModelID        string
+	AgentID        string
+	SessionID      string
 	FinishedAtMs   int64
 	DurationMs     int64
 	AssistantCount int
@@ -128,4 +131,33 @@ type Snapshot struct {
 	ToolCallCount  int
 	Tokens         TokenTotals
 	Tools          map[string]ToolBucket
+	Breakdown      UsageBreakdown
+	modelUsage     []turnModelUsage
+}
+
+// turnUsage stores only accounting data. It shares the monthly write and event
+// deduplication boundary with the existing counters.
+type turnUsage struct {
+	FinishedAtMs int64            `json:"at"`
+	SessionID    string           `json:"sessionId"`
+	AgentID      string           `json:"agentId,omitempty"`
+	ModelID      string           `json:"modelId,omitempty"`
+	Tokens       int              `json:"tokens"`
+	Breakdown    *UsageBreakdown  `json:"breakdown,omitempty"`
+	Models       []turnModelUsage `json:"models,omitempty"`
+}
+
+type turnModelUsage struct {
+	ModelID   string         `json:"modelId"`
+	Breakdown UsageBreakdown `json:"breakdown"`
+	CostUSD   float64        `json:"costUsd,omitempty"`
+}
+
+// SessionAgentID reads usage attribution when a runner exposes the session
+// binding. Synthetic runners can still record unattributed usage.
+func SessionAgentID(runner any, sessionID string) string {
+	if resolver, ok := runner.(interface{ SessionAgentID(string) string }); ok && sessionID != "" {
+		return resolver.SessionAgentID(sessionID)
+	}
+	return ""
 }

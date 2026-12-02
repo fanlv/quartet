@@ -98,8 +98,9 @@ type PromptUsage struct {
 
 // PromptResult is the terminal response for a prompt turn.
 type PromptResult struct {
-	StopReason PromptStopReason `json:"stopReason"`
-	Usage      *PromptUsage     `json:"usage,omitempty"`
+	StopReason    PromptStopReason `json:"stopReason"`
+	Usage         *PromptUsage     `json:"usage,omitempty"`
+	UserMessageID string           `json:"userMessageId,omitempty"`
 }
 
 // SessionConfigSelect is a stable view of a select option in ConfigOptions,

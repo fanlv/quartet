@@ -755,16 +755,27 @@ final class AppModel: ObservableObject {
         from: String?,
         to: String?,
         allTime: Bool,
-        compareWithPrevious: Bool
+        compareWithPrevious: Bool,
+        dashboard: Bool = false,
+        workspaceId: String? = nil,
+        pastDay: Bool = false
     ) async throws -> UsageStatsReport {
         if isRunningUITests {
-            return uiTestUsageStats(from: from, to: to)
+            var report = uiTestUsageStats(from: from, to: to)
+            if dashboard {
+                report.dashboard = uiTestUsageDashboard(report, workspaceId: workspaceId, pastDay: pastDay)
+                report.agents = ["codex": UsageDashboardAgent(displayName: "Codex", iconUrl: nil)]
+            }
+            return report
         }
         return try await makeClient().usageStats(
             from: from,
             to: to,
             allTime: allTime,
-            compareWithPrevious: compareWithPrevious
+            compareWithPrevious: compareWithPrevious,
+            dashboard: dashboard,
+            workspaceId: workspaceId,
+            pastDay: pastDay
         )
     }
 
@@ -2545,6 +2556,54 @@ final class AppModel: ObservableObject {
                 totalMs: 2_640_000, turnCount: 22, toolCallCount: 38, tokensTotal: 17_400, cacheHitRate: 0.21, workspaceCount: 2
             ),
             note: "stats.tokensLocalEstimateNote", failed: false, error: nil
+        )
+    }
+
+    private func uiTestUsageDashboard(
+        _ report: UsageStatsReport, workspaceId: String?, pastDay: Bool
+    ) -> UsageDashboardReport {
+        let calendar = Calendar.current
+        let now = Date()
+        let end = pastDay
+            ? (calendar.dateInterval(of: .hour, for: now)?.start ?? now)
+            : (StatsFormat.date(report.range.to) ?? calendar.startOfDay(for: now))
+        let start = pastDay
+            ? end.addingTimeInterval(-24 * 3_600)
+            : (StatsFormat.date(report.range.from) ?? end)
+        let unit: Calendar.Component = pastDay ? .hour : .day
+        let count = min(100, calendar.dateComponents([unit], from: start, to: end).value(for: unit) ?? 0)
+        let selected = workspaceId == nil || workspaceId == "" || workspaceId == "ws-studio"
+        let usage = { (tokens: Int, sessions: Int) in
+            let breakdown = UsageDashboardBreakdown(
+                input: tokens / 10, cacheRead: tokens * 8 / 10, cacheWrite: 0, output: tokens / 10
+            )
+            let input = Double(breakdown.input) * 0.000_002
+            let cache = Double(breakdown.cacheRead) * 0.000_000_2
+            let output = Double(breakdown.output) * 0.000_012
+            return UsageDashboardTotals(tokens: tokens, sessions: sessions, breakdown: breakdown, cost: UsageDashboardCost(
+                total: input + cache + output, input: input, cacheRead: cache, cacheWrite: 0, output: output,
+                cacheSavings: Double(breakdown.cacheRead) * 0.000_001_8, pricedTokens: tokens
+            ))
+        }
+        let periods = (0...max(0, count)).compactMap { index -> UsageDashboardPeriod? in
+            guard let date = calendar.date(byAdding: unit, value: index, to: start) else { return nil }
+            let tokens = report.daily.first { $0.date == StatsFormat.dateKey(date) }?.tokens.reported ?? 0
+            let hasUsage = selected && tokens > 0 && (!pastDay || index % 6 == 0)
+            let totals = hasUsage ? usage(tokens * 100, 1) : .empty
+            return UsageDashboardPeriod(
+                startAt: Int64(date.timeIntervalSince1970 * 1_000),
+                date: StatsFormat.dateKey(date), agents: hasUsage ? ["codex": totals] : nil, totals: totals
+            )
+        }
+        let tokens = periods.reduce(0) { $0 + $1.totals.tokens }
+        guard tokens > 0 else {
+            return UsageDashboardReport(hourly: pastDay, totals: .empty, agents: [:], models: [], periods: periods, pricingError: nil)
+        }
+        let totals = usage(tokens, periods.filter { $0.totals.tokens > 0 }.count)
+        return UsageDashboardReport(
+            hourly: pastDay, totals: totals, agents: ["codex": totals],
+            models: [UsageDashboardModel(agentId: "codex", modelId: "gpt-5.6", totals: totals)],
+            periods: periods, pricingError: nil
         )
     }
 

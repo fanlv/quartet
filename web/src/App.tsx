@@ -994,7 +994,11 @@ function WorkspaceApp() {
           />
           <Suspense fallback={<LazyPageFallback />}>
             {workspaceView === 'stats' && (
-              <StatsPage currentWorkspaceId={currentWorkspace?.id} onJumpToWorkspace={handleJumpToWorkspace} />
+              <StatsPage
+                currentWorkspaceId={currentWorkspace?.id}
+                onJumpToWorkspace={handleJumpToWorkspace}
+                canReadAgents={principal.permissions.includes('agent.read')}
+              />
             )}
             {workspaceView === 'timers' && <TimerManagement permissions={principal.permissions} />}
             {workspaceView === 'pushMessages' && <PushMessagesPage key={principal.user.id} refreshKey={homeRefreshKey} />}

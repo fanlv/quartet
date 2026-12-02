@@ -1,8 +1,3 @@
-/* Usage Statistics page — redesigned 2026-06-07.
-   Botanical single-accent data dashboard: KPI overview band, one trend
-   chart with an in-chart metric switch, three unified horizontal-bar rank
-   lists. Color/shape locks: one accent, 12px card / 6px control radii. */
-
 .stats-page {
   flex: 1 1 auto;
   min-height: 0;
@@ -10,8 +5,8 @@
   display: flex;
   align-items: stretch;
   justify-content: center;
-  padding: 16px;
-  background: #f8fbf8;
+  color: var(--fg);
+  background: var(--surface);
   overflow: hidden;
 }
 
@@ -21,14 +16,11 @@
 
 .stats-shell {
   background: var(--surface);
-  border: 1px solid #dbe4dd;
-  border-radius: 12px;
-  width: min(1180px, 100%);
+  width: 100%;
   height: 100%;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  box-shadow: 0 8px 24px rgba(22, 163, 74, 0.05);
 }
 
 /* ---- Date range toolbar -------------------------------------------------- */
@@ -39,7 +31,7 @@
   flex-wrap: wrap;
   gap: 10px;
   padding: 14px 20px;
-  border-bottom: 1px solid #dbe4dd;
+  border-bottom: 1px solid var(--border-strong);
   flex-shrink: 0;
 }
 
@@ -69,11 +61,6 @@
 .stats-segmented-btn.active {
   background: var(--accent);
   color: #fff;
-}
-
-.stats-segmented-sm .stats-segmented-btn {
-  padding: 4px 10px;
-  font-size: 11.5px;
 }
 
 .stats-custom-range {
@@ -201,38 +188,7 @@
 
 /* ---- Trend chart --------------------------------------------------------- */
 
-.stats-trend-unit {
-  color: var(--muted);
-  font-size: 10px;
-}
-
-.stats-trend-chart-wrap {
-  width: 100%;
-  overflow-x: auto;
-  overflow-y: hidden;
-}
-
-.stats-trend-chart { display: block; }
-
-.stats-trend-empty {
-  height: 200px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.stats-trend-axis,
-.stats-trend-tick {
-  font-size: 10px;
-  font-variant-numeric: tabular-nums;
-  fill: var(--muted);
-}
-.stats-trend-grid { stroke: #edf3ee; stroke-width: 1; }
-.stats-trend-baseline { stroke: #dbe4dd; stroke-width: 1; }
-.stats-trend-guide { stroke: #cdd9d0; stroke-width: 1; stroke-dasharray: 3 3; }
-.stats-trend-hitbox { cursor: pointer; }
-.stats-trend-hitbox:focus { outline: none; }
-.stats-trend-point { transition: r 0.1s ease; }
+.stats-trend.usage-chart h2 { margin: 0; }
 
 .stats-trend-legend {
   display: flex;
@@ -249,38 +205,19 @@
   background: transparent;
   cursor: pointer;
   font-size: var(--text-caption);
-  color: #46564b;
+  color: var(--fg);
   padding: 2px 0;
   max-width: 200px;
+}
+
+.stats-trend-legend-item span:last-child {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .stats-trend-legend-item.muted { color: var(--muted); text-decoration: line-through; }
-.stats-trend-legend-item.muted .stats-trend-swatch { opacity: 0.35; }
-
-.stats-trend-swatch {
-  width: 10px;
-  height: 10px;
-  border-radius: 3px;
-  flex-shrink: 0;
-}
-
-.stats-trend-swatch-total {
-  background: #22c55e;
-}
-
-.stats-trend-point-label {
-  font-size: 9.5px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  fill: var(--accent-deep);
-  paint-order: stroke;
-  stroke: var(--surface);
-  stroke-width: 3px;
-  stroke-linejoin: round;
-}
+.stats-trend-legend-item.muted .usage-dot { opacity: 0.35; }
 
 .stats-token-source {
   margin: 2px 0 12px;
@@ -601,13 +538,37 @@
   font-size: 11.5px;
 }
 
-/* ---- Rank lists (workspace / model / tool) ------------------------------- */
+/* ---- Ranking charts ------------------------------------------------------ */
 
 .stats-rank-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
 }
+
+.stats-rank-workspace { --rank-color: var(--chart-blue); }
+.stats-rank-model { --rank-color: var(--chart-violet); }
+.stats-rank-tool { --rank-color: var(--accent-deep); }
+
+.stats-rank-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.stats-rank-icon {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  flex: none;
+  color: var(--rank-color);
+  background: color-mix(in srgb, var(--rank-color) 12%, var(--surface));
+}
+
+.stats-rank-icon svg { width: 16px; height: 16px; }
 
 .stats-rank-list {
   list-style: none;
@@ -615,32 +576,34 @@
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
 .stats-rank-row {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  border-radius: 6px;
-  padding: 3px 4px;
-  margin: -3px -4px;
-}
-
-.stats-rank-row.clickable { cursor: pointer; }
-.stats-rank-row.clickable:hover { background: #f8fbf8; }
-.stats-rank-row.current .stats-rank-label { color: var(--accent); font-weight: 600; }
-
-.stats-rank-head {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: baseline;
-  justify-content: space-between;
-  gap: 10px;
+  gap: 4px 10px;
+  border-radius: 6px;
+  padding: 4px;
 }
+
+button.stats-rank-row {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+button.stats-rank-row:hover { background: var(--elevated); }
+button.stats-rank-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.stats-rank-row.current .stats-rank-label { color: var(--accent-deep); font-weight: 600; }
 
 .stats-rank-label {
   font-size: 12.5px;
-  color: #2d3d32;
+  color: var(--fg);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -652,21 +615,22 @@
 .stats-rank-value {
   font-size: 12.5px;
   font-weight: 600;
-  color: #142019;
-  flex-shrink: 0;
+  color: var(--fg);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
-.stats-rank-track {
-  height: 6px;
-  background: #edf3ee;
-  border-radius: 999px;
-  overflow: hidden;
+.stats-rank-bar {
+  grid-column: 1 / -1;
+  height: 8px;
 }
 
 .stats-rank-fill {
+  display: block;
   height: 100%;
+  min-width: 2px;
   border-radius: 999px;
-  transition: width 0.3s ease;
+  background: var(--rank-color);
 }
 
 .stats-rank-overflow {
@@ -753,15 +717,17 @@
 @media (prefers-reduced-motion: reduce) {
   .stats-skeleton-line,
   .stats-skeleton-chart { animation: none; }
-  .stats-rank-fill,
-  .stats-trend-point { transition: none; }
 }
 
 /* ---- Responsive collapse ------------------------------------------------- */
 
 @media (max-width: 900px) {
   .stats-kpi-band { grid-template-columns: repeat(3, 1fr); }
-  .stats-rank-grid { grid-template-columns: 1fr; }
+  .stats-rank-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (pointer: coarse) {
+  button.stats-rank-row { min-height: 44px; }
 }
 
 @media (max-width: 560px) {

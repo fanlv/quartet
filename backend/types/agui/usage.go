@@ -12,6 +12,20 @@ type PromptUsage struct {
 	CachedReadTokens  *int64
 	CachedWriteTokens *int64
 	ThoughtTokens     *int64
+	Partial           bool
+	Models            []PromptModelUsage
+}
+
+// PromptModelUsage contains disjoint token channels for a model used during
+// the prompt. Output includes reasoning and Input excludes cached tokens.
+type PromptModelUsage struct {
+	ModelID    string
+	Input      int64
+	Output     int64
+	CacheRead  int64
+	CacheWrite int64
+	Reasoning  int64
+	CostUSD    float64
 }
 
 // PromptUsageHandler is an optional extension implemented by consumers that

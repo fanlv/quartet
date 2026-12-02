@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -454,6 +455,7 @@ func cloneDayBucket(in *DayBucket) *DayBucket {
 	out := &DayBucket{
 		WorkspaceName: in.WorkspaceName,
 		SectionTotals: in.SectionTotals,
+		Usage:         slices.Clone(in.Usage),
 	}
 	if len(in.Tools) > 0 {
 		out.Tools = make(map[string]*ToolBucket, len(in.Tools))

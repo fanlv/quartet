@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  deleteProxySubscription, fetchAgentProxy, fetchProxyBinding, saveProxyBinding, startProxyOperation,
+  cancelProxyDownload, deleteProxySubscription, fetchAgentProxy, fetchProxyBinding, saveProxyBinding, startProxyOperation,
 } from '../../api/agentProxy';
 import type { AgentProxyBinding, AgentProxyStatus, ProxyAction, ProxyNode, ProxySubscription } from '../../api/agentProxy';
+import { formatBytes, formatCompactCapacity } from '../../utils/bytes';
 import { TimerDialog } from '../TimerDialog';
 import './AgentProxySettings.css';
 
 const translation = { keyPrefix: 'settings.proxy' };
 type Operation = NonNullable<AgentProxyStatus['operation']>;
-type Mutation = ProxyAction['kind'] | 'delete';
+type Mutation = ProxyAction['kind'] | 'delete' | 'warp-cancel-download';
 type Dialog =
   | { kind: 'uninstall' | 'warp-uninstall' | 'warp-logout' }
   | { kind: 'delete'; id: string; name: string }
@@ -35,14 +36,25 @@ const coreTone = {
   ready: 'green', starting: 'amber', maintenance: 'amber', error: 'red', disabled: 'neutral', uninstalled: 'neutral',
 };
 
-function ProxyOperationStatus({ operation, pending }: { operation?: Operation; pending?: Mutation }) {
-  const { t } = useTranslation(undefined, translation);
+function ProxyOperationStatus({ operation, pending, onCancel }: {
+  operation?: Operation; pending?: Mutation; onCancel: (id: string) => void;
+}) {
+  const { t, i18n } = useTranslation(undefined, translation);
   const kind = operation?.kind ?? pending;
-  const phase = operation?.phase ?? 'working';
+  const phase = operation?.cancelled ? 'cancelled' : (operation?.phase ?? 'working');
   const active = isActive(operation) || pending !== undefined;
   const total = operation?.total ?? 0;
   const completed = operation?.completed ?? 0;
-  let label = t('phase.' + phase);
+  const warp = kind?.startsWith('warp-');
+  const warpPackagePhase = warp && ['downloading', 'verifying', 'installing', 'cancelling', 'cancelled'].includes(phase);
+  let label = t((warpPackagePhase ? 'warp.phase.' : 'phase.') + phase);
+  const locale = i18n.resolvedLanguage || i18n.language;
+  let amount: string | undefined;
+  if (total > 0) {
+    amount = warp ? formatCompactCapacity(completed, total, locale) : `${completed} / ${total}`;
+  } else if (warp && completed > 0) {
+    amount = formatBytes(completed, locale);
+  }
   if (kind === 'test' && active) label = t('phase.testing');
   if (kind === 'test' && phase === 'done') label = t('testComplete');
   if (kind === 'refresh' && phase === 'working') label = t('phase.refreshing');
@@ -51,19 +63,27 @@ function ProxyOperationStatus({ operation, pending }: { operation?: Operation; p
     <div className="agent-proxy-progress" data-active={active} data-failed={phase === 'failed'}>
       <div className="agent-proxy-progress-label" role="status">
         <span>{label}</span>
-        {total > 0 && <span>{completed} / {total}</span>}
+        {amount && <span>{amount}</span>}
       </div>
       {active && (
         <progress aria-label={label} max={total || undefined} value={total ? completed : undefined} />
+      )}
+      {operation?.can_cancel && (
+        <div className="agent-proxy-actions">
+          <button type="button" disabled={pending !== undefined} onClick={() => onCancel(operation.id)}>
+            {t('warp.cancelDownload')}
+          </button>
+        </div>
       )}
     </div>
   );
 }
 
-function WarpSettings({ warp, active, busy, onAction, onDialog }: {
+function WarpSettings({ warp, active, busy, errors, onAction, onDialog }: {
   warp: NonNullable<AgentProxyStatus['warp']>;
   active: boolean;
   busy: boolean;
+  errors: ReadonlySet<string>;
   onAction: (action: ProxyAction) => void;
   onDialog: (dialog: Dialog) => void;
 }) {
@@ -72,11 +92,17 @@ function WarpSettings({ warp, active, busy, onAction, onDialog }: {
   const [accepted, setAccepted] = useState(false);
   const [team, setTeam] = useState('');
   const [authorization, setAuthorization] = useState('');
-  const canAuthorize = !warp.manager && warp.can_authorize;
-  const selectedPort = Number(port || warp.port);
+  const canAuthorize = warp.can_authorize === true;
+  const personal = warp.account === 'free' || warp.account === 'unlimited';
+  const managed = warp.account === 'organization';
+  const proxyConnected = warp.connected && warp.local_proxy;
+  const canConnect = warp.local_proxy || (personal && !warp.connected);
+  const fixedPort = warp.connected || !personal ? warp.local_proxy_port : undefined;
+  const portValue = fixedPort ?? (port || warp.local_proxy_port || warp.port);
+  const selectedPort = Number(portValue);
   const validPort = Number.isInteger(selectedPort) && selectedPort > 0 && selectedPort <= 65535;
-  const connectionStatus = !warp.version ? 'missing' : warp.connected ? 'connected' :
-    warp.registered ? 'disconnected' : 'unregistered';
+  const connectionStatus = !warp.version ? 'missing' : proxyConnected ? 'connected' :
+    warp.connected ? 'connectedOutsideProxy' : warp.registered ? 'disconnected' : 'unregistered';
   const proxyAction = (kind: 'warp-test' | 'warp-use' | 'warp-connect') =>
     onAction({ kind, warp_port: selectedPort });
 
@@ -86,7 +112,7 @@ function WarpSettings({ warp, active, busy, onAction, onDialog }: {
         <div className="agent-proxy-core">
           <div className="agent-proxy-core-heading">
             <h3 className="settings-section-title">Cloudflare WARP {warp.version}</h3>
-            <span className="agent-proxy-latency" data-tone={warp.connected ? 'green' : 'neutral'}>
+            <span className="agent-proxy-latency" data-tone={proxyConnected ? 'green' : 'neutral'}>
               {t('warp.' + connectionStatus)}
             </span>
           </div>
@@ -97,7 +123,8 @@ function WarpSettings({ warp, active, busy, onAction, onDialog }: {
           {canAuthorize ? (
             <button type="button" className="agent-proxy-primary" disabled={busy}
               onClick={() => onAction({ kind: warp.version ? 'warp-authorize' : 'warp-authorize-install' })}>
-              {t(warp.version ? 'warp.authorizeManager' : 'warp.authorizeAndInstall')}
+              {t(!warp.version ? 'warp.authorizeAndInstall' :
+                warp.manager_needs_update ? 'warp.updateManager' : 'warp.authorizeManager')}
             </button>
           ) : warp.version ? <>
             <button type="button" disabled={busy || !warp.manager} onClick={() => onAction({ kind: 'warp-update' })}>
@@ -112,11 +139,11 @@ function WarpSettings({ warp, active, busy, onAction, onDialog }: {
           )}
         </div>
       </div>
-      {!warp.manager && !canAuthorize && <div className="agent-proxy-muted">
-        <p>{t('warp.authorize')}</p>
+      {(!warp.manager || warp.manager_needs_update) && !canAuthorize && <div className="agent-proxy-muted">
+        <p>{t(warp.manager_needs_update ? 'warp.updateManagerManually' : 'warp.authorize')}</p>
         <pre className="agent-proxy-values">{'sudo /bin/sh scripts/warp-manager.sh setup "$(id -un)"'}</pre>
       </div>}
-      {warp.error && <pre className="agent-proxy-error" role="alert">{warp.error}</pre>}
+      {[...errors].map(detail => <pre className="agent-proxy-error" key={detail} role="alert">{detail}</pre>)}
       {warp.version && !warp.registered && <div className="agent-proxy-form agent-proxy-warp-form">
         <label className="agent-proxy-warp-terms">
           <input type="checkbox" checked={accepted} disabled={busy} onChange={event => setAccepted(event.target.checked)} />
@@ -157,25 +184,40 @@ function WarpSettings({ warp, active, busy, onAction, onDialog }: {
         </>}
       </div>}
       {warp.registered && <div className="agent-proxy-form agent-proxy-warp-form">
+        <div className="agent-proxy-muted">
+          <div>{t('warp.scope')}</div>
+          {!canConnect && <>
+            <div>{t(managed ? 'warp.configureManaged' : 'warp.configureOnHost')}</div>
+            {managed && <a href="https://developers.cloudflare.com/cloudflare-one/team-and-resources/devices/cloudflare-one-client/configure/modes/#set-up-local-proxy-mode"
+              target="_blank" rel="noreferrer">{t('warp.setupGuide')}</a>}
+          </>}
+          {canConnect && !proxyConnected && <div>{t('warp.connectFirst')}</div>}
+        </div>
         <label>{t('warp.port')}
           <input className="settings-input" type="number" min={1} max={65535} inputMode="numeric"
-            value={port || warp.port} disabled={busy} onChange={event => setPort(event.target.value)} />
+            value={portValue} disabled={busy || !canConnect} readOnly={fixedPort !== undefined}
+            onChange={event => setPort(event.target.value)} />
         </label>
         <div className="agent-proxy-actions">
-          {(warp.connected && warp.local_proxy) ? (
+          {proxyConnected ? (
             <button type="button" disabled={busy} onClick={() => onAction({ kind: 'warp-disconnect' })}>
               {t('warp.disconnect')}
             </button>
           ) : (
-            <button type="button" disabled={busy || !validPort} onClick={() => proxyAction('warp-connect')}>
+            <button type="button" className="agent-proxy-primary" disabled={busy || !canConnect || !validPort}
+              onClick={() => proxyAction('warp-connect')}>
               {t('warp.connect')}
             </button>
           )}
-          <button type="button" disabled={busy} onClick={() => onDialog({ kind: 'warp-logout' })}>{t('warp.logout')}</button>
-          <button type="button" disabled={busy || !validPort} onClick={() => proxyAction('warp-test')}>{t('warp.test')}</button>
-          <button type="button" className="agent-proxy-primary" disabled={busy || !validPort}
+          <button type="button" disabled={busy || !proxyConnected || !validPort}
+            onClick={() => proxyAction('warp-test')}>{t('warp.test')}</button>
+          <button type="button" className={proxyConnected ? 'agent-proxy-primary' : undefined}
+            disabled={busy || !proxyConnected || !validPort}
             onClick={() => proxyAction('warp-use')}>{t('warp.use')}</button>
+          <button type="button" className="agent-proxy-quiet" disabled={busy}
+            onClick={() => onDialog({ kind: 'warp-logout' })}>{t('warp.logout')}</button>
         </div>
+        {(active || proxyConnected) && <div className="agent-proxy-muted">{t('warp.agentBinding')}</div>}
       </div>}
     </section>
   );
@@ -196,7 +238,15 @@ function SubscriptionGroup({
   const { t, i18n } = useTranslation(undefined, translation);
   const [expanded, setExpanded] = useState(true);
   const listID = useId();
-  const { id, name, nodes, changes } = subscription;
+  const { id, name, nodes, changes, quota } = subscription;
+  const locale = i18n.resolvedLanguage || i18n.language;
+  const expiry = quota?.expires_at;
+  let expiryLabel = t('quota.expiryUnknown');
+  if (expiry === 0) {
+    expiryLabel = t('quota.noExpiry');
+  } else if (expiry !== undefined) {
+    expiryLabel = t('quota.expires', { date: new Date(expiry * 1000).toLocaleDateString(locale) });
+  }
   const visibleNodes = expanded && sortByDelay ? [...nodes].sort((a, b) => delayOrder(a) - delayOrder(b)) : nodes;
   return (
     <section className="agent-proxy-subscription" aria-label={name}>
@@ -207,7 +257,7 @@ function SubscriptionGroup({
           <span>
             <strong>{name}</strong>
             <span className="agent-proxy-muted">
-              {t('nodeCount', { count: nodes.length })} · {new Date(subscription.updated_at).toLocaleString(i18n.language)}
+              {t('nodeCount', { count: nodes.length })} · {new Date(subscription.updated_at).toLocaleString(locale)}
             </span>
           </span>
         </button>
@@ -220,6 +270,17 @@ function SubscriptionGroup({
           <button type="button" className="agent-proxy-quiet" disabled={!canDelete}
             onClick={() => onDialog({ kind: 'delete', id, name })}>{t('deleteSubscription')}</button>
         </div>
+      </div>
+      <div className="agent-proxy-subscription-quota agent-proxy-muted">
+        {quota ? (
+          <>
+            <strong>{t('quota.remaining', { amount: formatCompactCapacity(quota.remaining_bytes, quota.total_bytes, locale) })}</strong>
+            <span>{expiryLabel}</span>
+            {quota.updated_at !== subscription.updated_at && (
+              <span>{t('quota.updated', { date: new Date(quota.updated_at).toLocaleString(locale) })}</span>
+            )}
+          </>
+        ) : t('quota.unavailable')}
       </div>
       {subscription.error && <pre className="agent-proxy-error agent-proxy-subscription-error" role="alert">{subscription.error}</pre>}
       <div id={listID} hidden={!expanded}>
@@ -366,8 +427,16 @@ export function AgentProxySettings() {
   const hasNodes = status?.subscriptions.some(subscription => subscription.nodes.length > 0);
   const canTest = installed && !busy;
   const canDelete = !pending && (!active || operation?.kind === 'test' || operation?.kind === 'refresh');
-  const progressOperation = !pending || (pending === 'delete' && active) ? operation : undefined;
-  const errors = new Set([loadError, status?.error, operation?.error, actionError?.detail].filter(Boolean));
+  const progressOperation = !pending || pending === 'warp-cancel-download' || (pending === 'delete' && active)
+    ? operation : undefined;
+  const warp = status?.warp;
+  const warpErrors = new Set([
+    warp?.error,
+    warp && operation?.kind.startsWith('warp-') ? operation.error : undefined,
+    warp && actionError?.kind.startsWith('warp-') ? actionError.detail : undefined,
+  ].filter((detail): detail is string => Boolean(detail)));
+  const errors = new Set([loadError, status?.error, operation?.error, actionError?.detail]
+    .filter((detail): detail is string => Boolean(detail && !warpErrors.has(detail))));
   const formErrors = new Set([
     operation?.kind === 'add' && operation.error, actionError?.kind === 'add' && actionError.detail,
   ].filter((detail): detail is string => Boolean(detail)));
@@ -378,7 +447,8 @@ export function AgentProxySettings() {
 
   return (
     <div className="agent-proxy-settings">
-      {(progressOperation || pending) && <ProxyOperationStatus operation={progressOperation} pending={pending} />}
+      {(progressOperation || pending) && <ProxyOperationStatus operation={progressOperation} pending={pending}
+        onCancel={id => void run(signal => cancelProxyDownload(id, signal), 'warp-cancel-download')} />}
       <section className="settings-section">
         <div className="agent-proxy-row">
           <div className="agent-proxy-core">
@@ -436,8 +506,8 @@ export function AgentProxySettings() {
           </div>
         )}
       </section>
-      {status?.warp && <WarpSettings warp={status.warp} active={status.source === 'warp' && status.enabled}
-        busy={busy} onAction={act} onDialog={setDialog} />}
+      {warp && <WarpSettings warp={warp} active={status?.source === 'warp' && status.enabled}
+        busy={busy} errors={warpErrors} onAction={act} onDialog={setDialog} />}
       {status && (
         <section className="settings-section">
           <div className="agent-proxy-row">

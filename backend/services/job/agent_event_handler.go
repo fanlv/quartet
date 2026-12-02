@@ -332,34 +332,9 @@ func (h *agentEventHandler) OnTokenUsage(totalTokens int, estimated bool) error 
 
 func (h *agentEventHandler) OnPromptUsage(usage agui.PromptUsage) error {
 	if h.usage != nil {
-		h.usage.SetProviderUsage(usagestats.ProviderTokenUsage{
-			Total:       nonNegativeUsageInt(usage.TotalTokens),
-			Input:       nonNegativeUsageInt(usage.InputTokens),
-			Output:      nonNegativeUsageInt(usage.OutputTokens),
-			CachedRead:  optionalUsageInt(usage.CachedReadTokens),
-			CachedWrite: optionalUsageInt(usage.CachedWriteTokens),
-			Reasoning:   optionalUsageInt(usage.ThoughtTokens),
-		})
+		h.usage.RecordPromptUsage(usage)
 	}
 	return nil
-}
-
-func optionalUsageInt(value *int64) int {
-	if value == nil {
-		return 0
-	}
-	return nonNegativeUsageInt(*value)
-}
-
-func nonNegativeUsageInt(value int64) int {
-	if value <= 0 {
-		return 0
-	}
-	maxInt := int64(^uint(0) >> 1)
-	if value > maxInt {
-		return int(maxInt)
-	}
-	return int(value)
 }
 
 func (h *agentEventHandler) OnError(err error) {

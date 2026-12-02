@@ -53,6 +53,7 @@
 		A1000000000000000000003B /* NotoSansSC-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000003B /* NotoSansSC-Bold.ttf */; };
 		A10000000000000000000011 /* DashboardCacheStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000012 /* DashboardCacheStore.swift */; };
 		A10000000000000000000012 /* StatsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000013 /* StatsView.swift */; };
+		A10000000000000000000082 /* StatsUsageOverview.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000082 /* StatsUsageOverview.swift */; };
 		A10000000000000000000013 /* GraphWorkflowLaunchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000014 /* GraphWorkflowLaunchView.swift */; };
 		A10000000000000000000014 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000015 /* Assets.xcassets */; };
 		A10000000000000000000015 /* SentMessageHistoryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000016 /* SentMessageHistoryStore.swift */; };
@@ -149,6 +150,7 @@
 		A2000000000000000000003C /* OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = OFL.txt; sourceTree = "<group>"; };
 		A20000000000000000000012 /* DashboardCacheStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DashboardCacheStore.swift; sourceTree = "<group>"; };
 		A20000000000000000000013 /* StatsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatsView.swift; sourceTree = "<group>"; };
+		A20000000000000000000082 /* StatsUsageOverview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatsUsageOverview.swift; sourceTree = "<group>"; };
 		A20000000000000000000014 /* GraphWorkflowLaunchView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GraphWorkflowLaunchView.swift; sourceTree = "<group>"; };
 		A20000000000000000000015 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		A20000000000000000000016 /* SentMessageHistoryStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SentMessageHistoryStore.swift; sourceTree = "<group>"; };
@@ -413,6 +415,7 @@
 			isa = PBXGroup;
 			children = (
 				A20000000000000000000013 /* StatsView.swift */,
+				A20000000000000000000082 /* StatsUsageOverview.swift */,
 			);
 			path = Stats;
 			sourceTree = "<group>";
@@ -635,6 +638,7 @@
 				A10000000000000000000011 /* DashboardCacheStore.swift in Sources */,
 				A1000000000000000000007C /* PushArchiveStore.swift in Sources */,
 				A10000000000000000000012 /* StatsView.swift in Sources */,
+				A10000000000000000000082 /* StatsUsageOverview.swift in Sources */,
 				A10000000000000000000015 /* SentMessageHistoryStore.swift in Sources */,
 				A1000000000000000000004D /* ServerBookmarkStore.swift in Sources */,
 				A1000000000000000000004E /* ServerSwitcherSheet.swift in Sources */,

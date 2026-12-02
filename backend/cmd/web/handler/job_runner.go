@@ -246,6 +246,13 @@ func (r *jobRunnerImpl) SessionModelID(sessionID string) string {
 	return strings.TrimSpace(s.ModelID)
 }
 
+func (r *jobRunnerImpl) SessionAgentID(sessionID string) string {
+	if s, ok := r.h.lookupSession(sessionID); ok && s != nil {
+		return s.AgentID
+	}
+	return ""
+}
+
 type sessionNotFoundError struct {
 	sessionID string
 }

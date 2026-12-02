@@ -91,6 +91,7 @@ type DailyAggregate struct {
 type Service interface {
 	Recorder
 	Reader
+	GetDashboard(ctx context.Context, from, to time.Time, workspaceID string, pastDay bool) (UsageDashboard, error)
 
 	// BackfillWorkspaceNames persists names for legacy daily buckets that only
 	// contain a workspace ID. Existing historical names are never overwritten.
@@ -126,6 +127,7 @@ type service struct {
 	version uint64
 	// lastRecordMonth tracks the last month a Record wrote. Protected by store.mu.
 	lastRecordMonth string
+	pricing         pricingCatalog
 }
 
 // NewService constructs a usage-stats service with the default disk-backed
@@ -231,6 +233,21 @@ func (s *service) Record(snap Snapshot) {
 
 	applySnapshotToBucket(snap, &day.SectionTotals)
 	mergeToolsInto(&day.Tools, snap.Tools)
+	if snap.SessionID != "" {
+		entry := turnUsage{
+			FinishedAtMs: snap.FinishedAtMs,
+			SessionID:    snap.SessionID,
+			AgentID:      snap.AgentID,
+			ModelID:      snap.ModelID,
+			Tokens:       snap.Tokens.Total,
+			Models:       snap.modelUsage,
+		}
+		if snap.Breakdown.total() > 0 {
+			b := snap.Breakdown
+			entry.Breakdown = &b
+		}
+		day.Usage = append(day.Usage, entry)
+	}
 
 	if snap.ModelID != "" {
 		if day.Models == nil {
@@ -258,20 +275,7 @@ func applySnapshotToBucket(snap Snapshot, dst *SectionTotals) {
 	dst.AssistantCount += snap.AssistantCount
 	dst.ThoughtCount += snap.ThoughtCount
 	dst.ToolCallCount += snap.ToolCallCount
-	dst.Tokens.Total += snap.Tokens.Total
-	dst.Tokens.Reported += snap.Tokens.Reported
-	dst.Tokens.Input += snap.Tokens.Input
-	dst.Tokens.Output += snap.Tokens.Output
-	dst.Tokens.CachedRead += snap.Tokens.CachedRead
-	dst.Tokens.CachedWrite += snap.Tokens.CachedWrite
-	dst.Tokens.Reasoning += snap.Tokens.Reasoning
-	dst.Tokens.ImageEstimate += snap.Tokens.ImageEstimate
-	dst.Tokens.Estimated += snap.Tokens.Estimated
-	dst.Tokens.ReportedTurns += snap.Tokens.ReportedTurns
-	dst.Tokens.EstimatedTurns += snap.Tokens.EstimatedTurns
-	dst.Tokens.Assistant += snap.Tokens.Assistant
-	dst.Tokens.Thought += snap.Tokens.Thought
-	dst.Tokens.ToolCall += snap.Tokens.ToolCall
+	addTokenTotals(&dst.Tokens, &snap.Tokens)
 }
 
 func addTokenTotals(dst, src *TokenTotals) {

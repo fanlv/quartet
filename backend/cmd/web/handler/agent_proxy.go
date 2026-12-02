@@ -58,6 +58,15 @@ func (h *Handler) StartAgentProxyOperation(_ context.Context, c *app.RequestCont
 	c.JSON(http.StatusAccepted, h.agentProxy.Status())
 }
 
+func (h *Handler) CancelAgentProxyDownload(_ context.Context, c *app.RequestContext) {
+	if err := h.agentProxy.CancelWarpDownload(c.Param("operationId")); err != nil {
+		httputil.Conflict(c, err.Error())
+		return
+	}
+	c.Header("Cache-Control", "no-store")
+	c.JSON(http.StatusAccepted, h.agentProxy.Status())
+}
+
 func (h *Handler) DeleteAgentProxySubscription(_ context.Context, c *app.RequestContext) {
 	if err := h.agentProxy.Delete(c.Param("subscriptionId")); err != nil {
 		httputil.BadRequest(c, err.Error())

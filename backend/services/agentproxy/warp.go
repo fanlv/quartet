@@ -1,6 +1,7 @@
 package agentproxy
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"regexp"
 	"runtime"
 	"strconv"
@@ -20,12 +22,14 @@ import (
 )
 
 const (
-	defaultWarpPort = 40000
-	warpManagerPath = "/etc/quartet/warp-manager"
-	warpTraceURL    = "https://www.cloudflare.com/cdn-cgi/trace"
+	defaultWarpPort    = 40000
+	warpManagerPath    = "/etc/quartet/warp-manager"
+	warpManagerVersion = "quartet-warp-progress-v3"
+	warpTraceURL       = "https://www.cloudflare.com/cdn-cgi/trace"
 )
 
 var errWarpAuthorizationUnavailable = errors.New("authorize the Quartet WARP manager in a terminal on the backend host when a macOS desktop session is unavailable")
+var errWarpDownloadCancelled = errors.New("Cloudflare WARP download cancelled")
 
 var (
 	warpTeamPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
@@ -37,6 +41,12 @@ type warpLogin struct {
 	team    string
 	url     string
 	expires time.Time
+}
+
+type warpSettings struct {
+	mode     string
+	protocol string
+	port     int
 }
 
 func warpSupported() bool {
@@ -90,10 +100,15 @@ func findWarpCLI() (string, error) {
 	return executil.LookPath("warp-cli")
 }
 
-func runWarpCommand(ctx context.Context, binary string, args ...string) (string, error) {
+func warpCommand(ctx context.Context, binary string, args ...string) *exec.Cmd {
 	cmd := executil.CommandContext(ctx, binary, args...)
 	executil.ConfigureProcessTreeCancellation(cmd)
 	cmd.Env = append(os.Environ(), "LC_ALL=C")
+	return cmd
+}
+
+func runWarpCommand(ctx context.Context, binary string, args ...string) (string, error) {
+	cmd := warpCommand(ctx, binary, args...)
 	out, err := cmd.CombinedOutput()
 	return strings.TrimSpace(string(out)), err
 }
@@ -134,15 +149,69 @@ func readWarpRegistration(ctx context.Context, cli string) (bool, string) {
 	return true, ""
 }
 
-func checkWarpManager(ctx context.Context) error {
+func readWarpSettings(ctx context.Context, cli string) (warpSettings, error) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	output, err := runWarpCommand(ctx, cli, "settings")
+	if err != nil {
+		return warpSettings{}, warpCommandError("read Cloudflare WARP settings", output, err)
+	}
+	var settings warpSettings
+	for _, line := range strings.Split(output, "\n") {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "(") {
+			_, line, _ = strings.Cut(line, ")")
+		}
+		label, value, _ := strings.Cut(strings.TrimSpace(line), ":")
+		value = strings.TrimSpace(value)
+		switch label {
+		case "Mode":
+			settings.mode = value
+			if rawPort, ok := strings.CutPrefix(value, "WarpProxy on port "); ok {
+				if port, err := strconv.Atoi(rawPort); err == nil && port >= 1 && port <= 65535 {
+					settings.mode, settings.port = "WarpProxy", port
+				}
+			}
+		case "WARP tunnel protocol":
+			settings.protocol = value
+		}
+	}
+	return settings, nil
+}
+
+func (settings warpSettings) localProxy() bool {
+	return settings.mode == "WarpProxy" && strings.EqualFold(settings.protocol, "MASQUE")
+}
+
+func (settings warpSettings) requireLocalProxy(port int) error {
+	if !settings.localProxy() {
+		return fmt.Errorf("Cloudflare WARP requires Local Proxy mode and the MASQUE tunnel protocol (reported mode %q, protocol %q). Configure these on the backend host or in its Zero Trust device profile", settings.mode, settings.protocol)
+	}
+	if settings.port != 0 && settings.port != port {
+		return fmt.Errorf("Cloudflare WARP is configured for local proxy port %d. Select that port in Quartet", settings.port)
+	}
+	return nil
+}
+
+func readWarpConnected(ctx context.Context, cli string) (bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	output, err := runWarpCommand(ctx, cli, "status")
+	if err != nil {
+		return false, warpCommandError("read Cloudflare WARP connection status", output, err)
+	}
+	return strings.HasPrefix(output, "Status update: Connected\n") || output == "Status update: Connected" || output == "Connected", nil
+}
+
+func checkWarpManager(ctx context.Context) (current bool, err error) {
 	if _, err := os.Stat(warpManagerPath); err != nil {
-		return err
+		return false, err
 	}
 	output, err := runWarpCommand(ctx, "/usr/bin/sudo", "-n", "--", warpManagerPath, "check")
 	if err != nil {
-		return warpCommandError("check Quartet WARP manager authorization", output, err)
+		return false, warpCommandError("check Quartet WARP manager authorization", output, err)
 	}
-	return nil
+	return runtime.GOOS != "darwin" || output == warpManagerVersion, nil
 }
 
 func (s *Service) refreshWarp(force bool) {
@@ -157,8 +226,10 @@ func (s *Service) refreshWarp(force bool) {
 	ctx, cancel := context.WithTimeout(s.ctx, 2500*time.Millisecond)
 	defer cancel()
 	var status model.AgentProxyWarpStatus
-	status.Manager = checkWarpManager(ctx) == nil
-	status.CanAuthorize = !status.Manager && canAuthorizeWarpManager(ctx)
+	managerCurrent, managerErr := checkWarpManager(ctx)
+	status.Manager = managerErr == nil
+	status.ManagerNeedsUpdate = status.Manager && !managerCurrent
+	status.CanAuthorize = (!status.Manager || status.ManagerNeedsUpdate) && canAuthorizeWarpManager(ctx)
 	if cli, err := findWarpCLI(); err == nil {
 		if output, err := runWarpCommand(ctx, cli, "--version"); err == nil {
 			status.Version = warpVersion.FindString(output)
@@ -168,16 +239,18 @@ func (s *Service) refreshWarp(force bool) {
 		} else {
 			status.Error = warpCommandError("read Cloudflare WARP version", output, err).Error()
 		}
-		if output, err := runWarpCommand(ctx, cli, "status"); err == nil {
-			status.Connected = strings.Contains(output, "Status update: Connected") || output == "Connected"
-		}
+		status.Connected, _ = readWarpConnected(ctx, cli)
 		status.Registered, status.Account = readWarpRegistration(ctx, cli)
-		if output, err := runWarpCommand(ctx, cli, "settings"); err == nil {
-			status.LocalProxy = strings.Contains(output, "WarpProxy")
+		if settings, err := readWarpSettings(ctx, cli); err == nil {
+			status.LocalProxy, status.LocalProxyPort = settings.localProxy(), settings.port
+		} else if status.Error == "" && status.Registered {
+			status.Error = err.Error()
 		}
 	}
 	s.mu.Lock()
-	status.LatencyMS = s.warp.LatencyMS
+	if status.Connected && status.LocalProxy && status.LocalProxyPort == s.warp.LocalProxyPort {
+		status.LatencyMS = s.warp.LatencyMS
+	}
 	s.warp = status
 	if status.Registered || time.Now().After(s.warpLogin.expires) {
 		s.warpLogin = warpLogin{}
@@ -192,17 +265,20 @@ func (s *Service) runWarp(ctx context.Context, action Action) error {
 	case "warp-test", "warp-use":
 		return s.testWarp(ctx, action.WarpPort, action.Kind == "warp-use")
 	case "warp-authorize", "warp-authorize-install":
-		if err := checkWarpManager(ctx); err != nil {
+		if current, err := checkWarpManager(ctx); err != nil || !current {
 			s.progress("authorizing", 0, 0)
 			if err := authorizeWarpManager(ctx); err != nil {
 				return err
 			}
-			if err := checkWarpManager(ctx); err != nil {
+			current, err := checkWarpManager(ctx)
+			if err != nil {
 				return err
+			}
+			if !current {
+				return errors.New("the Quartet WARP manager did not update")
 			}
 		}
 		if action.Kind == "warp-authorize-install" {
-			s.progress("working", 0, 0)
 			return s.manageWarpPackage(ctx, "warp-install")
 		}
 		return nil
@@ -239,23 +315,28 @@ func (s *Service) runWarp(ctx context.Context, action Action) error {
 }
 
 func (s *Service) beginWarpLogin(ctx context.Context, cli, team string) error {
+	s.mu.Lock()
+	s.warpLogin = warpLogin{}
+	s.mu.Unlock()
+
 	output, err := runWarpCommand(ctx, cli, "--accept-tos", "registration", "new", team)
-	login := warpLogin{team: team, expires: time.Now().Add(10 * time.Minute)}
 	for _, match := range warpURL.FindAllString(output, -1) {
 		parsed, parseErr := url.Parse(match)
 		if parseErr == nil && parsed.Scheme == "https" && parsed.Host == team+".cloudflareaccess.com" &&
-			parsed.User == nil && parsed.Path == "/warp" && parsed.RawQuery != "" && parsed.Fragment == "" {
-			login.url = match
-			break
+			parsed.User == nil && parsed.Path == "/warp" && parsed.Fragment == "" {
+			s.mu.Lock()
+			s.warpLogin = warpLogin{team: team, url: match, expires: time.Now().Add(10 * time.Minute)}
+			s.mu.Unlock()
+			return nil
 		}
 	}
-	if err != nil && login.url == "" {
-		return warpCommandError("start Cloudflare Zero Trust sign-in", output, err)
+	if err == nil {
+		if registered, _ := readWarpRegistration(ctx, cli); registered {
+			return nil
+		}
+		err = errors.New("warp-cli did not return a Cloudflare login URL")
 	}
-	s.mu.Lock()
-	s.warpLogin = login
-	s.mu.Unlock()
-	return nil
+	return warpCommandError("start Cloudflare Zero Trust sign-in", output, err)
 }
 
 func (s *Service) completeWarpLogin(ctx context.Context, cli, value string) error {
@@ -296,19 +377,30 @@ func (s *Service) connectWarp(ctx context.Context, cli string, requestedPort int
 	if !registered {
 		return errors.New("register the Cloudflare WARP device before connecting")
 	}
-	if account == "free" || account == "unlimited" {
-		if err := callWarp(ctx, cli, "enable Cloudflare WARP Local Proxy mode", "mode", "proxy"); err != nil {
+	connected, err := readWarpConnected(ctx, cli)
+	if err != nil {
+		return err
+	}
+	settings, err := readWarpSettings(ctx, cli)
+	if err != nil {
+		return err
+	}
+	if !connected && (account == "free" || account == "unlimited") && (!settings.localProxy() || settings.port != port) {
+		if err := configurePersonalWarpProxy(ctx, cli, settings, port); err != nil {
 			return err
 		}
-		if err := callWarp(ctx, cli, "set Cloudflare WARP proxy port", "proxy", "port", strconv.Itoa(port)); err != nil {
+		settings, err = readWarpSettings(ctx, cli)
+		if err != nil {
 			return err
 		}
 	}
-	if err := checkWarpLocalProxy(ctx, cli); err != nil {
+	if err := settings.requireLocalProxy(port); err != nil {
 		return err
 	}
-	if err := callWarp(ctx, cli, "connect Cloudflare WARP", "connect"); err != nil {
-		return err
+	if !connected {
+		if err := callWarp(ctx, cli, "connect Cloudflare WARP Local Proxy", "connect"); err != nil {
+			return err
+		}
 	}
 	delay, err := awaitWarp(ctx, address)
 	if err != nil {
@@ -321,39 +413,165 @@ func (s *Service) connectWarp(ctx context.Context, cli string, requestedPort int
 	if err := s.saveLocked(next); err != nil {
 		return err
 	}
-	s.warp.LatencyMS = &delay
+	s.warp.LocalProxyPort, s.warp.LatencyMS = settings.port, &delay
 	return nil
 }
 
-func checkWarpLocalProxy(ctx context.Context, cli string) error {
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	settings, err := runWarpCommand(ctx, cli, "settings")
-	if err != nil {
-		return warpCommandError("check Cloudflare WARP service mode", settings, err)
+func configurePersonalWarpProxy(ctx context.Context, cli string, settings warpSettings, port int) error {
+	if !strings.EqualFold(settings.protocol, "MASQUE") {
+		if err := callWarp(ctx, cli, "set Cloudflare WARP tunnel protocol to MASQUE", "tunnel", "protocol", "set", "MASQUE"); err != nil {
+			return err
+		}
 	}
-	if !strings.Contains(settings, "WarpProxy") {
-		return errors.New("enable Local Proxy mode in the Cloudflare client or its managed device profile")
+	if settings.mode != "WarpProxy" {
+		if err := callWarp(ctx, cli, "enable Cloudflare WARP Local Proxy mode", "mode", "proxy"); err != nil {
+			return err
+		}
+	}
+	if settings.port != port {
+		return callWarp(ctx, cli, "set Cloudflare WARP proxy port", "proxy", "port", strconv.Itoa(port))
 	}
 	return nil
 }
 
 func (s *Service) manageWarpPackage(ctx context.Context, action string) error {
 	kind := strings.TrimPrefix(action, "warp-")
-	run := func() error {
-		output, err := runWarpCommand(ctx, "/usr/bin/sudo", "-n", "--", warpManagerPath, kind)
-		if err != nil {
-			return warpCommandError("Cloudflare WARP "+kind+" (the Quartet WARP manager needs host authorization)", output, err)
-		}
-		if _, err := findWarpCLI(); (kind == "uninstall") == (err == nil) {
-			return fmt.Errorf("Cloudflare WARP installation state did not change as expected after %s", kind)
-		}
-		return nil
-	}
+	run := func() error { return s.runWarpPackageCommand(ctx, kind) }
 	if kind == "install" {
 		return run()
 	}
 	return s.pauseWarp(ctx, kind == "uninstall", run)
+}
+
+func (s *Service) CancelWarpDownload(id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.operation == nil || s.operation.ID != id {
+		return errors.New("the WARP download has changed")
+	}
+	if s.operation.Phase == "cancelling" || s.operation.Cancelled {
+		return nil
+	}
+	if !s.operation.CanCancel || s.warpCancelPipe == nil {
+		return errors.New("this WARP download can no longer be cancelled")
+	}
+	if _, err := s.warpCancelPipe.WriteString("cancel\n"); err != nil {
+		return fmt.Errorf("cancel Cloudflare WARP download: %w", err)
+	}
+	s.operation.Phase, s.operation.CanCancel = "cancelling", false
+	return nil
+}
+
+func (s *Service) runWarpPackageCommand(ctx context.Context, kind string) error {
+	s.progress("working", 0, 0)
+	cmd := warpCommand(ctx, "/usr/bin/sudo", "-n", "--", warpManagerPath, kind)
+	var stdin *os.File
+	if runtime.GOOS == "darwin" && kind != "uninstall" {
+		reader, writer, err := os.Pipe()
+		if err != nil {
+			return fmt.Errorf("open WARP download control pipe: %w", err)
+		}
+		stdin, cmd.Stdin = reader, reader
+		s.mu.Lock()
+		s.warpCancelPipe = writer
+		s.mu.Unlock()
+		defer func() {
+			s.mu.Lock()
+			s.warpCancelPipe = nil
+			s.operation.CanCancel = false
+			s.mu.Unlock()
+			_ = writer.Close()
+		}()
+	}
+
+	cancelReady, cancelled := false, false
+	output := &warpPackageOutput{progress: func(phase string, completed, total int) {
+		switch phase {
+		case "download-ready":
+			cancelReady, phase = true, "downloading"
+		case "cancelled":
+			cancelled = true
+			return
+		}
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if phase == "downloading" && s.operation.Phase == "cancelling" {
+			phase = "cancelling"
+		}
+		s.operation.Phase, s.operation.Completed, s.operation.Total = phase, completed, total
+		s.operation.CanCancel = phase == "downloading" && cancelReady && stdin != nil
+	}}
+	cmd.Stdout, cmd.Stderr = output, output
+	err := cmd.Start()
+	if stdin != nil {
+		_ = stdin.Close()
+	}
+	if err == nil {
+		err = cmd.Wait()
+	}
+	if err != nil {
+		output.diagnostics.Write(output.line)
+		return warpCommandError("Cloudflare WARP "+kind, strings.TrimSpace(output.diagnostics.String()), err)
+	}
+	if cancelled {
+		return errWarpDownloadCancelled
+	}
+	if _, err := findWarpCLI(); (kind == "uninstall") == (err == nil) {
+		return fmt.Errorf("Cloudflare WARP installation state did not change as expected after %s", kind)
+	}
+	return nil
+}
+
+// The manager reports newline-delimited progress alongside its command output.
+// Retain the full diagnostic output, including lines split across writes.
+type warpPackageOutput struct {
+	progress    func(phase string, completed, total int)
+	diagnostics bytes.Buffer
+	line        []byte
+}
+
+func (o *warpPackageOutput) Write(data []byte) (int, error) {
+	size := len(data)
+	for len(data) > 0 {
+		line, rest, complete := bytes.Cut(data, []byte{'\n'})
+		o.line = append(o.line, line...)
+		if !complete {
+			break
+		}
+		if !o.readProgress() {
+			o.diagnostics.Write(o.line)
+			o.diagnostics.WriteByte('\n')
+		}
+		o.line = o.line[:0]
+		data = rest
+	}
+	return size, nil
+}
+
+func (o *warpPackageOutput) readProgress() bool {
+	payload, ok := bytes.CutPrefix(o.line, []byte("quartet-warp-progress "))
+	if !ok {
+		return false
+	}
+	fields := strings.Fields(string(payload))
+	if len(fields) != 3 {
+		return false
+	}
+	switch fields[0] {
+	case "download-ready", "downloading", "verifying", "installing", "cancelled":
+	default:
+		return false
+	}
+	completed, completedErr := strconv.Atoi(fields[1])
+	total, totalErr := strconv.Atoi(fields[2])
+	if completedErr != nil || totalErr != nil || completed < 0 || total < 0 {
+		return false
+	}
+	if total > 0 {
+		completed = min(completed, total)
+	}
+	o.progress(fields[0], completed, total)
+	return true
 }
 
 func (s *Service) pauseWarp(ctx context.Context, stop bool, action func() error) error {
@@ -369,14 +587,16 @@ func (s *Service) pauseWarp(ctx context.Context, stop bool, action func() error)
 	}
 	if idle != nil {
 		s.progress("draining", 0, 0)
+		drainCtx, cancel := context.WithTimeout(ctx, proxyOperationTimeout)
+		defer cancel()
 		select {
 		case <-idle:
-		case <-ctx.Done():
-			return fmt.Errorf("wait for WARP connections to finish: %w", ctx.Err())
+		case <-drainCtx.Done():
+			return fmt.Errorf("wait for WARP connections to finish: %w", drainCtx.Err())
 		}
 	}
 	if err := action(); err != nil {
-		if active {
+		if active && !errors.Is(err, errWarpDownloadCancelled) {
 			s.mu.Lock()
 			s.runtimeError = err.Error()
 			s.mu.Unlock()
@@ -469,8 +689,19 @@ func (s *Service) testWarp(ctx context.Context, requestedPort int, use bool) err
 	if err != nil {
 		return fmt.Errorf("install Cloudflare WARP before testing its local proxy: %w", err)
 	}
-	if err := checkWarpLocalProxy(ctx, cli); err != nil {
+	settings, err := readWarpSettings(ctx, cli)
+	if err != nil {
 		return err
+	}
+	if err := settings.requireLocalProxy(port); err != nil {
+		return err
+	}
+	connected, err := readWarpConnected(ctx, cli)
+	if err != nil {
+		return err
+	}
+	if !connected {
+		return errors.New("Cloudflare WARP Local Proxy is disconnected. Choose Connect local proxy before testing or using it")
 	}
 	delay, err := probeWarp(ctx, address)
 	if err != nil {
@@ -495,7 +726,7 @@ func (s *Service) testWarp(ctx context.Context, requestedPort int, use bool) err
 		}
 		s.swapLocked(warpTarget(address))
 	}
-	s.warp.LatencyMS = &delay
+	s.warp.LocalProxyPort, s.warp.LatencyMS = settings.port, &delay
 	return nil
 }
 

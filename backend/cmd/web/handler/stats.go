@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"net/http"
+	"sort"
 	"strings"
 	"time"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/fanlv/quartet/backend/pkg/httputil"
 	"github.com/fanlv/quartet/backend/pkg/logger"
 	"github.com/fanlv/quartet/backend/services/usagestats"
+	"github.com/fanlv/quartet/backend/types/model"
 )
 
 // StatsSystem returns current resource usage for the backend machine.
@@ -38,10 +40,19 @@ type statsResponse struct {
 	// frontend can render period-over-period deltas on the overview cards.
 	// Only populated when the caller passes compare=1 and the range is not
 	// All Time (which has no meaningful "previous period").
-	Previous *statsKPITotals `json:"previous,omitempty"`
-	Note     string          `json:"note"`
-	Failed   bool            `json:"failed,omitempty"`
-	Error    string          `json:"error,omitempty"`
+	Previous   *statsKPITotals                   `json:"previous,omitempty"`
+	Note       string                            `json:"note"`
+	Failed     bool                              `json:"failed,omitempty"`
+	Error      string                            `json:"error,omitempty"`
+	Dashboard  *usagestats.UsageDashboard        `json:"dashboard,omitempty"`
+	Workspaces []statsWorkspaceOption            `json:"workspaces,omitempty"`
+	Agents     map[string]model.AgentDisplayInfo `json:"agents,omitempty"`
+	AgentError string                            `json:"agentError,omitempty"`
+}
+
+type statsWorkspaceOption struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
 }
 
 // statsKPITotals is the compact previous-period payload backing the overview
@@ -149,7 +160,19 @@ func (h *Handler) StatsUsage(ctx context.Context, c *app.RequestContext) {
 		return
 	}
 
-	report, err := h.usageStats.GetUsage(from, to)
+	workspaceID := strings.TrimSpace(string(c.Query("workspaceId")))
+	if string(c.Query("dashboard")) == "1" {
+		h.statsUsageDashboard(ctx, c, from, to, workspaceID, string(c.Query("hours")) == "24")
+		return
+	}
+
+	getUsage := h.usageStats.GetUsage
+	if workspaceID != "" {
+		getUsage = func(from, to time.Time) (usagestats.UsageReport, error) {
+			return h.usageStats.GetUsageForWorkspaces(from, to, []string{workspaceID})
+		}
+	}
+	report, err := getUsage(from, to)
 	resp := statsResponse{
 		Range:  statsRange{From: report.From, To: report.To},
 		ByTool: ensureToolRows(report.ByTool),
@@ -172,13 +195,67 @@ func (h *Handler) StatsUsage(ctx context.Context, c *app.RequestContext) {
 		days := int(to.Sub(from).Hours()/24) + 1
 		prevTo := from.AddDate(0, 0, -1)
 		prevFrom := prevTo.AddDate(0, 0, -(days - 1))
-		if prevReport, prevErr := h.usageStats.GetUsage(prevFrom, prevTo); prevErr == nil {
+		if prevReport, prevErr := getUsage(prevFrom, prevTo); prevErr == nil {
 			resp.Previous = kpiTotals(prevReport)
 		} else {
 			logger.Warnf(ctx, "[stats] compute previous period failed: %v", prevErr)
 		}
 	}
 
+	c.JSON(http.StatusOK, resp)
+}
+
+func (h *Handler) statsUsageDashboard(ctx context.Context, c *app.RequestContext, from, to time.Time, workspaceID string, pastDay bool) {
+	dashboard, err := h.usageStats.GetDashboard(ctx, from, to, workspaceID, pastDay)
+	resp := statsResponse{
+		Range: statsRange{From: dashboard.From, To: dashboard.To}, Dashboard: &dashboard,
+		ByWorkspace: []statsWorkspaceRow{}, ByModel: []statsModelRow{},
+		ByTool: []usagestats.ToolAggregate{}, Daily: []statsDailyRow{},
+	}
+	if err != nil {
+		resp.Failed, resp.Error = true, err.Error()
+	}
+	workspaces := dashboard.Workspaces
+	if h.workspaceService != nil {
+		for _, workspace := range h.workspaceService.List() {
+			if workspace != nil {
+				workspaces[workspace.ID] = workspace.Title
+			}
+		}
+	}
+	for id, title := range workspaces {
+		if title == "" {
+			title = id
+		}
+		resp.Workspaces = append(resp.Workspaces, statsWorkspaceOption{ID: id, Title: title})
+	}
+	sort.Slice(resp.Workspaces, func(i, j int) bool {
+		a, b := resp.Workspaces[i], resp.Workspaces[j]
+		if a.Title != b.Title {
+			return a.Title < b.Title
+		}
+		return a.ID < b.ID
+	})
+	if h.agentCatalog != nil {
+		ids := make([]string, 0, len(dashboard.Agents))
+		for id := range dashboard.Agents {
+			if id != "" {
+				ids = append(ids, id)
+			}
+		}
+		if len(ids) > 0 {
+			agents, err := h.agentCatalog.ResolveDisplayInfos(ctx, ids)
+			if err != nil {
+				resp.AgentError = err.Error()
+			}
+			for id, info := range agents {
+				info.IconURL = IconCacheURL(info.IconURL)
+				agents[id] = info
+			}
+			resp.Agents = agents
+		}
+	}
+	c.Header("Cache-Control", "no-store")
 	c.JSON(http.StatusOK, resp)
 }
 

@@ -388,6 +388,7 @@ type nodeOutcome struct {
 	sessionID    string
 	usage        *usagestats.Accumulator
 	modelID      string
+	agentID      string
 
 	// Shell display-session fields (§ Graph Shell 默认新开 session): the captured
 	// stderr and start/finish timing used to complete the shell display session's
@@ -496,17 +497,21 @@ func (s *serviceImpl) executeNode(ctx context.Context, run *model.GraphRun, node
 		if notify != nil {
 			notify(sessionID)
 		}
-		modelID := firstNonEmpty(runner.SessionModelID(sessionID), node.Config.ModelID)
 		result := s.runPromptWithRetries(ctx, run.ID, run.JobID, sessionID, node.ID, key, runner, []*chatmessage.Message{userMsg})
+		outcome := nodeOutcome{
+			output: result.handler.AccumulatedContent(), sessionID: sessionID, usage: result.usage,
+			modelID: firstNonEmpty(runner.SessionModelID(sessionID), node.Config.ModelID),
+			agentID: usagestats.SessionAgentID(runner, sessionID),
+		}
 		if result.err != nil {
-			return nodeOutcome{output: result.handler.AccumulatedContent(), sessionID: sessionID, usage: result.usage, modelID: modelID}, withGraphRetryCount(result.err, result.retryCount)
+			return outcome, withGraphRetryCount(result.err, result.retryCount)
 		}
-		output := result.handler.AccumulatedContent()
-		parsed, perr := ParseQuartetOutput(output, node.Config.OutputVariables)
+		parsed, perr := ParseQuartetOutput(outcome.output, node.Config.OutputVariables)
 		if perr != nil {
-			return nodeOutcome{output: output, sessionID: sessionID, usage: result.usage, modelID: modelID}, perr
+			return outcome, perr
 		}
-		return nodeOutcome{output: output, produced: parsed.Variables, sessionID: sessionID, usage: result.usage, modelID: modelID}, nil
+		outcome.produced = parsed.Variables
+		return outcome, nil
 	case model.GraphNodeTypeClarify:
 		return s.executeClarifyNode(ctx, run, node, key, vars, disabled, runner, inflowSession, loopVars, notify)
 	default:
@@ -533,8 +538,6 @@ func (s *serviceImpl) executeClarifyNode(ctx context.Context, run *model.GraphRu
 	if err != nil {
 		return nodeOutcome{}, err
 	}
-	modelID := firstNonEmpty(runner.SessionModelID(sessionID), node.Config.ModelID)
-
 	rawPrompt := strings.TrimSpace(node.Config.Prompt)
 	if rawPrompt == "" {
 		// No initial prompt: just open an empty session and park. Announce it so
@@ -542,7 +545,7 @@ func (s *serviceImpl) executeClarifyNode(ctx context.Context, run *model.GraphRu
 		if notify != nil {
 			notify(sessionID)
 		}
-		return nodeOutcome{sessionID: sessionID, modelID: modelID}, nil
+		return nodeOutcome{sessionID: sessionID}, nil
 	}
 
 	prompt := node.Config.Prompt + buildOutputProtocolSuffix(node.Config.OutputVariables)
@@ -568,18 +571,22 @@ func (s *serviceImpl) executeClarifyNode(ctx context.Context, run *model.GraphRu
 		notify(sessionID)
 	}
 	result := s.runPromptWithRetries(ctx, run.ID, run.JobID, sessionID, node.ID, key, runner, []*chatmessage.Message{userMsg})
-	if result.err != nil {
-		return nodeOutcome{output: result.handler.AccumulatedContent(), sessionID: sessionID, usage: result.usage, modelID: modelID}, withGraphRetryCount(result.err, result.retryCount)
+	outcome := nodeOutcome{
+		output: result.handler.AccumulatedContent(), sessionID: sessionID, usage: result.usage,
+		modelID: firstNonEmpty(runner.SessionModelID(sessionID), node.Config.ModelID),
+		agentID: usagestats.SessionAgentID(runner, sessionID),
 	}
-	output := result.handler.AccumulatedContent()
+	if result.err != nil {
+		return outcome, withGraphRetryCount(result.err, result.retryCount)
+	}
 	// Best-effort parse: a missing declared output on this first draft is not a
 	// failure (the user will keep discussing). The authoritative capture is at
 	// continue time. Any markers present are still surfaced.
-	produced := map[string]string{}
-	if parsed, perr := ParseQuartetOutput(output, nil); perr == nil {
-		produced = parsed.Variables
+	outcome.produced = map[string]string{}
+	if parsed, perr := ParseQuartetOutput(outcome.output, nil); perr == nil {
+		outcome.produced = parsed.Variables
 	}
-	return nodeOutcome{output: output, produced: produced, sessionID: sessionID, usage: result.usage, modelID: modelID}, nil
+	return outcome, nil
 }
 
 func agentBindingForVersion(run *model.GraphRun, key model.GraphInstanceKey, nodeID string) *model.AgentRuntimeBinding {
@@ -1138,7 +1145,10 @@ func (s *serviceImpl) recordUsageSnapshot(run *model.GraphRun, key model.GraphIn
 		workspaceID = run.WorkspaceID
 	}
 	eventID := fmt.Sprintf("graph:%s:%s:started:%d", run.ID, instanceKeyString(key), startedAt)
-	recorder.Record(outcome.usage.SnapshotWithEventID(eventID, workspaceID, outcome.modelID, finishedAtMs, durationMs))
+	snap := outcome.usage.SnapshotWithEventID(eventID, workspaceID, outcome.modelID, finishedAtMs, durationMs)
+	snap.AgentID = outcome.agentID
+	snap.SessionID = outcome.sessionID
+	recorder.Record(snap)
 }
 
 func runtimeError(runID string, key model.GraphInstanceKey, node model.GraphNode, err error) *model.GraphRuntimeError {
@@ -1554,35 +1564,11 @@ func (h *graphEventHandler) OnPromptUsage(usage agui.PromptUsage) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.usage != nil {
-		h.usage.SetProviderUsage(usagestats.ProviderTokenUsage{
-			Total:       graphNonNegativeUsageInt(usage.TotalTokens),
-			Input:       graphNonNegativeUsageInt(usage.InputTokens),
-			Output:      graphNonNegativeUsageInt(usage.OutputTokens),
-			CachedRead:  graphOptionalUsageInt(usage.CachedReadTokens),
-			CachedWrite: graphOptionalUsageInt(usage.CachedWriteTokens),
-			Reasoning:   graphOptionalUsageInt(usage.ThoughtTokens),
-		})
+		h.usage.RecordPromptUsage(usage)
 	}
 	return nil
 }
 
-func graphOptionalUsageInt(value *int64) int {
-	if value == nil {
-		return 0
-	}
-	return graphNonNegativeUsageInt(*value)
-}
-
-func graphNonNegativeUsageInt(value int64) int {
-	if value <= 0 {
-		return 0
-	}
-	maxInt := int64(^uint(0) >> 1)
-	if value > maxInt {
-		return int(maxInt)
-	}
-	return int(value)
-}
 func (h *graphEventHandler) OnError(err error) {
 	if err == nil {
 		return

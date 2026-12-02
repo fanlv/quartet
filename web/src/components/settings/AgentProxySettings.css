@@ -149,10 +149,22 @@
   transform: rotate(45deg);
 }
 
+.agent-proxy-subscription-quota,
 .agent-proxy-subscription-meta,
 .agent-proxy-subscription-error {
   padding: 0 12px 8px;
   margin: 0;
+}
+
+.agent-proxy-subscription-quota {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+}
+
+.agent-proxy-subscription-quota strong {
+  color: var(--fg);
+  font-weight: 600;
 }
 
 .agent-proxy-subscription-meta summary {

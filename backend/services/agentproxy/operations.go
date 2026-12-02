@@ -23,7 +23,7 @@ func (s *Service) add(ctx context.Context, action Action) error {
 	if exists {
 		return errors.New("subscription URL is already configured")
 	}
-	data, err := downloadSubscription(ctx, action.URL)
+	data, quotaHeader, err := downloadSubscription(ctx, action.URL)
 	if err != nil {
 		return err
 	}
@@ -37,8 +37,10 @@ func (s *Service) add(ctx context.Context, action Action) error {
 		return err
 	}
 	next := s.state
+	updatedAt := time.Now()
 	next.Subscriptions = append(slices.Clone(next.Subscriptions), repository.AgentProxySubscription{
-		ID: uuid.NewString(), Name: action.Name, URL: action.URL, UpdatedAt: time.Now(),
+		ID: uuid.NewString(), Name: action.Name, URL: action.URL, UpdatedAt: updatedAt,
+		Quota: parseSubscriptionQuota(quotaHeader, updatedAt),
 		Nodes: nodes, Issues: issues, Changes: model.AgentProxyChanges{Added: len(nodes)},
 	})
 	return s.saveLocked(next)
@@ -81,7 +83,7 @@ func (s *Service) refresh(ctx context.Context, id string) error {
 }
 
 func (s *Service) refreshOne(ctx context.Context, previous repository.AgentProxySubscription) error {
-	data, err := downloadSubscription(ctx, previous.URL)
+	data, quotaHeader, err := downloadSubscription(ctx, previous.URL)
 	var nodes []repository.AgentProxyNode
 	var issues []string
 	if err == nil {
@@ -104,6 +106,9 @@ func (s *Service) refreshOne(ctx context.Context, previous repository.AgentProxy
 	} else {
 		row.Changes = replaceNodes(row.Nodes, nodes)
 		row.Nodes, row.Issues, row.UpdatedAt, row.Error = nodes, issues, time.Now(), ""
+		if quota := parseSubscriptionQuota(quotaHeader, row.UpdatedAt); quota != nil {
+			row.Quota = quota
+		}
 	}
 	if saveErr := s.saveLocked(next); saveErr != nil {
 		err = errors.Join(err, saveErr)

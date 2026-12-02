@@ -83,7 +83,11 @@ test('selecting a usage-statistics date does not draw a focus frame', async ({ p
 
   const stats = page.locator('main.stats-page')
   await expect(stats).toBeVisible()
-  const days = stats.locator('.stats-trend-hitbox')
+  await expect(stats.getByRole('group', { name: 'View', exact: true }).getByRole('button')).toHaveText([
+    'Cost', 'Token', 'Activity',
+  ])
+  await stats.getByRole('button', { name: 'Activity', exact: true }).click()
+  const days = stats.getByRole('group', { name: /Usage trend by day/ }).getByRole('button')
   await expect(days).toHaveCount(3)
 
   const selectedDay = days.first()

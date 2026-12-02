@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"net/http"
 	"net/netip"
@@ -28,6 +29,8 @@ import (
 
 const maxSubscriptionSize = 2 << 20
 const maxSubscriptionNodes = 1000
+const maxSubscriptionQuotaHeaderSize = 4096
+const maxSubscriptionExpiry = 253_402_300_799 // 9999-12-31T23:59:59Z
 
 var reservedNetworks = []netip.Prefix{
 	netip.MustParsePrefix("0.0.0.0/8"),
@@ -57,10 +60,10 @@ func subscriptionURL(value string) (*url.URL, error) {
 	return u, nil
 }
 
-func downloadSubscription(ctx context.Context, source string) ([]byte, error) {
+func downloadSubscription(ctx context.Context, source string) ([]byte, string, error) {
 	u, err := subscriptionURL(source)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	dialer := net.Dialer{Timeout: 6 * time.Second, Control: func(_, addr string, _ syscall.RawConn) error {
 		host, _, _ := net.SplitHostPort(addr)
@@ -78,31 +81,36 @@ func downloadSubscription(ctx context.Context, source string) ([]byte, error) {
 	for range 4 {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, address.String(), nil)
 		if err != nil {
-			return nil, errors.New("cannot create subscription request: invalid URL")
+			return nil, "", errors.New("cannot create subscription request: invalid URL")
 		}
 		req.Header.Set("User-Agent", "Quartet/1 (compatible; clash.meta)")
 		req.Header.Set("Accept", "application/yaml, text/plain, application/octet-stream, */*")
 		resp, err := transport.RoundTrip(req)
 		if err != nil {
-			return nil, fmt.Errorf("download subscription: %w", err)
+			return nil, "", fmt.Errorf("download subscription: %w", err)
 		}
 		if resp.StatusCode == http.StatusOK {
 			defer resp.Body.Close()
-			return readSubscription(resp.Body)
+			data, err := readSubscription(resp.Body)
+			var quotaHeader string
+			if values := resp.Header.Values("Subscription-Userinfo"); len(values) == 1 {
+				quotaHeader = values[0]
+			}
+			return data, quotaHeader, err
 		}
 		_ = resp.Body.Close()
 		if !slices.Contains([]int{301, 302, 303, 307, 308}, resp.StatusCode) {
-			return nil, fmt.Errorf("download subscription: HTTP %d %s", resp.StatusCode, http.StatusText(resp.StatusCode))
+			return nil, "", fmt.Errorf("download subscription: HTTP %d %s", resp.StatusCode, http.StatusText(resp.StatusCode))
 		}
 		// Resolve redirects here so a malformed Location header is never
 		// returned as part of an error (it may contain the subscription key).
 		next, err := resp.Location()
 		if err != nil || next.Scheme != "https" || next.User != nil || !strings.EqualFold(origin(next), origin(u)) {
-			return nil, errors.New("subscription redirect blocked: only same-origin HTTPS redirects are allowed")
+			return nil, "", errors.New("subscription redirect blocked: only same-origin HTTPS redirects are allowed")
 		}
 		address = next
 	}
-	return nil, errors.New("subscription exceeded the redirect limit")
+	return nil, "", errors.New("subscription exceeded the redirect limit")
 }
 
 func readSubscription(body io.Reader) ([]byte, error) {
@@ -114,6 +122,47 @@ func readSubscription(body io.Reader) ([]byte, error) {
 		return nil, fmt.Errorf("subscription response exceeds %d bytes", maxSubscriptionSize)
 	}
 	return data, nil
+}
+
+func parseSubscriptionQuota(header string, at time.Time) *model.AgentProxySubscriptionQuota {
+	if header == "" || len(header) > maxSubscriptionQuotaHeaderSize {
+		return nil
+	}
+	values := make(map[string]*int64, 4)
+	for field := range strings.SplitSeq(header, ";") {
+		key, text, hasValue := strings.Cut(field, "=")
+		key = strings.ToLower(strings.TrimSpace(key))
+		switch key {
+		case "upload", "download", "total", "expire":
+		default:
+			continue
+		}
+		if _, duplicate := values[key]; duplicate || !hasValue {
+			return nil
+		}
+		text = strings.TrimSpace(text)
+		if key == "expire" && text == "" {
+			values[key] = nil
+			continue
+		}
+		number, err := strconv.ParseUint(text, 10, 63)
+		if err != nil || (key == "expire" && number > maxSubscriptionExpiry) {
+			return nil
+		}
+		value := int64(number)
+		values[key] = &value
+	}
+	upload, download, total := values["upload"], values["download"], values["total"]
+	if upload == nil || download == nil || total == nil || *total == 0 || *upload > math.MaxInt64-*download {
+		return nil
+	}
+	used := *upload + *download
+	return &model.AgentProxySubscriptionQuota{
+		RemainingBytes: max(0, *total-used),
+		TotalBytes:     *total,
+		ExpiresAt:      values["expire"],
+		UpdatedAt:      at,
+	}
 }
 
 func origin(u *url.URL) string {

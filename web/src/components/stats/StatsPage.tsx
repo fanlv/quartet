@@ -4,12 +4,14 @@ import {
   useMemo,
   useRef,
   useState,
-  type KeyboardEvent as ReactKeyboardEvent,
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatStatsCount, formatStatsDuration } from '../../utils/statsFormat';
-import { SystemStatsCard } from './SystemStatsCard';
+import { ConfigurationIcon } from '../ComposerIcons';
+import { UsageDashboardPanel, type UsageDashboard, type UsageAgent } from './UsageDashboard';
+import { UsageTrendChart } from './UsageTrendChart';
 import './StatsPage.css';
+import './UsageDashboard.css';
 
 // Types mirroring the /api/v1/stats/usage response. The shapes intentionally
 // mirror the Go-side structs (lowerCamel) so adding/removing a field on the
@@ -90,9 +92,15 @@ interface UsageReport {
   note: string;
   failed?: boolean;
   error?: string;
+  dashboard?: UsageDashboard;
+  workspaces?: { id: string; title: string }[];
+  agents?: Record<string, UsageAgent>;
+  agentError?: string;
 }
 
-type RangePreset = '7d' | '30d' | '90d' | 'all' | 'custom';
+type RangePreset = '24h' | '7d' | '30d' | '90d' | 'all' | 'custom';
+const STATS_MODES = ['cost', 'tokens', 'activity'] as const;
+type StatsMode = (typeof STATS_MODES)[number];
 // TrendMetric is the metric the trend chart encodes. Scoped to the trend
 // chart only; the KPI band and rank lists each show a fixed metric.
 type TrendMetric = 'duration' | 'turns' | 'tokens' | 'cache';
@@ -102,19 +110,9 @@ const API_UNKNOWN_MODEL_ID = '(unknown model)';
 const TOTAL_SERIES_KEY = '__total__';
 const TOP_N = 8;
 
-// Color lock for KPI band + rank lists: the same botanical ladder used by
-// QuartetTheme on iOS, plus one neutral fallback.
-const TOTAL_COLOR = '#16a34a';
-const SERIES_LADDER = ['#047857', '#059669', '#16a34a', '#22c55e', '#4d7c0f', '#84cc16', '#a3e635'];
-const NEUTRAL_SERIES = '#738077';
-
-function seriesColor(idx: number): string {
-  if (idx < SERIES_LADDER.length) return SERIES_LADDER[idx];
-  return NEUTRAL_SERIES;
-}
-
 // Total stays in the brand green; model lines use the same categorical order
 // as iOS and resolve through theme-aware CSS variables.
+const TOTAL_COLOR = 'var(--accent)';
 const TREND_PALETTE = [
   'var(--chart-blue)',
   'var(--chart-orange)',
@@ -136,6 +134,7 @@ function isUnknownModelLabel(value?: string): boolean {
 interface StatsPageProps {
   currentWorkspaceId?: string;
   onJumpToWorkspace?: (workspaceId: string) => void;
+  canReadAgents?: boolean;
 }
 
 // Shift today's date by `days` days into the past. Returned as YYYY-MM-DD in
@@ -175,47 +174,52 @@ function rangeDays(from: string, to: string): number {
   return Math.round((t.getTime() - f.getTime()) / 86_400_000) + 1;
 }
 
-export function StatsPage({ currentWorkspaceId, onJumpToWorkspace }: StatsPageProps) {
+export function StatsPage({ currentWorkspaceId, onJumpToWorkspace, canReadAgents = false }: StatsPageProps) {
   const { t, i18n } = useTranslation();
   const [preset, setPreset] = useState<RangePreset>('30d');
   const [customFrom, setCustomFrom] = useState<string>(shiftDate(29));
   const [customTo, setCustomTo] = useState<string>(todayDateKey());
   const [trendMetric, setTrendMetric] = useState<TrendMetric>('tokens');
+  const [mode, setMode] = useState<StatsMode>('cost');
+  const [workspaceId, setWorkspaceId] = useState('');
+  const [workspaceOptions, setWorkspaceOptions] = useState<NonNullable<UsageReport['workspaces']>>([]);
+  const [agentId, setAgentId] = useState('');
+  const [refresh, setRefresh] = useState(0);
   const [report, setReport] = useState<UsageReport | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string>('');
   const requestSeqRef = useRef(0);
-  const lastSuccessfulReportRef = useRef<UsageReport | null>(null);
+  const lastSuccessfulReportRef = useRef<{ key: string; report: UsageReport } | null>(null);
+  const activity = mode === 'activity';
 
-  const { from, to } = useMemo(() => {
-    if (preset === 'custom') return { from: customFrom, to: customTo };
-    return presetRange(preset);
-  }, [preset, customFrom, customTo]);
-
-  const fetchReport = useCallback(async (signal?: AbortSignal) => {
+  const fetchReport = useCallback(async (signal: AbortSignal) => {
     const requestSeq = requestSeqRef.current + 1;
     requestSeqRef.current = requestSeq;
-    const shouldApply = () => requestSeqRef.current === requestSeq && !signal?.aborted;
+    const shouldApply = () => requestSeqRef.current === requestSeq && !signal.aborted;
+    const { from, to } = preset === 'custom' ? { from: customFrom, to: customTo } : presetRange(preset);
+    const params = new URLSearchParams();
+    if (workspaceId) params.set('workspaceId', workspaceId);
+    if (preset === 'all') params.set('all', '1');
+    if (preset === '24h') params.set('hours', '24');
+    if (preset !== '24h' && from) params.set('from', from);
+    if (preset !== '24h' && to) params.set('to', to);
+    if (!activity) params.set('dashboard', '1');
+    else if (preset !== 'all') params.set('compare', '1');
+    const url = `/api/v1/stats/usage?${params}`;
+    const cached = lastSuccessfulReportRef.current;
     setLoading(true);
     setError('');
-    setReport(null);
+    setReport(cached?.key === url ? cached.report : null);
     try {
-      const params = new URLSearchParams();
-      if (preset === 'all') params.set('all', '1');
-      if (from) params.set('from', from);
-      if (to) params.set('to', to);
-      // Period-over-period deltas only make sense for a bounded window.
-      if (preset !== 'all') params.set('compare', '1');
-      const url = '/api/v1/stats/usage' + (params.toString() ? `?${params.toString()}` : '');
       const res = await fetch(url, {
         signal,
         headers: { 'Accept-Language': i18n.resolvedLanguage || i18n.language },
       });
+      const body = await res.text();
       if (!res.ok) {
-        const errBody = await res.text().catch(() => '');
-        throw new Error(errBody || `HTTP ${res.status}`);
+        throw new Error(`GET ${url}\nHTTP ${res.status}\n${body}`);
       }
-      const data = (await res.json()) as UsageReport;
+      const data = JSON.parse(body) as UsageReport;
       if (!shouldApply()) return;
       const normalized = {
         ...data,
@@ -225,31 +229,26 @@ export function StatsPage({ currentWorkspaceId, onJumpToWorkspace }: StatsPagePr
         daily: data.daily || [],
       };
       if (data.failed || data.error) {
-        // The backend may return partial aggregates together with an error
-        // when only some month files failed to load. Do not render partial
-        // data as the current result; only fall back to a known-complete
-        // previous report if one exists.
-        setReport(lastSuccessfulReportRef.current);
         setError(data.error || t('stats.unknownError'));
         return;
       }
-      lastSuccessfulReportRef.current = normalized;
+      if (data.dashboard) setWorkspaceOptions(data.workspaces || []);
+      lastSuccessfulReportRef.current = { key: url, report: normalized };
       setReport(normalized);
     } catch (err) {
       if (!shouldApply() || (err instanceof DOMException && err.name === 'AbortError')) return;
       const msg = err instanceof Error ? err.message : String(err);
-      setReport(lastSuccessfulReportRef.current);
       setError(msg);
     } finally {
       if (shouldApply()) setLoading(false);
     }
-  }, [from, i18n.language, i18n.resolvedLanguage, preset, t, to]);
+  }, [activity, customFrom, customTo, i18n.language, i18n.resolvedLanguage, preset, t, workspaceId]);
 
   useEffect(() => {
     const controller = new AbortController();
     void fetchReport(controller.signal);
     return () => controller.abort();
-  }, [fetchReport]);
+  }, [fetchReport, refresh]);
 
   const isEmpty = !loading && !error && (!report || (
     report.byWorkspace.length === 0 &&
@@ -261,24 +260,67 @@ export function StatsPage({ currentWorkspaceId, onJumpToWorkspace }: StatsPagePr
   // KPI totals are summed from the workspace rows (one row per active
   // workspace), which already roll up every model + tool for that workspace.
   const kpis = useMemo(() => computeKpis(report), [report]);
-  const periodDays = rangeDays(from, to);
+  const periodDays = report ? rangeDays(report.range.from, report.range.to) : 0;
+  const dashboard = activity ? undefined : report?.dashboard;
+  const selectedAgent = agentId && dashboard?.agents[agentId] ? agentId : '';
+  const legacy = activity || (!!report && !dashboard);
+  const rangePresets: RangePreset[] = activity ? ['7d', '30d', '90d', 'all', 'custom'] : ['24h', '7d', '30d', '90d', 'all', 'custom'];
 
   return (
     <main className="stats-page">
       <div className="stats-shell">
-        <div className="stats-toolbar" role="group" aria-label={t('stats.rangeLabel')}>
-          <div className="stats-segmented">
-            {(['7d', '30d', '90d', 'all', 'custom'] as RangePreset[]).map((p) => (
-              <button
-                type="button"
-                key={p}
-                className={`stats-segmented-btn ${preset === p ? 'active' : ''}`}
-                aria-pressed={preset === p}
-                onClick={() => setPreset(p)}
-              >
-                {t(`stats.range${p === 'all' ? 'All' : p === 'custom' ? 'Custom' : p}`)}
-              </button>
-            ))}
+        <header className="stats-toolbar usage-toolbar">
+          <div className="usage-scopes">
+            <select aria-label={t('stats.kpi.workspaces')} value={workspaceId} onChange={(e) => {
+              setWorkspaceId(e.target.value);
+              setAgentId('');
+            }}>
+              <option value="">{t('stats.dashboard.allWorkspaces')}</option>
+              {workspaceOptions.map((option) => <option key={option.id} value={option.id}>{option.title}</option>)}
+            </select>
+            {!activity && dashboard && Object.keys(dashboard.agents).some(Boolean) && (
+              <select aria-label={t('stats.dashboard.agent')} value={selectedAgent} onChange={(e) => setAgentId(e.target.value)}>
+                <option value="">{t('stats.dashboard.allAgents')}</option>
+                {Object.keys(dashboard.agents).filter(Boolean).sort().map((id) => (
+                  <option key={id} value={id}>{report?.agents?.[id]?.displayName || id}</option>
+                ))}
+              </select>
+            )}
+          </div>
+          <div className="usage-actions">
+            <div className="stats-segmented usage-segmented" role="group" aria-label={t('stats.rangeLabel')}>
+              {rangePresets.map((p) => (
+                <button
+                  type="button"
+                  key={p}
+                  className={`stats-segmented-btn ${preset === p ? 'active' : ''}`}
+                  aria-pressed={preset === p}
+                  onClick={() => setPreset(p)}
+                >
+                  {t(`stats.range${p === 'all' ? 'All' : p === 'custom' ? 'Custom' : p}`)}
+                </button>
+              ))}
+            </div>
+            <div className="stats-segmented usage-segmented" role="group" aria-label={t('stats.dashboard.view')}>
+              {STATS_MODES.map((item) => (
+                <button
+                  type="button"
+                  key={item}
+                  className={`stats-segmented-btn ${mode === item ? 'active' : ''}`}
+                  aria-pressed={mode === item}
+                  onClick={() => {
+                    if (item === 'activity' && preset === '24h') setPreset('30d');
+                    setMode(item);
+                  }}
+                >{t(`stats.dashboard.${item}`)}</button>
+              ))}
+            </div>
+            <button type="button" className="usage-refresh" aria-label={t('stats.dashboard.refresh')} title={t('stats.dashboard.refresh')}
+              disabled={loading} onClick={() => setRefresh((revision) => revision + 1)}>
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M20 7v5h-5M4 17v-5h5M6.1 7a7 7 0 0 1 11.5-1L20 9M4 15l2.4 3A7 7 0 0 0 17.9 17" />
+              </svg>
+            </button>
           </div>
           {preset === 'custom' && (
             <div className="stats-custom-range">
@@ -302,29 +344,32 @@ export function StatsPage({ currentWorkspaceId, onJumpToWorkspace }: StatsPagePr
               </label>
             </div>
           )}
-        </div>
+        </header>
 
         <div className="stats-body">
           {loading && !report && <StatsSkeleton />}
           {error && (
             <div className="stats-status stats-error">
               <div>{t('stats.fetchError', { message: error })}</div>
-              <button type="button" className="stats-retry-btn" onClick={() => void fetchReport()}>
+              <button type="button" className="stats-retry-btn" onClick={() => setRefresh((revision) => revision + 1)}>
                 {t('stats.retry')}
               </button>
             </div>
           )}
-          {report && !isEmpty && (
+          {dashboard && mode !== 'activity' && (
+            <UsageDashboardPanel dashboard={dashboard} metric={mode} agentId={selectedAgent}
+              agents={report?.agents} agentError={report?.agentError} showIcons={canReadAgents} />
+          )}
+          {legacy && report && !report.dashboard && !isEmpty && (
             <KpiBand kpis={kpis} previous={report.previous} periodDays={periodDays} />
           )}
-          <SystemStatsCard />
-          {!loading && !error && isEmpty && (
+          {legacy && !loading && !error && isEmpty && (
             <div className="stats-empty">
               <div className="stats-empty-title">{t('stats.noDataInRange')}</div>
               <div className="stats-empty-hint">{t('stats.emptyHint')}</div>
             </div>
           )}
-          {report && !isEmpty && (
+          {legacy && report && !report.dashboard && !isEmpty && (
             <>
               <TrendCard
                 range={report.range}
@@ -482,6 +527,8 @@ function StatsSkeleton() {
 // Horizontal-bar rank lists (workspace / model / tool share one component)
 // ---------------------------------------------------------------------------
 
+type RankKind = 'workspace' | 'model' | 'tool';
+
 interface RankItem {
   id: string;
   label: string;
@@ -493,12 +540,14 @@ interface RankItem {
 }
 
 function RankList({
+  kind,
   title,
   items,
   overflowCount,
   onActivate,
   emptyText,
 }: {
+  kind: RankKind;
   title: string;
   items: RankItem[];
   overflowCount: number;
@@ -508,42 +557,39 @@ function RankList({
   const { t } = useTranslation();
   const max = items.reduce((m, it) => Math.max(m, it.raw), 0);
   return (
-    <section className="stats-card stats-rank">
-      <h3 className="stats-card-title">{title}</h3>
+    <section className={`stats-card stats-rank stats-rank-${kind}`}>
+      <h3 className="stats-card-title stats-rank-title">
+        <span className="stats-rank-icon" aria-hidden="true"><RankIcon kind={kind} /></span>
+        {title}
+      </h3>
       {items.length === 0 ? (
         <div className="stats-rank-empty">{emptyText}</div>
       ) : (
         <ul className="stats-rank-list">
-          {items.map((it, i) => {
-            const pct = max > 0 ? (it.raw / max) * 100 : 0;
-            const clickable = Boolean(it.clickable && onActivate);
+          {items.map((item) => {
+            const content = (
+              <>
+                <span className="stats-rank-label" title={item.label}>
+                  {item.label}
+                  {item.deleted && <span className="stats-rank-muted"> {t('stats.table.deletedSuffix')}</span>}
+                </span>
+                <span className="stats-rank-value">{item.value}</span>
+                <span className="stats-rank-bar" aria-hidden="true">
+                  <span className="stats-rank-fill" style={{ width: `${(item.raw / max) * 100}%` }} />
+                </span>
+              </>
+            );
+            const className = `stats-rank-row${item.current ? ' current' : ''}`;
             return (
-              <li
-                key={it.id}
-                className={`stats-rank-row ${it.current ? 'current' : ''} ${clickable ? 'clickable' : ''}`}
-                onClick={clickable ? () => onActivate?.(it.id) : undefined}
-                onKeyDown={clickable ? (e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    onActivate?.(it.id);
-                  }
-                } : undefined}
-                role={clickable ? 'button' : undefined}
-                tabIndex={clickable ? 0 : undefined}
-              >
-                <div className="stats-rank-head">
-                  <span className="stats-rank-label" title={it.label}>
-                    {it.label}
-                    {it.deleted && <span className="stats-rank-muted"> {t('stats.table.deletedSuffix')}</span>}
-                  </span>
-                  <span className="stats-rank-value">{it.value}</span>
-                </div>
-                <div className="stats-rank-track">
-                  <div
-                    className="stats-rank-fill"
-                    style={{ width: `${Math.max(pct, 2)}%`, background: seriesColor(i) }}
-                  />
-                </div>
+              <li key={item.id}>
+                {item.clickable && onActivate ? (
+                  <button type="button" className={className} aria-current={item.current || undefined}
+                    onClick={() => onActivate(item.id)}>
+                    {content}
+                  </button>
+                ) : (
+                  <div className={className}>{content}</div>
+                )}
               </li>
             );
           })}
@@ -553,6 +599,20 @@ function RankList({
         </ul>
       )}
     </section>
+  );
+}
+
+function RankIcon({ kind }: { kind: RankKind }) {
+  if (kind === 'model') return <ConfigurationIcon kind="model" />;
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
+      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {kind === 'workspace' ? (
+        <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" />
+      ) : (
+        <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-7 7a2.1 2.1 0 0 1-3-3l7-7a6 6 0 0 1 7.9-7.9Z" />
+      )}
+    </svg>
   );
 }
 
@@ -584,6 +644,7 @@ function ByWorkspaceRank({
 
   return (
     <RankList
+      kind="workspace"
       title={t('stats.view.byWorkspace')}
       items={items}
       overflowCount={overflow}
@@ -609,6 +670,7 @@ function ByModelRank({ rows }: { rows: ModelRow[] }) {
 
   return (
     <RankList
+      kind="model"
       title={t('stats.view.byModel')}
       items={items}
       overflowCount={overflow}
@@ -632,6 +694,7 @@ function ByToolRank({ rows }: { rows: ToolRow[] }) {
 
   return (
     <RankList
+      kind="tool"
       title={t('stats.view.byTool')}
       items={items}
       overflowCount={overflow}
@@ -681,13 +744,6 @@ function tokenCacheHitRate(tokens: TokenTotals | undefined): number | null {
 
 function formatTokenCacheHitRate(rate: number | null): string {
   return rate === null ? '—' : `${(rate * 100).toFixed(1)}%`;
-}
-
-function trendAxisUnitKey(value: number, metric: TrendMetric): string {
-  if (metric === 'duration') return value >= 3_600_000 ? 'hour' : 'minute';
-  if (metric === 'turns') return 'count';
-  if (metric === 'cache') return 'percent';
-  return 'tokens';
 }
 
 function trendTitleKey(metric: TrendMetric): string {
@@ -1011,26 +1067,9 @@ function TrendCard({
   metric: TrendMetric;
   onMetricChange: (m: TrendMetric) => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [hiddenModels, setHiddenModels] = useState<Set<string>>(() => new Set());
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
-  const wrapRef = useRef<HTMLDivElement | null>(null);
-  const dayHitboxRefs = useRef<Array<SVGRectElement | null>>([]);
-  const [wrapWidth, setWrapWidth] = useState<number>(0);
-
-  useEffect(() => {
-    const el = wrapRef.current;
-    if (!el || typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver((entries) => {
-      for (const entry of entries) {
-        const w = entry.contentRect.width;
-        if (w > 0) setWrapWidth(w);
-      }
-    });
-    ro.observe(el);
-    setWrapWidth(el.getBoundingClientRect().width);
-    return () => ro.disconnect();
-  }, []);
 
   const filledDaily = useMemo(() => fillDailyRange(daily, range), [daily, range]);
   const selectedDayIndex = useMemo(() => {
@@ -1041,9 +1080,6 @@ function TrendCard({
     return todayIndex >= 0 ? todayIndex : filledDaily.length - 1;
   }, [filledDaily, selectedDate]);
   const selectedDay = selectedDayIndex >= 0 ? filledDaily[selectedDayIndex] : undefined;
-  useEffect(() => {
-    dayHitboxRefs.current.length = filledDaily.length;
-  }, [filledDaily.length]);
   const dailySegments = useMemo(
     () => filledDaily.map((day) => trendSegments(day, metric)),
     [filledDaily, metric],
@@ -1085,25 +1121,13 @@ function TrendCard({
     });
     return out;
   }, [models, dailySegments, filledDaily.length, metric]);
-  const max = useMemo(() => {
-    // A fixed percentage scale makes day-to-day cache rates honest and easy
-    // to compare, including ranges whose highest hit rate is well below 100%.
-    if (metric === 'cache') return 1;
-    let m = 0;
-    for (const segs of dailySegments) {
-      for (const seg of segs) {
-        if (effectiveHiddenModels.has(seg.modelId)) continue;
-        if (seg.value > m) m = seg.value;
-      }
-    }
-    if (!effectiveHiddenModels.has(TOTAL_SERIES_KEY)) {
-      for (const v of totalSeries) if (v !== null && v > m) m = v;
-    }
-    return m;
-  }, [dailySegments, totalSeries, effectiveHiddenModels, metric]);
-  const hasTrendData = metric === 'cache'
-    ? totalSeries.some((value) => value !== null) || dailySegments.some((segments) => segments.length > 0)
-    : max > 0;
+  const series = [
+    { id: TOTAL_SERIES_KEY, color: TOTAL_COLOR, values: totalSeries },
+    ...models.map((id, index) => ({ id, color: palette[index], values: seriesByModel.get(id) ?? [] })),
+  ];
+  const hasTrendData = series.some((entry) => entry.values.some((value) =>
+    metric === 'cache' ? value !== null : (value ?? 0) > 0,
+  ));
   const formatModelLabel = (modelId: string) => {
     if (isUnknownModelLabel(modelId)) return t('stats.unknownModel');
     const label = modelNames.get(modelId) || modelId;
@@ -1127,256 +1151,85 @@ function TrendCard({
         id: segment.modelId,
         label: formatModelLabel(segment.modelId),
         value: segment.value,
-        color: modelIndex >= 0 ? palette[modelIndex] : NEUTRAL_SERIES,
+        color: palette[modelIndex],
         isTotal: false,
       });
     }
   }
 
-  const metricSwitch = (
-    <div className="stats-segmented stats-segmented-sm" aria-label={t('stats.metric.selectorLabel')}>
-      {(['duration', 'turns', 'tokens', 'cache'] as TrendMetric[]).map((m) => (
-        <button
-          key={m}
-          type="button"
-          className={`stats-segmented-btn ${metric === m ? 'active' : ''}`}
-          onClick={() => onMetricChange(m)}
-          aria-pressed={metric === m}
-        >
-          {t(`stats.metric.${m}`)}
-        </button>
-      ))}
-    </div>
-  );
+  const monthDay = new Intl.DateTimeFormat(i18n.resolvedLanguage || i18n.language, { month: 'short', day: 'numeric' });
 
-  if (filledDaily.length === 0 || !hasTrendData) {
-    return (
-      <section className="stats-card stats-trend">
-        <div className="stats-card-head">
-          <h3 className="stats-card-title">{t(trendTitleKey(metric))}</h3>
-          {metricSwitch}
-        </div>
-        {metric === 'cache' && <div className="stats-cache-note" role="note">{t('stats.tokens.cacheHitRateHint')}</div>}
-        <div className="stats-rank-empty stats-trend-empty">
-          {t(metric === 'cache' ? 'stats.tokens.cacheUnavailable' : 'stats.noDataInRange')}
-        </div>
-        {metric === 'tokens' && selectedDay && (
-          <TokenDayPanel day={selectedDay} modelEntries={selectedEntries.filter((entry) => !entry.isTotal)} />
-        )}
-      </section>
-    );
-  }
-
-  const height = 240;
-  const padding = { top: 25, right: 24, bottom: 30, left: 54 };
-  const innerHeight = height - padding.top - padding.bottom;
-  const minColWidth = 24;
-  const naturalWidth = Math.max(720, filledDaily.length * 96);
-  const cramWidth = padding.left + padding.right + filledDaily.length * minColWidth;
-  const virtualWidth = wrapWidth > 0 ? Math.max(wrapWidth, cramWidth) : naturalWidth;
-  const innerWidth = virtualWidth - padding.left - padding.right;
-  const colWidth = innerWidth / filledDaily.length;
-  const xAt = (idx: number) => padding.left + idx * colWidth + colWidth / 2;
-  const yAt = (value: number) => padding.top + innerHeight - (value / max) * innerHeight;
-  const linePath = (values: Array<number | null>): string => {
-    let continuing = false;
-    return values.map((value, idx) => {
-      if (value === null) {
-        continuing = false;
-        return '';
-      }
-      const command = continuing ? 'L' : 'M';
-      continuing = true;
-      return `${command}${xAt(idx)},${yAt(value)}`;
-    }).filter(Boolean).join(' ');
-  };
-  const gridLevels = [0.25, 0.5, 0.75];
-  // Leave space between neighbouring values and date ticks at the chart's text size.
-  const showPointLabels = colWidth >= 56;
-  const tickStep = Math.max(1, Math.ceil(44 / colWidth));
-  const visibleCount = allSeriesKeys.filter((k) => !effectiveHiddenModels.has(k)).length;
-  const toggleModel = (model: string) => {
-    setHiddenModels((prev) => {
-      const next = new Set(prev);
-      if (next.has(model)) next.delete(model);
-      else if (visibleCount > 1) next.add(model);
+  const toggleModel = (id: string) => {
+    setHiddenModels((hidden) => {
+      const next = new Set(allSeriesKeys.every((key) => hidden.has(key)) ? [] : hidden);
+      if (next.delete(id)) return next;
+      if (allSeriesKeys.some((key) => key !== id && !next.has(key))) next.add(id);
       return next;
     });
   };
-  const focusDay = (index: number) => {
-    const nextIndex = Math.max(0, Math.min(index, filledDaily.length - 1));
-    setSelectedDate(filledDaily[nextIndex].date);
-    dayHitboxRefs.current[nextIndex]?.focus();
-  };
-  const handleDayKeyDown = (event: ReactKeyboardEvent<SVGRectElement>, index: number) => {
-    let nextIndex: number | null = null;
-    if (event.key === 'ArrowLeft') nextIndex = index - 1;
-    if (event.key === 'ArrowRight') nextIndex = index + 1;
-    if (event.key === 'Home') nextIndex = 0;
-    if (event.key === 'End') nextIndex = filledDaily.length - 1;
-    if (nextIndex === null) return;
-    event.preventDefault();
-    focusDay(nextIndex);
-  };
-  const axisUnit = t(`stats.trend.unit.${trendAxisUnitKey(max, metric)}`);
 
   return (
-    <section className="stats-card stats-trend">
+    <section className="stats-card stats-trend usage-chart">
       <div className="stats-card-head">
-        <div>
-          <h3 className="stats-card-title">{t(trendTitleKey(metric))}</h3>
-          <p className="stats-trend-unit">{t('stats.trend.axisUnit', { unit: axisUnit })}</p>
+        <h2>{t(trendTitleKey(metric))}</h2>
+        <div className="stats-segmented usage-segmented" role="group" aria-label={t('stats.metric.selectorLabel')}>
+          {(['duration', 'turns', 'tokens', 'cache'] as TrendMetric[]).map((item) => (
+            <button key={item} type="button" className={`stats-segmented-btn ${metric === item ? 'active' : ''}`}
+              onClick={() => onMetricChange(item)} aria-pressed={metric === item}>
+              {t(`stats.metric.${item}`)}
+            </button>
+          ))}
         </div>
-        {metricSwitch}
       </div>
       {metric === 'cache' && <div className="stats-cache-note" role="note">{t('stats.tokens.cacheHitRateHint')}</div>}
-      <div className="stats-trend-chart-wrap" ref={wrapRef}>
-        <svg
-          width={virtualWidth}
-          height={height}
-          viewBox={`0 0 ${virtualWidth} ${height}`}
-          className="stats-trend-chart"
-          role="group"
-          aria-label={t('stats.trend.chartAriaLabel')}
-        >
-          <text x={4} y={padding.top + 4} className="stats-trend-axis">{formatTrendValue(max, metric)}</text>
-          <text x={4} y={padding.top + innerHeight} className="stats-trend-axis">{metric === 'cache' ? formatTrendValue(0, metric) : '0'}</text>
-          {gridLevels.map((lvl) => (
-            <line
-              key={lvl}
-              x1={padding.left}
-              y1={padding.top + innerHeight * lvl}
-              x2={padding.left + innerWidth}
-              y2={padding.top + innerHeight * lvl}
-              className="stats-trend-grid"
-            />
-          ))}
-          <line
-            x1={padding.left}
-            y1={padding.top + innerHeight}
-            x2={padding.left + innerWidth}
-            y2={padding.top + innerHeight}
-            className="stats-trend-baseline"
-          />
-          {selectedDayIndex >= 0 && (
-            <line
-              x1={xAt(selectedDayIndex)}
-              y1={padding.top}
-              x2={xAt(selectedDayIndex)}
-              y2={padding.top + innerHeight}
-              className="stats-trend-guide"
-            />
-          )}
-          {!effectiveHiddenModels.has(TOTAL_SERIES_KEY) && totalSeries.some((v) => v !== null) && (
-            <g>
-              {totalSeries.filter((value) => value !== null).length > 1 && (
-                <path
-                  d={linePath(totalSeries)}
-                  fill="none"
-                  stroke={TOTAL_COLOR}
-                  strokeWidth={2}
-                  className="stats-trend-line stats-trend-line-total"
-                />
-              )}
-              {totalSeries.map((v, i) => v === null ? null : (
-                <circle key={i} cx={xAt(i)} cy={yAt(v)} r={selectedDayIndex === i ? 4 : 3} fill={TOTAL_COLOR} className="stats-trend-point stats-trend-point-total" />
-              ))}
-              {/* Value labels stay flat above the Total line; the selected
-                  point's full breakdown is rendered below the chart. */}
-              {showPointLabels && totalSeries.map((v, i) => {
-                if (v === null || (metric !== 'cache' && v <= 0)) return null;
-                const px = xAt(i);
-                const py = yAt(v) - (selectedDayIndex === i ? 11 : 9);
-                return (
-                  <text
-                    key={i}
-                    x={px}
-                    y={py}
-                    textAnchor="middle"
-                    className="stats-trend-point-label"
-                  >
-                    {formatTrendValue(v, metric)}
-                  </text>
-                );
-              })}
-            </g>
-          )}
-          {models.map((modelId, mi) => {
-            if (effectiveHiddenModels.has(modelId)) return null;
-            const values = seriesByModel.get(modelId) || [];
-            const color = palette[mi];
-            return (
-              <g key={modelId}>
-                {values.filter((value) => value !== null).length > 1 && (
-                  <path d={linePath(values)} fill="none" stroke={color} strokeWidth={2} className="stats-trend-line" />
-                )}
-                {values.map((v, i) => v === null ? null : (
-                  <circle key={i} cx={xAt(i)} cy={yAt(v)} r={selectedDayIndex === i ? 4 : 3} fill={color} className="stats-trend-point" />
-                ))}
-              </g>
-            );
+      {hasTrendData ? (
+        <UsageTrendChart
+          label={t('stats.trend.chartAriaLabel')}
+          periods={filledDaily.map((day, index) => {
+            const date = parseDateKey(day.date);
+            return {
+              key: day.date,
+              label: date ? monthDay.format(date) : day.date,
+              ariaLabel: t('stats.trend.dayAriaLabel', {
+                date: day.date,
+                metric: t(`stats.metric.${metric}`),
+                value: formatTrendValue(totalSeries[index], metric),
+              }),
+            };
           })}
-          {filledDaily.map((day, idx) => (
-            <g key={day.date}>
-              <rect
-                ref={(node) => { dayHitboxRefs.current[idx] = node; }}
-                x={padding.left + idx * colWidth}
-                y={padding.top}
-                width={colWidth}
-                height={innerHeight}
-                fill="transparent"
-                className="stats-trend-hitbox"
-                tabIndex={idx === selectedDayIndex ? 0 : -1}
-                role="button"
-                aria-pressed={selectedDayIndex === idx}
-                aria-label={t('stats.trend.dayAriaLabel', {
-                  date: day.date,
-                  metric: t(`stats.metric.${metric}`),
-                  value: formatTrendValue(pickTrendValue(day, metric), metric),
-                })}
-                onClick={() => {
-                  setSelectedDate(day.date);
-                }}
-                onFocus={() => {
-                  setSelectedDate(day.date);
-                }}
-                onKeyDown={(event) => handleDayKeyDown(event, idx)}
-              />
-              {idx % tickStep === 0 && (
-                <text x={xAt(idx)} y={height - 8} textAnchor="middle" className="stats-trend-tick">{day.date.slice(5)}</text>
-              )}
-            </g>
-          ))}
-        </svg>
-      </div>
+          series={series.filter((entry) => !effectiveHiddenModels.has(entry.id))}
+          selectedIndex={selectedDayIndex}
+          onSelect={(index) => setSelectedDate(filledDaily[index].date)}
+          formatAxis={(value) => formatTrendValue(value, metric)}
+          axisWidth={metric === 'duration' ? 72 : undefined}
+          minimumStep={metric === 'duration' ? 1_000 : undefined}
+          axisMaximum={metric === 'cache' ? 1 : undefined}
+        />
+      ) : (
+        <p className="usage-chart-empty usage-muted">
+          {t(metric === 'cache' ? 'stats.tokens.cacheUnavailable' : 'stats.noDataInRange')}
+        </p>
+      )}
       {selectedDay && (metric === 'tokens' ? (
         <TokenDayPanel day={selectedDay} modelEntries={selectedEntries.filter((entry) => !entry.isTotal)} />
-      ) : (
+      ) : hasTrendData && (
         <TrendDayPanel day={selectedDay} metric={metric} entries={selectedEntries} />
       ))}
-      <div className="stats-trend-legend">
-        <button
-          type="button"
-          className={`stats-trend-legend-item stats-trend-legend-total ${effectiveHiddenModels.has(TOTAL_SERIES_KEY) ? 'muted' : ''}`}
-          onClick={() => toggleModel(TOTAL_SERIES_KEY)}
-          title={t('stats.chart.totalLabel')}
-        >
-          <span className="stats-trend-swatch stats-trend-swatch-total" />
-          {t('stats.chart.totalLabel')}
-        </button>
-        {models.map((m, i) => (
-          <button
-            key={m}
-            type="button"
-            className={`stats-trend-legend-item ${effectiveHiddenModels.has(m) ? 'muted' : ''}`}
-            onClick={() => toggleModel(m)}
-            title={formatModelLabel(m)}
-          >
-            <span className="stats-trend-swatch" style={{ background: palette[i] }} />
-            {formatModelLabel(m)}
-          </button>
-        ))}
-      </div>
+      {hasTrendData && (
+        <div className="stats-trend-legend">
+          {series.map(({ id, color }) => {
+            const visible = !effectiveHiddenModels.has(id);
+            const label = id === TOTAL_SERIES_KEY ? t('stats.chart.totalLabel') : formatModelLabel(id);
+            return (
+              <button key={id} type="button" className={`stats-trend-legend-item${visible ? '' : ' muted'}`}
+                aria-pressed={visible} onClick={() => toggleModel(id)} title={label}>
+                <span className="usage-dot" style={{ backgroundColor: color }} aria-hidden="true" />
+                <span>{label}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
     </section>
   );
 }

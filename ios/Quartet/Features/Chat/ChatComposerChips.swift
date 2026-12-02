@@ -604,7 +604,7 @@ final class AgentUsageSummaryStore: ObservableObject {
         }
     }
 
-    /// 每个 provider 的额度角标：先套餐、后额度，顺序与聊天页用量条、统计页一致。
+    /// 每个 provider 的额度角标：先套餐、后额度，顺序与聊天页用量条一致。
     /// 版本号不在这里 —— 它跟着命令走在副标题那一行（“先版本号、再套餐 / 额度”的展示约定）。
     private static func usageBadges(provider: AgentUsageProvider, usage: AgentUsageResponse) -> [QuartetUsageBadge] {
         switch provider {

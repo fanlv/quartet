@@ -49,6 +49,7 @@ const (
 // (the subprocess supports one active Prompt at a time).
 type Conn struct {
 	runtimeKey string
+	program    string
 	// --- Process lifecycle ---
 	cmd       *exec.Cmd
 	stderrBuf *syncBuffer
@@ -460,6 +461,7 @@ func newConn(ctx context.Context, agentType, workdir string, options connOptions
 
 	c := &Conn{
 		runtimeKey:  envKey,
+		program:     program,
 		cmd:         cmd,
 		stderrBuf:   &stderrBuf,
 		processDone: make(chan struct{}),
