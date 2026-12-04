@@ -14,9 +14,6 @@ export function ConnectionIndicator({ cache }: { cache?: JobListCache }) {
   const [copyError, setCopyError] = useState('');
   const usesCache = cache?.status === 'stale';
   const isConnected = status === 'connected';
-  const linkOutline = isConnected
-    ? 'M10 7H8a5 5 0 0 0 0 10h2 M14 7h2a5 5 0 0 1 0 10h-2'
-    : 'M9 8.5H7.5a3.5 3.5 0 0 0 0 7H9 M15 8.5h1.5a3.5 3.5 0 0 1 0 7H15';
   const statusLabel = t(`connection.${status}`);
   const cacheStatus = cache ? t(`connection.cache.${cache.status}`) : null;
   const description = usesCache ? `${statusLabel} · ${cacheStatus}` : statusLabel;
@@ -50,14 +47,34 @@ export function ConnectionIndicator({ cache }: { cache?: JobListCache }) {
           dialog.current?.showModal();
         }}
       >
-        <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
-          <circle cx="12" cy="12" r="12" fill="currentColor" />
-          <g fill="none" stroke="var(--connection-fg)" strokeWidth="2" strokeLinecap="round">
-            <path d={linkOutline} />
-            {isConnected && <path d="M8 12h8" />}
-            {status === 'failed' && <path d="M10.5 10.5l3 3 M13.5 10.5l-3 3" />}
-          </g>
-          {status === 'connecting' && <circle cx="12" cy="12" r="1.4" fill="var(--connection-fg)" />}
+        <svg width="20" height="20" viewBox={isConnected ? '0 0 1024 1024' : '0 0 24 24'} aria-hidden="true">
+          {isConnected ? (
+            <path
+              fill="currentColor"
+              d="M512 0C226.742857 0 0 226.742857 0 512s226.742857 512 512 512 512-226.742857 512-512-226.742857-512-512-512z
+                M416.914286 694.857143H321.828571C212.114286 694.857143 124.342857 607.085714 124.342857 512
+                c0-102.4 87.771429-182.857143 197.485714-182.857143h87.771429c21.942857 0 51.2 21.942857 51.2 36.571429
+                0 21.942857-14.628571 43.885714-43.885714 43.885714H321.828571c-51.2 0-95.085714 43.885714-95.085714 95.085714
+                s43.885714 95.085714 95.085714 95.085715h95.085715c21.942857 0 43.885714 29.257143 43.885714 51.2
+                s-14.628571 43.885714-43.885714 43.885714z
+                M512 577.828571c-36.571429 0-65.828571-29.257143-65.828571-65.828571s29.257143-65.828571 65.828571-65.828571
+                65.828571 29.257143 65.828571 65.828571-29.257143 65.828571-65.828571 65.828571z
+                m190.171429 117.028572H607.085714c-21.942857 0-43.885714-14.628571-43.885714-36.571429
+                s14.628571-43.885714 43.885714-43.885714h95.085715c51.2 0 95.085714-43.885714 95.085714-95.085714
+                s-43.885714-95.085714-95.085714-95.085715H607.085714c-21.942857 0-43.885714-21.942857-43.885714-43.885714
+                s14.628571-43.885714 43.885714-43.885714h95.085715c109.714286 0 197.485714 80.457143 197.485714 182.857143
+                s-87.771429 175.542857-197.485714 175.542857z"
+            />
+          ) : (
+            <>
+              <circle cx="12" cy="12" r="12" fill="currentColor" />
+              <g fill="none" stroke="var(--connection-fg)" strokeWidth="2" strokeLinecap="round">
+                <path d="M9 8.5H7.5a3.5 3.5 0 0 0 0 7H9 M15 8.5h1.5a3.5 3.5 0 0 1 0 7H15" />
+                {status === 'failed' && <path d="M10.5 10.5l3 3 M13.5 10.5l-3 3" />}
+              </g>
+              {status === 'connecting' && <circle cx="12" cy="12" r="1.4" fill="var(--connection-fg)" />}
+            </>
+          )}
         </svg>
       </button>
       <dialog ref={dialog} className="connection-dialog" aria-labelledby={titleId}>

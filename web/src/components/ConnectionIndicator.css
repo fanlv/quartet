@@ -1,5 +1,4 @@
 .connection-indicator {
-  --connection-fg: var(--accent-fg);
   display: grid;
   flex: none;
   place-items: center;
@@ -9,7 +8,7 @@
   border: 0;
   border-radius: var(--radius-control);
   background: transparent;
-  color: var(--accent);
+  color: var(--success);
   cursor: pointer;
 }
 
