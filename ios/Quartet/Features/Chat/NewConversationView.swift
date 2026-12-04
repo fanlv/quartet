@@ -270,6 +270,7 @@ struct NewConversationView: View {
             .task(id: workspaceID) {
                 guard creationMode == .chat, !workspaceID.isEmpty else { return }
                 loadSentMessageHistory()
+                model.refreshMessagePresets(workspaceID: workspaceID)
             }
             .task(id: thoughtLevelSelection) {
                 guard creationMode == .chat else { return }
@@ -864,6 +865,7 @@ struct NewConversationView: View {
         loading = true
         waitingForValidation = false
         validationTimedOut = false
+        if workspaceID.isEmpty { workspaceID = initialWorkspaceID }
         defer { loading = false }
         do {
             agentPreferences = try await model.agentPreferences()
@@ -1577,15 +1579,17 @@ struct MessagePresetHistorySheet: View {
         let workspaceID: String
         let connectionRevision: UInt64
         let presetsRevision: UInt64
+        let canSync: Bool
     }
 
     private var refreshRequest: RefreshRequest? {
-        guard scenePhase == .active, model.phase == .connected,
+        guard scenePhase == .active, model.canLoadMessagePresets,
               let workspaceID, !workspaceID.isEmpty else { return nil }
         return RefreshRequest(
             workspaceID: workspaceID,
             connectionRevision: model.connectionRevision,
-            presetsRevision: model.messagePresetsRevision
+            presetsRevision: model.messagePresetsRevision,
+            canSync: model.phase == .connected
         )
     }
 
@@ -1593,9 +1597,12 @@ struct MessagePresetHistorySheet: View {
         let request = refreshRequest
         let snapshot = workspaceID.flatMap { model.messagePresetSnapshots[$0] }
         let projectPresets = snapshot?.project ?? []
-        let globalPresets = snapshot?.global ?? []
+        let global = workspaceID?.isEmpty == false && snapshot?.unavailable != true
+            ? model.globalMessagePresetSnapshot : nil
+        let globalPresets = global ?? []
         let errors = snapshot?.errors ?? []
-        let loading = request != nil && snapshot == nil
+        let loading = request != nil && snapshot?.project == nil && global == nil && errors.isEmpty
+            && (request?.canSync == true || snapshot == nil)
         let hasContent = !projectPresets.isEmpty || !globalPresets.isEmpty || !history.isEmpty
 
         NavigationStack {
@@ -1681,9 +1688,11 @@ struct MessagePresetHistorySheet: View {
         }
         .task(id: request) {
             guard let request else { return }
-            while !Task.isCancelled {
-                model.refreshMessagePresets(workspaceID: request.workspaceID)
+            model.refreshMessagePresets(workspaceID: request.workspaceID)
+            while request.canSync && !Task.isCancelled {
                 try? await Task.sleep(for: AppModel.messagePresetsRefreshInterval)
+                if Task.isCancelled { break }
+                model.refreshMessagePresets(workspaceID: request.workspaceID)
             }
         }
     }

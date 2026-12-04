@@ -1672,7 +1672,7 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
             <div className="home-input-actions">
               <MessagePresetHistoryMenu
                 workspaceId={workspaceId}
-                disabled={!jobEnable || isInitializing || !connected}
+                disabled={!jobEnable || isInitializing}
                 isMobile={isMobile}
                 currentInput={fileMention.text}
                 historyItems={historyItems}

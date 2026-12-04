@@ -72,7 +72,19 @@ export function ConnectionIndicator({ cache }: { cache?: JobListCache }) {
                 <path d="M9 8.5H7.5a3.5 3.5 0 0 0 0 7H9 M15 8.5h1.5a3.5 3.5 0 0 1 0 7H15" />
                 {status === 'failed' && <path d="M10.5 10.5l3 3 M13.5 10.5l-3 3" />}
               </g>
-              {status === 'connecting' && <circle cx="12" cy="12" r="1.4" fill="var(--connection-fg)" />}
+              {status === 'connecting' && (
+                <>
+                  <circle cx="12" cy="12" r="1.4" fill="var(--connection-fg)" />
+                  <path
+                    className="connection-indicator-arc"
+                    d="M12 1.5A10.5 10.5 0 0 1 22.5 12"
+                    fill="none"
+                    stroke="var(--connection-fg)"
+                    strokeWidth="1.5"
+                    strokeLinecap="round"
+                  />
+                </>
+              )}
             </>
           )}
         </svg>

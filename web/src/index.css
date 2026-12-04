@@ -71,6 +71,8 @@
 
   /* iOS status semantics */
   --success: #16a34a;
+  --connecting: #2563eb;
+  --on-connecting: #ffffff;
   --running: #059669;
   --danger: #b62435;
   --on-danger: #ffffff;
@@ -171,6 +173,8 @@
   --chart-lime: #a3e635;
 
   --success: #4ade80;
+  --connecting: #60a5fa;
+  --on-connecting: #07152e;
   --running: #34d399;
   --danger: #ff5364;
   --on-danger: #190205;

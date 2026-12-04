@@ -13,13 +13,24 @@
 }
 
 .connection-indicator[data-state='connecting'] {
-  --connection-fg: var(--on-warn);
-  color: var(--warn);
+  --connection-fg: var(--on-connecting);
+  color: var(--connecting);
 }
 
 .connection-indicator[data-state='failed'] {
   --connection-fg: var(--on-danger);
   color: var(--danger);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .connection-indicator-arc {
+    transform-origin: center;
+    animation: connection-indicator-spin 1.4s linear infinite;
+  }
+}
+
+@keyframes connection-indicator-spin {
+  to { transform: rotate(1turn); }
 }
 
 .connection-indicator:hover {

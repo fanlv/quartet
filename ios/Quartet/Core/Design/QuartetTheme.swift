@@ -18,6 +18,8 @@ enum QuartetTheme {
     static let terminalGreen = dynamic(light: 0x059669, dark: 0x34D399)
     static let terminalGreenMuted = dynamic(light: 0x4D7C0F, dark: 0xA3E635)
     static let success = dynamic(light: 0x16A34A, dark: 0x4ADE80)
+    static let connecting = dynamic(light: 0x2563EB, dark: 0x60A5FA)
+    static let onConnecting = dynamic(light: 0xFFFFFF, dark: 0x07152E)
     static let running = terminalGreen
     static let warning = dynamic(light: 0xA16207, dark: 0xFACC15)
     static let onWarning = dynamic(light: 0xFFFFFF, dark: 0x2E1B03)

@@ -65,9 +65,10 @@ final class AppModel: ObservableObject {
     }
 
     struct MessagePresetSnapshot {
-        var project: [MessagePreset] = []
-        var global: [MessagePreset] = []
+        var project: [MessagePreset]?
         var errors: [String] = []
+        var unavailable = false
+        fileprivate var hydrated = false
         fileprivate var refreshAfter: ContinuousClock.Instant?
     }
 
@@ -85,7 +86,7 @@ final class AppModel: ObservableObject {
             defaults.removeObject(forKey: StorageKey.resolvedServerAddress)
             defaults.removeObject(forKey: StorageKey.resolvedServerAddressEntryIdentity)
             connectionGeneration &+= 1
-            clearMessagePresetsCache()
+            setMessagePresetCacheAccount(nil)
             cancelScheduledReconnect(resetDelay: true)
             _ = invalidateDashboardRequests()
             if phase == .connecting {
@@ -113,6 +114,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var jobs: [JobSummary] = []
     @Published private(set) var agentCatalogSnapshot: [AgentSummary] = []
     @Published private(set) var messagePresetSnapshots: [String: MessagePresetSnapshot] = [:]
+    @Published private(set) var globalMessagePresetSnapshot: [MessagePreset]?
     @Published private(set) var messagePresetsRevision: UInt64 = 0
     @Published private(set) var codexAccountGeneration: UInt64 = 0
     @Published private(set) var selectedWorkspaceID: String?
@@ -142,6 +144,7 @@ final class AppModel: ObservableObject {
     let pushArchive: PushArchive
     private let defaults: UserDefaults
     private let cacheStore: DashboardCacheStore
+    private let messagePresetCacheStore = MessagePresetCacheStore()
     private let sentMessageHistoryStore: SentMessageHistoryStore
     private let serverBookmarkStore: ServerBookmarkStore
     private let uiTestScenario: String?
@@ -154,7 +157,9 @@ final class AppModel: ObservableObject {
     private var hasLoadedCachedDashboard = false
     private var dashboardGeneration: UInt64 = 0
     private var connectionGeneration: UInt64 = 0
+    private var messagePresetCacheAccount: MessagePresetCacheStore.Account?
     private var messagePresetRequests: [String: Task<Void, Never>] = [:]
+    private var globalMessagePresetsRefreshedAt: ContinuousClock.Instant?
     private var dashboardRefreshTask: Task<Void, Never>?
     private var loadMoreTask: Task<Void, Never>?
     private var isDashboardPolling = false
@@ -328,6 +333,10 @@ final class AppModel: ObservableObject {
         taskPush.retryOtherRevocations()
         startNetworkMonitor()
         let hasValidatedConnection = self.hasValidatedConnection
+        if hasValidatedConnection, hasResolvedServerAddress, let resolvedServerAddress,
+           let userID = defaults.string(forKey: StorageKey.messagePresetCacheUserID) {
+            messagePresetCacheAccount = .init(serverAddress: resolvedServerAddress, userID: userID)
+        }
         if hasValidatedConnection {
             await loadCachedDashboardIfNeeded()
         } else {
@@ -368,8 +377,9 @@ final class AppModel: ObservableObject {
         let requestedServerAddress = serverAddress
         let requestedUsername = username.trimmingCharacters(in: .whitespacesAndNewlines)
         let hadRequestedCredentials = !requestedUsername.isEmpty && !password.isEmpty
-        let previousUserID = signedInUserID ?? pushArchive.account?.userID
+        let previousUserID = signedInUserID ?? messagePresetCacheAccount?.userID ?? pushArchive.account?.userID
         let requiresHealthCheck = !hasValidatedConnection || hadRequestedCredentials
+        if hadRequestedCredentials { setMessagePresetCacheAccount(nil) }
         configurePushArchive(hadRequestedCredentials ? nil : pushArchive.account)
         phase = .connecting
         hasPendingSync = true
@@ -399,7 +409,7 @@ final class AppModel: ObservableObject {
                 return
             }
             if resolvedServerAddress != resolvedBaseURL.absoluteString {
-                clearMessagePresetsCache()
+                setMessagePresetCacheAccount(nil)
             }
             resolvedServerAddress = resolvedBaseURL.absoluteString
             let client = try makeClient(
@@ -444,9 +454,6 @@ final class AppModel: ObservableObject {
                 throw APIError(summary: "需要修改密码", detail: "该账号使用临时密码，请先在 Web 页面修改密码后再连接 iOS。")
             }
             let changedUser = previousUserID != nil && previousUserID != principal.user.id
-            if changedUser || permissions.contains("workspace.read") != principal.permissions.contains("workspace.read") {
-                clearMessagePresetsCache()
-            }
             if hadRequestedCredentials || changedUser {
                 lastSyncFailureMessage = nil
             }
@@ -466,6 +473,9 @@ final class AppModel: ObservableObject {
             csrfToken = principal.csrfToken
             permissions = Set(principal.permissions)
             signedInUserID = principal.user.id
+            setMessagePresetCacheAccount(permissions.contains("workspace.read")
+                ? .init(serverAddress: client.baseURL.absoluteString, userID: principal.user.id)
+                : nil)
             username = principal.user.username
             password = ""
             defaults.set(serverAddress, forKey: StorageKey.serverAddress)
@@ -1098,10 +1108,16 @@ final class AppModel: ObservableObject {
         return response.settings?.acpEnvVars ?? [:]
     }
 
-    func refreshMessagePresets(workspaceID: String) {
-        guard phase == .connected, !isLeavingConnection, !workspaceID.isEmpty,
+    var canLoadMessagePresets: Bool {
+        !isLeavingConnection && (messagePresetCacheAccount != nil || isRunningUITests)
+    }
+
+    func refreshMessagePresets(workspaceID: String?) {
+        guard canLoadMessagePresets, let workspaceID, !workspaceID.isEmpty,
               messagePresetRequests[workspaceID] == nil else { return }
+        let account = messagePresetCacheAccount
         let cached = messagePresetSnapshots[workspaceID] ?? MessagePresetSnapshot()
+        guard phase == .connected || !cached.hydrated else { return }
         let now = ContinuousClock.now
         if let refreshAfter = cached.refreshAfter, now < refreshAfter { return }
 
@@ -1113,27 +1129,89 @@ final class AppModel: ObservableObject {
                 if !Task.isCancelled { messagePresetRequests[workspaceID] = nil }
             }
             var snapshot = cached
+            var localErrors: [String] = []
+            if let account, !snapshot.hydrated {
+                var cachedGlobal: [MessagePreset]?
+                do {
+                    if snapshot.project == nil {
+                        snapshot.project = try await messagePresetCacheStore.load(for: account, workspaceID: workspaceID)
+                    }
+                } catch {
+                    localErrors.append(String(reflecting: error))
+                }
+                do {
+                    if globalMessagePresetSnapshot == nil {
+                        cachedGlobal = try await messagePresetCacheStore.load(for: account)
+                    }
+                } catch {
+                    localErrors.append(String(reflecting: error))
+                }
+                guard generation == connectionGeneration, !Task.isCancelled else { return }
+                if globalMessagePresetSnapshot == nil { globalMessagePresetSnapshot = cachedGlobal }
+                snapshot.hydrated = true
+                snapshot.errors = localErrors
+                messagePresetSnapshots[workspaceID] = snapshot
+            }
+            guard phase == .connected, isInForeground else { return }
+
             do {
                 let response = try await fetchEffectiveMessagePresets(workspaceID: workspaceID)
+                guard generation == connectionGeneration, !Task.isCancelled else { return }
                 let errors = response.errors ?? []
-                snapshot = MessagePresetSnapshot(
-                    project: errors.contains { $0.scope == "project" } ? cached.project : response.project,
-                    global: errors.contains { $0.scope == "global" } ? cached.global : response.global,
-                    errors: errors.map { [$0.scope, $0.file, $0.error].filter { !$0.isEmpty }.joined(separator: "\n") },
-                    refreshAfter: errors.isEmpty ? now.advanced(by: Self.messagePresetsRefreshInterval) : nil
-                )
-            } catch {
-                if let error = error as? APIError {
-                    if let status = error.httpStatusCode, [401, 403, 404].contains(status) {
-                        snapshot = MessagePresetSnapshot()
+                let project = errors.contains { $0.scope == "project" } ? nil : response.project
+                var global: [MessagePreset]?
+                if !errors.contains(where: { $0.scope == "global" }),
+                   globalMessagePresetsRefreshedAt.map({ now >= $0 }) ?? true {
+                    global = response.global
+                    globalMessagePresetsRefreshedAt = now
+                }
+                snapshot.project = project ?? snapshot.project
+                snapshot.errors = errors.map { [$0.scope, $0.file, $0.error].filter { !$0.isEmpty }.joined(separator: "\n") }
+                snapshot.unavailable = false
+                snapshot.refreshAfter = errors.isEmpty ? now.advanced(by: Self.messagePresetsRefreshInterval) : nil
+                if let account {
+                    let updates: [(String?, [MessagePreset]?)] = [(nil, global), (workspaceID, project)]
+                    for (id, messages) in updates {
+                        guard let messages else { continue }
+                        do {
+                            try await messagePresetCacheStore.save(messages, for: account, workspaceID: id)
+                        } catch {
+                            localErrors.append(String(reflecting: error))
+                        }
                     }
-                    snapshot.errors = ["\(error.summary)\n\n\(error.detail)"]
+                }
+                guard generation == connectionGeneration, !Task.isCancelled else { return }
+                if let global, globalMessagePresetsRefreshedAt == now {
+                    globalMessagePresetSnapshot = global
+                }
+            } catch {
+                guard generation == connectionGeneration, !Task.isCancelled else { return }
+                if let error = error as? APIError {
+                    let details = "\(error.summary)\n\n\(error.detail)"
+                    if error.httpStatusCode == 403 {
+                        setMessagePresetCacheAccount(nil)
+                        messagePresetSnapshots[workspaceID] = MessagePresetSnapshot(errors: [details], unavailable: true)
+                        return
+                    }
+                    if let status = error.httpStatusCode, [401, 404].contains(status) {
+                        snapshot.project = nil
+                        snapshot.unavailable = true
+                    }
+                    snapshot.errors = [details]
+                    if error.httpStatusCode == 404, let account {
+                        do {
+                            try await messagePresetCacheStore.remove(for: account, workspaceID: workspaceID)
+                        } catch {
+                            localErrors.append(String(reflecting: error))
+                        }
+                    }
                 } else {
                     snapshot.errors = [String(reflecting: error)]
                 }
                 snapshot.refreshAfter = nil
             }
             guard generation == connectionGeneration, !Task.isCancelled else { return }
+            snapshot.errors.append(contentsOf: localErrors)
             messagePresetSnapshots[workspaceID] = snapshot
         }
     }
@@ -1156,22 +1234,49 @@ final class AppModel: ObservableObject {
         messagePresetRequests.removeAll()
     }
 
-    private func clearMessagePresetsCache() {
-        cancelMessagePresetRequests()
-        messagePresetSnapshots.removeAll()
+    private func setMessagePresetCacheAccount(_ account: MessagePresetCacheStore.Account?) {
+        if messagePresetCacheAccount != account || account == nil {
+            cancelMessagePresetRequests()
+            messagePresetSnapshots.removeAll()
+            globalMessagePresetSnapshot = nil
+            globalMessagePresetsRefreshedAt = nil
+        }
+        messagePresetCacheAccount = account
+        defaults.set(account?.userID, forKey: StorageKey.messagePresetCacheUserID)
     }
 
-    private func invalidateMessagePresets(workspaceID: String? = nil) {
+    private func invalidateMessagePresets(workspaceID: String? = nil, savedMessages: [MessagePreset]? = nil) async {
+        guard canLoadMessagePresets else { return }
         if let workspaceID {
             messagePresetRequests.removeValue(forKey: workspaceID)?.cancel()
-            messagePresetSnapshots[workspaceID]?.refreshAfter = nil
+            var snapshot = messagePresetSnapshots[workspaceID] ?? MessagePresetSnapshot()
+            snapshot.refreshAfter = nil
+            if let savedMessages {
+                snapshot.project = savedMessages
+                snapshot.unavailable = false
+                snapshot.errors = []
+            }
+            messagePresetSnapshots[workspaceID] = snapshot
         } else {
             cancelMessagePresetRequests()
             for id in messagePresetSnapshots.keys {
                 messagePresetSnapshots[id]?.refreshAfter = nil
             }
+            if let savedMessages {
+                globalMessagePresetSnapshot = savedMessages
+                globalMessagePresetsRefreshedAt = .now
+            }
         }
         messagePresetsRevision &+= 1
+        guard let savedMessages, let account = messagePresetCacheAccount else { return }
+        let generation = connectionGeneration
+        do {
+            try await messagePresetCacheStore.save(savedMessages, for: account, workspaceID: workspaceID)
+        } catch is CancellationError {
+            return
+        } catch {
+            if generation == connectionGeneration { present(error) }
+        }
     }
 
     func globalMessagePresets() async throws -> MessagePresetScopeResponse {
@@ -1229,7 +1334,9 @@ final class AppModel: ObservableObject {
                 detail: "PUT /api/v1/config/message-presets/global 返回 code=\(response.code)。"
             )
         }
-        if generation == connectionGeneration { invalidateMessagePresets() }
+        if generation == connectionGeneration {
+            await invalidateMessagePresets(savedMessages: response.config.messages ?? [])
+        }
         return response
     }
 
@@ -1255,7 +1362,9 @@ final class AppModel: ObservableObject {
                 detail: "PUT /api/v1/config/message-presets/workspaces/\(workspaceID) 返回 code=\(response.code)。"
             )
         }
-        if generation == connectionGeneration { invalidateMessagePresets(workspaceID: workspaceID) }
+        if generation == connectionGeneration {
+            await invalidateMessagePresets(workspaceID: workspaceID, savedMessages: response.config.messages ?? [])
+        }
         return response
     }
 
@@ -1291,7 +1400,7 @@ final class AppModel: ObservableObject {
                 detail: "POST /api/v1/config/message-presets/orphans/\(workspaceID)/rebind 返回 code=\(response.code)。"
             )
         }
-        if generation == connectionGeneration { invalidateMessagePresets(workspaceID: targetWorkspaceID) }
+        if generation == connectionGeneration { await invalidateMessagePresets(workspaceID: targetWorkspaceID) }
     }
 
     /// UI 测试模式下第一次读取某个配置范围时补一条示例数据，之后跟随本机保存结果。
@@ -2126,7 +2235,7 @@ final class AppModel: ObservableObject {
         isLeavingConnection = true
         defer { isLeavingConnection = false }
         connectionGeneration &+= 1
-        clearMessagePresetsCache()
+        setMessagePresetCacheAccount(nil)
         defaults.set(false, forKey: StorageKey.connectionValidated)
         defaults.removeObject(forKey: StorageKey.pushArchiveAccount)
         configurePushArchive(nil)
@@ -3358,6 +3467,7 @@ final class AppModel: ObservableObject {
         static let appLanguage = "quartet.appLanguage"
         static let lastSuccessfulSyncAt = "quartet.lastSuccessfulSyncAt"
         static let credentialCacheNamespace = "quartet.credentialCacheNamespace"
+        static let messagePresetCacheUserID = "quartet.messagePresetCache.userID"
         static let legacyTokenAccount = "agent-auth-token"
 
         static func lastSentMessageWorkspaceID(for serverAddress: String) -> String {
