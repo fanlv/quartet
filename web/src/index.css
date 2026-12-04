@@ -75,6 +75,7 @@
   --danger: #b62435;
   --on-danger: #ffffff;
   --warn: #a16207;
+  --on-warn: #ffffff;
   --success-soft: #ecf8ef;
   --danger-soft: #fff1f2;
   --warn-soft: #fff8e6;
@@ -174,6 +175,7 @@
   --danger: #ff5364;
   --on-danger: #190205;
   --warn: #facc15;
+  --on-warn: #2e1b03;
   --success-soft: rgba(74, 222, 128, 0.12);
   --danger-soft: rgba(255, 83, 100, 0.12);
   --warn-soft: rgba(250, 204, 21, 0.12);

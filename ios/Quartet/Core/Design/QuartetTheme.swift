@@ -20,6 +20,7 @@ enum QuartetTheme {
     static let success = dynamic(light: 0x16A34A, dark: 0x4ADE80)
     static let running = terminalGreen
     static let warning = dynamic(light: 0xA16207, dark: 0xFACC15)
+    static let onWarning = dynamic(light: 0xFFFFFF, dark: 0x2E1B03)
     /// Agent 生命周期操作使用稳定的功能分色：安装绿、升级蓝、卸载红。
     static let installAction = dynamic(light: 0x15803D, dark: 0x4ADE80)
     static let upgradeAction = dynamic(light: 0x2563EB, dark: 0x60A5FA)

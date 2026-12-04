@@ -29,15 +29,24 @@ struct ConnectionStatusIcon: View {
     let status: ConnectionStatus
     var size: CGFloat = 22
 
+    private var colors: (background: Color, foreground: Color) {
+        switch status {
+        case .connecting: (QuartetTheme.warning, QuartetTheme.onWarning)
+        case .connected: (QuartetTheme.accent, QuartetTheme.onAccent)
+        case .failed: (QuartetTheme.failed, QuartetTheme.onDanger)
+        }
+    }
+
     var body: some View {
         Canvas { context, size in
             var context = context
+            let (background, glyphColor) = colors
             // Use the same 24-point coordinates as the Web SVG.
             let scale = size.width / 24
             context.scaleBy(x: scale, y: scale)
-            context.fill(Path(ellipseIn: CGRect(x: 0, y: 0, width: 24, height: 24)), with: .color(QuartetTheme.accent))
+            context.fill(Path(ellipseIn: CGRect(x: 0, y: 0, width: 24, height: 24)), with: .color(background))
 
-            let foreground = GraphicsContext.Shading.color(QuartetTheme.onAccent)
+            let foreground = GraphicsContext.Shading.color(glyphColor)
             let leftLink = Path { path in
                 path.move(to: CGPoint(x: 9, y: 8.5))
                 path.addLine(to: CGPoint(x: 7.5, y: 8.5))

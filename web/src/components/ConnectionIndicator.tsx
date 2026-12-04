@@ -48,12 +48,12 @@ export function ConnectionIndicator({ cache }: { cache?: JobListCache }) {
       >
         <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
           <circle cx="12" cy="12" r="12" fill="currentColor" />
-          <g fill="none" stroke="var(--accent-fg)" strokeWidth="2" strokeLinecap="round">
+          <g fill="none" stroke="var(--connection-fg)" strokeWidth="2" strokeLinecap="round">
             <path d="M9 8.5H7.5a3.5 3.5 0 0 0 0 7H9 M15 8.5h1.5a3.5 3.5 0 0 1 0 7H15" />
             {status === 'connected' && <path d="M8.5 12h7" />}
             {status === 'failed' && <path d="M10.5 10.5l3 3 M13.5 10.5l-3 3" />}
           </g>
-          {status === 'connecting' && <circle cx="12" cy="12" r="1.4" fill="var(--accent-fg)" />}
+          {status === 'connecting' && <circle cx="12" cy="12" r="1.4" fill="var(--connection-fg)" />}
         </svg>
       </button>
       <dialog ref={dialog} className="connection-dialog" aria-labelledby={titleId}>
