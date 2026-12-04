@@ -47,20 +47,18 @@ struct ConnectionStatusIcon: View {
             context.fill(Path(ellipseIn: CGRect(x: 0, y: 0, width: 24, height: 24)), with: .color(background))
 
             let foreground = GraphicsContext.Shading.color(glyphColor)
+            let (centerX, radius, endX): (CGFloat, CGFloat, CGFloat) = status == .connected
+                ? (8, 5, 10)
+                : (7.5, 3.5, 9)
             let leftLink = Path { path in
-                path.move(to: CGPoint(x: 9, y: 8.5))
-                path.addLine(to: CGPoint(x: 7.5, y: 8.5))
-                path.addCurve(
-                    to: CGPoint(x: 4, y: 12),
-                    control1: CGPoint(x: 5.57, y: 8.5),
-                    control2: CGPoint(x: 4, y: 10.07)
+                path.move(to: CGPoint(x: endX, y: 12 - radius))
+                path.addRelativeArc(
+                    center: CGPoint(x: centerX, y: 12),
+                    radius: radius,
+                    startAngle: .degrees(-90),
+                    delta: .degrees(-180)
                 )
-                path.addCurve(
-                    to: CGPoint(x: 7.5, y: 15.5),
-                    control1: CGPoint(x: 4, y: 13.93),
-                    control2: CGPoint(x: 5.57, y: 15.5)
-                )
-                path.addLine(to: CGPoint(x: 9, y: 15.5))
+                path.addLine(to: CGPoint(x: endX, y: 12 + radius))
             }
             var glyph = leftLink
             glyph.addPath(leftLink, transform: CGAffineTransform(translationX: 24, y: 0).scaledBy(x: -1, y: 1))
@@ -69,8 +67,8 @@ struct ConnectionStatusIcon: View {
             case .connecting:
                 context.fill(Path(ellipseIn: CGRect(x: 10.6, y: 10.6, width: 2.8, height: 2.8)), with: foreground)
             case .connected:
-                glyph.move(to: CGPoint(x: 8.5, y: 12))
-                glyph.addLine(to: CGPoint(x: 15.5, y: 12))
+                glyph.move(to: CGPoint(x: centerX, y: 12))
+                glyph.addLine(to: CGPoint(x: 24 - centerX, y: 12))
             case .failed:
                 glyph.move(to: CGPoint(x: 10.5, y: 10.5))
                 glyph.addLine(to: CGPoint(x: 13.5, y: 13.5))
