@@ -446,9 +446,7 @@ struct JobsView: View {
     private var connectionStatusButton: some View {
         let status = DashboardConnectionStatus(state: model.connectionState, isRefreshing: model.isRefreshing)
         return Button { presentsConnectionStatus = true } label: {
-            Image(systemName: status.symbol)
-                .font(.quartet(.control, weight: .semibold))
-                .foregroundStyle(status.color)
+            ConnectionStatusIcon(status: status.connection)
                 .frame(minWidth: 44, minHeight: 44)
                 .contentShape(Rectangle())
         }
@@ -1226,22 +1224,7 @@ private struct DashboardConnectionStatus {
     let isRefreshing: Bool
 
     private var usesCache: Bool { state.isStale || state.hasPendingSync }
-    private var isConnected: Bool { state.isConnected && !state.isReconnecting }
-
-    var symbol: String {
-        if usesCache { return "cylinder" }
-        return isConnected ? "wifi" : "wifi.slash"
-    }
-
-    var color: Color {
-        if usesCache { return QuartetTheme.warning }
-        return isConnected ? QuartetTheme.accent : QuartetTheme.failed
-    }
-
-    var connectionLabel: String {
-        if state.isReconnecting { return "正在重新连接".localizedForApp }
-        return (isConnected ? "连接正常" : "连接中断").localizedForApp
-    }
+    var connection: ConnectionStatus { ConnectionStatus(state) }
 
     var cacheLabel: String {
         if isRefreshing { return "正在同步".localizedForApp }
@@ -1250,7 +1233,7 @@ private struct DashboardConnectionStatus {
     }
 
     var accessibilityValue: String {
-        usesCache ? "\(connectionLabel) · \(cacheLabel)" : connectionLabel
+        usesCache ? "\(connection.label) · \(cacheLabel)" : connection.label
     }
 }
 
@@ -1314,14 +1297,10 @@ private struct DashboardConnectionView: View {
         let state = model.connectionState
         let status = DashboardConnectionStatus(state: state, isRefreshing: model.isRefreshing)
         return HStack(spacing: 14) {
-            Image(systemName: status.symbol)
-                .font(.quartet(.large, weight: .semibold))
-                .foregroundStyle(status.color)
-                .frame(width: 46, height: 46)
-                .background(status.color.opacity(0.12), in: Circle())
+            ConnectionStatusIcon(status: status.connection, size: 40)
 
             VStack(alignment: .leading, spacing: 4) {
-                Text(status.connectionLabel)
+                Text(status.connection.label)
                     .font(.quartet(.regular, weight: .semibold))
                     .foregroundStyle(QuartetTheme.primaryText)
                 Text(status.cacheLabel)

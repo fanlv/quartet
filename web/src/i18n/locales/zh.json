@@ -305,7 +305,8 @@
   "connection": {
     "title": "连接状态",
     "connected": "连接正常",
-    "reconnecting": "正在重新连接",
+    "connecting": "正在连接",
+    "failed": "连接失败",
     "lastError": "最近一次错误",
     "copyError": "复制完整错误",
     "cache": {

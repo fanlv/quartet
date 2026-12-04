@@ -800,7 +800,11 @@ struct APIClient: @unchecked Sendable {
     func effectiveMessagePresets(workspaceID: String) async throws -> EffectiveMessagePresetsResponse {
         try await request(
             path: "api/v1/config/message-presets/effective",
-            query: [URLQueryItem(name: "workspaceId", value: workspaceID)]
+            query: [URLQueryItem(name: "workspaceId", value: workspaceID)],
+            cachePolicy: .reloadIgnoringLocalCacheData,
+            validate: { response in
+                response.code == 0 ? nil : "返回 code=\(response.code)。"
+            }
         )
     }
 
@@ -1553,6 +1557,7 @@ struct APIClient: @unchecked Sendable {
         query: [URLQueryItem] = [],
         authenticated: Bool = true,
         timeout: TimeInterval? = nil,
+        cachePolicy: URLRequest.CachePolicy = .useProtocolCachePolicy,
         validate: ((Response) -> String?)? = nil
     ) async throws -> Response {
         try await request(
@@ -1562,6 +1567,7 @@ struct APIClient: @unchecked Sendable {
             bodyData: nil,
             authenticated: authenticated,
             timeout: timeout,
+            cachePolicy: cachePolicy,
             validate: validate
         )
     }
@@ -1603,10 +1609,11 @@ struct APIClient: @unchecked Sendable {
         bodyData: Data?,
         authenticated: Bool,
         timeout: TimeInterval? = nil,
+        cachePolicy: URLRequest.CachePolicy = .useProtocolCachePolicy,
         validate: ((Response) -> String?)?
     ) async throws -> Response {
         let endpoint = endpointURL(path: path, query: query)
-        var request = URLRequest(url: endpoint)
+        var request = URLRequest(url: endpoint, cachePolicy: cachePolicy)
         request.httpMethod = method
         // 默认沿用 URLSession 的 60s；只有明确会跑很久的操作（例如技能安装要
         // 拉取 npm 包）才放宽，否则客户端会在服务端还在干活时就先超时。

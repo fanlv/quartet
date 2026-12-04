@@ -23,6 +23,7 @@
 		A10000000000000000000002 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000002 /* AppModel.swift */; };
 		A10000000000000000000003 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000003 /* RootView.swift */; };
 		A10000000000000000000004 /* QuartetTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000004 /* QuartetTheme.swift */; };
+		A10000000000000000000083 /* ConnectionStatusIcon.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000083 /* ConnectionStatusIcon.swift */; };
 		A1000000000000000000007A /* UsageIndicator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000007A /* UsageIndicator.swift */; };
 		A10000000000000000000080 /* SystemResourcesCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000080 /* SystemResourcesCard.swift */; };
 		A10000000000000000000081 /* QuartetCalendarDateField.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000081 /* QuartetCalendarDateField.swift */; };
@@ -106,6 +107,7 @@
 		A20000000000000000000075 /* QuartetPush.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = QuartetPush.entitlements; sourceTree = "<group>"; };
 		A20000000000000000000003 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
 		A20000000000000000000004 /* QuartetTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuartetTheme.swift; sourceTree = "<group>"; };
+		A20000000000000000000083 /* ConnectionStatusIcon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionStatusIcon.swift; sourceTree = "<group>"; };
 		A2000000000000000000007A /* UsageIndicator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UsageIndicator.swift; sourceTree = "<group>"; };
 		A20000000000000000000005 /* APIModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIModels.swift; sourceTree = "<group>"; };
 		A20000000000000000000006 /* APIClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIClient.swift; sourceTree = "<group>"; };
@@ -276,6 +278,7 @@
 			isa = PBXGroup;
 			children = (
 				A20000000000000000000004 /* QuartetTheme.swift */,
+				A20000000000000000000083 /* ConnectionStatusIcon.swift */,
 				A2000000000000000000007A /* UsageIndicator.swift */,
 				A20000000000000000000080 /* SystemResourcesCard.swift */,
 				A20000000000000000000081 /* QuartetCalendarDateField.swift */,
@@ -589,6 +592,7 @@
 				A10000000000000000000074 /* TaskPush.swift in Sources */,
 				A10000000000000000000003 /* RootView.swift in Sources */,
 				A10000000000000000000004 /* QuartetTheme.swift in Sources */,
+				A10000000000000000000083 /* ConnectionStatusIcon.swift in Sources */,
 				A1000000000000000000007A /* UsageIndicator.swift in Sources */,
 				A10000000000000000000080 /* SystemResourcesCard.swift in Sources */,
 				A10000000000000000000081 /* QuartetCalendarDateField.swift in Sources */,

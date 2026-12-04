@@ -307,7 +307,8 @@
   "connection": {
     "title": "Connection status",
     "connected": "Connected",
-    "reconnecting": "Reconnecting",
+    "connecting": "Connecting",
+    "failed": "Connection failed",
     "lastError": "Last error",
     "copyError": "Copy full error",
     "cache": {

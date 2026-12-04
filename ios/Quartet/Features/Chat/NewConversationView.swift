@@ -140,10 +140,6 @@ struct NewConversationView: View {
     @State private var message = ""
     @State private var restoredMessageDraft = false
     @State private var sentMessageHistory: [SentMessageHistoryItem] = []
-    @State private var projectMessagePresets: [MessagePreset] = []
-    @State private var globalMessagePresets: [MessagePreset] = []
-    @State private var messagePresetLoadErrors: [String] = []
-    @State private var loadingMessagePresets = false
     @State private var selectedPhotos: [PhotosPickerItem] = []
     @State private var pendingAttachments: [PendingUpload] = []
     @State private var attachmentImportCount = 0
@@ -365,16 +361,12 @@ struct NewConversationView: View {
             .sheet(isPresented: $showsMessageLibrary) {
                 MessagePresetHistorySheet(
                     currentMessage: $message,
-                    projectPresets: projectMessagePresets,
-                    globalPresets: globalMessagePresets,
+                    workspaceID: workspaceID,
                     history: sentMessageHistory,
-                    errors: messagePresetLoadErrors,
-                    loading: loadingMessagePresets,
                     onApplyHistory: applyHistory
                 )
                 .presentationDetents([.medium, .large])
                 .quartetSheetStyle()
-                .task(id: workspaceID) { await loadMessagePresets() }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if creationMode == .chat, !loading { actionBar }
@@ -512,7 +504,6 @@ struct NewConversationView: View {
                     Button {
                         composerFocused = false
                         loadSentMessageHistory()
-                        loadingMessagePresets = true
                         showsMessageLibrary = true
                     } label: {
                         attachmentActionLabel("预置", icon: "clock.arrow.circlepath")
@@ -1260,47 +1251,6 @@ struct NewConversationView: View {
         }
     }
 
-    private func loadMessagePresets() async {
-        guard !workspaceID.isEmpty else {
-            projectMessagePresets = []
-            globalMessagePresets = []
-            messagePresetLoadErrors = []
-            return
-        }
-        let requestedWorkspaceID = workspaceID
-        loadingMessagePresets = true
-        projectMessagePresets = []
-        globalMessagePresets = []
-        messagePresetLoadErrors = []
-        defer {
-            if workspaceID == requestedWorkspaceID {
-                loadingMessagePresets = false
-            }
-        }
-        do {
-            let response = try await model.effectiveMessagePresets(workspaceID: requestedWorkspaceID)
-            guard workspaceID == requestedWorkspaceID else { return }
-            projectMessagePresets = response.project
-            globalMessagePresets = response.global
-            messagePresetLoadErrors = (response.errors ?? []).map { error in
-                [error.scope, error.file, error.error]
-                    .filter { !$0.isEmpty }
-                    .joined(separator: "\n")
-            }
-        } catch is CancellationError {
-            return
-        } catch {
-            guard workspaceID == requestedWorkspaceID else { return }
-            projectMessagePresets = []
-            globalMessagePresets = []
-            if let error = error as? APIError {
-                messagePresetLoadErrors = ["\(error.summary)\n\n\(error.detail)"]
-            } else {
-                messagePresetLoadErrors = [String(reflecting: error)]
-            }
-        }
-    }
-
     private func loadPhotos(_ items: [PhotosPickerItem]) async {
         attachmentImportCount += 1
         defer { attachmentImportCount -= 1 }
@@ -1614,21 +1564,40 @@ struct WorkspaceLaunchPicker: View {
 
 struct MessagePresetHistorySheet: View {
     @Binding var currentMessage: String
-    let projectPresets: [MessagePreset]
-    let globalPresets: [MessagePreset]
+    let workspaceID: String?
     let history: [SentMessageHistoryItem]
-    let errors: [String]
-    let loading: Bool
     let onApplyHistory: (SentMessageHistoryItem) -> Bool
 
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dismiss) private var dismiss
     @State private var pendingPreset: MessagePreset?
 
-    private var hasContent: Bool {
-        !projectPresets.isEmpty || !globalPresets.isEmpty || !history.isEmpty
+    private struct RefreshRequest: Equatable {
+        let workspaceID: String
+        let connectionRevision: UInt64
+        let presetsRevision: UInt64
+    }
+
+    private var refreshRequest: RefreshRequest? {
+        guard scenePhase == .active, model.phase == .connected,
+              let workspaceID, !workspaceID.isEmpty else { return nil }
+        return RefreshRequest(
+            workspaceID: workspaceID,
+            connectionRevision: model.connectionRevision,
+            presetsRevision: model.messagePresetsRevision
+        )
     }
 
     var body: some View {
+        let request = refreshRequest
+        let snapshot = workspaceID.flatMap { model.messagePresetSnapshots[$0] }
+        let projectPresets = snapshot?.project ?? []
+        let globalPresets = snapshot?.global ?? []
+        let errors = snapshot?.errors ?? []
+        let loading = request != nil && snapshot == nil
+        let hasContent = !projectPresets.isEmpty || !globalPresets.isEmpty || !history.isEmpty
+
         NavigationStack {
             Group {
                 if loading, !hasContent, errors.isEmpty {
@@ -1708,6 +1677,13 @@ struct MessagePresetHistorySheet: View {
                 Button("关闭", role: .cancel) { pendingPreset = nil }
             } message: {
                 Text("请选择替换当前草稿，或把预置消息追加到草稿末尾。")
+            }
+        }
+        .task(id: request) {
+            guard let request else { return }
+            while !Task.isCancelled {
+                model.refreshMessagePresets(workspaceID: request.workspaceID)
+                try? await Task.sleep(for: AppModel.messagePresetsRefreshInterval)
             }
         }
     }

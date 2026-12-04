@@ -64,6 +64,14 @@ final class AppModel: ObservableObject {
         let startedAt: Date
     }
 
+    struct MessagePresetSnapshot {
+        var project: [MessagePreset] = []
+        var global: [MessagePreset] = []
+        var errors: [String] = []
+        fileprivate var refreshAfter: ContinuousClock.Instant?
+    }
+
+    static let messagePresetsRefreshInterval: Duration = .seconds(60)
     static let defaultServerAddress = "https://devbox.fanlv.fun/"
 
     @Published var phase: ConnectionPhase = .booting
@@ -77,6 +85,7 @@ final class AppModel: ObservableObject {
             defaults.removeObject(forKey: StorageKey.resolvedServerAddress)
             defaults.removeObject(forKey: StorageKey.resolvedServerAddressEntryIdentity)
             connectionGeneration &+= 1
+            clearMessagePresetsCache()
             cancelScheduledReconnect(resetDelay: true)
             _ = invalidateDashboardRequests()
             if phase == .connecting {
@@ -103,6 +112,8 @@ final class AppModel: ObservableObject {
     @Published private(set) var workspaces: [WorkspaceSummary] = []
     @Published private(set) var jobs: [JobSummary] = []
     @Published private(set) var agentCatalogSnapshot: [AgentSummary] = []
+    @Published private(set) var messagePresetSnapshots: [String: MessagePresetSnapshot] = [:]
+    @Published private(set) var messagePresetsRevision: UInt64 = 0
     @Published private(set) var codexAccountGeneration: UInt64 = 0
     @Published private(set) var selectedWorkspaceID: String?
     @Published private(set) var hideScheduledJobs: Bool
@@ -143,6 +154,7 @@ final class AppModel: ObservableObject {
     private var hasLoadedCachedDashboard = false
     private var dashboardGeneration: UInt64 = 0
     private var connectionGeneration: UInt64 = 0
+    private var messagePresetRequests: [String: Task<Void, Never>] = [:]
     private var dashboardRefreshTask: Task<Void, Never>?
     private var loadMoreTask: Task<Void, Never>?
     private var isDashboardPolling = false
@@ -345,6 +357,7 @@ final class AppModel: ObservableObject {
         guard phase != .connecting, !isLeavingConnection else { return }
         cancelScheduledReconnect()
         connectionGeneration &+= 1
+        cancelMessagePresetRequests()
         let generation = connectionGeneration
         defer {
             if pendingTaskPush != nil, generation == connectionGeneration {
@@ -384,6 +397,9 @@ final class AppModel: ObservableObject {
             ) else {
                 finishSupersededConnectionIfNeeded(generation: generation)
                 return
+            }
+            if resolvedServerAddress != resolvedBaseURL.absoluteString {
+                clearMessagePresetsCache()
             }
             resolvedServerAddress = resolvedBaseURL.absoluteString
             let client = try makeClient(
@@ -428,6 +444,9 @@ final class AppModel: ObservableObject {
                 throw APIError(summary: "需要修改密码", detail: "该账号使用临时密码，请先在 Web 页面修改密码后再连接 iOS。")
             }
             let changedUser = previousUserID != nil && previousUserID != principal.user.id
+            if changedUser || permissions.contains("workspace.read") != principal.permissions.contains("workspace.read") {
+                clearMessagePresetsCache()
+            }
             if hadRequestedCredentials || changedUser {
                 lastSyncFailureMessage = nil
             }
@@ -1079,36 +1098,80 @@ final class AppModel: ObservableObject {
         return response.settings?.acpEnvVars ?? [:]
     }
 
-    func effectiveMessagePresets(workspaceID: String) async throws -> EffectiveMessagePresetsResponse {
+    func refreshMessagePresets(workspaceID: String) {
+        guard phase == .connected, !isLeavingConnection, !workspaceID.isEmpty,
+              messagePresetRequests[workspaceID] == nil else { return }
+        let cached = messagePresetSnapshots[workspaceID] ?? MessagePresetSnapshot()
+        let now = ContinuousClock.now
+        if let refreshAfter = cached.refreshAfter, now < refreshAfter { return }
+
+        let generation = connectionGeneration
+        // 关闭弹窗时让请求继续完成，重新打开可复用同一个请求或结果。
+        messagePresetRequests[workspaceID] = Task { [weak self] in
+            guard let self, !Task.isCancelled else { return }
+            defer {
+                if !Task.isCancelled { messagePresetRequests[workspaceID] = nil }
+            }
+            var snapshot = cached
+            do {
+                let response = try await fetchEffectiveMessagePresets(workspaceID: workspaceID)
+                let errors = response.errors ?? []
+                snapshot = MessagePresetSnapshot(
+                    project: errors.contains { $0.scope == "project" } ? cached.project : response.project,
+                    global: errors.contains { $0.scope == "global" } ? cached.global : response.global,
+                    errors: errors.map { [$0.scope, $0.file, $0.error].filter { !$0.isEmpty }.joined(separator: "\n") },
+                    refreshAfter: errors.isEmpty ? now.advanced(by: Self.messagePresetsRefreshInterval) : nil
+                )
+            } catch {
+                if let error = error as? APIError {
+                    if let status = error.httpStatusCode, [401, 403, 404].contains(status) {
+                        snapshot = MessagePresetSnapshot()
+                    }
+                    snapshot.errors = ["\(error.summary)\n\n\(error.detail)"]
+                } else {
+                    snapshot.errors = [String(reflecting: error)]
+                }
+                snapshot.refreshAfter = nil
+            }
+            guard generation == connectionGeneration, !Task.isCancelled else { return }
+            messagePresetSnapshots[workspaceID] = snapshot
+        }
+    }
+
+    private func fetchEffectiveMessagePresets(workspaceID: String) async throws -> EffectiveMessagePresetsResponse {
         if isRunningUITests {
             return EffectiveMessagePresetsResponse(
                 code: 0,
                 workspaceId: workspaceID,
-                project: [
-                    MessagePreset(
-                        id: "ios-ui-test-project-preset",
-                        name: "检查当前改动",
-                        content: "请检查当前工作区的改动并给出风险清单。"
-                    )
-                ],
-                global: [
-                    MessagePreset(
-                        id: "ios-ui-test-global-preset",
-                        name: "总结进展",
-                        content: "请总结当前进展、遗留问题和下一步建议。"
-                    )
-                ],
+                project: uiTestMessagePresetScope(key: "workspace:\(workspaceID)").config.messages ?? [],
+                global: uiTestMessagePresetScope(key: "global").config.messages ?? [],
                 errors: []
             )
         }
-        let response = try await makeClient().effectiveMessagePresets(workspaceID: workspaceID)
-        guard response.code == 0 else {
-            throw APIError(
-                summary: "无法读取预置消息",
-                detail: "GET /api/v1/config/message-presets/effective?workspaceId=\(workspaceID) 返回 code=\(response.code)。"
-            )
+        return try await makeClient().effectiveMessagePresets(workspaceID: workspaceID)
+    }
+
+    private func cancelMessagePresetRequests() {
+        for task in messagePresetRequests.values { task.cancel() }
+        messagePresetRequests.removeAll()
+    }
+
+    private func clearMessagePresetsCache() {
+        cancelMessagePresetRequests()
+        messagePresetSnapshots.removeAll()
+    }
+
+    private func invalidateMessagePresets(workspaceID: String? = nil) {
+        if let workspaceID {
+            messagePresetRequests.removeValue(forKey: workspaceID)?.cancel()
+            messagePresetSnapshots[workspaceID]?.refreshAfter = nil
+        } else {
+            cancelMessagePresetRequests()
+            for id in messagePresetSnapshots.keys {
+                messagePresetSnapshots[id]?.refreshAfter = nil
+            }
         }
-        return response
+        messagePresetsRevision &+= 1
     }
 
     func globalMessagePresets() async throws -> MessagePresetScopeResponse {
@@ -1153,16 +1216,20 @@ final class AppModel: ObservableObject {
         revision: String,
         messages: [MessagePreset]
     ) async throws -> MessagePresetScopeResponse {
+        let generation = connectionGeneration
+        let response: MessagePresetScopeResponse
         if isRunningUITests {
-            return uiTestSaveMessagePresets(key: "global", messages: messages)
+            response = uiTestSaveMessagePresets(key: "global", messages: messages)
+        } else {
+            response = try await makeClient().saveGlobalMessagePresets(revision: revision, messages: messages)
         }
-        let response = try await makeClient().saveGlobalMessagePresets(revision: revision, messages: messages)
         guard response.code == 0 else {
             throw APIError(
                 summary: "无法保存全部项目的预置消息",
                 detail: "PUT /api/v1/config/message-presets/global 返回 code=\(response.code)。"
             )
         }
+        if generation == connectionGeneration { invalidateMessagePresets() }
         return response
     }
 
@@ -1171,20 +1238,24 @@ final class AppModel: ObservableObject {
         revision: String,
         messages: [MessagePreset]
     ) async throws -> MessagePresetScopeResponse {
+        let generation = connectionGeneration
+        let response: MessagePresetScopeResponse
         if isRunningUITests {
-            return uiTestSaveMessagePresets(key: "workspace:\(workspaceID)", messages: messages)
+            response = uiTestSaveMessagePresets(key: "workspace:\(workspaceID)", messages: messages)
+        } else {
+            response = try await makeClient().saveWorkspaceMessagePresets(
+                workspaceID: workspaceID,
+                revision: revision,
+                messages: messages
+            )
         }
-        let response = try await makeClient().saveWorkspaceMessagePresets(
-            workspaceID: workspaceID,
-            revision: revision,
-            messages: messages
-        )
         guard response.code == 0 else {
             throw APIError(
                 summary: "无法保存项目预置消息",
                 detail: "PUT /api/v1/config/message-presets/workspaces/\(workspaceID) 返回 code=\(response.code)。"
             )
         }
+        if generation == connectionGeneration { invalidateMessagePresets(workspaceID: workspaceID) }
         return response
     }
 
@@ -1208,6 +1279,7 @@ final class AppModel: ObservableObject {
         targetWorkspaceID: String
     ) async throws {
         if isRunningUITests { return }
+        let generation = connectionGeneration
         let response = try await makeClient().rebindOrphanMessagePresets(
             workspaceID: workspaceID,
             revision: revision,
@@ -1219,6 +1291,7 @@ final class AppModel: ObservableObject {
                 detail: "POST /api/v1/config/message-presets/orphans/\(workspaceID)/rebind 返回 code=\(response.code)。"
             )
         }
+        if generation == connectionGeneration { invalidateMessagePresets(workspaceID: targetWorkspaceID) }
     }
 
     /// UI 测试模式下第一次读取某个配置范围时补一条示例数据，之后跟随本机保存结果。
@@ -2053,6 +2126,7 @@ final class AppModel: ObservableObject {
         isLeavingConnection = true
         defer { isLeavingConnection = false }
         connectionGeneration &+= 1
+        clearMessagePresetsCache()
         defaults.set(false, forKey: StorageKey.connectionValidated)
         defaults.removeObject(forKey: StorageKey.pushArchiveAccount)
         configurePushArchive(nil)

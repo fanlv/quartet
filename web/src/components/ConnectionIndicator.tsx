@@ -7,15 +7,15 @@ import './ConnectionIndicator.css';
 
 export function ConnectionIndicator({ cache }: { cache?: JobListCache }) {
   const { t } = useTranslation();
-  const { connected, lastError } = useConnectionStatus();
+  const { status, lastError } = useConnectionStatus();
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const [copiedError, setCopiedError] = useState<string | null>(null);
   const [copyError, setCopyError] = useState('');
   const usesCache = cache?.status === 'stale';
-  const status = t(connected ? 'connection.connected' : 'connection.reconnecting');
+  const statusLabel = t(`connection.${status}`);
   const cacheStatus = cache ? t(`connection.cache.${cache.status}`) : null;
-  const description = usesCache ? `${status} · ${cacheStatus}` : status;
+  const description = usesCache ? `${statusLabel} · ${cacheStatus}` : statusLabel;
   const errorDetails = [lastError, cache?.lastError].filter(Boolean).join('\n\n');
 
   async function copyErrorDetails() {
@@ -35,7 +35,7 @@ export function ConnectionIndicator({ cache }: { cache?: JobListCache }) {
       <button
         type="button"
         className="connection-indicator"
-        data-state={usesCache ? 'cached' : connected ? 'connected' : 'reconnecting'}
+        data-state={status}
         title={description}
         aria-label={t('connection.title')}
         aria-description={description}
@@ -46,23 +46,20 @@ export function ConnectionIndicator({ cache }: { cache?: JobListCache }) {
           dialog.current?.showModal();
         }}
       >
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          {usesCache ? (
-            <>
-              <ellipse cx="12" cy="5" rx="8" ry="3" />
-              <path d="M4 5v14a8 3 0 0 0 16 0V5M4 12a8 3 0 0 0 16 0" />
-            </>
-          ) : connected ? (
-            <path d="M2.5 8.5a15.5 15.5 0 0 1 19 0M6 12a9.5 9.5 0 0 1 12 0M9.5 15.5a4 4 0 0 1 5 0M12 19h.01" />
-          ) : (
-            <path d="M3 3l18 18M17 6a15.5 15.5 0 0 1 4.5 2.5M2.5 8.5a15.5 15.5 0 0 1 3.4-2M6 12a9.5 9.5 0 0 1 3.9-1.9M9.5 15.5a4 4 0 0 1 5 0M12 19h.01" />
-          )}
+        <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="12" fill="currentColor" />
+          <g fill="none" stroke="var(--accent-fg)" strokeWidth="2" strokeLinecap="round">
+            <path d="M9 8.5H7.5a3.5 3.5 0 0 0 0 7H9 M15 8.5h1.5a3.5 3.5 0 0 1 0 7H15" />
+            {status === 'connected' && <path d="M8.5 12h7" />}
+            {status === 'failed' && <path d="M10.5 10.5l3 3 M13.5 10.5l-3 3" />}
+          </g>
+          {status === 'connecting' && <circle cx="12" cy="12" r="1.4" fill="var(--accent-fg)" />}
         </svg>
       </button>
       <dialog ref={dialog} className="connection-dialog" aria-labelledby={titleId}>
         <h2 id={titleId}>{t('connection.title')}</h2>
         <div className="connection-dialog-content">
-          <p role="status">{status}</p>
+          <p role="status">{statusLabel}</p>
           {lastError && (
             <>
               <h3>{t('connection.lastError')}</h3>

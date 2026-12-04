@@ -166,8 +166,9 @@ export function MessagePresetSettings({ onDirtyChange }: Props) {
       if (targetConfig.revision !== 'missing') throw new Error(t('settings.messagePresets.targetHasPresets'));
       const response = await fetch(`/api/v1/config/message-presets/orphans/${encodeURIComponent(sourceID)}/rebind`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ revision: selectedOrphan.revision, targetWorkspaceId }) });
       if (!response.ok) throw new Error(await responseError(response));
+      dispatchMessagePresetsChanged(targetWorkspaceId);
       await loadMetadata(); setScope({ type: 'workspace', id: targetWorkspaceId });
-      setNotice({ kind: 'success', text: t('settings.messagePresets.rebound') }); dispatchMessagePresetsChanged(targetWorkspaceId);
+      setNotice({ kind: 'success', text: t('settings.messagePresets.rebound') });
     } catch (error) { setNotice({ kind: 'error', text: error instanceof Error ? error.message : String(error) }); }
     finally { setSaving(false); }
   };

@@ -81,10 +81,6 @@ struct JobChatView: View {
     @State private var showsDocumentPicker = false
     @State private var showsMessageLibrary = false
     @State private var sentMessageHistory: [SentMessageHistoryItem] = []
-    @State private var projectMessagePresets: [MessagePreset] = []
-    @State private var globalMessagePresets: [MessagePreset] = []
-    @State private var messagePresetLoadErrors: [String] = []
-    @State private var loadingMessagePresets = false
     @State private var timelineMode: ChatTimelineMode = .following
     @State private var userIsScrollingTimeline = false
     @State private var timelineTopIsVisible = false
@@ -309,16 +305,12 @@ struct JobChatView: View {
         .sheet(isPresented: $showsMessageLibrary) {
             MessagePresetHistorySheet(
                 currentMessage: $draft,
-                projectPresets: projectMessagePresets,
-                globalPresets: globalMessagePresets,
+                workspaceID: route.summary.workspaceId,
                 history: sentMessageHistory,
-                errors: messagePresetLoadErrors,
-                loading: loadingMessagePresets,
                 onApplyHistory: applyHistory
             )
             .presentationDetents([.medium, .large])
             .quartetSheetStyle()
-            .task(id: route.summary.workspaceId) { await loadMessagePresets() }
         }
         .sheet(item: $configurationPicker) { picker in
             ChatConfigurationSelectionSheet(
@@ -810,7 +802,6 @@ struct JobChatView: View {
                     Button {
                         composerFocused = false
                         loadSentMessageHistory()
-                        loadingMessagePresets = true
                         showsMessageLibrary = true
                     } label: {
                         Image(systemName: "clock.arrow.circlepath")
@@ -1474,37 +1465,6 @@ struct JobChatView: View {
         } catch {
             appModel.present(error)
             return false
-        }
-    }
-
-    private func loadMessagePresets() async {
-        guard let workspaceID = route.summary.workspaceId, !workspaceID.isEmpty else {
-            projectMessagePresets = []
-            globalMessagePresets = []
-            messagePresetLoadErrors = []
-            loadingMessagePresets = false
-            return
-        }
-        loadingMessagePresets = true
-        projectMessagePresets = []
-        globalMessagePresets = []
-        messagePresetLoadErrors = []
-        defer { loadingMessagePresets = false }
-        do {
-            let response = try await appModel.effectiveMessagePresets(workspaceID: workspaceID)
-            projectMessagePresets = response.project
-            globalMessagePresets = response.global
-            messagePresetLoadErrors = (response.errors ?? []).map { error in
-                [error.scope, error.file, error.error]
-                    .filter { !$0.isEmpty }
-                    .joined(separator: "\n")
-            }
-        } catch is CancellationError {
-            return
-        } catch let error as APIError {
-            messagePresetLoadErrors = ["\(error.summary)\n\n\(error.detail)"]
-        } catch {
-            messagePresetLoadErrors = [String(reflecting: error)]
         }
     }
 

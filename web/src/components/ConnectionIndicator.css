@@ -8,16 +8,8 @@
   border: 0;
   border-radius: var(--radius-control);
   background: transparent;
-  color: var(--accent-deep);
+  color: var(--accent);
   cursor: pointer;
-}
-
-.connection-indicator[data-state='reconnecting'] {
-  color: var(--danger);
-}
-
-.connection-indicator[data-state='cached'] {
-  color: var(--warn);
 }
 
 .connection-indicator:hover {

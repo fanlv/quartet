@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { clearMessagePresetsCache } from './utils/messagePresets';
 
 export interface AuthUser {
   id: string;
@@ -24,6 +25,11 @@ export const AUTH_EXPIRED_EVENT = 'quartet:auth-expired';
 let currentPrincipal: AuthPrincipal | null = null;
 
 export function setAuthPrincipal(principal: AuthPrincipal | null) {
+  if (currentPrincipal?.user.id !== principal?.user.id ||
+      currentPrincipal?.csrfToken !== principal?.csrfToken ||
+      currentPrincipal?.permissions.includes('workspace.read') !== principal?.permissions.includes('workspace.read')) {
+    clearMessagePresetsCache();
+  }
   currentPrincipal = principal;
   window.dispatchEvent(new CustomEvent(AUTH_CHANGED_EVENT, { detail: principal }));
 }

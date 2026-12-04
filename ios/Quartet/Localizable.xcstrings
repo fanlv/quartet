@@ -15355,6 +15355,16 @@
         }
       }
     },
+    "正在连接" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connecting"
+          }
+        }
+      }
+    },
     "正在重新连接" : {
       "extractionState" : "stale",
       "localizations" : {

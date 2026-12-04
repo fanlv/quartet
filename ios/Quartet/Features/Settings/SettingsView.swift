@@ -261,16 +261,16 @@ struct SettingsView: View {
     }
 
     private var connectionStatusRow: some View {
-        HStack(spacing: 12) {
+        let state = model.connectionState
+        let status = ConnectionStatus(state)
+        let description = state.isStale ? "\(status.label) · \("缓存中".localizedForApp)" : status.label
+        return HStack(spacing: 12) {
             Text("连接状态")
                 .foregroundStyle(QuartetTheme.secondaryText)
             Spacer(minLength: 8)
             HStack(spacing: 7) {
-                Circle()
-                    .fill(connectionStatusColor)
-                    .frame(width: 8, height: 8)
-                    .accessibilityHidden(true)
-                Text(connectionStatusText)
+                ConnectionStatusIcon(status: status, size: 18)
+                Text(description)
                     .font(.quartet(.detail, weight: .semibold))
                     .foregroundStyle(QuartetTheme.primaryText)
             }
@@ -398,17 +398,6 @@ struct SettingsView: View {
         .frame(minHeight: 52)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier(identifier)
-    }
-
-    private var connectionStatusText: String {
-        (model.connectionState.isConnected
-            ? (model.connectionState.isStale ? "缓存中" : "已连接")
-            : "未连接").localizedForApp
-    }
-
-    private var connectionStatusColor: Color {
-        guard model.connectionState.isConnected else { return QuartetTheme.failed }
-        return model.connectionState.isStale ? QuartetTheme.warning : QuartetTheme.terminalGreen
     }
 
     private var formattedServerBuildTime: String {

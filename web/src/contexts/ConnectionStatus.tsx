@@ -1,7 +1,10 @@
 import { createContext, useContext, useState, useEffect, useCallback, useRef, ReactNode } from 'react';
 
+type ConnectionStatus = 'connecting' | 'connected' | 'failed';
+
 interface ConnectionStatusContextType {
   connected: boolean;
+  status: ConnectionStatus;
   buildTime: string;
   lastError: string | null;
   /** Call when SSE stream disconnects unexpectedly */
@@ -12,6 +15,7 @@ interface ConnectionStatusContextType {
 
 const ConnectionStatusContext = createContext<ConnectionStatusContextType>({
   connected: true,
+  status: 'connected',
   buildTime: '',
   lastError: null,
   reportDisconnect: () => {},
@@ -31,18 +35,21 @@ const RETRY_INTERVAL_MS = 5_000;
 const HEALTH_CHECK_TIMEOUT_MS = 3_000;
 
 export function ConnectionStatusProvider({ children }: { children: ReactNode }) {
-  const [connected, setConnected] = useState(true);
+  // Keep the already loaded app usable while its first health probe is pending.
+  const [phase, setPhase] = useState<ConnectionStatus | 'initial'>('initial');
+  const connected = phase === 'connected' || phase === 'initial';
+  const status = phase === 'initial' ? 'connecting' : phase;
   const [buildTime, setBuildTime] = useState('');
   const [lastError, setLastError] = useState<string | null>(null);
   const requestHealthCheck = useRef<(() => void) | null>(null);
 
   const reportDisconnect = useCallback(() => {
-    setConnected(false);
+    setPhase(navigator.onLine ? 'connecting' : 'failed');
     requestHealthCheck.current?.();
   }, []);
 
   const reportReconnect = useCallback(() => {
-    setConnected(true);
+    setPhase('connected');
     requestHealthCheck.current?.();
   }, []);
 
@@ -59,6 +66,9 @@ export function ConnectionStatusProvider({ children }: { children: ReactNode }) 
     async function checkHealth() {
       cancelHealthCheck();
       if (document.visibilityState === 'hidden') return;
+      if (navigator.onLine) {
+        setPhase(current => current === 'failed' ? 'connecting' : current);
+      }
 
       const probe = new AbortController();
       activeProbe = probe;
@@ -72,7 +82,7 @@ export function ConnectionStatusProvider({ children }: { children: ReactNode }) 
         const body = await response.text();
         if (!response.ok) throw new Error(body);
         if (activeProbe !== probe) return;
-        setConnected(true);
+        setPhase('connected');
         try {
           const health = JSON.parse(body) as { buildTime?: unknown } | null;
           if (typeof health?.buildTime === 'string' && health.buildTime) {
@@ -83,7 +93,7 @@ export function ConnectionStatusProvider({ children }: { children: ReactNode }) 
         }
       } catch (error) {
         if (activeProbe !== probe) return;
-        setConnected(false);
+        setPhase('failed');
         const request = `GET ${new URL(HEALTH_URL, window.location.origin).href}`;
         const status = response ? `\nHTTP ${response.status} ${response.statusText}`.trimEnd() : '';
         const detail = error instanceof Error ? error.message : String(error);
@@ -99,7 +109,7 @@ export function ConnectionStatusProvider({ children }: { children: ReactNode }) 
     }
 
     const onOffline = () => {
-      setConnected(false);
+      setPhase('failed');
       void checkHealth();
     };
     requestHealthCheck.current = () => { void checkHealth(); };
@@ -117,7 +127,7 @@ export function ConnectionStatusProvider({ children }: { children: ReactNode }) 
   }, []);
 
   return (
-    <ConnectionStatusContext.Provider value={{ connected, buildTime, lastError, reportDisconnect, reportReconnect }}>
+    <ConnectionStatusContext.Provider value={{ connected, status, buildTime, lastError, reportDisconnect, reportReconnect }}>
       {children}
     </ConnectionStatusContext.Provider>
   );

@@ -24,20 +24,25 @@ describe('ConnectionIndicator', () => {
     const health = vi.mocked(fetch)
       .mockRejectedValueOnce(new TypeError('Failed to fetch'))
       .mockResolvedValueOnce(new Response('Starting server', { status: 503 }))
-      .mockResolvedValueOnce(new Response('{"buildTime":"2026-01-01T00:00:00Z"}'));
+      .mockImplementationOnce(() => new Promise(resolve => {
+        setTimeout(() => resolve(new Response('{"buildTime":"2026-01-01T00:00:00Z"}')), 1_000);
+      }));
     const { button, dialog } = renderIndicator();
 
+    expect(button).toHaveAccessibleDescription('Connecting');
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
-    expect(button).toHaveAccessibleDescription('Reconnecting');
+    expect(button).toHaveAccessibleDescription('Connection failed');
     fireEvent.click(button);
     expect(dialog).toHaveAttribute('open');
 
     await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
-    expect(button).toHaveAccessibleDescription('Reconnecting');
+    expect(button).toHaveAccessibleDescription('Connection failed');
     expect(within(dialog).getByText(/Starting server/)).toBeVisible();
 
     await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
+    expect(button).toHaveAccessibleDescription('Connecting');
     expect(health).toHaveBeenCalledTimes(3);
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
     expect(button).toHaveAccessibleDescription('Connected');
     expect(within(dialog).getByRole('status')).toHaveTextContent('Connected');
   });
