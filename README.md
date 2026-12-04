@@ -416,6 +416,7 @@ Quartet requires both `claude` and `claude-agent-acp` for Claude Code, and both
 | `QUARTET_LOG_HTTP_BODY` | No | Log HTTP request and response bodies; disabled by default and may expose secrets |
 | `QUARTET_STATIC_DIR` | No | Built frontend directory; defaults to `static` |
 | `QUARTET_CERTS_DIR` | No | Directory containing `cert.pem` and `key.pem`; defaults to `certs` |
+| `QUARTET_DISABLE_HTTPS` | No | Set to `1`, `true`, or `yes` to force HTTP even when certs exist; pass the same value to start, stop, and status commands |
 | `QUARTET_MAX_ACP_AGENTS` | No | Maximum number of cached ACP agent instances |
 | `QUARTET_ACP_PROBE_CONCURRENCY` | No | Maximum concurrent ACP capability probes |
 | `QUARTET_MESSAGES_CACHE_BYTES` | No | In-memory message-history cache budget; `0` disables it |
@@ -426,7 +427,10 @@ Without certificates, Quartet binds to `0.0.0.0:8090` over HTTP. When both
 and defaults to `0.0.0.0:443`; it also exposes a loopback-only plaintext
 listener at `127.0.0.1:8090` for `quartet-cli` and local workflow scripts.
 `QUARTET_LISTEN_ADDR` overrides the backend address but does not change whether
-certificate-based TLS is enabled.
+certificate-based TLS is enabled. Setting `QUARTET_DISABLE_HTTPS=1` (or `true`
+or `yes`) forces HTTP/8090 even when certs are present; pass the same value to
+`make web`, stop, status, and watchdog commands, otherwise they derive the port
+from the certs and check the wrong one.
 
 Quartet always protects private APIs with user login sessions. On first start,
 use the Web setup page to create the first administrator. Administrators can

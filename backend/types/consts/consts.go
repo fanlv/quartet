@@ -32,6 +32,7 @@ const (
 	EnvKeyTrustedProxies          = "QUARTET_TRUSTED_PROXIES"    // comma-separated trusted reverse-proxy IPs/CIDRs; defaults to loopback only
 	EnvKeyStaticDir               = "QUARTET_STATIC_DIR"         // dir served as the web UI static root; default "static" (relative to cwd)
 	EnvKeyCertsDir                = "QUARTET_CERTS_DIR"          // dir holding cert.pem/key.pem; presence enables HTTPS; default "certs" (relative to cwd)
+	EnvKeyDisableHTTPS            = "QUARTET_DISABLE_HTTPS"      // truthy (1/true/yes) forces plaintext HTTP even when TLS certs are present
 	EnvKeyCodexPath               = "CODEX_PATH"                 // Codex executable selected by the adapter and one-shot CLI
 	EnvKeyCodexHome               = "CODEX_HOME"                 // Codex credential, configuration and session directory
 	EnvKeyCodexAPIKey             = "CODEX_API_KEY"              // Codex API-key override

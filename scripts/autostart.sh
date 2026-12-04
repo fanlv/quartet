@@ -64,10 +64,19 @@ scope_domain() {
     esac
 }
 
-# Backend port, derived with the same rule as the Makefile: TLS certs present
-# -> HTTPS :443, otherwise plaintext HTTP :8090.
+force_http() {
+    case "$(printf '%s' "${QUARTET_DISABLE_HTTPS:-}" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')" in
+        1|true|yes) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+# Backend port, derived with the same rule as the Makefile: QUARTET_DISABLE_HTTPS
+# or missing TLS certs -> plaintext HTTP :8090, otherwise HTTPS :443.
 derive_port() {
-    if [ -f "$1/certs/cert.pem" ] && [ -f "$1/certs/key.pem" ]; then
+    if force_http; then
+        echo 8090
+    elif [ -f "$1/certs/cert.pem" ] && [ -f "$1/certs/key.pem" ]; then
         echo 443
     else
         echo 8090
@@ -118,6 +127,8 @@ plist_content() {
     <dict>
         <key>LOCAL_MEMORY</key>
         <string>$(printf '%s' "$LOCAL_MEMORY" | xml_escape)</string>
+        <key>QUARTET_DISABLE_HTTPS</key>
+        <string>$(printf '%s' "${QUARTET_DISABLE_HTTPS:-}" | xml_escape)</string>
         <key>PATH</key>
         <string>$(printf '%s' "$lpath" | xml_escape)</string>
     </dict>

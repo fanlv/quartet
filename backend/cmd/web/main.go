@@ -101,20 +101,24 @@ func certsDir() string {
 //
 //   - certs present → load them and default the address to 0.0.0.0:443
 //   - certs absent  → plaintext, default address 0.0.0.0:8090
+//   - QUARTET_DISABLE_HTTPS (1/true/yes) → plaintext even with certs present
 //
-// TLS is coupled ONLY to cert existence: QUARTET_LISTEN_ADDR overrides the
-// default address but never the TLS decision, so a custom address still gets
-// HTTPS when certs exist. A cert that exists but fails to load is a hard error
-// (never a silent downgrade to HTTP) so operators aren't fooled into thinking
-// HTTPS is up when it isn't.
+// TLS is coupled ONLY to cert existence unless QUARTET_DISABLE_HTTPS is set:
+// QUARTET_LISTEN_ADDR overrides the default address but never the TLS decision,
+// so a custom address still gets HTTPS when certs exist. A cert that exists but
+// fails to load is a hard error (never a silent downgrade to HTTP) so operators
+// aren't fooled into thinking HTTPS is up when it isn't.
 func resolveListenConfig() (listenConfig, error) {
 	dir := certsDir()
 	certPath := filepath.Join(dir, certFileName)
 	keyPath := filepath.Join(dir, keyFileName)
 
+	disableHTTPSValue := strings.ToLower(strings.TrimSpace(os.Getenv(consts.EnvKeyDisableHTTPS)))
+	disableHTTPS := disableHTTPSValue == "1" || disableHTTPSValue == "true" || disableHTTPSValue == "yes"
+
 	var tlsCfg *tls.Config
 	defaultAddr := defaultHTTPAddr
-	if fileExists(certPath) && fileExists(keyPath) {
+	if !disableHTTPS && fileExists(certPath) && fileExists(keyPath) {
 		cert, err := tls.LoadX509KeyPair(certPath, keyPath)
 		if err != nil {
 			return listenConfig{}, fmt.Errorf("TLS certs found under %s but failed to load (cert=%s key=%s): %w", dir, certPath, keyPath, err)

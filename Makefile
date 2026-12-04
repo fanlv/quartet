@@ -13,9 +13,13 @@ CERTS_DIR := $(CURDIR)/certs
 #   certs present -> backend serves HTTPS on all interfaces at :443 (reachable
 #                    by domain); binding 443 as non-root needs sudo.
 #   no certs      -> plaintext HTTP on all interfaces at :8090.
+# QUARTET_DISABLE_HTTPS=1|true|yes forces plaintext HTTP on :8090 even when
+# certs exist; pass the same value to stop/status/watchdog commands (they derive
+# the port from this same decision).
 # Known blind spot: an explicit QUARTET_LISTEN_ADDR at runtime is NOT reflected
 # in these scripts (single-user local use; documented in the feature notes).
-HAS_CERTS := $(shell [ -f "$(CERTS_DIR)/cert.pem" ] && [ -f "$(CERTS_DIR)/key.pem" ] && echo 1)
+DISABLE_HTTPS_VALUE := $(shell printf '%s' "$$QUARTET_DISABLE_HTTPS" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')
+HAS_CERTS := $(shell [ -z "$(filter 1 true yes,$(DISABLE_HTTPS_VALUE))" ] && [ -f "$(CERTS_DIR)/cert.pem" ] && [ -f "$(CERTS_DIR)/key.pem" ] && echo 1)
 ifeq ($(HAS_CERTS),1)
 BACKEND_PORT := 443
 BACKEND_PROTO := https
@@ -242,7 +246,7 @@ run-frontend:
 	# never lands in web/node_modules (a root-owned cache makes the next plain-user
 	# `npm ci` in build-frontend fail with EACCES on rmdir).
 	@certs_sudo=0; \
-	if [ -f "$(CERTS_DIR)/cert.pem" ] && [ -f "$(CERTS_DIR)/key.pem" ] && [ "$$(id -u)" != "0" ]; then \
+	if [ "$(HAS_CERTS)" = "1" ] && [ "$$(id -u)" != "0" ]; then \
 		certs_sudo=1; \
 	fi; \
 	if [ "$$certs_sudo" = "1" ]; then \
