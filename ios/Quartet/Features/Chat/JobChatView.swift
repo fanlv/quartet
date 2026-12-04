@@ -207,6 +207,7 @@ struct JobChatView: View {
             }
         }
         .task(id: workspaceContextKey) {
+            appModel.refreshMessagePresets(workspaceID: route.summary.workspaceId)
             await loadGitBranch()
         }
         .onDisappear {

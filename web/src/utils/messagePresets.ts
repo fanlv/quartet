@@ -1,3 +1,5 @@
+import { readCachedMessagePresets, writeCachedMessagePresets } from './messagePresetCache';
+
 export interface MessagePreset {
   id: string;
   name?: string;
@@ -41,22 +43,25 @@ export const MESSAGE_PRESETS_CHANGED_EVENT = 'quartet:message-presets-changed';
 export const MESSAGE_PRESETS_REFRESH_MS = 60_000;
 
 interface MessagePresetSnapshot {
-  project: MessagePreset[];
-  global: MessagePreset[];
+  project?: MessagePreset[];
   errors: MessagePresetLoadError[];
-  loading: boolean;
+  unavailable?: boolean;
 }
 
 interface MessagePresetCacheEntry {
   snapshot: MessagePresetSnapshot;
   refreshAfter: number;
+  hydrated?: boolean;
   request?: AbortController;
 }
 
-const emptySnapshot: MessagePresetSnapshot = { project: [], global: [], errors: [], loading: false };
-const loadingSnapshot: MessagePresetSnapshot = { ...emptySnapshot, loading: true };
+const emptySnapshot: MessagePresetSnapshot = { errors: [] };
 const cache = new Map<string, MessagePresetCacheEntry>();
 const listeners = new Set<() => void>();
+let cacheUserId: string | undefined;
+let globalPresets: MessagePreset[] | undefined;
+let requestSequence = 0;
+let globalSequence = 0;
 
 function notifyMessagePresets() {
   for (const listener of listeners) listener();
@@ -67,13 +72,22 @@ export function subscribeToMessagePresets(listener: () => void) {
   return () => { listeners.delete(listener); };
 }
 
-export function getMessagePresetSnapshot(workspaceId?: string): MessagePresetSnapshot {
-  return workspaceId ? cache.get(workspaceId)?.snapshot ?? loadingSnapshot : emptySnapshot;
+export function getMessagePresetSnapshot(userId?: string, workspaceId?: string): MessagePresetSnapshot {
+  return userId && userId === cacheUserId && workspaceId
+    ? cache.get(workspaceId)?.snapshot ?? emptySnapshot
+    : emptySnapshot;
 }
 
-export function clearMessagePresetsCache() {
+export function getGlobalMessagePresetSnapshot(userId?: string) {
+  return userId === cacheUserId ? globalPresets : undefined;
+}
+
+export function setMessagePresetCacheUser(userId?: string) {
   for (const entry of cache.values()) entry.request?.abort();
   cache.clear();
+  cacheUserId = userId;
+  globalPresets = undefined;
+  globalSequence = 0;
   notifyMessagePresets();
 }
 
@@ -88,41 +102,83 @@ export async function responseError(response: Response): Promise<string> {
   }
 }
 
-export async function refreshMessagePresets(workspaceId: string): Promise<void> {
+function localCacheError(error: unknown): MessagePresetLoadError {
+  return { scope: 'local', file: '', error: `IndexedDB: ${String(error)}` };
+}
+
+export async function refreshMessagePresets(userId: string, workspaceId: string): Promise<void> {
+  if (userId !== cacheUserId) return;
   const now = Date.now();
-  const entry = cache.get(workspaceId) ?? { snapshot: loadingSnapshot, refreshAfter: 0 };
+  const entry = cache.get(workspaceId) ?? { snapshot: emptySnapshot, refreshAfter: 0 };
   if (entry.request || now < entry.refreshAfter) return;
 
   const request = new AbortController();
+  const sequence = ++requestSequence;
   entry.request = request;
   cache.set(workspaceId, entry);
   const path = `/api/v1/config/message-presets/effective?workspaceId=${encodeURIComponent(workspaceId)}`;
+  const cacheErrors: MessagePresetLoadError[] = [];
 
   try {
-    const response = await fetch(path, { cache: 'no-store', signal: request.signal });
-    if (!response.ok) {
-      const body = await response.text().catch((error) => String(error));
+    if (!entry.hydrated) {
+      try {
+        const cached = await readCachedMessagePresets(userId, workspaceId);
+        if (request.signal.aborted) return;
+        entry.snapshot = { ...entry.snapshot, project: entry.snapshot.project ?? cached.project };
+        globalPresets ??= cached.global;
+        notifyMessagePresets();
+      } catch (error) {
+        cacheErrors.push(localCacheError(error));
+      }
       if (request.signal.aborted) return;
-      if ([401, 403, 404].includes(response.status)) entry.snapshot = emptySnapshot;
-      throw new Error(`GET ${response.url || path}\nHTTP ${response.status} ${response.statusText}\n\n${body}`);
+      entry.hydrated = true;
     }
-
-    const body = await response.json() as EffectiveMessagePresetsResponse;
+    const response = await fetch(path, { cache: 'no-store', signal: request.signal });
+    const raw = await response.text().catch((error) => String(error));
     if (request.signal.aborted) return;
-    const errors = body.errors ?? [];
+    const details = `GET ${response.url || path}\nHTTP ${response.status} ${response.statusText}\n\n${raw}`;
+    const unavailable = [401, 403, 404].includes(response.status);
+
+    let body: EffectiveMessagePresetsResponse | undefined;
+    if (response.ok) {
+      try {
+        body = JSON.parse(raw) as EffectiveMessagePresetsResponse;
+      } catch (error) {
+        throw new Error(`${details}\n\n${String(error)}`);
+      }
+      if (body?.code !== 0 || body.workspaceId !== workspaceId ||
+          !Array.isArray(body.project) || !Array.isArray(body.global)) {
+        throw new Error(details);
+      }
+    }
+    const errors = body ? body.errors ?? [] : [{ scope: 'effective', file: '', error: details }];
+    const project = errors.some((error) => error.scope === 'project') ? undefined : body?.project;
+    const global = errors.some((error) => error.scope === 'global') ? undefined : body?.global;
+    const updateGlobal = global !== undefined && sequence >= globalSequence;
+    if (updateGlobal) globalSequence = sequence;
+    if (unavailable || project !== undefined || updateGlobal) {
+      try {
+        await writeCachedMessagePresets(userId, workspaceId, {
+          project: unavailable ? null : project,
+          global: updateGlobal ? global : undefined,
+        }, request.signal);
+      } catch (error) {
+        cacheErrors.push(localCacheError(error));
+      }
+    }
+    if (request.signal.aborted) return;
+    if (updateGlobal && sequence === globalSequence) globalPresets = global;
     entry.snapshot = {
-      project: errors.some((error) => error.scope === 'project') ? entry.snapshot.project : body.project ?? [],
-      global: errors.some((error) => error.scope === 'global') ? entry.snapshot.global : body.global ?? [],
-      errors,
-      loading: false,
+      project: unavailable ? undefined : project ?? entry.snapshot.project,
+      errors: [...errors, ...cacheErrors],
+      unavailable: unavailable || (!response.ok && entry.snapshot.unavailable),
     };
-    entry.refreshAfter = errors.length === 0 ? now + MESSAGE_PRESETS_REFRESH_MS : 0;
+    entry.refreshAfter = response.ok && errors.length === 0 ? now + MESSAGE_PRESETS_REFRESH_MS : 0;
   } catch (error) {
     if (request.signal.aborted) return;
     entry.snapshot = {
       ...entry.snapshot,
-      errors: [{ scope: 'effective', file: '', error: error instanceof Error ? error.message : String(error) }],
-      loading: false,
+      errors: [{ scope: 'effective', file: '', error: `GET ${path}\n\n${String(error)}` }, ...cacheErrors],
     };
     entry.refreshAfter = 0;
   } finally {
@@ -133,12 +189,30 @@ export async function refreshMessagePresets(workspaceId: string): Promise<void> 
   }
 }
 
-export function dispatchMessagePresetsChanged(workspaceId?: string) {
+export async function dispatchMessagePresetsChanged(userId: string | undefined, workspaceId?: string, messages?: MessagePreset[]) {
+  if (!userId || userId !== cacheUserId) return;
   for (const [id, entry] of cache) {
     if (workspaceId && id !== workspaceId) continue;
     entry.request?.abort();
     entry.request = undefined;
     entry.refreshAfter = 0;
   }
-  window.dispatchEvent(new CustomEvent(MESSAGE_PRESETS_CHANGED_EVENT, { detail: { workspaceId } }));
+  try {
+    if (messages !== undefined) {
+      if (workspaceId) {
+        const entry = cache.get(workspaceId) ?? { snapshot: emptySnapshot, refreshAfter: 0 };
+        entry.snapshot = { project: messages, errors: [] };
+        cache.set(workspaceId, entry);
+      } else {
+        globalPresets = messages;
+        globalSequence = requestSequence;
+      }
+      notifyMessagePresets();
+      await writeCachedMessagePresets(userId, workspaceId, workspaceId ? { project: messages } : { global: messages });
+    }
+  } finally {
+    if (userId === cacheUserId) {
+      window.dispatchEvent(new CustomEvent(MESSAGE_PRESETS_CHANGED_EVENT, { detail: { workspaceId } }));
+    }
+  }
 }

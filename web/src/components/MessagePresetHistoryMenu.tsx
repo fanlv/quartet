@@ -42,7 +42,7 @@ export function MessagePresetHistoryMenu({
   const [open, setOpen] = useState(false);
   const [pendingPreset, setPendingPreset] = useState<MessagePreset | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
-  const presets = useMessagePresets(workspaceId, open && !!workspaceId && !disabled);
+  const presets = useMessagePresets(workspaceId, !disabled, open);
 
   useEffect(() => {
     if (!open) return;

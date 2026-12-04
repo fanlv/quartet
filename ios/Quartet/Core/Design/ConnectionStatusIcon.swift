@@ -26,6 +26,9 @@ enum ConnectionStatus {
 }
 
 struct ConnectionStatusIcon: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+
     let status: ConnectionStatus
     var size: CGFloat = 22
 
@@ -41,7 +44,27 @@ struct ConnectionStatusIcon: View {
             }
         }
         .frame(width: size, height: size)
+        .overlay {
+            if status == .connecting {
+                connectingArc
+            }
+        }
         .accessibilityHidden(true)
+    }
+
+    private var connectingArc: some View {
+        TimelineView(.animation(
+            minimumInterval: QuartetRunningMotion.minimumFrameInterval,
+            paused: reduceMotion || scenePhase != .active
+        )) { context in
+            let progress = reduceMotion ? 0 : QuartetRunningMotion.sweepProgress(at: context.date)
+            let scale = size / 24
+            Circle()
+                .trim(from: 0, to: 0.25)
+                .stroke(QuartetTheme.onConnecting, style: StrokeStyle(lineWidth: 1.5 * scale, lineCap: .round))
+                .frame(width: 21 * scale, height: 21 * scale)
+                .rotationEffect(.degrees(progress * 360 - 90))
+        }
     }
 
     private var statusCanvas: some View {
@@ -49,7 +72,7 @@ struct ConnectionStatusIcon: View {
             var context = context
             let isConnecting = status == .connecting
             let (background, glyphColor) = isConnecting
-                ? (QuartetTheme.warning, QuartetTheme.onWarning)
+                ? (QuartetTheme.connecting, QuartetTheme.onConnecting)
                 : (QuartetTheme.failed, QuartetTheme.onDanger)
             // Use the same 24-point coordinates as the Web SVG.
             let scale = size.width / 24
