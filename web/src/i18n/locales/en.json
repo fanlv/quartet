@@ -83,6 +83,7 @@
   "fileBrowser": {
     "files": "Files",
     "refresh": "Refresh",
+    "goToParent": "Go to parent directory",
     "copyAbsolutePath": "Copy absolute path",
     "copiedAbsolutePath": "Absolute path copied",
     "download": "Download",

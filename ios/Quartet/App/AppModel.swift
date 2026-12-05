@@ -1890,16 +1890,6 @@ final class AppModel: ObservableObject {
         defaults.set(workspaceID, forKey: StorageKey.lastGraphWorkspaceID(for: serverAddress))
     }
 
-    /// 文件浏览 tab 记住的工作空间，和运行台筛选、Graph 启动页都分开：浏览文件不该改动任务列表的筛选。
-    var lastFilesWorkspaceID: String? {
-        defaults.string(forKey: StorageKey.lastFilesWorkspaceID(for: serverAddress))
-    }
-
-    func recordFilesWorkspace(_ workspaceID: String) {
-        guard !workspaceID.isEmpty else { return }
-        defaults.set(workspaceID, forKey: StorageKey.lastFilesWorkspaceID(for: serverAddress))
-    }
-
     @discardableResult
     func recordSentMessage(
         _ content: String,
@@ -3542,12 +3532,6 @@ final class AppModel: ObservableObject {
             let server = connectionIdentity(for: serverAddress) ?? serverAddress
             let encodedServer = Data(server.utf8).base64EncodedString()
             return "quartet.lastGraphWorkspaceID.\(encodedServer)"
-        }
-
-        static func lastFilesWorkspaceID(for serverAddress: String) -> String {
-            let server = connectionIdentity(for: serverAddress) ?? serverAddress
-            let encodedServer = Data(server.utf8).base64EncodedString()
-            return "quartet.lastFilesWorkspaceID.\(encodedServer)"
         }
 
         static func legacyTokenAccount(for serverAddress: String) -> String {

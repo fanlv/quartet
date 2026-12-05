@@ -357,7 +357,8 @@ test('admin can create a role and user in the UI and the user completes forced p
   await expect(page.locator('[data-settings-subtab="general"]')).toHaveCount(0)
   await expect(page.locator('[data-settings-subtab="users"]')).toHaveCount(0)
   await expect(page.locator('[data-settings-subtab="roles"]')).toHaveCount(0)
-  await page.getByRole('button', { name: '退出登录' }).click()
+  await expect(page.getByTestId('settings-content').getByRole('button', { name: 'Sign out' })).toHaveCount(0)
+  await page.getByTestId('settings-modal').locator('footer').getByRole('button', { name: 'Sign out' }).click()
   await expect(page.getByTestId('auth-gate')).toHaveAttribute('data-stage', 'login')
 
   // The browser and API fixtures start with the same administrator session.
@@ -473,6 +474,7 @@ test('switches language from settings in real browser', async ({ page }) => {
   await expect(page.getByTestId('settings-content')).toHaveAttribute('data-active-tab', 'lark')
   await page.locator('[data-settings-subtab="wechat"]').click()
   await expect(page.getByTestId('settings-content')).toHaveAttribute('data-active-tab', 'wechat')
+  await expect(page.getByTestId('settings-modal').locator('footer').getByRole('button', { name: '退出登录' })).toBeVisible()
 })
 
 test('keeps composing text and does not send when Enter is pressed during IME composition', async ({ page }) => {

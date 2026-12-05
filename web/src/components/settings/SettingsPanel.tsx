@@ -25,13 +25,15 @@ import './AuthManagement.css';
 interface SettingsPanelProps {
   activeTab: SettingsTab;
   workspaceId?: string;
+  accountBusy: boolean;
+  onAccountBusyChange: (busy: boolean) => void;
   onSettingsChanged?: () => void;
   onMessagePresetsDirtyChange: (dirty: boolean) => void;
   onOpenCodexAccounts: () => void;
 }
 
 export function SettingsPanel({
-  activeTab, workspaceId, onSettingsChanged, onMessagePresetsDirtyChange, onOpenCodexAccounts,
+  activeTab, workspaceId, accountBusy, onAccountBusyChange, onSettingsChanged, onMessagePresetsDirtyChange, onOpenCodexAccounts,
 }: SettingsPanelProps): ReactElement {
   switch (activeTab) {
     case 'general':
@@ -41,7 +43,7 @@ export function SettingsPanel({
     case 'message-presets':
       return <MessagePresetSettings onDirtyChange={onMessagePresetsDirtyChange} />;
     case 'account':
-      return <AccountSettings />;
+      return <AccountSettings busy={accountBusy} onBusyChange={onAccountBusyChange} />;
     case 'users':
       return <UserManagement />;
     case 'roles':

@@ -160,7 +160,7 @@ private struct MainView: View {
     private var isAtTabRoot: Bool {
         switch selectedTab {
         case 1: scheduledTasksPath.isEmpty
-        case 2, 3, 4: true
+        case 3, 4: true
         default: jobsPath.isEmpty
         }
     }
@@ -177,8 +177,6 @@ private struct MainView: View {
                     switch selectedTab {
                     case 1:
                         ScheduledTasksView(path: $scheduledTasksPath)
-                    case 2:
-                        WorkspaceFilesView()
                     case 3:
                         StatsView { workspaceID in
                             jobsPath = []
@@ -246,7 +244,6 @@ private struct MainTabBar: View {
     private let items = [
         TabItem(id: 0, title: "首页", systemImage: "bubble.left.and.bubble.right"),
         TabItem(id: 1, title: "定时任务", systemImage: "calendar.badge.clock"),
-        TabItem(id: 2, title: "文件", systemImage: "folder"),
         TabItem(id: 3, title: "统计", systemImage: "chart.xyaxis.line"),
         TabItem(id: 4, title: "设置", systemImage: "slider.horizontal.3")
     ]

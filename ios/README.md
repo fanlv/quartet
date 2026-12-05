@@ -19,8 +19,8 @@ Sophia 是 Quartet 的原生 SwiftUI 客户端，面向个人内部分发和局�
 - Graph run 状态监控、运行概览、节点详情、节点会话/Shell 输出，以及停止、步骤后停止、当前会话后停止、取消停止、恢复和讨论完成动作；活跃节点会话支持流式消息、思考和工具调用
 - 工作空间和 Job 摘要缓存、过期/待同步提示；进入后台停止 SSE，回到前台后重新读取快照并恢复事件流
 - 自托管 APNs 任务提醒，点按通知可打开对应的对话或图工作流
-- 当前导航使用“最近任务”“定时任务”“文件”“统计”“设置”五栏；统计页支持 7/30/90 天、全部和自定义范围，展示总览、趋势以及工作区/模型/工具排行
-- 文件页在导航栏切换工作空间，逐级浏览工作空间目录，点击文件在应用内的 Web 文件预览页查看内容；同一浮层内可切换到文本编辑器修改并保存文件，保存前会确认文件未被外部改动，二进制文件和超过 1MB 的文件只读
+- 当前导航使用「首页」「定时任务」「统计」「设置」四栏。统计页支持 7/30/90 天、全部和自定义范围，展示总览、趋势以及工作区/模型/工具排行
+- 任务对话和 Graph 页面可通过工具栏的文件夹按钮浏览目录，点击「..」查看上一级目录，点击文件在应用内的 Web 文件预览页查看内容。同一浮层内可切换到文本编辑器修改并保存文件，保存前会确认文件未被外部改动，二进制文件和超过 1MB 的文件只读
 - 「AI 提供商」中的 Codex 账号入口支持导入登录态和可选配置、保存后端当前账号、独立设备码登录、切换、更新、删除和恢复。账号库与 Web 共用，切换受执行占用保护
 - 原生 XCUITest 覆盖首次连接校验、运行台筛选与搜索、对话、Graph 和设置主路径
 
@@ -54,7 +54,7 @@ Sophia 是 Quartet 的原生 SwiftUI 客户端，面向个人内部分发和局�
 
 已有 Apple Developer 的 `.p8` 后，具备系统管理权限的账号可在 Quartet Web 的「设置 → 通知与集成 → APNs 推送」上传并启用密钥。页面会显示原有手工配置，支持即时切换、停用、删除本地密钥或向自己已登记的匹配设备发送测试。
 
-具备系统管理权限的账号可在 Web 的「设置 → 通知与集成 → APNs 推送」和 iOS 的「设置 → 通知与集成 → APNs 已登记设备」查看设备及所属账号。在 iOS 的「设置 → 通知与集成」里，「任务提醒」下方显示本机的登记 ID。
+具备系统管理权限的账号可在 Web 的「设置 → 通知与集成 → APNs 推送」和 iOS 的「设置 → 通知与集成 → APNs 已登记设备」查看设备、登记 ID 及所属账号。
 
 1. 在自己的 Apple Developer Team 下注册 App ID，开启 Push Notifications 并创建授权该 Bundle ID 的 APNs 密钥。开发签名使用沙箱，TestFlight 构建使用生产环境。 [Apple 令牌认证](https://developer.apple.com/documentation/usernotifications/establishing-a-token-based-connection-to-apns) · [签名环境](https://developer.apple.com/documentation/bundleresources/entitlements/aps-environment)
 2. 以 Quartet 后端运行账号创建 `$LOCAL_MEMORY/var/quartet/secrets/apns/`，将下载的 `.p8` 放入其中。在 macOS 和 Linux 上设置目录权限 `0700`、私钥权限 `0600`。默认文件名为 `AuthKey_<Key ID>.p8`。将私钥目录和 `$LOCAL_MEMORY/var/quartet/state/apns/` 排除在 Git 和跨机器同步之外。
@@ -70,7 +70,7 @@ Sophia 是 Quartet 的原生 SwiftUI 客户端，面向个人内部分发和局�
    ```
 
 4. 在 Xcode 中为 Quartet target 选择自己的签名团队和 Bundle ID，并打开 Automatically manage signing，让 Xcode 刷新包含推送权限的描述文件。真机 Debug 默认使用 `development`，Release 默认为 TestFlight 等分发场景使用 `production`。如果使用开发签名运行 Release，请将 `QUARTET_APNS_ENVIRONMENT` 覆盖为 `development`。只需本地提醒的真机构建可以将 `QUARTET_APNS_ENTITLEMENTS` 和 `QUARTET_APNS_ENVIRONMENT` 设为空，并在签名设置中关闭 Push Notifications 能力。
-5. 重启 Quartet 后端，在真机登录 Sophia，在「设置 → 通知与集成」开启「任务提醒」。状态显示「远程任务提醒已登记」后，用同一账号在 Web 发起任务并锁屏验证。点击通知时，手机需能通过已保存的服务地址访问后端。
+5. 重启 Quartet 后端，在真机登录 Sophia，在「设置 → 通知与集成」开启「任务提醒」并允许系统通知。用同一账号在 Web 发起任务并锁屏验证。点击通知时，手机需能通过已保存的服务地址访问后端。
 
 后端未配置 APNs 时，已开启任务提醒且拥有系统权限的设备可以使用本地提醒。远程任务提醒发给本次执行的发起账号，标题显示 Job 名称。每台设备独立开启任务提醒。 [任务推送方案](../docs/feature/feature-2026-11-29-ios-task-push.md)
 

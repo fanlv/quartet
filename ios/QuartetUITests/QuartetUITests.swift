@@ -145,13 +145,20 @@ final class QuartetUITests: XCTestCase {
         app.buttons["main-tab-4"].tap()
         XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.staticTexts["https://quartet.example.test/"].exists)
-        app.buttons["settings-push-messages"].tap()
+        let taskPush = app.descendants(matching: .any).matching(identifier: "settings-task-push-toggle").firstMatch
+        let pushMessages = app.buttons["settings-push-messages"]
+        XCTAssertTrue(taskPush.exists, app.debugDescription)
+        XCTAssertEqual(taskPush.frame.height, pushMessages.frame.height, accuracy: 1)
+        pushMessages.tap()
         XCTAssertTrue(app.navigationBars["推送消息"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.staticTexts["暂无推送消息"].exists)
         XCTAssertFalse(app.searchFields.firstMatch.exists)
         app.navigationBars.buttons["返回"].tap()
         XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 3))
-        app.buttons["settings-logout"].tap()
+        let logout = app.buttons["settings-logout"]
+        for _ in 0..<4 where !logout.isHittable { app.swipeUp() }
+        XCTAssertTrue(logout.isHittable)
+        logout.tap()
         app.alerts.buttons["退出"].tap()
         XCTAssertTrue(app.buttons["connection-submit"].waitForExistence(timeout: 3))
         XCTAssertEqual(app.textFields["connection-server"].value as? String, "https://quartet.example.test/")
@@ -578,6 +585,7 @@ final class QuartetUITests: XCTestCase {
         let targetJob = app.buttons["job-job-tabbar-14"]
         XCTAssertTrue(recentTab.waitForExistence(timeout: 5))
         XCTAssertTrue(tabBar.exists)
+        XCTAssertFalse(app.buttons["main-tab-2"].exists)
         XCTAssertFalse(app.tabBars.firstMatch.exists, "系统 TabBar 不应残留背景或第二套按钮")
         XCTAssertEqual(tabBar.frame.maxY, app.frame.maxY, accuracy: 1, "自定义 TabBar 应贴住屏幕底边")
 
@@ -1401,11 +1409,6 @@ final class QuartetScreenshotCapture: XCTestCase {
         Thread.sleep(forTimeInterval: 3)
         capture("ios-schedules")
 
-        // Workspace files.
-        app.buttons["main-tab-2"].tap()
-        Thread.sleep(forTimeInterval: 3)
-        capture("ios-files")
-
         // Usage statistics.
         app.buttons["main-tab-3"].tap()
         Thread.sleep(forTimeInterval: 4)
@@ -1444,10 +1447,6 @@ final class QuartetScreenshotCapture: XCTestCase {
         app.buttons["main-tab-1"].tap()
         Thread.sleep(forTimeInterval: 3)
         capture("ios-schedules")
-
-        app.buttons["main-tab-2"].tap()
-        Thread.sleep(forTimeInterval: 3)
-        capture("ios-files")
 
         app.buttons["main-tab-3"].tap()
         Thread.sleep(forTimeInterval: 4)

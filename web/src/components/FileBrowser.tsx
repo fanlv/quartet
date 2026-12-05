@@ -18,6 +18,7 @@ interface FileEntry {
 interface DirNode {
   name: string;
   path: string;
+  parent?: string;
   dirs: DirNode[];
   files: FileEntry[];
   loaded: boolean;
@@ -28,12 +29,14 @@ interface DirContents {
   dirs: string[];
   files: FileEntry[];
   current: string;
+  parent?: string;
 }
 
 function directoryNode(path: string, contents?: DirContents): DirNode {
   return {
     name: path.split('/').filter(Boolean).pop() || '/',
     path,
+    parent: contents?.parent,
     dirs: (contents?.dirs || []).map((name) => directoryNode(path === '/' ? '/' + name : path + '/' + name)),
     files: contents?.files || [],
     loaded: !!contents,
@@ -72,14 +75,14 @@ async function fetchDirContents(path: string, signal: AbortSignal): Promise<DirC
   if (!res.ok) {
     throw new Error(`GET ${endpoint} returned HTTP ${res.status}${res.statusText ? ` ${res.statusText}` : ''}${rawBody ? `\n${rawBody}` : ''}`);
   }
-  let data: { code?: number; dirs?: string[]; files?: FileEntry[]; current: string };
+  let data: { code?: number; dirs?: string[]; files?: FileEntry[]; current: string; parent?: string };
   try {
     data = JSON.parse(rawBody);
   } catch (reason) {
     throw new Error(`GET ${endpoint} returned invalid JSON\n${rawBody}`, { cause: reason });
   }
   if (data.code !== 0) throw new Error(`GET ${endpoint} returned code ${String(data.code)}\n${rawBody}`);
-  return { dirs: data.dirs || [], files: data.files || [], current: data.current };
+  return { dirs: data.dirs || [], files: data.files || [], current: data.current, parent: data.parent };
 }
 
 function errorDetail(reason: unknown): string {
@@ -118,7 +121,6 @@ export function FileBrowser({ rootPath, jobId, onClose, onFileSelect, selectedPa
   const [locatingPath, setLocatingPath] = useState(selectedPath);
   const directoryRequests = useRef<AbortController | null>(null);
   const selectedFileRef = useRef<HTMLDivElement>(null);
-  const loadedRootPath = root?.path;
   const { file: viewingFile, open: openViewer, close: closeViewer } = useFileViewer(jobId);
   const [downloadingPath, setDownloadingPath] = useState('');
   const isMobile = useIsMobile();
@@ -153,7 +155,7 @@ export function FileBrowser({ rootPath, jobId, onClose, onFileSelect, selectedPa
   // after locating the file does not immediately reopen it.
   useEffect(() => {
     setLocatingPath(selectedPath);
-  }, [selectedPath, loadedRootPath]);
+  }, [selectedPath, rootPath]);
 
   useEffect(() => {
     const signal = directoryRequests.current?.signal;
@@ -354,6 +356,7 @@ export function FileBrowser({ rootPath, jobId, onClose, onFileSelect, selectedPa
   };
 
   const directoryPath = root?.path || rootPath;
+  const parentPath = root?.parent;
 
   return (
     <PanelDialog
@@ -383,6 +386,24 @@ export function FileBrowser({ rootPath, jobId, onClose, onFileSelect, selectedPa
         <div className="filebrowser-tree">
           {error && <pre className="fb-tree-error" role="alert">{error}</pre>}
           {!root && !error && <div className="fb-tree-loading">{t('common.loading')}</div>}
+          {parentPath && parentPath !== directoryPath && (
+            <div className="fb-tree-item">
+              <button
+                type="button"
+                className="fb-row-label"
+                aria-label={t('fileBrowser.goToParent')}
+                disabled={loadingTree}
+                onClick={() => {
+                  setLocatingPath(undefined);
+                  void loadTree(parentPath, null);
+                }}
+              >
+                <span className="fb-arrow placeholder" aria-hidden="true" />
+                <span className="fb-icon" aria-hidden="true">↖</span>
+                <span className="fb-name" title={parentPath}>..</span>
+              </button>
+            </div>
+          )}
           {root && renderTree(root, 0)}
         </div>
 

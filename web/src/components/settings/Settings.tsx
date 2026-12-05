@@ -1,6 +1,6 @@
 import { lazy, Suspense, useState, useEffect, useId, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useAuthPrincipal } from '../../auth';
+import { setAuthPrincipal, useAuthPrincipal } from '../../auth';
 import { PanelDialog } from '../PanelDialog';
 import { SettingsSubTabs } from './SettingsSubTabs';
 import './Settings.css';
@@ -101,6 +101,8 @@ export function Settings({ onClose, onSettingsChanged, initialTab = 'general', w
   const activeCategory = visibleCategories.find((category) => category.key === requestedCategory?.key) ?? visibleCategories[0];
   const activeTab = activeCategory.tabs.find((tab) => tab.key === requestedTab)?.key ?? activeCategory.tabs[0].key;
   const [messagePresetsDirty, setMessagePresetsDirty] = useState(false);
+  const [accountBusy, setAccountBusy] = useState(false);
+  const [logoutError, setLogoutError] = useState('');
   const contentRef = useRef<HTMLDivElement>(null);
   const panelId = useId();
 
@@ -109,6 +111,24 @@ export function Settings({ onClose, onSettingsChanged, initialTab = 'general', w
 
   const requestClose = () => {
     if (confirmLeavingTab()) onClose();
+  };
+
+  const logout = async () => {
+    if (accountBusy || !confirmLeavingTab()) return;
+    setAccountBusy(true);
+    setLogoutError('');
+    const endpoint = '/api/v1/auth/logout';
+    try {
+      const response = await fetch(endpoint, { method: 'POST' });
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status} ${response.statusText}\n${await response.text()}`);
+      }
+      setAuthPrincipal(null);
+      window.location.reload();
+    } catch (error) {
+      setLogoutError(`POST ${endpoint}\n${error instanceof Error ? error.message : String(error)}`);
+      setAccountBusy(false);
+    }
   };
 
   const selectTab = (tab: SettingsTab) => {
@@ -190,12 +210,22 @@ export function Settings({ onClose, onSettingsChanged, initialTab = 'general', w
               <SettingsPanel
                 activeTab={activeTab}
                 workspaceId={workspaceId}
+                accountBusy={accountBusy}
+                onAccountBusyChange={setAccountBusy}
                 onSettingsChanged={onSettingsChanged}
                 onMessagePresetsDirtyChange={setMessagePresetsDirty}
                 onOpenCodexAccounts={openCodexAccounts}
               />
             </Suspense>
           </div>
+          {principal && (
+            <footer className="settings-footer">
+              {logoutError && <pre className="settings-logout-error" role="alert">{logoutError}</pre>}
+              <button type="button" className="settings-btn settings-btn-danger" disabled={accountBusy} onClick={() => void logout()}>
+                {t('auth.logout')}
+              </button>
+            </footer>
+          )}
         </div>
       </div>
     </PanelDialog>

@@ -90,14 +90,14 @@ struct TaskPushSubscription: Codable {
 
 @MainActor
 final class TaskPushController: ObservableObject {
-    enum State: String {
-        case off = "通知已关闭"
-        case synchronizing = "正在同步任务提醒"
-        case permission = "请在系统设置中允许通知"
-        case local = "本地任务提醒已开启"
-        case registered = "远程任务提醒已登记"
-        case failed = "远程任务提醒不可用"
-        case revocationPending = "通知撤销待同步"
+    enum State {
+        case off
+        case synchronizing
+        case permission
+        case local
+        case registered
+        case failed
+        case revocationPending
     }
 
     private struct Connection {
@@ -140,11 +140,6 @@ final class TaskPushController: ObservableObject {
     var localNotificationSource: String? {
         guard isEnabled, state == .local, let connection else { return nil }
         return subscription(for: connection)?.localID
-    }
-
-    var registeredBindingID: String? {
-        guard state == .registered, let connection else { return nil }
-        return subscription(for: connection)?.bindingID
     }
 
     func source(for bindingID: String) -> TaskPushSubscription? {

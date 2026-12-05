@@ -30,6 +30,8 @@ struct SettingsView: View {
                         .font(.quartet(.detail))
                         .foregroundStyle(QuartetTheme.secondaryText)
                         .lineSpacing(3)
+
+                    logoutSection
                 }
                 .padding(20)
             }
@@ -105,7 +107,11 @@ struct SettingsView: View {
                 icon: "person.crop.circle",
                 identifier: "settings-user-config"
             ) { UserConfigSettingsView() }
-            settingsDivider
+        }
+    }
+
+    private var logoutSection: some View {
+        settingsSection {
             Button(role: .destructive) { confirmsLogout = true } label: {
                 settingsRow("退出", icon: "rectangle.portrait.and.arrow.right", destructive: true)
             }
@@ -123,7 +129,7 @@ struct SettingsView: View {
         if canReadJobs || canBrowsePushArchive || canManageDevices {
             settingsSection("通知与集成") {
                 if canReadJobs {
-                    TaskPushSettingsRow(push: model.taskPush)
+                    TaskPushSettingsRows(push: model.taskPush)
                 }
                 if canBrowsePushArchive {
                     if canReadJobs { settingsDivider }
@@ -242,17 +248,19 @@ struct SettingsView: View {
     }
 
     private func settingsSection<Content: View>(
-        _ title: LocalizedStringKey,
+        _ title: LocalizedStringKey? = nil,
         @ViewBuilder content: () -> Content
     ) -> some View {
         let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
 
         return VStack(alignment: .leading, spacing: 10) {
-            Text(title)
-                .font(.quartet(.detail, weight: .bold))
-                .foregroundStyle(QuartetTheme.secondaryText)
-                .padding(.horizontal, 4)
-                .accessibilityAddTraits(.isHeader)
+            if let title {
+                Text(title)
+                    .font(.quartet(.detail, weight: .bold))
+                    .foregroundStyle(QuartetTheme.secondaryText)
+                    .padding(.horizontal, 4)
+                    .accessibilityAddTraits(.isHeader)
+            }
 
             VStack(spacing: 0, content: content)
                 .background(QuartetTheme.surface, in: shape)
@@ -432,35 +440,6 @@ struct SettingsView: View {
         return formatter.string(from: date)
     }
 
-    private func settingsRow(
-        _ title: String,
-        icon: String,
-        destructive: Bool = false,
-        loading: Bool = false
-    ) -> some View {
-        HStack(spacing: 14) {
-            Image(systemName: icon).frame(width: 22)
-            Text(LocalizedStringKey(title))
-            Spacer()
-            if loading {
-                ProgressView()
-            } else {
-                Image(systemName: "chevron.right")
-                    .font(.quartet(.compact, weight: .bold))
-            }
-        }
-        .font(.quartet(.regular))
-        .foregroundStyle(destructive ? QuartetTheme.failed : QuartetTheme.primaryText)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 8)
-        .frame(minHeight: 54)
-        .contentShape(Rectangle())
-    }
-
-    private var settingsDivider: some View {
-        Divider().overlay(QuartetTheme.divider).padding(.leading, 54)
-    }
-
     private func settingsLink<Destination: View>(
         title: String,
         icon: String,
@@ -477,61 +456,73 @@ struct SettingsView: View {
     }
 }
 
-private struct TaskPushSettingsRow: View {
+private func settingsRow(
+    _ title: String,
+    icon: String,
+    destructive: Bool = false,
+    loading: Bool = false
+) -> some View {
+    HStack(spacing: 14) {
+        Image(systemName: icon).frame(width: 22)
+        Text(LocalizedStringKey(title))
+        Spacer()
+        if loading {
+            ProgressView()
+        } else {
+            Image(systemName: "chevron.right")
+                .font(.quartet(.compact, weight: .bold))
+        }
+    }
+    .font(.quartet(.regular))
+    .foregroundStyle(destructive ? QuartetTheme.failed : QuartetTheme.primaryText)
+    .padding(.horizontal, 16)
+    .padding(.vertical, 8)
+    .frame(minHeight: 54)
+    .contentShape(Rectangle())
+}
+
+private var settingsDivider: some View {
+    Divider().overlay(QuartetTheme.divider).padding(.leading, 54)
+}
+
+private struct TaskPushSettingsRows: View {
     @EnvironmentObject private var model: AppModel
-    @Environment(\.locale) private var locale
     @Environment(\.openURL) private var openURL
     @ObservedObject var push: TaskPushController
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Toggle(isOn: Binding(get: { push.isEnabled }, set: { enabled in push.setEnabled(enabled) })) {
-                HStack(spacing: 14) {
-                    Image(systemName: "bell")
-                        .frame(width: 22)
-                        .accessibilityHidden(true)
-                    Text("任务提醒")
-                }
-                .font(.quartet(.regular))
-                .foregroundStyle(QuartetTheme.primaryText)
+        Toggle(isOn: Binding(get: { push.isEnabled }, set: { enabled in push.setEnabled(enabled) })) {
+            HStack(spacing: 14) {
+                Image(systemName: "bell")
+                    .frame(width: 22)
+                    .accessibilityHidden(true)
+                Text("任务提醒")
             }
-            .toggleStyle(QuartetCheckmarkToggleStyle())
-            .accessibilityIdentifier("settings-task-push-toggle")
-            Text(push.state.rawValue.localized(in: locale))
-                .font(.quartet(.detail))
-                .foregroundStyle(QuartetTheme.secondaryText)
-                .padding(.leading, 36)
-                .padding(.bottom, 12)
-                .accessibilityIdentifier("settings-task-push-status")
-
-            if let bindingID = push.registeredBindingID {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("登记 ID")
-                    Text(bindingID)
-                        .font(.quartet(.detail, design: .monospaced))
-                        .textSelection(.enabled)
-                }
-                .font(.quartet(.detail))
-                .foregroundStyle(QuartetTheme.secondaryText)
-                .padding(.leading, 36)
-                .padding(.bottom, 12)
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("settings-task-push-registration-id")
-            }
-            if push.state == .permission, let url = URL(string: UIApplication.openSettingsURLString) {
-                Button("打开系统设置") { openURL(url) }
-                    .frame(minHeight: 44)
-                    .accessibilityIdentifier("settings-task-push-system-settings")
-            }
-            if let error = push.error {
-                Button("查看通知错误") { model.present(error) }
-                    .frame(minHeight: 44)
-                    .accessibilityIdentifier("settings-task-push-error")
-            }
+            .font(.quartet(.regular))
+            .foregroundStyle(QuartetTheme.primaryText)
+            .padding(.vertical, 8)
+            .frame(minHeight: 54)
         }
-        .buttonStyle(.plain)
+        .toggleStyle(QuartetCheckmarkToggleStyle())
+        .accessibilityIdentifier("settings-task-push-toggle")
         .padding(.horizontal, 16)
-        .frame(maxWidth: .infinity, alignment: .leading)
+
+        if push.state == .permission, let url = URL(string: UIApplication.openSettingsURLString) {
+            settingsDivider
+            Button { openURL(url) } label: {
+                settingsRow("打开系统设置", icon: "gearshape")
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("settings-task-push-system-settings")
+        }
+        if let error = push.error {
+            settingsDivider
+            Button { model.present(error) } label: {
+                settingsRow("查看通知错误", icon: "exclamationmark.circle")
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("settings-task-push-error")
+        }
     }
 }
 

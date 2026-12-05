@@ -11,16 +11,20 @@ async function responseError(response: Response): Promise<string> {
   }
 }
 
-export function AccountSettings() {
+interface AccountSettingsProps {
+  busy: boolean;
+  onBusyChange: (busy: boolean) => void;
+}
+
+export function AccountSettings({ busy, onBusyChange }: AccountSettingsProps) {
   const principal = useAuthPrincipal();
   const [displayName, setDisplayName] = useState(principal?.user.displayName ?? '');
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [message, setMessage] = useState('');
-  const [busy, setBusy] = useState(false);
 
   const saveProfile = async () => {
-    setBusy(true);
+    onBusyChange(true);
     setMessage('');
     try {
       const response = await fetch('/api/v1/auth/me', {
@@ -35,12 +39,12 @@ export function AccountSettings() {
     } catch (error) {
       setMessage(error instanceof Error ? error.message : String(error));
     } finally {
-      setBusy(false);
+      onBusyChange(false);
     }
   };
 
   const changePassword = async () => {
-    setBusy(true);
+    onBusyChange(true);
     setMessage('');
     try {
       const response = await fetch('/api/v1/auth/password', {
@@ -56,17 +60,7 @@ export function AccountSettings() {
     } catch (error) {
       setMessage(error instanceof Error ? error.message : String(error));
     } finally {
-      setBusy(false);
-    }
-  };
-
-  const logout = async () => {
-    setBusy(true);
-    try {
-      await fetch('/api/v1/auth/logout', { method: 'POST' });
-    } finally {
-      setAuthPrincipal(null);
-      window.location.reload();
+      onBusyChange(false);
     }
   };
 
@@ -85,7 +79,9 @@ export function AccountSettings() {
         <h3 className="settings-section-title">修改密码</h3>
         <div className="settings-form-group"><label className="settings-label">当前密码</label><input type="password" className="settings-input" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} /></div>
         <div className="settings-form-group"><label className="settings-label">新密码</label><input type="password" className="settings-input" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} /></div>
-        <div className="settings-btn-group"><button className="settings-btn settings-btn-primary" disabled={busy || !currentPassword || !newPassword} onClick={() => void changePassword()}>修改密码</button><button className="settings-btn settings-btn-danger" disabled={busy} onClick={() => void logout()}>退出登录</button></div>
+        <button className="settings-btn settings-btn-primary" disabled={busy || !currentPassword || !newPassword} onClick={() => void changePassword()}>
+          修改密码
+        </button>
         {message && <pre className="auth-admin-message">{message}</pre>}
       </section>
     </div>

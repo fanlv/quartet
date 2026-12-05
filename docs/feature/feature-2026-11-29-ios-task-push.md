@@ -40,10 +40,10 @@ sequenceDiagram
 
 ### FR-1 开启提醒与登记设备
 
-- iOS 设置提供「任务提醒」开关，首次开启时申请系统权限，已授权时直接向系统登记。设置页展示系统权限和登记结果，并在权限被关闭时提供进入系统设置的入口。 [Apple 通知权限](https://developer.apple.com/documentation/usernotifications/asking-permission-to-use-notifications)
+- iOS 设置提供单行「任务提醒」开关，首次开启时申请系统权限，已授权时直接向系统登记。需要处理通知权限或错误时，设置页显示对应的操作项。 [Apple 通知权限](https://developer.apple.com/documentation/usernotifications/asking-permission-to-use-notifications)
 - App 提交本次安装的标识、设备令牌和 APNs 签名环境，使用现有 Cookie 会话和 CSRF 验证。后端用会话所属的 Quartet 用户 ID（`user.id`）建立绑定，一个账号可以登记多台设备。 [Quartet 登录会话](../../backend/cmd/web/handler/auth.go) · [Apple 设备注册](https://developer.apple.com/documentation/usernotifications/registering-your-app-with-apns)
 - 已开启提醒时，App 启动会向系统获取当前令牌，回到前台时同步系统权限及登记状态。重复登记更新这次安装的绑定，令牌改变后使用新令牌。同一后端、Bundle ID 和 APNs 环境下，一枚令牌只对应一个有效绑定。
-- 具备系统管理权限的账号可在 Web 和 iOS 设置中查看当前后端已登记的设备、所属账号、APNs 环境和最近登记时间。iOS 的「任务提醒」显示本机的登记 ID，可用于核对列表。
+- 具备系统管理权限的账号可在 Web 和 iOS 设置中查看当前后端已登记的设备、所属账号、APNs 环境和最近登记时间。iOS 的「APNs 已登记设备」列表显示每台设备的登记 ID。
 - 每台已保存服务器可独立开启提醒。同一 App 安装在同一后端只绑定一个账号。关闭提醒、退出账号、换账号或删除服务器记录时撤销相应绑定。离线时提示撤销待同步，等 App 重新联网后重试。30 天未续期的绑定自动停用。已由 APNs 受理的提醒仍可能在发送有效期内显示。
 
 ### FR-2 发送给发起执行的用户

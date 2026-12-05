@@ -94,8 +94,8 @@ func (h *Handler) ListDir(ctx context.Context, c *app.RequestContext) {
 	}
 
 	parent := filepath.Dir(dirPath)
-	if parent == dirPath {
-		parent = "" // at root
+	if parent == dirPath || !isPathInAllowedRegion(parent) {
+		parent = ""
 	}
 
 	result := map[string]any{

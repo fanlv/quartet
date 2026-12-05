@@ -2,6 +2,8 @@
   flex: 1;
   display: flex;
   overflow: hidden;
+  border-end-start-radius: inherit;
+  border-end-end-radius: inherit;
 }
 
 .settings-nav {
@@ -83,6 +85,25 @@
   display: grid;
   place-items: center;
   color: var(--muted);
+}
+
+.settings-footer {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 6px var(--settings-content-padding) max(6px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border-strong);
+}
+
+.settings-logout-error {
+  width: 100%;
+  max-height: 6em;
+  margin: 0;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 
 .settings-subtabs {
