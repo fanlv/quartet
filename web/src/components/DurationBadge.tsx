@@ -32,9 +32,10 @@ interface DurationBadgeProps {
   baseMs?: number;
   variant?: DurationVariant;
   showIcon?: boolean;
+  showZero?: boolean;
 }
 
-export function DurationBadge({ startedAt, endedAt, baseMs = 0, variant = 'assistant', showIcon = false }: DurationBadgeProps) {
+export function DurationBadge({ startedAt, endedAt, baseMs = 0, variant = 'assistant', showIcon = false, showZero = false }: DurationBadgeProps) {
   // `now` here must be the server-wall-clock estimate, not the raw browser
   // clock. If we mixed frames (live uses client Date.now, finished uses
   // server timestamps), clock skew / SSE delivery latency / ring-buffer
@@ -121,8 +122,8 @@ export function DurationBadge({ startedAt, endedAt, baseMs = 0, variant = 'assis
   }, [isRunning]);
 
   if (startedAtList.length === 0) {
-    if (baseMs > 0) {
-      const displayed = Math.max(baseMs, maxShown);
+    if (baseMs > 0 || showZero) {
+      const displayed = baseMs > 0 ? Math.max(baseMs, maxShown) : 0;
       return (
         <span className={`duration-badge duration-badge--${variant} duration-badge--finished ${showIcon ? 'duration-badge--with-icon' : ''}`}>
           {showIcon && <ClockIcon />}

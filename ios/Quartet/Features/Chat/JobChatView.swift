@@ -817,14 +817,13 @@ struct JobChatView: View {
                 ChatComposerToolbar {
                     composerContext
 
-                    ComposerMetadataChip(
-                        icon: chat.tokenCountSourceIcon,
-                        text: chat.tokenCountLabel,
-                        accessibilityLabel: chat.tokenCountAccessibilityLabel
+                    ChatComposerTokenChip(
+                        totalTokens: chat.totalTokens,
+                        tokenUsageEstimated: chat.tokenUsageEstimated
                     )
 
                     composerAgentUsage
-                } actions: {
+
                     Button {
                         composerFocused = false
                         loadSentMessageHistory()
@@ -862,25 +861,25 @@ struct JobChatView: View {
                         .accessibilityIdentifier("chat-stop")
                     }
 
-                    ChatVoiceInputButton(draft: $draft) { composerFocused = false }
-                        .id(route.summary.id)
-
-                    Button {
-                        composerFocused = false
-                        enqueueDraft()
-                    } label: {
-                        ChatComposerActionIcon(
-                            icon: "arrow.up",
-                            foreground: sendDisabled ? QuartetTheme.secondaryText : QuartetTheme.onAccent,
-                            background: sendDisabled ? QuartetTheme.elevated : QuartetTheme.accent,
-                            weight: .bold
-                        )
+                    ChatComposerSendControls(draft: $draft, dismissKeyboard: { composerFocused = false }) {
+                        Button {
+                            composerFocused = false
+                            enqueueDraft()
+                        } label: {
+                            ChatComposerActionIcon(
+                                icon: "arrow.up",
+                                foreground: sendDisabled ? QuartetTheme.secondaryText : QuartetTheme.onAccent,
+                                background: sendDisabled ? QuartetTheme.elevated : QuartetTheme.accent,
+                                weight: .bold
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(sendDisabled)
+                        .opacity(chat.sending ? 0.55 : 1)
+                        .accessibilityLabel("发送消息")
+                        .accessibilityIdentifier("chat-send")
                     }
-                    .buttonStyle(.plain)
-                    .disabled(sendDisabled)
-                    .opacity(chat.sending ? 0.55 : 1)
-                    .accessibilityLabel("发送消息")
-                    .accessibilityIdentifier("chat-send")
+                    .id(route.summary.id)
                 }
                 .simultaneousGesture(TapGesture().onEnded { composerFocused = false })
 
@@ -944,16 +943,14 @@ struct JobChatView: View {
                 .disabled(!canSelectThoughtLevel)
                 .accessibilityIdentifier("chat-thought-level-selector")
             }
-            if chat.showsDuration {
-                // 只在运行中挂 TimelineView：运行结束后 `runFinishedAt` 已定，标签与时间无关，
-                // 再让它每秒重算会连带整行胶囊（自定义 WrappingHStack Layout）每秒重排一次。
-                if chat.isRunning {
-                    TimelineView(.periodic(from: .now, by: 1)) { timeline in
-                        durationChip(at: timeline.date)
-                    }
-                } else {
-                    durationChip(at: .now)
+            // 只在运行中挂 TimelineView：运行结束后 `runFinishedAt` 已定，标签与时间无关，
+            // 再让它每秒重算会连带整行胶囊（自定义 WrappingHStack Layout）每秒重排一次。
+            if chat.isRunning && chat.showsDuration {
+                TimelineView(.periodic(from: .now, by: 1)) { timeline in
+                    ChatComposerDurationChip(label: chat.durationLabel(at: timeline.date))
                 }
+            } else {
+                ChatComposerDurationChip(label: chat.durationLabel(at: .now))
             }
         }
     }
@@ -967,15 +964,6 @@ struct JobChatView: View {
                 )
             }
         }
-    }
-
-    private func durationChip(at date: Date) -> some View {
-        let label = chat.durationLabel(at: date)
-        return ComposerMetadataChip(
-            icon: "clock",
-            text: label,
-            accessibilityLabel: "耗时，\(label)"
-        )
     }
 
     private var sendDisabled: Bool {

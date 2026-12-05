@@ -17,6 +17,8 @@ import { FileMention } from './FileMention';
 import { ComposerBackdrop, SlashFloater } from './SlashCompletion';
 import { fileMentionPrompt } from '../utils/fileMentions';
 import { slashCompletionKeyDown, useSlashCompletion } from '../utils/slashCompletion';
+import { DurationBadge } from './DurationBadge';
+import { TokenUsageBadge } from './TokenUsageBadge';
 import { AgentUsageCard } from './AgentUsageCard';
 import { AgentPicker, ModelPicker } from './AgentModelPicker';
 import { ClockIcon, ConfigurationIcon, SendIcon } from './ComposerIcons';
@@ -1573,6 +1575,8 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
                   )}
                 </div>
               )}
+              <DurationBadge variant="total" showIcon showZero />
+              <TokenUsageBadge totalTokens={0} estimated />
               {selectedAgent && (
                 <AgentUsageCard
                   agentType={selectedAgent.type}

@@ -152,26 +152,19 @@
 }
 
 .chat-input-footer {
-  --composer-control-gap: 2px;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   padding: 8px 12px;
   border-top: 1px solid #e7eee9;
   flex-wrap: wrap;
-  gap: var(--composer-control-gap);
+  gap: 3px;
   overflow: visible;
 }
 
-.chat-input-options {
-  display: flex;
-  align-items: center;
-  align-content: center;
-  gap: 3px;
-  position: relative;
-  flex: 1;
-  min-width: 0;
-  flex-wrap: wrap;
+.chat-input-options,
+.chat-input-actions {
+  display: contents;
 }
 
 .workdir-row {
@@ -390,14 +383,6 @@
   height: 13px;
   flex: 0 0 auto;
   color: #5d6c62;
-}
-
-.chat-input-actions {
-  display: flex;
-  align-items: center;
-  gap: var(--composer-control-gap);
-  margin-inline-start: auto;
-  flex-shrink: 0;
 }
 
 .chat-btn {
