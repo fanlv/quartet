@@ -61,7 +61,7 @@ func (h *Handler) PushMessageSend(ctx context.Context, c *app.RequestContext) {
 
 func (h *Handler) PushMessageList(ctx context.Context, c *app.RequestContext) {
 	principal, _ := CurrentPrincipal(c)
-	page, err := h.taskPush.ListMessages(ctx, principal.User.ID, c.Query("cursor"))
+	page, err := h.taskPush.ListMessages(ctx, principal.User.ID, c.Query("cursor"), c.Query("unreadOnly") == "true")
 	if err != nil {
 		writePushMessageError(ctx, c, err)
 		return

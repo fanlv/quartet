@@ -37,6 +37,8 @@
     <string>Connect to your personal Quartet service on the local network.</string>
     <key>NSCameraUsageDescription</key>
     <string>Take photos to send in the current conversation.</string>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>Record speech and turn it into a message draft on this device.</string>
     <key>NSPhotoLibraryAddUsageDescription</key>
     <string>Save images you choose from a file preview to your photo library.</string>
     <key>NSPhotoLibraryUsageDescription</key>

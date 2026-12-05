@@ -32,6 +32,8 @@
     "fullscreen": "全屏阅读",
     "exitFullscreen": "退出全屏",
     "empty": "暂无推送消息",
+    "emptyUnread": "暂无未读推送消息",
+    "unreadOnly": "只看未读",
     "select": "选择一条推送消息阅读。",
     "refresh": "刷新",
     "loadMore": "加载更多",

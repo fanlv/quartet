@@ -85,7 +85,7 @@ func (s *Service) SendMessage(userID string, req model.PushMessageSendRequest) (
 	return response, nil
 }
 
-func (s *Service) ListMessages(ctx context.Context, userID, cursor string) (model.PushMessagePage, error) {
+func (s *Service) ListMessages(ctx context.Context, userID, cursor string, unreadOnly bool) (model.PushMessagePage, error) {
 	if err := s.messageArchiveError(); err != nil {
 		return model.PushMessagePage{}, err
 	}
@@ -123,6 +123,9 @@ func (s *Service) ListMessages(ctx context.Context, userID, cursor string) (mode
 	}
 	page := model.PushMessagePage{Messages: make([]model.PushMessageSummary, 0, min(messagePageSize, len(records)))}
 	for _, record := range records {
+		if unreadOnly && record.ReadAt != 0 {
+			continue
+		}
 		if len(page.Messages) == messagePageSize {
 			last := page.Messages[len(page.Messages)-1]
 			page.NextCursor = strconv.FormatInt(last.CreatedAt, 10) + ":" + last.ID

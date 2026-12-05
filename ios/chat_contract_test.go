@@ -266,8 +266,8 @@ func TestCreateJobUsesAStableIntentIDUntilTheSemanticPayloadChanges(t *testing.T
 		}
 	}
 	for _, contract := range []string{
-		"private struct CreateJobIntentPayload: Equatable",
-		"@State private var createIntent: CreateJobIntent?",
+		"struct CreateJobIntentPayload: Equatable",
+		"@Binding var createIntent: CreateJobIntent?",
 		"return CreateJobIntentPayload(",
 		"if createIntent?.payload != payload",
 		"id: UUID().uuidString.lowercased()",

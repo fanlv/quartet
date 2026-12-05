@@ -63,7 +63,7 @@ struct TerminalToolbarButton: View {
     }
 }
 
-private struct TerminalView: View {
+struct TerminalView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
     @State private var url: URL?

@@ -33,7 +33,14 @@ final class QuartetUITests: XCTestCase {
     func testDashboardNavigationAndWorkspaceFilter() {
         launchDashboard()
 
-        XCTAssertTrue(app.buttons["new-conversation-button"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.textFields["new-conversation-message"].waitForExistence(timeout: 5))
+        let tabBar = app.descendants(matching: .any)["main-tab-bar"]
+        XCTAssertLessThanOrEqual(app.buttons["new-conversation-create"].frame.maxY, tabBar.frame.minY)
+        XCTAssertTrue(app.buttons["home-workspace-selector"].exists)
+        XCTAssertTrue(app.buttons["connection-status-button"].exists)
+        XCTAssertTrue(app.buttons["stats-system-summary"].exists)
+        XCTAssertFalse(app.staticTexts["优化 iOS 交互体验"].exists)
+        app.openTaskList()
         XCTAssertFalse(app.buttons["dashboard-new-conversation"].exists)
         XCTAssertFalse(app.buttons["jobs-push-messages"].exists)
         XCTAssertFalse(app.searchFields.firstMatch.exists)
@@ -66,6 +73,7 @@ final class QuartetUITests: XCTestCase {
     func testDashboardCompactJobRowActions() {
         launchDashboard()
 
+        app.openTaskList()
         let row = app.buttons["job-job-chat-running"]
         XCTAssertTrue(row.label.contains("运行中"))
         let more = app.buttons["job-more-job-chat-running"]
@@ -80,16 +88,17 @@ final class QuartetUITests: XCTestCase {
         launchDashboard()
 
         XCTAssertTrue(app.buttons["main-tab-0"].exists)
-        app.buttons["job-job-chat-running"].tap()
-        XCTAssertTrue(app.navigationBars["优化 iOS 交互体验"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.descendants(matching: .any)["main-tab-bar"].exists)
+        openRunningChat()
+        XCTAssertTrue(app.staticTexts["home-conversation-title"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)["main-tab-bar"].exists)
         XCTAssertTrue(app.textFields["chat-composer"].exists)
+        XCTAssertLessThanOrEqual(app.buttons["chat-send"].frame.maxY, app.descendants(matching: .any)["main-tab-bar"].frame.minY)
         let timeline = app.scrollViews["chat-timeline"]
-        let navigationBar = app.navigationBars["优化 iOS 交互体验"]
+        let header = app.staticTexts["home-conversation-title"]
         let firstUserMessage = app.descendants(matching: .any)["chat-message-preview-user"]
         XCTAssertTrue(timeline.exists)
         XCTAssertTrue(firstUserMessage.exists)
-        let firstMessageTopGap = firstUserMessage.frame.minY - navigationBar.frame.maxY
+        let firstMessageTopGap = firstUserMessage.frame.minY - header.frame.maxY
         if firstMessageTopGap >= 44 {
             let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
             attachment.name = "聊天页首条消息顶部间距"
@@ -99,15 +108,30 @@ final class QuartetUITests: XCTestCase {
         XCTAssertLessThan(
             firstMessageTopGap,
             44,
-            "内容不足一屏时，第一条用户消息上方不应留出大片空白；navigationBar=\(navigationBar.frame)，message=\(firstUserMessage.frame)"
+            "内容不足一屏时，第一条用户消息上方不应留出大片空白；header=\(header.frame)，message=\(firstUserMessage.frame)"
         )
         XCTAssertTrue(app.staticTexts["已完成第一轮检查。运行状态和操作反馈都已同步。"].exists)
         XCTAssertTrue(app.staticTexts["TraeCode"].exists)
         XCTAssertFalse(app.staticTexts["ASSISTANT"].exists)
         XCTAssertTrue(app.staticTexts["AI 正在思考..."].exists)
         XCTAssertFalse(app.staticTexts["当前轮次运行中，新消息会保存到服务端队列并按顺序发送。"].exists)
-        app.navigationBars.buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(app.buttons["main-tab-0"].waitForExistence(timeout: 2))
+        app.terminate()
+        app.launchArguments.append("--preserve-ui-test-defaults")
+        app.launch()
+
+        XCTAssertTrue(app.staticTexts["home-conversation-title"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.staticTexts["home-conversation-title"].label, "优化 iOS 交互体验")
+        XCTAssertTrue(app.staticTexts["已完成第一轮检查。运行状态和操作反馈都已同步。"].exists)
+        XCTAssertTrue(app.textFields["chat-composer"].exists)
+        XCTAssertFalse(app.buttons["job-job-chat-running"].exists)
+
+        app.buttons["home-workspace-selector"].tap()
+        app.buttons["home-workspace-ws-lab"].tap()
+        XCTAssertTrue(app.textFields["new-conversation-message"].waitForExistence(timeout: 3))
+        XCTAssertFalse(app.scrollViews["chat-timeline"].exists)
+        app.buttons["home-workspace-selector"].tap()
+        app.buttons["home-workspace-ws-studio"].tap()
+        XCTAssertTrue(app.staticTexts["home-conversation-title"].waitForExistence(timeout: 5))
 
         app.buttons["main-tab-4"].tap()
         XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 3))
@@ -131,12 +155,12 @@ final class QuartetUITests: XCTestCase {
         app.launch()
 
         XCTAssertTrue(app.buttons["new-conversation-button"].waitForExistence(timeout: 5))
-        app.buttons["job-job-chat-running"].tap()
+        openRunningChat()
 
-        let navigationBar = app.navigationBars["优化 iOS 交互体验"]
+        let header = app.staticTexts["home-conversation-title"]
         let timeline = app.scrollViews["chat-timeline"]
         let firstUserMessage = app.descendants(matching: .any)["chat-message-preview-user"]
-        XCTAssertTrue(navigationBar.waitForExistence(timeout: 5))
+        XCTAssertTrue(header.waitForExistence(timeout: 5))
         XCTAssertTrue(timeline.exists)
         XCTAssertTrue(firstUserMessage.exists)
 
@@ -146,7 +170,7 @@ final class QuartetUITests: XCTestCase {
             timeline.swipeDown()
         }
 
-        let firstMessageTopGap = firstUserMessage.frame.minY - navigationBar.frame.maxY
+        let firstMessageTopGap = firstUserMessage.frame.minY - header.frame.maxY
         let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         attachment.name = "长对话首条消息顶部间距"
         attachment.lifetime = .keepAlways
@@ -155,7 +179,7 @@ final class QuartetUITests: XCTestCase {
         XCTAssertLessThan(
             firstMessageTopGap,
             44,
-            "长对话滚到顶部后，第一条用户消息应贴近导航栏；navigationBar=\(navigationBar.frame)，message=\(firstUserMessage.frame)"
+            "长对话滚到顶部后，第一条用户消息应贴近导航栏；header=\(header.frame)，message=\(firstUserMessage.frame)"
         )
     }
 
@@ -304,9 +328,10 @@ final class QuartetUITests: XCTestCase {
 
     func testChatEdgeSwipeBackThenOpensStats() {
         launchDashboard()
+        openRunningChat()
 
         for _ in 0..<3 {
-            app.buttons["job-job-chat-running"].tap()
+            app.buttons["home-job-details"].tap()
             XCTAssertTrue(app.navigationBars["优化 iOS 交互体验"].waitForExistence(timeout: 5))
             XCTAssertFalse(app.descendants(matching: .any)["main-tab-bar"].exists)
 
@@ -315,23 +340,23 @@ final class QuartetUITests: XCTestCase {
             start.press(forDuration: 0.05, thenDragTo: end)
 
             XCTAssertTrue(app.buttons["main-tab-0"].waitForExistence(timeout: 3))
-            XCTAssertFalse(app.navigationBars["优化 iOS 交互体验"].exists)
+            XCTAssertTrue(app.staticTexts["home-conversation-title"].exists)
 
             app.buttons["main-tab-3"].tap()
             XCTAssertTrue(app.navigationBars["使用统计"].waitForExistence(timeout: 3))
             XCTAssertTrue(app.staticTexts["stats-usage-total"].waitForExistence(timeout: 3))
             app.buttons["main-tab-0"].tap()
-            XCTAssertTrue(app.buttons["job-job-chat-running"].waitForExistence(timeout: 3))
+            XCTAssertTrue(app.textFields["chat-composer"].waitForExistence(timeout: 3))
         }
     }
 
     func testOpeningChatDoesNotExposeBlackBottomBackground() {
         launchDashboard()
 
-        app.buttons["job-job-chat-running"].tap()
-        XCTAssertTrue(app.navigationBars["优化 iOS 交互体验"].waitForExistence(timeout: 5))
+        openRunningChat()
+        XCTAssertTrue(app.staticTexts["home-conversation-title"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.textFields["chat-composer"].waitForExistence(timeout: 2))
-        XCTAssertFalse(app.descendants(matching: .any)["main-tab-bar"].exists)
+        XCTAssertTrue(app.descendants(matching: .any)["main-tab-bar"].exists)
 
         // The bug this guards was transient: the chat was laid out correctly from the first frame,
         // but the bottom strip stayed clipped to the old (tab bar era) height for a few frames and
@@ -383,8 +408,8 @@ final class QuartetUITests: XCTestCase {
     func testChatComposerConfigurationAndWorkspaceFooter() {
         launchDashboard()
 
-        app.buttons["job-job-chat-running"].tap()
-        XCTAssertTrue(app.navigationBars["优化 iOS 交互体验"].waitForExistence(timeout: 5))
+        openRunningChat()
+        XCTAssertTrue(app.staticTexts["home-conversation-title"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["chat-message-history"].exists)
         XCTAssertFalse(app.staticTexts["历史会话"].exists)
         XCTAssertTrue(app.descendants(matching: .any)["workspace-footer"].exists)
@@ -392,10 +417,13 @@ final class QuartetUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["/workspace/quartet"].exists)
         XCTAssertTrue(app.staticTexts["main"].exists)
 
-        app.buttons["chat-model-selector"].tap()
-        XCTAssertTrue(app.navigationBars["选择模型"].waitForExistence(timeout: 2))
-        XCTAssertTrue(app.buttons["GPT-5.4"].waitForExistence(timeout: 2))
-        app.buttons["GPT-5.4"].tap()
+        let modelSelector = app.buttons["chat-model-selector"]
+        XCTAssertTrue(modelSelector.isEnabled)
+        modelSelector.tap()
+        let modelOption = app.buttons["chat-configuration-option-gpt-5.4"]
+        XCTAssertTrue(modelOption.waitForExistence(timeout: 3))
+        XCTAssertTrue(app.navigationBars["选择模型"].exists)
+        modelOption.tap()
         XCTAssertTrue(app.staticTexts["GPT-5.4"].waitForExistence(timeout: 2))
 
         app.buttons["chat-thought-level-selector"].tap()
@@ -408,17 +436,17 @@ final class QuartetUITests: XCTestCase {
     func testChatAttachmentMenuAnchorsAboveComposerButton() {
         launchDashboard()
 
-        app.buttons["job-job-chat-running"].tap()
-        XCTAssertTrue(app.navigationBars["优化 iOS 交互体验"].waitForExistence(timeout: 5))
+        openRunningChat()
+        XCTAssertTrue(app.staticTexts["home-conversation-title"].waitForExistence(timeout: 5))
 
         let attachmentMenu = app.buttons["chat-attachment-menu"]
         XCTAssertTrue(attachmentMenu.exists)
         let attachmentAnchorFrame = attachmentMenu.frame
         attachmentMenu.tap()
 
-        let cameraAction = app.buttons["相机"]
-        let photoLibraryAction = app.buttons["相册"]
-        let fileAction = app.buttons["文件"]
+        let cameraAction = app.popovers.buttons["相机"]
+        let photoLibraryAction = app.popovers.buttons["相册"]
+        let fileAction = app.popovers.buttons["文件"]
         XCTAssertTrue(cameraAction.waitForExistence(timeout: 2))
         XCTAssertTrue(photoLibraryAction.exists)
         XCTAssertTrue(fileAction.exists)
@@ -535,6 +563,7 @@ final class QuartetUITests: XCTestCase {
         app.launchArguments = ["--ui-testing-docked-tabbar"]
         app.launch()
 
+        app.openTaskList()
         let recentTab = app.buttons["main-tab-0"]
         let tabBar = app.descendants(matching: .any)["main-tab-bar"]
         let targetJob = app.buttons["job-job-tabbar-14"]
@@ -562,62 +591,103 @@ final class QuartetUITests: XCTestCase {
         )
     }
 
+    func testVoiceInputRetriesAndAppendsToTheCurrentDraft() {
+        app.launchArguments = ["--ui-testing-voice-input"]
+        app.launch()
+
+        let newDraft = app.textFields["new-conversation-message"]
+        XCTAssertTrue(newDraft.waitForExistence(timeout: 5))
+        newDraft.tap()
+        newDraft.typeText("已有草稿")
+
+        let microphone = app.buttons["chat-voice-input"]
+        let recorder = app.navigationBars["语音输入"]
+        microphone.tap()
+        XCTAssertTrue(recorder.waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["voice-recording-timer"].exists)
+        app.buttons["voice-recording-stop"].tap()
+        XCTAssertTrue(app.buttons["voice-transcription-retry"].waitForExistence(timeout: 3))
+        app.buttons["voice-recording-error"].tap()
+        XCTAssertTrue(app.staticTexts["Synthetic transcription failure."].waitForExistence(timeout: 3))
+        app.buttons["关闭"].tap()
+        app.buttons["voice-transcription-retry"].tap()
+
+        XCTAssertTrue(recorder.waitForNonExistence(timeout: 3))
+        XCTAssertEqual(newDraft.value as? String, "已有草稿\n这是一段测试语音。")
+        XCTAssertFalse(app.scrollViews["chat-timeline"].exists)
+
+        openRunningChat()
+        let chatDraft = app.textFields["chat-composer"]
+        XCTAssertTrue(chatDraft.waitForExistence(timeout: 5))
+        microphone.tap()
+        XCTAssertTrue(recorder.waitForExistence(timeout: 3))
+        app.buttons["voice-recording-cancel"].tap()
+        XCTAssertTrue(recorder.waitForNonExistence(timeout: 3))
+        XCTAssertEqual(chatDraft.value as? String, "继续对话…")
+
+        microphone.tap()
+        XCTAssertTrue(app.buttons["voice-recording-stop"].waitForExistence(timeout: 3))
+        app.buttons["voice-recording-stop"].tap()
+        XCTAssertTrue(app.buttons["voice-transcription-retry"].waitForExistence(timeout: 3))
+        app.buttons["voice-transcription-retry"].tap()
+        XCTAssertTrue(recorder.waitForNonExistence(timeout: 3))
+        XCTAssertEqual(chatDraft.value as? String, "这是一段测试语音。")
+        XCTAssertFalse(app.staticTexts["这是一段测试语音。"].exists)
+    }
+
     func testCreatesANewConversationFromPrimaryAction() {
         launchDashboard()
 
-        app.buttons["new-conversation-button"].tap()
-        XCTAssertTrue(app.navigationBars["新任务"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Quartet Studio"].exists)
-        XCTAssertTrue(app.staticTexts["TraeCode"].exists)
+        let message = app.textFields["new-conversation-message"]
+        XCTAssertTrue(message.waitForExistence(timeout: 3))
+        let configuration = app.buttons["new-task-configuration"]
+        XCTAssertTrue(configuration.waitForExistence(timeout: 3))
+        XCTAssertTrue(configuration.label.contains("TraeCode"))
+        configuration.tap()
+        app.buttons["模型 · GPT-5.6"].tap()
+        let model = app.buttons["new-task-model-option-gpt-5.4"]
+        XCTAssertTrue(model.waitForExistence(timeout: 3))
+        model.tap()
+        XCTAssertTrue(configuration.label.contains("GPT-5.4"))
+        XCTAssertFalse(app.scrollViews["chat-timeline"].exists)
 
-        let message = app.textViews["new-conversation-message"]
-        XCTAssertTrue(message.waitForExistence(timeout: 2))
+        let prompt = "验证新建对话主路径"
         message.tap()
-        message.typeText("验证新建对话主路径")
+        message.typeText(prompt)
         app.buttons["new-conversation-create"].tap()
 
-        XCTAssertTrue(app.navigationBars["新任务"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["验证新建对话主路径"].exists)
+        XCTAssertTrue(app.navigationBars["首页"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts[prompt].exists)
         XCTAssertTrue(app.textFields["chat-composer"].exists)
 
-        app.navigationBars.buttons.element(boundBy: 0).tap()
         app.buttons["new-conversation-button"].tap()
-        XCTAssertTrue(app.navigationBars["新任务"].waitForExistence(timeout: 5))
+        XCTAssertTrue(message.waitForExistence(timeout: 3))
+        XCTAssertFalse(app.staticTexts[prompt].exists)
         app.buttons["new-task-message-history"].tap()
-        let historyItem = app.buttons["验证新建对话主路径"]
+        let historyItem = app.buttons[prompt]
         XCTAssertTrue(historyItem.waitForExistence(timeout: 2))
         historyItem.tap()
-        XCTAssertTrue(app.staticTexts["9 字"].waitForExistence(timeout: 2))
-        let recalledMessage = app.textViews["new-conversation-message"]
-        XCTAssertTrue(recalledMessage.waitForExistence(timeout: 2))
-        recalledMessage.tap()
-        recalledMessage.typeText("，补充范围")
-        XCTAssertTrue(app.staticTexts["14 字"].waitForExistence(timeout: 2))
+        XCTAssertEqual(message.value as? String, prompt)
     }
 
-    func testDismissingNewTaskWhileCreatingKeepsDashboardTabBar() {
+    func testSwitchingTabsWhileCreatingKeepsTheNewConversationOnHome() {
         app.launchArguments = ["--ui-testing-delayed-create"]
         app.launch()
-        let newTask = app.buttons["new-conversation-button"]
-        XCTAssertTrue(newTask.waitForExistence(timeout: 5))
-        newTask.tap()
 
-        let message = app.textViews["new-conversation-message"]
+        let message = app.textFields["new-conversation-message"]
         XCTAssertTrue(message.waitForExistence(timeout: 5))
         message.tap()
-        message.typeText("验证关闭新任务弹窗")
-        XCTAssertTrue(app.buttons["new-conversation-create"].waitForExistence(timeout: 3))
+        message.typeText("验证切换标签页后的新任务")
         app.buttons["new-conversation-create"].tap()
 
-        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.35))
-        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.35))
-        start.press(forDuration: 0.05, thenDragTo: end)
-
-        XCTAssertTrue(app.buttons["job-job-e2e-created"].waitForExistence(timeout: 10))
         let statsTab = app.buttons["main-tab-3"]
-        XCTAssertTrue(statsTab.waitForExistence(timeout: 3), "创建请求返回后，首页应继续显示标签栏")
+        XCTAssertTrue(statsTab.waitForExistence(timeout: 3))
         statsTab.tap()
         XCTAssertTrue(app.navigationBars["使用统计"].waitForExistence(timeout: 3))
+
+        app.buttons["main-tab-0"].tap()
+        XCTAssertTrue(app.textFields["chat-composer"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["验证切换标签页后的新任务"].exists)
     }
 
     func testImageEditorTopLeftCropHandleMovesDiagonally() {
@@ -625,9 +695,6 @@ final class QuartetUITests: XCTestCase {
         app.launch()
 
         XCTAssertTrue(app.buttons["new-conversation-button"].waitForExistence(timeout: 5))
-        app.buttons["new-conversation-button"].tap()
-        XCTAssertTrue(app.navigationBars["新任务"].waitForExistence(timeout: 5))
-
         let editImage = app.buttons["编辑图片"]
         XCTAssertTrue(editImage.waitForExistence(timeout: 5))
         editImage.tap()
@@ -656,16 +723,14 @@ final class QuartetUITests: XCTestCase {
 
     func testNewConversationAppliesProjectAndGlobalPresets() {
         launchDashboard()
-        app.buttons["new-conversation-button"].tap()
-        XCTAssertTrue(app.navigationBars["新任务"].waitForExistence(timeout: 5))
-
+        XCTAssertTrue(app.textFields["new-conversation-message"].waitForExistence(timeout: 5))
         app.buttons["new-task-message-history"].tap()
         XCTAssertTrue(app.navigationBars["预置消息与历史"].waitForExistence(timeout: 2))
         XCTAssertTrue(app.buttons["message-preset-project-ios-ui-test-project-preset"].exists)
         XCTAssertTrue(app.buttons["message-preset-global-ios-ui-test-global-preset"].exists)
         app.buttons["检查当前改动"].tap()
 
-        let message = app.textViews["new-conversation-message"]
+        let message = app.textFields["new-conversation-message"]
         XCTAssertTrue(message.waitForExistence(timeout: 2))
         XCTAssertEqual(message.value as? String, "请检查当前工作区的改动并给出风险清单。")
 
@@ -674,7 +739,7 @@ final class QuartetUITests: XCTestCase {
         XCTAssertTrue(app.buttons["追加"].waitForExistence(timeout: 2))
         app.buttons["追加"].tap()
         XCTAssertEqual(
-            app.textViews["new-conversation-message"].value as? String,
+            app.textFields["new-conversation-message"].value as? String,
             "请检查当前工作区的改动并给出风险清单。\n\n请总结当前进展、遗留问题和下一步建议。"
         )
 
@@ -686,7 +751,7 @@ final class QuartetUITests: XCTestCase {
         XCTAssertTrue(app.buttons["替换"].waitForExistence(timeout: 2))
         app.buttons["替换"].tap()
         XCTAssertEqual(
-            app.textViews["new-conversation-message"].value as? String,
+            app.textFields["new-conversation-message"].value as? String,
             "请总结当前进展、遗留问题和下一步建议。"
         )
     }
@@ -694,6 +759,7 @@ final class QuartetUITests: XCTestCase {
     func testGraphRunShowsProgressAndHumanAction() {
         launchDashboard()
 
+        app.openTaskList()
         app.buttons["job-job-graph-waiting"].tap()
         XCTAssertTrue(app.navigationBars["发布前检查流水线"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["等待人工讨论"].exists)
@@ -709,9 +775,7 @@ final class QuartetUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.buttons["main-tab-0"].waitForExistence(timeout: 30))
         app.buttons["new-conversation-button"].tap()
-        XCTAssertTrue(app.navigationBars["新任务"].waitForExistence(timeout: 15))
-
-        let message = app.textViews["new-conversation-message"]
+        let message = app.textFields["new-conversation-message"]
         XCTAssertTrue(message.waitForExistence(timeout: 30))
         let prompt = "请从 1 数到 100，每个数字单独一行，最后输出 IOS_E2E_STREAM_OK。不要使用工具。"
         message.tap()
@@ -740,6 +804,7 @@ final class QuartetUITests: XCTestCase {
             return
         }
 
+        app.openTaskList()
         let jobButtons = app.buttons.matching(
             NSPredicate(format: "identifier BEGINSWITH 'job-' AND NOT identifier BEGINSWITH 'job-more-'")
         )
@@ -800,6 +865,7 @@ final class QuartetUITests: XCTestCase {
 
         XCTAssertTrue(app.buttons["main-tab-0"].waitForExistence(timeout: 20))
 
+        app.openTaskList()
         let targetJob = app.buttons.matching(
             NSPredicate(format: "label CONTAINS %@", jobLabel)
         ).firstMatch
@@ -1031,6 +1097,7 @@ final class QuartetUITests: XCTestCase {
         app.launch()
         guard app.buttons["main-tab-0"].waitForExistence(timeout: 20) else { return }
         app.buttons["main-tab-0"].tap()
+        app.openTaskList()
         let scheduledVisibility = app.buttons["hide-scheduled-jobs-toggle"]
         if scheduledVisibility.waitForExistence(timeout: 5), scheduledVisibility.label.contains("显示定时任务") {
             scheduledVisibility.tap()
@@ -1058,10 +1125,28 @@ final class QuartetUITests: XCTestCase {
         }
     }
 
+    private func openRunningChat() {
+        app.openTaskList()
+        let job = app.buttons["job-job-chat-running"]
+        XCTAssertTrue(job.waitForExistence(timeout: 5))
+        job.tap()
+    }
+
     private func launchDashboard() {
         app.launchArguments = ["--ui-testing-dashboard"]
         app.launch()
         XCTAssertTrue(app.buttons["new-conversation-button"].waitForExistence(timeout: 5))
+    }
+}
+
+@MainActor
+private extension XCUIApplication {
+    func openTaskList() {
+        if navigationBars["任务列表"].exists { return }
+        let entry = buttons["task-list-button"]
+        XCTAssertTrue(entry.waitForExistence(timeout: 5))
+        entry.tap()
+        XCTAssertTrue(navigationBars["任务列表"].waitForExistence(timeout: 5))
     }
 }
 
@@ -1207,17 +1292,12 @@ final class QuartetScreenshotCapture: XCTestCase {
         Thread.sleep(forTimeInterval: 4)
         capture("ios-home")
 
-        // Workspace filter sheet.
-        if app.buttons["workspace-selector"].exists {
-            app.buttons["workspace-selector"].tap()
-            capture("ios-workspaces", settle: 1.2)
-            if app.buttons["workspace-filter-all"].waitForExistence(timeout: 3) {
-                app.buttons["workspace-filter-all"].tap()
-            }
-            Thread.sleep(forTimeInterval: 1)
-        }
+        app.buttons["home-workspace-selector"].tap()
+        capture("ios-workspaces", settle: 1.2)
+        app.swipeDown()
 
         // First interactive chat in the list.
+        app.openTaskList()
         let jobButtons = app.buttons.matching(
             NSPredicate(format: "identifier BEGINSWITH 'job-' AND NOT identifier BEGINSWITH 'job-more-'")
         )
@@ -1240,10 +1320,7 @@ final class QuartetScreenshotCapture: XCTestCase {
             _ = app.buttons["main-tab-0"].waitForExistence(timeout: 5)
         }
         XCTAssertTrue(openedChat, "no interactive chat could be opened")
-        if app.navigationBars.buttons.count > 0 {
-            app.navigationBars.buttons.element(boundBy: 0).tap()
-        }
-        _ = app.buttons["main-tab-0"].waitForExistence(timeout: 8)
+        app.openTaskList()
 
         // Graph run: scheduled jobs are hidden by default, so reveal them first.
         let scheduledToggle = app.buttons["hide-scheduled-jobs-toggle"]
@@ -1291,16 +1368,12 @@ final class QuartetScreenshotCapture: XCTestCase {
         Thread.sleep(forTimeInterval: 2.5)
         capture("ios-settings")
 
-        // New conversation composer (a sheet, so capture it last).
+        // New conversation composer on Home.
         app.buttons["main-tab-0"].tap()
         if app.buttons["new-conversation-button"].waitForExistence(timeout: 6) {
             app.buttons["new-conversation-button"].tap()
             Thread.sleep(forTimeInterval: 3)
             capture("ios-new-task")
-            let top = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.10))
-            let bottom = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98))
-            top.press(forDuration: 0.05, thenDragTo: bottom)
-            _ = app.buttons["main-tab-0"].waitForExistence(timeout: 8)
         }
 
         print("QUARTET_SHOT_DIR \(outputDirectory.path)")

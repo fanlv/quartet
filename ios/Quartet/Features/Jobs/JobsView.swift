@@ -3,141 +3,144 @@ import UIKit
 
 struct JobsView: View {
     enum Destination: Hashable {
+        case list
+        case graphLaunch
         case job(ChatRoute)
+        case jobDetail(JobSummary)
         case taskPush(TaskPushDestination)
     }
 
-    private struct NewConversationPresentation: Identifiable {
-        let id = UUID()
+    fileprivate struct HomeScope: Equatable {
+        let account: AppModel.ConversationHomeAccount
+        let workspaceID: String
+    }
+
+    fileprivate struct HomeChat {
+        let route: ChatRoute
+        var initialDetail: JobDetail?
+        let viewModel: ChatViewModel
+    }
+
+    struct HomeSelection {
+        fileprivate let scope: HomeScope
+        fileprivate let id = UUID()
+        fileprivate var chat: HomeChat?
+        fileprivate var isCreating = false
+        fileprivate var createIntent: CreateJobIntent?
+    }
+
+    private struct HomeRestoreRequest: Equatable {
+        let scope: HomeScope
+        let connectionRevision: UInt64
+        let attempt: UInt
     }
 
     @EnvironmentObject private var model: AppModel
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.mainTabBarInset) private var mainTabBarInset
     @Binding var path: [Destination]
-    @Binding var pendingRoute: ChatRoute?
-    @State private var newConversationPresentation: NewConversationPresentation?
+    @Binding var homeSelection: HomeSelection?
+    @State private var homeWorkspaceOverride: HomeScope?
+    @State private var homeRestoreFailure: (request: HomeRestoreRequest, error: Error)?
+    @State private var homeRestoreAttempt: UInt = 0
     @State private var actionPresentation: JobActionPresentation?
     @State private var presentsConnectionStatus = false
-    @State private var presentsWorkspaceSelector = false
+    @State private var presentsHomeWorkspaceSelector = false
+    @State private var presentsListWorkspaceSelector = false
     @State private var showsOnlyActiveJobs = false
 
     var body: some View {
         NavigationStack(path: $path) {
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    sectionHeader
-                    jobList
-                }
-            }
-            .background(QuartetTheme.canvas)
-            .mainTabBarBottomInset(mainTabBarInset)
-            .navigationTitle("运行台")
-            .navigationBarTitleDisplayMode(.inline)
-            .refreshable { await model.refreshDashboard() }
-            // Load agent and model names again when an offline dashboard reconnects.
-            .task(id: model.connectionState.isConnected) {
-                guard model.connectionState.isConnected else { return }
-                await model.refreshAgentCatalog()
-            }
-            .navigationDestination(for: Destination.self) { destination in
-                switch destination {
-                case .job(let route):
-                    if route.summary.mode == "graph", route.targetSessionID == nil {
-                        GraphRunView(summary: route.summary)
-                    } else {
-                        JobChatView(route: route)
-                    }
-                case .taskPush(let destination):
-                    TaskPushJobView(destination: destination)
-                        .id(destination.id)
-                }
-            }
-            .toolbar {
-                ToolbarItem(placement: .principal) {
-                    workspaceSelector
-                }
-                ToolbarItem(placement: .topBarLeading) {
-                    connectionStatusButton
-                }
-                .sharedBackgroundVisibility(.hidden)
-                if path.isEmpty, model.can("stats.read") {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        SystemResourcesCard(inToolbar: true)
-                    }
-                    .sharedBackgroundVisibility(.hidden)
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { newConversationPresentation = NewConversationPresentation() } label: {
-                        Image(systemName: "plus")
-                    }
-                    .accessibilityLabel("新建任务")
-                    .accessibilityIdentifier("new-conversation-button")
-                }
-                .sharedBackgroundVisibility(.hidden)
-            }
-            .sheet(item: $newConversationPresentation, onDismiss: {
-                guard let route = pendingRoute else { return }
-                pendingRoute = nil
-                if path.isEmpty { path.append(.job(route)) }
-            }) { presentation in
-                NewConversationView { route in
-                    // The request can complete after the user has dismissed this sheet.
-                    guard newConversationPresentation?.id == presentation.id else { return }
-                    pendingRoute = route
-                    newConversationPresentation = nil
-                }
-                .quartetSheetStyle()
-            }
-            .sheet(isPresented: $presentsConnectionStatus) {
-                DashboardConnectionView()
-                    .environmentObject(model)
-            }
-            .sheet(isPresented: $presentsWorkspaceSelector) {
-                WorkspaceLaunchPicker(
-                    workspaces: model.workspaces,
-                    selectedWorkspaceID: model.selectedWorkspaceID,
-                    includesAllOption: true,
-                    accessibilityIdentifierPrefix: "workspace-filter-",
-                    onSelect: { workspaceID in
-                        Task { await model.selectWorkspace(workspaceID) }
-                    }
-                )
-                .presentationDetents([.medium, .large])
-                .quartetSheetStyle()
-            }
-            .sheet(item: $actionPresentation) { presentation in
-                let job = presentation.job
-                JobActionsSheet(
-                    job: job,
-                    initialContent: presentation.initialContent,
-                    onTogglePinned: {
-                        actionPresentation = nil
-                        togglePinned(job)
-                    },
-                    onRename: { title in
-                        actionPresentation = nil
-                        Task {
-                            do { try await model.renameJob(id: job.id, title: title) }
-                            catch { model.present(error) }
+            homePage
+                .navigationDestination(for: Destination.self) { destination in
+                    switch destination {
+                    case .list:
+                        taskListPage
+                    case .graphLaunch:
+                        GraphWorkflowLaunchView { route in
+                            guard path.last == .graphLaunch else { return }
+                            path = [.list, .job(route)]
                         }
-                    },
-                    onDelete: {
-                        actionPresentation = nil
-                        Task {
-                            do { try await model.deleteJob(id: job.id) }
-                            catch { model.present(error) }
+                        .quartetNavigationTitle("创建 Graph Workflow 任务")
+                        .quartetPlainNavigationBackButton()
+                    case .job(let route):
+                        if route.summary.mode == "graph", route.targetSessionID == nil {
+                            GraphRunView(summary: route.summary)
+                        } else {
+                            JobChatView(route: route)
                         }
+                    case .jobDetail(let summary):
+                        JobDetailView(summary: summary)
+                    case .taskPush(let destination):
+                        TaskPushJobView(destination: destination)
+                            .id(destination.id)
                     }
-                )
-                .presentationDetents([.medium])
-                .quartetSheetStyle()
-            }
+                }
         }
         .toolbarBackground(QuartetTheme.canvas, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
-        // Keep the dashboard task on the navigation container: the root ScrollView disappears while
-        // a destination is pushed, but the container stays alive and must keep its shared list fresh.
+        .sheet(isPresented: $presentsConnectionStatus) {
+            DashboardConnectionView()
+                .environmentObject(model)
+        }
+        .sheet(isPresented: $presentsHomeWorkspaceSelector) {
+            WorkspaceLaunchPicker(
+                workspaces: model.workspaces,
+                selectedWorkspaceID: homeScope?.workspaceID,
+                accessibilityIdentifierPrefix: "home-workspace-",
+                onSelect: { workspaceID in
+                    guard let workspaceID, workspaceID != homeScope?.workspaceID else { return }
+                    selectHomeWorkspace(workspaceID)
+                }
+            )
+            .presentationDetents([.medium, .large])
+            .quartetSheetStyle()
+        }
+        .sheet(isPresented: $presentsListWorkspaceSelector) {
+            WorkspaceLaunchPicker(
+                workspaces: model.workspaces,
+                selectedWorkspaceID: model.selectedWorkspaceID,
+                includesAllOption: true,
+                accessibilityIdentifierPrefix: "workspace-filter-",
+                onSelect: { workspaceID in
+                    Task { await model.selectWorkspace(workspaceID) }
+                }
+            )
+            .presentationDetents([.medium, .large])
+            .quartetSheetStyle()
+        }
+        .sheet(item: $actionPresentation) { presentation in
+            let job = presentation.job
+            JobActionsSheet(
+                job: job,
+                initialContent: presentation.initialContent,
+                onTogglePinned: {
+                    actionPresentation = nil
+                    togglePinned(job)
+                },
+                onRename: { title in
+                    actionPresentation = nil
+                    Task {
+                        do { try await model.renameJob(id: job.id, title: title) }
+                        catch { model.present(error) }
+                    }
+                },
+                onDelete: {
+                    actionPresentation = nil
+                    let account = model.conversationHomeAccount
+                    Task {
+                        do {
+                            try await model.deleteJob(id: job.id)
+                            guard let account, account == model.conversationHomeAccount, let workspaceID = job.workspaceId else { return }
+                            forgetHomeChat(jobID: job.id, in: HomeScope(account: account, workspaceID: workspaceID))
+                        } catch { model.present(error) }
+                    }
+                }
+            )
+            .presentationDetents([.medium])
+            .quartetSheetStyle()
+        }
+        // Even when a destination covers the list, keep its shared snapshot fresh.
         .task(id: dashboardPollingConfiguration) {
             let configuration = dashboardPollingConfiguration
             guard configuration.isActive, !model.isRunningUITests else { return }
@@ -153,27 +156,261 @@ struct JobsView: View {
         }
         .onChange(of: model.taskPushDestination?.id) { _, destinationID in
             guard destinationID != nil else { return }
-            newConversationPresentation = nil
             presentsConnectionStatus = false
-            presentsWorkspaceSelector = false
+            presentsHomeWorkspaceSelector = false
+            presentsListWorkspaceSelector = false
             actionPresentation = nil
         }
         .onChange(of: path) { previous, current in
-            guard !previous.isEmpty, current.isEmpty else { return }
+            guard previous.count > current.count else { return }
             if case .taskPush(let destination) = previous.first {
                 model.dismissTaskPushDestination(destination)
             }
-            // Web remounts the home list and immediately fetches it after leaving a chat. This
-            // NavigationStack keeps its root alive, so explicitly refresh when a destination is
-            // popped to avoid showing the pre-chat terminal snapshot.
             Task { await model.reloadJobs() }
         }
     }
 
-    private var workspaceSelector: some View {
-        Button { presentsWorkspaceSelector = true } label: {
+    private var homePage: some View {
+        let request = homeRestoreRequest
+        return homeContent
+            .background(QuartetTheme.canvas)
+            .navigationTitle("首页")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .principal) {
+                    workspaceSelector(
+                        title: homeWorkspace?.displayName ?? "工作空间".localizedForApp,
+                        identifier: "home-workspace-selector"
+                    ) { presentsHomeWorkspaceSelector = true }
+                    .disabled(model.conversationHomeAccount == nil || activeHomeSelection?.isCreating == true)
+                }
+                ToolbarItem(placement: .topBarLeading) {
+                    connectionStatusButton
+                }
+                .sharedBackgroundVisibility(.hidden)
+                ToolbarItem(placement: .topBarTrailing) {
+                    HStack(spacing: 0) {
+                        if model.can("stats.read") {
+                            SystemResourcesCard(inToolbar: true)
+                        }
+                        toolbarButton("任务列表", icon: "list.bullet", identifier: "task-list-button") {
+                            quartetDismissKeyboard()
+                            path.append(.list)
+                        }
+                        .disabled(activeHomeSelection?.isCreating == true)
+
+                        toolbarButton("新建对话", icon: "plus", identifier: "new-conversation-button") {
+                            guard let scope = homeScope else { return }
+                            quartetDismissKeyboard()
+                            homeSelection = HomeSelection(scope: scope)
+                        }
+                        .disabled(homeScope == nil || activeHomeSelection?.isCreating == true)
+                    }
+                }
+                .sharedBackgroundVisibility(.hidden)
+            }
+            .task(id: request) {
+                guard let request else { return }
+                await restoreHomeConversation(request)
+            }
+    }
+
+    @ViewBuilder
+    private var homeContent: some View {
+        if let selection = activeHomeSelection, let chat = selection.chat {
+            JobChatView(
+                route: chat.route,
+                initialDetail: chat.initialDetail,
+                chat: chat.viewModel,
+                openHomeJobDetails: { path.append(.jobDetail($0)) },
+                onJobUnavailable: { error in
+                    forgetHomeChat(jobID: chat.route.summary.id, in: selection.scope)
+                    model.present(error)
+                }
+            )
+            .id(selection.id)
+            .onAppear {
+                if homeSelection?.id == selection.id {
+                    homeSelection?.chat?.initialDetail = nil
+                }
+            }
+        } else if let selection = activeHomeSelection {
+            NewConversationView(
+                workspaceID: selection.scope.workspaceID,
+                creating: homeSelectionBinding(for: selection, at: \.isCreating),
+                createIntent: homeSelectionBinding(for: selection, at: \.createIntent),
+                onCreated: { route in
+                    guard homeSelection?.id == selection.id,
+                          model.conversationHomeAccount == selection.scope.account else { return }
+                    showHomeChat(route, in: selection.scope)
+                }
+            )
+            .mainTabBarBottomInset(mainTabBarInset)
+            .id(selection.id)
+        } else if let failure = homeRestoreFailure, failure.request == homeRestoreRequest {
+            ContentUnavailableView {
+                Label("无法打开对话", systemImage: "bubble.left")
+            } actions: {
+                Button("重试") { homeRestoreAttempt &+= 1 }
+                    .accessibilityIdentifier("home-conversation-retry")
+                Button("详情") { model.present(failure.error) }
+                    .accessibilityIdentifier("home-conversation-error")
+            }
+        } else if homeWorkspace == nil, model.connectionState.isConnected, !model.isRefreshing {
+            ContentUnavailableView("暂无工作空间", systemImage: "square.stack.3d.up")
+        } else {
+            ProgressView()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private func homeSelectionBinding<Value>(for selection: HomeSelection, at keyPath: WritableKeyPath<HomeSelection, Value>) -> Binding<Value> {
+        Binding {
+            guard let homeSelection, homeSelection.id == selection.id else { return selection[keyPath: keyPath] }
+            return homeSelection[keyPath: keyPath]
+        } set: { value in
+            guard homeSelection?.id == selection.id else { return }
+            homeSelection?[keyPath: keyPath] = value
+        }
+    }
+
+    private var homeWorkspace: WorkspaceSummary? {
+        let account = model.conversationHomeAccount
+        let preferred = homeWorkspaceOverride?.account == account ? homeWorkspaceOverride?.workspaceID : nil
+        let candidates = [preferred, model.lastConversationHomeWorkspaceID, model.selectedWorkspaceID, model.lastSentMessageWorkspaceID]
+        for id in candidates.compactMap({ $0 }) {
+            if let workspace = model.workspaces.first(where: { $0.id == id }) { return workspace }
+        }
+        return model.workspaces.first
+    }
+
+    private var homeScope: HomeScope? {
+        guard let account = model.conversationHomeAccount, let workspaceID = homeWorkspace?.id else { return nil }
+        return HomeScope(account: account, workspaceID: workspaceID)
+    }
+
+    private var activeHomeSelection: HomeSelection? {
+        guard let homeSelection, homeSelection.scope == homeScope else { return nil }
+        return homeSelection
+    }
+
+    private var homeRestoreRequest: HomeRestoreRequest? {
+        guard path.isEmpty, scenePhase == .active, model.connectionState.isConnected,
+              let scope = homeScope else { return nil }
+        return HomeRestoreRequest(scope: scope, connectionRevision: model.connectionRevision, attempt: homeRestoreAttempt)
+    }
+
+    private func selectHomeWorkspace(_ workspaceID: String) {
+        guard let account = model.conversationHomeAccount else { return }
+        model.rememberConversationHomeWorkspace(workspaceID)
+        homeWorkspaceOverride = HomeScope(account: account, workspaceID: workspaceID)
+        homeSelection = nil
+    }
+
+    private func restoreHomeConversation(_ request: HomeRestoreRequest) async {
+        guard request == homeRestoreRequest, activeHomeSelection == nil else { return }
+        homeRestoreFailure = nil
+        let scope = request.scope
+        model.rememberConversationHomeWorkspace(scope.workspaceID)
+        guard model.can("job.read"), let jobID = model.lastConversationHomeJobID(in: scope.workspaceID) else {
+            homeSelection = HomeSelection(scope: scope)
+            return
+        }
+        do {
+            let detail = try await model.jobDetail(id: jobID)
+            guard !Task.isCancelled, request == homeRestoreRequest, activeHomeSelection == nil else { return }
+            guard detail.id == jobID, detail.workspaceId == scope.workspaceID, detail.mode == "interactive" else {
+                forgetHomeChat(jobID: jobID, in: scope)
+                return
+            }
+            showHomeChat(chatRoute(for: model.jobSummary(id: jobID) ?? detail.summary), in: scope, initialDetail: detail)
+        } catch {
+            guard !Task.isCancelled, request == homeRestoreRequest, activeHomeSelection == nil else { return }
+            if (error as? APIError)?.httpStatusCode == 404 {
+                forgetHomeChat(jobID: jobID, in: scope)
+                model.present(error)
+            } else {
+                homeRestoreFailure = (request, error)
+            }
+        }
+    }
+
+    private func showHomeChat(_ route: ChatRoute, in scope: HomeScope, initialDetail: JobDetail? = nil) {
+        model.rememberConversationHomeJob(route.summary.id, in: scope.workspaceID)
+        let chat = HomeChat(route: route, initialDetail: initialDetail, viewModel: ChatViewModel())
+        homeSelection = HomeSelection(scope: scope, chat: chat)
+    }
+
+    private func forgetHomeChat(jobID: String, in scope: HomeScope) {
+        guard scope.account == model.conversationHomeAccount else { return }
+        model.forgetConversationHomeJob(jobID, in: scope.workspaceID)
+        guard scope == homeScope, activeHomeSelection?.chat?.route.summary.id == jobID || activeHomeSelection == nil else { return }
+        homeSelection = HomeSelection(scope: scope)
+    }
+
+    private var taskListPage: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                sectionHeader
+                jobList
+            }
+        }
+        .background(QuartetTheme.canvas)
+        .mainTabBarBottomInset(mainTabBarInset)
+        .navigationTitle("任务列表")
+        .navigationBarTitleDisplayMode(.inline)
+        .quartetPlainNavigationBackButton()
+        .refreshable { await model.refreshDashboard() }
+        .task(id: model.connectionState.isConnected) {
+            guard model.connectionState.isConnected else { return }
+            await model.refreshAgentCatalog()
+        }
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                workspaceSelector(title: selectedWorkspaceTitle, identifier: "workspace-selector") {
+                    presentsListWorkspaceSelector = true
+                }
+            }
+            ToolbarItem(placement: .topBarLeading) {
+                connectionStatusButton
+            }
+            .sharedBackgroundVisibility(.hidden)
+            ToolbarItem(placement: .topBarTrailing) {
+                HStack(spacing: 0) {
+                    if model.can("stats.read") {
+                        SystemResourcesCard(inToolbar: true)
+                    }
+                    toolbarButton("创建 Graph Workflow 任务", icon: "point.3.connected.trianglepath.dotted", identifier: "new-graph-workflow-button") {
+                        path.append(.graphLaunch)
+                    }
+                }
+            }
+            .sharedBackgroundVisibility(.hidden)
+        }
+    }
+
+    private func toolbarButton(
+        _ title: LocalizedStringKey,
+        icon: String,
+        identifier: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.quartet(.regular, weight: .semibold))
+                .foregroundStyle(QuartetTheme.accent)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(title))
+        .accessibilityIdentifier(identifier)
+    }
+
+    private func workspaceSelector(title: String, identifier: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
             HStack(spacing: 6) {
-                Text(selectedWorkspaceTitle)
+                Text(title)
                     .font(.quartet(.regular, weight: .semibold))
                     .foregroundStyle(QuartetTheme.primaryText)
                     .lineLimit(1)
@@ -181,13 +418,14 @@ struct JobsView: View {
                     .font(.quartet(.compact, weight: .bold))
                     .foregroundStyle(QuartetTheme.secondaryText)
             }
+            .frame(minHeight: 44)
             .frame(maxWidth: 190)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("工作空间，当前为\(selectedWorkspaceTitle)")
+        .accessibilityLabel("工作空间，当前为\(title)")
         .accessibilityHint("点按选择其他工作空间")
-        .accessibilityIdentifier("workspace-selector")
+        .accessibilityIdentifier(identifier)
     }
 
     @ViewBuilder
@@ -396,13 +634,29 @@ struct JobsView: View {
     }
 
     private func openJob(_ job: JobSummary) {
-        path.append(.job(ChatRoute(
+        let route = chatRoute(for: job)
+        guard job.mode == "interactive" || job.mode == nil,
+              let workspaceID = job.workspaceId, model.workspaces.contains(where: { $0.id == workspaceID }),
+              let account = model.conversationHomeAccount else {
+            path.append(.job(route))
+            return
+        }
+        let scope = HomeScope(account: account, workspaceID: workspaceID)
+        if activeHomeSelection?.chat?.route.summary.id != job.id {
+            selectHomeWorkspace(workspaceID)
+            showHomeChat(route, in: scope)
+        }
+        path.removeAll()
+    }
+
+    private func chatRoute(for job: JobSummary) -> ChatRoute {
+        ChatRoute(
             summary: job,
             agentType: job.agentId,
             modelID: job.modelId,
             modeID: job.acpMode,
             thoughtLevelID: job.acpThoughtLevel
-        )))
+        )
     }
 
     private func agentName(for reference: String?) -> String? {

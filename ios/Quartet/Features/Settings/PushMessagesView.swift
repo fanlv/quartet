@@ -11,6 +11,8 @@ struct PushMessagesView: View {
     @Environment(\.calendar) private var calendar
     @Environment(\.mainTabBarInset) private var mainTabBarInset
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State private var showsOnlyUnread = false
+    @State private var selectedMessageID: String?
     @State private var presentedError: PresentedError?
 
     var body: some View {
@@ -26,7 +28,27 @@ struct PushMessagesView: View {
             }
         }
         .background(QuartetTheme.canvas)
+        .navigationDestination(item: $selectedMessageID) { id in
+            PushMessageDetailView(archive: archive, id: id)
+        }
         .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { showsOnlyUnread.toggle() } label: {
+                    Image(systemName: showsOnlyUnread
+                          ? "line.3.horizontal.decrease.circle.fill"
+                          : "line.3.horizontal.decrease.circle")
+                        .font(.quartet(.control, weight: .semibold))
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(QuartetTheme.accent)
+                .accessibilityLabel("只看未读")
+                .accessibilityValue(LocalizedStringKey(showsOnlyUnread ? "筛选已开启" : "筛选未开启"))
+                .accessibilityAddTraits(showsOnlyUnread ? .isSelected : [])
+                .accessibilityIdentifier("push-messages-unread-filter")
+            }
+            .sharedBackgroundVisibility(.hidden)
             ToolbarItem(placement: .topBarTrailing) {
                 Button { archive.refresh() } label: {
                     Image(systemName: "arrow.down.circle")
@@ -48,7 +70,9 @@ struct PushMessagesView: View {
     }
 
     private func messageList(_ snapshot: PushArchiveSnapshot) -> some View {
-        let messages = snapshot.messages.values.sorted { ($0.createdAt, $0.id) > ($1.createdAt, $1.id) }
+        let messages = snapshot.messages.values
+            .filter { !showsOnlyUnread || !snapshot.isRead($0) }
+            .sorted { ($0.createdAt, $0.id) > ($1.createdAt, $1.id) }
         let days = Dictionary(grouping: messages) { calendar.startOfDay(for: $0.date) }
             .sorted { $0.key > $1.key }
 
@@ -65,7 +89,7 @@ struct PushMessagesView: View {
                                 .frame(width: 40, height: 40)
                                 .background(QuartetTheme.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
                                 .accessibilityHidden(true)
-                            Text("暂无推送消息")
+                            Text(LocalizedStringKey(showsOnlyUnread ? "暂无未读推送消息" : "暂无推送消息"))
                                 .font(.quartet(.detail))
                                 .foregroundStyle(QuartetTheme.secondaryText)
                         }
@@ -87,8 +111,8 @@ struct PushMessagesView: View {
                             Divider().overlay(QuartetTheme.divider)
 
                             ForEach(messages) { message in
-                                NavigationLink {
-                                    PushMessageDetailView(archive: archive, id: message.id)
+                                Button {
+                                    selectedMessageID = message.id
                                 } label: {
                                     messageRow(message, snapshot: snapshot)
                                 }

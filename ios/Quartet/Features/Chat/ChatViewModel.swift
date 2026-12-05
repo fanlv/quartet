@@ -283,7 +283,12 @@ final class ChatViewModel: ObservableObject {
         thoughtLevelID = displayValue(refreshedThoughtLevelID)
     }
 
-    func start(route: ChatRoute, client: APIClient, initialDetail: JobDetail? = nil) async {
+    func start(
+        route: ChatRoute,
+        client: APIClient,
+        initialDetail: JobDetail? = nil,
+        onJobUnavailable: ((APIError) -> Void)? = nil
+    ) async {
         guard !Task.isCancelled else { return }
         canStream = true
         stopStreaming()
@@ -340,7 +345,13 @@ final class ChatViewModel: ObservableObject {
             if let initialDetail, initialDetail.id == jobID {
                 detail = initialDetail
             } else {
-                detail = try await client.job(id: jobID)
+                do {
+                    detail = try await client.job(id: jobID)
+                } catch let error as APIError where error.httpStatusCode == 404 && onJobUnavailable != nil {
+                    guard generation == streamGeneration, !Task.isCancelled else { return }
+                    onJobUnavailable?(error)
+                    return
+                }
             }
             guard generation == streamGeneration, !Task.isCancelled else { return }
             updateServerClock(detail.serverTime)
