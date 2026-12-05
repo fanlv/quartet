@@ -17,10 +17,12 @@ export default function PushMessagesPage({ refreshKey }: { refreshKey: number })
   const [page, setPage] = useState<PushMessagePage>();
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
+  const [unreadOnly, setUnreadOnly] = useState(false);
   const [selectedId, setSelectedId] = useState<string>();
   const [readReceipts, setReadReceipts] = useState<Record<string, number>>({});
   const listRequest = useRef<AbortController | null>(null);
   const selectedButton = useRef<HTMLButtonElement>(null);
+  const unreadFilter = useRef<HTMLButtonElement>(null);
 
   const recordRead = useCallback((message: PushMessageSummary, readAt: number) => {
     const key = messageVersion(message);
@@ -34,7 +36,7 @@ export default function PushMessagesPage({ refreshKey }: { refreshKey: number })
     setLoading(true);
     setError('');
     try {
-      const next = await loadPushMessages(cursor, request.signal);
+      const next = await loadPushMessages(cursor, unreadOnly, request.signal);
       if (request.signal.aborted) return;
       const receipts = next.messages.flatMap(item => item.readAt ? [[messageVersion(item), item.readAt] as const] : []);
       if (receipts.length) setReadReceipts(previous => ({ ...previous, ...Object.fromEntries(receipts) }));
@@ -47,7 +49,7 @@ export default function PushMessagesPage({ refreshKey }: { refreshKey: number })
     } finally {
       if (!request.signal.aborted) setLoading(false);
     }
-  }, []);
+  }, [unreadOnly]);
 
   useEffect(() => {
     void fetchList();
@@ -55,14 +57,27 @@ export default function PushMessagesPage({ refreshKey }: { refreshKey: number })
   }, [fetchList, refreshKey]);
 
   useEffect(() => {
-    if (!selectedId) selectedButton.current?.focus({ preventScroll: true });
+    if (selectedId || !selectedButton.current) return;
+    const target = selectedButton.current.isConnected ? selectedButton.current : unreadFilter.current;
+    target?.focus({ preventScroll: true });
+    selectedButton.current = null;
   }, [selectedId]);
 
+  const toggleUnreadFilter = () => {
+    listRequest.current?.abort();
+    setPage(undefined);
+    setError('');
+    setLoading(true);
+    setUnreadOnly(value => !value);
+  };
+
+  const isUnread = (item: PushMessageSummary) => !item.readAt && !readReceipts[messageVersion(item)];
   const dateTime = new Intl.DateTimeFormat(i18n.resolvedLanguage, { dateStyle: 'medium', timeStyle: 'short' });
   const dayLabel = new Intl.DateTimeFormat(i18n.resolvedLanguage, { dateStyle: 'medium' });
   const clock = new Intl.DateTimeFormat(i18n.resolvedLanguage, { timeStyle: 'short' });
   const days = new Map<string, PushMessageSummary[]>();
   for (const message of page?.messages ?? []) {
+    if (unreadOnly && !isUnread(message)) continue;
     const day = dayLabel.format(message.createdAt);
     const group = days.get(day);
     if (group) group.push(message);
@@ -74,7 +89,12 @@ export default function PushMessagesPage({ refreshKey }: { refreshKey: number })
       <aside className="push-message-library record-list-surface" aria-label={t('pushMessages.inbox')}>
         <div className="push-message-controls">
           <h2>{t('pushMessages.inbox')}</h2>
-          <button type="button" disabled={loading} onClick={() => void fetchList()}>{t('pushMessages.refresh')}</button>
+          <div className="push-message-actions">
+            <button type="button" ref={unreadFilter} aria-pressed={unreadOnly} onClick={toggleUnreadFilter}>
+              {t('pushMessages.unreadOnly')}
+            </button>
+            <button type="button" disabled={loading} onClick={() => void fetchList()}>{t('pushMessages.refresh')}</button>
+          </div>
         </div>
         <div className="push-message-list-scroll">
           {[...days].map(([day, messages]) => (
@@ -82,7 +102,7 @@ export default function PushMessagesPage({ refreshKey }: { refreshKey: number })
               <h3>{day}</h3>
               <ul className="push-message-list">
                 {messages.map(item => {
-                  const unread = !item.readAt && !readReceipts[messageVersion(item)];
+                  const unread = isUnread(item);
                   return (
                     <li key={item.id}>
                       <button
@@ -110,8 +130,8 @@ export default function PushMessagesPage({ refreshKey }: { refreshKey: number })
           ))}
           {loading && <p className="push-message-status" role="status">{t('common.loading')}</p>}
           {error && <pre className="push-message-status push-message-error" role="alert">{error}</pre>}
-          {!loading && !error && page?.messages.length === 0 && (
-            <PushMessageNotice>{t('pushMessages.empty')}</PushMessageNotice>
+          {!loading && !error && page && !page.nextCursor && days.size === 0 && (
+            <PushMessageNotice>{t(unreadOnly ? 'pushMessages.emptyUnread' : 'pushMessages.empty')}</PushMessageNotice>
           )}
           {page?.nextCursor && (
             <button

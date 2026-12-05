@@ -39,6 +39,12 @@
   font-weight: 600;
 }
 
+.push-message-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .push-message-controls button,
 .push-message-more,
 .push-message-mark-read,
@@ -66,12 +72,14 @@
   background: var(--elevated);
 }
 
+.push-message-controls button[aria-pressed="true"],
 .push-message-mark-read {
   border-color: var(--accent-border);
   background: var(--accent-soft);
   color: var(--accent-deep);
 }
 
+.push-message-controls button[aria-pressed="true"]:hover,
 .push-message-mark-read:hover:not(:disabled) {
   background: var(--accent-soft-strong);
 }

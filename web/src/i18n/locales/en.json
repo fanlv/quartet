@@ -32,6 +32,8 @@
     "fullscreen": "Read fullscreen",
     "exitFullscreen": "Exit fullscreen",
     "empty": "No push messages",
+    "emptyUnread": "No unread push messages",
+    "unreadOnly": "Unread only",
     "select": "Select a push message to read.",
     "refresh": "Refresh",
     "loadMore": "Load more",

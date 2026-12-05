@@ -940,6 +940,12 @@
         "en": { "stringUnit": { "state": "translated", "value": "No push messages" } }
       }
     },
+    "只看未读": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Unread only" } } }
+    },
+    "暂无未读推送消息": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "No unread push messages" } } }
+    },
     "正在加载推送消息…": {
       "localizations": {
         "en": { "stringUnit": { "state": "translated", "value": "Loading push messages…" } }
