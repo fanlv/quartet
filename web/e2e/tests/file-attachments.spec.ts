@@ -78,6 +78,13 @@ test('uploads an ordinary file, sends its metadata, renders it, and restores it 
   await page.addInitScript(() => localStorage.setItem('quartet-language', 'en'))
   await page.goto('/?workspaceId=ws-1')
   await expect(page.getByRole('button', { name: /upload image or file/i })).toBeVisible()
+  const homeComposer = page.locator('.home-input-container')
+  await expect(homeComposer.getByRole('button', { name: 'Select Agent', exact: true })).toHaveText('E2E Agent')
+  const homeModel = homeComposer.getByRole('button', { name: 'Select model' })
+  await homeModel.click()
+  await expect(homeComposer.locator('.configuration-picker-menu').getByRole('button', { name: 'E2E Model' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(homeComposer.locator('.chat-input-actions .chat-btn').last()).toHaveAttribute('data-testid', 'home-send-button')
 
   const chooser = page.waitForEvent('filechooser')
   await page.getByRole('button', { name: /upload image or file/i }).click()
@@ -99,6 +106,14 @@ test('uploads an ordinary file, sends its metadata, renders it, and restores it 
   await page.reload()
   await expect(page.getByText('quartet-e2e-notes.txt')).toBeVisible()
   await expect(page.getByText('检查这个文件')).toBeVisible()
+
+  const chatComposer = page.getByTestId('chat-input-footer')
+  await expect(chatComposer.getByRole('button', { name: 'Select Agent', exact: true })).toHaveText('E2E Agent')
+  const chatModel = chatComposer.getByRole('button', { name: 'Select model' })
+  await chatModel.click()
+  await expect(chatComposer.locator('.configuration-picker-menu').getByRole('button', { name: 'E2E Model' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(chatComposer.locator('.chat-input-actions .chat-btn').last()).toHaveAttribute('data-testid', 'chat-send-button')
 
   const fileLink = page.getByRole('link', { name: /quartet-e2e-notes.txt/i })
   await expect(fileLink).toHaveAttribute('download', 'quartet-e2e-notes.txt')

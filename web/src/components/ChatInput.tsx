@@ -18,9 +18,8 @@ import type { FileAttachment } from '../types';
 import { workspaceColor } from '../utils/workspace';
 import { formatTokenCount } from '../utils/statsFormat';
 import { isImeComposing } from '../utils/keyboard';
-import { isImageUrl, resolveIconSrc } from '../utils/url';
 import { showToast } from '../utils/toast';
-import { splitFavoriteModels } from '../utils/agentPrefs';
+import { AgentPicker, ModelPicker } from './AgentModelPicker';
 import { DurationBadge } from './DurationBadge';
 import { ClockIcon, ConfigurationIcon, SendIcon } from './ComposerIcons';
 import { MessagePresetHistoryMenu, type SentMessageHistoryItem } from './MessagePresetHistoryMenu';
@@ -271,14 +270,10 @@ export function ChatInput({
       fileAttachments: typeof update === 'function' ? update(current.fileAttachments) : update,
     }));
   }, [setComposerDraft]);
-  const [showDropdown, setShowDropdown] = useState(false);
-  const [showModelDropdown, setShowModelDropdown] = useState(false);
   const [showModeDropdown, setShowModeDropdown] = useState(false);
   const [showThoughtLevelDropdown, setShowThoughtLevelDropdown] = useState(false);
   const isMobile = useIsMobile();
   const isTabletLayout = useIsMobile(1024);
-  const dropdownRef = useRef<HTMLDivElement>(null);
-  const modelDropdownRef = useRef<HTMLDivElement>(null);
   const modeDropdownRef = useRef<HTMLDivElement>(null);
   const thoughtLevelDropdownRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -366,12 +361,6 @@ export function ChatInput({
       // Don't close dropdowns when clicking inside mobile portal overlays
       if (target.closest?.('.mobile-dropdown-overlay')) return;
 
-      if (dropdownRef.current && !dropdownRef.current.contains(target)) {
-        setShowDropdown(false);
-      }
-      if (modelDropdownRef.current && !modelDropdownRef.current.contains(target)) {
-        setShowModelDropdown(false);
-      }
       if (modeDropdownRef.current && !modeDropdownRef.current.contains(target)) {
         setShowModeDropdown(false);
       }
@@ -385,8 +374,6 @@ export function ChatInput({
 
   useEffect(() => {
     if (!interactionDisabled) return;
-    setShowDropdown(false);
-    setShowModelDropdown(false);
     setShowModeDropdown(false);
     setShowThoughtLevelDropdown(false);
     closeSlash();
@@ -650,8 +637,6 @@ export function ChatInput({
   };
 
   const selectedAgent = agents && selectedAgentIndex != null ? agents[selectedAgentIndex] ?? null : null;
-  const canSelect = !!agents && agents.length > 0 && !!onSelectAgent && !interactionDisabled;
-  const canSelectModel = !!selectedAgent?.models && (selectedAgent.models.availableModels?.length ?? 0) > 0 && !!onSelectModel && !controlsDisabled;
   const canSelectMode = !!selectedAgent?.modes && (selectedAgent.modes.availableModes?.length ?? 0) > 1 && !!onSelectMode && !controlsDisabled;
   const canSelectThoughtLevel = !!selectedAgent?.thoughtLevels && (selectedAgent.thoughtLevels.availableThoughtLevels?.length ?? 0) > 1 && !!onSelectThoughtLevel && !controlsDisabled;
   // Effective model/mode ID: prefer per-session override over agent-level value
@@ -661,47 +646,6 @@ export function ChatInput({
   const containerStyle = isTabletLayout
     ? ({ '--tablet-bottom-gap': `${tabletBottomGap}px` } as CSSProperties)
     : undefined;
-
-  // Model dropdown content: when favorites are configured for this agent the
-  // list is split into a pinned group + the rest, with a small group label
-  // between. renderModelItem keeps a single source of truth for item markup
-  // across the favorites/rest groups and the mobile/desktop variants.
-  const renderModelItem = (m: { modelId: string; name: string; description?: string }) => (
-    <div
-      key={m.modelId}
-      className={`model-dropdown-item ${m.modelId === effectiveModelId ? 'active' : ''}`}
-      onClick={() => {
-        onSelectModel?.(m.modelId);
-        setShowModelDropdown(false);
-      }}
-    >
-      <div className="model-dropdown-info">
-        <span className="model-dropdown-name">{m.name}</span>
-        {m.description && <span className="model-dropdown-provider">{m.description}</span>}
-      </div>
-      {m.modelId === effectiveModelId && (
-        <svg className="model-dropdown-check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-          <path d="M20 6L9 17l-5-5" />
-        </svg>
-      )}
-    </div>
-  );
-
-  const renderModelDropdownItems = () => {
-    const all = selectedAgent?.models?.availableModels ?? [];
-    const { favorites, rest } = splitFavoriteModels(all, favoriteModelIds);
-    if (favorites.length === 0) {
-      return all.map(renderModelItem);
-    }
-    return (
-      <>
-        <div className="model-dropdown-group-label">{t('chat.favoriteModels')}</div>
-        {favorites.map(renderModelItem)}
-        {rest.length > 0 && <div className="model-dropdown-group-label">{t('chat.otherModels')}</div>}
-        {rest.map(renderModelItem)}
-      </>
-    );
-  };
 
   return (
     <div
@@ -863,197 +807,29 @@ export function ChatInput({
           onChange={(e) => { handleImageSelect(e.target.files); e.target.value = ''; }}
         />
         <div className="chat-input-footer" data-testid="chat-input-footer">
-          <div className="chat-input-actions">
-            <MessagePresetHistoryMenu
-              workspaceId={workspaceId}
-              disabled={interactionDisabled}
-              isMobile={isMobile}
-              currentInput={fileMention.text}
-              historyItems={historyItems}
-              onApplyPreset={(content, mode) => {
-                setComposerDraft((current) => ({
-                  ...current,
-                  text: mode === 'append' && current.text ? `${current.text}\n\n${content}` : content,
-                }));
-                fileMention.close();
-                closeSlash();
-                historyCursorRef.current = null;
-                historyDraftRef.current = null;
-                requestAnimationFrame(() => {
-                  textareaRef.current?.focus();
-                  if (textareaRef.current) textareaRef.current.selectionStart = textareaRef.current.selectionEnd = textareaRef.current.value.length;
-                });
-              }}
-              onApplyHistory={(item) => {
-                const nextInput = (item.content === '[image]' || item.content === '[file]') && ((item.imageUrls?.length ?? 0) + (item.fileAttachments?.length ?? 0) > 0) ? '' : item.content;
-                setComposerDraft({
-                  text: nextInput,
-                  imageUrls: item.imageUrls || [],
-                  fileAttachments: item.fileAttachments || [],
-                });
-                clearAttachments();
-                fileMention.close();
-                closeSlash();
-                historyCursorRef.current = null;
-                historyDraftRef.current = null;
-                requestAnimationFrame(() => {
-                  textareaRef.current?.focus();
-                  if (textareaRef.current) textareaRef.current.selectionStart = textareaRef.current.selectionEnd = textareaRef.current.value.length;
-                });
-              }}
-            />
-            <button
-              className="chat-btn upload-btn"
-              onClick={() => fileInputRef.current?.click()}
-              disabled={composerLocked}
-              title={t('chat.uploadAttachment')}
-            >
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="m21.4 11.6-8.9 8.9a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5" />
-              </svg>
-            </button>
-            {isLoading && (
-              <button className="chat-btn stop-btn" onClick={onStop} disabled={controlsDisabled || !onStop} title={hasQueued ? t('chat.stopAndPauseQueue') : t('chat.stopGeneration')} data-testid="chat-stop-button">
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
-                  <rect x="6" y="6" width="12" height="12" rx="2" />
-                </svg>
-              </button>
-            )}
-            {(!isLoading || canQueue) && (
-            <button
-              className="chat-btn send-btn"
-              onClick={handleSend}
-              disabled={composerLocked || (!input.trim() && pendingAttachments.length === 0 && pickedImageUrls.length === 0 && pickedFileAttachments.length === 0) || pendingAttachments.some((attachment) => attachment.uploading)}
-              title={isLoading && canQueue ? t('chat.queueSend') : t('chat.sendMessage')}
-              data-testid="chat-send-button"
-            >
-              <SendIcon />
-              </button>
-            )}
-          </div>
           <div className="chat-input-options">
             {agents && (
-              <div className="chat-model-selector" ref={dropdownRef}>
-                <div
-                  className={`model-tag ${canSelect ? '' : 'disabled'}`}
-                  onClick={() => {
-                    if (canSelect) {
-                      setShowDropdown(!showDropdown);
-                    }
-                  }}
-                >
-                  {selectedAgent?.icon_url && (
-                    isImageUrl(selectedAgent.icon_url)
-                      ? <img src={resolveIconSrc(selectedAgent.icon_url)} alt="" className="model-tag-icon" referrerPolicy="no-referrer" />
-                      : <span className="model-tag-emoji">{selectedAgent.icon_url}</span>
-                  )}
-                  <span>{selectedAgent ? selectedAgent.display_name : t('sidebar.selectAgent')}</span>
-                  <span className="dropdown-chevron" data-open={showDropdown} aria-hidden="true" />
-                </div>
-                {showDropdown && (
-                  isMobile ? createPortal(
-                    <div className="mobile-dropdown-overlay" onClick={() => setShowDropdown(false)}>
-                      <div className="mobile-dropdown-sheet" onClick={e => e.stopPropagation()}>
-                        {agents.length === 0 ? (
-                          <div className="model-dropdown-empty">{t('sidebar.noAgentsAvailable')}</div>
-                        ) : (
-                          agents.map((agent, idx) => (
-                            <div
-                              key={`${agent.type}-${agent.model_id}`}
-                              className={`model-dropdown-item ${idx === selectedAgentIndex ? 'active' : ''}`}
-                              onClick={() => {
-                                onSelectAgent?.(idx);
-                                setShowDropdown(false);
-                              }}
-                            >
-                              {agent.icon_url ? (
-                                isImageUrl(agent.icon_url)
-                                  ? <img src={resolveIconSrc(agent.icon_url)} alt="" className="model-dropdown-icon" referrerPolicy="no-referrer" />
-                                  : <span className="model-dropdown-emoji">{agent.icon_url}</span>
-                              ) : (
-                                <div className="model-dropdown-icon-placeholder" />
-                              )}
-                              <div className="model-dropdown-info">
-                                <span className="model-dropdown-name">{agent.display_name}</span>
-                              </div>
-                              {idx === selectedAgentIndex && (
-                                <svg className="model-dropdown-check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                                  <path d="M20 6L9 17l-5-5" />
-                                </svg>
-                              )}
-                            </div>
-                          ))
-                        )}
-                      </div>
-                    </div>,
-                    document.body
-                  ) : (
-                  <div className="model-dropdown">
-                    {agents.length === 0 ? (
-                      <div className="model-dropdown-empty">{t('sidebar.noAgentsAvailable')}</div>
-                    ) : (
-                      agents.map((agent, idx) => (
-                        <div
-                          key={`${agent.type}-${agent.model_id}`}
-                          className={`model-dropdown-item ${idx === selectedAgentIndex ? 'active' : ''}`}
-                          onClick={() => {
-                            onSelectAgent?.(idx);
-                            setShowDropdown(false);
-                          }}
-                        >
-                          {agent.icon_url ? (
-                            isImageUrl(agent.icon_url)
-                              ? <img src={resolveIconSrc(agent.icon_url)} alt="" className="model-dropdown-icon" referrerPolicy="no-referrer" />
-                              : <span className="model-dropdown-emoji">{agent.icon_url}</span>
-                          ) : (
-                            <div className="model-dropdown-icon-placeholder" />
-                          )}
-                          <div className="model-dropdown-info">
-                            <span className="model-dropdown-name">{agent.display_name}</span>
-                          </div>
-                          {idx === selectedAgentIndex && (
-                            <svg className="model-dropdown-check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                              <path d="M20 6L9 17l-5-5" />
-                            </svg>
-                          )}
-                        </div>
-                      ))
-                    )}
-                  </div>
-                  )
-                )}
-              </div>
+              <AgentPicker
+                label={t('sidebar.selectAgent')}
+                value={selectedAgent?.agent_id || selectedAgent?.type || ''}
+                agents={agents}
+                disabled={!onSelectAgent || interactionDisabled}
+                onChange={id => {
+                  const index = agents.findIndex(agent => (agent.agent_id || agent.type) === id);
+                  if (index >= 0) onSelectAgent?.(index);
+                }}
+              />
             )}
-            {selectedAgent?.models && (selectedAgent.models.availableModels?.length ?? 0) > 0 && onSelectModel && (
-              <div className="chat-model-selector" ref={modelDropdownRef}>
-                <div
-                  className={`model-tag ${canSelectModel ? '' : 'disabled'}`}
-                  onClick={() => {
-                    if (canSelectModel) {
-                      setShowModelDropdown(!showModelDropdown);
-                    }
-                  }}
-                >
-                  <ConfigurationIcon kind="model" />
-                  <span>{selectedAgent.models.availableModels.find(m => m.modelId === effectiveModelId)?.name || effectiveModelId}</span>
-                  <span className="dropdown-chevron" data-open={showModelDropdown} aria-hidden="true" />
-                </div>
-                {showModelDropdown && (
-                  isMobile ? createPortal(
-                    <div className="mobile-dropdown-overlay" onClick={() => setShowModelDropdown(false)}>
-                      <div className="mobile-dropdown-sheet" onClick={e => e.stopPropagation()}>
-                        {renderModelDropdownItems()}
-                      </div>
-                    </div>,
-                    document.body
-                  ) : (
-                  <div className="model-dropdown">
-                    {renderModelDropdownItems()}
-                  </div>
-                  )
-                )}
-              </div>
-            )}
+            {selectedAgent?.models?.availableModels?.length && onSelectModel ? (
+              <ModelPicker
+                label={t('chat.selectModel')}
+                value={effectiveModelId ?? ''}
+                models={selectedAgent.models.availableModels}
+                favoriteIds={favoriteModelIds}
+                disabled={controlsDisabled}
+                onChange={onSelectModel}
+              />
+            ) : null}
             {selectedAgent?.modes && (selectedAgent.modes.availableModes?.length ?? 0) > 1 && onSelectMode && (
               <div className="chat-model-selector" ref={modeDropdownRef}>
                 <div
@@ -1226,6 +1002,74 @@ export function ChatInput({
                 agentType={usageAgentType}
                 refreshKey={usageRefreshKey}
               />
+            )}
+          </div>
+          <div className="chat-input-actions">
+            <MessagePresetHistoryMenu
+              workspaceId={workspaceId}
+              disabled={interactionDisabled}
+              isMobile={isMobile}
+              currentInput={fileMention.text}
+              historyItems={historyItems}
+              onApplyPreset={(content, mode) => {
+                setComposerDraft((current) => ({
+                  ...current,
+                  text: mode === 'append' && current.text ? `${current.text}\n\n${content}` : content,
+                }));
+                fileMention.close();
+                closeSlash();
+                historyCursorRef.current = null;
+                historyDraftRef.current = null;
+                requestAnimationFrame(() => {
+                  textareaRef.current?.focus();
+                  if (textareaRef.current) textareaRef.current.selectionStart = textareaRef.current.selectionEnd = textareaRef.current.value.length;
+                });
+              }}
+              onApplyHistory={(item) => {
+                const nextInput = (item.content === '[image]' || item.content === '[file]') && ((item.imageUrls?.length ?? 0) + (item.fileAttachments?.length ?? 0) > 0) ? '' : item.content;
+                setComposerDraft({
+                  text: nextInput,
+                  imageUrls: item.imageUrls || [],
+                  fileAttachments: item.fileAttachments || [],
+                });
+                clearAttachments();
+                fileMention.close();
+                closeSlash();
+                historyCursorRef.current = null;
+                historyDraftRef.current = null;
+                requestAnimationFrame(() => {
+                  textareaRef.current?.focus();
+                  if (textareaRef.current) textareaRef.current.selectionStart = textareaRef.current.selectionEnd = textareaRef.current.value.length;
+                });
+              }}
+            />
+            <button
+              className="chat-btn upload-btn"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={composerLocked}
+              title={t('chat.uploadAttachment')}
+            >
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2">
+                <path d="m21.4 11.6-8.9 8.9a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5" />
+              </svg>
+            </button>
+            {isLoading && (
+              <button className="chat-btn stop-btn" onClick={onStop} disabled={controlsDisabled || !onStop} title={hasQueued ? t('chat.stopAndPauseQueue') : t('chat.stopGeneration')} data-testid="chat-stop-button">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
+                  <rect x="6" y="6" width="12" height="12" rx="2" />
+                </svg>
+              </button>
+            )}
+            {(!isLoading || canQueue) && (
+              <button
+                className="chat-btn send-btn"
+                onClick={handleSend}
+                disabled={composerLocked || (!input.trim() && pendingAttachments.length === 0 && pickedImageUrls.length === 0 && pickedFileAttachments.length === 0) || pendingAttachments.some((attachment) => attachment.uploading)}
+                title={isLoading && canQueue ? t('chat.queueSend') : t('chat.sendMessage')}
+                data-testid="chat-send-button"
+              >
+                <SendIcon />
+              </button>
             )}
           </div>
           {(workdir || displayWorkdir || workspaceId) && (

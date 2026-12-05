@@ -425,6 +425,7 @@ final class QuartetUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Quartet Studio："].exists)
         XCTAssertTrue(app.staticTexts["/workspace/quartet"].exists)
         XCTAssertTrue(app.staticTexts["main"].exists)
+        XCTAssertGreaterThan(app.buttons["chat-send"].frame.minX, app.buttons["chat-voice-input"].frame.minX)
 
         let modelSelector = app.buttons["chat-model-selector"]
         XCTAssertTrue(modelSelector.isEnabled)
@@ -649,15 +650,23 @@ final class QuartetUITests: XCTestCase {
 
         let message = app.textFields["new-conversation-message"]
         XCTAssertTrue(message.waitForExistence(timeout: 3))
-        let configuration = app.buttons["new-task-configuration"]
-        XCTAssertTrue(configuration.waitForExistence(timeout: 3))
-        XCTAssertTrue(configuration.label.contains("TraeCode"))
-        configuration.tap()
-        app.buttons["模型 · GPT-5.6"].tap()
+        let agentSelector = app.buttons["new-task-agent-selector"]
+        let modelSelector = app.buttons["new-task-model-selector"]
+        XCTAssertTrue(agentSelector.waitForExistence(timeout: 3))
+        XCTAssertTrue(agentSelector.label.contains("TraeCode"))
+        XCTAssertTrue(modelSelector.label.contains("GPT-5.6"))
+        XCTAssertGreaterThan(app.buttons["new-conversation-create"].frame.minX, app.buttons["chat-voice-input"].frame.minX)
+
+        agentSelector.tap()
+        XCTAssertTrue(app.navigationBars["选择 Agent"].waitForExistence(timeout: 3))
+        app.buttons["new-task-agent-option-trae"].tap()
+
+        modelSelector.tap()
+        XCTAssertTrue(app.navigationBars["选择模型"].waitForExistence(timeout: 3))
         let model = app.buttons["new-task-model-option-gpt-5.4"]
         XCTAssertTrue(model.waitForExistence(timeout: 3))
         model.tap()
-        XCTAssertTrue(configuration.label.contains("GPT-5.4"))
+        XCTAssertTrue(modelSelector.label.contains("GPT-5.4"))
         XCTAssertFalse(app.scrollViews["chat-timeline"].exists)
 
         let prompt = "验证新建对话主路径"

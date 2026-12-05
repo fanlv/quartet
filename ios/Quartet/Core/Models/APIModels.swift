@@ -955,6 +955,7 @@ struct AgentSummary: Decodable, Identifiable, Hashable, Sendable {
     /// ACP 环境变量的存储键。内置 Agent 用 serve 命令派生，自定义 Agent 就是 AgentID；
     /// 缺失时回退到 `type`，与 Web 端的读取顺序一致。
     var envKey: String? = nil
+    var iconUrl: String? = nil
 
     var id: String { agentId }
     /// 环境变量设置页按这个键读写；后端保存时仍以 AgentID 为路径参数。
@@ -989,6 +990,7 @@ struct AgentSummary: Decodable, Identifiable, Hashable, Sendable {
         case modes
         case thoughtLevels
         case envKey = "env_key"
+        case iconUrl = "icon_url"
     }
 }
 

@@ -112,17 +112,19 @@ func TestOpeningChatRefreshesThoughtLevelsForTheRestoredAgentAndModel(t *testing
 
 func TestExistingChatCanSwitchModelAndThoughtLevelAndShowsWorkspaceContext(t *testing.T) {
 	chat := iosSource(t, "Quartet/Features/Chat/JobChatView.swift")
+	home := iosSource(t, "Quartet/Features/Chat/NewConversationView.swift")
 	composer := iosSource(t, "Quartet/Features/Chat/ChatComposerChips.swift")
+	design := iosSource(t, "Quartet/Core/Design/QuartetTheme.swift")
 	client := iosSource(t, "Quartet/Core/Networking/APIClient.swift")
 	models := iosSource(t, "Quartet/Core/Models/APIModels.swift")
 
 	for _, contract := range []string{
-		`ChatConfigurationSelectionSheet(`,
+		`QuartetChoiceSheet(`,
+		`choices: configurationOptions(for: picker)`,
+		`favoriteIDs: picker == .model ? favoriteModelIDs : []`,
+		`accessibilityPrefix: "chat-configuration-option"`,
+		`orderedModels.map(QuartetChoice.composerModel)`,
 		`agentPreferences = try await appModel.agentPreferences()`,
-		`optionGroup(favoriteOptions, title: "收藏".localizedForApp)`,
-		`optionGroup(otherOptions, title: "其他模型".localizedForApp)`,
-		`.padding(.top, 8)`,
-		`.background(QuartetTheme.canvas)`,
 		`accessibilityIdentifier("chat-model-selector")`,
 		`accessibilityIdentifier("chat-thought-level-selector")`,
 		`appModel.setACPConfig(SetACPConfigRequest(`,
@@ -135,6 +137,27 @@ func TestExistingChatCanSwitchModelAndThoughtLevelAndShowsWorkspaceContext(t *te
 	} {
 		if !strings.Contains(chat, contract) {
 			t.Fatalf("existing-chat composer contract missing %q", contract)
+		}
+	}
+	for _, contract := range []string{
+		`QuartetChoiceSheet(`,
+		`configurationButton(.agent,`,
+		`configurationButton(.model,`,
+		`orderedModels.map(QuartetChoice.composerModel)`,
+	} {
+		if !strings.Contains(home, contract) {
+			t.Fatalf("new-conversation composer contract missing %q", contract)
+		}
+	}
+	_, choiceSheet, _ := strings.Cut(design, "struct QuartetChoiceSheet: View {")
+	for _, contract := range []string{
+		`choiceGroup(favoriteChoices, title: "收藏".localizedForApp)`,
+		`choiceGroup(otherChoices, title: "其他模型".localizedForApp)`,
+		`.padding(.top, 8)`,
+		`.background(QuartetTheme.canvas)`,
+	} {
+		if !strings.Contains(choiceSheet, contract) {
+			t.Fatalf("shared choice sheet contract missing %q", contract)
 		}
 	}
 	if !strings.Contains(composer, `accessibilityIdentifier("workspace-footer")`) {
