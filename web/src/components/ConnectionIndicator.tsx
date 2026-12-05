@@ -14,6 +14,7 @@ export function ConnectionIndicator({ cache }: { cache?: JobListCache }) {
   const [copyError, setCopyError] = useState('');
   const usesCache = cache?.status === 'stale';
   const isConnected = status === 'connected';
+  const isConnecting = status === 'connecting';
   const statusLabel = t(`connection.${status}`);
   const cacheStatus = cache ? t(`connection.cache.${cache.status}`) : null;
   const description = usesCache ? `${statusLabel} · ${cacheStatus}` : statusLabel;
@@ -69,21 +70,18 @@ export function ConnectionIndicator({ cache }: { cache?: JobListCache }) {
             <>
               <circle cx="12" cy="12" r="12" fill="currentColor" />
               <g fill="none" stroke="var(--connection-fg)" strokeWidth="2" strokeLinecap="round">
-                <path d="M9 8.5H7.5a3.5 3.5 0 0 0 0 7H9 M15 8.5h1.5a3.5 3.5 0 0 1 0 7H15" />
+                <path
+                  d="M9 8.5H7.5a3.5 3.5 0 0 0 0 7H9"
+                  className={isConnecting ? 'connection-indicator-link connection-indicator-link-left' : undefined}
+                />
+                <path
+                  d="M15 8.5h1.5a3.5 3.5 0 0 1 0 7H15"
+                  className={isConnecting ? 'connection-indicator-link' : undefined}
+                />
                 {status === 'failed' && <path d="M10.5 10.5l3 3 M13.5 10.5l-3 3" />}
               </g>
-              {status === 'connecting' && (
-                <>
-                  <circle cx="12" cy="12" r="1.4" fill="var(--connection-fg)" />
-                  <path
-                    className="connection-indicator-arc"
-                    d="M12 1.5A10.5 10.5 0 0 1 22.5 12"
-                    fill="none"
-                    stroke="var(--connection-fg)"
-                    strokeWidth="1.5"
-                    strokeLinecap="round"
-                  />
-                </>
+              {isConnecting && (
+                <rect className="connection-indicator-connector" x="9.5" y="11" width="5" height="2" rx="1" fill="var(--connection-fg)" />
               )}
             </>
           )}
