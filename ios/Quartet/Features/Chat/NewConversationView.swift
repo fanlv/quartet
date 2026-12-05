@@ -114,7 +114,7 @@ struct NewConversationView: View {
     @State private var pendingAttachments: [PendingUpload] = []
     @State private var attachmentImportCount = 0
     @State private var activeImageEdit: ImageAttachmentEditRequest?
-    @State private var editingAttachmentIndex: Int?
+    @State private var editingAttachmentID: UUID?
     @State private var deferredImageEditError: PresentedError?
     @State private var showsPhotoPicker = false
     @State private var showsCameraPicker = false
@@ -130,6 +130,8 @@ struct NewConversationView: View {
     @FocusState private var composerFocused: Bool
 
     private var workspace: WorkspaceSummary? { model.workspaces.first { $0.id == workspaceID } }
+    private var draftAttachments: ChatDraftAttachments { ChatDraftAttachments(local: $pendingAttachments, model: model) }
+    private var isImportingAttachments: Bool { attachmentImportCount > 0 || model.chatFileImportCount > 0 }
     private var aiProvider: AIProviderSummary? { aiProviders.first { $0.id == aiProviderID } }
     private var aiProviderName: String {
         guard let aiProvider else { return "选择 AI 提供商" }
@@ -160,10 +162,10 @@ struct NewConversationView: View {
         creating
             || !model.connectionState.isConnected
             || isLinkingThoughtLevels
-            || attachmentImportCount > 0
+            || isImportingAttachments
             || workspaceID.isEmpty
             || aiProvider?.available != true
-            || (message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && pendingAttachments.isEmpty)
+            || (message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && draftAttachments.all.isEmpty)
     }
     private var currentCreatePayload: CreateJobIntentPayload? {
         guard let workspace, let aiProvider else { return nil }
@@ -190,7 +192,7 @@ struct NewConversationView: View {
                 .onTapGesture { composerFocused = false }
             aiProviderStatusNotice
                 .padding(.horizontal, 12)
-            composer
+            composer.tracksChatComposerVisibility()
         }
         .task(id: model.connectionRevision) {
             guard model.connectionState.isConnected else { return }
@@ -283,18 +285,19 @@ struct NewConversationView: View {
     }
 
     private var composer: some View {
-        ChatComposerCard {
-            if !pendingAttachments.isEmpty {
+        let uploads = draftAttachments.all
+        return ChatComposerCard {
+            if !uploads.isEmpty {
                 ChatPendingAttachmentStrip(
-                    uploads: pendingAttachments,
-                    onEdit: { index in editImageAttachment(at: index) },
-                    onRemove: { index in pendingAttachments.remove(at: index) }
+                    uploads: uploads,
+                    onEdit: editImageAttachment,
+                    onRemove: { draftAttachments.replace(id: $0) }
                 )
                 .padding(.horizontal, 12)
                 .padding(.top, 12)
             }
 
-            if attachmentImportCount > 0 {
+            if isImportingAttachments {
                 HStack(spacing: 8) {
                     ProgressView()
                     Text("正在处理附件…")
@@ -339,7 +342,7 @@ struct NewConversationView: View {
                 .accessibilityIdentifier("new-task-message-history")
 
                 ChatComposerAttachmentButton(
-                    hasAttachments: !pendingAttachments.isEmpty,
+                    hasAttachments: !uploads.isEmpty,
                     dismissKeyboard: { composerFocused = false },
                     onPhotoLibrary: { showsPhotoPicker = true },
                     onCamera: requestCameraAccess,
@@ -755,7 +758,8 @@ struct NewConversationView: View {
         guard !cannotCreate, let workspace, let aiProvider, let payload = currentCreatePayload else { return }
         let generation = model.currentConnectionGeneration
         let submittedMessage = message
-        let submittedAttachments = pendingAttachments
+        let submittedImports = model.importedChatAttachments
+        let submittedAttachments = pendingAttachments + submittedImports
         creating = true
         defer { creating = false }
         do {
@@ -793,6 +797,7 @@ struct NewConversationView: View {
                 thoughtLevelID: payload.thoughtLevelID ?? ""
             ))
             model.saveNewConversationDraft("", in: workspaceID)
+            model.consumeImportedChatAttachments(submittedImports)
             do {
                 sentMessageHistory = try model.recordSentMessage(
                     submittedMessage,
@@ -927,9 +932,7 @@ struct NewConversationView: View {
         }
     }
 
-    private func editImageAttachment(at index: Int) {
-        guard pendingAttachments.indices.contains(index) else { return }
-        let upload = pendingAttachments[index]
+    private func editImageAttachment(_ upload: PendingUpload) {
         guard upload.isImage, let image = UIImage(data: upload.data) else {
             present(APIError(
                 summary: "图片数据无效".localizedForApp,
@@ -938,7 +941,7 @@ struct NewConversationView: View {
             return
         }
         composerFocused = false
-        editingAttachmentIndex = index
+        editingAttachmentID = upload.id
         activeImageEdit = ImageAttachmentEditRequest(
             image: image,
             suggestedFilename: upload.filename
@@ -951,13 +954,12 @@ struct NewConversationView: View {
                 image: image,
                 suggestedFilename: suggestedFilename
             )
-            guard let index = editingAttachmentIndex, pendingAttachments.indices.contains(index) else {
+            guard let id = editingAttachmentID, draftAttachments.replace(id: id, with: upload) else {
                 throw APIError(
                     summary: "无法保存图片".localizedForApp,
                     detail: "原附件已不存在，请重新选择图片。".localizedForApp
                 )
             }
-            pendingAttachments[index] = upload
         } catch {
             if let error = error as? APIError {
                 deferredImageEditError = PresentedError(title: error.summary, detail: error.detail)
@@ -969,16 +971,16 @@ struct NewConversationView: View {
             }
         }
         activeImageEdit = nil
-        editingAttachmentIndex = nil
+        editingAttachmentID = nil
     }
 
     private func cancelImageEditing() {
         activeImageEdit = nil
-        editingAttachmentIndex = nil
+        editingAttachmentID = nil
     }
 
     private func imageEditorDidDismiss() {
-        editingAttachmentIndex = nil
+        editingAttachmentID = nil
         if let deferredImageEditError {
             self.deferredImageEditError = nil
             localError = deferredImageEditError
@@ -991,22 +993,11 @@ struct NewConversationView: View {
         var uploads: [PendingUpload] = []
         var failures: [String] = []
         for url in urls {
-            let didAccess = url.startAccessingSecurityScopedResource()
             do {
-                let data = try await Task.detached(priority: .userInitiated) {
-                    try Data(contentsOf: url, options: .mappedIfSafe)
-                }.value
-                uploads.append(try await MainActor.run {
-                    try ChatAttachmentProcessor.prepareFileUpload(
-                        data: data,
-                        suggestedFilename: url.lastPathComponent,
-                        contentType: UTType(filenameExtension: url.pathExtension)
-                    )
-                })
+                uploads.append(try await ChatAttachmentProcessor.readDocumentUpload(url, isLocalCopy: true))
             } catch {
                 failures.append("\(url.lastPathComponent)：\(attachmentErrorDetail(error))")
             }
-            if didAccess { url.stopAccessingSecurityScopedResource() }
         }
         pendingAttachments.append(contentsOf: uploads)
         presentAttachmentFailures(failures)

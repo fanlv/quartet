@@ -2354,7 +2354,8 @@ struct FileAttachment: Codable, Hashable, Sendable {
     let size: Int64?
 }
 
-struct PendingUpload: Hashable, Sendable {
+struct PendingUpload: Identifiable, Hashable, Sendable {
+    let id = UUID()
     let data: Data
     let filename: String
     let mimeType: String

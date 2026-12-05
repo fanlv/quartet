@@ -1,0 +1,96 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "Add to Sophia": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加到 Sophia"
+          }
+        }
+      }
+    },
+    "Attachments added": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已添加附件"
+          }
+        }
+      }
+    },
+    "Could not add attachments": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法添加附件"
+          }
+        }
+      }
+    },
+    "Done": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完成"
+          }
+        }
+      }
+    },
+    "Open Sophia to find the attachments in your conversation draft.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切回 Sophia，即可在对话输入框看到附件。"
+          }
+        }
+      }
+    },
+    "Preparing attachments…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在处理附件…"
+          }
+        }
+      }
+    },
+    "Sophia’s shared file storage is unavailable.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法访问 Sophia 的文件共享容器。"
+          }
+        }
+      }
+    },
+    "The file is empty.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件为空。"
+          }
+        }
+      }
+    },
+    "The source did not provide a regular file.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "来源应用没有提供可读取的文件。"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

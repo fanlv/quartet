@@ -5,6 +5,22 @@ import QuickLook
 
 enum ChatAttachmentProcessor {
     @MainActor
+    static func readDocumentUpload(_ url: URL, isLocalCopy: Bool = false) async throws -> PendingUpload {
+        let data = try await Task.detached(priority: .userInitiated) {
+            try IncomingChatFiles.readFile(at: url) { source in
+                if isLocalCopy { return try Data(contentsOf: source, options: .mappedIfSafe) }
+                // Snapshot a file opened in place before the source app can change it.
+                let fileManager = FileManager.default
+                let copy = fileManager.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+                try fileManager.copyItem(at: source, to: copy)
+                defer { try? fileManager.removeItem(at: copy) }
+                return try Data(contentsOf: copy, options: .mappedIfSafe)
+            }
+        }.value
+        return try prepareFileUpload(data: data, suggestedFilename: url.lastPathComponent)
+    }
+
+    @MainActor
     static func prepareFileUpload(
         data: Data,
         suggestedFilename: String,
@@ -73,10 +89,9 @@ enum ChatAttachmentProcessor {
     }
 
     private static func inferredType(from filename: String?) -> UTType? {
-        guard let filename,
-              let ext = filename.split(separator: ".").last,
-              !ext.isEmpty else { return nil }
-        return UTType(filenameExtension: String(ext))
+        guard let filename else { return nil }
+        let fileExtension = (filename as NSString).pathExtension
+        return fileExtension.isEmpty ? nil : UTType(filenameExtension: fileExtension)
     }
 
     private static func sanitizedBaseName(from filename: String?) -> String {
@@ -161,19 +176,57 @@ struct ChatAttachmentPreview: View {
     }
 }
 
+@MainActor
+struct ChatDraftAttachments {
+    @Binding var local: [PendingUpload]
+    let model: AppModel
+
+    var all: [PendingUpload] { local + model.importedChatAttachments }
+
+    @discardableResult
+    func replace(id: UUID, with replacement: PendingUpload? = nil) -> Bool {
+        if let index = local.firstIndex(where: { $0.id == id }) {
+            if let replacement {
+                local[index] = replacement
+            } else {
+                local.remove(at: index)
+            }
+            return true
+        }
+        return model.replaceImportedChatAttachment(id: id, with: replacement)
+    }
+}
+
+private struct ChatComposerVisibility: ViewModifier {
+    @EnvironmentObject private var model: AppModel
+    @State private var id = UUID()
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear { _ = model.visibleChatComposers.insert(id) }
+            .onDisappear { _ = model.visibleChatComposers.remove(id) }
+    }
+}
+
+extension View {
+    func tracksChatComposerVisibility() -> some View {
+        modifier(ChatComposerVisibility())
+    }
+}
+
 struct ChatPendingAttachmentStrip: View {
     let uploads: [PendingUpload]
-    var onEdit: ((Int) -> Void)? = nil
-    let onRemove: (Int) -> Void
+    var onEdit: ((PendingUpload) -> Void)? = nil
+    let onRemove: (PendingUpload.ID) -> Void
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 10) {
-                ForEach(Array(uploads.enumerated()), id: \.offset) { index, upload in
+                ForEach(uploads) { upload in
                     ZStack(alignment: .topTrailing) {
                         Group {
                             if upload.isImage, let onEdit {
-                                Button { onEdit(index) } label: {
+                                Button { onEdit(upload) } label: {
                                     editableImagePreview(upload)
                                 }
                                 .buttonStyle(.plain)
@@ -186,7 +239,7 @@ struct ChatPendingAttachmentStrip: View {
                         }
 
                         Button {
-                            onRemove(index)
+                            onRemove(upload.id)
                         } label: {
                             Image(systemName: "xmark")
                                 .font(.chat(.compact, weight: .bold))

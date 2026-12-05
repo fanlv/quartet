@@ -29,8 +29,17 @@ struct RootView: View {
         .task {
             await model.bootstrap()
         }
-        .onChange(of: scenePhase) { _, phase in
+        .onOpenURL { url in
+            Task { await model.importChatFile(at: url) }
+        }
+        .onChange(of: scenePhase, initial: true) { _, phase in
             Task { await model.handleScenePhaseChange(phase) }
+            if phase == .active {
+                Task { await model.importSharedChatFiles() }
+            }
+        }
+        .onChange(of: model.conversationHomeAccount, initial: true) { _, _ in
+            model.claimImportedChatAttachments()
         }
         .onChange(of: model.canPresentDashboard) { _, canPresentDashboard in
             if !canPresentDashboard { presentsTaskList = false }
@@ -146,6 +155,7 @@ private struct MainView: View {
     let taskPushDestination: TaskPushDestination?
     @State private var jobsPath: [JobsView.Destination]
     @State private var homeSelection: JobsView.HomeSelection?
+    @State private var returningHomeForAttachment = false
     @State private var scheduledTasksPath = NavigationPath()
     @State private var bottomWithoutKeyboard: CGFloat = 0
     @ScaledMetric(relativeTo: .caption2) private var tabBarContentHeight = MainTabBar.standardContentHeight
@@ -187,7 +197,12 @@ private struct MainView: View {
                     case 4:
                         SettingsView()
                     default:
-                        JobsView(path: $jobsPath, homeSelection: $homeSelection, presentsTaskList: $presentsTaskList)
+                        JobsView(
+                            path: $jobsPath,
+                            homeSelection: $homeSelection,
+                            presentsTaskList: $presentsTaskList,
+                            returningHomeForAttachment: $returningHomeForAttachment
+                        )
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -227,6 +242,15 @@ private struct MainView: View {
             } else if case .taskPush = jobsPath.first {
                 jobsPath = []
             }
+        }
+        .onChange(of: model.chatFileImportRevision, initial: true) { _, _ in
+            guard !model.importedChatAttachments.isEmpty else { return }
+            presentsTaskList = false
+            guard model.visibleChatComposers.isEmpty else { return }
+            if selectedTab == 0, !jobsPath.isEmpty { returningHomeForAttachment = true }
+            if case .taskPush(let destination) = jobsPath.first { model.dismissTaskPushDestination(destination) }
+            jobsPath = []
+            selectedTab = 0
         }
         .onChange(of: selectedTab) { previous, _ in
             if previous == 1 { scheduledTasksPath = NavigationPath() }

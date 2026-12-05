@@ -45,6 +45,7 @@ struct JobsView: View {
     @Binding var path: [Destination]
     @Binding var homeSelection: HomeSelection?
     @Binding var presentsTaskList: Bool
+    @Binding var returningHomeForAttachment: Bool
     @State private var homeWorkspaceOverride: HomeScope?
     @State private var homeRestoreFailure: (request: HomeRestoreRequest, error: Error)?
     @State private var homeRestoreAttempt: UInt = 0
@@ -124,12 +125,14 @@ struct JobsView: View {
             presentsHomeWorkspaceSelector = false
         }
         .onChange(of: path) { previous, current in
+            let shouldRestoreTaskList = !returningHomeForAttachment
+            returningHomeForAttachment = false
             guard previous.count > current.count else { return }
             switch previous.first {
             case .taskPush(let destination):
                 model.dismissTaskPushDestination(destination)
             case .graphLaunch, .job:
-                if current.isEmpty { presentsTaskList = true }
+                if shouldRestoreTaskList, current.isEmpty { presentsTaskList = true }
             default:
                 break
             }

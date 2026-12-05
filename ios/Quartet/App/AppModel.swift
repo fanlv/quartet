@@ -77,6 +77,11 @@ final class AppModel: ObservableObject {
         let userID: String
     }
 
+    private struct ImportedChatAttachment {
+        let account: ConversationHomeAccount?
+        var upload: PendingUpload
+    }
+
     static let messagePresetsRefreshInterval: Duration = .seconds(60)
     static let defaultServerAddress = "https://devbox.fanlv.fun/"
 
@@ -144,6 +149,12 @@ final class AppModel: ObservableObject {
     @Published private(set) var taskPushDestination: TaskPushDestination?
     @Published var presentedPushArchive: PushArchivePresentation?
     @Published private(set) var hasPushArchiveAccess = false
+    @Published private var importedChatDrafts: [ImportedChatAttachment] = []
+    @Published private(set) var chatFileImportRevision: UInt64 = 0
+    @Published private(set) var chatFileImportCount = 0
+    var visibleChatComposers: Set<UUID> = []
+    private var isReadingSharedChatFiles = false
+    private var shouldRescanSharedChatFiles = false
 
     let taskPush: TaskPushController
     let pushArchive: PushArchive
@@ -1731,6 +1742,112 @@ final class AppModel: ObservableObject {
     var conversationHomeAccount: ConversationHomeAccount? {
         guard let userID = signedInUserID, let server = resolvedServerAddress else { return nil }
         return ConversationHomeAccount(serverAddress: server, userID: userID)
+    }
+
+    var importedChatAttachments: [PendingUpload] {
+        guard let account = conversationHomeAccount else { return [] }
+        return importedChatDrafts.compactMap { $0.account == account ? $0.upload : nil }
+    }
+
+    func claimImportedChatAttachments() {
+        guard let account = conversationHomeAccount,
+              importedChatDrafts.contains(where: { $0.account == nil }) else { return }
+        importedChatDrafts = importedChatDrafts.map { draft in
+            draft.account == nil ? ImportedChatAttachment(account: account, upload: draft.upload) : draft
+        }
+        chatFileImportRevision &+= 1
+    }
+
+    func replaceImportedChatAttachment(id: UUID, with replacement: PendingUpload?) -> Bool {
+        guard let account = conversationHomeAccount,
+              let index = importedChatDrafts.firstIndex(where: { $0.account == account && $0.upload.id == id }) else { return false }
+        if let replacement {
+            importedChatDrafts[index].upload = replacement
+        } else {
+            importedChatDrafts.remove(at: index)
+        }
+        return true
+    }
+
+    func consumeImportedChatAttachments(_ attachments: [PendingUpload]) {
+        guard let account = conversationHomeAccount, !attachments.isEmpty else { return }
+        let submittedIDs = Set(attachments.map(\.id))
+        importedChatDrafts.removeAll { $0.account == account && submittedIDs.contains($0.upload.id) }
+    }
+
+    func importChatFile(at url: URL) async {
+        guard url.isFileURL else { return }
+        let account = conversationHomeAccount
+        chatFileImportCount += 1
+        defer { chatFileImportCount -= 1 }
+        do {
+            let upload = try await ChatAttachmentProcessor.readDocumentUpload(url)
+            addImportedChatAttachments([upload], account: account)
+        } catch {
+            present(APIError(summary: "无法导入附件", detail: chatFileImportError(error, filename: url.lastPathComponent)))
+        }
+    }
+
+    func importSharedChatFiles() async {
+        guard !isReadingSharedChatFiles else {
+            shouldRescanSharedChatFiles = true
+            return
+        }
+        isReadingSharedChatFiles = true
+        defer {
+            isReadingSharedChatFiles = false
+            if shouldRescanSharedChatFiles {
+                shouldRescanSharedChatFiles = false
+                Task { await importSharedChatFiles() }
+            }
+        }
+        let account = conversationHomeAccount
+        do {
+            let batches = try await Task.detached { try IncomingChatFiles.readyBatches() }.value
+            guard !batches.isEmpty else { return }
+            chatFileImportCount += 1
+            defer { chatFileImportCount -= 1 }
+            var failures: [String] = []
+            for batch in batches {
+                do {
+                    let files = try await Task.detached { try IncomingChatFiles.files(in: batch) }.value
+                    var uploads: [PendingUpload] = []
+                    for file in files {
+                        do {
+                            uploads.append(try await ChatAttachmentProcessor.readDocumentUpload(file, isLocalCopy: true))
+                        } catch {
+                            failures.append(chatFileImportError(error, filename: file.lastPathComponent))
+                        }
+                    }
+                    try FileManager.default.removeItem(at: batch)
+                    addImportedChatAttachments(uploads, account: account)
+                } catch {
+                    failures.append(String(reflecting: error))
+                }
+            }
+            if !failures.isEmpty {
+                present(APIError(summary: "无法导入附件", detail: failures.joined(separator: "\n\n")))
+            }
+        } catch {
+            present(APIError(summary: "无法导入附件", detail: String(reflecting: error)))
+        }
+    }
+
+    private func addImportedChatAttachments(_ uploads: [PendingUpload], account: ConversationHomeAccount?) {
+        guard !uploads.isEmpty else { return }
+        let owner = account ?? conversationHomeAccount
+        importedChatDrafts.append(contentsOf: uploads.map { ImportedChatAttachment(account: owner, upload: $0) })
+        if owner == conversationHomeAccount { chatFileImportRevision &+= 1 }
+    }
+
+    private func chatFileImportError(_ error: Error, filename: String) -> String {
+        let details: String
+        if let error = error as? APIError {
+            details = "\(error.summary)\n\(error.detail)"
+        } else {
+            details = IncomingChatFiles.errorDetail(error)
+        }
+        return "\(filename)\n\(details)"
     }
 
     var lastConversationHomeWorkspaceID: String? {
