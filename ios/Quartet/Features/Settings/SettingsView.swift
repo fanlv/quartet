@@ -25,13 +25,12 @@ struct SettingsView: View {
                     if model.can("system.manage") {
                         systemSection
                     }
+                    logoutSection
 
                     Text("Sophia 仅在可访问后端的局域网内工作。应用进入后台后不保证持续接收运行事件，重新打开时会同步最新状态。")
                         .font(.quartet(.detail))
                         .foregroundStyle(QuartetTheme.secondaryText)
                         .lineSpacing(3)
-
-                    logoutSection
                 }
                 .padding(20)
             }
