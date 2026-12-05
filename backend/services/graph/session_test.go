@@ -59,14 +59,14 @@ func (r *sessionRunner) newCount() int {
 	return len(r.newCalls)
 }
 
-func agentNode(id string, strategy model.GraphSessionStrategy) model.GraphNode {
+func aiProviderNode(id string, strategy model.GraphSessionStrategy) model.GraphNode {
 	cfg := model.GraphNodeConfig{
 		Prompt:          "do " + id,
 		SessionStrategy: strategy,
 	}
-	// A new session requires an Agent; inherited sessions reuse the upstream one.
+	// A new session requires an AI Provider; inherited sessions reuse the upstream one.
 	if strategy != model.GraphSessionStrategyInherit {
-		cfg.AgentType = "tester"
+		cfg.AIProviderType = "tester"
 	}
 	return model.GraphNode{ID: id, Type: model.GraphNodeTypePrompt, Config: cfg}
 }
@@ -85,8 +85,8 @@ func TestSessionInheritReusesUpstream(t *testing.T) {
 		Workdir: t.TempDir(),
 		Nodes: []model.GraphNode{
 			node("s", model.GraphNodeTypeStart),
-			agentNode("a", model.GraphSessionStrategyNew),
-			agentNode("b", model.GraphSessionStrategyInherit),
+			aiProviderNode("a", model.GraphSessionStrategyNew),
+			aiProviderNode("b", model.GraphSessionStrategyInherit),
 			node("e", model.GraphNodeTypeEnd),
 		},
 		Edges: []model.GraphEdge{
@@ -127,16 +127,16 @@ func TestSessionInheritReusesUpstream(t *testing.T) {
 }
 
 // TestSessionParallelInheritRejected verifies the validator rejects a graph where
-// one upstream Agent fans out to two `inherit` Agents on parallel branches: both
+// one upstream AI Provider fans out to two `inherit` AI Providers on parallel branches: both
 // would reuse the same session and collide (two concurrent turns on one session).
 func TestSessionParallelInheritRejected(t *testing.T) {
 	cfg := &model.GraphConfig{
 		Workdir: t.TempDir(),
 		Nodes: []model.GraphNode{
 			node("s", model.GraphNodeTypeStart),
-			agentNode("a", model.GraphSessionStrategyNew),
-			agentNode("b", model.GraphSessionStrategyInherit),
-			agentNode("c", model.GraphSessionStrategyInherit),
+			aiProviderNode("a", model.GraphSessionStrategyNew),
+			aiProviderNode("b", model.GraphSessionStrategyInherit),
+			aiProviderNode("c", model.GraphSessionStrategyInherit),
 			node("e1", model.GraphNodeTypeEnd),
 			node("e2", model.GraphNodeTypeEnd),
 		},
@@ -154,9 +154,9 @@ func TestSessionParallelInheritRejected(t *testing.T) {
 	}
 }
 
-// TestSessionShellPassthrough verifies a Shell node between two Agents passes the
-// upstream Agent's session through so the downstream inherit Agent reuses the
-// original Agent session (Shell does not create a session of its own).
+// TestSessionShellPassthrough verifies a Shell node between two AI Providers passes the
+// upstream AI Provider's session through so the downstream inherit AI Provider reuses the
+// original AI Provider session (Shell does not create a session of its own).
 func TestSessionShellPassthrough(t *testing.T) {
 	uniqueMemoryRoot(t)
 	svc, err := NewService()
@@ -167,9 +167,9 @@ func TestSessionShellPassthrough(t *testing.T) {
 		Workdir: t.TempDir(),
 		Nodes: []model.GraphNode{
 			node("s", model.GraphNodeTypeStart),
-			agentNode("a", model.GraphSessionStrategyNew),
+			aiProviderNode("a", model.GraphSessionStrategyNew),
 			shellNode("sh", "echo hi"),
-			agentNode("b", model.GraphSessionStrategyInherit),
+			aiProviderNode("b", model.GraphSessionStrategyInherit),
 			node("e", model.GraphNodeTypeEnd),
 		},
 		Edges: []model.GraphEdge{
@@ -197,7 +197,7 @@ func TestSessionShellPassthrough(t *testing.T) {
 	}
 }
 
-// TestSessionMultiInEdgeCreatesNew verifies a join Agent (multiple in-edges)
+// TestSessionMultiInEdgeCreatesNew verifies a join AI Provider (multiple in-edges)
 // configured with the `new` strategy mints a fresh session at runtime,
 // independent of its upstreams.
 func TestSessionMultiInEdgeCreatesNew(t *testing.T) {
@@ -210,9 +210,9 @@ func TestSessionMultiInEdgeCreatesNew(t *testing.T) {
 		Workdir: t.TempDir(),
 		Nodes: []model.GraphNode{
 			node("s", model.GraphNodeTypeStart),
-			agentNode("a", model.GraphSessionStrategyNew),
-			agentNode("b", model.GraphSessionStrategyNew),
-			agentNode("j", model.GraphSessionStrategyNew),
+			aiProviderNode("a", model.GraphSessionStrategyNew),
+			aiProviderNode("b", model.GraphSessionStrategyNew),
+			aiProviderNode("j", model.GraphSessionStrategyNew),
 			node("e", model.GraphNodeTypeEnd),
 		},
 		Edges: []model.GraphEdge{
@@ -241,8 +241,8 @@ func TestSessionMultiInEdgeCreatesNew(t *testing.T) {
 	}
 }
 
-// TestSessionMultiInEdgeInheritReusesGreatestNodeID verifies a join Agent
-// declaring `inherit` with two Agent upstreams (a, b) reuses the session of the
+// TestSessionMultiInEdgeInheritReusesGreatestNodeID verifies a join AI Provider
+// declaring `inherit` with two AI Provider upstreams (a, b) reuses the session of the
 // upstream with the greatest node ID (ascending sort, last wins — §3 会话血缘),
 // independent of completion order, so the choice is replayable across reruns /
 // crash recovery. Here "b" > "a", so the join must reuse b's session, not a's.
@@ -258,9 +258,9 @@ func TestSessionMultiInEdgeInheritReusesGreatestNodeID(t *testing.T) {
 		Workdir: t.TempDir(),
 		Nodes: []model.GraphNode{
 			node("s", model.GraphNodeTypeStart),
-			agentNode("a", model.GraphSessionStrategyNew),
-			agentNode("b", model.GraphSessionStrategyNew),
-			agentNode("j", model.GraphSessionStrategyInherit),
+			aiProviderNode("a", model.GraphSessionStrategyNew),
+			aiProviderNode("b", model.GraphSessionStrategyNew),
+			aiProviderNode("j", model.GraphSessionStrategyInherit),
 			node("e", model.GraphNodeTypeEnd),
 		},
 		Edges: []model.GraphEdge{
@@ -288,16 +288,16 @@ func TestSessionMultiInEdgeInheritReusesGreatestNodeID(t *testing.T) {
 	}
 }
 
-// TestSessionInheritWithoutParentFails verifies the runtime guard: an Agent
-// declaring inherit whose inflow session is empty (no upstream Agent ran) fails
+// TestSessionInheritWithoutParentFails verifies the runtime guard: an AI Provider
+// declaring inherit whose inflow session is empty (no upstream AI Provider ran) fails
 // the node with a full error. Validation forbids this on a start chain's first
-// Agent, so the only way to reach it at runtime is a non-Agent-only upstream
-// chain — modelled here by a Shell-first inherit Agent which the validator does
-// NOT reject (the validator's first-Agent rule only forbids inherit when the
-// node itself is the first Agent; here "b" IS first, so we instead drive the
+// AI Provider, so the only way to reach it at runtime is a non-AI Provider-only upstream
+// chain — modelled here by a Shell-first inherit AI Provider which the validator does
+// NOT reject (the validator's first-AI Provider rule only forbids inherit when the
+// node itself is the first AI Provider; here "b" IS first, so we instead drive the
 // guard directly via openNodeSession unit-style with an empty inflow).
 func TestSessionInheritWithoutParentFails(t *testing.T) {
-	node := agentNode("b", model.GraphSessionStrategyInherit)
+	node := aiProviderNode("b", model.GraphSessionStrategyInherit)
 	runner := newSessionRunner()
 	_, err := openNodeSession(context.Background(), runner, "job-1", node, "", &model.SessionOverrides{}, "")
 	if err == nil {

@@ -21,7 +21,7 @@ struct CodexAccountsSettingsView: View {
     @State private var isBusy = false
     @State private var generation = 0
     @State private var errorDetail = ""
-    @State private var message: AgentSettingsMessage?
+    @State private var message: AIProviderSettingsMessage?
     @State private var page: SheetPage?
     @State private var name = ""
     @State private var note = ""
@@ -97,9 +97,9 @@ struct CodexAccountsSettingsView: View {
     var body: some View {
         Group {
             if isLoading && snapshot == nil {
-                AgentSettingsLoadingView(title: "正在加载 Codex 账号…")
+                AIProviderSettingsLoadingView(title: "正在加载 Codex 账号…")
             } else if snapshot == nil && !errorDetail.isEmpty {
-                AgentSettingsLoadFailure(detail: errorDetail) { Task { await load() } }
+                AIProviderSettingsLoadFailure(detail: errorDetail) { Task { await load() } }
             } else {
                 content
             }
@@ -156,7 +156,7 @@ struct CodexAccountsSettingsView: View {
     private var content: some View {
         ScrollView {
             VStack(spacing: 16) {
-                if let message { AgentSettingsMessageView(message) }
+                if let message { AIProviderSettingsMessageView(message) }
                 if let snapshot {
                     accountList(snapshot)
                 }
@@ -222,7 +222,7 @@ struct CodexAccountsSettingsView: View {
         return VStack(alignment: .leading, spacing: 0) {
             accountRow(active ?? snapshot.current.account, target: .current, in: snapshot)
             ForEach(inactive) { account in
-                agentSettingsDivider().padding(.horizontal, 14)
+                aiProviderSettingsDivider().padding(.horizontal, 14)
                 accountRow(account, target: .saved(account.id), in: snapshot)
             }
         }
@@ -269,8 +269,8 @@ struct CodexAccountsSettingsView: View {
         let usage = response.usage
         let windows = [usage.primaryWindow, usage.secondaryWindow].compactMap { $0 }.filter { $0.resetAt > 0 }
         let spend = usage.spendLimit
-        let amounts = [("已用", spend.flatMap(AgentUsageFormat.codexSpendUsed)), ("上限", spend?.limit)].compactMap { label, value in
-            value.map { (label, AgentUsageFormat.codexSpendAmount($0, unit: spend?.unit, locale: locale)) }
+        let amounts = [("已用", spend.flatMap(AIProviderUsageFormat.codexSpendUsed)), ("上限", spend?.limit)].compactMap { label, value in
+            value.map { (label, AIProviderUsageFormat.codexSpendAmount($0, unit: spend?.unit, locale: locale)) }
         }
         let spendReset = spend?.resetAt.flatMap { $0 > 0 ? usageDate($0) : nil }
         let hasSpendDetails = !amounts.isEmpty || spendReset != nil
@@ -283,7 +283,7 @@ struct CodexAccountsSettingsView: View {
                         detailGrid {
                             ForEach(Array(windows.enumerated()), id: \.offset) { _, window in
                                 detailField(
-                                    AgentUsageFormat.codexWindowLabel(window.limitWindowSeconds, locale: locale),
+                                    AIProviderUsageFormat.codexWindowLabel(window.limitWindowSeconds, locale: locale),
                                     value: usageDate(window.resetAt)
                                 )
                             }
@@ -344,7 +344,7 @@ struct CodexAccountsSettingsView: View {
             }
             errorButton(error, title: "重置卡详情暂不可用".localizedForApp, identifier: identifier)
         } else if cards.count < response.usage.resetCredits {
-            agentSettingsHint("重置卡详情暂不可用")
+            aiProviderSettingsHint("重置卡详情暂不可用")
         }
     }
 
@@ -416,7 +416,7 @@ struct CodexAccountsSettingsView: View {
                 }
             }
             if expanded {
-                agentSettingsDivider()
+                aiProviderSettingsDivider()
                 accountDetails(account, current: current, isSaved: savedID != nil, showsEmail: showsEmail, request: request, read: read)
             }
         }
@@ -451,11 +451,11 @@ struct CodexAccountsSettingsView: View {
     }
 
     private func rowIdentity(
-        _ account: CodexAccount, usage: CodexAgentUsage?, isUsageLoading: Bool, activeID: String?, showsEmail: Bool, expanded: Bool
+        _ account: CodexAccount, usage: CodexAIProviderUsage?, isUsageLoading: Bool, activeID: String?, showsEmail: Bool, expanded: Bool
     ) -> some View {
         let title = accountTitle(account)
         let isAPIKey = account.authType == "api_key"
-        let formattedPlan = AgentUsageFormat.codexPlan(usage?.planType, locale: locale) ?? (isAPIKey ? "API Key 登录".localizedForApp : nil)
+        let formattedPlan = AIProviderUsageFormat.codexPlan(usage?.planType, locale: locale) ?? (isAPIKey ? "API Key 登录".localizedForApp : nil)
         let plan = formattedPlan == title ? nil : formattedPlan
         let resetCount = isAPIKey ? 0 : usage?.resetCredits
         let resetSummary = resetCount.map { AppLanguage.localizedFormat("重置卡 %d 张", $0) }
@@ -483,8 +483,8 @@ struct CodexAccountsSettingsView: View {
                     }
                 }
             }
-            if showsEmail, let email = accountEmail(account) { agentSettingsHint(email) }
-            agentSettingsHint(resetSummary)
+            if showsEmail, let email = accountEmail(account) { aiProviderSettingsHint(email) }
+            aiProviderSettingsHint(resetSummary)
         }
     }
 
@@ -527,9 +527,9 @@ struct CodexAccountsSettingsView: View {
         return VStack(alignment: .leading, spacing: 4) {
             identityTitle(title)
             if let email = accountEmail(account) {
-                agentSettingsHint(email)
+                aiProviderSettingsHint(email)
             }
-            if showsNote, !account.note.isEmpty { agentSettingsHint(account.note) }
+            if showsNote, !account.note.isEmpty { aiProviderSettingsHint(account.note) }
         }
     }
 
@@ -540,7 +540,7 @@ struct CodexAccountsSettingsView: View {
     }
 
     private func accountEmail(_ account: CodexAccount) -> String? {
-        guard let email = AgentUsageFormat.trimmed(account.email),
+        guard let email = AIProviderUsageFormat.trimmed(account.email),
               email.caseInsensitiveCompare(accountTitle(account)) != .orderedSame else { return nil }
         return email
     }
@@ -558,12 +558,12 @@ struct CodexAccountsSettingsView: View {
                 if current.account != nil {
                     detailField("登录状态", value: statusTitle(current.status).localizedForApp)
                 }
-                detailField("Agent 可用性", value: availabilityTitle(current.availability).localizedForApp)
+                detailField("AI 提供商可用性", value: availabilityTitle(current.availability).localizedForApp)
                 detailField("auth.json", value: (current.hasAuth ? "已存在" : "缺失").localizedForApp)
                 detailField("config.toml", value: (current.hasConfig ? "已存在" : "缺失").localizedForApp)
             }
-            AgentSettingsMonoRow(label: "目录", value: current.home)
-            agentSettingsHint("账号库由此 Quartet 后端共享。切换影响后续 Codex 执行；请先退出使用同一目录的外部 Codex CLI 或 IDE 会话。")
+            AIProviderSettingsMonoRow(label: "目录", value: current.home)
+            aiProviderSettingsHint("账号库由此 Quartet 后端共享。切换影响后续 Codex 执行；请先退出使用同一目录的外部 Codex CLI 或 IDE 会话。")
         }
     }
 
@@ -662,23 +662,23 @@ struct CodexAccountsSettingsView: View {
             accountTitle($0) == accountTitle(account) || ($0.email != nil && $0.email == account.email)
         } ?? false
 
-        return AgentSettingsCard {
+        return AIProviderSettingsCard {
             if appliesCurrentConfig {
                 accountIdentity(account)
             } else {
                 VStack(alignment: .leading, spacing: 4) {
-                    agentSettingsFieldLabel("当前账号")
+                    aiProviderSettingsFieldLabel("当前账号")
                     currentIdentity(current, showsNote: showsNote)
                 }
-                agentSettingsDivider()
+                aiProviderSettingsDivider()
                 VStack(alignment: .leading, spacing: 4) {
-                    agentSettingsFieldLabel("目标账号")
+                    aiProviderSettingsFieldLabel("目标账号")
                     accountIdentity(account, showsNote: showsNote)
                 }
-                agentSettingsHint("切换后，此服务器新启动的 Codex 任务会使用所选账号。")
+                aiProviderSettingsHint("切换后，此服务器新启动的 Codex 任务会使用所选账号。")
             }
             if account.hasConfig && !appliesCurrentConfig {
-                agentSettingsDivider()
+                aiProviderSettingsDivider()
                 Toggle("同时应用此账号的配置", isOn: $applyConfig)
                     .toggleStyle(QuartetCheckmarkToggleStyle())
                     .font(.quartet(.control))
@@ -686,7 +686,7 @@ struct CodexAccountsSettingsView: View {
                     .disabled(isBusy)
                     .accessibilityIdentifier("codex-account-apply-config")
             }
-            agentSettingsHint(applyConfig ? "将整份替换用户级配置，包括模型、MCP 和权限设置。" : "仅应用此账号的登录状态。")
+            aiProviderSettingsHint(applyConfig ? "将整份替换用户级配置，包括模型、MCP 和权限设置。" : "仅应用此账号的登录状态。")
             primaryButton(
                 appliesCurrentConfig ? "应用账号配置" : "确认切换",
                 id: "codex-account-confirm-switch",
@@ -699,7 +699,7 @@ struct CodexAccountsSettingsView: View {
 
     @ViewBuilder private func sheet(for page: SheetPage) -> some View {
         if case .error = page {
-            AgentSettingsErrorSheet(error: PresentedError(title: "操作失败", detail: errorDetail))
+            AIProviderSettingsErrorSheet(error: PresentedError(title: "操作失败", detail: errorDetail))
                 .quartetSheetStyle()
         } else {
             let title = sheetTitle(for: page)
@@ -712,8 +712,8 @@ struct CodexAccountsSettingsView: View {
                         case .activate(let account, let current, let appliesCurrentConfig):
                             activationContent(account, from: current, appliesCurrentConfig: appliesCurrentConfig)
                         case .reset(let intent):
-                            AgentSettingsCard {
-                                agentSettingsHint(AppLanguage.localizedFormat(
+                            AIProviderSettingsCard {
+                                aiProviderSettingsHint(AppLanguage.localizedFormat(
                                     "将为「%@」使用这张重置卡，恢复符合条件的 Codex 额度。使用后无法撤销。",
                                     intent.accountName
                                 ))
@@ -751,9 +751,9 @@ struct CodexAccountsSettingsView: View {
     }
 
     private func formContent(_ mode: String, account: CodexAccount?) -> some View {
-        AgentSettingsCard {
-            AgentSettingsTextField(title: "账号名称", text: $name, identifier: "codex-account-name")
-            AgentSettingsTextField(title: "备注", text: $note, identifier: "codex-account-note")
+        AIProviderSettingsCard {
+            AIProviderSettingsTextField(title: "账号名称", text: $name, identifier: "codex-account-name")
+            AIProviderSettingsTextField(title: "备注", text: $note, identifier: "codex-account-note")
             if mode == "import" || mode == "update" {
                 action("选择 auth.json", icon: "doc", id: "codex-account-auth-file") { importingConfig = false; showsFileImporter = true }
                 if !authFileName.isEmpty { detail(authFileName) }
@@ -766,11 +766,11 @@ struct CodexAccountsSettingsView: View {
                         .disabled(configText != nil)
                         .accessibilityIdentifier("codex-account-remove-config")
                 }
-                agentSettingsHint(mode == "import" ? "文件仅保存在后端账号库，导入不会切换当前账号。" : "未选择的文件保持原样。当前账号的文件更新会先检查占用，并按当前生效方式应用。")
+                aiProviderSettingsHint(mode == "import" ? "文件仅保存在后端账号库，导入不会切换当前账号。" : "未选择的文件保持原样。当前账号的文件更新会先检查占用，并按当前生效方式应用。")
             } else if mode == "capture" {
-                agentSettingsHint("读取当前连接的 Quartet 后端机器中的登录态与配置，不读取浏览器或手机的本地目录。")
+                aiProviderSettingsHint("读取当前连接的 Quartet 后端机器中的登录态与配置，不读取浏览器或手机的本地目录。")
             } else {
-                agentSettingsHint("将在独立目录启动 Codex 官方设备码登录。完成后自动保存新账号，不影响当前登录。")
+                aiProviderSettingsHint("将在独立目录启动 Codex 官方设备码登录。完成后自动保存新账号，不影响当前登录。")
             }
             primaryButton(mode == "login" ? "开始设备码登录" : "保存账号", id: "codex-account-save") {
                 Task { if mode == "login" { await startLogin() } else { await mutate(mode, account: account) } }
@@ -781,9 +781,9 @@ struct CodexAccountsSettingsView: View {
     }
 
     private var loginContent: some View {
-        AgentSettingsCard("设备码登录", systemImage: "key") {
+        AIProviderSettingsCard("设备码登录", systemImage: "key") {
             if let login {
-                agentSettingsHint(login.status == "running" ? "关闭后可稍后返回继续登录" : login.status == "saved" ? "登录完成，新账号已保存。" : login.status == "cancelled" ? "本次设备码登录已取消。" : "登录失败，完整错误如下。")
+                aiProviderSettingsHint(login.status == "running" ? "关闭后可稍后返回继续登录" : login.status == "saved" ? "登录完成，新账号已保存。" : login.status == "cancelled" ? "本次设备码登录已取消。" : "登录失败，完整错误如下。")
                 Text(login.output).font(.quartet(.detail, design: .monospaced)).foregroundStyle(QuartetTheme.primaryText).textSelection(.enabled)
                 ForEach(loginLinks(login.output), id: \.absoluteString) { url in
                     Link(destination: url) {
@@ -941,13 +941,13 @@ struct CodexAccountsSettingsView: View {
                     ? AppLanguage.localizedFormat("重置卡已使用，已恢复 %d 个额度窗口。", result.windowsReset)
                     : "重置卡已使用。".localizedForApp)
             case "nothing_to_reset":
-                message = AgentSettingsMessage(kind: .info, text: "当前用量暂不符合重置条件，这张卡仍然可用。".localizedForApp)
+                message = AIProviderSettingsMessage(kind: .info, text: "当前用量暂不符合重置条件，这张卡仍然可用。".localizedForApp)
             case "no_credit":
-                message = AgentSettingsMessage(kind: .info, text: "当前账号没有可用的重置卡。".localizedForApp)
+                message = AIProviderSettingsMessage(kind: .info, text: "当前账号没有可用的重置卡。".localizedForApp)
             case "credit_unavailable":
-                message = AgentSettingsMessage(kind: .info, text: "所选重置卡已不可用。".localizedForApp)
+                message = AIProviderSettingsMessage(kind: .info, text: "所选重置卡已不可用。".localizedForApp)
             case "already_redeemed":
-                message = AgentSettingsMessage(kind: .info, text: "这张重置卡已使用。".localizedForApp)
+                message = AIProviderSettingsMessage(kind: .info, text: "这张重置卡已使用。".localizedForApp)
             default:
                 showError(AppLanguage.localizedFormat("ChatGPT 返回了未知的重置结果：%@", result.outcome))
             }
@@ -997,13 +997,13 @@ struct CodexAccountsSettingsView: View {
             self.snapshot = result
             if action == "activate" || action == "restore" || action == "update" && snapshot.current.managedId == account?.id && (authText != nil || configText != nil || removeConfig) {
                 model.codexAccountDidChange()
-                Task { await model.refreshAgentCatalog() }
+                Task { await model.refreshAIProviderCatalog() }
             }
             if action == "activate", let account, !appliesCurrentConfig {
                 let confirmation = AppLanguage.localizedFormat("已切换到 %@。", accountTitle(account))
                 message = .success([confirmation, result.warning].compactMap { $0 }.joined(separator: "\n"))
             } else {
-                message = .success(result.warning ?? (action == "activate" || action == "restore" ? "文件已应用，Agent 可用性将重新检查。" : "账号记录已保存。").localizedForApp)
+                message = .success(result.warning ?? (action == "activate" || action == "restore" ? "文件已应用，AI 提供商可用性将重新检查。" : "账号记录已保存。").localizedForApp)
             }
             page = nil
             if action == "activate" || action == "restore" {

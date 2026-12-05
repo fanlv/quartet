@@ -110,7 +110,7 @@
   --color-border: var(--border-strong);
   --color-accent: var(--accent);
 
-  /* Agent lifecycle actions, shared with the native iOS Agent directory. */
+  /* AI Provider lifecycle actions, shared with the native iOS AI Provider directory. */
   --install-action: #15803d;
   --install-action-hover: #166534;
   --install-soft: #ecfdf3;
@@ -130,8 +130,8 @@
   --uninstall-border: #fecaca;
   --on-uninstall-action: #ffffff;
 
-  --agent-action-disabled: var(--elevated);
-  --on-agent-action-disabled: var(--muted-2);
+  --ai-provider-action-disabled: var(--elevated);
+  --on-ai-provider-action-disabled: var(--muted-2);
 }
 
 /* Opt-in dark theme. Tokens are defined; flip it on with
@@ -212,8 +212,8 @@
   --uninstall-border: rgba(248, 113, 113, 0.40);
   --on-uninstall-action: #2b070b;
 
-  --agent-action-disabled: var(--elevated);
-  --on-agent-action-disabled: var(--muted-2);
+  --ai-provider-action-disabled: var(--elevated);
+  --on-ai-provider-action-disabled: var(--muted-2);
 }
 
 input,

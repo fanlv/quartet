@@ -6,7 +6,7 @@ import UIKit
 import UserNotifications
 
 struct NewConversationConfiguration {
-    let agentID: String
+    let aiProviderID: String
     let modelID: String
     let modeID: String
     let thoughtLevelID: String
@@ -109,7 +109,7 @@ final class AppModel: ObservableObject {
             presentedPushArchive = nil
             configurePushArchive(nil)
             taskPush.disconnect()
-            agentCatalogSnapshot = []
+            aiProviderCatalogSnapshot = []
         }
     }
     @Published var username: String = ""
@@ -117,7 +117,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var health: HealthResponse?
     @Published private(set) var workspaces: [WorkspaceSummary] = []
     @Published private(set) var jobs: [JobSummary] = []
-    @Published private(set) var agentCatalogSnapshot: [AgentSummary] = []
+    @Published private(set) var aiProviderCatalogSnapshot: [AIProviderSummary] = []
     @Published private(set) var messagePresetSnapshots: [String: MessagePresetSnapshot] = [:]
     @Published private(set) var globalMessagePresetSnapshot: [MessagePreset]?
     @Published private(set) var messagePresetsRevision: UInt64 = 0
@@ -174,7 +174,7 @@ final class AppModel: ObservableObject {
     private var uiTestStorageCacheBytes: Int64 = 4_096
     private var uiTestStorageHistoryBytes: [StorageHistoryTarget: Int64] = [.tasks: 32_768, .uploads: 65_536, .pushMessages: 16_384]
 #if DEBUG
-    private var uiTestUpgradedAgentIDs: Set<String> = []
+    private var uiTestUpgradedAIProviderIDs: Set<String> = []
 #endif
     /// UI 测试模式下的预置消息存档，键是配置范围（`global` 或 `workspace:<id>`）。
     private var uiTestMessagePresets: [String: (revision: String, messages: [MessagePreset])] = [:]
@@ -473,7 +473,7 @@ final class AppModel: ObservableObject {
             if changedUser {
                 workspaces = []
                 jobs = []
-                agentCatalogSnapshot = []
+                aiProviderCatalogSnapshot = []
                 graphJobStates = [:]
                 optimisticJobExecutions = [:]
                 nextCursor = nil
@@ -800,7 +800,7 @@ final class AppModel: ObservableObject {
         compareWithPrevious: Bool,
         dashboard: Bool = false,
         workspaceId: String? = nil,
-        agentId: String? = nil,
+        aiProviderId: String? = nil,
         pastDay: Bool = false
     ) async throws -> UsageStatsReport {
         if isRunningUITests {
@@ -808,11 +808,11 @@ final class AppModel: ObservableObject {
             if dashboard {
                 report.dashboard = uiTestUsageDashboard(report, workspaceId: workspaceId, pastDay: pastDay)
             } else {
-                report = uiTestActivityStats(report, workspaceId: workspaceId, agentId: agentId,
+                report = uiTestActivityStats(report, workspaceId: workspaceId, aiProviderId: aiProviderId,
                                              pastDay: pastDay, compare: compareWithPrevious)
             }
-            report.agents = ["codex": UsageDashboardAgent(displayName: "Codex", iconUrl: nil)]
-            report.agentIds = ["codex"]
+            report.aiProviders = ["codex": UsageDashboardAIProvider(displayName: "Codex", iconUrl: nil)]
+            report.aiProviderIds = ["codex"]
             report.workspaces = workspaces.map { UsageDashboardWorkspace(id: $0.id, title: $0.displayName) }
             return report
         }
@@ -823,7 +823,7 @@ final class AppModel: ObservableObject {
             compareWithPrevious: compareWithPrevious,
             dashboard: dashboard,
             workspaceId: workspaceId,
-            agentId: agentId,
+            aiProviderId: aiProviderId,
             pastDay: pastDay
         )
     }
@@ -1007,12 +1007,12 @@ final class AppModel: ObservableObject {
         graphJobStates[jobID]
     }
 
-    func agentCatalog() async throws -> [AgentSummary] {
-        let catalog: [AgentSummary]
+    func aiProviderCatalog() async throws -> [AIProviderSummary] {
+        let catalog: [AIProviderSummary]
         if isRunningUITests {
             catalog = [
-                AgentSummary(
-                    agentId: "trae",
+                AIProviderSummary(
+                    aiProviderId: "trae",
                     type: "trae",
                     modelId: "gpt-5.6",
                     displayName: "TraeCode",
@@ -1020,38 +1020,38 @@ final class AppModel: ObservableObject {
                     available: true,
                     refreshing: false,
                     error: nil,
-                    models: AgentModelState(
+                    models: AIProviderModelState(
                         availableModels: [
-                            AgentModel(modelId: "gpt-5.6", name: "GPT-5.6", description: "默认模型"),
-                            AgentModel(modelId: "gpt-5.4", name: "GPT-5.4", description: "快速模型")
+                            AIProviderModel(modelId: "gpt-5.6", name: "GPT-5.6", description: "默认模型"),
+                            AIProviderModel(modelId: "gpt-5.4", name: "GPT-5.4", description: "快速模型")
                         ],
                         currentModelId: "gpt-5.6"
                     ),
-                    modes: AgentModeState(
-                        availableModes: [AgentOption(id: "default", name: "默认", description: nil)],
+                    modes: AIProviderModeState(
+                        availableModes: [AIProviderOption(id: "default", name: "默认", description: nil)],
                         currentModeId: "default"
                     ),
-                    thoughtLevels: AgentThoughtLevelState(
+                    thoughtLevels: AIProviderThoughtLevelState(
                         availableThoughtLevels: [
-                            AgentOption(id: "low", name: "快速", description: nil),
-                            AgentOption(id: "medium", name: "标准", description: nil),
-                            AgentOption(id: "high", name: "深入", description: nil)
+                            AIProviderOption(id: "low", name: "快速", description: nil),
+                            AIProviderOption(id: "medium", name: "标准", description: nil),
+                            AIProviderOption(id: "high", name: "深入", description: nil)
                         ],
                         currentThoughtLevelId: "medium"
                     )
                 )
             ]
         } else {
-            catalog = try await makeClient().agents().agentList
+            catalog = try await makeClient().aiProviders().aiProviderList
         }
-        agentCatalogSnapshot = catalog
+        aiProviderCatalogSnapshot = catalog
         return catalog
     }
 
-    func refreshAgentCatalog() async {
+    func refreshAIProviderCatalog() async {
         let generation = connectionGeneration
         do {
-            _ = try await agentCatalog()
+            _ = try await aiProviderCatalog()
         } catch {
             guard generation == connectionGeneration, !Task.isCancelled else { return }
             present(error)
@@ -1060,38 +1060,38 @@ final class AppModel: ObservableObject {
 
     func codexAccountDidChange() {
         codexAccountGeneration &+= 1
-        AgentUsageSummaryStore.shared.invalidateCodex(namespace: serverAddress)
+        AIProviderUsageSummaryStore.shared.invalidateCodex(namespace: serverAddress)
     }
 
-    func managedAgentCatalogItems() async throws -> [AgentCatalogItem] {
+    func managedAIProviderCatalogItems() async throws -> [AIProviderCatalogItem] {
 #if DEBUG
-        if isRunningUITests { return try uiTestManagedAgentCatalogItems() }
+        if isRunningUITests { return try uiTestManagedAIProviderCatalogItems() }
 #endif
         let client = try makeClient()
-        async let active = client.agentCatalogItems()
-        async let deleted = client.deletedAgentCatalogItems()
+        async let active = client.aiProviderCatalogItems()
+        async let deleted = client.deletedAIProviderCatalogItems()
         let (activeResponse, deletedResponse) = try await (active, deleted)
-        return (activeResponse.agents ?? []) + (deletedResponse.agents ?? [])
+        return (activeResponse.aiProviders ?? []) + (deletedResponse.aiProviders ?? [])
     }
 
-    func managedAgentVersions(force: Bool) async throws -> AgentVersionCheckResponse {
+    func managedAIProviderVersions(force: Bool) async throws -> AIProviderVersionCheckResponse {
 #if DEBUG
-        if isRunningUITests { return try uiTestManagedAgentVersions() }
+        if isRunningUITests { return try uiTestManagedAIProviderVersions() }
 #endif
-        return try await makeClient().agentVersionCheck(force: force)
+        return try await makeClient().aiProviderVersionCheck(force: force)
     }
 
-    func upgradeManagedAgent(agentID: String, client: APIClient? = nil) async throws -> AgentInstallResponse {
+    func upgradeManagedAIProvider(aiProviderID: String, client: APIClient? = nil) async throws -> AIProviderInstallResponse {
 #if DEBUG
-        if isRunningUITests { return try uiTestManagedAgentUpgrade(agentID: agentID) }
+        if isRunningUITests { return try uiTestManagedAIProviderUpgrade(aiProviderID: aiProviderID) }
 #endif
-        return try await (client ?? makeClient()).upgradeAgent(agentID: agentID)
+        return try await (client ?? makeClient()).upgradeAIProvider(aiProviderID: aiProviderID)
     }
 
-    func agentPreferences() async throws -> [String: AgentPreferences] {
+    func aiProviderPreferences() async throws -> [String: AIProviderPreferences] {
         if isRunningUITests {
             return [
-                "trae": AgentPreferences(
+                "trae": AIProviderPreferences(
                     favoriteModelIDs: ["gpt-5.6"],
                     defaultModelID: "gpt-5.4",
                     defaultMode: "default",
@@ -1099,22 +1099,22 @@ final class AppModel: ObservableObject {
                 )
             ]
         }
-        let response = try await makeClient().agentPreferences()
+        let response = try await makeClient().aiProviderPreferences()
         guard response.code == 0 else {
             throw APIError(
-                summary: "无法读取 Agent 默认设置",
+                summary: "无法读取 AI 提供商默认设置",
                 detail: "GET /api/v1/config/settings/get 返回 code=\(response.code)。"
             )
         }
-        return response.settings?.agentPreferences ?? [:]
+        return response.settings?.aiProviderPreferences ?? [:]
     }
 
-    func agentEnvironmentSettings() async throws -> [String: [AgentEnvironmentItem]] {
+    func aiProviderEnvironmentSettings() async throws -> [String: [AIProviderEnvironmentItem]] {
         if isRunningUITests { return [:] }
-        let response = try await makeClient().agentPreferences()
+        let response = try await makeClient().aiProviderPreferences()
         guard response.code == 0 else {
             throw APIError(
-                summary: "无法读取 Agent 环境变量",
+                summary: "无法读取 AI 提供商环境变量",
                 detail: "GET /api/v1/config/settings/get 返回 code=\(response.code)。"
             )
         }
@@ -1492,7 +1492,7 @@ final class AppModel: ObservableObject {
         package: String,
         global: Bool,
         workspaceID: String,
-        agents: [String]
+        aiProviders: [String]
     ) async throws -> String {
         if isRunningUITests {
             let key = uiTestSkillKey(global: global, workspaceID: workspaceID)
@@ -1502,7 +1502,7 @@ final class AppModel: ObservableObject {
                 name: name,
                 path: "/ui-test/skills/\(name)",
                 scope: global ? "global" : "project",
-                agents: agents,
+                aiProviders: aiProviders,
                 source: package,
                 sourceUrl: nil,
                 sourceType: "github"
@@ -1514,7 +1514,7 @@ final class AppModel: ObservableObject {
             package: package,
             global: global,
             workspaceID: workspaceID,
-            agents: agents
+            aiProviders: aiProviders
         )
         return try skillCommandOutput(response, operation: "POST /api/v1/skills/add")
     }
@@ -1542,7 +1542,7 @@ final class AppModel: ObservableObject {
 
     func findSkills(query: String) async throws -> [SkillFindResult] {
         if isRunningUITests {
-            return [SkillFindResult(name: "vercel-labs/agent-skills@pptx", installs: "209.3K", url: "")]
+            return [SkillFindResult(name: "vercel-labs/ai-provider-skills@pptx", installs: "209.3K", url: "")]
         }
         let response = try await makeClient().findSkills(query: query)
         guard response.code == 0 else {
@@ -1592,7 +1592,7 @@ final class AppModel: ObservableObject {
                 name: "quartet-workflow",
                 path: "/ui-test/.agents/skills/quartet-workflow",
                 scope: "global",
-                agents: ["Claude Code", "Codex"],
+                aiProviders: ["Claude Code", "Codex"],
                 source: "quartet/skill",
                 sourceUrl: nil,
                 sourceType: "local"
@@ -1657,25 +1657,25 @@ final class AppModel: ObservableObject {
         return config
     }
 
-    func relinkACPThoughtLevels(agentType: String, modelID: String) async throws -> AgentThoughtLevelState {
+    func relinkACPThoughtLevels(aiProviderType: String, modelID: String) async throws -> AIProviderThoughtLevelState {
         if isRunningUITests {
-            return AgentThoughtLevelState(
-                availableThoughtLevels: [AgentOption(id: "medium", name: "标准", description: nil)],
+            return AIProviderThoughtLevelState(
+                availableThoughtLevels: [AIProviderOption(id: "medium", name: "标准", description: nil)],
                 currentThoughtLevelId: "medium"
             )
         }
         let response = try await makeClient().setACPConfig(SetACPConfigRequest(
             target: .model,
-            agentType: agentType,
+            aiProviderType: aiProviderType,
             model: modelID
         ))
         guard response.code == 0 else {
             throw APIError(
                 summary: "无法刷新思考等级",
-                detail: "POST /api/v1/agent/config 返回 code=\(response.code)。"
+                detail: "POST /api/v1/ai-provider/config 返回 code=\(response.code)。"
             )
         }
-        return response.thoughtLevels ?? AgentThoughtLevelState(
+        return response.thoughtLevels ?? AIProviderThoughtLevelState(
             availableThoughtLevels: [],
             currentThoughtLevelId: ""
         )
@@ -1683,18 +1683,18 @@ final class AppModel: ObservableObject {
 
     func setACPConfig(_ request: SetACPConfigRequest) async throws -> SetACPConfigResponse {
         if isRunningUITests {
-            let models = AgentModelState(
+            let models = AIProviderModelState(
                 availableModels: [
-                    AgentModel(modelId: "gpt-5.6", name: "GPT-5.6", description: "默认模型"),
-                    AgentModel(modelId: "gpt-5.4", name: "GPT-5.4", description: "快速模型")
+                    AIProviderModel(modelId: "gpt-5.6", name: "GPT-5.6", description: "默认模型"),
+                    AIProviderModel(modelId: "gpt-5.4", name: "GPT-5.4", description: "快速模型")
                 ],
                 currentModelId: request.model ?? "gpt-5.6"
             )
-            let thoughtLevels = AgentThoughtLevelState(
+            let thoughtLevels = AIProviderThoughtLevelState(
                 availableThoughtLevels: [
-                    AgentOption(id: "low", name: "快速", description: nil),
-                    AgentOption(id: "medium", name: "标准", description: nil),
-                    AgentOption(id: "high", name: "深入", description: nil)
+                    AIProviderOption(id: "low", name: "快速", description: nil),
+                    AIProviderOption(id: "medium", name: "标准", description: nil),
+                    AIProviderOption(id: "high", name: "深入", description: nil)
                 ],
                 currentThoughtLevelId: request.thoughtLevel ?? "medium"
             )
@@ -1708,8 +1708,8 @@ final class AppModel: ObservableObject {
         let response = try await makeClient().setACPConfig(request)
         guard response.code == 0 else {
             throw APIError(
-                summary: "无法切换 Agent 配置",
-                detail: "POST /api/v1/agent/config 返回 code=\(response.code)。"
+                summary: "无法切换 AI 提供商配置",
+                detail: "POST /api/v1/ai-provider/config 返回 code=\(response.code)。"
             )
         }
         return response
@@ -1802,14 +1802,14 @@ final class AppModel: ObservableObject {
         guard let values = defaults.dictionary(
             forKey: StorageKey.lastNewConversationConfiguration(for: serverAddress, username: username)
         ),
-        let agentID = values["agentID"] as? String,
+        let aiProviderID = values["aiProviderID"] as? String,
         let modelID = values["modelID"] as? String,
         let modeID = values["modeID"] as? String,
         let thoughtLevelID = values["thoughtLevelID"] as? String else {
             return nil
         }
         return NewConversationConfiguration(
-            agentID: agentID,
+            aiProviderID: aiProviderID,
             modelID: modelID,
             modeID: modeID,
             thoughtLevelID: thoughtLevelID
@@ -1819,7 +1819,7 @@ final class AppModel: ObservableObject {
     func recordNewConversationConfiguration(_ configuration: NewConversationConfiguration) {
         defaults.set(
             [
-                "agentID": configuration.agentID,
+                "aiProviderID": configuration.aiProviderID,
                 "modelID": configuration.modelID,
                 "modeID": configuration.modeID,
                 "thoughtLevelID": configuration.thoughtLevelID,
@@ -1950,13 +1950,13 @@ final class AppModel: ObservableObject {
 
     var currentConnectionGeneration: UInt64 { connectionGeneration }
 
-    func agentProxyBinding(agentID: String) async throws -> AgentProxyBindingStatus {
+    func aiProviderProxyBinding(aiProviderID: String) async throws -> AIProviderProxyBindingStatus {
         if isRunningUITests {
-            return AgentProxyBindingStatus(
+            return AIProviderProxyBindingStatus(
                 status: .uninstalled, address: nil, nodeName: nil, error: nil, bound: false, bypassAll: false
             )
         }
-        return try await makeClient().agentProxyBinding(agentID: agentID)
+        return try await makeClient().aiProviderProxyBinding(aiProviderID: aiProviderID)
     }
 
     func apnsDeviceSettings() async throws -> APNSDeviceSettings {
@@ -2129,24 +2129,24 @@ final class AppModel: ObservableObject {
         }
     }
 
-    func saveWorkspaceDefaults(workspaceID: String, agent: String, model: String) async throws {
+    func saveWorkspaceDefaults(workspaceID: String, aiProvider: String, model: String) async throws {
         if isRunningUITests { return }
         guard let index = workspaces.firstIndex(where: { $0.id == workspaceID }) else {
             throw APIError(summary: "工作空间不存在", detail: "未找到工作空间 \(workspaceID)")
         }
-        let available = try await makeClient().agents().agentList.first { candidate in
-            candidate.available && (candidate.agentId == agent || candidate.type == agent)
+        let available = try await makeClient().aiProviders().aiProviderList.first { candidate in
+            candidate.available && (candidate.aiProviderId == aiProvider || candidate.type == aiProvider)
         }
         guard let available else {
-            throw APIError(summary: "Agent 不可用", detail: "Agent \(agent) 不存在或当前不可用。")
+            throw APIError(summary: "AI 提供商不可用", detail: "AI 提供商 \(aiProvider) 不存在或当前不可用。")
         }
-        let canonicalAgent = available.agentId
+        let canonicalAIProvider = available.aiProviderId
         let validModel = available.models?.availableModels.contains(where: { $0.modelId == model }) == true
             ? model
             : ""
         let saved = try await makeClient().updateWorkspaceDefaults(
             workspaces[index],
-            defaultAgent: canonicalAgent,
+            defaultAIProvider: canonicalAIProvider,
             defaultModel: validModel
         )
         workspaces[index] = saved
@@ -2525,13 +2525,13 @@ final class AppModel: ObservableObject {
             WorkspaceSummary(
                 id: "ws-studio", version: 1, title: "Quartet Studio",
                 description: "主工作空间", workdir: "/workspace/quartet",
-                defaultAgent: "trae", defaultModel: "gpt-5.6", color: "18B8A7",
+                defaultAIProvider: "trae", defaultModel: "gpt-5.6", color: "18B8A7",
                 favorite: true, sortOrder: 0, createdAt: now - 86_400_000, updatedAt: now
             ),
             WorkspaceSummary(
                 id: "ws-lab", version: 1, title: "实验室",
                 description: "实验任务", workdir: "/workspace/lab",
-                defaultAgent: "trae", defaultModel: "gpt-5.4", color: "F2A83B",
+                defaultAIProvider: "trae", defaultModel: "gpt-5.4", color: "F2A83B",
                 favorite: false, sortOrder: 1, createdAt: now - 43_200_000, updatedAt: now
             )
         ]
@@ -2541,7 +2541,7 @@ final class AppModel: ObservableObject {
                 status: "running", mode: "interactive", workspaceId: "ws-studio",
                 workdir: "/workspace/quartet", createdAt: now - 900_000, updatedAt: now - 15_000,
                 pinnedAt: now - 800_000, sessionCount: 2, scheduleId: nil, shareToken: nil,
-                agentId: "trae", acpMode: "default", acpThoughtLevel: "medium"
+                aiProviderId: "trae", acpMode: "default", acpThoughtLevel: "medium"
             ),
             JobSummary(
                 id: "job-graph-waiting", title: "发布前检查流水线", modelId: nil,
@@ -2554,7 +2554,7 @@ final class AppModel: ObservableObject {
                 status: "completed", mode: "interactive", workspaceId: "ws-lab",
                 workdir: "/workspace/lab", createdAt: now - 7_200_000, updatedAt: now - 1_800_000,
                 pinnedAt: nil, sessionCount: 1, scheduleId: "nightly-ui", shareToken: nil,
-                agentId: "trae", acpMode: "default", acpThoughtLevel: "medium"
+                aiProviderId: "trae", acpMode: "default", acpThoughtLevel: "medium"
             )
         ]
         if uiTestScenario == "--ui-testing-docked-tabbar" {
@@ -2573,7 +2573,7 @@ final class AppModel: ObservableObject {
                     sessionCount: 1,
                     scheduleId: nil,
                     shareToken: nil,
-                    agentId: "trae",
+                    aiProviderId: "trae",
                     acpMode: "default",
                     acpThoughtLevel: "medium"
                 )
@@ -2597,67 +2597,67 @@ final class AppModel: ObservableObject {
     }
 
 #if DEBUG
-    private func uiTestManagedAgentCatalogItems() throws -> [AgentCatalogItem] {
-        var items: [AgentCatalogItem] = [
-            try AgentCatalogItem.uiTest(agentId: "trae", displayName: "TraeCode"),
-            try AgentCatalogItem.uiTest(agentId: "codex", displayName: "Codex"),
-            try AgentCatalogItem.uiTest(agentId: "manual-agent", displayName: "Manual Agent"),
+    private func uiTestManagedAIProviderCatalogItems() throws -> [AIProviderCatalogItem] {
+        var items: [AIProviderCatalogItem] = [
+            try AIProviderCatalogItem.uiTest(aiProviderId: "trae", displayName: "TraeCode"),
+            try AIProviderCatalogItem.uiTest(aiProviderId: "codex", displayName: "Codex"),
+            try AIProviderCatalogItem.uiTest(aiProviderId: "manual-ai-provider", displayName: "Manual AI Provider"),
         ]
-        if uiTestScenario == "--ui-testing-agent-upgrade-failures" {
-            items.insert(try AgentCatalogItem.uiTest(agentId: "after-conflict", displayName: "After Conflict"), at: 2)
+        if uiTestScenario == "--ui-testing-ai-provider-upgrade-failures" {
+            items.insert(try AIProviderCatalogItem.uiTest(aiProviderId: "after-conflict", displayName: "After Conflict"), at: 2)
         }
         return items
     }
 
-    private func uiTestManagedAgentVersions() throws -> AgentVersionCheckResponse {
-        var agents: [AgentVersionInfo] = [
-            try AgentVersionInfo.uiTest(
-                agentId: "trae",
-                updateAvailable: !uiTestUpgradedAgentIDs.contains("trae"),
+    private func uiTestManagedAIProviderVersions() throws -> AIProviderVersionCheckResponse {
+        var aiProviders: [AIProviderVersionInfo] = [
+            try AIProviderVersionInfo.uiTest(
+                aiProviderId: "trae",
+                updateAvailable: !uiTestUpgradedAIProviderIDs.contains("trae"),
                 upgradeSupported: true
             ),
-            try AgentVersionInfo.uiTest(
-                agentId: "codex",
-                updateAvailable: !uiTestUpgradedAgentIDs.contains("codex"),
+            try AIProviderVersionInfo.uiTest(
+                aiProviderId: "codex",
+                updateAvailable: !uiTestUpgradedAIProviderIDs.contains("codex"),
                 upgradeSupported: true
             ),
         ]
-        if uiTestScenario == "--ui-testing-agent-upgrade-failures" {
-            agents.append(try .uiTest(agentId: "after-conflict", updateAvailable: true, upgradeSupported: true))
+        if uiTestScenario == "--ui-testing-ai-provider-upgrade-failures" {
+            aiProviders.append(try .uiTest(aiProviderId: "after-conflict", updateAvailable: true, upgradeSupported: true))
         }
-        agents.append(try .uiTest(agentId: "manual-agent", updateAvailable: true, upgradeSupported: false))
-        return AgentVersionCheckResponse(
+        aiProviders.append(try .uiTest(aiProviderId: "manual-ai-provider", updateAvailable: true, upgradeSupported: false))
+        return AIProviderVersionCheckResponse(
             code: 0,
             checkedAt: Int64(Date().timeIntervalSince1970 * 1_000),
-            agents: agents
+            aiProviders: aiProviders
         )
     }
 
-    private func uiTestManagedAgentUpgrade(agentID: String) throws -> AgentInstallResponse {
-        if uiTestScenario == "--ui-testing-agent-upgrade-failures" {
-            if agentID == "codex" {
+    private func uiTestManagedAIProviderUpgrade(aiProviderID: String) throws -> AIProviderInstallResponse {
+        if uiTestScenario == "--ui-testing-ai-provider-upgrade-failures" {
+            if aiProviderID == "codex" {
                 throw APIError(
-                    summary: "升级 Agent 失败",
-                    detail: "模拟网络错误：保留完整错误并继续后续 Agent。"
+                    summary: "升级 AI 提供商失败",
+                    detail: "模拟网络错误：保留完整错误并继续后续 AI 提供商。"
                 )
             }
-            if agentID == "trae" {
+            if aiProviderID == "trae" {
                 throw APIError(
                     summary: "Quartet 请求失败",
-                    detail: "POST /api/v1/agent/trae/upgrade\nHTTP 409\n\n{\"code\":-1,\"msg\":\"another agent install is already in progress\"}",
+                    detail: "POST /api/v1/ai-provider/trae/upgrade\nHTTP 409\n\n{\"code\":-1,\"msg\":\"another AI Provider install is already in progress\"}",
                     requestWasRejected: true,
                     httpStatusCode: 409
                 )
             }
         }
-        uiTestUpgradedAgentIDs.insert(agentID)
+        uiTestUpgradedAIProviderIDs.insert(aiProviderID)
         let object: [String: Any] = [
             "code": 0,
             "result": [
-                "agent_id": agentID,
+                "ai_provider_id": aiProviderID,
                 "steps": [[
-                    "display": "npm update -g \(agentID)",
-                    "stdout": "updated \(agentID)",
+                    "display": "npm update -g \(aiProviderID)",
+                    "stdout": "updated \(aiProviderID)",
                     "stderr": "",
                     "exit_code": 0,
                     "timed_out": false,
@@ -2668,7 +2668,7 @@ final class AppModel: ObservableObject {
             ],
         ]
         return try JSONDecoder().decode(
-            AgentInstallResponse.self,
+            AIProviderInstallResponse.self,
             from: JSONSerialization.data(withJSONObject: object)
         )
     }
@@ -2792,7 +2792,7 @@ final class AppModel: ObservableObject {
     }
 
     private func uiTestActivityStats(
-        _ report: UsageStatsReport, workspaceId: String?, agentId: String?, pastDay: Bool, compare: Bool
+        _ report: UsageStatsReport, workspaceId: String?, aiProviderId: String?, pastDay: Bool, compare: Bool
     ) -> UsageStatsReport {
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: Date())
@@ -2802,7 +2802,7 @@ final class AppModel: ObservableObject {
         let unit: Calendar.Component = pastDay ? .hour : .day
         let steps = min(100, max(-1, calendar.dateComponents([unit], from: start, to: end).value(for: unit) ?? 0))
         let scopedWorkspaces = report.byWorkspace.filter { row in
-            (workspaceId?.isEmpty != false || workspaceId == row.workspaceId) && (agentId?.isEmpty != false || agentId == "codex")
+            (workspaceId?.isEmpty != false || workspaceId == row.workspaceId) && (aiProviderId?.isEmpty != false || aiProviderId == "codex")
         }
         let workspaceIdForModel = ["gpt-5.6": "ws-studio", "gpt-5.4": "ws-lab"]
         let allowed = Set(scopedWorkspaces.map(\.workspaceId))
@@ -2831,7 +2831,7 @@ final class AppModel: ObservableObject {
             }
             return UsageActivityPeriod(
                 startAt: Int64(date.timeIntervalSince1970 * 1_000), date: key,
-                totals: totals, models: models, agentTokens: ["codex": totals.tokens.total],
+                totals: totals, models: models, aiProviderTokens: ["codex": totals.tokens.total],
                 workspaces: workspaces, tools: workspaces.isEmpty ? [] : tools, detailedTurns: totals.turnCount
             )
         }
@@ -2843,7 +2843,7 @@ final class AppModel: ObservableObject {
             return workspaceRow(workspace, totals: totals)
         }
         let tracking = UsageActivityReport(
-            hourly: pastDay, totals: totals, periods: periods, agentTokens: ["codex": totals.tokens.total],
+            hourly: pastDay, totals: totals, periods: periods, aiProviderTokens: ["codex": totals.tokens.total],
             sessions: totals.turnCount > 0 ? active.count : nil, detailedTurns: totals.turnCount
         )
         return UsageStatsReport(
@@ -2905,17 +2905,17 @@ final class AppModel: ObservableObject {
             let totals = hasUsage ? usage(tokens * 100, 1) : .empty
             return UsageDashboardPeriod(
                 startAt: Int64(date.timeIntervalSince1970 * 1_000),
-                date: StatsFormat.dateKey(date), agents: hasUsage ? ["codex": totals] : nil, totals: totals
+                date: StatsFormat.dateKey(date), aiProviders: hasUsage ? ["codex": totals] : nil, totals: totals
             )
         }
         let tokens = periods.reduce(0) { $0 + $1.totals.tokens }
         guard tokens > 0 else {
-            return UsageDashboardReport(hourly: pastDay, totals: .empty, agents: [:], models: [], periods: periods, pricingError: nil)
+            return UsageDashboardReport(hourly: pastDay, totals: .empty, aiProviders: [:], models: [], periods: periods, pricingError: nil)
         }
         let totals = usage(tokens, periods.filter { $0.totals.tokens > 0 }.count)
         return UsageDashboardReport(
-            hourly: pastDay, totals: totals, agents: ["codex": totals],
-            models: [UsageDashboardModel(agentId: "codex", modelId: "gpt-5.6", totals: totals)],
+            hourly: pastDay, totals: totals, aiProviders: ["codex": totals],
+            models: [UsageDashboardModel(aiProviderId: "codex", modelId: "gpt-5.6", totals: totals)],
             periods: periods, pricingError: nil
         )
     }
@@ -2935,7 +2935,7 @@ final class AppModel: ObservableObject {
           "sessionIds": ["session-1"],
           "graphSessionIds": [],
           "firstModelId": "\(summary.modelId ?? "gpt-5.6")",
-          "initialAgentId": "trae",
+          "initialAIProviderId": "trae",
           "lastEventSeq": 42
         }
         """
@@ -3150,7 +3150,7 @@ final class AppModel: ObservableObject {
         }
         let summary = detail.summary
         return (ChatRoute(
-            summary: summary, agentType: summary.agentId, modelID: summary.modelId, modeID: summary.acpMode,
+            summary: summary, aiProviderType: summary.aiProviderId, modelID: summary.modelId, modeID: summary.acpMode,
             thoughtLevelID: summary.acpThoughtLevel, targetSessionID: destination.sessionID
         ), detail)
     }
@@ -3500,7 +3500,7 @@ final class AppModel: ObservableObject {
         static let lastSuccessfulSyncAt = "quartet.lastSuccessfulSyncAt"
         static let credentialCacheNamespace = "quartet.credentialCacheNamespace"
         static let messagePresetCacheUserID = "quartet.messagePresetCache.userID"
-        static let legacyTokenAccount = "agent-auth-token"
+        static let legacyTokenAccount = "ai-provider-auth-token"
 
         static func conversationHome(for account: ConversationHomeAccount, workspaceID: String? = nil) -> String {
             let scope = "\(account.serverAddress)|\(account.userID)"
@@ -3551,7 +3551,7 @@ final class AppModel: ObservableObject {
         }
 
         static func legacyTokenAccount(for serverAddress: String) -> String {
-            "agent-auth-token|\(connectionIdentity(for: serverAddress) ?? "invalid-server")"
+            "ai-provider-auth-token|\(connectionIdentity(for: serverAddress) ?? "invalid-server")"
         }
 
         static func connectionIdentity(for serverAddress: String) -> String? {

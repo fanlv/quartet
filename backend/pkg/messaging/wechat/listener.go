@@ -341,7 +341,7 @@ func renderImageItem(ctx context.Context, messageID string, itemIdx int, img *il
 
 // renderFileItem downloads a generic file attachment and returns
 // a markdown link "[foo.pdf](</abs/path>)". On failure it degrades to
-// "[foo.pdf](#)" so the agent still sees the intended filename.
+// "[foo.pdf](#)" so the AI Provider still sees the intended filename.
 func renderFileItem(ctx context.Context, messageID string, itemIdx int, f *ilink.FileItem) string {
 	name := "未知文件"
 	if f != nil && f.FileName != "" {

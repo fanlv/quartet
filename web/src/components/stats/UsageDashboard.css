@@ -118,7 +118,7 @@
 }
 
 .usage-headline-meta,
-.usage-agent-meta {
+.usage-ai-provider-meta {
   display: flex;
   flex-wrap: wrap;
   gap: 2px 8px;
@@ -131,14 +131,14 @@
 .usage-pricing-error summary { cursor: pointer; color: var(--muted); }
 .usage-pricing-error div { overflow-wrap: anywhere; white-space: pre-wrap; }
 
-.usage-agents {
+.usage-ai-providers {
   display: grid;
   gap: 14px;
   list-style: none;
   margin-top: 18px;
 }
 
-.usage-agent-row {
+.usage-ai-provider-row {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
@@ -146,11 +146,11 @@
   font-size: var(--text-body);
 }
 
-.usage-agent-row strong { white-space: nowrap; font-weight: 650; }
-.usage-agent-name,
+.usage-ai-provider-row strong { white-space: nowrap; font-weight: 650; }
+.usage-ai-provider-name,
 .usage-detail-label { display: flex; min-width: 0; align-items: center; gap: 7px; overflow-wrap: anywhere; }
 .usage-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
-.usage-agent-icon { display: block; width: 16px; height: 16px; object-fit: contain; border-radius: 3px; flex: none; }
+.usage-ai-provider-icon { display: block; width: 16px; height: 16px; object-fit: contain; border-radius: 3px; flex: none; }
 
 .usage-chart-plot { min-width: 0; overflow: hidden; }
 .usage-chart-plot svg { display: block; }

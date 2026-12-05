@@ -1,7 +1,7 @@
 // Installed-skill list for the chat input's "/" completion and skill-name
 // highlighting. Backed by GET /api/v1/skills/list, which is scoped: the global
-// scope is shared by every agent run, while the project scope belongs to one
-// workspace directory (ACP agents run with the workspace workdir as their cwd,
+// scope is shared by every AI Provider run, while the project scope belongs to one
+// workspace directory (ACP AI Providers run with the workspace workdir as their cwd,
 // so only that directory's project skills are loadable).
 //
 // Results are cached at module level, keyed by workspace, so remounting
@@ -13,7 +13,7 @@ export interface SkillInfo {
   name: string;
   path: string;
   scope: string;
-  agents: string[];
+  aiProviders: string[];
   source?: string;
   sourceUrl?: string;
   sourceType?: string;
@@ -59,7 +59,7 @@ export async function fetchSkillScope(global: boolean, workspaceId?: string): Pr
 }
 
 /** Merge global + project scopes into one deduped, sorted list. Project scope
- *  wins on name conflicts because that is what the agent's own resolution does. */
+ *  wins on name conflicts because that is what the aiProvider's own resolution does. */
 function mergeScopes(global: SkillInfo[], project: SkillInfo[]): SkillInfo[] {
   const byName = new Map<string, SkillInfo>();
   for (const s of [...global, ...project]) {
@@ -68,9 +68,9 @@ function mergeScopes(global: SkillInfo[], project: SkillInfo[]): SkillInfo[] {
   return [...byName.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
-/** Skills visible to an agent running in workspaceId: global plus that
+/** Skills visible to an AI Provider running in workspaceId: global plus that
  *  workspace's project skills. Without a workspaceId only global is returned —
- *  guessing a project directory would list skills the agent cannot load. */
+ *  guessing a project directory would list skills the aiProvider cannot load. */
 export function fetchSkills(workspaceId?: string): Promise<SkillInfo[]> {
   const key = workspaceId || '';
   const cached = cachedSkills.get(key);

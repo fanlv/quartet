@@ -24,10 +24,10 @@ type ScopeTab = 'project' | 'global';
 
 const API_BASE = '/api/v1/skills';
 
-// Agent targets offered by the install modal. `slug` is what `skills add -a`
+// AI Provider targets offered by the install modal. `slug` is what `skills add -a`
 // accepts; `label` mirrors the display name the CLI reports back in the skill
 // list. `preselected` entries are the ones this project installs to by default.
-const AGENT_TARGETS: { slug: string; label: string; preselected?: boolean }[] = [
+const AI_PROVIDER_TARGETS: { slug: string; label: string; preselected?: boolean }[] = [
   { slug: 'codex', label: 'Codex', preselected: true },
   { slug: 'claude-code', label: 'Claude Code', preselected: true },
   { slug: 'trae-cn', label: 'Trae CN', preselected: true },
@@ -39,21 +39,21 @@ const AGENT_TARGETS: { slug: string; label: string; preselected?: boolean }[] = 
   { slug: 'trae', label: 'Trae' },
 ];
 
-const DEFAULT_AGENTS = AGENT_TARGETS.filter((a) => a.preselected).map((a) => a.slug);
+const DEFAULT_AI_PROVIDERS = AI_PROVIDER_TARGETS.filter((a) => a.preselected).map((a) => a.slug);
 
 const READY_POLL_DELAY_MS = 500;
 // ~90s of polling: comfortably longer than the backend's own CLI timeout.
 const READY_POLL_ATTEMPTS = 180;
 
-// `skills add --all` installs to every agent the CLI knows about (50+), so the
+// `skills add --all` installs to every AI Provider the CLI knows about (50+), so the
 // full tag list would dwarf the rest of the card. Show a readable slice and let
 // the user expand on demand.
-const AGENT_TAG_PREVIEW = 6;
+const AI_PROVIDER_TAG_PREVIEW = 6;
 
-/** Agent identifiers appear as slugs on install ("claude-code") and as display
+/** AI Provider identifiers appear as slugs on install ("claude-code") and as display
  *  names in the listing ("Claude Code"); fold both to one comparable form so
  *  the filter box matches either spelling. */
-function normalizeAgent(value: string): string {
+function normalizeAIProvider(value: string): string {
   return value.toLowerCase().replace(/[^a-z0-9]/g, '');
 }
 
@@ -63,25 +63,25 @@ function workspaceLabel(ws: WorkspaceOption): string {
   return title || ws.workdir || ws.id;
 }
 
-/** Agent tag row for one skill, collapsed to a preview slice by default. */
-function SkillAgentTags({ agents }: { agents: string[] }) {
+/** AI Provider tag row for one skill, collapsed to a preview slice by default. */
+function SkillAIProviderTags({ aiProviders }: { aiProviders: string[] }) {
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState(false);
-  const hidden = agents.length - AGENT_TAG_PREVIEW;
-  const shown = expanded ? agents : agents.slice(0, AGENT_TAG_PREVIEW);
+  const hidden = aiProviders.length - AI_PROVIDER_TAG_PREVIEW;
+  const shown = expanded ? aiProviders : aiProviders.slice(0, AI_PROVIDER_TAG_PREVIEW);
   return (
-    <div className="skill-card-agents">
-      <span className="skill-agents-label">Agent:</span>
-      {shown.map((agent) => (
-        <span key={agent} className="skill-agent-tag">{agent}</span>
+    <div className="skill-card-ai-providers">
+      <span className="skill-ai-providers-label">AIProvider:</span>
+      {shown.map((aiProvider) => (
+        <span key={aiProvider} className="skill-ai-provider-tag">{aiProvider}</span>
       ))}
       {hidden > 0 && (
         <button
           type="button"
-          className="skill-agent-tag skill-agent-tag-toggle"
+          className="skill-ai-provider-tag skill-ai-provider-tag-toggle"
           onClick={() => setExpanded((v) => !v)}
         >
-          {expanded ? t('settings.skill.agentsCollapse') : t('settings.skill.agentsMore', { count: hidden })}
+          {expanded ? t('settings.skill.aiProvidersCollapse') : t('settings.skill.aiProvidersMore', { count: hidden })}
         </button>
       )}
     </div>
@@ -99,7 +99,7 @@ export function SkillSettings({ workspaceId }: { workspaceId?: string }) {
   const [error, setError] = useState<string | null>(null);
   const [filterText, setFilterText] = useState('');
 
-  // Project scope belongs to one workspace directory: ACP agents run with the
+  // Project scope belongs to one workspace directory: ACP AI Providers run with the
   // workspace workdir as their cwd, so those are the only project skills they
   // can load. The backend refuses project-scope calls without a workspace.
   const [workspaces, setWorkspaces] = useState<WorkspaceOption[]>([]);
@@ -110,7 +110,7 @@ export function SkillSettings({ workspaceId }: { workspaceId?: string }) {
   const [addPackage, setAddPackage] = useState('');
   const [addGlobal, setAddGlobal] = useState(false);
   const [adding, setAdding] = useState(false);
-  const [addAgents, setAddAgents] = useState<string[]>([...DEFAULT_AGENTS]);
+  const [addAIProviders, setAddAIProviders] = useState<string[]>([...DEFAULT_AI_PROVIDERS]);
 
   // Search state
   const [searchQuery, setSearchQuery] = useState('');
@@ -209,13 +209,13 @@ export function SkillSettings({ workspaceId }: { workspaceId?: string }) {
   const filteredSkills = useMemo(() => {
     if (!filterText.trim()) return skills;
     const keyword = filterText.trim().toLowerCase();
-    const agentKeyword = normalizeAgent(keyword);
+    const aiProviderKeyword = normalizeAIProvider(keyword);
     return skills.filter(
       (s) =>
         s.name.toLowerCase().includes(keyword) ||
         s.path.toLowerCase().includes(keyword) ||
         s.source?.toLowerCase().includes(keyword) ||
-        (!!agentKeyword && s.agents?.some((a) => normalizeAgent(a).includes(agentKeyword)))
+        (!!aiProviderKeyword && s.aiProviders?.some((a) => normalizeAIProvider(a).includes(aiProviderKeyword)))
     );
   }, [skills, filterText]);
 
@@ -362,7 +362,7 @@ export function SkillSettings({ workspaceId }: { workspaceId?: string }) {
       const resp = await fetch(`${API_BASE}/add`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ package: pkgName, agents: addAgents, ...payload }),
+        body: JSON.stringify({ package: pkgName, aiProviders: addAIProviders, ...payload }),
       });
       await readCommandResult(resp, 'settings.skill.installFailed');
       setMessage({ type: 'success', text: t('settings.skill.installed', { name: pkgName }) });
@@ -506,7 +506,7 @@ export function SkillSettings({ workspaceId }: { workspaceId?: string }) {
               onClick={() => {
                 setShowAddModal(true);
                 setAddGlobal(scope === 'global');
-                setAddAgents([...DEFAULT_AGENTS]);
+                setAddAIProviders([...DEFAULT_AI_PROVIDERS]);
               }}
               disabled={!canManage || busy}
               title={canManage ? undefined : t('settings.skill.manageDenied')}
@@ -644,7 +644,7 @@ export function SkillSettings({ workspaceId }: { workspaceId?: string }) {
                 </div>
                 {skill.source && (
                   <div className="skill-card-source">
-                    <span className="skill-agents-label">{t('settings.skill.source')}:</span>
+                    <span className="skill-ai-providers-label">{t('settings.skill.source')}:</span>
                     {skill.sourceUrl ? (
                       <a href={skill.sourceUrl} target="_blank" rel="noreferrer noopener">{skill.source}</a>
                     ) : (
@@ -652,8 +652,8 @@ export function SkillSettings({ workspaceId }: { workspaceId?: string }) {
                     )}
                   </div>
                 )}
-                {skill.agents && skill.agents.length > 0 && (
-                  <SkillAgentTags agents={skill.agents} />
+                {skill.aiProviders && skill.aiProviders.length > 0 && (
+                  <SkillAIProviderTags aiProviders={skill.aiProviders} />
                 )}
               </div>
             ))
@@ -735,22 +735,22 @@ export function SkillSettings({ workspaceId }: { workspaceId?: string }) {
               )}
 
               <div className="form-group">
-                <label className="form-label">{t('settings.skill.installModal.installToAgents')}</label>
-                <div className="skill-agents-select">
-                  {AGENT_TARGETS.map((agent) => (
-                    <label key={agent.slug} className="skill-agent-checkbox">
+                <label className="form-label">{t('settings.skill.installModal.installToAIProviders')}</label>
+                <div className="skill-ai-providers-select">
+                  {AI_PROVIDER_TARGETS.map((aiProvider) => (
+                    <label key={aiProvider.slug} className="skill-ai-provider-checkbox">
                       <input
                         type="checkbox"
-                        checked={addAgents.includes(agent.slug)}
+                        checked={addAIProviders.includes(aiProvider.slug)}
                         onChange={(e) => {
-                          setAddAgents((prev) =>
+                          setAddAIProviders((prev) =>
                             e.target.checked
-                              ? [...prev, agent.slug]
-                              : prev.filter((a) => a !== agent.slug)
+                              ? [...prev, aiProvider.slug]
+                              : prev.filter((a) => a !== aiProvider.slug)
                           );
                         }}
                       />
-                      <span>{agent.label}</span>
+                      <span>{aiProvider.label}</span>
                     </label>
                   ))}
                 </div>

@@ -138,8 +138,8 @@ func TestResumeRejectsRunning(t *testing.T) {
 // siblings) into the archive, while session-less instances are dropped silently.
 // This backs the Chat sidebar's prior-attempt conversation list across a resume.
 func TestResetArchivesSessionedInstances(t *testing.T) {
-	// A loop (loop-1) with: a succeeded Agent (prompt-ok, has session), a failed
-	// Agent (prompt-bad, has session), and a succeeded If-Else (no session). With
+	// A loop (loop-1) with: a succeeded AI Provider (prompt-ok, has session), a failed
+	// AI Provider (prompt-bad, has session), and a succeeded If-Else (no session). With
 	// no persisted loop scope (nil loopState), the failed instance forces a
 	// wholesale reset of the whole loop subtree (the fallback path).
 	loopKey := func(node string) model.GraphInstanceKey {

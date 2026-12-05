@@ -192,50 +192,50 @@ final class QuartetUITests: XCTestCase {
         )
     }
 
-    func testAgentManagementMoreMenuAndSingleUpgrade() {
+    func testAIProviderManagementMoreMenuAndSingleUpgrade() {
         launchDashboard()
 
         app.buttons["main-tab-4"].tap()
         XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 3))
 
-        XCTAssertTrue(app.staticTexts["Agent 管理"].exists)
-        XCTAssertTrue(app.buttons["settings-agent-catalog"].exists)
-        XCTAssertTrue(app.buttons["settings-agent-environment"].exists)
-        XCTAssertTrue(app.buttons["settings-agent-defaults"].exists)
-        XCTAssertTrue(app.buttons["settings-agent-roles"].exists)
+        XCTAssertTrue(app.staticTexts["AI 提供商"].exists)
+        XCTAssertTrue(app.buttons["settings-ai-provider-catalog"].exists)
+        XCTAssertTrue(app.buttons["settings-ai-provider-environment"].exists)
+        XCTAssertTrue(app.buttons["settings-ai-provider-defaults"].exists)
+        XCTAssertTrue(app.buttons["settings-ai-provider-roles"].exists)
 
-        app.buttons["settings-agent-catalog"].tap()
+        app.buttons["settings-ai-provider-catalog"].tap()
         XCTAssertTrue(app.navigationBars["安装与升级"].waitForExistence(timeout: 3))
-        XCTAssertTrue(app.buttons["agent-catalog-upgrade-all"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["ai-provider-catalog-upgrade-all"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["2 个可更新"].exists)
 
-        let summary = app.descendants(matching: .any)["agent-catalog-summary-trae"]
+        let summary = app.descendants(matching: .any)["ai-provider-catalog-summary-trae"]
         XCTAssertTrue(summary.waitForExistence(timeout: 3))
         XCTAssertTrue(summary.label.contains("已安装"))
-        XCTAssertFalse(app.buttons["agent-catalog-upgrade-trae"].exists)
+        XCTAssertFalse(app.buttons["ai-provider-catalog-upgrade-trae"].exists)
 
-        let toggle = app.buttons["agent-catalog-toggle-trae"]
+        let toggle = app.buttons["ai-provider-catalog-toggle-trae"]
         XCTAssertTrue(toggle.exists)
         toggle.tap()
-        XCTAssertTrue(app.buttons["agent-catalog-upgrade-trae"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["ai-provider-catalog-upgrade-trae"].waitForExistence(timeout: 3))
 
-        let more = app.buttons["agent-catalog-more-trae"]
+        let more = app.buttons["ai-provider-catalog-more-trae"]
         XCTAssertTrue(more.waitForExistence(timeout: 3))
         more.tap()
-        let upgradeAction = app.buttons["agent-catalog-action-upgrade"]
+        let upgradeAction = app.buttons["ai-provider-catalog-action-upgrade"]
         XCTAssertTrue(upgradeAction.waitForExistence(timeout: 3))
         upgradeAction.tap()
-        XCTAssertTrue(app.navigationBars["升级这个 Agent？"].waitForExistence(timeout: 3))
-        XCTAssertTrue(app.buttons["agent-catalog-confirm"].exists)
-        app.buttons["agent-catalog-confirm"].tap()
+        XCTAssertTrue(app.navigationBars["升级这个 AI 提供商？"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["ai-provider-catalog-confirm"].exists)
+        app.buttons["ai-provider-catalog-confirm"].tap()
         XCTAssertTrue(app.staticTexts.matching(
             NSPredicate(format: "label CONTAINS %@", "升级成功")
         ).firstMatch.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["agent-catalog-upgrade-all"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["ai-provider-catalog-upgrade-all"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["1 个可更新"].exists)
     }
 
-    func testAgentManagementSettingsDestinationsAndKeyboard() {
+    func testAIProviderManagementSettingsDestinationsAndKeyboard() {
         launchDashboard()
         app.buttons["main-tab-4"].tap()
         XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 3))
@@ -243,8 +243,8 @@ final class QuartetUITests: XCTestCase {
         XCTAssertTrue(mainTabBar.exists)
         XCTAssertEqual(mainTabBar.frame.maxY, app.frame.maxY, accuracy: 1)
 
-        openAgentSettings("settings-agent-environment", title: "环境变量")
-        let valueField = app.textFields["agent-env-value-field"].firstMatch
+        openAIProviderSettings("settings-ai-provider-environment", title: "环境变量")
+        let valueField = app.textFields["ai-provider-env-value-field"].firstMatch
         XCTAssertTrue(valueField.waitForExistence(timeout: 5))
         valueField.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3))
@@ -269,66 +269,66 @@ final class QuartetUITests: XCTestCase {
         XCTAssertTrue(mainTabBar.exists)
         XCTAssertEqual(mainTabBar.frame.maxY, app.frame.maxY, accuracy: 1)
 
-        openAgentSettings("settings-agent-defaults", title: "默认参数")
-        XCTAssertTrue(app.buttons["agent-defaults-agent-picker"].waitForExistence(timeout: 5))
+        openAIProviderSettings("settings-ai-provider-defaults", title: "默认参数")
+        XCTAssertTrue(app.buttons["ai-provider-defaults-ai-provider-picker"].waitForExistence(timeout: 5))
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 3))
 
-        openAgentSettings("settings-agent-roles", title: "角色分工")
-        XCTAssertTrue(app.buttons["agent-role-title-agent"].waitForExistence(timeout: 5))
+        openAIProviderSettings("settings-ai-provider-roles", title: "角色分工")
+        XCTAssertTrue(app.buttons["ai-provider-role-title-ai-provider"].waitForExistence(timeout: 5))
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 3))
 
-        openAgentSettings("settings-agent-catalog", title: "安装与升级")
-        XCTAssertTrue(app.buttons["agent-catalog-check-versions"].waitForExistence(timeout: 5))
+        openAIProviderSettings("settings-ai-provider-catalog", title: "安装与升级")
+        XCTAssertTrue(app.buttons["ai-provider-catalog-check-versions"].waitForExistence(timeout: 5))
     }
 
-    func testAgentManagementUpgradeAll() {
+    func testAIProviderManagementUpgradeAll() {
         launchDashboard()
         app.buttons["main-tab-4"].tap()
         XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 3))
-        app.buttons["settings-agent-catalog"].tap()
+        app.buttons["settings-ai-provider-catalog"].tap()
         XCTAssertTrue(app.navigationBars["安装与升级"].waitForExistence(timeout: 3))
-        XCTAssertTrue(app.buttons["agent-catalog-upgrade-all"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["ai-provider-catalog-upgrade-all"].waitForExistence(timeout: 5))
 
-        app.buttons["agent-catalog-upgrade-all"].tap()
-        XCTAssertTrue(app.navigationBars["更新全部 Agent？"].waitForExistence(timeout: 3))
+        app.buttons["ai-provider-catalog-upgrade-all"].tap()
+        XCTAssertTrue(app.navigationBars["更新全部 AI 提供商？"].waitForExistence(timeout: 3))
         let confirmation = app.staticTexts.matching(
             NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "TraeCode", "Codex")
         ).firstMatch
         XCTAssertTrue(confirmation.exists)
-        XCTAssertFalse(confirmation.label.contains("Manual Agent"))
-        app.buttons["agent-catalog-confirm"].tap()
+        XCTAssertFalse(confirmation.label.contains("Manual AI Provider"))
+        app.buttons["ai-provider-catalog-confirm"].tap()
         XCTAssertTrue(app.staticTexts["批量更新完成：2 个成功，0 个失败。"].waitForExistence(timeout: 8))
-        XCTAssertTrue(app.descendants(matching: .any)["agent-catalog-result-trae"].exists)
-        XCTAssertTrue(app.descendants(matching: .any)["agent-catalog-result-codex"].exists)
-        XCTAssertFalse(app.descendants(matching: .any)["agent-catalog-result-manual-agent"].exists)
-        XCTAssertTrue(app.buttons["agent-catalog-upgrade-all"].isEnabled == false)
+        XCTAssertTrue(app.descendants(matching: .any)["ai-provider-catalog-result-trae"].exists)
+        XCTAssertTrue(app.descendants(matching: .any)["ai-provider-catalog-result-codex"].exists)
+        XCTAssertFalse(app.descendants(matching: .any)["ai-provider-catalog-result-manual-ai-provider"].exists)
+        XCTAssertTrue(app.buttons["ai-provider-catalog-upgrade-all"].isEnabled == false)
     }
 
-    func testAgentManagementUpgradeAllContinuesAndStopsOnConflict() {
-        app.launchArguments = ["--ui-testing-agent-upgrade-failures"]
+    func testAIProviderManagementUpgradeAllContinuesAndStopsOnConflict() {
+        app.launchArguments = ["--ui-testing-ai-provider-upgrade-failures"]
         app.launch()
         XCTAssertTrue(app.buttons["main-tab-4"].waitForExistence(timeout: 5))
         app.buttons["main-tab-4"].tap()
-        openAgentSettings("settings-agent-catalog", title: "安装与升级")
+        openAIProviderSettings("settings-ai-provider-catalog", title: "安装与升级")
         XCTAssertTrue(app.staticTexts["3 个可更新"].waitForExistence(timeout: 5))
 
-        app.buttons["agent-catalog-upgrade-all"].tap()
-        XCTAssertTrue(app.navigationBars["更新全部 Agent？"].waitForExistence(timeout: 3))
-        app.buttons["agent-catalog-confirm"].tap()
+        app.buttons["ai-provider-catalog-upgrade-all"].tap()
+        XCTAssertTrue(app.navigationBars["更新全部 AI 提供商？"].waitForExistence(timeout: 3))
+        app.buttons["ai-provider-catalog-confirm"].tap()
 
         XCTAssertTrue(app.descendants(matching: .any).matching(
-            NSPredicate(format: "label CONTAINS %@", "模拟网络错误：保留完整错误并继续后续 Agent。")
+            NSPredicate(format: "label CONTAINS %@", "模拟网络错误：保留完整错误并继续后续 AI 提供商。")
         ).firstMatch.waitForExistence(timeout: 8))
         XCTAssertTrue(app.descendants(matching: .any).matching(
             NSPredicate(format: "label CONTAINS %@", "HTTP 409")
         ).firstMatch.exists)
         XCTAssertTrue(app.descendants(matching: .any)["检测到另一个安装任务正在执行，已停止剩余更新。"].exists)
-        XCTAssertFalse(app.descendants(matching: .any)["agent-catalog-result-after-conflict"].exists)
+        XCTAssertFalse(app.descendants(matching: .any)["ai-provider-catalog-result-after-conflict"].exists)
     }
 
-    private func openAgentSettings(_ identifier: String, title: String) {
+    private func openAIProviderSettings(_ identifier: String, title: String) {
         let entry = app.buttons[identifier]
         XCTAssertTrue(entry.waitForExistence(timeout: 3))
         entry.tap()
@@ -650,16 +650,16 @@ final class QuartetUITests: XCTestCase {
 
         let message = app.textFields["new-conversation-message"]
         XCTAssertTrue(message.waitForExistence(timeout: 3))
-        let agentSelector = app.buttons["new-task-agent-selector"]
+        let aiProviderSelector = app.buttons["new-task-ai-provider-selector"]
         let modelSelector = app.buttons["new-task-model-selector"]
-        XCTAssertTrue(agentSelector.waitForExistence(timeout: 3))
-        XCTAssertTrue(agentSelector.label.contains("TraeCode"))
+        XCTAssertTrue(aiProviderSelector.waitForExistence(timeout: 3))
+        XCTAssertTrue(aiProviderSelector.label.contains("TraeCode"))
         XCTAssertTrue(modelSelector.label.contains("GPT-5.6"))
         checkComposerLayout(historyID: "new-task-message-history", sendID: "new-conversation-create", screenshot: "Home")
 
-        agentSelector.tap()
-        XCTAssertTrue(app.navigationBars["选择 Agent"].waitForExistence(timeout: 3))
-        app.buttons["new-task-agent-option-trae"].tap()
+        aiProviderSelector.tap()
+        XCTAssertTrue(app.navigationBars["选择 AI 提供商"].waitForExistence(timeout: 3))
+        app.buttons["new-task-ai-provider-option-trae"].tap()
 
         modelSelector.tap()
         XCTAssertTrue(app.navigationBars["选择模型"].waitForExistence(timeout: 3))
@@ -1148,7 +1148,7 @@ final class QuartetUITests: XCTestCase {
     }
 
     private func checkComposerLayout(historyID: String, sendID: String, screenshot: String) {
-        let refresh = app.buttons["刷新 Agent 用量"]
+        let refresh = app.buttons["刷新 AI 提供商用量"]
         XCTAssertTrue(refresh.waitForExistence(timeout: 3))
         let resources = app.buttons["stats-system-summary"]
         XCTAssertTrue(resources.exists)

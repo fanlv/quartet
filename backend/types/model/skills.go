@@ -6,12 +6,12 @@ type SkillInfo struct {
 	Name  string `json:"name"`
 	Path  string `json:"path"`
 	Scope string `json:"scope"`
-	// Agents holds the CLI's human-readable agent labels ("Claude Code",
+	// AI Providers holds the CLI's human-readable AI Provider labels ("Claude Code",
 	// "Trae CN"), not the slugs accepted by `skills add -a`.
-	Agents     []string `json:"agents"`
-	Source     string   `json:"source,omitempty"`
-	SourceURL  string   `json:"sourceUrl,omitempty"`
-	SourceType string   `json:"sourceType,omitempty"`
+	AIProviders []string `json:"aiProviders"`
+	Source      string   `json:"source,omitempty"`
+	SourceURL   string   `json:"sourceUrl,omitempty"`
+	SourceType  string   `json:"sourceType,omitempty"`
 }
 
 // SkillListResponse is the reply for GET /api/v1/skills/list.
@@ -34,9 +34,9 @@ type SkillAddRequest struct {
 	Global  bool   `json:"global"`
 	// WorkspaceID selects the directory used for project-scope installs. It is
 	// required whenever Global is false: project-scope skills only reach an
-	// agent when they are installed into the workspace the agent runs in.
+	// AI Provider when they are installed into the workspace the AI Provider runs in.
 	WorkspaceID string   `json:"workspaceId"`
-	Agents      []string `json:"agents"`
+	AIProviders []string `json:"aiProviders"`
 	Skills      []string `json:"skills"`
 }
 

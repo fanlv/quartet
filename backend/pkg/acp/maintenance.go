@@ -24,7 +24,7 @@ var runtimeMaintenance = struct {
 	conns   map[*Conn]bool
 }{blocked: map[string]bool{}, running: map[string]map[*runtimeOperation]struct{}{}, conns: map[*Conn]bool{}}
 
-// TrackRuntimeOperation registers work that depends on the current Agent
+// TrackRuntimeOperation registers work that depends on the current AI Provider
 // credentials. A forced update cancels its context and waits for release.
 func TrackRuntimeOperation(ctx context.Context, key string) (context.Context, func(), error) {
 	runtimeMaintenance.Lock()

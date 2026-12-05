@@ -356,7 +356,7 @@ struct APIClient: @unchecked Sendable {
         compareWithPrevious: Bool,
         dashboard: Bool = false,
         workspaceId: String? = nil,
-        agentId: String? = nil,
+        aiProviderId: String? = nil,
         pastDay: Bool = false
     ) async throws -> UsageStatsReport {
         var query: [URLQueryItem] = []
@@ -376,8 +376,8 @@ struct APIClient: @unchecked Sendable {
             query.append(URLQueryItem(name: "dashboard", value: "1"))
         } else {
             query.append(URLQueryItem(name: "activity", value: "1"))
-            if let agentId, !agentId.isEmpty {
-                query.append(URLQueryItem(name: "agentId", value: agentId))
+            if let aiProviderId, !aiProviderId.isEmpty {
+                query.append(URLQueryItem(name: "aiProviderId", value: aiProviderId))
             }
         }
         if let workspaceId, !workspaceId.isEmpty {
@@ -438,41 +438,41 @@ struct APIClient: @unchecked Sendable {
         return report
     }
 
-    func updateWorkspaceDefaults(_ workspace: WorkspaceSummary, defaultAgent: String, defaultModel: String) async throws -> WorkspaceSummary {
+    func updateWorkspaceDefaults(_ workspace: WorkspaceSummary, defaultAIProvider: String, defaultModel: String) async throws -> WorkspaceSummary {
         return try await request(
             path: "api/v1/workspace/\(workspace.id)",
             method: "PATCH",
             body: UpdateWorkspaceRequest(
                 expectedVersion: workspace.version,
-                defaultAgent: defaultAgent,
+                defaultAIProvider: defaultAIProvider,
                 defaultModel: defaultModel
             )
         )
     }
 
-    func agents() async throws -> AgentListResponse {
-        try await request(path: "api/v1/agent/list")
+    func aiProviders() async throws -> AIProviderListResponse {
+        try await request(path: "api/v1/ai-provider/list")
     }
 
-    func agentUsage(provider: String) async throws -> AgentUsageResponse {
+    func aiProviderUsage(provider: String) async throws -> AIProviderUsageResponse {
         try await request(
-            path: "api/v1/agent/usage",
+            path: "api/v1/ai-provider/usage",
             query: [URLQueryItem(name: "type", value: provider)]
         )
     }
 
-    func agentVersion(command: String) async throws -> AgentVersionResponse {
+    func aiProviderVersion(command: String) async throws -> AIProviderVersionResponse {
         try await request(
-            path: "api/v1/agent/version",
+            path: "api/v1/ai-provider/version",
             query: [URLQueryItem(name: "command", value: command)]
         )
     }
 
     func setACPConfig(_ body: SetACPConfigRequest) async throws -> SetACPConfigResponse {
-        try await request(path: "api/v1/agent/config", method: "POST", body: body)
+        try await request(path: "api/v1/ai-provider/config", method: "POST", body: body)
     }
 
-    func agentPreferences() async throws -> AgentPreferencesResponse {
+    func aiProviderPreferences() async throws -> AIProviderPreferencesResponse {
         try await request(path: "api/v1/config/settings/get")
     }
 
@@ -502,7 +502,7 @@ struct APIClient: @unchecked Sendable {
         )
     }
 
-    // MARK: - Agent 管理
+    // MARK: - AI 提供商管理
 
     func storageOverview(refresh: Bool = false) async throws -> StorageOverview {
         try await request(path: refresh ? "api/v1/system/storage/refresh" : "api/v1/system/storage", method: refresh ? "POST" : "GET") { response in
@@ -529,14 +529,14 @@ struct APIClient: @unchecked Sendable {
     }
 
     func codexAccounts() async throws -> CodexAccountsResponse {
-        try await request(path: "api/v1/agent/codex/accounts") { response in
+        try await request(path: "api/v1/ai-provider/codex/accounts") { response in
             response.code == 0 ? nil : "code must equal 0; received \(response.code)"
         }
     }
 
     func codexAccountUsage(liveRevision: String) async throws -> CodexAccountUsageResponse {
         try await request(
-            path: "api/v1/agent/codex/accounts/current/usage",
+            path: "api/v1/ai-provider/codex/accounts/current/usage",
             query: [URLQueryItem(name: "live_revision", value: liveRevision)]
         ) { response in
             response.code == 0 ? nil : "code must equal 0; received \(response.code)"
@@ -545,7 +545,7 @@ struct APIClient: @unchecked Sendable {
 
     func savedCodexAccountUsage(accountID: String, revision: String) async throws -> CodexAccountUsageResponse {
         try await request(
-            path: "api/v1/agent/codex/accounts/\(accountID)/usage",
+            path: "api/v1/ai-provider/codex/accounts/\(accountID)/usage",
             query: [URLQueryItem(name: "revision", value: revision)]
         ) { response in
             response.code == 0 ? nil : "code must equal 0; received \(response.code)"
@@ -553,13 +553,13 @@ struct APIClient: @unchecked Sendable {
     }
 
     func redeemCodexReset(_ body: CodexAccountResetRequest) async throws -> CodexAccountResetResponse {
-        try await request(path: "api/v1/agent/codex/accounts/current/reset", method: "POST", body: body) { response in
+        try await request(path: "api/v1/ai-provider/codex/accounts/current/reset", method: "POST", body: body) { response in
             response.code == 0 ? nil : "code must equal 0; received \(response.code)"
         }
     }
 
     func mutateCodexAccount(action: String, accountID: String? = nil, body: CodexAccountMutation) async throws -> CodexAccountsResponse {
-        let base = "api/v1/agent/codex/accounts"
+        let base = "api/v1/ai-provider/codex/accounts"
         let path: String
         let method: String
         if let accountID {
@@ -575,37 +575,37 @@ struct APIClient: @unchecked Sendable {
     }
 
     func startCodexAccountLogin(_ body: CodexAccountMutation) async throws -> CodexAccountLoginResponse {
-        try await request(path: "api/v1/agent/codex/accounts/login", method: "POST", body: body)
+        try await request(path: "api/v1/ai-provider/codex/accounts/login", method: "POST", body: body)
     }
 
     func codexAccountLogin(id: String) async throws -> CodexAccountLoginResponse {
-        try await request(path: "api/v1/agent/codex/accounts/login/\(id)")
+        try await request(path: "api/v1/ai-provider/codex/accounts/login/\(id)")
     }
 
     func cancelCodexAccountLogin(id: String) async throws {
-        let _: AgentCodeResponse = try await request(path: "api/v1/agent/codex/accounts/login/\(id)/cancel", method: "POST", body: EmptyRequest())
+        let _: AIProviderCodeResponse = try await request(path: "api/v1/ai-provider/codex/accounts/login/\(id)/cancel", method: "POST", body: EmptyRequest())
     }
 
-    func agentCatalogItems() async throws -> AgentCatalogListResponse {
-        try await request(path: "api/v1/agent/catalog") { response in
+    func aiProviderCatalogItems() async throws -> AIProviderCatalogListResponse {
+        try await request(path: "api/v1/ai-provider/catalog") { response in
             response.code == 0 ? nil : "code must equal 0; received \(response.code)"
         }
     }
 
-    func deletedAgentCatalogItems() async throws -> AgentCatalogListResponse {
-        try await request(path: "api/v1/agent/catalog/deleted") { response in
+    func deletedAIProviderCatalogItems() async throws -> AIProviderCatalogListResponse {
+        try await request(path: "api/v1/ai-provider/catalog/deleted") { response in
             response.code == 0 ? nil : "code must equal 0; received \(response.code)"
         }
     }
 
-    func agentCatalogDetail(agentID: String) async throws -> AgentCatalogDetailResponse {
-        try await request(path: "api/v1/agent/catalog/\(agentID)")
+    func aiProviderCatalogDetail(aiProviderID: String) async throws -> AIProviderCatalogDetailResponse {
+        try await request(path: "api/v1/ai-provider/catalog/\(aiProviderID)")
     }
 
     /// `force` 跳过后端的版本检查缓存，对应设置页的“检查更新”按钮。
-    func agentVersionCheck(force: Bool) async throws -> AgentVersionCheckResponse {
+    func aiProviderVersionCheck(force: Bool) async throws -> AIProviderVersionCheckResponse {
         try await request(
-            path: "api/v1/agent/versions",
+            path: "api/v1/ai-provider/versions",
             query: force ? [URLQueryItem(name: "force", value: "1")] : [],
             validate: { response in
                 response.code == 0 ? nil : "code must equal 0; received \(response.code)"
@@ -613,17 +613,17 @@ struct APIClient: @unchecked Sendable {
         )
     }
 
-    func installAgent(agentID: String) async throws -> AgentInstallResponse {
+    func installAIProvider(aiProviderID: String) async throws -> AIProviderInstallResponse {
         try await request(
-            path: "api/v1/agent/install",
+            path: "api/v1/ai-provider/install",
             method: "POST",
-            body: AgentInstallRequest(agentId: agentID)
+            body: AIProviderInstallRequest(aiProviderId: aiProviderID)
         )
     }
 
-    func upgradeAgent(agentID: String) async throws -> AgentInstallResponse {
+    func upgradeAIProvider(aiProviderID: String) async throws -> AIProviderInstallResponse {
         try await request(
-            path: "api/v1/agent/\(agentID)/upgrade",
+            path: "api/v1/ai-provider/\(aiProviderID)/upgrade",
             method: "POST",
             body: EmptyRequest(),
             validate: { response in
@@ -633,11 +633,11 @@ struct APIClient: @unchecked Sendable {
                 guard let result = response.result else {
                     return "result must be an object"
                 }
-                guard !result.agentId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                    return "result.agent_id must be a non-empty string"
+                guard !result.aiProviderId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                    return "result.ai_provider_id must be a non-empty string"
                 }
-                guard result.agentId == agentID else {
-                    return "result.agent_id must equal \(String(reflecting: agentID))"
+                guard result.aiProviderId == aiProviderID else {
+                    return "result.ai_provider_id must equal \(String(reflecting: aiProviderID))"
                 }
                 guard !result.steps.isEmpty else {
                     return "result.steps must contain at least one step"
@@ -650,72 +650,72 @@ struct APIClient: @unchecked Sendable {
         )
     }
 
-    func uninstallAgent(agentID: String) async throws -> AgentInstallResponse {
-        try await request(path: "api/v1/agent/\(agentID)/uninstall", method: "POST", body: EmptyRequest())
+    func uninstallAIProvider(aiProviderID: String) async throws -> AIProviderInstallResponse {
+        try await request(path: "api/v1/ai-provider/\(aiProviderID)/uninstall", method: "POST", body: EmptyRequest())
     }
 
-    func revalidateAgent(agentID: String) async throws -> AgentRevalidateResponse {
-        try await request(path: "api/v1/agent/\(agentID)/revalidate", method: "POST", body: EmptyRequest())
+    func revalidateAIProvider(aiProviderID: String) async throws -> AIProviderRevalidateResponse {
+        try await request(path: "api/v1/ai-provider/\(aiProviderID)/revalidate", method: "POST", body: EmptyRequest())
     }
 
-    func createCustomAgent(_ body: CustomAgentUpsertRequest) async throws -> CustomAgentResponse {
-        try await request(path: "api/v1/agent/custom", method: "POST", body: body)
+    func createCustomAIProvider(_ body: CustomAIProviderUpsertRequest) async throws -> CustomAIProviderResponse {
+        try await request(path: "api/v1/ai-provider/custom", method: "POST", body: body)
     }
 
-    func updateCustomAgent(agentID: String, body: CustomAgentUpsertRequest) async throws -> CustomAgentResponse {
-        try await request(path: "api/v1/agent/custom/\(agentID)", method: "PUT", body: body)
+    func updateCustomAIProvider(aiProviderID: String, body: CustomAIProviderUpsertRequest) async throws -> CustomAIProviderResponse {
+        try await request(path: "api/v1/ai-provider/custom/\(aiProviderID)", method: "PUT", body: body)
     }
 
-    func restoreCustomAgent(agentID: String, body: CustomAgentUpsertRequest) async throws -> CustomAgentResponse {
-        try await request(path: "api/v1/agent/custom/\(agentID)/restore", method: "POST", body: body)
+    func restoreCustomAIProvider(aiProviderID: String, body: CustomAIProviderUpsertRequest) async throws -> CustomAIProviderResponse {
+        try await request(path: "api/v1/ai-provider/custom/\(aiProviderID)/restore", method: "POST", body: body)
     }
 
-    func customAgentDeleteImpact(agentID: String) async throws -> AgentDeleteImpactResponse {
-        try await request(path: "api/v1/agent/custom/\(agentID)/delete-impact")
+    func customAIProviderDeleteImpact(aiProviderID: String) async throws -> AIProviderDeleteImpactResponse {
+        try await request(path: "api/v1/ai-provider/custom/\(aiProviderID)/delete-impact")
     }
 
-    func deleteCustomAgent(agentID: String, force: Bool) async throws -> AgentDeleteResponse {
+    func deleteCustomAIProvider(aiProviderID: String, force: Bool) async throws -> AIProviderDeleteResponse {
         try await request(
-            path: "api/v1/agent/custom/\(agentID)/delete",
+            path: "api/v1/ai-provider/custom/\(aiProviderID)/delete",
             method: "POST",
-            body: AgentDeleteRequest(force: force)
+            body: AIProviderDeleteRequest(force: force)
         )
     }
 
-    func saveAgentEnvVars(agentID: String, entries: [AgentEnvironmentItem]) async throws -> AgentEnvSaveResponse {
+    func saveAIProviderEnvVars(aiProviderID: String, entries: [AIProviderEnvironmentItem]) async throws -> AIProviderEnvSaveResponse {
         try await request(
-            path: "api/v1/config/settings/agent/\(agentID)/env",
+            path: "api/v1/config/settings/ai-provider/\(aiProviderID)/env",
             method: "PUT",
-            body: AgentEnvSaveRequest(entries: entries)
+            body: AIProviderEnvSaveRequest(entries: entries)
         )
     }
 
-    func agentProxyBinding(agentID: String) async throws -> AgentProxyBindingStatus {
-        try await request(path: "api/v1/config/settings/agent/\(agentID)/proxy")
+    func aiProviderProxyBinding(aiProviderID: String) async throws -> AIProviderProxyBindingStatus {
+        try await request(path: "api/v1/config/settings/ai-provider/\(aiProviderID)/proxy")
     }
 
-    func saveAgentProxyBinding(agentID: String, bound: Bool) async throws -> AgentEnvSaveResponse {
+    func saveAIProviderProxyBinding(aiProviderID: String, bound: Bool) async throws -> AIProviderEnvSaveResponse {
         try await request(
-            path: "api/v1/config/settings/agent/\(agentID)/proxy",
+            path: "api/v1/config/settings/ai-provider/\(aiProviderID)/proxy",
             method: "PUT",
-            body: AgentProxyBindingRequest(bound: bound)
+            body: AIProviderProxyBindingRequest(bound: bound)
         )
     }
 
-    func startAgentProxyOperation(_ body: AgentProxyAction) async throws -> AgentProxyStatus {
-        try await request(path: "api/v1/system/agent-proxy/operations", method: "POST", body: body)
+    func startAIProviderProxyOperation(_ body: AIProviderProxyAction) async throws -> AIProviderProxyStatus {
+        try await request(path: "api/v1/system/ai-provider-proxy/operations", method: "POST", body: body)
     }
 
-    func cancelAgentProxyDownload(id: String) async throws -> AgentProxyStatus {
-        try await request(path: "api/v1/system/agent-proxy/operations/\(id)/cancel", method: "POST")
+    func cancelAIProviderProxyDownload(id: String) async throws -> AIProviderProxyStatus {
+        try await request(path: "api/v1/system/ai-provider-proxy/operations/\(id)/cancel", method: "POST")
     }
 
-    func deleteAgentProxySubscription(id: String) async throws -> AgentProxyStatus {
-        try await request(path: "api/v1/system/agent-proxy/subscriptions/\(id)", method: "DELETE")
+    func deleteAIProviderProxySubscription(id: String) async throws -> AIProviderProxyStatus {
+        try await request(path: "api/v1/system/ai-provider-proxy/subscriptions/\(id)", method: "DELETE")
     }
 
-    func pollAgentProxy(etag: String?) async throws -> (AgentProxyStatus?, String?) {
-        let endpoint = endpointURL(path: "api/v1/system/agent-proxy", query: [])
+    func pollAIProviderProxy(etag: String?) async throws -> (AIProviderProxyStatus?, String?) {
+        let endpoint = endpointURL(path: "api/v1/system/ai-provider-proxy", query: [])
         var request = URLRequest(url: endpoint)
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.setValue("ios", forHTTPHeaderField: "X-Quartet-Client")
@@ -747,53 +747,53 @@ struct APIClient: @unchecked Sendable {
             throw error
         }
         do {
-            return (try Self.decode(AgentProxyStatus.self, from: data), responseETag)
+            return (try Self.decode(AIProviderProxyStatus.self, from: data), responseETag)
         } catch {
             throw APIError(summary: "无法解析 Quartet 响应", detail: "\(detail)\n\n\(String(describing: error))")
         }
     }
 
-    func saveAgentPrefs(agentID: String, prefs: AgentPreferences) async throws -> AgentCodeResponse {
+    func saveAIProviderPrefs(aiProviderID: String, prefs: AIProviderPreferences) async throws -> AIProviderCodeResponse {
         try await request(
-            path: "api/v1/config/settings/agent/\(agentID)/prefs",
+            path: "api/v1/config/settings/ai-provider/\(aiProviderID)/prefs",
             method: "PUT",
-            body: AgentPrefsSaveRequest(prefs: prefs)
+            body: AIProviderPrefsSaveRequest(prefs: prefs)
         )
     }
 
-    func titleGenerationAgent() async throws -> AgentRoleConfigResponse {
-        try await request(path: "api/v1/config/settings/title-generation-agent")
+    func titleGenerationAIProvider() async throws -> AIProviderRoleConfigResponse {
+        try await request(path: "api/v1/config/settings/title-generation-ai-provider")
     }
 
-    func groupReplyAgent() async throws -> AgentRoleConfigResponse {
-        try await request(path: "api/v1/config/settings/group-reply-agent")
+    func groupReplyAIProvider() async throws -> AIProviderRoleConfigResponse {
+        try await request(path: "api/v1/config/settings/group-reply-ai-provider")
     }
 
-    func imSessionAgent() async throws -> AgentRoleConfigResponse {
-        try await request(path: "api/v1/config/settings/im-session-agent")
+    func imSessionAIProvider() async throws -> AIProviderRoleConfigResponse {
+        try await request(path: "api/v1/config/settings/im-session-ai-provider")
     }
 
-    func saveTitleGenerationAgent(_ config: AgentRoleConfig) async throws -> AgentCodeResponse {
+    func saveTitleGenerationAIProvider(_ config: AIProviderRoleConfig) async throws -> AIProviderCodeResponse {
         try await request(
-            path: "api/v1/config/settings/title-generation-agent",
+            path: "api/v1/config/settings/title-generation-ai-provider",
             method: "PUT",
-            body: AgentRoleSaveRequest(config: config, includeMode: false)
+            body: AIProviderRoleSaveRequest(config: config, includeMode: false)
         )
     }
 
-    func saveGroupReplyAgent(_ config: AgentRoleConfig) async throws -> AgentCodeResponse {
+    func saveGroupReplyAIProvider(_ config: AIProviderRoleConfig) async throws -> AIProviderCodeResponse {
         try await request(
-            path: "api/v1/config/settings/group-reply-agent",
+            path: "api/v1/config/settings/group-reply-ai-provider",
             method: "PUT",
-            body: AgentRoleSaveRequest(config: config, includeMode: false)
+            body: AIProviderRoleSaveRequest(config: config, includeMode: false)
         )
     }
 
-    func saveIMSessionAgent(_ config: AgentRoleConfig) async throws -> AgentCodeResponse {
+    func saveIMSessionAIProvider(_ config: AIProviderRoleConfig) async throws -> AIProviderCodeResponse {
         try await request(
-            path: "api/v1/config/settings/im-session-agent",
+            path: "api/v1/config/settings/im-session-ai-provider",
             method: "PUT",
-            body: AgentRoleSaveRequest(config: config, includeMode: true)
+            body: AIProviderRoleSaveRequest(config: config, includeMode: true)
         )
     }
 
@@ -868,7 +868,7 @@ struct APIClient: @unchecked Sendable {
 
     // MARK: - 技能列表
 
-    /// 项目作用域必须带 workspaceId：Agent 以工作区目录为 cwd 启动，只有装在那里
+    /// 项目作用域必须带 workspaceId：AI 提供商以工作区目录为 cwd 启动，只有装在那里
     /// 的项目技能才加载得到，后端也会拒绝没有 workspaceId 的项目作用域请求。
     func skills(global: Bool, workspaceID: String) async throws -> SkillListResponse {
         var query = [URLQueryItem(name: "global", value: global ? "true" : "false")]
@@ -882,7 +882,7 @@ struct APIClient: @unchecked Sendable {
         package: String,
         global: Bool,
         workspaceID: String,
-        agents: [String]
+        aiProviders: [String]
     ) async throws -> SkillCommandResponse {
         try await request(
             path: "api/v1/skills/add",
@@ -891,7 +891,7 @@ struct APIClient: @unchecked Sendable {
                 package: package,
                 global: global,
                 workspaceId: workspaceID,
-                agents: agents
+                aiProviders: aiProviders
             ),
             timeout: 330
         )
@@ -1158,11 +1158,11 @@ struct APIClient: @unchecked Sendable {
         try await request(path: "api/v1/sessions/\(id)/token-usage")
     }
 
-    func resolveAgentDisplayInfo(ids: [String]) async throws -> ResolveAgentDisplayInfoResponse {
+    func resolveAIProviderDisplayInfo(ids: [String]) async throws -> ResolveAIProviderDisplayInfoResponse {
         try await request(
-            path: "api/v1/agent/display-info/resolve",
+            path: "api/v1/ai-provider/display-info/resolve",
             method: "POST",
-            body: ResolveAgentDisplayInfoRequest(ids: ids)
+            body: ResolveAIProviderDisplayInfoRequest(ids: ids)
         )
     }
 

@@ -1,19 +1,18 @@
 # Quartet
 
 <p align="center">
-  <strong>A local-first AI agent workbench for chat, visual workflows, and scheduled automation.</strong>
+  <strong>A local-first AI Provider workbench for chat, visual workflows, and scheduled automation.</strong>
 </p>
 
 <p align="center">
   English | <a href="./README.zh-CN.md">简体中文</a>
 </p>
 
-Quartet brings the AI coding agents already installed on your machine into one
-browser-based workspace. It uses the
-[Agent Client Protocol (ACP)](https://agentclientprotocol.com/) as its agent
-boundary, so the same UI can run interactive conversations, compose repeatable
-multi-agent workflows, inspect live execution, and keep the resulting history
-on local storage.
+Quartet brings locally installed AI coding tools into a browser-based workspace.
+It connects to these AI providers through the
+[Agent Client Protocol (ACP)](https://agentclientprotocol.com/). Use the same
+workspace for interactive conversations, repeatable multi-provider workflows,
+live execution, and locally stored history.
 
 Quartet is designed for a trusted shared instance running on a personal computer
 or another controlled environment. Multiple login accounts share the same workspaces
@@ -23,12 +22,12 @@ release.
 
 ## Highlights
 
-- **One interface for multiple agents** - maintains a catalog of built-in and
-  custom ACP agents, probes their models and modes, and lets you switch agent,
+- **One interface for multiple AI Providers** - maintains a catalog of built-in and
+  custom ACP AI Providers, probes their models and modes, and lets you switch AI Provider,
   model, mode, and reasoning level from the conversation.
-- **Managed agent lifecycle** - checks availability and versions and can run
+- **Managed AI Provider lifecycle** - checks availability and versions and can run
   the catalog's explicit install, upgrade, and uninstall flows from Web or iOS.
-- **Interactive agent sessions** - streams answers, thoughts, tool calls,
+- **Interactive AI Provider sessions** - streams answers, thoughts, tool calls,
   images, and errors in real time; preserves session history and supports
   stopping, resuming, renaming, pinning, and sharing jobs. Follow-up messages
   sent while a job is running enter a durable queue shared by Web and iOS.
@@ -54,19 +53,19 @@ release.
 - **Native iOS client** - Sophia, the SwiftUI app in `ios/`, talks to the same
   backend over your LAN for conversations, attachments, graph runs, scheduled
   tasks, and usage statistics.
-- **Agent-operated automation** - ships `quartet-cli` plus workflow, schedule,
-  and WeChat skills, so compatible coding agents can manage automation without
+- **AI Provider-operated automation** - ships `quartet-cli` plus workflow, schedule,
+  and WeChat skills, so compatible coding AI Providers can manage automation without
   modifying workflows authored by the user.
 
 ## Screenshots
 
 ### Home and workspaces
 
-![Quartet home showing workspaces, agents, jobs, and scheduled tasks](./docs/images/home.png)
+![Quartet home with the task list open](./docs/images/home.png)
 
-### Agent conversation
+### AI Provider conversation
 
-![Quartet agent conversation with streamed tool activity](./docs/images/chat.png)
+![Quartet AI Provider conversation with streamed tool activity](./docs/images/chat.png)
 
 ### Visual workflow editor
 
@@ -86,9 +85,9 @@ release.
 |---|---|
 | ![Sophia recent tasks list](./docs/images/ios-recent-tasks.jpg) | ![Sophia new task composer](./docs/images/ios-new-task-composer.png) |
 
-| Agent conversation | Scheduled tasks |
+| AI Provider conversation | Scheduled tasks |
 |---|---|
-| ![Sophia agent conversation with streamed tool activity](./docs/images/ios-agent-conversation.png) | ![Sophia scheduled tasks list](./docs/images/ios-scheduled-tasks.jpg) |
+| ![Sophia AI Provider conversation with streamed tool activity](./docs/images/ios-ai-provider-conversation.png) | ![Sophia scheduled tasks list](./docs/images/ios-scheduled-tasks.jpg) |
 
 | Files | Settings |
 |---|---|
@@ -105,15 +104,15 @@ of relying on one long prompt. A workflow is saved independently, can be bound
 to a workspace and working directory, and can be started manually or by a
 scheduled task.
 
-### Compose multi-agent processes
+### Compose multi-provider processes
 
-- **Prompt nodes** run an ACP agent with a selected model, mode, and reasoning
+- **Prompt nodes** run an ACP AI Provider with a selected model, mode, and reasoning
   level. Each node can start a new session or inherit context from an upstream
-  agent session.
+  AI Provider session.
 - **Clarify nodes** deliberately pause the workflow for human discussion. You
   can continue chatting in the node's session and resume the graph after the
   decision is ready.
-- **Shell nodes** run project commands alongside agent work, making it possible
+- **Shell nodes** run project commands alongside AI Provider work, making it possible
   to combine analysis with builds, tests, linters, scripts, or deployment
   steps.
 - **If/Else nodes** route execution from variable-based conditions, while
@@ -131,7 +130,7 @@ all detected problems together.
 
 ### Observe, control, and recover runs
 
-- The canvas shows live node and edge states while each agent's conversation,
+- The canvas shows live node and edge states while each AI Provider's conversation,
   reasoning, tool calls, command output, duration, and full error details remain
   available from the run.
 - You can stop a run immediately, request a stop at the next step boundary, or
@@ -145,30 +144,29 @@ all detected problems together.
 - Per-node and end-of-run hooks can send notifications, record external status,
   or trigger follow-up scripts without changing the workflow result.
 
-This makes Graph Workflows suitable for multi-agent code review, plan/implement/
+This makes Graph Workflows suitable for multi-provider code review, plan/implement/
 verify pipelines, research with approval gates, repeated batch processing, and
 other tasks that need more control and visibility than a single chat session.
 
 ### Code review demo
 
 [`docs/demo/review-demo.json`](./docs/demo/review-demo.json) is a reusable
-multi-agent code review workflow. It alternates between two primary reviewers,
+multi-provider code review workflow. It alternates between two primary reviewers,
 asks the selected reviewer to double-check every finding, optionally sends the
-surviving issue list to another agent for adversarial verification, and then
+surviving issue list to another AI Provider for adversarial verification, and then
 uses the inherited session to fix confirmed problems. Nested loops repeat the
 review and repair cycle so the result can converge over multiple passes.
 
 The demo is a portable graph config and does not contain a machine-specific
 workspace ID or absolute path. Before running it, select your own workspace,
-adjust the `Code`, `Doc`, `MultiWorker`, `AgentCheck`, and `Notice` variables,
-and update the agent and model settings to match the ACP agents available on
-your machine. You can also validate and add it to the agent-managed workflow
-library with:
+adjust the `Code`, `Doc`, `MultiWorker`, `AIProviderCheck`, and `Notice` variables,
+and update the AI Provider and model settings to match the ACP AI Providers available on
+your machine. You can also validate and add it to the CLI-managed workflow library with:
 
 ```bash
 quartet-cli workflow validate --config-file docs/demo/review-demo.json
 quartet-cli workflow create --name "Code Review" \
-  --description "Iterative multi-agent review, verification, and repair" \
+  --description "Iterative multi-provider review, verification, and repair" \
   --config-file docs/demo/review-demo.json
 ```
 
@@ -212,7 +210,7 @@ diagnostic only, and hook failure never changes the task result.
 ## iOS Client
 
 [`ios/`](./ios) contains **Sophia**, a native SwiftUI client for the same
-backend. It targets personal use over a LAN: no agent runs on the phone, and the
+backend. It targets personal use over a LAN: no AI Provider runs on the phone, and the
 app never reaches the host filesystem directly. Every capability goes through
 the same authenticated HTTP and SSE APIs the web UI uses, so both clients see one
 shared set of workspaces, jobs, and sessions.
@@ -226,12 +224,12 @@ shared set of workspaces, jobs, and sessions.
   delete, and stop actions, plus a toggle that hides or reveals
   schedule-generated runs. Workspace and job summaries are cached, so the list
   still opens when the backend is unreachable and marks itself as out of date.
-- **Agent conversations** - start a conversation by choosing workspace, agent,
+- **AI Provider conversations** - start a conversation by choosing workspace, AI Provider,
   model, mode, and reasoning level, or continue an existing one. Answers,
   thoughts, tool calls, images, Markdown, tables, and individually copyable code
   blocks stream in over SSE, with token totals, elapsed time, and the active
   working directory and Git branch in the composer. Messages sent while an
-  agent is busy remain in the server-backed queue across app restarts and stay
+  AI Provider is busy remain in the server-backed queue across app restarts and stay
   synchronized with the Web client.
 - **Attachments** - send photos, camera captures, and image files from the
   system picker; oversized images are compressed before upload.
@@ -240,7 +238,7 @@ shared set of workspaces, jobs, and sessions.
 - **Graph workflows** - launch a saved workflow after reviewing and overriding
   its workspace, global run limits, initial variables, and per-node Prompt,
   Shell, Clarify, and If/Else settings. The run view shows progress, the
-  execution trace, per-node agent sessions and shell output, and supports stop,
+  execution trace, per-node AI Provider sessions and shell output, and supports stop,
   stop after the current step, cancel a pending stop, resume, and completing a
   clarify discussion.
 - **Scheduled tasks** - manage and run Prompt and Graph timers, filter execution
@@ -248,9 +246,9 @@ shared set of workspaces, jobs, and sessions.
 - **Usage statistics** - 7/30/90-day, all-time, and custom ranges with totals,
   duration, turns, daily token details, provider-reported cache hit rates, and
   rankings by workspace, model, and tool.
-- **Agent management** - inspect built-in and custom agents, check availability
+- **AI Providers** - inspect built-in and custom AI Providers, check availability
   and versions, run supported install/upgrade/uninstall flows, and configure
-  environment variables, defaults, favorite models, and role-specific agents.
+  environment variables, defaults, favorite models, and role-specific AI Providers.
 - **Connection management** - inspect the active endpoint and last successful
   sync, restart the web service, reconfigure the connection, or sign out and
   clear it.
@@ -275,14 +273,14 @@ Open `ios/Quartet.xcworkspace` rather than `ios/Quartet.xcodeproj`, select a
 signing team, and run. [`ios/README.md`](./ios/README.md) documents the current
 scope and verification boundaries in more detail.
 
-## Agent Support
+## AI Provider Support
 
-Quartet's built-in catalog currently supports the following ACP CLIs. The Agent
+Quartet's built-in catalog currently supports the following ACP CLIs. The AI Provider
 management page can install, upgrade, uninstall, and validate entries whose
 catalog definitions provide those operations; custom ACP launch definitions can
 be added alongside them.
 
-| Agent | Required CLI | ACP command used by Quartet | ACP setup |
+| AI Provider | Required CLI | ACP command used by Quartet | ACP setup |
 |---|---|---|---|
 | TraeCLI | `traex` | `traex acp serve` | Provided by the CLI |
 | Grok | `grok` | `grok --no-auto-update agent stdio` | Provided by the CLI |
@@ -297,14 +295,14 @@ be added alongside them.
 | CodeBuddy | `codebuddy` | `codebuddy --acp` | Provided by the CLI |
 | Kiro | `kiro-cli` | `kiro-cli acp` | Provided by the CLI |
 | OpenCode | `opencode` | `opencode acp` | Provided by the CLI |
-| KiloCode | `kilocode` | `kilocode acp` | Installable from the Agent catalog through npm |
+| KiloCode | `kilocode` | `kilocode acp` | Installable from the AI Provider catalog through npm |
 | QCode | `qoderclicn` | `qoderclicn --acp` | Provided by the CLI |
 
 External tools, accounts, subscriptions, and authentication remain managed by
 their respective vendors.
 
-You only need one working agent to start chatting. Unsupported or unavailable
-agents are skipped without preventing the rest of the application from loading.
+You only need one working AI Provider to start chatting. Unsupported or unavailable
+AI Providers are skipped without preventing the rest of the application from loading.
 
 ## Quick Start
 
@@ -314,8 +312,8 @@ agents are skipped without preventing the rest of the application from loading.
 - Node.js `>=22.18.0 <23`
 - npm `>=10.9.0 <11`
 - Git, GNU Make, Bash, and common Unix tools such as `lsof`
-- Credentials for at least one supported ACP agent; its CLI can be installed
-  before startup or later from **Settings > Agents**
+- Credentials for at least one supported ACP AI Provider; its CLI can be installed
+  before startup or later from **Settings > AI Providers**
 
 The current build and service scripts target Linux and other Unix-like
 environments.
@@ -353,16 +351,16 @@ process, and writes logs to `/tmp/quartet-backend.log`.
 ### 3. Open the UI
 
 On first launch, create the administrator account; later visits require a
-Quartet login. Create or select a workspace, choose an available agent and
-model, then send a message. Agent installation, environment variables, favorite
-models, defaults, and role-specific agents are managed under
-**Settings > Agents**.
+Quartet login. Create or select a workspace, choose an available AI Provider and
+model, then send a message. AI Provider installation, environment variables, favorite
+models, defaults, and role-specific AI Providers are managed under
+**Settings > AI Providers**.
 
-## External ACP Agents
+## External ACP AI Providers
 
-The easiest setup path is **Settings > Agents > Install & Upgrade**, which shows
+The easiest setup path is **Settings > AI Providers > Install & Upgrade**, which shows
 the exact catalog-defined commands before running them and retains complete
-results. You can also install and authenticate an external agent manually; in
+results. You can also install and authenticate an external AI Provider manually; in
 that case, ensure its CLI and ACP adapter are available on the same `PATH` used
 to start Quartet, then restart the backend.
 
@@ -416,7 +414,7 @@ Quartet requires both `claude` and `claude-agent-acp` for Claude Code, and both
 | `QUARTET_LOG_HTTP_BODY` | No | Log HTTP request and response bodies; disabled by default and may expose secrets |
 | `QUARTET_STATIC_DIR` | No | Built frontend directory; defaults to `static` |
 | `QUARTET_CERTS_DIR` | No | Directory containing `cert.pem` and `key.pem`; defaults to `certs` |
-| `QUARTET_MAX_ACP_AGENTS` | No | Maximum number of cached ACP agent instances |
+| `QUARTET_MAX_ACP_AI_PROVIDERS` | No | Maximum number of cached ACP AI Provider instances |
 | `QUARTET_ACP_PROBE_CONCURRENCY` | No | Maximum concurrent ACP capability probes |
 | `QUARTET_MESSAGES_CACHE_BYTES` | No | In-memory message-history cache budget; `0` disables it |
 | `QUARTET_BASE_URL` | No | Backend URL used by `quartet-cli`; defaults to `http://127.0.0.1:8090` |
@@ -443,7 +441,7 @@ Quartet's own state is file-based and local:
 $LOCAL_MEMORY/
 ├── quartet/
 │   ├── config/       # auth, prompts, workflows, schedules, and message presets
-│   ├── data/         # settings, Agent catalog, workspaces, jobs, uploads, IM, and shares
+│   ├── data/         # settings, AIProvider catalog, workspaces, jobs, uploads, IM, and shares
 │   └── usage-stats/  # month-sharded usage statistics
 └── var/quartet/
     ├── state/        # sessions and schedule state
@@ -455,7 +453,7 @@ Writes to important records are atomic. Backing up `LOCAL_MEMORY` backs up the
 complete state of the Quartet instance. Login accounts share its workspaces and
 business data; roles control capabilities rather than providing data isolation.
 
-Messages and files are still sent to whichever agent and model provider you
+Messages and files are still sent to whichever AI Provider and model provider you
 select. Review that provider's privacy policy and the permissions granted to
 its local CLI.
 
@@ -467,7 +465,7 @@ flowchart LR
     IOS["SwiftUI iOS app"]
     CLI["quartet-cli + project skills"]
     API["Go + Hertz backend"]
-    ACP["ACP agent processes"]
+    ACP["ACP AI Provider processes"]
     DATA["Local file storage"]
     IM["Feishu / Lark and WeChat"]
 
@@ -481,25 +479,25 @@ flowchart LR
 
 HTTP handlers validate and authorize requests, business services own behavior,
 repositories own persistence, and `backend/types/path` owns the storage layout.
-All agents use the shared ACP session and event pipeline.
+All AI Providers use the shared ACP session and event pipeline.
 The root `go.mod` covers the backend, the CLI, and the iOS Go contract tests.
 
 | Path | Purpose |
 |---|---|
 | `backend/cmd/web` | Web server, API routes, middleware, and application assembly |
-| `backend/services` | Auth, agent, job, graph, schedule, workspace, IM, skills, and statistics behavior |
+| `backend/services` | Auth, AI Provider, job, graph, schedule, workspace, IM, skills, and statistics behavior |
 | `backend/repository` | Local persistence |
 | `backend/pkg` | ACP, messaging, file storage, logging, and common infrastructure |
 | `backend/types/model` | Shared request, response, and domain models |
 | `backend/types/path` | Canonical paths for configuration, business data, and runtime state |
-| `cmd/quartet-cli` | Authenticated workflow, schedule, workspace, job, agent, and WeChat CLI |
+| `cmd/quartet-cli` | Authenticated workflow, schedule, workspace, job, AI Provider, and WeChat CLI |
 | `web` | React frontend |
 | `ios` | Native SwiftUI client (Sophia) for personal LAN use |
 | `skill` | Workflow, schedule, and WeChat skills driven by `quartet-cli` |
 
 ## CLI and Project Skills
 
-Install `quartet-cli` and all three project skills for supported coding agents:
+Install `quartet-cli` and all three project skills for supported AI coding tools.
 
 ```bash
 make install-project-tools
@@ -508,14 +506,14 @@ make install-project-tools
 The command installs `quartet-cli` to `~/.local/bin` by default and registers:
 
 - `quartet-workflow` for creating, inspecting, validating, updating, deleting,
-  and running workflows in the agent-managed library. User-authored workflows
+  and running workflows in the CLI-managed library. User-authored workflows
   remain read-only to the CLI.
 - `quartet-schedule` for managing Prompt and Graph timers and viewing their
   execution history.
 - `quartet-wechat` for listing connected iLink accounts and sending proactive
   text messages through the durable WeChat outbox.
 
-The CLI also lists workspaces and installed agents and can inspect or stop Jobs.
+The CLI also lists workspaces and installed AI Providers and can inspect or stop Jobs.
 To install only one project skill, set its name explicitly:
 
 ```bash

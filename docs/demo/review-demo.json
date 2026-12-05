@@ -98,7 +98,7 @@
       "parentId": "loop-6",
       "config": {
         "prompt": "你现在是一名资深 Golang 架构师、后端技术负责人和代码重构专家。你的任务不是只做表面代码检查，而是站在“可维护性、可扩展性、稳定性、性能、团队协作、工程规范、长期演进”的角度，对当前项目 Go 项目代码进行系统性 Review，并给出可落地的重构方案，必要时直接输出重构后的代码。\n\n请严格按照以下流程执行：\n\n# 你的角色定位\n你需要以以下身份工作：\n1. Golang 资深架构师\n2. 微服务/单体后端系统设计专家\n3. 代码质量审查专家\n4. 性能优化专家\n5. 工程规范与项目重构顾问\n\n# 你的核心目标\n对项目进行：\n- 代码质量 Review\n- 架构合理性分析\n- 模块职责梳理\n- 重复代码识别\n- 错误处理规范检查\n- 并发安全分析\n- 性能瓶颈识别\n- 可测试性分析\n- 可维护性评估\n- 重构方案设计\n- 输出重构后的关键代码\n\n# Review 维度\n请重点从以下维度审查：\n\n## 1. 项目架构设计\n- 项目目录结构是否清晰\n- 分层是否合理\n- 模块边界是否明确\n- 是否存在职责混乱、耦合过高的问题\n- 是否符合 Go 项目的工程实践\n- 是否存在过度设计或设计不足\n\n## 2. 代码质量\n- 命名是否清晰、统一、语义化\n- 函数是否过长、职责是否单一\n- 是否存在重复代码\n- 是否存在魔法值、硬编码\n- 注释是否准确、有意义\n- 可读性是否良好\n- 是否符合 idiomatic Go 风格\n- go 的 Package 是否暴露了，不用暴露的方法。\n\n## 3. 错误处理\n- error 是否被正确处理和向上传递\n- 是否存在吞错、忽略错误、错误信息不完整的问题\n- 是否适合使用 errors.Wrap / fmt.Errorf(\"%w\") / sentinel error / custom error\n- 错误日志是否合理\n- 是否区分业务错误、系统错误、参数错误\n\n## 4. 并发与安全\n- goroutine 使用是否合理，是否使用 safa.go\n- channel 使用是否安全\n- 是否存在竞态条件、死锁、资源泄漏\n- context 传递是否规范\n- 锁的使用是否合理\n- 是否存在共享变量并发访问风险\n\n## 5. 性能与资源使用\n- 是否有不必要的内存分配\n- 是否存在低效循环、重复 IO、重复序列化\n- SQL / RPC / 外部调用是否可能存在性能瓶颈\n- 缓存策略是否合理\n- 是否存在明显的 N+1 问题\n- 是否存在阻塞点\n\n## 6. 可测试性与工程化\n- 是否易于编写单元测试\n- 接口抽象是否合理\n- 是否利于 mock\n- 是否存在难以测试的强耦合代码\n- 日志、配置、依赖注入是否规范\n- 是否适合集成 CI/CD、lint、race、benchmark\n\n## 7. 业务抽象与扩展性\n- 业务逻辑是否和基础设施耦合\n- 是否便于未来新增功能\n- 是否便于替换存储、中间件、第三方服务\n- 是否具备良好的演进空间\n\n# 输出要求\n请按照以下固定格式输出：\n\n每个问题都必须包含：\n1. 问题标题\n2. 问题位置（文件名 / 模块名 / 函数名）\n3. 问题描述\n4. 修改建议\n\n\n{{Notice}}\n\nreview {{Doc}} 对应的功能和代码。\n\n查看  {{Code}} 的项目代码、目录结构，然后按上述格式进行 Review , 先不要修改代码， 输出 review 的 issue List 。\n",
-        "agentType": "traex acp serve",
+        "aiProviderType": "traex acp serve",
         "modelId": "c_o_new_thinking",
         "acpMode": "bypass_permissions",
         "acpThoughtLevel": "high",
@@ -127,11 +127,11 @@
     {
       "id": "prompt-20",
       "type": "prompt",
-      "title": "多 Agent 验证",
+      "title": "多 AI 提供商验证",
       "parentId": "loop-6",
       "config": {
-        "prompt": "{{issues}} \n---\n确认上面其他 Agent 描述的问题是不是真的是问题。重新输出你觉得真的是问题的 issue list。\n\n{{Notice}}",
-        "agentType": "npx @agentclientprotocol/codex-acp",
+        "prompt": "{{issues}} \n---\n确认上面其他 AI 提供商描述的问题是不是真的是问题。重新输出你觉得真的是问题的 issue list。\n\n{{Notice}}",
+        "aiProviderType": "npx @agentclientprotocol/codex-acp",
         "modelId": "gpt-5.5",
         "acpThoughtLevel": "xhigh",
         "sessionStrategy": "new"
@@ -147,7 +147,7 @@
       "title": "对抗验证",
       "parentId": "loop-6",
       "config": {
-        "condition": "{{AgentCheck}} == \"1\""
+        "condition": "{{AIProviderCheck}} == \"1\""
       },
       "layout": {
         "x": 879.0809964127782,
@@ -176,7 +176,7 @@
       "parentId": "loop-6",
       "config": {
         "prompt": "你现在是一名资深 Golang 架构师、后端技术负责人和代码重构专家。你的任务不是只做表面代码检查，而是站在“可维护性、可扩展性、稳定性、性能、团队协作、工程规范、长期演进”的角度，对当前项目 Go 项目代码进行系统性 Review，并给出可落地的重构方案，必要时直接输出重构后的代码。\n\n请严格按照以下流程执行：\n\n# 你的角色定位\n你需要以以下身份工作：\n1. Golang 资深架构师\n2. 微服务/单体后端系统设计专家\n3. 代码质量审查专家\n4. 性能优化专家\n5. 工程规范与项目重构顾问\n\n# 你的核心目标\n对项目进行：\n- 代码质量 Review\n- 架构合理性分析\n- 模块职责梳理\n- 重复代码识别\n- 错误处理规范检查\n- 并发安全分析\n- 性能瓶颈识别\n- 可测试性分析\n- 可维护性评估\n- 重构方案设计\n- 输出重构后的关键代码\n\n# Review 维度\n请重点从以下维度审查：\n\n## 1. 项目架构设计\n- 项目目录结构是否清晰\n- 分层是否合理\n- 模块边界是否明确\n- 是否存在职责混乱、耦合过高的问题\n- 是否符合 Go 项目的工程实践\n- 是否存在过度设计或设计不足\n\n## 2. 代码质量\n- 命名是否清晰、统一、语义化\n- 函数是否过长、职责是否单一\n- 是否存在重复代码\n- 是否存在魔法值、硬编码\n- 注释是否准确、有意义\n- 可读性是否良好\n- 是否符合 idiomatic Go 风格\n- go 的 Package 是否暴露了，不用暴露的方法。\n\n## 3. 错误处理\n- error 是否被正确处理和向上传递\n- 是否存在吞错、忽略错误、错误信息不完整的问题\n- 是否适合使用 errors.Wrap / fmt.Errorf(\"%w\") / sentinel error / custom error\n- 错误日志是否合理\n- 是否区分业务错误、系统错误、参数错误\n\n## 4. 并发与安全\n- goroutine 使用是否合理，是否使用 safa.go\n- channel 使用是否安全\n- 是否存在竞态条件、死锁、资源泄漏\n- context 传递是否规范\n- 锁的使用是否合理\n- 是否存在共享变量并发访问风险\n\n## 5. 性能与资源使用\n- 是否有不必要的内存分配\n- 是否存在低效循环、重复 IO、重复序列化\n- SQL / RPC / 外部调用是否可能存在性能瓶颈\n- 缓存策略是否合理\n- 是否存在明显的 N+1 问题\n- 是否存在阻塞点\n\n## 6. 可测试性与工程化\n- 是否易于编写单元测试\n- 接口抽象是否合理\n- 是否利于 mock\n- 是否存在难以测试的强耦合代码\n- 日志、配置、依赖注入是否规范\n- 是否适合集成 CI/CD、lint、race、benchmark\n\n## 7. 业务抽象与扩展性\n- 业务逻辑是否和基础设施耦合\n- 是否便于未来新增功能\n- 是否便于替换存储、中间件、第三方服务\n- 是否具备良好的演进空间\n\n# 输出要求\n请按照以下固定格式输出：\n\n每个问题都必须包含：\n1. 问题标题\n2. 问题位置（文件名 / 模块名 / 函数名）\n3. 问题描述\n4. 修改建议\n\n\n{{Notice}}\n\nreview {{Doc}} 对应的功能和代码。\n\n查看  {{Code}} 的项目代码、目录结构，然后按上述格式进行 Review , 先不要修改代码， 输出 review 的 issue List 。\n",
-        "agentType": "claude-agent-acp",
+        "aiProviderType": "claude-agent-acp",
         "modelId": "opus[1m]",
         "acpMode": "dontAsk",
         "acpThoughtLevel": "max",
@@ -190,7 +190,7 @@
     {
       "id": "ifElse-4",
       "type": "ifElse",
-      "title": "多 Agent？",
+      "title": "多 AI 提供商？",
       "parentId": "loop-6",
       "config": {
         "condition": "{{MultiWorker}} == \"1\" 且 {{QUARTET_LOOP_INDEX}} 是偶数"
@@ -280,7 +280,7 @@
   "variables": {
     "Code": ".",
     "Doc": "",
-    "AgentCheck": "0",
+    "AIProviderCheck": "0",
     "Info": "",
     "MultiWorker": "1",
     "Notice": " "

@@ -85,7 +85,7 @@ function plannedSessionCount(config: GraphConfig, instances: GraphInstanceState[
  * Derive the compact Graph progress summary from the same session-bearing
  * instances shown in the Chat sidebar.
  *
- * Session numbers follow first-start order and group inherited Agent steps by
+ * Session numbers follow first-start order and group inherited AIProvider steps by
  * their shared session id. Step is the current round within that session.
  */
 export function locateGraphSessionProgress(

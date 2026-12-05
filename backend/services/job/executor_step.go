@@ -11,9 +11,9 @@ import (
 	"github.com/fanlv/quartet/backend/types/model"
 )
 
-// executeAgentTurn runs one agent round and returns its accumulated assistant
+// executeAIProviderTurn runs one AI Provider round and returns its accumulated assistant
 // text and error for the caller to finalize the job.
-func (s *serviceImpl) executeAgentTurn(ctx context.Context, job *model.Job, runner JobRunner, msg string, sessionID string, opts *SendMessageOptions) (string, error) {
+func (s *serviceImpl) executeAIProviderTurn(ctx context.Context, job *model.Job, runner JobRunner, msg string, sessionID string, opts *SendMessageOptions) (string, error) {
 	logger.Debugf(ctx, "[step] run: jobId=%s msg=%s", job.ID, strutil.TruncateRunesWithEllipsis(msg, 200))
 
 	clientMessageID := ""
@@ -24,7 +24,7 @@ func (s *serviceImpl) executeAgentTurn(ctx context.Context, job *model.Job, runn
 	if messages == nil {
 		messages = []*chatmessage.Message{chatmessage.UserMessage(msg)}
 	}
-	handler := newAgentEventHandler(ctx, job.ID, sessionID, clientMessageID, messages, s)
+	handler := newAIProviderEventHandler(ctx, job.ID, sessionID, clientMessageID, messages, s)
 	// An interactive send treats RUN_STARTED as the run's semantic boundary
 	// used by the UI for per-round duration. It MUST share the same clock read
 	// as the persisted job.StartedAt to keep live vs reload consistent.
@@ -47,7 +47,7 @@ func (s *serviceImpl) executeAgentTurn(ctx context.Context, job *model.Job, runn
 	// flushed for this round. The §2.4 "先写 messages.jsonl，再发轮次结束
 	// 事件" invariant — and therefore A-class GC safety — depends on this:
 	// publishRunOutcome below fires the round-end event that lets the
-	// buffer reclaim the round's chunks. If a future agent framework moves
+	// buffer reclaim the round's chunks. If a future AI Provider framework moves
 	// jsonl write to an async path, A-class GC could reclaim chunks before
 	// they appear in messages.jsonl, leaving reconnecting clients blind.
 	start := time.Now()
@@ -58,38 +58,38 @@ func (s *serviceImpl) executeAgentTurn(ctx context.Context, job *model.Job, runn
 	// Resolve usage attribution from the session after the run: the session is
 	// the source of truth for the model that actually executed.
 	stepModelID := resolveUsageSessionModelID(runner, sessionID)
-	fin := agentTurnFinalization{
-		ctx:         ctx,
-		job:         job,
-		sessionID:   sessionID,
-		handler:     handler,
-		start:       start,
-		duration:    duration,
-		err:         err,
-		stepModelID: stepModelID,
-		agentID:     usagestats.SessionAgentID(runner, sessionID),
+	fin := aiProviderTurnFinalization{
+		ctx:          ctx,
+		job:          job,
+		sessionID:    sessionID,
+		handler:      handler,
+		start:        start,
+		duration:     duration,
+		err:          err,
+		stepModelID:  stepModelID,
+		aiProviderID: usagestats.SessionAIProviderID(runner, sessionID),
 	}
 	if isInterruptedRun(err) {
-		s.finalizeInterruptedAgentTurn(fin)
+		s.finalizeInterruptedAIProviderTurn(fin)
 	} else {
-		s.finalizeAgentTurn(fin)
+		s.finalizeAIProviderTurn(fin)
 	}
 	return handler.AccumulatedContent(), err
 }
 
-type agentTurnFinalization struct {
-	ctx         context.Context
-	job         *model.Job
-	sessionID   string
-	handler     *agentEventHandler
-	start       time.Time
-	duration    time.Duration
-	err         error
-	stepModelID string
-	agentID     string
+type aiProviderTurnFinalization struct {
+	ctx          context.Context
+	job          *model.Job
+	sessionID    string
+	handler      *aiProviderEventHandler
+	start        time.Time
+	duration     time.Duration
+	err          error
+	stepModelID  string
+	aiProviderID string
 }
 
-func (s *serviceImpl) finalizeInterruptedAgentTurn(fin agentTurnFinalization) {
+func (s *serviceImpl) finalizeInterruptedAIProviderTurn(fin aiProviderTurnFinalization) {
 	// err distinguishes user Stop (context.Canceled) from job-level
 	// deadline (context.DeadlineExceeded) — both fall under "interrupted"
 	// but the operator cause is different and the bare log without err
@@ -99,7 +99,7 @@ func (s *serviceImpl) finalizeInterruptedAgentTurn(fin agentTurnFinalization) {
 	// the accumulator captured so usage stats reflect reality (spec
 	// 01-data-model: "Completed / Failed / Stopped 都计入").
 	interruptedAt := fin.start.Add(fin.duration).UnixMilli()
-	s.recordUsageSnapshot(fin.job, fin.handler, fin.agentID, fin.stepModelID, interruptedAt, fin.duration.Milliseconds())
+	s.recordUsageSnapshot(fin.job, fin.handler, fin.aiProviderID, fin.stepModelID, interruptedAt, fin.duration.Milliseconds())
 	// Close the buffer round even on cancel: RUN_STARTED was already
 	// published, so the buffer's openRoundID points at this round. Without
 	// the closing event, ResumeGC on the next SendMessage cannot reclaim the
@@ -109,7 +109,7 @@ func (s *serviceImpl) finalizeInterruptedAgentTurn(fin agentTurnFinalization) {
 	s.publishRunOutcome(fin.job.ID, fin.sessionID, fin.handler.runID, fin.err, interruptedAt)
 }
 
-func (s *serviceImpl) finalizeAgentTurn(fin agentTurnFinalization) {
+func (s *serviceImpl) finalizeAIProviderTurn(fin aiProviderTurnFinalization) {
 	runFinishedAt := s.nowMillis()
 	s.mu.Lock()
 	fin.job.FinishedAt = runFinishedAt
@@ -119,7 +119,7 @@ func (s *serviceImpl) finalizeAgentTurn(fin agentTurnFinalization) {
 
 	// Record per-turn usage stats; the run-finished timestamp doubles as the
 	// finalize moment.
-	s.recordUsageSnapshot(fin.job, fin.handler, fin.agentID, fin.stepModelID, runFinishedAt, fin.duration.Milliseconds())
+	s.recordUsageSnapshot(fin.job, fin.handler, fin.aiProviderID, fin.stepModelID, runFinishedAt, fin.duration.Milliseconds())
 }
 
 func resolveUsageSessionModelID(runner JobRunner, sessionID string) string {

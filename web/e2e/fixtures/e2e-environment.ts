@@ -41,9 +41,9 @@ const frontendURL = `http://127.0.0.1:${frontendPort}`
 export const e2eBackendURL = backendURL
 export const e2eFrontendURL = frontendURL
 
-// Static job fixtures use the built-in Codex Agent ID. Tests that send prompts
-// use the Agent selected by the test or discovered at runtime.
-export const e2eAgentType = 'codex'
+// Static job fixtures use the built-in Codex AI Provider ID. Tests that send prompts
+// use the AI Provider selected by the test or discovered at runtime.
+export const e2eAIProviderType = 'codex'
 export const e2eModelID = 'test-model'
 
 const thisFile = fileURLToPath(import.meta.url)
@@ -279,7 +279,7 @@ function seedLegacyFirstModelIDFixture(localMemory: string) {
       updated_at: now,
       deleted: session.deleted || undefined,
       model_id: session.model_id,
-      type: e2eAgentType,
+      type: e2eAIProviderType,
       job_id: jobID,
       workspace_id: 'ws-1',
     }, null, 2)}\n`)
@@ -316,7 +316,7 @@ function seedPagedHistoryJobFixture(localMemory: string) {
     title: 'E2E Paged History Session',
     created_at: now,
     updated_at: now,
-    type: e2eAgentType,
+    type: e2eAIProviderType,
     job_id: e2ePagedHistoryJobID,
     workspace_id: 'ws-1',
   }, null, 2)}\n`)

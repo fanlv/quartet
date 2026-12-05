@@ -75,9 +75,9 @@ test('selecting a usage-statistics date does not draw a focus frame', async ({ p
       byWorkspace: [{ workspaceId: 'ws-1', workspaceName: 'E2E Workspace', ...totals(21_600_000, 6_000) }],
       byModel: [],
       byTool: [],
-      dashboard: { hourly: false, totals: { tokens: 0 }, agents: {}, models: [], periods: [] },
+      dashboard: { hourly: false, totals: { tokens: 0 }, aiProviders: {}, models: [], periods: [] },
       activity: {
-        hourly: false, totals: totals(21_600_000, 6_000), detailedTurns: 6, agentTokens: {},
+        hourly: false, totals: totals(21_600_000, 6_000), detailedTurns: 6, aiProviderTokens: {},
         periods: dates.map((date, index) => ({ date, startAt: Date.parse(date), totals: daily[index], detailedTurns: 2 })),
       },
       note: '',
@@ -150,8 +150,8 @@ test('daily charts show each model, workspace, and top tool', async ({ page }, t
     byWorkspace: [{ ...studio, ...alphaTotal }, { ...lab, ...beta }],
     byModel: [{ modelId: 'alpha', modelName: 'Model A', ...alphaTotal }, { modelId: 'beta', modelName: 'Model B', ...beta }],
     byTool,
-    dashboard: { hourly: false, totals: { tokens: 0 }, agents: {}, models: [], periods: [] },
-    activity: { hourly: false, totals: rangeTotals, detailedTurns: 12, agentTokens: {}, periods },
+    dashboard: { hourly: false, totals: { tokens: 0 }, aiProviders: {}, models: [], periods: [] },
+    activity: { hourly: false, totals: rangeTotals, detailedTurns: 12, aiProviderTokens: {}, periods },
   } }))
   await page.goto('/?workspaceId=ws-1&view=stats')
 
@@ -209,10 +209,10 @@ test('workspace trends and the single breakdown follow the chosen metric and per
     json: {
       byWorkspace: [{ ...studio, ...totals(2000, 1400, 4, 12) }, { ...lab, ...totals(1000, 1500, 2, 6) }],
       byModel: [], byTool: [],
-      dashboard: { hourly: false, totals: { tokens: 0 }, agents: {}, models: [], periods: [] },
+      dashboard: { hourly: false, totals: { tokens: 0 }, aiProviders: {}, models: [], periods: [] },
       activity: {
         hourly: new URL(route.request().url()).searchParams.get('hours') === '24',
-        totals: totals(3000, 2900, 6, 18), partial: true, detailedTurns: 5, agentTokens: {}, periods,
+        totals: totals(3000, 2900, 6, 18), partial: true, detailedTurns: 5, aiProviderTokens: {}, periods,
       },
     },
   }))

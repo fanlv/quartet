@@ -161,11 +161,11 @@ func TestUpdateRunVersionKeepsAlreadyQueuedLoopInstanceVersion(t *testing.T) {
 			{ID: "ls", ParentID: "loop", Type: model.GraphNodeTypeStart},
 			{
 				ID: "a", ParentID: "loop", Type: model.GraphNodeTypePrompt,
-				Config: model.GraphNodeConfig{Prompt: "do a", AgentType: "tester"},
+				Config: model.GraphNodeConfig{Prompt: "do a", AIProviderType: "tester"},
 			},
 			{
 				ID: "b", ParentID: "loop", Type: model.GraphNodeTypePrompt,
-				Config: model.GraphNodeConfig{Prompt: "do b", AgentType: "tester"},
+				Config: model.GraphNodeConfig{Prompt: "do b", AIProviderType: "tester"},
 			},
 			{ID: "le", ParentID: "loop", Type: model.GraphNodeTypeEnd},
 			node("e", model.GraphNodeTypeEnd),

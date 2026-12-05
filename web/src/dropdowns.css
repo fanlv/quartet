@@ -124,7 +124,7 @@ select:not([multiple], [size]:not([size='1'])):disabled {
   white-space: nowrap;
 }
 
-/* Composer selector pills (agent / model / mode / thought level). font-size is
+/* Composer selector pills (AI Provider / model / mode / thought level). font-size is
    intentionally fixed at the narrowest-breakpoint value and must NOT be
    overridden in any media query: the text should not resize while the window is
    being resized. */

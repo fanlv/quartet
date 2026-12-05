@@ -628,21 +628,21 @@ func (g *imGateway) enqueueRouteToJob(ctx context.Context, msg *messaging.Messag
 }
 
 func (g *imGateway) buildQueuedJobTask(ctx context.Context, msg *messaging.Message) (*imQueuedJobTask, error) {
-	_, msgAgent := g.h.settingsService.GetIMConfig()
-	if msgAgent == nil || msgAgent.AgentID == "" {
-		return nil, userErrorf("未配置 IM 会话 Agent，请在设置中配置")
+	_, msgAIProvider := g.h.settingsService.GetIMConfig()
+	if msgAIProvider == nil || msgAIProvider.AIProviderID == "" {
+		return nil, userErrorf("未配置 IM 会话 AI 提供商，请在设置中配置")
 	}
-	resolved, found, err := g.h.agentCatalog.Resolve(ctx, msgAgent.AgentID)
+	resolved, found, err := g.h.aiProviderCatalog.Resolve(ctx, msgAIProvider.AIProviderID)
 	if err != nil {
-		return nil, fmt.Errorf("解析 IM 会话 AgentID %q 失败: %w", msgAgent.AgentID, err)
+		return nil, fmt.Errorf("解析 IM 会话 AIProviderID %q 失败: %w", msgAIProvider.AIProviderID, err)
 	}
 	if !found {
-		return nil, userErrorf("IM 会话 AgentID %q 不存在", msgAgent.AgentID)
+		return nil, userErrorf("IM 会话 AIProviderID %q 不存在", msgAIProvider.AIProviderID)
 	}
-	if resolved.Deprecated || resolved.Lifecycle != model.AgentLifecycleActive {
+	if resolved.Deprecated || resolved.Lifecycle != model.AIProviderLifecycleActive {
 		return nil, userErrorf(
-			"IM 会话 AgentID %q 当前不可执行: deprecated=%t lifecycle=%s",
-			msgAgent.AgentID,
+			"IM 会话 AIProviderID %q 当前不可执行: deprecated=%t lifecycle=%s",
+			msgAIProvider.AIProviderID,
 			resolved.Deprecated,
 			resolved.Lifecycle,
 		)
@@ -653,12 +653,12 @@ func (g *imGateway) buildQueuedJobTask(ctx context.Context, msg *messaging.Messa
 		return nil, fmt.Errorf("load mapping failed: %w", err)
 	}
 
-	j, wsID, err := g.resolveJob(ctx, msg, mapping, msgAgent, resolved.AgentID)
+	j, wsID, err := g.resolveJob(ctx, msg, mapping, msgAIProvider, resolved.AIProviderID)
 	if err != nil {
 		return nil, fmt.Errorf("无法处理消息: %w", err)
 	}
-	logger.Debugf(ctx, "[im] resolve job: chat=%s jobId=%s agentId=%s revision=%s model=%s mode=%s thought_level=%s",
-		msg.ChatID, j.ID, msgAgent.AgentID, resolved.Revision, msgAgent.ModelID, msgAgent.ACPMode, msgAgent.ACPThoughtLevel)
+	logger.Debugf(ctx, "[im] resolve job: chat=%s jobId=%s aiProviderId=%s revision=%s model=%s mode=%s thought_level=%s",
+		msg.ChatID, j.ID, msgAIProvider.AIProviderID, resolved.Revision, msgAIProvider.ModelID, msgAIProvider.ACPMode, msgAIProvider.ACPThoughtLevel)
 
 	if err := g.saveJobMapping(ctx, msg, mapping, wsID, j.ID); err != nil {
 		logger.Errorf(ctx, "[im] save chat->job mapping failed: chat=%s jobId=%s err=%v", msg.ChatID, j.ID, err)
@@ -671,11 +671,11 @@ func (g *imGateway) buildQueuedJobTask(ctx context.Context, msg *messaging.Messa
 				Role:    "user",
 				Content: msg.Content,
 			}},
-			AgentType:       resolved.AgentID,
-			ModelID:         msgAgent.ModelID,
+			AIProviderType:  resolved.AIProviderID,
+			ModelID:         msgAIProvider.ModelID,
 			ClientMessageID: imClientMessageID(msg),
-			ACPMode:         msgAgent.ACPMode,
-			ACPThoughtLevel: msgAgent.ACPThoughtLevel,
+			ACPMode:         msgAIProvider.ACPMode,
+			ACPThoughtLevel: msgAIProvider.ACPThoughtLevel,
 		},
 		jobID: j.ID,
 	}, nil
@@ -1107,7 +1107,7 @@ func (g *imGateway) RemovePendingContact(platform messaging.Platform, senderID s
 func (g *imGateway) dispatchAdminCommand(msg *messaging.Message) bool {
 	// Only KNOWN commands are dispatched. Unknown slash text — a typo like
 	// /hlep, or a path like /etc/hosts — returns false so the caller falls
-	// through to the normal message flow and forwards it to the Agent. This
+	// through to the normal message flow and forwards it to the AI Provider. This
 	// keeps IM aligned with the Web side (command.IsKnown / job_message.go).
 	if !command.IsKnown(msg.Content) {
 		return false
@@ -1250,9 +1250,9 @@ func appendBeforeJobLine(text, line string) string {
 }
 
 func (g *imGateway) handleGroupChat(ctx context.Context, msg *messaging.Message) {
-	replyAgent := g.h.settingsService.GetGroupReplyAgent()
-	if replyAgent == nil || replyAgent.AgentID == "" {
-		g.replyToMessage(ctx, msg.Platform, msg.MessageID, "生成回复失败: 未配置群聊回复 Agent，请在设置中配置。")
+	replyAIProvider := g.h.settingsService.GetGroupReplyAIProvider()
+	if replyAIProvider == nil || replyAIProvider.AIProviderID == "" {
+		g.replyToMessage(ctx, msg.Platform, msg.MessageID, "生成回复失败: 未配置群聊回复 AI 提供商，请在设置中配置。")
 		return
 	}
 
@@ -1266,7 +1266,7 @@ func (g *imGateway) handleGroupChat(ctx context.Context, msg *messaging.Message)
 
 	logger.Debugf(ctx, "[im] group chat prompt len=%d", len(prompt))
 
-	reply, err := g.h.generateText(ctx, *replyAgent, prompt, msg.Content)
+	reply, err := g.h.generateText(ctx, *replyAIProvider, prompt, msg.Content)
 	if err != nil {
 		logger.Errorf(ctx, "[im] group chat: generate reply failed: chat=%s err=%v", msg.ChatID, err)
 		g.replyToMessage(ctx, msg.Platform, msg.MessageID, "生成回复失败: "+err.Error())
@@ -1340,8 +1340,8 @@ func (g *imGateway) resolveJob(
 	ctx context.Context,
 	msg *messaging.Message,
 	mapping *model.IMJobMapping,
-	msgAgent *model.IMSessionAgentConfig,
-	agentCommand string,
+	msgAIProvider *model.IMSessionAIProviderConfig,
+	aiProviderCommand string,
 ) (*model.Job, string, error) {
 	if mapping != nil && mapping.JobID != "" {
 		if j, ok := g.h.jobService.Get(mapping.JobID); ok {
@@ -1360,10 +1360,10 @@ func (g *imGateway) resolveJob(
 	}
 
 	req := &model.CreateJobRequest{
-		AgentType:       agentCommand,
-		ModelID:         msgAgent.ModelID,
-		ACPMode:         msgAgent.ACPMode,
-		ACPThoughtLevel: msgAgent.ACPThoughtLevel,
+		AIProviderType:  aiProviderCommand,
+		ModelID:         msgAIProvider.ModelID,
+		ACPMode:         msgAIProvider.ACPMode,
+		ACPThoughtLevel: msgAIProvider.ACPThoughtLevel,
 		Mode:            model.JobModeInteractive,
 		Workdir:         ws.Workdir,
 		WorkspaceID:     wsID,
@@ -1577,7 +1577,7 @@ func mediaPayloadFromReplyTarget(target string) (messaging.MediaPayload, bool) {
 const (
 	// maxLarkReplyChunkBytes caps a single outbound Lark post chunk. 8000 bytes
 	// leaves generous headroom under Lark's post content limit while still
-	// batching long agent replies into a small number of messages.
+	// batching long AI Provider replies into a small number of messages.
 	maxLarkReplyChunkBytes = 8000
 	// maxWeChatReplyChunkBytes is lower because WeChat/iLink text messages have
 	// a smaller practical limit than Lark post content. Keep margin for JSON and

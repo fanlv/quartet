@@ -29,9 +29,9 @@ function bodyContent(t: TFunction, kind: string, cfg: GraphNodeConfig | undefine
     case 'prompt':
       return (
         <span>
-          {cfg?.agentType ? (
+          {cfg?.aiProviderType ? (
             <>
-              <span className="qg-mono">{cfg.agentType}</span> ·{' '}
+              <span className="qg-mono">{cfg.aiProviderType}</span> ·{' '}
             </>
           ) : null}
           {truncate(cfg?.prompt) || <i>{t('graph.node.noPrompt')}</i>}
@@ -40,9 +40,9 @@ function bodyContent(t: TFunction, kind: string, cfg: GraphNodeConfig | undefine
     case 'clarify':
       return (
         <span>
-          {cfg?.agentType ? (
+          {cfg?.aiProviderType ? (
             <>
-              <span className="qg-mono">{cfg.agentType}</span> ·{' '}
+              <span className="qg-mono">{cfg.aiProviderType}</span> ·{' '}
             </>
           ) : null}
           {truncate(cfg?.prompt) || <i>{t('graph.node.noClarifyPrompt')}</i>}

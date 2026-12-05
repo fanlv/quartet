@@ -1,6 +1,6 @@
 ---
 name: quartet-workflow
-description: "管理 Quartet graph workflow（图工作流）：在「模型库（agent）」里新增、列出、查看、更新、删除、校验、手动运行（run）工作流。当用户要创建/编排一个 Quartet workflow、graph、DAG 流程，或增删改查、手动运行图工作流时使用。定时任务（cron/schedule）管理走 quartet-schedule skill，微信主动推送走 quartet-wechat skill。本 skill 通过 CLI 调 Quartet 后端 HTTP API，内置了编写合法 workflow config（节点/边/变量/条件）的完整指南，以及「多 Agent 选择 / Double Check / 对抗验证」等推荐编排模式。"
+description: "管理 Quartet graph workflow（图工作流）：在「模型库（AI 提供商）」里新增、列出、查看、更新、删除、校验、手动运行（run）工作流。当用户要创建/编排一个 Quartet workflow、graph、DAG 流程，或增删改查、手动运行图工作流时使用。定时任务（cron/schedule）管理走 quartet-schedule skill，微信主动推送走 quartet-wechat skill。本 skill 通过 CLI 调 Quartet 后端 HTTP API，内置了编写合法 workflow config（节点/边/变量/条件）的完整指南，以及「多 AI 提供商选择 / Double Check / 对抗验证」等推荐编排模式。"
 metadata:
   requires:
     bins: ["quartet-cli"]
@@ -19,18 +19,18 @@ metadata:
 | `schedule` | cron 定时任务的增删改查、启停、立即触发 |
 | `workspace` | 只读列出 workspace（给 create --workspace 提供 ID） |
 | `job` | 只读查看 job 列表/详情、停止运行中的 job |
-| `agent` | 只读列出已安装的 ACP agent 及其模型（编排 workflow 选 agentType 用） |
+| `aiProvider` | 只读列出已安装的 ACP AI 提供商及其模型（编排 workflow 选 aiProviderType 用） |
 | `wechat` | `send` 主动推送微信消息；`accounts` 列出已登录账号（发现 --user ID） |
 
 ## 库边界（重要）
 
 工作流分两个库，用 `type` 区分：
 - **`user`**：用户在 Web UI 手工编排的工作流。
-- **`agent`**：模型（你）通过本 CLI 创建/管理的工作流。
+- **`aiProvider`**：模型（你）通过本 CLI 创建/管理的工作流。
 
 **本 CLI 的权限边界（客户端强制）**：
-- `create` 创建的工作流**一律标记为 `agent`**。
-- `update` / `delete` 会先 `get` 目标，**只有 `type=agent` 才放行**；对 `user` 库工作流一律拒绝（防止误改/误删用户的工作流）。
+- `create` 创建的工作流**一律标记为 `aiProvider`**。
+- `update` / `delete` 会先 `get` 目标，**只有 `type=cli` 才放行**；对 `user` 库工作流一律拒绝（防止误改/误删用户的工作流）。
 - `get` / `list` 只读，两个库都能看。
 
 ## 准备
@@ -61,7 +61,7 @@ bash <skill_dir>/build.sh   # 产出 <skill_dir>/bin/quartet-cli
 
 > 下面用 `qwf` 代指 `quartet-cli workflow`（即 PATH 上的 `quartet-cli`，或 `<skill_dir>/bin/quartet-cli workflow`）。所有 workflow 操作都在 `quartet-cli workflow` 这个命令组下。
 
-### create — 新建（强制 agent 库）
+### create — 新建（强制 CLI 工作流库）
 
 ```bash
 qwf create --name "我的流程" [--description "说明"] [--workspace <wsId>] --config-file config.json
@@ -70,13 +70,13 @@ cat config.json | qwf create --name "我的流程"
 ```
 - `--config-file` 省略或为 `-` 时从 stdin 读。
 - config JSON 可以是**裸 GraphConfig**（`{"nodes":...,"edges":...}`），也可以是 `{"config": {...}}` 包装对象。
-- 成功后打印创建出的完整 workflow JSON（含 `id`、`type: "agent"`）。
+- 成功后打印创建出的完整 workflow JSON（含 `id`、`type: "cli"`）。
 
-### list — 列表（默认只看 agent 库）
+### list — 列表（默认只看 CLI 工作流库）
 
 ```bash
-qwf list                  # 只列 agent 库
-qwf list --type all       # 列全部（user + agent）
+qwf list                  # 只列 CLI 工作流库
+qwf list --type all       # 列全部（user + cli）
 qwf list --type user      # 只列 user 库
 qwf list --json           # 输出原始 summary JSON
 ```
@@ -89,7 +89,7 @@ qwf get <workflowId>
 ```
 输出完整 workflow（含 config）。**更新前先 get** 拿到当前 config 再改。
 
-### update — 更新（仅 agent 库）
+### update — 更新（仅 CLI 工作流库）
 
 ```bash
 qwf update <workflowId> --name "新名字"
@@ -97,15 +97,15 @@ qwf update <workflowId> --config-file new-config.json
 qwf update <workflowId> --description "新说明"
 ```
 - 只改你传的字段；至少传一个 `--name` / `--description` / `--config-file`。
-- CLI 自动先 `get`：校验 `type=agent` + 取 `updatedAt` 做乐观锁（无需你手动传 updatedAt）。
+- CLI 自动先 `get`：校验 `type=cli` + 取 `updatedAt` 做乐观锁（无需你手动传 updatedAt）。
 - 对 `user` 库工作流会直接报错拒绝。
 
-### delete — 删除（仅 agent 库）
+### delete — 删除（仅 CLI 工作流库）
 
 ```bash
 qwf delete <workflowId>
 ```
-同样先 get 校验 `type=agent` + 乐观锁。软删除（后端保留文件供历史 run 解析，但不再出现在列表）。
+同样先 get 校验 `type=cli` + 乐观锁。软删除（后端保留文件供历史 run 解析，但不再出现在列表）。
 
 ### validate — 静态校验（不落库）
 
@@ -120,7 +120,7 @@ cat config.json | qwf validate
 ```bash
 qwf run <workflowId> [--workspace <wsId>] [--workdir <dir>]
 ```
-启动一个 graph run（等价于 UI 上的「运行」），创建一个新的 graph job 并开始执行。运行不改动 workflow 本身，所以 user / agent 库都能跑。`--workspace` / `--workdir` 省略时用 workflow 自己绑定的运行环境，再缺省落到默认 workspace。
+启动一个 graph run（等价于 UI 上的「运行」），创建一个新的 graph job 并开始执行。运行不改动 workflow 本身，所以 user / CLI 工作流库都能跑。`--workspace` / `--workdir` 省略时用 workflow 自己绑定的运行环境，再缺省落到默认 workspace。
 stdout 打印 `{"runId","jobId","workflowId","status"}`；之后用 `quartet-cli job get <jobId>` 查状态、`quartet-cli job stop <jobId>` 停止。
 
 ---
@@ -137,7 +137,7 @@ quartet-cli workspace list [--json]   # workspace ID/标题/工作目录；creat
 quartet-cli job list [--workspace <id>] [--limit N] [--json]   # job 摘要表：id status mode 创建时间 标题
 quartet-cli job get <jobId>           # 完整 job 快照 JSON（含 lastEventSeq）
 quartet-cli job stop <jobId>          # 停止运行中的 job（非 running 时幂等成功）
-quartet-cli agent list [--json]       # 已安装 ACP agent 及模型目录；编排 prompt 节点的 agentType 从这里取
+quartet-cli ai-provider list [--json]       # 已安装 ACP aiProvider 及模型目录；编排 prompt 节点的 aiProviderType 从这里取
 ```
 
 ---
@@ -183,7 +183,7 @@ quartet-cli agent list [--json]       # 已安装 ACP agent 及模型目录；�
 节点类型与 config 约束：
 
 ### start / end（控制节点）
-- config 必须为空：**不得**设 `script`/`prompt`/`agentType`/`condition`/`loopMode`/`outputVariables` 等任何业务字段。
+- config 必须为空：**不得**设 `script`/`prompt`/`aiProviderType`/`condition`/`loopMode`/`outputVariables` 等任何业务字段。
 - `start`：无入边、有 ≥1 出边。`end`：有 ≥1 入边、无出边。
 - 可以有多个 start、多个 end。
 
@@ -194,16 +194,16 @@ quartet-cli agent list [--json]       # 已安装 ACP agent 及模型目录；�
 - `config.timeoutSeconds`（可选，整数 ≥0，0=不限）：新建 workflow 时默认不写，除非用户明确要求给该节点设置超时。
 - Shell 用 `quartet_set "名" "值"` 写输出变量（§5）。
 
-### prompt（Agent 节点）
+### prompt（AI 提供商节点）
 - `config.prompt`：提示词（实践上必给）。
 - `config.sessionStrategy`：`new`（默认）或 `inherit`。
-- `config.agentType`：**当 sessionStrategy 为 new（或空）时必填**；inherit 时可省（继承上游 Agent 会话）。
+- `config.aiProviderType`：**当 sessionStrategy 为 new（或空）时必填**；inherit 时可省（继承上游 AI 提供商会话）。
 - `config.modelId` / `acpMode` / `acpThoughtLevel`（可选）。
 - `outputVariables` / `lastAssistantAlias` / `timeoutSeconds`：同 shell；`timeoutSeconds` 默认不写。
 - 输出变量靠模型输出具名 `QUARTET_OUTPUT_BEGIN` / `QUARTET_OUTPUT_END` 多行块（§5）。
 
-### clarify（澄清 Agent 节点，与用户讨论后续跑）
-- 与 prompt 相同的 Agent/输出契约。
+### clarify（澄清 AI 提供商节点，与用户讨论后续跑）
+- 与 prompt 相同的 AI 提供商/输出契约。
 - **额外约束**：`parentId` 必须为空 —— **clarify 不能放进 loop 子图**。
 
 ### ifElse（条件分支，只路由不产出）
@@ -331,7 +331,7 @@ quartet-cli agent list [--json]       # 已安装 ACP agent 及模型目录；�
 }
 ```
 
-### 8.2 Agent：start → prompt → end
+### 8.2 AI Provider：start → prompt → end
 
 ```json
 {
@@ -340,7 +340,7 @@ quartet-cli agent list [--json]       # 已安装 ACP agent 及模型目录；�
     "nodes": [
       { "id": "start_1", "type": "start", "layout": { "x": 40, "y": 160 } },
       { "id": "p1", "type": "prompt", "title": "问答",
-        "config": { "prompt": "请回答用户问题", "sessionStrategy": "new", "agentType": "<你的 agentType>", "outputVariables": ["answer"] },
+        "config": { "prompt": "请回答用户问题", "sessionStrategy": "new", "aiProviderType": "<你的 aiProviderType>", "outputVariables": ["answer"] },
         "layout": { "x": 300, "y": 160 } },
       { "id": "end_1", "type": "end", "layout": { "x": 560, "y": 160 } }
     ],
@@ -351,7 +351,7 @@ quartet-cli agent list [--json]       # 已安装 ACP agent 及模型目录；�
   }
 }
 ```
-> `agentType` 必填（因 sessionStrategy=new）。第一个 Agent 不能 inherit。
+> `aiProviderType` 必填（因 sessionStrategy=new）。第一个 AI 提供商不能 inherit。
 
 ### 8.3 分支：ifElse（一 yes 一 no，各自汇到 end）
 
@@ -411,8 +411,8 @@ quartet-cli agent list [--json]       # 已安装 ACP agent 及模型目录；�
 4. **跨容器边**：主图节点直连 loop 子图内部，或子图内连到外部。
 5. **loop 子图缺入口/出口**：没有 loop 内 start、或没有 loop 内 end、或有多个入口 start。
 6. **parentId 指向非 loop 节点**（或不存在/自指）。
-7. **首个 Agent 用 inherit**：从 start 出发遇到的第一个 prompt/clarify 不能 inherit（没有上游会话）。
-8. **new session 缺 agentType**。
+7. **首个 AI 提供商用 inherit**：从 start 出发遇到的第一个 prompt/clarify 不能 inherit（没有上游会话）。
+8. **new session 缺 aiProviderType**。
 9. **保留变量名**：声明了 `_xxx` 或 `QUARTET_xxx`。
 10. **并行节点声明同名输出变量**（如 diamond 两条并行分支都写 `x`）。
 11. **悬空节点**：某业务节点没入边或没出边，或从 start 不可达，或到不了任何 end。
@@ -428,28 +428,28 @@ quartet-cli agent list [--json]       # 已安装 ACP agent 及模型目录；�
 
 ## 10. 推荐模式（新建 workflow 时尽量用上）
 
-**用户偏好**：新建工作流（尤其是「Review / 审查 / 多 Agent 校验」类任务）时，应尽量组合下面四种模式。它们的目的是用「多源 + 复核 + 对抗 + 重复」把单个 Agent 的幻觉/误报压下去、并让任务能反复迭代直到收敛。完整可运行示例见 `references/code-review-demo.json`（已通过 `validate`），下面只讲模式本身。
+**用户偏好**：新建工作流（尤其是「Review / 审查 / 多 AI 提供商校验」类任务）时，应尽量组合下面四种模式。它们的目的是用「多源 + 复核 + 对抗 + 重复」把单个 AI 提供商的幻觉/误报压下去、并让任务能反复迭代直到收敛。完整可运行示例见 `references/code-review-demo.json`（已通过 `validate`），下面只讲模式本身。
 
-### 模式 A：多 Agent 选择（按条件分流到不同 Agent）
-用一个 `ifElse` 在循环里按条件把任务分给**不同的 Agent**（不同模型/不同 agentType），让多个模型轮流或并行参与，避免单一模型偏见。
+### 模式 A：多 AI 提供商选择（按条件分流到不同 AI 提供商）
+用一个 `ifElse` 在循环里按条件把任务分给**不同的 AI 提供商**（不同模型/不同 aiProviderType），让多个模型轮流或并行参与，避免单一模型偏见。
 - 典型条件：`{{MultiWorker}} == "1" 且 {{QUARTET_LOOP_INDEX}} 是偶数` —— 开了多 worker 时，偶数轮走 A 模型、奇数轮走 B 模型。
-- 结构：`ifElse` 的 `yes`/`no` 各连一个 `prompt`（不同 `agentType`/`modelId`，都用 `sessionStrategy: new`），两条分支再汇合到下一个节点。
+- 结构：`ifElse` 的 `yes`/`no` 各连一个 `prompt`（不同 `aiProviderType`/`modelId`，都用 `sessionStrategy: new`），两条分支再汇合到下一个节点。
 - 注意：两个分支是互斥的（同一轮只走一条），所以它们汇合到同一个下游节点是合法的，不构成「并行写冲突」。
 
 ### 模式 B：Double Check（同一会话内自我复核）
-在出 review 结论的 Agent 后面，紧跟一个 `sessionStrategy: inherit` 的 `prompt`，让**同一个会话**重新审视自己刚才的输出，剔除不成立的问题。
+在出 review 结论的 AI 提供商后面，紧跟一个 `sessionStrategy: inherit` 的 `prompt`，让**同一个会话**重新审视自己刚才的输出，剔除不成立的问题。
 - prompt 形如：「你重新 double check 一下上面输出的每一个问题，确认是不是真的是问题。重新输出真的是问题的 issue list。」
 - 用 `lastAssistantAlias`（如 `issues`）把复核后的结论存成变量，供下游引用。
 - 因为 inherit，它能看到上一个节点的完整上下文 —— 这是「自我复核」，成本低。
 
-### 模式 C：对抗验证（换一个全新 Agent 来挑刺）
-用一个 `ifElse`（如 `{{AgentCheck}} == "1"`）决定是否开启对抗验证：开启时，把上一步的结论（`{{issues}}`）喂给一个**全新会话的不同 Agent**（`sessionStrategy: new` + 不同 `agentType`），让它独立判断「这些问题是不是真的问题」。
-- 这是「换个脑子复审」，比 Double Check 更强：新 Agent 没有前序上下文包袱，更容易发现误报。
-- `yes` 分支 → 对抗验证 Agent → 汇合；`no` 分支 → 直接跳过，进入下一步。两分支汇合到同一下游节点（如「修复确认问题」）。
+### 模式 C：对抗验证（换一个全新 AI 提供商来挑刺）
+用一个 `ifElse`（如 `{{AIProviderCheck}} == "1"`）决定是否开启对抗验证：开启时，把上一步的结论（`{{issues}}`）喂给一个**全新会话的不同 AI 提供商**（`sessionStrategy: new` + 不同 `aiProviderType`），让它独立判断「这些问题是不是真的问题」。
+- 这是「换个脑子复审」，比 Double Check 更强：新 AI 提供商没有前序上下文包袱，更容易发现误报。
+- `yes` 分支 → 对抗验证 AI 提供商 → 汇合；`no` 分支 → 直接跳过，进入下一步。两分支汇合到同一下游节点（如「修复确认问题」）。
 
 ### 模式 D：执行节点用循环包裹（强烈推荐，默认就这么做）
 **所有执行节点（prompt / clarify / shell）都尽量放进 `loop` 子图里，而不是直接挂在主图上。** 这是用户的强偏好：让每个执行步骤都具备「可重复 / 可重试 / 可迭代」的能力。
-- **为什么**：单次 Agent 执行常常不收敛（review 没查全、修复没修干净、生成没达标）。用 loop 包住，就能多跑几轮直到满意，而不是一锤子买卖。
+- **为什么**：单次 AI 提供商执行常常不收敛（review 没查全、修复没修干净、生成没达标）。用 loop 包住，就能多跑几轮直到满意，而不是一锤子买卖。
 - **怎么选模式**：
   - **想固定跑 N 轮**（如「review→修复」循环 10 次）：`loopMode: "fixed"`, `fixedCount: N`。
   - **想跑到满足条件为止**（如「直到没有问题」）：`loopMode: "until"`, `untilCondition: "{{has_issues}} != \"1\""`（do-while，至少一轮，轮末求值），配 `maxIterations` 兜底。
@@ -482,15 +482,15 @@ quartet-cli agent list [--json]       # 已安装 ACP agent 及模型目录；�
 ### 组合范式（这几者怎么串起来）
 外层 `loop`（控制总轮数）→ 内层 `loop`（一轮内可重试）→ 内层子图里：
 ```
-模式A(多Agent选择) → review 出结论 → 模式B(Double Check, inherit, 存 {{issues}})
-  → 模式C(对抗验证 ifElse) ──yes──> 全新Agent复审 ──┐
+模式A(多AIProvider选择) → review 出结论 → 模式B(Double Check, inherit, 存 {{issues}})
+  → 模式C(对抗验证 ifElse) ──yes──> 全新AIProvider复审 ──┐
                           └──no──────────────────────┴─> 修复确认问题(inherit) → end
 ```
 （整段都跑在模式 D 的 loop 包裹里 —— 这正是 demo 的形态。）
 配套变量（按需放进 `variables`，可用 `disabledVars` 临时关掉）：
-- `MultiWorker`（`"0"/"1"`）：是否启用多 Agent 分流（模式 A）。
-- `AgentCheck`（`"0"/"1"`）：是否启用对抗验证（模式 C）。
+- `MultiWorker`（`"0"/"1"`）：是否启用多 AI 提供商分流（模式 A）。
+- `AIProviderCheck`（`"0"/"1"`）：是否启用对抗验证（模式 C）。
 - `PR` / `Doc` / `Code`：被 review 的 PR 地址、技术文档目录、代码目录。
-- `Notice` / `Info`：给 Agent 的额外提示位（常放 `disabledVars` 里默认关闭）。
+- `Notice` / `Info`：给 AI 提供商的额外提示位（常放 `disabledVars` 里默认关闭）。
 
 > 想直接复用：`qwf create --name "代码 Review" --config-file references/code-review-demo.json`（记得先按需改 `PR`/`Doc`/`Code`/`workdir`/`workspaceId`）。也可以先 `qwf validate --config-file references/code-review-demo.json` 看一眼。

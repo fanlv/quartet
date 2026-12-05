@@ -44,7 +44,7 @@ type bufferedGraphEvent struct {
 
 // graphEventBuffer is a per-run append-only event log with multi-cursor readers
 // and cursor-based GC. It is the in-memory transport for a live GraphRun's SSE
-// stream: streaming agent events (message/thought/tool deltas) flow ONLY through
+// stream: streaming AI Provider events (message/thought/tool deltas) flow ONLY through
 // here and are never persisted, while structural events are both persisted (for
 // resume/audit) and published here for real-time delivery.
 //
@@ -145,7 +145,7 @@ func (b *graphEventBuffer) Close() {
 }
 
 // SnapshotSeq returns the seq a brand-new SSE subscriber should resume from.
-// Graph has no in-flight round to rewind into — already-flushed agent
+// Graph has no in-flight round to rewind into — already-flushed AI Provider
 // conversation is recoverable from each node's session messages.jsonl — so a
 // fresh subscriber simply starts at the current tail.
 func (b *graphEventBuffer) SnapshotSeq() uint64 {

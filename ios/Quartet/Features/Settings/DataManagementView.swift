@@ -13,7 +13,7 @@ struct DataManagementView: View {
     @State private var refreshRequested = false
     @State private var isLoading = true
     @State private var loadError = ""
-    @State private var cleanupNotice: AgentSettingsMessage?
+    @State private var cleanupNotice: AIProviderSettingsMessage?
     @State private var confirmation: [StorageItem] = []
     @State private var confirmsCleanup = false
     @State private var cleaningIDs: [String] = []
@@ -44,9 +44,9 @@ struct DataManagementView: View {
             if let report, reportConnection == connection {
                 content(report)
             } else if !loadError.isEmpty && reportConnection == connection {
-                AgentSettingsLoadFailure(detail: loadError) { reload() }
+                AIProviderSettingsLoadFailure(detail: loadError) { reload() }
             } else {
-                AgentSettingsLoadingView(title: "正在统计存储占用…")
+                AIProviderSettingsLoadingView(title: "正在统计存储占用…")
             }
         }
         .background(QuartetTheme.canvas)
@@ -100,7 +100,7 @@ struct DataManagementView: View {
                 if let error = report.error { errorButton("更新存储缓存失败", detail: error, identifier: "storage-cache-error") }
                 if !loadError.isEmpty { errorButton("读取存储占用失败", detail: loadError, identifier: "storage-load-error") }
                 if let cleanupNotice {
-                    AgentSettingsMessageView(cleanupNotice)
+                    AIProviderSettingsMessageView(cleanupNotice)
                         .accessibilityIdentifier("storage-cleanup-feedback")
                 }
                 if !managed.isEmpty { storageGroup("Quartet 数据", items: managed) }
@@ -132,19 +132,19 @@ struct DataManagementView: View {
         let hasCachedSizes = items.contains { $0.cachedAt != nil }
         let usedLabel = (!hasCachedSizes && items.contains { $0.error != nil } ? "≥ " : "") + size(used)
 
-        return AgentSettingsCard("服务存储") {
+        return AIProviderSettingsCard("服务存储") {
             if let date = report.scannedAt {
-                agentSettingsHint(AppLanguage.localizedFormat("上次扫描 %@", formatDate(date)))
+                aiProviderSettingsHint(AppLanguage.localizedFormat("上次扫描 %@", formatDate(date)))
                     .accessibilityIdentifier("storage-last-scan")
             }
             if isRefreshing {
-                agentSettingsHint("正在后台统计存储占用…")
+                aiProviderSettingsHint("正在后台统计存储占用…")
                     .accessibilityIdentifier("storage-refreshing")
             }
-            agentSettingsFieldLabel("本地文件（LOCAL_MEMORY）")
+            aiProviderSettingsFieldLabel("本地文件（LOCAL_MEMORY）")
             pathRow(report.root, identifier: "root")
             if report.hasMeasurements {
-                agentSettingsDivider()
+                aiProviderSettingsDivider()
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .top, spacing: 24) {
                         usageMetric("Quartet 数据占用", value: usedLabel)
@@ -155,8 +155,8 @@ struct DataManagementView: View {
                         usageMetric("可快速清理大小", value: size(reclaimable))
                     }
                 }
-                agentSettingsHint("占用按普通文件大小汇总。工作空间和工具目录单独统计。")
-                if hasCachedSizes { agentSettingsHint("部分目录沿用上次成功统计的大小。") }
+                aiProviderSettingsHint("占用按普通文件大小汇总。工作空间和工具目录单独统计。")
+                if hasCachedSizes { aiProviderSettingsHint("部分目录沿用上次成功统计的大小。") }
                 Button {
                     selectForCleanup(cleanable)
                 } label: {
@@ -176,7 +176,7 @@ struct DataManagementView: View {
 
     private func usageMetric(_ title: String, value: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            agentSettingsFieldLabel(title)
+            aiProviderSettingsFieldLabel(title)
             Text(value)
                 .font(.quartet(.large, weight: .semibold))
                 .foregroundStyle(QuartetTheme.primaryText)
@@ -185,11 +185,11 @@ struct DataManagementView: View {
     }
 
     private func storageGroup(_ label: String, items: [StorageItem]) -> some View {
-        AgentSettingsCard(label) {
+        AIProviderSettingsCard(label) {
             ForEach(items) { item in
                 storageRow(item)
                 if item.id != items.last?.id {
-                    agentSettingsDivider()
+                    aiProviderSettingsDivider()
                 }
             }
         }
@@ -207,18 +207,18 @@ struct DataManagementView: View {
                     rowUsage(item)
                 }
             }
-            if let description = itemDescription(item.id) { agentSettingsHint(description) }
+            if let description = itemDescription(item.id) { aiProviderSettingsHint(description) }
             if let path = item.path {
                 pathRow(path, identifier: item.id)
             } else if item.id == "backend-log" {
-                agentSettingsHint("标准输出由启动环境管理。")
+                aiProviderSettingsHint("标准输出由启动环境管理。")
             }
             if let resolvedPath = item.resolvedPath {
-                agentSettingsFieldLabel("实际路径")
+                aiProviderSettingsFieldLabel("实际路径")
                 pathRow(resolvedPath, identifier: "\(item.id)-resolved")
             }
             if let date = item.cachedAt {
-                agentSettingsHint(AppLanguage.localizedFormat("沿用 %@ 的占用", formatDate(date)))
+                aiProviderSettingsHint(AppLanguage.localizedFormat("沿用 %@ 的占用", formatDate(date)))
             }
             if let error = item.error {
                 Button("查看扫描错误") {
@@ -374,7 +374,7 @@ struct DataManagementView: View {
             let errors = results.compactMap { result in
                 result.error.map { "\(itemTitle(id: result.id))\n\($0)" }
             }
-            cleanupNotice = AgentSettingsMessage(
+            cleanupNotice = AIProviderSettingsMessage(
                 kind: errors.isEmpty ? .success : .info,
                 text: AppLanguage.localizedFormat("已清理 %@", size(removed))
             )
@@ -436,15 +436,15 @@ struct DataManagementView: View {
 
     private func itemDescription(_ id: String) -> String? {
         switch id {
-        case "configuration": "账号与权限、Prompt、工作流、定时任务、预置消息和 Agent 配置。"
+        case "configuration": "账号与权限、Prompt、工作流、定时任务、预置消息和 AI 提供商配置。"
         case "tasks": "任务、聊天记录、工作流执行记录和工作空间配置。"
         case "uploads": "聊天上传和即时通讯附件。"
         case "push-messages": "CLI 推送存档，每条消息的正文保存为独立的 Markdown 文件。"
         case "im": "消息记录和会话映射。"
         case "wechat": "账号、同步状态和待发送消息。"
-        case "data": "服务设置、Agent 目录及文件分享记录。"
+        case "data": "服务设置、AI 提供商目录及文件分享记录。"
         case "state": "登录会话、定时任务执行记录和其他持久运行状态。"
-        case "cache": "Agent 能力探测、图标和即时通讯处理缓存。"
+        case "cache": "AI 提供商能力探测、图标和即时通讯处理缓存。"
         case "temporary": "脚本、登录及其他运行中的操作使用的文件。"
         default: nil
         }

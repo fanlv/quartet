@@ -78,7 +78,7 @@ func (v *validator) run() {
 	v.validateStructure()
 	v.validateCycles()
 	v.validateLoopSubgraphs()
-	v.validateFirstAgentNewSession()
+	v.validateFirstAIProviderNewSession()
 	v.validateOutputConflicts()
 	v.validateParallelSessionReuse()
 }
@@ -146,7 +146,7 @@ func (v *validator) index() {
 	}
 }
 
-func isAgent(t model.GraphNodeType) bool {
+func isAIProvider(t model.GraphNodeType) bool {
 	return t == model.GraphNodeTypePrompt || t == model.GraphNodeTypeClarify
 }
 
@@ -223,9 +223,9 @@ func (v *validator) validateNodeConfigs() {
 			v.validateOutputDecls(n)
 		case model.GraphNodeTypePrompt:
 			v.validateOutputDecls(n)
-			v.validateAgentNewSession(n)
+			v.validateAIProviderNewSession(n)
 		case model.GraphNodeTypeClarify:
-			// Interactive clarification node: same Agent/output contract as Prompt
+			// Interactive clarification node: same AI Provider/output contract as Prompt
 			// (its initial prompt is optional, validated at run time, not here).
 			// Restricted to the main scope — parking the whole run mid-round inside
 			// a loop body has no well-defined semantics.
@@ -233,7 +233,7 @@ func (v *validator) validateNodeConfigs() {
 				v.nodeErr(n.ID, fmt.Sprintf("clarify node %q must live in the main graph, not inside a loop body", n.ID))
 			}
 			v.validateOutputDecls(n)
-			v.validateAgentNewSession(n)
+			v.validateAIProviderNewSession(n)
 		case model.GraphNodeTypeIfElse:
 			v.validateIfElseConfig(n)
 		case model.GraphNodeTypeLoop:
@@ -270,7 +270,7 @@ func (v *validator) validateParentScopes() {
 
 func (v *validator) validateControlConfig(n *model.GraphNode) {
 	c := n.Config
-	if c.Script != "" || c.Prompt != "" || c.AgentType != "" || c.Condition != "" ||
+	if c.Script != "" || c.Prompt != "" || c.AIProviderType != "" || c.Condition != "" ||
 		c.LoopMode != "" || c.UntilCondition != "" || c.FixedCount != 0 || c.MaxIterations != 0 {
 		v.nodeErr(n.ID, fmt.Sprintf("control node %q (%s) must not configure business actions", n.ID, n.Type))
 	}
@@ -309,16 +309,16 @@ func (v *validator) validateOutputDecls(n *model.GraphNode) {
 	}
 }
 
-// validateAgentNewSession enforces that an Agent-class node (prompt) which
-// creates a NEW session must specify an Agent. The `inherit` strategy is
-// exempt: it forks the upstream Agent's session and reuses its Agent/model when
-// no override is given, so a missing agentType is legal there.
-func (v *validator) validateAgentNewSession(n *model.GraphNode) {
+// validateAIProviderNewSession enforces that an AI Provider-class node (prompt) which
+// creates a NEW session must specify an AI Provider. The `inherit` strategy is
+// exempt: it forks the upstream AI Provider's session and reuses its AI Provider/model when
+// no override is given, so a missing aiProviderType is legal there.
+func (v *validator) validateAIProviderNewSession(n *model.GraphNode) {
 	if n.Config.SessionStrategy == model.GraphSessionStrategyInherit {
 		return
 	}
-	if n.Config.AgentType == "" {
-		v.nodeErr(n.ID, fmt.Sprintf("agent node %q creates a new session and must specify an Agent", n.ID))
+	if n.Config.AIProviderType == "" {
+		v.nodeErr(n.ID, fmt.Sprintf("AI Provider node %q creates a new session and must specify an AI Provider", n.ID))
 	}
 }
 
@@ -722,22 +722,22 @@ func (v *validator) validateLoopSubgraphs() {
 
 // --- session inheritance ---
 
-// validateFirstAgentNewSession enforces "每条 start 链路首个可执行 Agent 必须新建
-// 会话" (§3 会话血缘): the first Agent-class node reachable from any main-graph
-// start, traversing only non-Agent nodes, must not declare the `inherit`
-// strategy — there is no upstream Agent session for it to inherit. A BFS from
-// each start stops descending as soon as it hits an Agent node (that Agent is
-// the "first" on every path through it); non-Agent nodes (Shell/If-Else/loop
+// validateFirstAIProviderNewSession enforces "每条 start 链路首个可执行 AI 提供商必须新建
+// 会话" (§3 会话血缘): the first AI 提供商-class node reachable from any main-graph
+// start, traversing only non-AI Provider nodes, must not declare the `inherit`
+// strategy — there is no upstream AI Provider session for it to inherit. A BFS from
+// each start stops descending as soon as it hits an AI Provider node (that AI Provider is
+// the "first" on every path through it); non-AI Provider nodes (Shell/If-Else/loop
 // container/end) are traversed through. Loop subgraph entries are not start
 // chains: a loop's first round inherits the session flowing into the container,
-// so an `inherit` Agent at a subgraph entry is legal and not checked here.
+// so an `inherit` AI Provider at a subgraph entry is legal and not checked here.
 //
-// Multi-in-edge Agents MAY inherit (they fork the greatest-node-ID upstream
+// Multi-in-edge AI Providers MAY inherit (they fork the greatest-node-ID upstream
 // session via pickInflowSession); this rule is the safety backstop that keeps
-// such inheritance well-defined: if a join Agent is the first Agent on ANY
-// start chain (some in-edge path reaches it through non-Agent nodes only), that
+// such inheritance well-defined: if a join AI Provider is the first AI Provider on ANY
+// start chain (some in-edge path reaches it through non-AI Provider nodes only), that
 // path carries no upstream session and inherit is rejected at save time.
-func (v *validator) validateFirstAgentNewSession() {
+func (v *validator) validateFirstAIProviderNewSession() {
 	starts := v.entriesOfScope("", true)
 	reported := map[string]bool{}
 	for _, startID := range starts {
@@ -752,12 +752,12 @@ func (v *validator) validateFirstAgentNewSession() {
 					continue
 				}
 				visited[next.ID] = true
-				if isAgent(next.Type) {
-					// First Agent on this path: it cannot inherit. Do not descend
-					// past it (downstream Agents may legally inherit from it).
+				if isAIProvider(next.Type) {
+					// First AI Provider on this path: it cannot inherit. Do not descend
+					// past it (downstream AI Providers may legally inherit from it).
 					if next.Config.SessionStrategy == model.GraphSessionStrategyInherit && !reported[next.ID] {
 						reported[next.ID] = true
-						v.sessionErr(next.ID, fmt.Sprintf("agent node %q is the first Agent reachable from start node %q and declares 'inherit' session strategy, but a start chain's first Agent has no upstream session to inherit and must create a new session", next.ID, startID))
+						v.sessionErr(next.ID, fmt.Sprintf("AI Provider node %q is the first AI Provider reachable from start node %q and declares 'inherit' session strategy, but a start chain's first AI Provider has no upstream session to inherit and must create a new session", next.ID, startID))
 					}
 					continue
 				}
@@ -840,12 +840,12 @@ func (v *validator) checkScopeOutputConflicts(scope string) {
 	}
 }
 
-// validateParallelSessionReuse rejects graphs where two Agent nodes that can run
+// validateParallelSessionReuse rejects graphs where two AI Provider nodes that can run
 // in parallel both write to the SAME session (§3 会话复用). Under the reuse
 // semantics an `inherit` node appends its turn to its inflow session rather than
 // forking a private copy; two concurrent turns on one session collide (the ACP
-// agent cancels the in-flight Run when a second Run starts on the same cached
-// session, backend/services/agent/acp/agent.go). Per-scope, mirroring
+// AI Provider cancels the in-flight Run when a second Run starts on the same cached
+// session, backend/services/aiprovider/acp/ai_provider.go). Per-scope, mirroring
 // validateOutputConflicts: a loop body is its own scope and is checked
 // independently. Iterations run strictly sequentially, so cross-iteration reuse
 // (§ 跨轮连续) is safe and not flagged here — only within-scope parallelism is.
@@ -857,15 +857,15 @@ func (v *validator) validateParallelSessionReuse() {
 
 // sessionSourceSets statically computes, for each node in the scope, the set of
 // "session sources" whose session could flow into it. A session source is the
-// node that ORIGINATES a session: a `new` Agent is its own source; a non-Agent
-// node passes its inflow sources through unchanged; an `inherit` Agent reuses its
+// node that ORIGINATES a session: a `new` AI Provider is its own source; a non-AI Provider
+// node passes its inflow sources through unchanged; an `inherit` AI Provider reuses its
 // inflow sources. Because pickInflowSession's "greatest node ID" choice is only
 // determined at runtime over the activated in-edges, an `inherit` node's source
 // set is the UNION over all its in-edge upstreams — a sound over-approximation
 // (it can only over-reject, never miss a real collision). The scope's start node
 // seeds the set: the main scope's start carries no session (empty set), while a
 // loop subgraph's start carries the loop's inflow session as a single synthetic
-// token so two body agents that both trace back to it count as same-source.
+// token so two body AI Providers that both trace back to it count as same-source.
 func (v *validator) sessionSourceSets(scope string) map[string]map[string]bool {
 	srcSet := make(map[string]map[string]bool)
 	entryToken := "loop-inflow:" + scope // synthetic source for a loop body's inflow
@@ -901,10 +901,10 @@ func (v *validator) sessionSourceSets(scope string) map[string]map[string]bool {
 			} else {
 				srcSet[id] = map[string]bool{entryToken: true} // loop inflow session
 			}
-		case n != nil && isAgent(n.Type) && n.Config.SessionStrategy != model.GraphSessionStrategyInherit:
+		case n != nil && isAIProvider(n.Type) && n.Config.SessionStrategy != model.GraphSessionStrategyInherit:
 			srcSet[id] = map[string]bool{id: true} // `new` (or unset): fresh source = itself
 		default:
-			// `inherit` Agent OR passthrough (Shell/IfElse/Loop container): reuse/forward inflow sources.
+			// `inherit` AI Provider OR passthrough (Shell/IfElse/Loop container): reuse/forward inflow sources.
 			srcSet[id] = in
 		}
 
@@ -935,28 +935,28 @@ func (v *validator) intraScopeInEdgeSources(scope, nodeID string) []string {
 }
 
 func (v *validator) checkScopeSessionCollisions(scope string) {
-	var agents []*model.GraphNode
+	var aiProviders []*model.GraphNode
 	for _, n := range v.scopes[scope] {
-		if isAgent(n.Type) {
-			agents = append(agents, n)
+		if isAIProvider(n.Type) {
+			aiProviders = append(aiProviders, n)
 		}
 	}
-	if len(agents) < 2 {
+	if len(aiProviders) < 2 {
 		return
 	}
 
 	isMain := scope == ""
 	entries := v.entriesOfScope(scope, isMain)
 	reach := make(map[string]map[string]bool)
-	for _, a := range agents {
+	for _, a := range aiProviders {
 		reach[a.ID] = v.reachableFrom([]string{a.ID}, scope, "")
 	}
 	domYes, domNo := v.branchDominators(scope, entries)
 	srcSet := v.sessionSourceSets(scope)
 
-	for i := 0; i < len(agents); i++ {
-		for j := i + 1; j < len(agents); j++ {
-			a, b := agents[i], agents[j]
+	for i := 0; i < len(aiProviders); i++ {
+		for j := i + 1; j < len(aiProviders); j++ {
+			a, b := aiProviders[i], aiProviders[j]
 			// Sequential (ancestor/descendant) → one finishes before the other → safe.
 			if reach[a.ID][b.ID] || reach[b.ID][a.ID] {
 				continue
@@ -970,8 +970,8 @@ func (v *validator) checkScopeSessionCollisions(scope string) {
 			if !setsIntersect(srcSet[a.ID], srcSet[b.ID]) {
 				continue
 			}
-			v.sessionErr(a.ID, fmt.Sprintf("agent nodes %q and %q can run in parallel and both reuse the same session; a shared session cannot serve two concurrent agent turns — set one of them to a new session, or serialize them", a.ID, b.ID))
-			v.sessionErr(b.ID, fmt.Sprintf("agent nodes %q and %q can run in parallel and both reuse the same session; a shared session cannot serve two concurrent agent turns — set one of them to a new session, or serialize them", b.ID, a.ID))
+			v.sessionErr(a.ID, fmt.Sprintf("AI Provider nodes %q and %q can run in parallel and both reuse the same session; a shared session cannot serve two concurrent AI Provider turns — set one of them to a new session, or serialize them", a.ID, b.ID))
+			v.sessionErr(b.ID, fmt.Sprintf("AI Provider nodes %q and %q can run in parallel and both reuse the same session; a shared session cannot serve two concurrent AI Provider turns — set one of them to a new session, or serialize them", b.ID, a.ID))
 		}
 	}
 }

@@ -119,7 +119,7 @@ struct UsageIndicator: View {
     private var bar: some View {
         let name = Text(label)
         let percentage = percent.map {
-            Text(AgentUsageFormat.usedLabel(AgentUsageFormat.percent($0, locale: locale), locale: locale))
+            Text(AIProviderUsageFormat.usedLabel(AIProviderUsageFormat.percent($0, locale: locale), locale: locale))
                 .font(.quartet(.compact, weight: .semibold))
                 .foregroundStyle(QuartetTheme.primaryText)
                 .monospacedDigit()
@@ -154,7 +154,7 @@ struct UsageIndicator: View {
 }
 
 struct CodexUsageIndicators: View {
-    let usage: CodexAgentUsage
+    let usage: CodexAIProviderUsage
     let identifierPrefix: String
     var spendIdentifier: String? = nil
     var style: UsageIndicator.Style = .ring
@@ -176,19 +176,19 @@ struct CodexUsageIndicators: View {
             percent: usage.resetCredits > 0 ? 100 : 0,
             title: AppLanguage.localizedFormat("重置卡 %d 张", usage.resetCredits),
             lines: (usage.resetCreditExpiries ?? []).map {
-                AppLanguage.localizedFormat("%@ 到期", AgentUsageFormat.quotaDate($0, includesDate: true))
+                AppLanguage.localizedFormat("%@ 到期", AIProviderUsageFormat.quotaDate($0, includesDate: true))
             },
             isResetCredit: true,
             identifier: "\(identifierPrefix)-reset-credits"
         )
     }
 
-    private func windowIndicator(_ window: AgentUsageWindow, key: String) -> some View {
-        let label = style == .bar ? AgentUsageFormat.codexWindowLabel(window.limitWindowSeconds, locale: locale) : window.durationLabel
+    private func windowIndicator(_ window: AIProviderUsageWindow, key: String) -> some View {
+        let label = style == .bar ? AIProviderUsageFormat.codexWindowLabel(window.limitWindowSeconds, locale: locale) : window.durationLabel
         let title = label.isEmpty ? "额度窗口".localized(in: locale) : label
-        let used = AgentUsageFormat.usedLabel(AgentUsageFormat.percent(window.usedPercent, locale: locale), locale: locale)
+        let used = AIProviderUsageFormat.usedLabel(AIProviderUsageFormat.percent(window.usedPercent, locale: locale), locale: locale)
         let reset = window.resetTimestamp.map {
-            let date = AgentUsageFormat.quotaDate($0, includesDate: window.limitWindowSeconds >= 86_400)
+            let date = AIProviderUsageFormat.quotaDate($0, includesDate: window.limitWindowSeconds >= 86_400)
             return String(format: "%@ 重置".localized(in: locale), locale: locale, date)
         }
         return UsageIndicator(
@@ -202,10 +202,10 @@ struct CodexUsageIndicators: View {
         )
     }
 
-    private func spendIndicator(_ spend: CodexAgentSpendLimit) -> some View {
+    private func spendIndicator(_ spend: CodexAIProviderSpendLimit) -> some View {
         let display = CodexSpendDisplay(spend, locale: locale)
-        let used = display.percentLabel.map { AgentUsageFormat.usedLabel($0, locale: locale) }
-        let hasAmount = AgentUsageFormat.codexSpendUsed(spend) != nil
+        let used = display.percentLabel.map { AIProviderUsageFormat.usedLabel($0, locale: locale) }
+        let hasAmount = AIProviderUsageFormat.codexSpendUsed(spend) != nil
         let unavailable = used == nil && !hasAmount ? "暂未提供用量".localized(in: locale) : nil
         let label = style == .bar
             ? (spend.reached == true ? display.title : "个人支出".localized(in: locale))

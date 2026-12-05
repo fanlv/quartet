@@ -5,7 +5,7 @@
 //
 // Trigger rule (both inputs): the whole value starts with "/" and contains no
 // space yet. Selecting an item inserts its name as plain text ("/help " or
-// "/pptx ") — unknown slash text falls through to the agent as a regular
+// "/pptx ") — unknown slash text falls through to the AI Provider as a regular
 // message, so no backend change is needed for skills.
 //
 // Presentational pieces (SlashFloater / ComposerBackdrop) live in
@@ -84,7 +84,7 @@ export function useSlashCompletion(opts: {
    *  built-in commands operate on an existing chat. */
   includeCommands?: boolean;
   /** Workspace whose project-scope skills should be listed alongside the
-   *  global ones — the agent runs in this workspace's workdir, so those are
+   *  global ones — the aiProvider runs in this workspace's workdir, so those are
    *  exactly the skills it can load. Omit to list global skills only. */
   workspaceId?: string;
 }): SlashCompletion {

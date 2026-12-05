@@ -60,55 +60,55 @@ type SessionTokenUsageResponse struct {
 	TokenUsage TokenUsage `json:"tokenUsage"`
 }
 
-// PublicGetMessagesResponse contains only the conversation and the Agent
+// PublicGetMessagesResponse contains only the conversation and the AI Provider
 // identity needed to render it. Runtime selections, token usage and workdir
 // remain private even when the Job itself is shared.
 type PublicGetMessagesResponse struct {
-	Type     string                      `json:"type,omitempty"`
-	Messages []HistoryMessage            `json:"messages"`
-	Agents   map[string]AgentDisplayInfo `json:"agents,omitempty"`
-	Page     *MessagePageInfo            `json:"page,omitempty"`
+	Type        string                           `json:"type,omitempty"`
+	Messages    []HistoryMessage                 `json:"messages"`
+	AIProviders map[string]AIProviderDisplayInfo `json:"aiProviders,omitempty"`
+	Page        *MessagePageInfo                 `json:"page,omitempty"`
 }
 
-// AgentDisplayInfo is the minimal display projection of an Agent record,
+// AIProviderDisplayInfo is the minimal display projection of an AI Provider record,
 // resolved on demand for historical references (session serve commands,
-// graph node snapshot agent types) so old jobs keep rendering after the
-// Agent was renamed or deleted. It deliberately excludes runtime
+// graph node snapshot AI Provider types) so old jobs keep rendering after the
+// AI Provider was renamed or deleted. It deliberately excludes runtime
 // definitions, revisions, install data and availability errors.
-type AgentDisplayInfo struct {
-	AgentID     string `json:"agentId"`
-	DisplayName string `json:"displayName"`
-	IconURL     string `json:"iconUrl"`
-	Deleted     bool   `json:"deleted"`
+type AIProviderDisplayInfo struct {
+	AIProviderID string `json:"aiProviderId"`
+	DisplayName  string `json:"displayName"`
+	IconURL      string `json:"iconUrl"`
+	Deleted      bool   `json:"deleted"`
 }
 
-type ResolveAgentDisplayInfoRequest struct {
+type ResolveAIProviderDisplayInfoRequest struct {
 	IDs []string `json:"ids"`
 }
 
-type ResolveAgentDisplayInfoResponse struct {
-	Agents map[string]AgentDisplayInfo `json:"agents"`
+type ResolveAIProviderDisplayInfoResponse struct {
+	AIProviders map[string]AIProviderDisplayInfo `json:"aiProviders"`
 }
 
 // PublicJobResponse is the deliberately small snapshot served to anonymous
 // share viewers. Keep this separate from Job: adding an internal Job field
 // must never make that field public by accident.
 type PublicJobResponse struct {
-	ID                  string                      `json:"id"`
-	Title               string                      `json:"title"`
-	Mode                JobMode                     `json:"mode"`
-	Status              JobStatus                   `json:"status"`
-	StartedAt           int64                       `json:"startedAt,omitempty"`
-	FinishedAt          int64                       `json:"finishedAt,omitempty"`
-	TotalTurnDurationMs int64                       `json:"totalTurnDurationMs,omitempty"`
-	GraphRunID          string                      `json:"graphRunId,omitempty"`
-	SessionIDs          []string                    `json:"sessionIds"`
-	Progress            *PublicJobProgress          `json:"progress,omitempty"`
-	LastRunOutcome      RunOutcome                  `json:"lastRunOutcome,omitempty"`
-	LastEventSeq        uint64                      `json:"lastEventSeq"`
-	ServerTime          int64                       `json:"serverTime"`
-	Agents              map[string]AgentDisplayInfo `json:"agents,omitempty"`
-	ShareContext        PublicShareContext          `json:"shareContext"`
+	ID                  string                           `json:"id"`
+	Title               string                           `json:"title"`
+	Mode                JobMode                          `json:"mode"`
+	Status              JobStatus                        `json:"status"`
+	StartedAt           int64                            `json:"startedAt,omitempty"`
+	FinishedAt          int64                            `json:"finishedAt,omitempty"`
+	TotalTurnDurationMs int64                            `json:"totalTurnDurationMs,omitempty"`
+	GraphRunID          string                           `json:"graphRunId,omitempty"`
+	SessionIDs          []string                         `json:"sessionIds"`
+	Progress            *PublicJobProgress               `json:"progress,omitempty"`
+	LastRunOutcome      RunOutcome                       `json:"lastRunOutcome,omitempty"`
+	LastEventSeq        uint64                           `json:"lastEventSeq"`
+	ServerTime          int64                            `json:"serverTime"`
+	AIProviders         map[string]AIProviderDisplayInfo `json:"aiProviders,omitempty"`
+	ShareContext        PublicShareContext               `json:"shareContext"`
 }
 
 type PublicJobProgress struct {
@@ -140,8 +140,8 @@ type SavePromptResponse struct {
 	Code int `json:"code"`
 }
 
-type AgentInfo struct {
-	AgentID       string                    `json:"agent_id"`
+type AIProviderInfo struct {
+	AIProviderID  string                    `json:"ai_provider_id"`
 	Revision      string                    `json:"revision,omitempty"`
 	Type          string                    `json:"type"`
 	EnvKey        string                    `json:"env_key,omitempty"`
@@ -213,10 +213,10 @@ type ACPThoughtLevel struct {
 const ACPProbeCacheVersion = 2
 
 // ACPProbeCacheEntry is the persisted validation and selector state for one
-// stable AgentID. Revision and EnvVersion make stale results unusable without
+// stable AIProviderID. Revision and EnvVersion make stale results unusable without
 // deleting the diagnostic record.
 type ACPProbeCacheEntry struct {
-	AgentID                string                    `json:"agent_id"`
+	AIProviderID           string                    `json:"ai_provider_id"`
 	Revision               string                    `json:"revision"`
 	RuntimeKey             string                    `json:"runtime_key"`
 	EnvVersion             int64                     `json:"env_version"`
@@ -250,11 +250,11 @@ type ACPConfigState struct {
 	ThoughtLevels *SessionThoughtLevelState `json:"thoughtLevels,omitempty"`
 }
 
-type AgentListResponse struct {
-	Code      int         `json:"code"`
-	AgentList []AgentInfo `json:"agent_list"`
-	Workdir   string      `json:"workdir"`
-	JobEnable bool        `json:"job_enable"`
+type AIProviderListResponse struct {
+	Code           int              `json:"code"`
+	AIProviderList []AIProviderInfo `json:"ai_provider_list"`
+	Workdir        string           `json:"workdir"`
+	JobEnable      bool             `json:"job_enable"`
 }
 
 type CreateJobResponse struct {
@@ -271,7 +271,7 @@ type CreateJobResponse struct {
 type JobSummary struct {
 	ID              string    `json:"id"`
 	Title           string    `json:"title"`
-	AgentID         string    `json:"agentId,omitempty"`
+	AIProviderID    string    `json:"aiProviderId,omitempty"`
 	ModelID         string    `json:"modelId,omitempty"`
 	ACPMode         string    `json:"acpMode,omitempty"`
 	ACPThoughtLevel string    `json:"acpThoughtLevel,omitempty"`
@@ -309,18 +309,18 @@ type DailyStatsEntry struct {
 }
 
 type WorkspaceInfo struct {
-	ID           string `json:"id"`
-	Version      uint64 `json:"version"`
-	Title        string `json:"title"`
-	Description  string `json:"description"`
-	Workdir      string `json:"workdir"`
-	DefaultAgent string `json:"defaultAgent"`
-	DefaultModel string `json:"defaultModel"`
-	Color        string `json:"color,omitempty"`
-	Favorite     bool   `json:"favorite"`
-	SortOrder    int    `json:"sortOrder"`
-	CreatedAt    int64  `json:"createdAt"`
-	UpdatedAt    int64  `json:"updatedAt"`
+	ID                string `json:"id"`
+	Version           uint64 `json:"version"`
+	Title             string `json:"title"`
+	Description       string `json:"description"`
+	Workdir           string `json:"workdir"`
+	DefaultAIProvider string `json:"defaultAIProvider"`
+	DefaultModel      string `json:"defaultModel"`
+	Color             string `json:"color,omitempty"`
+	Favorite          bool   `json:"favorite"`
+	SortOrder         int    `json:"sortOrder"`
+	CreatedAt         int64  `json:"createdAt"`
+	UpdatedAt         int64  `json:"updatedAt"`
 }
 
 type ListWorkspacesResponse struct {

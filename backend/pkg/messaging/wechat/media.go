@@ -272,7 +272,7 @@ func downloadFile(ctx context.Context, rawURL string) ([]byte, string, error) {
 // in LLM output). It has its own Transport — separate from cdnHTTPClient —
 // so (1) a slow external download cannot starve the CDN connection pool,
 // and (2) the DialContext refuses non-public addresses. Without the dial
-// guard, an agent could be tricked into hitting 169.254.169.254 (cloud
+// guard, an AI Provider could be tricked into hitting 169.254.169.254 (cloud
 // metadata), 127.0.0.1:6379 (local Redis), or anything in 10.0.0.0/8.
 var externalHTTPClient = &http.Client{
 	Timeout: 60 * time.Second,

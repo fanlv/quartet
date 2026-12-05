@@ -1,11 +1,11 @@
-.acp-agent-tabs {
+.acp-ai-provider-tabs {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
   margin-bottom: 16px;
 }
 
-.acp-agent-tab {
+.acp-ai-provider-tab {
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -22,22 +22,22 @@
   user-select: none;
 }
 
-.acp-agent-tab:hover {
+.acp-ai-provider-tab:hover {
   background: #cdd9d0;
   color: #29362d;
 }
 
-.acp-agent-tab.active {
+.acp-ai-provider-tab.active {
   background: var(--accent);
   color: #fff;
 }
 
-.acp-agent-tab:focus-visible {
+.acp-ai-provider-tab:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
-.acp-agent-status {
+.acp-ai-provider-status {
   padding: 1px 6px;
   border: 1px solid currentColor;
   border-radius: 999px;
@@ -202,13 +202,13 @@
 }
 
 @media (max-width: 768px) {
-  .acp-agent-tabs {
+  .acp-ai-provider-tabs {
     overflow-x: auto;
     flex-wrap: nowrap;
     -webkit-overflow-scrolling: touch;
   }
 
-  .acp-agent-tab {
+  .acp-ai-provider-tab {
     flex-shrink: 0;
   }
 

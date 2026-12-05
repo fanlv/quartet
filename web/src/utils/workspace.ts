@@ -7,7 +7,7 @@
 //   renders something reasonable.
 // - Default workspace detection: fixed ID "ws-1", no IsDefault flag in the data
 //   model.
-// - Per-workspace preferences (default agent / model): stored on the backend.
+// - Per-workspace preferences (default AI Provider / model): stored on the backend.
 //   A localStorage fallback is kept only long enough to migrate older Web data.
 
 export const DEFAULT_WORKSPACE_ID = 'ws-1';
@@ -56,7 +56,7 @@ export function registerWorkspaceColors(
   items: Array<{
     id?: string | null;
     color?: string | null;
-    defaultAgent?: string | null;
+    defaultAIProvider?: string | null;
     defaultModel?: string | null;
   }> | undefined | null,
 ) {
@@ -64,11 +64,11 @@ export function registerWorkspaceColors(
   for (const w of items) {
     if (!w?.id) continue;
     if (w.color) colorRegistry.set(w.id, w.color);
-    const supportsSharedPrefs = Object.prototype.hasOwnProperty.call(w, 'defaultAgent')
+    const supportsSharedPrefs = Object.prototype.hasOwnProperty.call(w, 'defaultAIProvider')
       || Object.prototype.hasOwnProperty.call(w, 'defaultModel');
     if (supportsSharedPrefs) {
       serverPrefsRegistry.set(w.id, {
-        defaultAgent: w.defaultAgent || undefined,
+        defaultAIProvider: w.defaultAIProvider || undefined,
         defaultModel: w.defaultModel || undefined,
       });
     }
@@ -97,7 +97,7 @@ function hslToHex(h: number, s: number, l: number): string {
 
 // Per-workspace preferences shared by Web and native clients.
 export interface WorkspacePrefs {
-  defaultAgent?: string;
+  defaultAIProvider?: string;
   defaultModel?: string;
 }
 
@@ -110,6 +110,18 @@ export function validWorkspaceDefaultModel(
 }
 
 const serverPrefsRegistry = new Map<string, WorkspacePrefs>();
+export const LAST_AI_PROVIDER_TYPE_KEY = 'last_ai_provider_type';
+
+export function loadLastAIProviderType(): string | null {
+  const current = localStorage.getItem(LAST_AI_PROVIDER_TYPE_KEY);
+  if (current !== null) return current;
+  const legacy = localStorage.getItem('last_agent_type');
+  if (legacy !== null) {
+    localStorage.setItem(LAST_AI_PROVIDER_TYPE_KEY, legacy);
+    localStorage.removeItem('last_agent_type');
+  }
+  return legacy;
+}
 
 function prefsKey(wsId: string): string {
   return `workspacePrefs_${wsId}`;
@@ -123,8 +135,9 @@ export function loadWorkspacePrefs(wsId: string | undefined | null): WorkspacePr
     const raw = localStorage.getItem(prefsKey(wsId));
     if (!raw) return {};
     const obj = JSON.parse(raw);
+    const aiProvider = obj.defaultAIProvider ?? obj.defaultAgent;
     return {
-      defaultAgent: typeof obj.defaultAgent === 'string' ? obj.defaultAgent : undefined,
+      defaultAIProvider: typeof aiProvider === 'string' ? aiProvider : undefined,
       defaultModel: typeof obj.defaultModel === 'string' ? obj.defaultModel : undefined,
     };
   } catch {
@@ -135,7 +148,7 @@ export function loadWorkspacePrefs(wsId: string | undefined | null): WorkspacePr
 export function saveWorkspacePrefs(wsId: string, prefs: WorkspacePrefs) {
   if (!wsId) return;
   const clean: WorkspacePrefs = {};
-  if (prefs.defaultAgent) clean.defaultAgent = prefs.defaultAgent;
+  if (prefs.defaultAIProvider) clean.defaultAIProvider = prefs.defaultAIProvider;
   if (prefs.defaultModel) clean.defaultModel = prefs.defaultModel;
   if (Object.keys(clean).length === 0) {
     localStorage.removeItem(prefsKey(wsId));
@@ -147,16 +160,17 @@ export function saveWorkspacePrefs(wsId: string, prefs: WorkspacePrefs) {
 // Snapshot matching keys before deleting them. Removing entries while walking
 // localStorage by index shifts later entries and can otherwise skip adjacent
 // workspace preference records.
-export function clearDeletedAgentLocalPreferences(agentId: string) {
-  if (localStorage.getItem('last_agent_type') === agentId) {
-    localStorage.removeItem('last_agent_type');
+export function clearDeletedAIProviderLocalPreferences(aiProviderId: string) {
+  if (loadLastAIProviderType() === aiProviderId) {
+    localStorage.removeItem(LAST_AI_PROVIDER_TYPE_KEY);
   }
   const keys = Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index))
     .filter((key): key is string => !!key?.startsWith('workspacePrefs_'));
   for (const key of keys) {
     try {
-      const value = JSON.parse(localStorage.getItem(key) || '{}') as { defaultAgent?: string; defaultModel?: string };
-      if (value.defaultAgent !== agentId) continue;
+      const value = JSON.parse(localStorage.getItem(key) || '{}') as { defaultAIProvider?: string; defaultAgent?: string; defaultModel?: string };
+      if ((value.defaultAIProvider ?? value.defaultAgent) !== aiProviderId) continue;
+      delete value.defaultAIProvider;
       delete value.defaultAgent;
       delete value.defaultModel;
       if (Object.keys(value).length === 0) localStorage.removeItem(key);
@@ -170,7 +184,7 @@ export function clearDeletedAgentLocalPreferences(agentId: string) {
 export function registerWorkspacePrefs(wsId: string, prefs: WorkspacePrefs) {
   if (!wsId) return;
   serverPrefsRegistry.set(wsId, {
-    defaultAgent: prefs.defaultAgent || undefined,
+    defaultAIProvider: prefs.defaultAIProvider || undefined,
     defaultModel: prefs.defaultModel || undefined,
   });
 }
@@ -180,8 +194,8 @@ export function registerWorkspacePrefs(wsId: string, prefs: WorkspacePrefs) {
 // keep localStorage intact so a later page load can retry without losing data.
 export async function migrateWorkspacePrefsToServer(
   wsId: string,
-  resolveAgent?: (value: string) => string | undefined,
-  modelBelongsToAgent?: (agentId: string, modelId: string) => boolean,
+  resolveAIProvider?: (value: string) => string | undefined,
+  modelBelongsToAIProvider?: (aiProviderId: string, modelId: string) => boolean,
 ): Promise<WorkspacePrefs> {
   if (!wsId) return {};
   let local: WorkspacePrefs = {};
@@ -189,12 +203,13 @@ export async function migrateWorkspacePrefsToServer(
     const raw = localStorage.getItem(prefsKey(wsId));
     if (raw) {
       const value = JSON.parse(raw);
-      const storedAgent = typeof value.defaultAgent === 'string' ? value.defaultAgent : undefined;
-      const resolvedAgent = storedAgent && resolveAgent ? resolveAgent(storedAgent) : storedAgent;
+      const aiProvider = value.defaultAIProvider ?? value.defaultAgent;
+      const storedAIProvider = typeof aiProvider === 'string' ? aiProvider : undefined;
+      const resolvedAIProvider = storedAIProvider && resolveAIProvider ? resolveAIProvider(storedAIProvider) : storedAIProvider;
       const storedModel = typeof value.defaultModel === 'string' ? value.defaultModel : undefined;
-      local = resolvedAgent ? {
-        defaultAgent: resolvedAgent,
-        defaultModel: storedModel && (!modelBelongsToAgent || modelBelongsToAgent(resolvedAgent, storedModel))
+      local = resolvedAIProvider ? {
+        defaultAIProvider: resolvedAIProvider,
+        defaultModel: storedModel && (!modelBelongsToAIProvider || modelBelongsToAIProvider(resolvedAIProvider, storedModel))
           ? storedModel
           : undefined,
       } : {};
@@ -204,28 +219,28 @@ export async function migrateWorkspacePrefsToServer(
   const res = await fetch(`/api/v1/workspace/${encodeURIComponent(wsId)}`);
   if (!res.ok) return local;
   const workspace = await res.json();
-  const supportsSharedPrefs = Object.prototype.hasOwnProperty.call(workspace, 'defaultAgent')
+  const supportsSharedPrefs = Object.prototype.hasOwnProperty.call(workspace, 'defaultAIProvider')
     || Object.prototype.hasOwnProperty.call(workspace, 'defaultModel');
   if (!supportsSharedPrefs) return local;
   const sharedRaw: WorkspacePrefs = {
-    defaultAgent: typeof workspace?.defaultAgent === 'string' && workspace.defaultAgent ? workspace.defaultAgent : undefined,
+    defaultAIProvider: typeof workspace?.defaultAIProvider === 'string' && workspace.defaultAIProvider ? workspace.defaultAIProvider : undefined,
     defaultModel: typeof workspace?.defaultModel === 'string' && workspace.defaultModel ? workspace.defaultModel : undefined,
   };
-  const resolvedSharedAgent = sharedRaw.defaultAgent && resolveAgent
-    ? resolveAgent(sharedRaw.defaultAgent)
-    : sharedRaw.defaultAgent;
-  const shared: WorkspacePrefs = resolvedSharedAgent ? {
-    defaultAgent: resolvedSharedAgent,
-    defaultModel: sharedRaw.defaultModel && (!modelBelongsToAgent || modelBelongsToAgent(resolvedSharedAgent, sharedRaw.defaultModel))
+  const resolvedSharedAIProvider = sharedRaw.defaultAIProvider && resolveAIProvider
+    ? resolveAIProvider(sharedRaw.defaultAIProvider)
+    : sharedRaw.defaultAIProvider;
+  const shared: WorkspacePrefs = resolvedSharedAIProvider ? {
+    defaultAIProvider: resolvedSharedAIProvider,
+    defaultModel: sharedRaw.defaultModel && (!modelBelongsToAIProvider || modelBelongsToAIProvider(resolvedSharedAIProvider, sharedRaw.defaultModel))
       ? sharedRaw.defaultModel
       : undefined,
   } : {};
-  const rawHasShared = !!(sharedRaw.defaultAgent || sharedRaw.defaultModel);
-  const hasShared = !!(shared.defaultAgent || shared.defaultModel);
+  const rawHasShared = !!(sharedRaw.defaultAIProvider || sharedRaw.defaultModel);
+  const hasShared = !!(shared.defaultAIProvider || shared.defaultModel);
   const source = hasShared ? shared : local;
-  const sharedAlreadyCanonical = shared.defaultAgent === sharedRaw.defaultAgent
+  const sharedAlreadyCanonical = shared.defaultAIProvider === sharedRaw.defaultAIProvider
     && shared.defaultModel === sharedRaw.defaultModel;
-  if ((hasShared && sharedAlreadyCanonical) || (!rawHasShared && !local.defaultAgent && !local.defaultModel)) {
+  if ((hasShared && sharedAlreadyCanonical) || (!rawHasShared && !local.defaultAIProvider && !local.defaultModel)) {
     registerWorkspacePrefs(wsId, source);
     try { localStorage.removeItem(prefsKey(wsId)); } catch { /* ignore */ }
     return source;
@@ -236,18 +251,18 @@ export async function migrateWorkspacePrefsToServer(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       expectedVersion: workspace.version,
-      defaultAgent: source.defaultAgent || '',
+      defaultAIProvider: source.defaultAIProvider || '',
       defaultModel: source.defaultModel || '',
     }),
   });
   if (!update.ok) return local;
   const saved = await update.json();
-  if (!Object.prototype.hasOwnProperty.call(saved, 'defaultAgent')
+  if (!Object.prototype.hasOwnProperty.call(saved, 'defaultAIProvider')
     && !Object.prototype.hasOwnProperty.call(saved, 'defaultModel')) {
     return local;
   }
   const migrated = {
-    defaultAgent: saved?.defaultAgent || source.defaultAgent,
+    defaultAIProvider: saved?.defaultAIProvider || source.defaultAIProvider,
     defaultModel: saved?.defaultModel || source.defaultModel,
   };
   registerWorkspacePrefs(wsId, migrated);

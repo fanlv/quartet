@@ -12,7 +12,7 @@
 
 范围约束：
 
-- **只记用户输入**，不记 Agent 回复。回复仍按现状走 SSE 事件 + Job Progress 持久化。
+- **只记用户输入**，不记 AI 提供商回复。回复仍按现状走 SSE 事件 + Job Progress 持久化。
 - **口径是"被系统正式接纳的用户输入"**：
   - IM 侧：必须是**私聊**且发送者是配置的 **admin（owner）**。群聊、陌生人来访、pending 待批准都不写入。
   - Web 侧：**所有消息都写入**（登录用户默认视为 owner，Web 没有陌生人概念）。
@@ -116,7 +116,7 @@ IM 侧已经落盘的字段：MessageID、Platform、ChatID、ChatType、SenderI
 **Web 入口**
 - 位置：HTTP JobMessage 处理函数内，**前置校验全部通过之后**、实际 `SendMessage` 之前：
   1. 命令快速路径未命中（BypassCommand 或多消息 / 带图等绕过快速路径的情况会走到这里，下一步会再做一次命令过滤）
-  2. 请求参数、sessionId 归属、agentType 与 session 匹配等前置校验均通过
+  2. 请求参数、sessionId 归属、aiProviderType 与 session 匹配等前置校验均通过
 - 动作：按 `messages` 数组顺序遍历，每条非空消息对应一条 JSONL 条目，构造 UserInput（source=web、platform=web、jobId、workspaceId、content、imageUrls）并 Append。
 - **Web 侧无 admin 概念**：登录用户即视为 owner，所有非命令消息全部落盘。
 - **空消息 / 参数错误不落盘**：前置校验失败直接返回错误，不进入 Append；落盘时也会跳过 content 为空且无附件的条目。
@@ -171,6 +171,6 @@ IM 侧已经落盘的字段：MessageID、Platform、ChatID、ChatType、SenderI
 ## 六、后续可扩展项（不在本期范围）
 
 - **读接口 + CLI**：根据日期 / 来源 / jobId 做检索。
-- **Agent 回复侧落盘**：若后续需要完整对话回放，可加 assistant 方向的条目，direction 字段区分。
+- **AI 提供商回复侧落盘**：若后续需要完整对话回放，可加 assistant 方向的条目，direction 字段区分。
 - **归档 / 压缩**：冷数据按月打包为 `.jsonl.gz`，`user_input/` 下只留近 N 天热文件。
 - **跨时区对齐**：如果未来有跨时区部署诉求，统一约定 UTC 或带时区偏移的日期格式。

@@ -1,0 +1,55 @@
+.ai-provider-fav-select {
+  margin-top: 8px;
+}
+
+.ai-provider-fav-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.ai-provider-fav-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px 4px 10px;
+  border-radius: 16px;
+  background: #fff8e6;
+  border: 1px solid #ffe2a8;
+  font-size: 13px;
+  color: #29362d;
+  user-select: none;
+}
+
+.ai-provider-fav-star {
+  color: #f5a623;
+  font-size: 14px;
+  line-height: 1;
+}
+
+.ai-provider-fav-chip-name {
+  white-space: nowrap;
+}
+
+.ai-provider-fav-chip-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: #b58a2e;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.ai-provider-fav-chip-remove:hover {
+  background: #f5a623;
+  color: #fff;
+}

@@ -17,9 +17,9 @@
 
 ### 常用业务入口
 
-- `backend/services/agent/acp` 管理对话、Agent 会话和回放。标题与群聊回复等单次文本生成由 `backend/services/agent/textgen` 调用 CLI。
-- `backend/services/agent/catalog` 管理稳定的 Agent ID 与历史运行定义。`probe`、`authentication`、`install`、`versioncheck` 和 `usage` 分别负责探测、登录、安装、版本检查及订阅配额。`codexaccounts` 管理 Codex 账号切换与凭据协调，对客户端仅返回元信息。
-- 获取 Agent 用量时并行获取 CLI 版本，并将版本填入用量响应。
+- `backend/services/aiprovider/acp` 管理对话、AI 提供商会话和回放。标题与群聊回复等单次文本生成由 `backend/services/aiprovider/textgen` 调用 CLI。
+- `backend/services/aiprovider/catalog` 管理稳定的 AI 提供商 ID 与历史运行定义。`probe`、`authentication`、`install`、`versioncheck` 和 `usage` 分别负责探测、登录、安装、版本检查及订阅配额。`codexaccounts` 管理 Codex 账号切换与凭据协调，对客户端仅返回元信息。
+- 获取 AI 提供商用量时并行获取 CLI 版本，并将版本填入用量响应。
 - `backend/services/job` 管理对话执行、队列与恢复，`backend/services/session` 管理会话。`backend/services/graph` 管理图工作流，`backend/services/schedule` 管理 Prompt 与工作流定时器、执行记录和对应会话。 [定时任务设计](../docs/feature/feature-2026-11-27-timer-management.md)
 - `backend/services/usagestats` 归集 Token 和工具调用。IM 接入由 `backend/pkg/messaging` 和 `backend/services/im` 承担，主动微信消息的持久队列在 `backend/services/wechatoutbox`。
 
@@ -30,7 +30,7 @@
 | 路径 | 内容 |
 | --- | --- |
 | `quartet/config/` | 认证、Prompt、工作流、定时器和消息预设 |
-| `quartet/data/` | 设置、Agent 目录、工作区、Job、Session、上传、IM 和分享数据 |
+| `quartet/data/` | 设置、AI 提供商目录、工作区、Job、Session、上传、IM 和分享数据 |
 | `quartet/usage-stats/` | 按月分片的统计，仅支持当前 schema。同版本的内容迁移与写入、刷盘串行 |
 | `var/quartet/state/` | 会话、定时器审批和执行记录等持久运行状态 |
 | `var/quartet/cache/` | 可重建缓存 |

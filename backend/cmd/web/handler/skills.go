@@ -15,8 +15,8 @@ import (
 
 // resolveSkillScope maps the request's scope selection onto a skills service
 // scope. Project scope is resolved through the workspace record rather than the
-// backend's own working directory: ACP agents run with the workspace workdir as
-// their cwd, so that directory is the only one whose project skills an agent can
+// backend's own working directory: ACP AI Providers run with the workspace workdir as
+// their cwd, so that directory is the only one whose project skills an AI Provider can
 // actually load.
 func (h *Handler) resolveSkillScope(global bool, workspaceID string) (skills.Scope, error) {
 	if global {

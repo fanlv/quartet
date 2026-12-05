@@ -27,12 +27,12 @@ func readConfigInput(path string) (*model.GraphConfig, error) {
 	var wrapper struct {
 		Config *model.GraphConfig `json:"config"`
 	}
-	if err := json.Unmarshal(raw, &wrapper); err == nil && wrapper.Config != nil {
+	if err := model.UnmarshalProviderJSON(raw, &wrapper); err == nil && wrapper.Config != nil {
 		return wrapper.Config, nil
 	}
 
 	var cfg model.GraphConfig
-	if err := json.Unmarshal(raw, &cfg); err != nil {
+	if err := model.UnmarshalProviderJSON(raw, &cfg); err != nil {
 		return nil, fmt.Errorf("parse config JSON: %w", err)
 	}
 	return &cfg, nil

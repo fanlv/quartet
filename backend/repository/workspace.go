@@ -91,7 +91,7 @@ func (r *workspaceRepo) Load(id string) (*model.Workspace, error) {
 	}
 
 	var ws model.Workspace
-	if err := json.Unmarshal([]byte(result.Content), &ws); err != nil {
+	if err := model.UnmarshalProviderJSON([]byte(result.Content), &ws); err != nil {
 		return nil, fmt.Errorf("unmarshal workspace failed: %w", err)
 	}
 	return &ws, nil

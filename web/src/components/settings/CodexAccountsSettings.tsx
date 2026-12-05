@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { codexRequest, fetchCodexAccounts, fetchCodexAccountUsage, fetchSavedCodexAccountUsage, mutateCodexAccount, newCodexOperationID, redeemCodexReset } from '../../api/codexAccounts';
 import type { CodexAccount, CodexAccountsResponse, CodexAccountUsageResponse, CodexLogin, CodexResetCard } from '../../api/codexAccounts';
-import { codexPlanLabel, notifyCodexAccountChanged, notifyCodexUsageChanged } from '../../utils/agentUsage';
+import { codexPlanLabel, notifyCodexAccountChanged, notifyCodexUsageChanged } from '../../utils/aiProviderUsage';
 import { copyToClipboard } from '../../utils/clipboard';
 import { CodexAccountQuota, CodexAccountUsagePanel } from './CodexAccountUsagePanel';
 import './CodexAccountsSettings.css';
@@ -106,7 +106,7 @@ function CodexAccountRow({
   const resetSummary = resetCount == null
     ? t(`${baseKey}.${loading ? 'resetCountLoading' : 'resetCountUnavailable'}`)
     : t(`${baseKey}.resetCardSummary`, { count: resetCount });
-  const quotaStatus = loading ? t('agentUsage.loading') : t(`${baseKey}.${current?.blocked_reason ? 'usageBlocked'
+  const quotaStatus = loading ? t('aiProviderUsage.loading') : t(`${baseKey}.${current?.blocked_reason ? 'usageBlocked'
     : account.auth_type === 'api_key' ? 'usageAPIKey' : 'quotaError'}`);
   const toggleDetails = () => setExpanded((value) => !value);
 

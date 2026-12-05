@@ -9,13 +9,13 @@ import (
 
 // GraphWorkflowType distinguishes the two workflow libraries: workflows a user
 // hand-authored in the Web UI ("user") versus workflows created/managed by a
-// model through the CLI ("agent"). An empty type on disk (legacy data) is
+// model through the CLI ("cli"). An empty type on disk (legacy data) is
 // normalized to "user" at read time.
 type GraphWorkflowType string
 
 const (
-	GraphWorkflowTypeUser  GraphWorkflowType = "user"
-	GraphWorkflowTypeAgent GraphWorkflowType = "agent"
+	GraphWorkflowTypeUser GraphWorkflowType = "user"
+	GraphWorkflowTypeCLI  GraphWorkflowType = "cli"
 )
 
 type GraphNodeType string
@@ -98,7 +98,7 @@ type GraphNode struct {
 type GraphNodeConfig struct {
 	Script             string               `json:"script,omitempty"`
 	Prompt             string               `json:"prompt,omitempty"`
-	AgentType          string               `json:"agentType,omitempty"`
+	AIProviderType     string               `json:"aiProviderType,omitempty"`
 	ModelID            string               `json:"modelId,omitempty"`
 	ACPMode            string               `json:"acpMode,omitempty"`
 	ACPThoughtLevel    string               `json:"acpThoughtLevel,omitempty"`
@@ -167,7 +167,7 @@ const (
 	GraphRunStatusFailed       GraphRunStatus = "failed"
 	GraphRunStatusStepStopping GraphRunStatus = "stepStopping"
 	GraphRunStatusStepStopped  GraphRunStatus = "stepStopped"
-	// Session stops let inherited Agent turns finish before opening a new session.
+	// Session stops let inherited AI Provider turns finish before opening a new session.
 	GraphRunStatusSessionStopping GraphRunStatus = "sessionStopping"
 	GraphRunStatusSessionStopped  GraphRunStatus = "sessionStopped"
 	GraphRunStatusStopped         GraphRunStatus = "stopped"
@@ -209,40 +209,40 @@ type GraphRun struct {
 	// RetryInstanceVersions preserves the execution version selected before an
 	// instance was reset for retry/resume, including failures that happened
 	// before a session was created. The next dispatch uses the same version so
-	// an Agent revision cannot change silently during recovery.
+	// an AI Provider revision cannot change silently during recovery.
 	RetryInstanceVersions map[string]int  `json:"retryInstanceVersions,omitempty"`
 	ActiveTaskPush        *TaskPushEvent  `json:"-"`
 	TaskPushResults       []TaskPushEvent `json:"-"`
 }
 
 type GraphRunSnapshot struct {
-	WorkflowID     string                        `json:"workflowId,omitempty"`
-	WorkflowName   string                        `json:"workflowName,omitempty"`
-	Config         GraphConfig                   `json:"config"`
-	ModelSnapshots map[string]string             `json:"modelSnapshots,omitempty"`
-	AgentSnapshots map[string]GraphAgentSnapshot `json:"agentSnapshots,omitempty"`
-	CapturedAt     int64                         `json:"capturedAt"`
+	WorkflowID          string                             `json:"workflowId,omitempty"`
+	WorkflowName        string                             `json:"workflowName,omitempty"`
+	Config              GraphConfig                        `json:"config"`
+	ModelSnapshots      map[string]string                  `json:"modelSnapshots,omitempty"`
+	AIProviderSnapshots map[string]GraphAIProviderSnapshot `json:"aiProviderSnapshots,omitempty"`
+	CapturedAt          int64                              `json:"capturedAt"`
 }
 
-type GraphAgentSnapshot struct {
-	AgentType       string                 `json:"agentType"`
-	AgentID         string                 `json:"agentId,omitempty"`
-	Revision        string                 `json:"revision,omitempty"`
-	RuntimeKey      string                 `json:"runtimeKey,omitempty"`
-	Definition      AgentRuntimeDefinition `json:"definition,omitempty"`
-	ModelID         string                 `json:"modelId,omitempty"`
-	ACPMode         string                 `json:"acpMode,omitempty"`
-	ACPThoughtLevel string                 `json:"acpThoughtLevel,omitempty"`
+type GraphAIProviderSnapshot struct {
+	AIProviderType  string                      `json:"aiProviderType"`
+	AIProviderID    string                      `json:"aiProviderId,omitempty"`
+	Revision        string                      `json:"revision,omitempty"`
+	RuntimeKey      string                      `json:"runtimeKey,omitempty"`
+	Definition      AIProviderRuntimeDefinition `json:"definition,omitempty"`
+	ModelID         string                      `json:"modelId,omitempty"`
+	ACPMode         string                      `json:"acpMode,omitempty"`
+	ACPThoughtLevel string                      `json:"acpThoughtLevel,omitempty"`
 }
 
 type GraphRunVersion struct {
-	Version        int                           `json:"version"`
-	Config         GraphConfig                   `json:"config"`
-	ModelSnapshots map[string]string             `json:"modelSnapshots,omitempty"`
-	AgentSnapshots map[string]GraphAgentSnapshot `json:"agentSnapshots,omitempty"`
-	Reason         string                        `json:"reason,omitempty"`
-	CreatedAt      int64                         `json:"createdAt"`
-	CreatedBy      string                        `json:"createdBy,omitempty"`
+	Version             int                                `json:"version"`
+	Config              GraphConfig                        `json:"config"`
+	ModelSnapshots      map[string]string                  `json:"modelSnapshots,omitempty"`
+	AIProviderSnapshots map[string]GraphAIProviderSnapshot `json:"aiProviderSnapshots,omitempty"`
+	Reason              string                             `json:"reason,omitempty"`
+	CreatedAt           int64                              `json:"createdAt"`
+	CreatedBy           string                             `json:"createdBy,omitempty"`
 }
 
 type GraphInstanceStatus string
@@ -280,14 +280,14 @@ type GraphInstanceState struct {
 	Version   int                 `json:"version"`
 	BatchID   string              `json:"batchId,omitempty"`
 	// SessionID is the instance's outflow session for §3 会话血缘: the session a
-	// downstream `inherit` Agent forks from. Agent nodes set it to their own
-	// created/forked session; non-Agent nodes pass the inflow session through.
+	// downstream `inherit` AI Provider forks from. AI Provider nodes set it to their own
+	// created/forked session; non-AI Provider nodes pass the inflow session through.
 	SessionID string `json:"sessionId,omitempty"`
 	// DisplaySessionID is the session whose conversation the UI lists/opens for
-	// this instance. Agent nodes leave it empty (their SessionID is the display
+	// this instance. AI Provider nodes leave it empty (their SessionID is the display
 	// session). Shell nodes set it to their own recording session — the script +
 	// output transcript — which is intentionally kept out of SessionID so it
-	// never becomes a lineage parent for downstream `inherit` Agents.
+	// never becomes a lineage parent for downstream `inherit` AI Providers.
 	DisplaySessionID string             `json:"displaySessionId,omitempty"`
 	VisibleVariables map[string]string  `json:"visibleVariables,omitempty"`
 	OutputVariables  map[string]string  `json:"outputVariables,omitempty"`
@@ -346,7 +346,7 @@ type GraphLoopState struct {
 	VariableWriters  map[string]string `json:"variableWriters,omitempty"`
 	// EntrySession is the session flowing into the current round (the loop
 	// scope's roundEntrySession). Persisted so resume can rebuild the in-flight
-	// round's inflow session and a session-inheriting first body Agent forks the
+	// round's inflow session and a session-inheriting first body AI Provider forks the
 	// correct upstream session rather than minting a new one.
 	EntrySession string `json:"entrySession,omitempty"`
 }
@@ -409,27 +409,27 @@ type GraphRuntimeError struct {
 type GraphEventType string
 
 const (
-	GraphEventTypeInstanceStarted   GraphEventType = "instanceStarted"
-	GraphEventTypeInstanceCompleted GraphEventType = "instanceCompleted"
-	GraphEventTypeInstanceFailed    GraphEventType = "instanceFailed"
-	GraphEventTypeInstanceSkipped   GraphEventType = "instanceSkipped"
-	GraphEventTypeEdgeResolved      GraphEventType = "edgeResolved"
-	GraphEventTypeVariableWritten   GraphEventType = "variableWritten"
-	GraphEventTypeLoopIteration     GraphEventType = "loopIteration"
-	GraphEventTypeProgressUpdated   GraphEventType = "progressUpdated"
-	GraphEventTypeAgentMessageStart GraphEventType = "agentMessageStart"
-	GraphEventTypeAgentMessageDelta GraphEventType = "agentMessageDelta"
-	GraphEventTypeAgentMessageEnd   GraphEventType = "agentMessageEnd"
-	GraphEventTypeAgentThoughtStart GraphEventType = "agentThoughtStart"
-	GraphEventTypeAgentThoughtDelta GraphEventType = "agentThoughtDelta"
-	GraphEventTypeAgentThoughtEnd   GraphEventType = "agentThoughtEnd"
-	GraphEventTypeAgentToolStart    GraphEventType = "agentToolStart"
-	GraphEventTypeAgentToolArgs     GraphEventType = "agentToolArgs"
-	GraphEventTypeAgentToolResult   GraphEventType = "agentToolResult"
-	GraphEventTypeAgentToolEnd      GraphEventType = "agentToolEnd"
-	GraphEventTypeAgentTokenUsage   GraphEventType = "agentTokenUsage"
-	GraphEventTypeLog               GraphEventType = "log"
-	GraphEventTypeError             GraphEventType = "error"
+	GraphEventTypeInstanceStarted        GraphEventType = "instanceStarted"
+	GraphEventTypeInstanceCompleted      GraphEventType = "instanceCompleted"
+	GraphEventTypeInstanceFailed         GraphEventType = "instanceFailed"
+	GraphEventTypeInstanceSkipped        GraphEventType = "instanceSkipped"
+	GraphEventTypeEdgeResolved           GraphEventType = "edgeResolved"
+	GraphEventTypeVariableWritten        GraphEventType = "variableWritten"
+	GraphEventTypeLoopIteration          GraphEventType = "loopIteration"
+	GraphEventTypeProgressUpdated        GraphEventType = "progressUpdated"
+	GraphEventTypeAIProviderMessageStart GraphEventType = "aiProviderMessageStart"
+	GraphEventTypeAIProviderMessageDelta GraphEventType = "aiProviderMessageDelta"
+	GraphEventTypeAIProviderMessageEnd   GraphEventType = "aiProviderMessageEnd"
+	GraphEventTypeAIProviderThoughtStart GraphEventType = "aiProviderThoughtStart"
+	GraphEventTypeAIProviderThoughtDelta GraphEventType = "aiProviderThoughtDelta"
+	GraphEventTypeAIProviderThoughtEnd   GraphEventType = "aiProviderThoughtEnd"
+	GraphEventTypeAIProviderToolStart    GraphEventType = "aiProviderToolStart"
+	GraphEventTypeAIProviderToolArgs     GraphEventType = "aiProviderToolArgs"
+	GraphEventTypeAIProviderToolResult   GraphEventType = "aiProviderToolResult"
+	GraphEventTypeAIProviderToolEnd      GraphEventType = "aiProviderToolEnd"
+	GraphEventTypeAIProviderTokenUsage   GraphEventType = "aiProviderTokenUsage"
+	GraphEventTypeLog                    GraphEventType = "log"
+	GraphEventTypeError                  GraphEventType = "error"
 	// GraphEventTypeHookCompleted / GraphEventTypeHookFailed (§ 节点 Hook) carry a
 	// node hook's execution result (exit code, truncated stdout/stderr, origin) so
 	// the run-view node-detail panel can surface what a side-effect script did. A
@@ -491,9 +491,9 @@ type StartGraphRunRequest struct {
 }
 
 type UpdateGraphRunVersionRequest struct {
-	Config                     GraphConfig `json:"config"`
-	Reason                     string      `json:"reason,omitempty"`
-	UpdateAgentRevisionNodeIDs []string    `json:"updateAgentRevisionNodeIds,omitempty"`
+	Config                          GraphConfig `json:"config"`
+	Reason                          string      `json:"reason,omitempty"`
+	UpdateAIProviderRevisionNodeIDs []string    `json:"updateAIProviderRevisionNodeIds,omitempty"`
 }
 
 type GraphRunActionRequest struct {
@@ -555,12 +555,12 @@ type GraphRunStatusResponse struct {
 	// per-session message history carry those). Lets GetRunStatus stop
 	// serialising the whole event log into the status payload.
 	EventCount int `json:"eventCount,omitempty"`
-	// Agents carries the minimal display projection of the Agents this run
+	// AI Providers carries the minimal display projection of the AI Providers this run
 	// actually references (node snapshots across all versions, plus the main
 	// session when cheap to reach), keyed by the reference string held by the
 	// run. Populated only on public share responses; private clients resolve
-	// display info through the agent display-info endpoint.
-	Agents map[string]AgentDisplayInfo `json:"agents,omitempty"`
+	// display info through the AI Provider display-info endpoint.
+	AIProviders map[string]AIProviderDisplayInfo `json:"aiProviders,omitempty"`
 }
 
 type GraphRunEventsResponse struct {

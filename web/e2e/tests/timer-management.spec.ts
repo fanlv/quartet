@@ -6,7 +6,7 @@ import net from 'node:net'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { request as playwrightRequest, type APIRequestContext, type APIResponse, type TestInfo } from '@playwright/test'
-import type { AgentInfo } from '../../src/types'
+import type { AIProviderInfo } from '../../src/types'
 import { test, expect } from '../fixtures/test'
 import { e2eBackendURL } from '../fixtures/e2e-environment'
 
@@ -68,24 +68,24 @@ async function completed(api: APIRequestContext, scheduleId: string, executionId
   return (await executions(api, scheduleId, executionId))[0]
 }
 
-async function createAgent(api: APIRequestContext) {
-  const fixture = fileURLToPath(new URL('../fixtures/timer-agent.cjs', import.meta.url))
-  const { agent } = await json<{ agent: { agent_id: string } }>(api.post('/api/v1/agent/custom', {
+async function createAIProvider(api: APIRequestContext) {
+  const fixture = fileURLToPath(new URL('../fixtures/timer-ai-provider.cjs', import.meta.url))
+  const { aiProvider } = await json<{ aiProvider: { ai_provider_id: string } }>(api.post('/api/v1/ai-provider/custom', {
     data: {
       display_name: 'Timer deterministic ACP',
       definition: { bin: process.execPath, acp_program: process.execPath, acp_args: [fixture] },
     },
   }))
-  return agent.agent_id
+  return aiProvider.ai_provider_id
 }
 
 test('creates and runs a Prompt timer in Web and opens its archived Job from the execution list', async ({ page, request }) => {
   test.setTimeout(65_000)
-  const agentId = await createAgent(request)
+  const aiProviderId = await createAIProvider(request)
   await expect.poll(async () => {
-    const { agent_list } = await json<{ agent_list: AgentInfo[] }>(request.get('/api/v1/agent/list'))
-    const agent = agent_list.find(item => item.agent_id === agentId)
-    return agent?.models?.availableModels.some(model => model.modelId === 'timer-test-model') ?? false
+    const { ai_provider_list } = await json<{ ai_provider_list: AIProviderInfo[] }>(request.get('/api/v1/ai-provider/list'))
+    const aiProvider = ai_provider_list.find(item => item.ai_provider_id === aiProviderId)
+    return aiProvider?.models?.availableModels.some(model => model.modelId === 'timer-test-model') ?? false
   }, { timeout: 15_000 }).toBe(true)
   const name = `Browser Prompt ${randomUUID()}`
   await page.addInitScript(() => localStorage.setItem('quartet-language', 'en'))
@@ -99,12 +99,12 @@ test('creates and runs a Prompt timer in Web and opens its archived Job from the
   const menu = modal.locator('.configuration-picker-menu')
   const textEntry = menu.getByRole('textbox').or(menu.getByRole('searchbox'))
   const workspaceDefault = menu.getByRole('button', { name: 'Workspace default', exact: true })
-  const agentPicker = modal.getByRole('button', { name: 'Select Agent', exact: true })
+  const aiProviderPicker = modal.getByRole('button', { name: 'Select AI Provider', exact: true })
   const modelPicker = modal.getByRole('button', { name: 'Select model', exact: true })
   await modal.getByLabel('Name', { exact: true }).fill(name)
   await modal.getByLabel('Execution type').selectOption('prompt')
   await modal.getByLabel('Prompt', { exact: true }).fill('Summarize the timer test')
-  await agentPicker.click()
+  await aiProviderPicker.click()
   await expect(menu.getByRole('button').first()).toHaveAttribute('aria-pressed', 'true')
   await expect(textEntry).toHaveCount(0)
   await expect(workspaceDefault).toHaveCount(0)
@@ -131,7 +131,7 @@ test('creates and runs a Prompt timer in Web and opens its archived Job from the
 
   await page.getByRole('button', { name: 'New timer' }).click()
   await modal.getByLabel('Execution type').selectOption('prompt')
-  await expect(agentPicker).toHaveText('Timer deterministic ACP')
+  await expect(aiProviderPicker).toHaveText('Timer deterministic ACP')
   await expect(modelPicker).toHaveText('Timer test model')
   await modal.getByRole('button', { name: 'Cancel', exact: true }).click()
 
@@ -336,9 +336,9 @@ test('recovers accepted Jobs and releases ambiguous runs after a real restart', 
     })
     const workflow = await newGraph(api)
     const repeat = await newTimer(api, { graphWorkflowId: workflow.id, cronExpr: '0 0 1 1 *' })
-    const agentId = await createAgent(api)
+    const aiProviderId = await createAIProvider(api)
     const prompt = await newTimer(api, {
-      kind: 'prompt', prompt: 'Continue the saved Prompt Job', agentId, modelId: 'timer-test-model',
+      kind: 'prompt', prompt: 'Continue the saved Prompt Job', aiProviderId, modelId: 'timer-test-model',
     })
     const launch = await json<Execution>(api.post(`${endpoint}/${repeat.id}/run`, { data: { clientRequestId: 'launched-before-restart' } }))
     const alreadyLaunched = await completed(api, repeat.id, launch.id)
@@ -425,7 +425,7 @@ test('recovers accepted Jobs and releases ambiguous runs after a real restart', 
 
     const sameUser = await configureRole(api, [
       'schedule.write', 'schedule.read', 'schedule.execute', 'workflow.read', 'workspace.read',
-      'job.execute', 'job.read', 'agent.read',
+      'job.execute', 'job.read', 'ai-provider.read',
     ], server.address)
     try {
       const promptOnly = await json<Execution>(sameUser.context.post(`${endpoint}/${prompt.id}/run`, {

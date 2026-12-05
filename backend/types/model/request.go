@@ -17,7 +17,7 @@ type RequestMessage struct {
 }
 
 // FileAttachment is a file uploaded with a user message. Path is the local
-// absolute path the Agent can read; Name, MIMEType and Size preserve the
+// absolute path the AI Provider can read; Name, MIMEType and Size preserve the
 // user-facing metadata because uploaded files have generated disk names.
 type FileAttachment struct {
 	Path     string `json:"path"`
@@ -26,11 +26,11 @@ type FileAttachment struct {
 	Size     int64  `json:"size,omitempty"`
 }
 
-// AgentContent returns the text prompt sent through ACP. Attachments remain
+// AIProviderContent returns the text prompt sent through ACP. Attachments remain
 // structured on RequestMessage for clients and history, while their local
-// paths are also made explicit in the prompt so filesystem-capable Agents can
+// paths are also made explicit in the prompt so filesystem-capable AI Providers can
 // consume them without requiring a binary ACP transport.
-func (m RequestMessage) AgentContent() string {
+func (m RequestMessage) AIProviderContent() string {
 	var prefix strings.Builder
 	for _, imageURL := range m.ImageUrls {
 		fmt.Fprintf(&prefix, "![image](%s)\n", imageURL)
@@ -52,14 +52,14 @@ func (m RequestMessage) AgentContent() string {
 	return prefix.String() + m.Content
 }
 
-// FileAttachmentPromptPrefix returns the exact prefix AgentContent emits for
+// FileAttachmentPromptPrefix returns the exact prefix AIProviderContent emits for
 // files. History projection uses it only as a fallback for records that have
 // structured attachment metadata but predate original_user_content.
 func (m RequestMessage) FileAttachmentPromptPrefix() string {
 	copy := m
 	copy.Content = ""
 	copy.ImageUrls = nil
-	return copy.AgentContent()
+	return copy.AIProviderContent()
 }
 
 type GetPromptRequest struct {
@@ -72,8 +72,8 @@ type SavePromptRequest struct {
 }
 
 type CreateJobRequest struct {
-	ModelID   string `json:"modelId"`
-	AgentType string `json:"agentType"`
+	ModelID        string `json:"modelId"`
+	AIProviderType string `json:"aiProviderType"`
 	// ClientMessageID makes Job creation retry-safe. For a /new command this
 	// is a command-action key derived from (source Job, command message ID), not
 	// the message-send key itself.
@@ -88,7 +88,7 @@ type CreateJobRequest struct {
 type JobMessageRequest struct {
 	Messages        []RequestMessage `json:"messages,omitempty"`
 	ModelID         string           `json:"modelId,omitempty"`
-	AgentType       string           `json:"agentType,omitempty"`
+	AIProviderType  string           `json:"aiProviderType,omitempty"`
 	SessionID       string           `json:"sessionId,omitempty"`
 	ClientMessageID string           `json:"clientMessageId,omitempty"`
 	ACPMode         string           `json:"acpMode,omitempty"`
@@ -121,20 +121,20 @@ const (
 
 // SetACPConfigRequest switches an ACP selector (model / mode / thought_level)
 // and asks for the refreshed selector lists back. When SessionID is set the
-// switch applies to that session's live agent; otherwise it is a Home
-// (session-less) cache selection on AgentType. Cached model-linked state is
+// switch applies to that session's live AI Provider; otherwise it is a Home
+// (session-less) cache selection on AIProviderType. Cached model-linked state is
 // returned immediately and refreshed asynchronously; cache misses probe
 // synchronously.
 //
 // Model / Mode / ThoughtLevel carry the current selection. For the session
-// path only the Target's value is applied to the live agent.
+// path only the Target's value is applied to the live AI Provider.
 type SetACPConfigRequest struct {
-	SessionID    string          `json:"sessionId,omitempty"`
-	AgentType    string          `json:"agentType,omitempty"`
-	Target       ACPConfigTarget `json:"target"`
-	Model        string          `json:"model,omitempty"`
-	Mode         string          `json:"mode,omitempty"`
-	ThoughtLevel string          `json:"thoughtLevel,omitempty"`
+	SessionID      string          `json:"sessionId,omitempty"`
+	AIProviderType string          `json:"aiProviderType,omitempty"`
+	Target         ACPConfigTarget `json:"target"`
+	Model          string          `json:"model,omitempty"`
+	Mode           string          `json:"mode,omitempty"`
+	ThoughtLevel   string          `json:"thoughtLevel,omitempty"`
 }
 
 // SetACPConfigResponse returns the refreshed selector lists after a switch.
@@ -147,20 +147,20 @@ type SetACPConfigResponse struct {
 }
 
 type CreateWorkspaceRequest struct {
-	Title        string `json:"title"`
-	Description  string `json:"description"`
-	Workdir      string `json:"workdir"`
-	DefaultAgent string `json:"defaultAgent,omitempty"`
-	DefaultModel string `json:"defaultModel,omitempty"`
+	Title             string `json:"title"`
+	Description       string `json:"description"`
+	Workdir           string `json:"workdir"`
+	DefaultAIProvider string `json:"defaultAIProvider,omitempty"`
+	DefaultModel      string `json:"defaultModel,omitempty"`
 }
 
 type UpdateWorkspaceRequest struct {
-	ExpectedVersion uint64  `json:"expectedVersion"`
-	Title           *string `json:"title,omitempty"`
-	Description     *string `json:"description,omitempty"`
-	Workdir         *string `json:"workdir,omitempty"`
-	DefaultAgent    *string `json:"defaultAgent,omitempty"`
-	DefaultModel    *string `json:"defaultModel,omitempty"`
+	ExpectedVersion   uint64  `json:"expectedVersion"`
+	Title             *string `json:"title,omitempty"`
+	Description       *string `json:"description,omitempty"`
+	Workdir           *string `json:"workdir,omitempty"`
+	DefaultAIProvider *string `json:"defaultAIProvider,omitempty"`
+	DefaultModel      *string `json:"defaultModel,omitempty"`
 }
 
 type UpdateWorkspaceFavoriteRequest struct {
@@ -191,7 +191,7 @@ type CreateScheduleRequest struct {
 type UpdateScheduleRequest struct {
 	Kind             *string `json:"kind,omitempty"`
 	Prompt           *string `json:"prompt,omitempty"`
-	AgentID          *string `json:"agentId,omitempty"`
+	AIProviderID     *string `json:"aiProviderId,omitempty"`
 	ModelID          *string `json:"modelId,omitempty"`
 	RunAt            *string `json:"runAt,omitempty"`
 	TimeZone         *string `json:"timeZone,omitempty"`

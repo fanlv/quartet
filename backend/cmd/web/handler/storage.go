@@ -11,7 +11,7 @@ import (
 	"github.com/fanlv/quartet/backend/pkg/httputil"
 	"github.com/fanlv/quartet/backend/pkg/logger"
 	"github.com/fanlv/quartet/backend/pkg/messaging/media"
-	"github.com/fanlv/quartet/backend/services/agent/usage"
+	"github.com/fanlv/quartet/backend/services/aiprovider/usage"
 	"github.com/fanlv/quartet/backend/services/auth"
 	"github.com/fanlv/quartet/backend/services/storage"
 	"github.com/fanlv/quartet/backend/types/model"
@@ -179,7 +179,7 @@ func (h *Handler) storageDependencies(workspaces []*model.Workspace) []model.Sto
 	addStoragePath(&items, "codex", "Codex", codex, err, false)
 
 	for _, directory := range usage.LocalStorageDirectories() {
-		addStoragePath(&items, "agent-"+directory.Path, directory.Agent, directory.Path, nil, true)
+		addStoragePath(&items, "aiProvider-"+directory.Path, directory.AIProvider, directory.Path, nil, true)
 	}
 	if h.skillsService != nil {
 		for _, path := range h.skillsService.GlobalStorageDirectories() {

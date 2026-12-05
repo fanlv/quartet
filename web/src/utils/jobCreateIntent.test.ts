@@ -19,9 +19,9 @@ describe('job create intent keys', () => {
   });
 
   it('reuses a key after an unknown result and changes it with request semantics', () => {
-    const first = claimJobCreateIntent('start-chat', { workspaceId: 'ws-1', agentType: 'a', modelId: 'm' });
-    expect(claimJobCreateIntent('start-chat', { modelId: 'm', agentType: 'a', workspaceId: 'ws-1' })).toBe(first);
-    expect(claimJobCreateIntent('start-chat', { workspaceId: 'ws-1', agentType: 'a', modelId: 'other' })).not.toBe(first);
+    const first = claimJobCreateIntent('start-chat', { workspaceId: 'ws-1', aiProviderType: 'a', modelId: 'm' });
+    expect(claimJobCreateIntent('start-chat', { modelId: 'm', aiProviderType: 'a', workspaceId: 'ws-1' })).toBe(first);
+    expect(claimJobCreateIntent('start-chat', { workspaceId: 'ws-1', aiProviderType: 'a', modelId: 'other' })).not.toBe(first);
   });
 
   it('isolates entry points and conditionally clears only the completed intent', () => {

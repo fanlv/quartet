@@ -15,7 +15,7 @@ import (
 )
 
 // jobRunnerImpl implements job.JobRunner using Handler's internal methods.
-// It handles interactive messages and Graph Agent node execution.
+// It handles interactive messages and Graph AI Provider node execution.
 type jobRunnerImpl struct {
 	h                        *Handler
 	workdir                  string
@@ -26,8 +26,8 @@ type jobRunnerImpl struct {
 }
 
 // shellSessionType marks a display-only Shell node transcript session. It is a
-// non-agent marker: RunIteration never runs against it and it never matches a
-// live ACP agent selector on the frontend, so history still loads/renders
+// non-ai-provider marker: RunIteration never runs against it and it never matches a
+// live ACP AI Provider selector on the frontend, so history still loads/renders
 // through the standard session path.
 const shellSessionType = "shell"
 
@@ -61,20 +61,20 @@ func (r *jobRunnerImpl) PrepareAcceptedMessage(ctx context.Context, jobID string
 }
 
 func (r *jobRunnerImpl) InitSession(ctx context.Context, jobID string, overrides *model.SessionOverrides) (string, error) {
-	var agentType string
+	var aiProviderType string
 	var modelID string
 	var acpMode string
 	var acpThoughtLevel string
-	var agentBinding *model.AgentRuntimeBinding
+	var aiProviderBinding *model.AIProviderRuntimeBinding
 	if overrides != nil {
-		agentType = overrides.AgentType
-		agentBinding = overrides.AgentBinding
+		aiProviderType = overrides.AIProviderType
+		aiProviderBinding = overrides.AIProviderBinding
 		modelID = overrides.ModelID
 		acpMode = overrides.ACPMode
 		acpThoughtLevel = overrides.ACPThoughtLevel
 	}
 
-	s, err := r.h.createSessionWithBinding(ctx, modelID, agentType, r.workdir, r.wsID, jobID, agentBinding)
+	s, err := r.h.createSessionWithBinding(ctx, modelID, aiProviderType, r.workdir, r.wsID, jobID, aiProviderBinding)
 	if err != nil {
 		r.ReleasePreparedExecution()
 		return "", err
@@ -120,16 +120,16 @@ func (r *jobRunnerImpl) RunIteration(ctx context.Context, sessionID string, mess
 
 // BeginShellSession mints a fresh session for a Graph Shell node and appends the
 // executed script as the user message of a shell-output transcript, mirroring
-// the Agent-node transcript shape so the Chat session sidebar renders it
+// the AI Provider-node transcript shape so the Chat session sidebar renders it
 // consistently. It is called when the node is
 // enqueued (before the shell runs) so the session — and the script — surface
 // immediately rather than only after a slow shell exits. The combined output is
 // appended later by FinishShellSession. The session is for display only — it is
 // never used as a §3 会话血缘 lineage parent. Returns the new session id.
 func (r *jobRunnerImpl) BeginShellSession(ctx context.Context, jobID, script string, startedAt int64) (string, error) {
-	// Shell sessions are plain transcripts with no live agent behind them; type
+	// Shell sessions are plain transcripts with no live AI Provider behind them; type
 	// them with a dedicated marker so history loads/renders through the standard
-	// session path without matching any live ACP agent selector on the frontend.
+	// session path without matching any live ACP AI Provider selector on the frontend.
 	s, err := r.h.createSession(ctx, "", shellSessionType, r.workdir, r.wsID, jobID)
 	if err != nil {
 		return "", err
@@ -175,14 +175,14 @@ func (r *jobRunnerImpl) FinishShellSession(ctx context.Context, jobID, sessionID
 }
 
 // RecordPromptUserMessage appends the rendered prompt of a Graph Prompt/评估
-// node as the user message of its (already created) session, before the agent
+// node as the user message of its (already created) session, before the AI Provider
 // runs. Mirrors BeginShellSession's persistence path so the Chat sidebar shows
 // the auto-sent prompt the instant the node starts rather than only after the
-// agent subprocess warms up and starts replying. The message is tagged with
-// KeyPrePersisted by the caller when forwarded to RunIteration so the agent's
+// AI Provider subprocess warms up and starts replying. The message is tagged with
+// KeyPrePersisted by the caller when forwarded to RunIteration so the AI Provider's
 // BeginRun skips re-appending it (chatctx.BeginRun). Best-effort like the shell
 // recorder: a failure is surfaced to the caller, which logs and falls back to
-// the agent's own in-Run persistence.
+// the AI Provider's own in-Run persistence.
 func (r *jobRunnerImpl) RecordPromptUserMessage(ctx context.Context, jobID, sessionID, content string, startedAt int64) error {
 	userMsg := chatmessage.UserMessage(content)
 	userMsg.Extra = map[string]any{
@@ -246,9 +246,9 @@ func (r *jobRunnerImpl) SessionModelID(sessionID string) string {
 	return strings.TrimSpace(s.ModelID)
 }
 
-func (r *jobRunnerImpl) SessionAgentID(sessionID string) string {
+func (r *jobRunnerImpl) SessionAIProviderID(sessionID string) string {
 	if s, ok := r.h.lookupSession(sessionID); ok && s != nil {
-		return s.AgentID
+		return s.AIProviderID
 	}
 	return ""
 }
@@ -271,104 +271,104 @@ func (r *jobRunnerImpl) ResolveModelSnapshot(_ context.Context, modelID string) 
 	return modelID, true
 }
 
-func (r *jobRunnerImpl) ResolveAgentSnapshot(ctx context.Context, identifier string) (model.GraphAgentSnapshot, error) {
-	snapshot, release, err := r.ResolveAgentSnapshotWithLease(ctx, identifier)
+func (r *jobRunnerImpl) ResolveAIProviderSnapshot(ctx context.Context, identifier string) (model.GraphAIProviderSnapshot, error) {
+	snapshot, release, err := r.ResolveAIProviderSnapshotWithLease(ctx, identifier)
 	if release != nil {
 		release()
 	}
 	return snapshot, err
 }
 
-func (r *jobRunnerImpl) ResolveAgentSnapshotWithLease(
+func (r *jobRunnerImpl) ResolveAIProviderSnapshotWithLease(
 	ctx context.Context,
 	identifier string,
-) (model.GraphAgentSnapshot, func(), error) {
-	resolved, found, err := r.h.agentCatalog.Resolve(ctx, identifier)
+) (model.GraphAIProviderSnapshot, func(), error) {
+	resolved, found, err := r.h.aiProviderCatalog.Resolve(ctx, identifier)
 	if err != nil {
-		return model.GraphAgentSnapshot{}, nil, fmt.Errorf("resolve Agent %q failed: %w", identifier, err)
+		return model.GraphAIProviderSnapshot{}, nil, fmt.Errorf("resolve AI Provider %q failed: %w", identifier, err)
 	}
 	if !found {
-		return model.GraphAgentSnapshot{}, nil, fmt.Errorf("resolve Agent %q failed: Agent does not exist", identifier)
+		return model.GraphAIProviderSnapshot{}, nil, fmt.Errorf("resolve AI Provider %q failed: AI Provider does not exist", identifier)
 	}
-	if resolved.Deprecated || resolved.Lifecycle != model.AgentLifecycleActive {
-		return model.GraphAgentSnapshot{}, nil, fmt.Errorf(
-			"AgentID %q is not available for a new GraphRun: deprecated=%t lifecycle=%s",
-			resolved.AgentID,
+	if resolved.Deprecated || resolved.Lifecycle != model.AIProviderLifecycleActive {
+		return model.GraphAIProviderSnapshot{}, nil, fmt.Errorf(
+			"AIProviderID %q is not available for a new GraphRun: deprecated=%t lifecycle=%s",
+			resolved.AIProviderID,
 			resolved.Deprecated,
 			resolved.Lifecycle,
 		)
 	}
-	release, acquired := r.h.agentExecutions.acquireExecution(resolved.AgentID)
+	release, acquired := r.h.aiProviderExecutions.acquireExecution(resolved.AIProviderID)
 	if !acquired {
-		return model.GraphAgentSnapshot{}, nil, fmt.Errorf(
-			"AgentID %q cannot be snapshotted for a new GraphRun: Agent deletion is in progress",
-			resolved.AgentID,
+		return model.GraphAIProviderSnapshot{}, nil, fmt.Errorf(
+			"AIProviderID %q cannot be snapshotted for a new GraphRun: AI Provider deletion is in progress",
+			resolved.AIProviderID,
 		)
 	}
-	binding := model.AgentRuntimeBinding{
-		AgentID:    resolved.AgentID,
-		Revision:   resolved.Revision,
-		RuntimeKey: resolved.RuntimeKey,
-		Definition: resolved.Definition,
+	binding := model.AIProviderRuntimeBinding{
+		AIProviderID: resolved.AIProviderID,
+		Revision:     resolved.Revision,
+		RuntimeKey:   resolved.RuntimeKey,
+		Definition:   resolved.Definition,
 	}
 	if err := r.h.ensureBindingAvailable(ctx, binding); err != nil {
 		release()
-		return model.GraphAgentSnapshot{}, nil, err
+		return model.GraphAIProviderSnapshot{}, nil, err
 	}
-	return model.GraphAgentSnapshot{
-		AgentID:    resolved.AgentID,
-		Revision:   resolved.Revision,
-		RuntimeKey: resolved.RuntimeKey,
-		Definition: resolved.Definition,
+	return model.GraphAIProviderSnapshot{
+		AIProviderID: resolved.AIProviderID,
+		Revision:     resolved.Revision,
+		RuntimeKey:   resolved.RuntimeKey,
+		Definition:   resolved.Definition,
 	}, release, nil
 }
 
-func (r *jobRunnerImpl) ValidateAgentBindingWithLease(
+func (r *jobRunnerImpl) ValidateAIProviderBindingWithLease(
 	ctx context.Context,
-	binding model.AgentRuntimeBinding,
+	binding model.AIProviderRuntimeBinding,
 ) (func(), error) {
-	entry, found, err := r.h.agentCatalog.Find(ctx, binding.AgentID)
+	entry, found, err := r.h.aiProviderCatalog.Find(ctx, binding.AIProviderID)
 	if err != nil {
 		return nil, fmt.Errorf(
-			"validate AgentID %q revision %q for Graph execution failed: %w",
-			binding.AgentID,
+			"validate AIProviderID %q revision %q for Graph execution failed: %w",
+			binding.AIProviderID,
 			binding.Revision,
 			err,
 		)
 	}
 	if !found {
 		return nil, fmt.Errorf(
-			"AgentID %q revision %q cannot execute Graph: Agent does not exist",
-			binding.AgentID,
+			"AIProviderID %q revision %q cannot execute Graph: AI Provider does not exist",
+			binding.AIProviderID,
 			binding.Revision,
 		)
 	}
-	if entry.Source == model.AgentCatalogSourceBuiltin &&
+	if entry.Source == model.AIProviderCatalogSourceBuiltin &&
 		entry.Builtin != nil && entry.Builtin.Deprecated {
 		return nil, fmt.Errorf(
-			"AgentID %q revision %q cannot execute Graph: Agent is deprecated",
-			binding.AgentID,
+			"AIProviderID %q revision %q cannot execute Graph: AI Provider is deprecated",
+			binding.AIProviderID,
 			binding.Revision,
 		)
 	}
-	if entry.Source == model.AgentCatalogSourceCustom &&
-		(entry.Custom == nil || entry.Custom.Lifecycle != model.AgentLifecycleActive) {
-		lifecycle := model.AgentLifecycle("")
+	if entry.Source == model.AIProviderCatalogSourceCustom &&
+		(entry.Custom == nil || entry.Custom.Lifecycle != model.AIProviderLifecycleActive) {
+		lifecycle := model.AIProviderLifecycle("")
 		if entry.Custom != nil {
 			lifecycle = entry.Custom.Lifecycle
 		}
 		return nil, fmt.Errorf(
-			"AgentID %q revision %q cannot execute Graph: lifecycle=%q",
-			binding.AgentID,
+			"AIProviderID %q revision %q cannot execute Graph: lifecycle=%q",
+			binding.AIProviderID,
 			binding.Revision,
 			lifecycle,
 		)
 	}
-	release, acquired := r.h.agentExecutions.acquireExecution(binding.AgentID)
+	release, acquired := r.h.aiProviderExecutions.acquireExecution(binding.AIProviderID)
 	if !acquired {
 		return nil, fmt.Errorf(
-			"AgentID %q revision %q cannot execute Graph: Agent deletion is in progress",
-			binding.AgentID,
+			"AIProviderID %q revision %q cannot execute Graph: AI Provider deletion is in progress",
+			binding.AIProviderID,
 			binding.Revision,
 		)
 	}
@@ -379,7 +379,7 @@ func (r *jobRunnerImpl) ValidateAgentBindingWithLease(
 	return release, nil
 }
 
-func (r *jobRunnerImpl) ValidateSessionAgentWithLease(
+func (r *jobRunnerImpl) ValidateSessionAIProviderWithLease(
 	ctx context.Context,
 	sessionID string,
 ) (func(), error) {
@@ -388,39 +388,39 @@ func (r *jobRunnerImpl) ValidateSessionAgentWithLease(
 		return nil, fmt.Errorf("Graph session %q does not exist", sessionID)
 	}
 	var (
-		binding model.AgentRuntimeBinding
+		binding model.AIProviderRuntimeBinding
 		found   bool
 		err     error
 	)
-	if session.AgentID != "" && session.AgentRevision != "" {
-		binding, found, err = r.h.agentCatalog.ResolveBinding(
+	if session.AIProviderID != "" && session.AIProviderRevision != "" {
+		binding, found, err = r.h.aiProviderCatalog.ResolveBinding(
 			ctx,
-			session.AgentID,
-			session.AgentRevision,
+			session.AIProviderID,
+			session.AIProviderRevision,
 		)
 	} else {
-		binding, found, err = r.h.agentCatalog.ResolveLegacyBinding(ctx, session.Type)
+		binding, found, err = r.h.aiProviderCatalog.ResolveLegacyBinding(ctx, session.Type)
 	}
 	if err != nil {
-		return nil, fmt.Errorf("resolve Graph session %q Agent binding failed: %w", sessionID, err)
+		return nil, fmt.Errorf("resolve Graph session %q AI Provider binding failed: %w", sessionID, err)
 	}
 	if !found {
 		return nil, fmt.Errorf(
-			"Graph session %q Agent reference %q does not exist",
+			"Graph session %q AI Provider reference %q does not exist",
 			sessionID,
-			firstNonEmptyString(session.AgentID, session.Type),
+			firstNonEmptyString(session.AIProviderID, session.Type),
 		)
 	}
-	return r.ValidateAgentBindingWithLease(ctx, binding)
+	return r.ValidateAIProviderBindingWithLease(ctx, binding)
 }
 
-func (r *jobRunnerImpl) ResolveLegacyAgentBinding(ctx context.Context, identifier string) (*model.AgentRuntimeBinding, error) {
-	binding, found, err := r.h.agentCatalog.ResolveLegacyBinding(ctx, identifier)
+func (r *jobRunnerImpl) ResolveLegacyAIProviderBinding(ctx context.Context, identifier string) (*model.AIProviderRuntimeBinding, error) {
+	binding, found, err := r.h.aiProviderCatalog.ResolveLegacyBinding(ctx, identifier)
 	if err != nil {
-		return nil, fmt.Errorf("resolve legacy Agent %q failed: %w", identifier, err)
+		return nil, fmt.Errorf("resolve legacy AI Provider %q failed: %w", identifier, err)
 	}
 	if !found {
-		return nil, fmt.Errorf("resolve legacy Agent %q failed: Agent does not exist", identifier)
+		return nil, fmt.Errorf("resolve legacy AI Provider %q failed: AI Provider does not exist", identifier)
 	}
 	return &binding, nil
 }

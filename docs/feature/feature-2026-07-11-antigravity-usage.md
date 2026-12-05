@@ -2,7 +2,7 @@
 
 ## 背景
 
-系统通过 `AgentUsageCard` 在输入框底部展示各 ACP agent 的额度（Codex 的限额环、Claude 的花费）或版本号。本方案扩展该卡片：当用户选择 `antigravity-acp` 时，展示
+系统通过 `AIProviderUsageCard` 在输入框底部展示各 ACP AI 提供商的额度（Codex 的限额环、Claude 的花费）或版本号。本方案扩展该卡片：当用户选择 `antigravity-acp` 时，展示
 
 1. Antigravity 内置套餐的余量（Gemini 与 Claude/GPT 两个模型组，各含「7 天」和「5 小时」两档），以限额环形式呈现；
 2. 底层 `agy` CLI 的版本号。
@@ -26,9 +26,9 @@
 
 ### 后端
 
-**模型定义**：新增 `AntigravityUsage`，含 `version` 与四个复用现有 `UsageWindow` 的字段，按语义命名：`claude_weekly` / `claude_5h` / `gemini_weekly` / `gemini_5h`（比 primary/secondary 更清晰，避免映射歧义）。`AgentUsageResponse` 增加 `Antigravity` 字段，并把 `type` 允许值扩展为 `codex | claude | antigravity`。
+**模型定义**：新增 `AntigravityUsage`，含 `version` 与四个复用现有 `UsageWindow` 的字段，按语义命名：`claude_weekly` / `claude_5h` / `gemini_weekly` / `gemini_5h`（比 primary/secondary 更清晰，避免映射歧义）。`AIProviderUsageResponse` 增加 `Antigravity` 字段，并把 `type` 允许值扩展为 `codex | claude | antigravity`。
 
-**服务方法**：在 `services/agent/usage` 中新增 `AntigravityUsage(ctx)`，与现有 Codex/Claude 逻辑并列。执行步骤：
+**服务方法**：在 `services/ai-provider/usage` 中新增 `AntigravityUsage(ctx)`，与现有 Codex/Claude 逻辑并列。执行步骤：
 
 1. **版本**（可与额度并发）：直接运行 `agy --version`，取首个 semver。注意：不能复用现有的 `acpVersionAsync`——它按 `antigravity-acp` 的 serve 命令解析，拿到的是 wrapper 版本而非 `agy` 版本；这里需要独立探测 `agy`。版本探测失败不应阻断额度（版本是补充信息）。
 2. **端口发现**：用 `ps` 找出所有 `agy` 进程，再用 `lsof` 取得它们在 `127.0.0.1` 上的监听端口，并同时收集该进程上的 CSRF 参数。
@@ -44,14 +44,14 @@
    - `reset_at = resetTime`(RFC3339) 转 unix 秒，供 UI tooltip 显示重置时刻。
 5. 失败即返回完整错误（遵循「错误全量展示」约定）。
 
-**Handler**：在现有 `AgentUsage` 的 `type` 分支中新增 `antigravity` 分支，调用服务方法并以 `AgentUsageResponse{Type:"antigravity", Antigravity: ...}` 返回，沿用现有 `no-store` 头。
+**Handler**：在现有 `AIProviderUsage` 的 `type` 分支中新增 `antigravity` 分支，调用服务方法并以 `AIProviderUsageResponse{Type:"antigravity", Antigravity: ...}` 返回，沿用现有 `no-store` 头。
 
-### 前端（`web/src/utils/agentUsage.ts` & `AgentUsageCard.tsx`）
+### 前端（`web/src/utils/aiProviderUsage.ts` & `AIProviderUsageCard.tsx`）
 
-- **类型**：新增 `AntigravityUsage`（`version?` + `claude_weekly?` / `claude_5h?` / `gemini_weekly?` / `gemini_5h?`，均为 `UsageWindow`）；`AgentUsageProvider` 增加 `'antigravity'`。
-- **provider 判定**：`agentUsageProvider` 中当 `agentType`/`displayName` 含 `antigravity` 时返回 `'antigravity'`。
-- **拉取与缓存**：`fetchAgentUsage` 读取并返回 `data.antigravity`；`getCachedUsage` / `setCachedUsage` 增加 `antigravity` 分支（localStorage 键 `agentUsage_antigravity`）。
-- **渲染**：`AgentQuotaCard` 增加 `antigravity` 状态与渲染分支，展示版本号 + 四个 `UsageRing`。因界面窄，用紧凑标签区分模型系列与档位（如 `C7d`/`C5h`/`G7d`/`G5h`），完整含义放到悬浮 tooltip（复用 `ringTitle`，依赖上面填入的 `reset_at`）。
+- **类型**：新增 `AntigravityUsage`（`version?` + `claude_weekly?` / `claude_5h?` / `gemini_weekly?` / `gemini_5h?`，均为 `UsageWindow`）；`AIProviderUsageProvider` 增加 `'antigravity'`。
+- **provider 判定**：`aiProviderUsageProvider` 中当 `aiProviderType`/`displayName` 含 `antigravity` 时返回 `'antigravity'`。
+- **拉取与缓存**：`fetchAIProviderUsage` 读取并返回 `data.antigravity`；`getCachedUsage` / `setCachedUsage` 增加 `antigravity` 分支（localStorage 键 `aiProviderUsage_antigravity`）。
+- **渲染**：`AIProviderQuotaCard` 增加 `antigravity` 状态与渲染分支，展示版本号 + 四个 `UsageRing`。因界面窄，用紧凑标签区分模型系列与档位（如 `C7d`/`C5h`/`G7d`/`G5h`），完整含义放到悬浮 tooltip（复用 `ringTitle`，依赖上面填入的 `reset_at`）。
 
 ## 依赖条件
 

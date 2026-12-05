@@ -34,7 +34,7 @@ func TestInteractiveChatPagesNewestSessionAndKeepsGraphTargetScoped(t *testing.T
 	}
 }
 
-func TestAgentValidationStateIsVisibleAndRetried(t *testing.T) {
+func TestAIProviderValidationStateIsVisibleAndRetried(t *testing.T) {
 	models := iosSource(t, "Quartet/Core/Models/APIModels.swift")
 	view := iosSource(t, "Quartet/Features/Chat/NewConversationView.swift")
 	for _, contract := range []string{
@@ -43,17 +43,17 @@ func TestAgentValidationStateIsVisibleAndRetried(t *testing.T) {
 		`availability == "validating"`,
 	} {
 		if !strings.Contains(models, contract) {
-			t.Fatalf("Agent DTO source contract missing %q", contract)
+			t.Fatalf("AI Provider DTO source contract missing %q", contract)
 		}
 	}
 	for _, contract := range []string{
 		"for attempt in 1...15",
 		"try await Task.sleep(for: .seconds(2))",
-		"agent?.available != true",
+		"aiProvider?.available != true",
 		"重新检查",
 	} {
 		if !strings.Contains(view, contract) {
-			t.Fatalf("Agent validation source contract missing %q", contract)
+			t.Fatalf("AI Provider validation source contract missing %q", contract)
 		}
 	}
 }
@@ -84,7 +84,7 @@ func TestStreamConnectionStateRemainsInternalToChat(t *testing.T) {
 	}
 }
 
-func TestOpeningChatRefreshesThoughtLevelsForTheRestoredAgentAndModel(t *testing.T) {
+func TestOpeningChatRefreshesThoughtLevelsForTheRestoredAIProviderAndModel(t *testing.T) {
 	source := iosSource(t, "Quartet/Features/Chat/JobChatView.swift")
 	appModel := iosSource(t, "Quartet/App/AppModel.swift")
 	for _, contract := range []string{
@@ -99,13 +99,13 @@ func TestOpeningChatRefreshesThoughtLevelsForTheRestoredAgentAndModel(t *testing
 		}
 	}
 	for _, contract := range []string{
-		"func relinkACPThoughtLevels(agentType: String, modelID: String)",
+		"func relinkACPThoughtLevels(aiProviderType: String, modelID: String)",
 		"target: .model",
-		"agentType: agentType",
+		"aiProviderType: aiProviderType",
 		"model: modelID",
 	} {
 		if !strings.Contains(appModel, contract) {
-			t.Fatalf("thought-level refresh must use the Agent/model preview path: missing %q", contract)
+			t.Fatalf("thought-level refresh must use the AI Provider/model preview path: missing %q", contract)
 		}
 	}
 }
@@ -124,7 +124,7 @@ func TestExistingChatCanSwitchModelAndThoughtLevelAndShowsWorkspaceContext(t *te
 		`favoriteIDs: picker == .model ? favoriteModelIDs : []`,
 		`accessibilityPrefix: "chat-configuration-option"`,
 		`orderedModels.map(QuartetChoice.composerModel)`,
-		`agentPreferences = try await appModel.agentPreferences()`,
+		`aiProviderPreferences = try await appModel.aiProviderPreferences()`,
 		`accessibilityIdentifier("chat-model-selector")`,
 		`accessibilityIdentifier("chat-thought-level-selector")`,
 		`appModel.setACPConfig(SetACPConfigRequest(`,
@@ -141,7 +141,7 @@ func TestExistingChatCanSwitchModelAndThoughtLevelAndShowsWorkspaceContext(t *te
 	}
 	for _, contract := range []string{
 		`QuartetChoiceSheet(`,
-		`configurationButton(.agent,`,
+		`configurationButton(.aiProvider,`,
 		`configurationButton(.model,`,
 		`orderedModels.map(QuartetChoice.composerModel)`,
 	} {
@@ -180,8 +180,8 @@ func TestJobRouteAndIdempotentSendUsePersistedServerState(t *testing.T) {
 	jobsView := iosSource(t, "Quartet/Features/Jobs/JobsView.swift")
 	chat := iosSource(t, "Quartet/Features/Chat/ChatViewModel.swift")
 
-	if !strings.Contains(jobsView, "agentType: job.agentId") || strings.Contains(jobsView, "agentType: workspace(for: job)?.defaultAgent") {
-		t.Fatal("Job route must use the persisted Job Agent, never the mutable workspace default")
+	if !strings.Contains(jobsView, "aiProviderType: job.aiProviderId") || strings.Contains(jobsView, "aiProviderType: workspace(for: job)?.defaultAIProvider") {
+		t.Fatal("Job route must use the persisted Job AI Provider, never the mutable workspace default")
 	}
 	for _, contract := range []string{
 		"struct SendMessageResponse: Decodable",
@@ -235,7 +235,7 @@ func TestOutboxFreezesTheEntireIdempotentRequestAcrossSameIDRetries(t *testing.T
 		"struct OutboxRequestContext",
 		"let targetSessionID: String?",
 		"let modelID: String?",
-		"let agentType: String?",
+		"let aiProviderType: String?",
 		"let modeID: String?",
 		"let thoughtLevelID: String?",
 		"requestContext: currentRequestContext(bypassCommand: isInitialDraft)",
@@ -244,7 +244,7 @@ func TestOutboxFreezesTheEntireIdempotentRequestAcrossSameIDRetries(t *testing.T
 		": item.requestContext",
 		"createdAt: startsNewExecution ? Int64(Date().timeIntervalSince1970 * 1_000) : item.createdAt",
 		"modelId: item.requestContext.modelID",
-		"agentType: item.requestContext.agentType",
+		"aiProviderType: item.requestContext.aiProviderType",
 		"sessionId: item.requestContext.targetSessionID",
 		"acpMode: item.requestContext.modeID",
 		"acpThoughtLevel: item.requestContext.thoughtLevelID",
@@ -302,7 +302,7 @@ func TestCreateJobUsesAStableIntentIDUntilTheSemanticPayloadChanges(t *testing.T
 		"clientMessageId: createIntent.id",
 		"createIntent = nil",
 		"if isDefinitelyRejected(error)",
-		"agentType: payload.agentType",
+		"aiProviderType: payload.aiProviderType",
 		"modelID: payload.modelID",
 	} {
 		if !strings.Contains(view, contract) {
@@ -315,7 +315,7 @@ func TestCreateJobUsesAStableIntentIDUntilTheSemanticPayloadChanges(t *testing.T
 }
 
 // The message queue reports the message the backend is running as `active`, and
-// the run persists it before the agent produces anything. Pagination only loads
+// the run persists it before the AI Provider produces anything. Pagination only loads
 // the newest page, so on a long turn that message is on disk but ABOVE the
 // loaded window: "not in the list" must not be read as "not sent yet", or the
 // user's own question renders below the replies to it.

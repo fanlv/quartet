@@ -1,0 +1,1143 @@
+.ai-provider-install {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ai-provider-install .settings-btn:focus-visible,
+.ai-provider-install-btn:focus-visible,
+.ai-provider-install-result-dismiss:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.ai-provider-install .settings-btn-primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+.ai-provider-install .settings-btn-primary:disabled {
+  cursor: not-allowed;
+  color: var(--muted-2);
+  background: var(--elevated);
+}
+
+.ai-provider-install .settings-btn-secondary {
+  color: var(--fg);
+  border: 1px solid transparent;
+  background: var(--elevated);
+}
+
+.ai-provider-install .settings-btn-secondary:hover:not(:disabled) {
+  color: var(--fg);
+  border-color: var(--border-strong);
+  background: color-mix(in srgb, var(--elevated) 76%, var(--surface));
+}
+
+.ai-provider-install .settings-btn-secondary:disabled {
+  cursor: not-allowed;
+  color: var(--muted-2);
+}
+
+.ai-provider-directory-toolbar {
+  display: flex;
+  align-items: center;
+}
+
+.ai-provider-directory-toolbar {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--surface) 82%, var(--elevated));
+}
+
+.ai-provider-directory-toolbar-title,
+.ai-provider-directory-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ai-provider-directory-toolbar-actions {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+
+.ai-provider-directory-diagnostics {
+  color: var(--danger);
+  font-size: var(--text-caption);
+}
+
+.ai-provider-directory-diagnostics summary {
+  width: fit-content;
+  padding-block: 8px;
+  cursor: pointer;
+}
+
+.ai-provider-version-count {
+  padding: 2px 8px;
+  border-radius: 6px;
+  color: var(--upgrade-action);
+  background: var(--upgrade-soft);
+  border: 1px solid var(--upgrade-border);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.ai-provider-version-check-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+
+.ai-provider-directory-toolbar-actions .ai-provider-add-btn {
+  color: var(--accent-deep);
+  border: 1px solid var(--accent-border);
+  background: var(--accent-soft-surface);
+}
+
+.ai-provider-directory-toolbar-actions .ai-provider-add-btn:hover:not(:disabled) {
+  color: var(--accent-deep);
+  border-color: var(--accent);
+  background: var(--accent-soft-strong);
+}
+
+.ai-provider-upgrade-all-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border-color: var(--upgrade-action);
+  color: var(--on-upgrade-action);
+  background: var(--upgrade-action);
+  font-weight: 600;
+}
+
+.ai-provider-upgrade-all-btn:hover:not(:disabled) {
+  border-color: var(--upgrade-action-hover);
+  color: var(--on-upgrade-action);
+  background: var(--upgrade-action-hover);
+}
+
+.ai-provider-upgrade-all-btn:disabled {
+  cursor: not-allowed;
+  color: var(--on-ai-provider-action-disabled);
+  background: var(--ai-provider-action-disabled);
+  border-color: var(--border-strong);
+}
+
+.ai-provider-batch-upgrade-progress {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 11px 13px;
+  border: 1px solid var(--upgrade-border);
+  border-radius: 8px;
+  color: var(--upgrade-action);
+  background: var(--upgrade-soft);
+  font-size: var(--text-caption);
+  line-height: 1.45;
+}
+
+.ai-provider-batch-upgrade-progress > .ai-provider-check-spinner {
+  margin-top: 2px;
+}
+
+.ai-provider-batch-upgrade-progress > div {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ai-provider-batch-upgrade-progress code {
+  color: var(--upgrade-action);
+  font-size: 11px;
+  word-break: break-all;
+}
+
+.ai-provider-directory-error {
+  margin: 6px 0 0;
+  color: var(--danger);
+  font: inherit;
+  font-size: var(--text-caption);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.ai-provider-directory-revisions {
+  margin-top: 6px;
+  font-size: var(--text-caption);
+  color: var(--muted);
+}
+
+.ai-provider-directory-revisions summary {
+  cursor: pointer;
+}
+
+.ai-provider-directory-revision {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+
+.ai-provider-directory-revision code {
+  padding: 1px 5px;
+  background: var(--canvas);
+  border-radius: 4px;
+  word-break: break-all;
+}
+
+.ai-provider-custom-form {
+  padding-top: 12px;
+  border-top: 1px solid var(--border-strong);
+}
+
+.ai-provider-custom-checkbox {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  font-size: var(--text-control);
+}
+
+@media (max-width: 680px) {
+  .ai-provider-directory-toolbar {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .ai-provider-directory-toolbar-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+}
+
+.ai-provider-install-loading,
+.ai-provider-install-empty {
+  padding: 24px 0;
+  text-align: center;
+  color: var(--muted-2);
+  font-size: var(--text-control);
+}
+
+.ai-provider-install-load-error {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  font-size: var(--text-control);
+  color: var(--danger);
+  background: var(--danger-soft);
+  border: 1px solid color-mix(in srgb, var(--danger) 28%, transparent);
+  border-radius: 8px;
+  word-break: break-all;
+  white-space: pre-wrap;
+}
+
+.ai-provider-install-retry {
+  flex-shrink: 0;
+  padding: 4px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  cursor: pointer;
+  font-size: var(--text-control);
+}
+
+.ai-provider-install-card {
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  padding: 13px 15px;
+  background: var(--surface);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.ai-provider-install-card:hover {
+  border-color: color-mix(in srgb, var(--accent) 24%, var(--border-strong));
+  box-shadow: var(--shadow-soft);
+}
+
+.ai-provider-install-card-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ai-provider-install-card-summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+}
+
+.ai-provider-install-card-toggle {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+
+.ai-provider-install-card-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+}
+
+.ai-provider-install-card-actions:empty {
+  display: none;
+}
+
+.ai-provider-install-card-actions .settings-btn,
+.ai-provider-install-card-actions .ai-provider-install-btn {
+  padding: 6px 16px;
+  border-style: solid;
+  border-width: 1px;
+  border-radius: 7px;
+  font-size: var(--text-control);
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, transform 0.18s ease;
+}
+
+.ai-provider-install-card-actions button:hover:not(:disabled),
+.ai-provider-directory-toolbar-actions button:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+.ai-provider-install-card-actions button:active:not(:disabled),
+.ai-provider-directory-toolbar-actions button:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.ai-provider-install-card-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+  border-radius: 5px;
+}
+
+.ai-provider-install-card-heading {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.ai-provider-install-toggle-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+  color: var(--accent);
+  font-size: var(--text-caption);
+  font-weight: 600;
+}
+
+.ai-provider-install-toggle-label svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+@media (max-width: 680px) {
+  .ai-provider-install-card-head {
+    align-items: stretch;
+    flex-wrap: wrap;
+  }
+
+  .ai-provider-install-card-summary {
+    flex-basis: 100%;
+  }
+
+  .ai-provider-install-card-actions {
+    flex: 1;
+  }
+}
+
+.ai-provider-auto-check-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.ai-provider-check-spinner {
+  width: 13px;
+  height: 13px;
+  flex: 0 0 13px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: ai-provider-check-spin 0.75s linear infinite;
+}
+
+@keyframes ai-provider-check-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.ai-provider-check-feedback {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin-top: 10px;
+  padding: 9px 11px;
+  border-radius: 7px;
+  border: 1px solid;
+  font-size: var(--text-caption);
+  line-height: 1.45;
+}
+
+.ai-provider-check-feedback.checking {
+  color: var(--accent-hover);
+  background: var(--accent-soft-surface);
+  border-color: var(--accent-border);
+}
+
+.ai-provider-check-feedback.success {
+  color: var(--success);
+  background: var(--success-soft);
+  border-color: color-mix(in srgb, var(--success) 28%, transparent);
+}
+
+.ai-provider-check-feedback.warning {
+  color: var(--warn);
+  background: var(--warn-soft);
+  border-color: color-mix(in srgb, var(--warn) 30%, transparent);
+}
+
+.ai-provider-check-feedback.error {
+  color: var(--danger);
+  background: var(--danger-soft);
+  border-color: color-mix(in srgb, var(--danger) 28%, transparent);
+}
+
+.ai-provider-check-feedback-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  min-height: 18px;
+  flex: 0 0 16px;
+  font-weight: 700;
+}
+
+.ai-provider-check-feedback-content {
+  min-width: 0;
+}
+
+.ai-provider-check-feedback-content strong {
+  display: block;
+  margin-bottom: 1px;
+  font-weight: 600;
+}
+
+.ai-provider-check-feedback-content pre {
+  margin: 0;
+  color: inherit;
+  font: inherit;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ai-provider-check-spinner {
+    animation-duration: 1.5s;
+  }
+}
+
+.ai-provider-install-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.ai-provider-install-icon-emoji {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--text-title);
+}
+
+.ai-provider-install-card-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+
+.ai-provider-install-name {
+  font-size: var(--text-small);
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.ai-provider-install-method {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--elevated);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.ai-provider-install-method.method-npm {
+  background: var(--elevated);
+  color: var(--muted);
+}
+
+.ai-provider-install-method.method-script {
+  background: var(--elevated);
+  color: var(--muted);
+}
+
+.ai-provider-install-method.method-manual {
+  background: var(--elevated);
+  color: var(--muted);
+}
+
+.ai-provider-install-btn {
+  flex-shrink: 0;
+  padding: 6px 16px;
+  border: 1px solid var(--install-action);
+  border-radius: 6px;
+  background: var(--install-action);
+  color: var(--on-install-action);
+  font-size: var(--text-control);
+  cursor: pointer;
+  font-weight: 600;
+  transition: background-color 0.18s ease, border-color 0.18s ease, transform 0.18s ease;
+}
+
+.ai-provider-install-btn:hover:not(:disabled) {
+  border-color: var(--install-action-hover);
+  background: var(--install-action-hover);
+}
+
+.ai-provider-install-btn:disabled {
+  cursor: not-allowed;
+  color: var(--muted-2);
+  border-color: var(--border-strong);
+  background: var(--elevated);
+}
+
+.ai-provider-install-card-body {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ai-provider-version-panel {
+  margin-top: 10px;
+  padding: 9px 11px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--surface) 76%, var(--elevated));
+  color: var(--muted);
+  font-size: var(--text-caption);
+}
+
+.ai-provider-version-panel.checking {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ai-provider-version-panel.update {
+  border-color: var(--upgrade-border);
+  background: var(--upgrade-soft);
+  color: var(--upgrade-action);
+}
+
+.ai-provider-version-panel.current {
+  border-color: color-mix(in srgb, var(--success) 28%, transparent);
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.ai-provider-version-panel-head,
+.ai-provider-version-component-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ai-provider-version-panel-head {
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.ai-provider-version-panel-head > span {
+  color: inherit;
+  opacity: 0.72;
+  font-size: 11px;
+}
+
+.ai-provider-version-components {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.ai-provider-version-component code {
+  color: inherit;
+  font-size: var(--text-caption);
+  font-weight: 600;
+}
+
+.ai-provider-version-kind,
+.ai-provider-version-update-badge {
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  text-transform: uppercase;
+}
+
+.ai-provider-version-kind {
+  color: var(--muted);
+  background: var(--elevated);
+}
+
+.ai-provider-version-update-badge {
+  color: var(--upgrade-action);
+  background: var(--upgrade-soft-strong);
+  font-weight: 600;
+}
+
+.ai-provider-install-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font-size: var(--text-caption);
+}
+
+.ai-provider-install-label {
+  flex-shrink: 0;
+  width: 96px;
+  color: var(--muted-2);
+}
+
+.ai-provider-install-row code {
+  font-size: var(--text-caption);
+  color: var(--fg);
+  background: var(--elevated);
+  padding: 1px 6px;
+  border-radius: 4px;
+  word-break: break-all;
+}
+
+.ai-provider-install-commands {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ai-provider-install-instructions {
+  font-size: var(--text-caption);
+  color: var(--muted);
+  line-height: 1.6;
+  background: color-mix(in srgb, var(--surface) 76%, var(--elevated));
+  border: 1px dashed var(--border-strong);
+  border-radius: 6px;
+  padding: 8px 10px;
+  white-space: pre-wrap;
+}
+
+.ai-provider-install-request-error {
+  margin-top: 10px;
+  font-size: var(--text-caption);
+  color: var(--danger);
+  background: var(--danger-soft);
+  border: 1px solid color-mix(in srgb, var(--danger) 28%, transparent);
+  border-radius: 6px;
+  padding: 8px 10px;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.ai-provider-install-progress,
+.ai-provider-install-request-feedback {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  margin-top: 10px;
+  padding: 11px 12px;
+  border: 1px solid;
+  border-radius: 8px;
+  font-size: var(--text-caption);
+  line-height: 1.5;
+}
+
+.ai-provider-install-progress {
+  color: var(--install-action);
+  background: var(--install-soft);
+  border-color: var(--install-border);
+}
+
+.ai-provider-install-progress > .ai-provider-check-spinner {
+  margin-top: 2px;
+}
+
+.ai-provider-install-progress div {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.ai-provider-install-progress strong,
+.ai-provider-install-request-content strong {
+  font-weight: 600;
+}
+
+.ai-provider-install-progress span:last-child {
+  color: var(--muted);
+}
+
+.ai-provider-install-progress.upgrade {
+  color: var(--upgrade-action);
+  background: var(--upgrade-soft);
+  border-color: var(--upgrade-border);
+}
+
+.ai-provider-install-progress.upgrade span:last-child {
+  color: var(--muted);
+}
+
+.ai-provider-install-progress.uninstall {
+  color: var(--uninstall-action);
+  background: var(--uninstall-soft);
+  border-color: var(--uninstall-border);
+}
+
+.ai-provider-install-progress.uninstall span:last-child {
+  color: var(--muted);
+}
+
+.ai-provider-install-request-feedback.busy {
+  color: var(--install-action);
+  background: var(--install-soft);
+  border-color: var(--install-border);
+}
+
+.ai-provider-install-request-feedback.busy.upgrade {
+  color: var(--upgrade-action);
+  background: var(--upgrade-soft);
+  border-color: var(--upgrade-border);
+}
+
+.ai-provider-install-request-feedback.busy.uninstall {
+  color: var(--uninstall-action);
+  background: var(--uninstall-soft);
+  border-color: var(--uninstall-border);
+}
+
+.ai-provider-install-request-feedback.error {
+  color: var(--danger);
+  background: var(--danger-soft);
+  border-color: color-mix(in srgb, var(--danger) 28%, transparent);
+}
+
+.ai-provider-install-request-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  flex: 0 0 20px;
+  margin-top: 1px;
+  border-radius: 50%;
+  color: var(--on-install-action);
+  background: var(--install-action);
+  font-size: var(--text-control);
+  font-weight: 700;
+  line-height: 1;
+}
+
+.ai-provider-install-request-feedback.error .ai-provider-install-request-icon {
+  color: var(--on-danger);
+  background: var(--danger);
+}
+
+.ai-provider-install-request-feedback.busy.upgrade .ai-provider-install-request-icon {
+  color: var(--on-upgrade-action);
+  background: var(--upgrade-action);
+}
+
+.ai-provider-install-request-feedback.busy.uninstall .ai-provider-install-request-icon {
+  color: var(--on-uninstall-action);
+  background: var(--uninstall-action);
+}
+
+.ai-provider-install-request-content {
+  min-width: 0;
+  flex: 1;
+}
+
+.ai-provider-install-request-content p {
+  margin: 1px 0 7px;
+  color: var(--muted);
+}
+
+.ai-provider-install-request-feedback.error .ai-provider-install-request-content p {
+  color: var(--muted);
+}
+
+.ai-provider-install-request-content pre {
+  margin: 0;
+  padding: 7px 9px;
+  border-radius: 5px;
+  color: inherit;
+  background: color-mix(in srgb, var(--surface) 78%, transparent);
+  font: 11px/1.55 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.ai-provider-install-request-actions {
+  display: flex;
+  align-items: center;
+  align-self: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 680px) {
+  .ai-provider-install-request-feedback {
+    flex-wrap: wrap;
+  }
+
+  .ai-provider-install-request-content {
+    width: calc(100% - 31px);
+  }
+
+  .ai-provider-install-request-actions {
+    width: 100%;
+    justify-content: flex-end;
+    padding-left: 31px;
+  }
+}
+
+.ai-provider-install-result {
+  border-radius: 10px;
+  padding: 10px 14px;
+  font-size: var(--text-control);
+  border: 1px solid;
+}
+
+.ai-provider-install-result.success {
+  background: var(--success-soft);
+  border-color: color-mix(in srgb, var(--success) 28%, transparent);
+  color: var(--success);
+}
+
+.ai-provider-install-result.success.install {
+  color: var(--install-action);
+  background: var(--install-soft);
+  border-color: var(--install-border);
+}
+
+.ai-provider-install-result.success.upgrade {
+  color: var(--upgrade-action);
+  background: var(--upgrade-soft);
+  border-color: var(--upgrade-border);
+}
+
+.ai-provider-install-result.success.uninstall {
+  color: var(--uninstall-action);
+  background: var(--uninstall-soft);
+  border-color: var(--uninstall-border);
+}
+
+.ai-provider-install-result.failure {
+  background: var(--danger-soft);
+  border-color: color-mix(in srgb, var(--danger) 28%, transparent);
+  color: var(--danger);
+}
+
+.ai-provider-install-result-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 600;
+}
+
+.ai-provider-install-result-dismiss {
+  border: none;
+  background: none;
+  font-size: var(--text-reading);
+  cursor: pointer;
+  color: inherit;
+  opacity: 0.6;
+  padding: 0 4px;
+}
+
+.ai-provider-install-result-dismiss:hover {
+  opacity: 1;
+}
+
+.ai-provider-install-result-details {
+  margin-top: 6px;
+  font-weight: 400;
+  color: var(--fg);
+}
+
+.ai-provider-install-result-details summary {
+  cursor: pointer;
+  font-size: var(--text-caption);
+  color: var(--muted);
+  user-select: none;
+}
+
+.ai-provider-install-step {
+  margin-top: 8px;
+}
+
+.ai-provider-install-step-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: var(--text-caption);
+}
+
+.ai-provider-install-step-title code {
+  background: var(--elevated);
+  padding: 1px 6px;
+  border-radius: 4px;
+  word-break: break-all;
+}
+
+.ai-provider-install-step-meta {
+  color: var(--muted-2);
+  font-size: 11px;
+}
+
+.ai-provider-install-output {
+  margin: 4px 0 0;
+  padding: 8px 10px;
+  background: var(--terminal-bg);
+  color: var(--terminal-text-muted);
+  border-radius: 6px;
+  font-size: 11px;
+  line-height: 1.5;
+  max-height: 240px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.ai-provider-install-output.error {
+  background: color-mix(in srgb, var(--terminal-bg) 84%, var(--danger));
+  color: color-mix(in srgb, var(--danger) 58%, white);
+}
+
+/* Unified card list */
+.ai-provider-install-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ai-provider-install-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  flex-shrink: 0;
+}
+
+.ai-provider-install-card-actions .ai-provider-upgrade-btn {
+  border-color: var(--upgrade-action);
+  color: var(--on-upgrade-action);
+  background: var(--upgrade-action);
+}
+
+.ai-provider-upgrade-btn:hover:not(:disabled) {
+  border-color: var(--upgrade-action-hover);
+  color: var(--on-upgrade-action);
+  background: var(--upgrade-action-hover);
+}
+
+.ai-provider-upgrade-btn:disabled {
+  cursor: not-allowed;
+  color: var(--on-ai-provider-action-disabled);
+  background: var(--ai-provider-action-disabled);
+  border-color: var(--border-strong);
+}
+
+.ai-provider-install-card-actions .ai-provider-uninstall-btn {
+  border-color: var(--uninstall-action);
+  color: var(--on-uninstall-action);
+  background: var(--uninstall-action);
+}
+
+.ai-provider-uninstall-btn:hover:not(:disabled) {
+  border-color: var(--uninstall-action-hover);
+  color: var(--on-uninstall-action);
+  background: var(--uninstall-action-hover);
+}
+
+.ai-provider-uninstall-btn:disabled {
+  cursor: not-allowed;
+  color: var(--muted-2);
+  border-color: var(--border-strong);
+  background: transparent;
+}
+
+.ai-provider-install-request-actions .ai-provider-install-retry-btn,
+.ai-provider-install-request-actions .ai-provider-upgrade-retry-btn,
+.ai-provider-install-request-actions .ai-provider-uninstall-retry-btn {
+  font-weight: 600;
+}
+
+.ai-provider-install-request-actions .ai-provider-install-retry-btn {
+  color: var(--on-install-action);
+  background: var(--install-action);
+}
+
+.ai-provider-install-request-actions .ai-provider-upgrade-retry-btn {
+  color: var(--on-upgrade-action);
+  background: var(--upgrade-action);
+}
+
+.ai-provider-install-request-actions .ai-provider-uninstall-retry-btn {
+  color: var(--on-uninstall-action);
+  background: var(--uninstall-action);
+}
+
+.ai-provider-install-request-actions .ai-provider-install-retry-btn:hover:not(:disabled) {
+  background: var(--install-action-hover);
+}
+
+.ai-provider-install-request-actions .ai-provider-upgrade-retry-btn:hover:not(:disabled) {
+  background: var(--upgrade-action-hover);
+}
+
+.ai-provider-install-request-actions .ai-provider-uninstall-retry-btn:hover:not(:disabled) {
+  background: var(--uninstall-action-hover);
+}
+
+.ai-provider-install-method.method-custom {
+  background: var(--accent-soft-surface);
+  color: var(--accent-deep);
+}
+
+.ai-provider-install-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 11px;
+  color: var(--muted-2);
+}
+
+.ai-provider-install-rev {
+  font-size: 11px;
+  color: var(--muted);
+  background: var(--elevated);
+  padding: 1px 6px;
+  border-radius: 4px;
+  word-break: break-all;
+}
+
+.ai-provider-status {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--elevated);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.ai-provider-status.ai-provider-status-available {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.ai-provider-status.ai-provider-status-not_installed {
+  background: var(--elevated);
+  color: var(--muted);
+}
+
+.ai-provider-status.ai-provider-status-unavailable,
+.ai-provider-status.ai-provider-status-deprecated {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.ai-provider-status.ai-provider-status-pending_validation,
+.ai-provider-status.ai-provider-status-needs_authentication,
+.ai-provider-status.ai-provider-status-validating,
+.ai-provider-status.ai-provider-status-deleting {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.ai-provider-status.ai-provider-status-deleted {
+  background: var(--elevated);
+  color: var(--muted-2);
+}
+
+/* Add/edit custom AI Provider modal */
+.ai-provider-custom-form-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(0, 0, 0, 0.4);
+}
+
+.ai-provider-custom-form-modal {
+  width: 100%;
+  max-width: 520px;
+  max-height: 90vh;
+  overflow: auto;
+  background: var(--surface);
+  border-radius: 12px;
+  padding: 16px 20px 20px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.2);
+}
+
+.ai-provider-custom-form-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: var(--text-body);
+  margin-bottom: 4px;
+}
+
+.ai-provider-custom-form-modal .ai-provider-custom-form {
+  border-top: none;
+  padding-top: 8px;
+}

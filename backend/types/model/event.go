@@ -82,7 +82,7 @@ type RunStartedEvent struct {
 type TokenUsage struct {
 	TotalTokens int `json:"totalTokens"`
 	// Estimated distinguishes Quartet's local tokenizer fallback from a value
-	// pushed by the Agent CLI. It describes this live context gauge, not billing.
+	// pushed by the AI Provider CLI. It describes this live context gauge, not billing.
 	Estimated bool `json:"estimated"`
 }
 
@@ -179,30 +179,30 @@ type CustomEvent struct {
 	Value any    `json:"value"`
 }
 
-// Agent phase custom event — a transient, non-persisted progress hint
-// published while an agent run is in the "silent" preparation window
+// AI Provider phase custom event — a transient, non-persisted progress hint
+// published while an AI Provider run is in the "silent" preparation window
 // (before the first message/thought/tool event reaches the UI). The
 // frontend maps these phases to the loading-indicator label so the user
-// sees what the agent is doing instead of a fixed "thinking..." string.
+// sees what the AI Provider is doing instead of a fixed "thinking..." string.
 // Delivered via PublishTransient: it never enters the event buffer and
 // vanishes on page refresh, matching its ephemeral "current status"
 // semantics.
-const CustomNameAgentPhase = "agent_phase"
+const CustomNameAIProviderPhase = "ai_provider_phase"
 
 const (
-	// AgentPhaseStarting — a new ACP subprocess is being launched and the
-	// session initialized (cold start; skipped when reusing a cached agent).
-	AgentPhaseStarting = "starting"
-	// AgentPhaseReconnecting — the subprocess died (OOM / crash / idle reap)
+	// AIProviderPhaseStarting — a new ACP subprocess is being launched and the
+	// session initialized (cold start; skipped when reusing a cached AI Provider).
+	AIProviderPhaseStarting = "starting"
+	// AIProviderPhaseReconnecting — the subprocess died (OOM / crash / idle reap)
 	// and is being relaunched, restoring the session.
-	AgentPhaseReconnecting = "reconnecting"
-	// AgentPhaseThinking — the prompt has been submitted; waiting for the
+	AIProviderPhaseReconnecting = "reconnecting"
+	// AIProviderPhaseThinking — the prompt has been submitted; waiting for the
 	// model's first token (TTFT). Maps to the default "thinking" label.
-	AgentPhaseThinking = "thinking"
+	AIProviderPhaseThinking = "thinking"
 )
 
-// AgentPhaseValue is the payload of a CustomNameAgentPhase event.
-type AgentPhaseValue struct {
+// AIProviderPhaseValue is the payload of a CustomNameAIProviderPhase event.
+type AIProviderPhaseValue struct {
 	Phase  string `json:"phase"`
 	Detail string `json:"detail,omitempty"`
 }

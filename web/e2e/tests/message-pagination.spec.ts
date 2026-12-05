@@ -21,7 +21,7 @@ const historyURLFragment = `/sessions/${e2ePagedHistorySessionID}/messages`
  * Serves the job event stream as a response that completes immediately, so the
  * SSE client keeps reconnecting on its own. Each successful reconnect runs the
  * production recovery path (onReconnect -> newest-page reload) without needing
- * a live agent or a real network fault. Must be installed before navigation:
+ * a live aiProvider or a real network fault. Must be installed before navigation:
  * routes only apply to requests started after they are added.
  */
 async function stubFlappingEventStream(page: Page) {
@@ -134,14 +134,14 @@ test('an empty newest page does not blank the transcript', async ({ page }) => {
   expect((await renderedMessageIDs(page)).length).toBe(renderedBefore)
 })
 
-test('the chat page does not loop resolving an unresolvable agent reference', async ({ page }) => {
+test('the chat page does not loop resolving an unresolvable AI Provider reference', async ({ page }) => {
   test.setTimeout(60_000)
   let resolveCalls = 0
   page.on('request', (request) => {
-    if (request.url().includes('/api/v1/agent/display-info/resolve')) resolveCalls += 1
+    if (request.url().includes('/api/v1/ai-provider/display-info/resolve')) resolveCalls += 1
   })
 
-  // The seeded session references an Agent that is not installed here, so the
+  // The seeded session references an AI Provider that is not installed here, so the
   // page can never resolve it. Re-asking forever starved the browser's
   // per-origin connection pool and kept the page re-rendering.
   await openPagedHistoryJob(page)
@@ -154,7 +154,7 @@ test('the chat page does not loop resolving an unresolvable agent reference', as
 })
 
 // The message queue reports the message the backend is currently running as
-// `active`, and the run persists it before the agent produces anything. On a
+// `active`, and the run persists it before the AI Provider produces anything. On a
 // turn long enough to push it out of the newest page it is therefore on disk
 // but ABOVE the loaded window, and treating "not in the rendered list" as "not
 // sent yet" appended the user's own question below the replies to it.

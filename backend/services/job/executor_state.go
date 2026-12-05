@@ -367,7 +367,7 @@ func (s *serviceImpl) publishTerminalEvent(jobID string, status model.JobStatus,
 }
 
 // closePanicRoundIfOpen publishes RUN_ERROR to close any in-flight buffer
-// round when a panic interrupts a run before executeAgentTurn could publish its
+// round when a panic interrupts a run before executeAIProviderTurn could publish its
 // own closing event. Without it the round stays closed=false; once the next
 // SendMessage flips terminal off via ResumeGC, gcLocked's `r.closed &&
 // minCursor >= r.endSeq` predicate is never satisfied and the round's

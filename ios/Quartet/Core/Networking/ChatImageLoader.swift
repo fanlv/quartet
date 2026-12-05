@@ -1,7 +1,7 @@
 import ImageIO
 import UIKit
 
-/// 聊天时间线里同一个 Agent 头像会出现在每一条 assistant 消息上，而消息视图会随
+/// 聊天时间线里同一个 AI 提供商头像会出现在每一条 assistant 消息上，而消息视图会随
 /// SwiftUI 的重新求值反复触发 `.task`。没有缓存时这意味着「一条消息一个 HTTP 请求」，
 /// 滚走再滚回来还会重新下载一遍。
 ///

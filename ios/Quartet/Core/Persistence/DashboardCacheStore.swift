@@ -13,7 +13,7 @@ struct CachedJobSummary: Codable, Sendable {
     let id: String
     let title: String
     let modelId: String?
-    let agentId: String?
+    let aiProviderId: String?
     let acpMode: String?
     let acpThoughtLevel: String?
     let status: String
@@ -30,7 +30,7 @@ struct CachedJobSummary: Codable, Sendable {
         id = job.id
         title = job.title
         modelId = job.modelId
-        agentId = job.agentId
+        aiProviderId = job.aiProviderId
         acpMode = job.acpMode
         acpThoughtLevel = job.acpThoughtLevel
         status = job.status
@@ -59,7 +59,7 @@ struct CachedJobSummary: Codable, Sendable {
             sessionCount: sessionCount,
             scheduleId: scheduleId,
             shareToken: nil,
-            agentId: agentId,
+            aiProviderId: aiProviderId,
             acpMode: acpMode,
             acpThoughtLevel: acpThoughtLevel
         )

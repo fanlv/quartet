@@ -8,14 +8,14 @@ import (
 
 func TestSummarizePreservesInitialInteractiveConfiguration(t *testing.T) {
 	job := model.NewJob("/workspace", "ws-1")
-	job.InitialAgentID = "claude"
+	job.InitialAIProviderID = "claude"
 	job.FirstModelID = "claude-sonnet"
 	job.InitialACPMode = "plan"
 	job.InitialACPThoughtLevel = "high"
 
 	summary := summarize(job)
-	if summary.AgentID != job.InitialAgentID {
-		t.Fatalf("AgentID = %q, want %q", summary.AgentID, job.InitialAgentID)
+	if summary.AIProviderID != job.InitialAIProviderID {
+		t.Fatalf("AIProviderID = %q, want %q", summary.AIProviderID, job.InitialAIProviderID)
 	}
 	if summary.ModelID != job.FirstModelID {
 		t.Fatalf("ModelID = %q, want %q", summary.ModelID, job.FirstModelID)

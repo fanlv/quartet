@@ -38,18 +38,18 @@ test('uploads an ordinary file, sends its metadata, renders it, and restores it 
   let historyAttachment = apiAttachment
   let historyVisible = false
 
-  await page.route('**/api/v1/agent/list', route => route.fulfill({
+  await page.route('**/api/v1/ai-provider/list', route => route.fulfill({
     status: 200, contentType: 'application/json',
-    body: JSON.stringify({ code: 0, job_enable: true, workdir: '/tmp', agent_list: [{
-      agent_id: 'e2e-agent', type: 'e2e-agent', model_id: 'e2e-model', display_name: 'E2E Agent', available: true,
+    body: JSON.stringify({ code: 0, job_enable: true, workdir: '/tmp', ai_provider_list: [{
+      ai_provider_id: 'e2e-ai-provider', type: 'e2e-ai-provider', model_id: 'e2e-model', display_name: 'E2E AI Provider', available: true,
       models: { availableModels: [{ modelId: 'e2e-model', name: 'E2E Model' }], currentModelId: 'e2e-model' },
     }] }),
   }))
-  await page.route('**/api/v1/agent/config', route => route.fulfill({
+  await page.route('**/api/v1/ai-provider/config', route => route.fulfill({
     status: 200, contentType: 'application/json',
     body: JSON.stringify({ code: 0, models: { availableModels: [{ modelId: 'e2e-model', name: 'E2E Model' }], currentModelId: 'e2e-model' }, thoughtLevels: { availableThoughtLevels: [], currentThoughtLevelId: '' } }),
   }))
-  await page.route('**/api/v1/agent/version**', route => route.fulfill({
+  await page.route('**/api/v1/ai-provider/version**', route => route.fulfill({
     status: 200, contentType: 'application/json', body: JSON.stringify({ code: 0 }),
   }))
   await page.route('**/api/v1/job/create', route => route.fulfill({
@@ -57,7 +57,7 @@ test('uploads an ordinary file, sends its metadata, renders it, and restores it 
   }))
   await page.route(`**/api/v1/job/${jobID}`, route => route.fulfill({
     status: 200, contentType: 'application/json',
-    body: JSON.stringify({ id: jobID, title: 'Attachment E2E', status: 'completed', mode: 'interactive', workspaceId: 'ws-1', workdir: '/tmp', sessionIds: historyVisible ? [sessionID] : [], sessionCount: historyVisible ? 1 : 0, firstModelId: 'e2e-model', initialAgentId: 'e2e-agent', createdAt: Date.now(), updatedAt: Date.now(), lastEventSeq: 0 }),
+    body: JSON.stringify({ id: jobID, title: 'Attachment E2E', status: 'completed', mode: 'interactive', workspaceId: 'ws-1', workdir: '/tmp', sessionIds: historyVisible ? [sessionID] : [], sessionCount: historyVisible ? 1 : 0, firstModelId: 'e2e-model', initialAIProviderId: 'e2e-ai-provider', createdAt: Date.now(), updatedAt: Date.now(), lastEventSeq: 0 }),
   }))
   await page.route(`**/api/v1/job/${jobID}/message-queue`, route => route.fulfill({
     status: 200, contentType: 'application/json', body: JSON.stringify({ code: 0, queue: { jobId: jobID, version: 0, paused: false, willContinue: false, items: [] } }),
@@ -72,14 +72,14 @@ test('uploads an ordinary file, sends its metadata, renders it, and restores it 
   })
   await page.route(url => url.pathname === `/api/v1/sessions/${sessionID}/messages`, route => route.fulfill({
     status: 200, contentType: 'application/json',
-    body: JSON.stringify({ modelId: 'e2e-model', type: 'e2e-agent', workdir: '/tmp', messages: [{ id: 'attachment-message', role: 'user', content: '检查这个文件', fileAttachments: [historyAttachment], startedAt: Date.now() }] }),
+    body: JSON.stringify({ modelId: 'e2e-model', type: 'e2e-ai-provider', workdir: '/tmp', messages: [{ id: 'attachment-message', role: 'user', content: '检查这个文件', fileAttachments: [historyAttachment], startedAt: Date.now() }] }),
   }))
 
   await page.addInitScript(() => localStorage.setItem('quartet-language', 'en'))
   await page.goto('/?workspaceId=ws-1')
   await expect(page.getByRole('button', { name: /upload image or file/i })).toBeVisible()
   const homeComposer = page.locator('.home-input-container')
-  await expect(homeComposer.getByRole('button', { name: 'Select Agent', exact: true })).toHaveText('E2E Agent')
+  await expect(homeComposer.getByRole('button', { name: 'Select AI Provider', exact: true })).toHaveText('E2E AI Provider')
   const homeModel = homeComposer.getByRole('button', { name: 'Select model' })
   await homeModel.click()
   await expect(homeComposer.locator('.configuration-picker-menu').getByRole('button', { name: 'E2E Model' })).toBeVisible()
@@ -108,7 +108,7 @@ test('uploads an ordinary file, sends its metadata, renders it, and restores it 
   await expect(page.getByText('检查这个文件')).toBeVisible()
 
   const chatComposer = page.getByTestId('chat-input-footer')
-  await expect(chatComposer.getByRole('button', { name: 'Select Agent', exact: true })).toHaveText('E2E Agent')
+  await expect(chatComposer.getByRole('button', { name: 'Select AI Provider', exact: true })).toHaveText('E2E AI Provider')
   const chatModel = chatComposer.getByRole('button', { name: 'Select model' })
   await chatModel.click()
   await expect(chatComposer.locator('.configuration-picker-menu').getByRole('button', { name: 'E2E Model' })).toBeVisible()
@@ -131,18 +131,18 @@ test('uploads an ordinary file, sends its metadata, renders it, and restores it 
 
 test('persists ordinary file metadata through the real message pipeline', async ({ request }) => {
   const headers = e2eAuthHeaders()
-  let selectedAgent: { agent_id?: string; type?: string; model_id?: string; models?: { currentModelId?: string } } | undefined
-  for (let attempt = 0; attempt < 20 && !selectedAgent; attempt += 1) {
-    const response = await request.get('/api/v1/agent/list', { headers })
+  let selectedAIProvider: { ai_provider_id?: string; type?: string; model_id?: string; models?: { currentModelId?: string } } | undefined
+  for (let attempt = 0; attempt < 20 && !selectedAIProvider; attempt += 1) {
+    const response = await request.get('/api/v1/ai-provider/list', { headers })
     if (response.ok()) {
       const data = await response.json()
-      selectedAgent = (data.agent_list as Array<{ agent_id?: string; type?: string; model_id?: string; available?: boolean; models?: { currentModelId?: string } }> | undefined)
-        ?.find(agent => agent.available && (agent.agent_id || agent.type))
+      selectedAIProvider = (data.ai_provider_list as Array<{ ai_provider_id?: string; type?: string; model_id?: string; available?: boolean; models?: { currentModelId?: string } }> | undefined)
+        ?.find(aiProvider => aiProvider.available && (aiProvider.ai_provider_id || aiProvider.type))
     }
-    if (!selectedAgent) await new Promise(resolve => setTimeout(resolve, 500))
+    if (!selectedAIProvider) await new Promise(resolve => setTimeout(resolve, 500))
   }
-  test.skip(!selectedAgent, 'No real ACP agent is available in the isolated E2E environment')
-  if (!selectedAgent) return
+  test.skip(!selectedAIProvider, 'No real ACP AI Provider is available in the isolated E2E environment')
+  if (!selectedAIProvider) return
 
   const sourceContents = 'Quartet persisted attachment E2E\n'
   const upload = await request.post('/api/v1/upload-file', {
@@ -152,12 +152,12 @@ test('persists ordinary file metadata through the real message pipeline', async 
   expect(upload.ok(), `upload failed: ${upload.status()} ${await upload.text()}`).toBeTruthy()
   const uploaded = await upload.json() as { path: string; name: string; mimeType: string; size: number }
   const attachment = { path: uploaded.path, name: uploaded.name, mimeType: uploaded.mimeType, size: uploaded.size }
-  const agentType = selectedAgent.agent_id || selectedAgent.type!
-  const modelId = selectedAgent.models?.currentModelId || selectedAgent.model_id || ''
+  const aiProviderType = selectedAIProvider.ai_provider_id || selectedAIProvider.type!
+  const modelId = selectedAIProvider.models?.currentModelId || selectedAIProvider.model_id || ''
 
   const create = await request.post('/api/v1/job/create', {
     headers,
-    data: { agentType, modelId, workspaceId: 'ws-1', mode: 'interactive' },
+    data: { aiProviderType, modelId, workspaceId: 'ws-1', mode: 'interactive' },
   })
   expect(create.ok(), `job create failed: ${create.status()} ${await create.text()}`).toBeTruthy()
   const jobID = (await create.json()).jobId as string
@@ -167,7 +167,7 @@ test('persists ordinary file metadata through the real message pipeline', async 
     data: {
       clientMessageId: messageID,
       messages: [{ id: messageID, type: 'text', role: 'user', timestamp: Date.now(), content: '请确认收到附件。', fileAttachments: [attachment] }],
-      agentType,
+      aiProviderType,
       modelId,
     },
   })

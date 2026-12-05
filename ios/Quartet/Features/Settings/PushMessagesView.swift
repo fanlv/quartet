@@ -20,9 +20,9 @@ struct PushMessagesView: View {
             if let snapshot = archive.snapshot {
                 messageList(snapshot)
             } else if let failure = archive.syncError {
-                AgentSettingsLoadFailure(detail: failure.detail) { archive.refresh() }
+                AIProviderSettingsLoadFailure(detail: failure.detail) { archive.refresh() }
             } else if archive.account != nil {
-                AgentSettingsLoadingView(title: "正在加载推送消息…")
+                AIProviderSettingsLoadingView(title: "正在加载推送消息…")
             } else {
                 messageList(PushArchiveSnapshot())
             }
@@ -267,13 +267,13 @@ private struct PushMessageDetailView: View {
                         .sheet(item: $fullScreenError) { ErrorDetailView(error: $0) }
                     }
             } else if let result, result.request == request, case .failure(let error) = result.value {
-                AgentSettingsLoadFailure(detail: (error as? APIError)?.detail ?? String(reflecting: error)) { revision += 1 }
+                AIProviderSettingsLoadFailure(detail: (error as? APIError)?.detail ?? String(reflecting: error)) { revision += 1 }
             } else if request.account == nil {
                 Text("正文尚未下载")
                     .font(.quartet(.detail))
                     .foregroundStyle(QuartetTheme.secondaryText)
             } else {
-                AgentSettingsLoadingView(title: "正在加载推送消息…")
+                AIProviderSettingsLoadingView(title: "正在加载推送消息…")
             }
         }
         .background(QuartetTheme.canvas)

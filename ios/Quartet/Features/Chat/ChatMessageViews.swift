@@ -29,8 +29,8 @@ private func chatStreamingTail(_ text: String) -> String {
 /// 其余行比较相等后直接跳过 body 求值。
 struct ChatBubble: View, Equatable {
     let message: ChatMessage
-    let fallbackAgentName: String
-    let fallbackAgentIconUrl: String?
+    let fallbackAIProviderName: String
+    let fallbackAIProviderIconUrl: String?
     /// 时间线内容区的可用宽度。作为显式入参而不是环境值传入，让它进入 `Equatable` 比较：
     /// 宽度只在旋转、分屏这类容器变化时才动，动了就该重排，稳定时不影响流式输出的短路。
     let contentWidth: CGFloat
@@ -43,8 +43,8 @@ struct ChatBubble: View, Equatable {
             case .assistant:
                 AssistantMessageCard(
                     message: message,
-                    agentName: message.agentDisplayName ?? fallbackAgentName,
-                    agentIconUrl: message.agentIconUrl ?? fallbackAgentIconUrl
+                    aiProviderName: message.aiProviderDisplayName ?? fallbackAIProviderName,
+                    aiProviderIconUrl: message.aiProviderIconUrl ?? fallbackAIProviderIconUrl
                 )
             case .thought:
                 ThoughtMessageCard(message: message)
@@ -122,8 +122,8 @@ struct UserMessageBubble: View {
 
 struct AssistantMessageCard: View {
     let message: ChatMessage
-    let agentName: String
-    let agentIconUrl: String?
+    let aiProviderName: String
+    let aiProviderIconUrl: String?
     @State private var showsTextSelection = false
 
     /// 与 `CodeBlockView` 同一档行距，让 shell 输出和代码块看起来是同一种“终端”文本。
@@ -142,9 +142,9 @@ struct AssistantMessageCard: View {
                                 .font(.chat(.control))
                                 .accessibilityHidden(true)
                         } else {
-                            AgentIdentityIcon(iconUrl: agentIconUrl)
+                            AIProviderIdentityIcon(iconUrl: aiProviderIconUrl)
                         }
-                        Text(message.isShellOutput ? "Shell" : agentName)
+                        Text(message.isShellOutput ? "Shell" : aiProviderName)
                             .font(.chat(.detail, weight: .semibold))
                             .lineLimit(1)
                         if !message.isFinished {
@@ -261,7 +261,7 @@ private struct SelectableAssistantTextView: UIViewRepresentable {
     }
 }
 
-struct AgentIdentityIcon: View {
+struct AIProviderIdentityIcon: View {
     @EnvironmentObject private var appModel: AppModel
     let iconUrl: String?
     @State private var image: UIImage?
@@ -289,7 +289,7 @@ struct AgentIdentityIcon: View {
                 return
             }
             guard let client = try? appModel.apiClient() else { return }
-            // 同一个 Agent 的头像会出现在每条 assistant 消息上，交给共享缓存去重：
+            // 同一个 AI 提供商的头像会出现在每条 assistant 消息上，交给共享缓存去重：
             // 命中直接同步返回，未命中时多条消息也只合并成一个请求。
             image = try? await ChatImageLoader.shared.image(
                 path: iconUrl,

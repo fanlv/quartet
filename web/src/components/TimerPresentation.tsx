@@ -81,7 +81,7 @@ export function TimerConfiguration({ timer, workspaceName, workflowName, childre
       <TimerField label={t('timers.zone')}>{timer.timeZone || undefined}</TimerField>
       <TimerField label={t('timers.workspace')}>{workspaceName || timer.workspaceId || undefined}</TimerField>
       {timer.workflowVersion && <TimerField label={t('timers.version')}><code>{timer.workflowVersion}</code></TimerField>}
-      {timer.agentId && <TimerField label={t('timers.agent')}>{timer.agentId}</TimerField>}
+      {timer.aiProviderId && <TimerField label={t('timers.aiProvider')}>{timer.aiProviderId}</TimerField>}
       {timer.modelId && <TimerField label={t('timers.model')}>{timer.modelId}</TimerField>}
       <TimerField label={t('timers.maxRuns')}>{timer.runAt ? 1 : timer.maxRuns || '∞'}</TimerField>
       <TimerField label={t('timers.concurrent')}>{timer.maxConcurrent || 1}</TimerField>

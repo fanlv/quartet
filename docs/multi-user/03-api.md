@@ -8,7 +8,7 @@
 
 | 路由 | 中间件 |
 |---|---|
-| `/api/v1/*` | `agentAuthMiddleware` → handler |
+| `/api/v1/*` | 旧共享密钥中间件 → handler |
 | `/api/v1/public/*` | `shareTokenMiddleware` → handler |
 | `/api/v1/health` | 无中间件 |
 
@@ -45,7 +45,7 @@
 
 `jwtAuthMiddleware` 的职责：
 1. 多用户模式下：从 Authorization header 提取 JWT → 验证签名和过期 → 检查 `token_version` claim 与数据库中用户的 `TokenVersion` 一致性 → **校验 `Status == "active"`** → 构造 UserContext（含 UserID、Username、Role）→ 放入 ctx
-2. 单用户模式下：走现有 `X-AGENT-AUTH` 校验逻辑，注入固定 UserContext（`UserID = "default"`）
+2. 单用户模式下：走现有 旧共享密钥请求头 校验逻辑，注入固定 UserContext（`UserID = "default"`）
 
 `adminRoleMiddleware`：从 ctx 取 UserContext，校验 `Role == "admin"`，否则 403。
 
@@ -83,7 +83,7 @@
 | Handler 的 session service 缓存 | `jobID` | `userID:jobID` |
 | **Scheduler 的 runningCount** | `scheduleID` | `userID:scheduleID` |
 | **Scheduler 的 taskLocks** | `scheduleID` | `userID:scheduleID` |
-| **ACP Agent cache** | `wsID/jobID/sessionID` | `userID:wsID/jobID/sessionID` |
+| **ACP AI Provider cache** | `wsID/jobID/sessionID` | `userID:wsID/jobID/sessionID` |
 | **Sandbox Manager entries / bringUps / singleflight** | `workspaceID` | `userID:workspaceID` |
 | **Sandbox compose project name** | 由 `workspaceID` 派生 | 由 `userID:workspaceID` 派生（内存 map key 可直接使用 `userID:workspaceID`，但 Docker Compose project name 需 sanitize，如 `quartet-${sha256(userID + ":" + workspaceID)[:12]}`，因为冒号不是合法 project name 字符） |
 
@@ -127,7 +127,7 @@
 ### 现有路由的变更
 
 所有现有 `/api/v1/*` 路由在多用户模式下：
-- 中间件从 `agentAuthMiddleware` 切换到 `jwtAuthMiddleware`
+- 中间件从 旧共享密钥中间件 切换到 `jwtAuthMiddleware`
 - handler 内部通过 `GetUserContext(ctx)` 获取用户身份
 - service 层根据 ctx 中的 userID 访问对应用户的数据目录
 

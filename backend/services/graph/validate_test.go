@@ -10,9 +10,9 @@ import (
 
 func node(id string, t model.GraphNodeType) model.GraphNode {
 	n := model.GraphNode{ID: id, Type: t}
-	// Agent-class nodes default to a new session, which requires an Agent.
+	// AI Provider-class nodes default to a new session, which requires an AI Provider.
 	if t == model.GraphNodeTypePrompt {
-		n.Config.AgentType = "tester"
+		n.Config.AIProviderType = "tester"
 	}
 	return n
 }
@@ -304,10 +304,10 @@ func TestValidate_QuartetPrefixReserved(t *testing.T) {
 	}
 }
 
-func TestValidate_MultiInEdgeAgentInheritAllowed(t *testing.T) {
-	// two prompt agents fan into a join prompt configured to inherit. Both
-	// upstreams are Agents (each in-edge path carries an upstream session), so
-	// the join is NOT the first Agent on any start chain → inherit is allowed.
+func TestValidate_MultiInEdgeAIProviderInheritAllowed(t *testing.T) {
+	// two prompt AI Providers fan into a join prompt configured to inherit. Both
+	// upstreams are AI Providers (each in-edge path carries an upstream session), so
+	// the join is NOT the first AI Provider on any start chain → inherit is allowed.
 	// At run time it forks the greatest-node-ID upstream session (§3 会话血缘).
 	cfg := &model.GraphConfig{
 		Nodes: []model.GraphNode{
@@ -342,8 +342,8 @@ func TestValidate_MultiInEdgeAgentInheritAllowed(t *testing.T) {
 	}
 }
 
-// TestValidate_ParallelInheritSameSourceRejected: one `new` Agent fans out to two
-// `inherit` Agents on parallel branches. Both reuse the same session (source = a),
+// TestValidate_ParallelInheritSameSourceRejected: one `new` AI Provider fans out to two
+// `inherit` AI Providers on parallel branches. Both reuse the same session (source = a),
 // so they could issue two concurrent turns on one session → must be rejected.
 func TestValidate_ParallelInheritSameSourceRejected(t *testing.T) {
 	inherit := func(id string) model.GraphNode {
@@ -378,13 +378,13 @@ func TestValidate_ParallelInheritSameSourceRejected(t *testing.T) {
 	}
 }
 
-// TestValidate_ParallelNewDistinctSessionsAllowed: two parallel `new` Agents have
+// TestValidate_ParallelNewDistinctSessionsAllowed: two parallel `new` AI Providers have
 // distinct session sources (each its own), so reuse never collides → allowed.
 func TestValidate_ParallelNewDistinctSessionsAllowed(t *testing.T) {
 	cfg := &model.GraphConfig{
 		Nodes: []model.GraphNode{
 			node("s", model.GraphNodeTypeStart),
-			node("a", model.GraphNodeTypePrompt), // defaults to new + AgentType
+			node("a", model.GraphNodeTypePrompt), // defaults to new + AIProviderType
 			node("b", model.GraphNodeTypePrompt),
 			node("e1", model.GraphNodeTypeEnd),
 			node("e2", model.GraphNodeTypeEnd),
@@ -397,12 +397,12 @@ func TestValidate_ParallelNewDistinctSessionsAllowed(t *testing.T) {
 		},
 	}
 	if errs := validateConfig(cfg); len(errs) != 0 {
-		t.Fatalf("expected valid graph (parallel new agents use distinct sessions), got: %+v", errs)
+		t.Fatalf("expected valid graph (parallel new AI Providers use distinct sessions), got: %+v", errs)
 	}
 }
 
-// TestValidate_ParallelOneInheritOneNewAllowed: a `new` Agent fans out to one
-// `inherit` (source = a) and one `new` (source = c) Agent. Their session sources
+// TestValidate_ParallelOneInheritOneNewAllowed: a `new` AI Provider fans out to one
+// `inherit` (source = a) and one `new` (source = c) AI Provider. Their session sources
 // differ, so the parallel pair does not collide → allowed.
 func TestValidate_ParallelOneInheritOneNewAllowed(t *testing.T) {
 	cfg := &model.GraphConfig{
@@ -418,7 +418,7 @@ func TestValidate_ParallelOneInheritOneNewAllowed(t *testing.T) {
 				n.Config.SessionStrategy = model.GraphSessionStrategyInherit
 				return n
 			}(),
-			node("c", model.GraphNodeTypePrompt), // new + AgentType by default
+			node("c", model.GraphNodeTypePrompt), // new + AIProviderType by default
 			node("e1", model.GraphNodeTypeEnd),
 			node("e2", model.GraphNodeTypeEnd),
 		},
@@ -435,10 +435,10 @@ func TestValidate_ParallelOneInheritOneNewAllowed(t *testing.T) {
 	}
 }
 
-func TestValidate_MultiInEdgeFirstAgentInheritRejected(t *testing.T) {
+func TestValidate_MultiInEdgeFirstAIProviderInheritRejected(t *testing.T) {
 	// two shells fan into a prompt node configured to inherit. Neither upstream
-	// is an Agent, so the join IS the first Agent on the start chains and has no
-	// upstream session to inherit → must fail (the first-Agent backstop).
+	// is an AI Provider, so the join IS the first AI Provider on the start chains and has no
+	// upstream session to inherit → must fail (the first-AI Provider backstop).
 	cfg := &model.GraphConfig{
 		Nodes: []model.GraphNode{
 			node("s", model.GraphNodeTypeStart),
@@ -467,13 +467,13 @@ func TestValidate_MultiInEdgeFirstAgentInheritRejected(t *testing.T) {
 		}
 	}
 	if !found {
-		t.Fatalf("expected first-Agent session error on multi-in-edge prompt with no upstream Agent, got: %+v", errs)
+		t.Fatalf("expected first-AI Provider session error on multi-in-edge prompt with no upstream AI Provider, got: %+v", errs)
 	}
 }
 
-func TestValidate_FirstAgentInheritRejected(t *testing.T) {
-	// start → shell → prompt(inherit): the prompt is the first Agent on the start
-	// chain (shell is not an Agent), so inherit must be rejected.
+func TestValidate_FirstAIProviderInheritRejected(t *testing.T) {
+	// start → shell → prompt(inherit): the prompt is the first AI Provider on the start
+	// chain (shell is not an AI Provider), so inherit must be rejected.
 	cfg := &model.GraphConfig{
 		Nodes: []model.GraphNode{
 			node("s", model.GraphNodeTypeStart),
@@ -499,12 +499,12 @@ func TestValidate_FirstAgentInheritRejected(t *testing.T) {
 		}
 	}
 	if !found {
-		t.Fatalf("expected first-Agent session error on prompt p, got: %+v", errs)
+		t.Fatalf("expected first-AI Provider session error on prompt p, got: %+v", errs)
 	}
 }
 
-func TestValidate_DownstreamAgentInheritAllowed(t *testing.T) {
-	// start → a(new) → b(inherit) → end: b is NOT the first Agent (a is), so b's
+func TestValidate_DownstreamAIProviderInheritAllowed(t *testing.T) {
+	// start → a(new) → b(inherit) → end: b is NOT the first AI Provider (a is), so b's
 	// inherit is legal — the graph must validate cleanly.
 	cfg := &model.GraphConfig{
 		Nodes: []model.GraphNode{

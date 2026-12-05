@@ -6,7 +6,7 @@ import { useConnectionStatus } from '../contexts/ConnectionStatus';
 import type { JobListCache } from '../hooks/useJobList';
 import type { WorkspaceView } from '../utils/appRoute';
 import type { TerminalTarget } from '../types/terminal';
-import { AgentsLocalEditor } from './AgentsLocalEditor';
+import { WorkspaceInstructionsEditor } from './WorkspaceInstructionsEditor';
 import { BackButton } from './BackButton';
 import { ConnectionIndicator } from './ConnectionIndicator';
 import { FileBrowser } from './FileBrowser';
@@ -127,7 +127,7 @@ export function HomeNavigation({
   const { t, i18n } = useTranslation();
   const [userAvatarUrl, setUserAvatarUrl] = useState('');
   const [fileBrowserOpen, setFileBrowserOpen] = useState(false);
-  const [agentsEditorOpen, setAgentsEditorOpen] = useState(false);
+  const [instructionsEditorOpen, setInstructionsEditorOpen] = useState(false);
   const [webRestarting, setWebRestarting] = useState(false);
   const [restartConfirmOpen, setRestartConfirmOpen] = useState(false);
   const [terminalTarget, setTerminalTarget] = useState<TerminalTarget | null>(null);
@@ -330,10 +330,10 @@ export function HomeNavigation({
           )}
           {canWriteFiles && (
             <button
-              className={`header-filebrowser-btn ${agentsEditorOpen ? 'active' : ''}`}
-              onClick={() => setAgentsEditorOpen((open) => !open)}
-              title={t('chat.headerActions.agents')}
-              aria-label={t('chat.headerActions.agents')}
+              className={`header-filebrowser-btn ${instructionsEditorOpen ? 'active' : ''}`}
+              onClick={() => setInstructionsEditorOpen((open) => !open)}
+              title={t('chat.headerActions.instructions')}
+              aria-label={t('chat.headerActions.instructions')}
             >
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
                 <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
@@ -381,8 +381,8 @@ export function HomeNavigation({
         document.body,
       )}
 
-      {canWriteFiles && agentsEditorOpen && workdir && createPortal(
-        <AgentsLocalEditor workdir={workdir} onClose={() => setAgentsEditorOpen(false)} />,
+      {canWriteFiles && instructionsEditorOpen && workdir && createPortal(
+        <WorkspaceInstructionsEditor workdir={workdir} onClose={() => setInstructionsEditorOpen(false)} />,
         document.body,
       )}
 

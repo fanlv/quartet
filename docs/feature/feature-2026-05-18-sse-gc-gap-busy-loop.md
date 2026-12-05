@@ -8,9 +8,9 @@ Job 暂停（Stop）后，用户发送消息，UI 卡在 loading，看不到 AI 
 
 ## 复现条件
 
-- Interactive job（ACP agent 等快速回复场景）
+- Interactive job（ACP AI 提供商等快速回复场景）
 - 用户 Stop 后立即 send_message
-- Agent 回复极快（同秒完成）
+- AI 提供商回复极快（同秒完成）
 - SSE 连接在 Stop 之后因网络/代理原因发生过断开重连
 
 ## 根因
@@ -56,7 +56,7 @@ docs/feature-2026-05-17-sse-reconnect-race-on-fast-run.md 修复了"terminal 事
 
 ## 验证方法
 
-1. 打开一个 interactive job（ACP agent）
+1. 打开一个 interactive job（ACP AI 提供商）
 2. 发送一条消息，等回复完成
 3. 点 Stop
 4. 立即发送一条新消息

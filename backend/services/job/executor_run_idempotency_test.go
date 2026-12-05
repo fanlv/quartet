@@ -362,7 +362,7 @@ func TestSendMessageClientMessageIDDuplicateAfterFailureDoesNotRun(t *testing.T)
 	opts := idempotencyTestOptions("failed", "hello")
 	jobID := idempotencyJobIDFromOptions(opts)
 	addIdempotencyJob(svc, jobID)
-	runErr := errors.New("agent failed")
+	runErr := errors.New("AI Provider failed")
 	runner := newIdempotencyTestRunner(nil, runErr)
 
 	first, err := svc.SendMessage(context.Background(), jobID, runner, opts)
@@ -457,7 +457,7 @@ func TestSendMessageConflictingPayloadDoesNotRunAcceptedPreparationAndReleasesLe
 		t.Fatalf("loser prepare calls=%d, want 0", got)
 	}
 	if got := loser.callCount(); got != 0 {
-		t.Fatalf("loser Agent calls=%d, want 0", got)
+		t.Fatalf("loser AI Provider calls=%d, want 0", got)
 	}
 	if got := loser.releaseCalls.Load(); got != 1 {
 		t.Fatalf("loser release calls=%d, want 1", got)
@@ -541,7 +541,7 @@ func TestSendMessageClientMessageIDClaimSaveFailureRollsBackAndAllowsRetry(t *te
 
 	saveErr := errors.New("forced claim save failure")
 	// saveJobWithRetry performs two attempts; fail both so SendMessage must
-	// roll the processing claim back instead of launching the Agent.
+	// roll the processing claim back instead of launching the AI Provider.
 	repo.failNext(2, saveErr)
 	failedResult, err := svc.SendMessage(context.Background(), jobID, runner, opts)
 	if !errors.Is(err, saveErr) {

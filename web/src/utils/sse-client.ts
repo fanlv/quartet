@@ -1,11 +1,11 @@
-import { AgentEvent } from '../types';
+import { AIProviderEvent } from '../types';
 
 export interface SSEClientOptions {
   // A factory is useful when reconnect metadata (for example page visibility)
   // can change while one client instance stays alive. It is evaluated for
   // every HTTP connection, including automatic reconnects.
   url: string | (() => string);
-  onEvent: (event: AgentEvent) => void;
+  onEvent: (event: AIProviderEvent) => void;
   onError?: (error: Error) => void;
   onReconnect?: () => void;
   onDisconnect?: () => void;
@@ -293,7 +293,7 @@ export class SSEClient {
         }
 
         try {
-          const event = JSON.parse(data) as AgentEvent;
+          const event = JSON.parse(data) as AIProviderEvent;
           onEvent(event);
         } catch {
           const preview = data.length > 200 ? `${data.slice(0, 200)}...` : data;

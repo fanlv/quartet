@@ -12,19 +12,19 @@ import (
 	acpsdk "github.com/caelis-labs/acp-go-sdk"
 
 	"github.com/fanlv/quartet/backend/pkg/logger"
-	"github.com/fanlv/quartet/backend/types/agentstream"
+	"github.com/fanlv/quartet/backend/types/aiproviderstream"
 )
 
-// registeredHandler wraps agentstream.StreamHandler with a per-session
+// registeredHandler wraps aiproviderstream.StreamHandler with a per-session
 // generation counter so a finishing Run that installed an earlier handler
 // can distinguish "this handler is still mine" from "a newer Run has
 // replaced it".
 type registeredHandler struct {
-	h   agentstream.StreamHandler
+	h   aiproviderstream.StreamHandler
 	gen uint64
 }
 
-// sdkClient dispatches calls from the agent and routes streaming updates
+// sdkClient dispatches calls from the AI Provider and routes streaming updates
 // to the handler registered for each session.
 type sdkClient struct {
 	onActivity    func()
@@ -99,7 +99,7 @@ func (c *sdkClient) createElicitation(raw json.RawMessage) (any, *acpsdk.Request
 // SetStreamHandler installs the handler for the given session and returns
 // a generation number. Pair with ClearStreamHandlerIfGen so a finishing
 // Run cannot clear a newer Run's handler.
-func (c *Conn) SetStreamHandler(sid SessionID, h agentstream.StreamHandler) uint64 {
+func (c *Conn) SetStreamHandler(sid SessionID, h aiproviderstream.StreamHandler) uint64 {
 	c.client.mu.Lock()
 	defer c.client.mu.Unlock()
 	existing, ok := c.client.handlers[sid]
@@ -128,7 +128,7 @@ func (c *Conn) ClearStreamHandlerIfGen(sid SessionID, gen uint64) {
 }
 
 // RemoveSession drops the session's registry entry entirely. Call when the
-// session is closed or the owning agent is torn down.
+// session is closed or the owning AI Provider is torn down.
 func (c *Conn) RemoveSession(sid SessionID) {
 	c.client.mu.Lock()
 	delete(c.client.handlers, sid)
@@ -169,7 +169,7 @@ func (c *sdkClient) sessionUpdate(ctx context.Context, sid SessionID, raw json.R
 	c.onActivity()
 
 	c.mu.Lock()
-	var handler agentstream.StreamHandler
+	var handler aiproviderstream.StreamHandler
 	if registered := c.handlers[sid]; registered != nil {
 		handler = registered.h
 	}
@@ -222,9 +222,9 @@ func (c *sdkClient) sessionUpdate(ctx context.Context, sid SessionID, raw json.R
 			handler.OnToolCallArgsSnapshot(update.ToolCallID, input)
 		}
 		if terminal {
-			status := agentstream.ToolCallStatusCompleted
+			status := aiproviderstream.ToolCallStatusCompleted
 			if update.Status == acpsdk.ToolCallStatusFailed {
-				status = agentstream.ToolCallStatusFailed
+				status = aiproviderstream.ToolCallStatusFailed
 			}
 			content := extractToolCallContent(update.Content)
 			logger.Debugf(ctx, "[ACP] tool_call_terminal: sid=%s toolID=%s status=%s contentLen=%d",

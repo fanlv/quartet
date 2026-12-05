@@ -167,7 +167,7 @@ struct MessagePresetSettingsView: View {
     @State private var loadError = ""
     @State private var isSaving = false
     @State private var isDirty = false
-    @State private var message: AgentSettingsMessage?
+    @State private var message: AIProviderSettingsMessage?
     @State private var picker: MessagePresetPicker?
     @State private var stagedScopeKey: String?
     @State private var pendingScopeKey: String?
@@ -202,7 +202,7 @@ struct MessagePresetSettingsView: View {
     var body: some View {
         Group {
             if isLoading && rows.isEmpty && scopeKey.isEmpty {
-                AgentSettingsLoadingView(title: "正在加载预置消息…")
+                AIProviderSettingsLoadingView(title: "正在加载预置消息…")
             } else if scopeChoices.isEmpty {
                 emptyState
             } else {
@@ -246,16 +246,16 @@ struct MessagePresetSettingsView: View {
 
     private var emptyState: some View {
         ScrollView {
-            AgentSettingsCard("预置消息", systemImage: "text.bubble") {
-                agentSettingsHint("维护全部项目或指定项目可复用的消息文本。选择后只填入输入框，不会自动发送。")
-                agentSettingsHint(canReadGlobal || canReadWorkspace
+            AIProviderSettingsCard("预置消息", systemImage: "text.bubble") {
+                aiProviderSettingsHint("维护全部项目或指定项目可复用的消息文本。选择后只填入输入框，不会自动发送。")
+                aiProviderSettingsHint(canReadGlobal || canReadWorkspace
                     ? "当前还没有可配置的项目，请先在 Web 端创建工作空间。"
                     : "当前账号没有 config.read 或 workspace.read 权限，无法查看预置消息。")
                 if !loadError.isEmpty {
-                    AgentSettingsMessageView(kind: .failure, text: loadError)
+                    AIProviderSettingsMessageView(kind: .failure, text: loadError)
                 }
                 ForEach(orphanErrors, id: \.self) { error in
-                    AgentSettingsMessageView(kind: .failure, text: error)
+                    AIProviderSettingsMessageView(kind: .failure, text: error)
                 }
             }
             .padding(18)
@@ -270,14 +270,14 @@ struct MessagePresetSettingsView: View {
                     orphanActionsCard(orphan)
                 }
                 ForEach(orphanErrors, id: \.self) { error in
-                    AgentSettingsMessageView(kind: .failure, text: error)
+                    AIProviderSettingsMessageView(kind: .failure, text: error)
                 }
                 if !loadError.isEmpty {
-                    AgentSettingsMessageView(kind: .failure, text: loadError)
+                    AIProviderSettingsMessageView(kind: .failure, text: loadError)
                 }
                 if isLoading {
-                    AgentSettingsCard {
-                        agentSettingsHint("正在加载预置消息…")
+                    AIProviderSettingsCard {
+                        aiProviderSettingsHint("正在加载预置消息…")
                     }
                 } else {
                     presetList
@@ -289,7 +289,7 @@ struct MessagePresetSettingsView: View {
         .scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if canWriteScope {
-                AgentSettingsSaveBar(
+                AIProviderSettingsSaveBar(
                     title: "保存预置消息",
                     savingTitle: "正在保存…",
                     isSaving: isSaving,
@@ -299,7 +299,7 @@ struct MessagePresetSettingsView: View {
                     action: { save() }
                 )
             } else if let message {
-                AgentSettingsMessageView(message)
+                AIProviderSettingsMessageView(message)
                     .padding(.horizontal, 18)
                     .padding(.vertical, 10)
                     .background(.ultraThinMaterial)
@@ -309,25 +309,25 @@ struct MessagePresetSettingsView: View {
     }
 
     private var scopeCard: some View {
-        AgentSettingsCard("预置消息", systemImage: "text.bubble") {
-            agentSettingsHint("维护全部项目或指定项目可复用的消息文本。选择后只填入输入框，不会自动发送。")
-            AgentSettingsSelectionRow(
+        AIProviderSettingsCard("预置消息", systemImage: "text.bubble") {
+            aiProviderSettingsHint("维护全部项目或指定项目可复用的消息文本。选择后只填入输入框，不会自动发送。")
+            AIProviderSettingsSelectionRow(
                 title: "配置范围",
                 value: activeScopeTitle,
                 identifier: "message-preset-scope-picker"
             ) { picker = .scope }
             if !activeScopeWorkdir.isEmpty {
-                AgentSettingsMonoRow(label: "工作目录", value: activeScopeWorkdir)
+                AIProviderSettingsMonoRow(label: "工作目录", value: activeScopeWorkdir)
             }
             if !canWriteScope && !isOrphanScope {
-                agentSettingsHint(readOnlyScopeHint)
+                aiProviderSettingsHint(readOnlyScopeHint)
             }
         }
     }
 
     private func orphanActionsCard(_ orphan: OrphanMessagePreset) -> some View {
-        AgentSettingsCard("未绑定配置", systemImage: "questionmark.folder") {
-            agentSettingsHint("这份配置对应的工作空间已经不存在，只能删除或重新绑定到现有项目，不能直接编辑。")
+        AIProviderSettingsCard("未绑定配置", systemImage: "questionmark.folder") {
+            aiProviderSettingsHint("这份配置对应的工作空间已经不存在，只能删除或重新绑定到现有项目，不能直接编辑。")
             if canWriteGlobal && canWriteWorkspace {
                 Button {
                     quartetDismissKeyboard()
@@ -349,7 +349,7 @@ struct MessagePresetSettingsView: View {
                 .opacity(isSaving || rebindTargets.isEmpty ? 0.45 : 1)
                 .accessibilityIdentifier("message-preset-rebind")
                 if rebindTargets.isEmpty {
-                    agentSettingsHint("当前没有可绑定的项目。")
+                    aiProviderSettingsHint("当前没有可绑定的项目。")
                 }
             }
             if canWriteGlobal {
@@ -372,17 +372,17 @@ struct MessagePresetSettingsView: View {
                 .opacity(isSaving ? 0.45 : 1)
                 .accessibilityIdentifier("message-preset-delete-orphan")
             } else {
-                agentSettingsHint("当前账号没有 config.write 权限，不能删除或重新绑定这份配置。")
+                aiProviderSettingsHint("当前账号没有 config.write 权限，不能删除或重新绑定这份配置。")
             }
-            AgentSettingsMonoRow(label: "原工作空间 ID", value: orphan.config.workspaceId ?? "")
+            AIProviderSettingsMonoRow(label: "原工作空间 ID", value: orphan.config.workspaceId ?? "")
         }
     }
 
     @ViewBuilder
     private var presetList: some View {
         if rows.isEmpty {
-            AgentSettingsCard {
-                agentSettingsHint("当前范围暂无预置消息")
+            AIProviderSettingsCard {
+                aiProviderSettingsHint("当前范围暂无预置消息")
             }
         } else {
             ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
@@ -390,7 +390,7 @@ struct MessagePresetSettingsView: View {
             }
         }
         if canWriteScope {
-            AgentSettingsCard {
+            AIProviderSettingsCard {
                 Button {
                     quartetDismissKeyboard()
                     addRow()
@@ -409,7 +409,7 @@ struct MessagePresetSettingsView: View {
                 .disabled(rows.count >= Self.maxPresetsPerScope)
                 .opacity(rows.count >= Self.maxPresetsPerScope ? 0.45 : 1)
                 .accessibilityIdentifier("message-preset-add")
-                agentSettingsHint(rows.count >= Self.maxPresetsPerScope
+                aiProviderSettingsHint(rows.count >= Self.maxPresetsPerScope
                     ? "已达到 100 条上限，先删除一些条目再添加。"
                     : "名称最多 80 个字符，正文最多 32 KB，单个范围最多 100 条。")
             }
@@ -418,7 +418,7 @@ struct MessagePresetSettingsView: View {
 
     private func presetCard(_ row: MessagePresetRow, index: Int) -> some View {
         let binding = bindingFor(row.id)
-        return AgentSettingsCard {
+        return AIProviderSettingsCard {
             HStack(spacing: 8) {
                 Text(AppLanguage.localizedFormat("第 %d 条", index + 1))
                     .font(.quartet(.detail, weight: .semibold))
@@ -672,7 +672,7 @@ struct MessagePresetSettingsView: View {
             orphanErrors = (response.errors ?? []).map { "\($0.file): \($0.error)" }
         } catch {
             orphans = []
-            orphanErrors = [agentSettingsErrorDetail(error)]
+            orphanErrors = [aiProviderSettingsErrorDetail(error)]
         }
     }
 
@@ -705,7 +705,7 @@ struct MessagePresetSettingsView: View {
             revision = "missing"
             rows = []
             isDirty = false
-            loadError = agentSettingsErrorDetail(error)
+            loadError = aiProviderSettingsErrorDetail(error)
         }
         guard sequence == loadSequence else { return }
         isLoading = false
@@ -759,7 +759,7 @@ struct MessagePresetSettingsView: View {
                 message = .success("预置消息已保存".localizedForApp)
                 await loadOrphans()
             } catch {
-                message = .failure(agentSettingsErrorDetail(error))
+                message = .failure(aiProviderSettingsErrorDetail(error))
             }
             isSaving = false
         }
@@ -784,7 +784,7 @@ struct MessagePresetSettingsView: View {
                     scopeKey = next
                 }
             } catch {
-                message = .failure(agentSettingsErrorDetail(error))
+                message = .failure(aiProviderSettingsErrorDetail(error))
             }
             isSaving = false
         }
@@ -814,7 +814,7 @@ struct MessagePresetSettingsView: View {
                 message = .success("未绑定配置已重新绑定".localizedForApp)
                 scopeKey = MessagePresetScope.workspace(targetWorkspaceID).key
             } catch {
-                message = .failure(agentSettingsErrorDetail(error))
+                message = .failure(aiProviderSettingsErrorDetail(error))
             }
             isSaving = false
         }

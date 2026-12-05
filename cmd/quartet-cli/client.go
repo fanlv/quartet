@@ -343,12 +343,12 @@ func (c *client) stopJob(ctx context.Context, id string) error {
 	return err
 }
 
-func (c *client) listAgents(ctx context.Context) (*model.AgentListResponse, error) {
-	raw, err := c.do(ctx, http.MethodGet, "/api/v1/agent/list", nil)
+func (c *client) listAIProviders(ctx context.Context) (*model.AIProviderListResponse, error) {
+	raw, err := c.do(ctx, http.MethodGet, "/api/v1/ai-provider/list", nil)
 	if err != nil {
 		return nil, err
 	}
-	return decode[model.AgentListResponse](raw)
+	return decode[model.AIProviderListResponse](raw)
 }
 
 func (c *client) wechatAccounts(ctx context.Context) (*wechatAccountsResponse, error) {

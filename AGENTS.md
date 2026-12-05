@@ -43,7 +43,7 @@ Quartet 是开源项目。不得提交任何用户的个人信息（如真实姓
 - 组件在 `web/src/components/`，状态与数据逻辑在 `hooks/`、`contexts/` 和 `utils/`。`src/types/` 对应后端共享类型，Playwright 用例和 fixtures 在 `web/e2e/`。
 - Web 单测就近放置。
 - 纯前端改动可用 `make build-frontend` 更新 `static/` 后刷新页面。
-- Agent 用量响应缺少 CLI 版本时，使用版本探测结果。
+- AI 提供商用量响应缺少 CLI 版本时，使用版本探测结果。
 - `agent-browser` 的每条页面调试命令都复用当前 worktree 的 session，并带 `--restore --restore-save auto`。
 
   ```bash
@@ -55,5 +55,5 @@ Quartet 是开源项目。不得提交任何用户的个人信息（如真实姓
 
 ## UI 设计规范
 
-- Web 表单与弹窗、响应式布局、Agent 和模型选择、用量展示及界面文案。 [docs/web-ui-design.md](docs/web-ui-design.md)
+- Web 表单与弹窗、响应式布局、AI 提供商和模型选择、用量展示及界面文案。 [docs/web-ui-design.md](docs/web-ui-design.md)
 - iOS 主题与排版、导航、弹窗、交互、无障碍和本地化。 [docs/ios-ui-design.md](docs/ios-ui-design.md)

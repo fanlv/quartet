@@ -111,7 +111,7 @@ func (l *Listener) renderImageReference(ctx context.Context, messageID string, i
 	return renderImageLocalPath(imageKey, localPath)
 }
 
-// renderImageLocalPath formats an image reference for agent-visible output:
+// renderImageLocalPath formats an image reference for ai-provider-visible output:
 // the markdown image link when the download succeeded, or a fallback
 // placeholder that still carries the imageKey so downstream code can retry.
 func renderImageLocalPath(imageKey, localPath string) string {

@@ -8,7 +8,7 @@ import (
 
 // maxStderrSize is the maximum bytes kept in the stderr buffer per ACP connection.
 // The buffer preserves both startup context (head) and the latest diagnostics
-// (tail), so verbose agent subprocesses cannot hide the final crash reason.
+// (tail), so verbose AI Provider subprocesses cannot hide the final crash reason.
 const maxStderrSize = 10 << 20 // 10 MB
 
 const (

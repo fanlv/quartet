@@ -44,7 +44,7 @@ const (
 	cancelActivePromptTimeout = 2 * time.Second
 )
 
-// Conn is a live connection to an ACP agent subprocess. It owns the child
+// Conn is a live connection to an ACP AI Provider subprocess. It owns the child
 // process, captures its stderr, and serializes Prompt calls across sessions
 // (the subprocess supports one active Prompt at a time).
 type Conn struct {
@@ -82,12 +82,12 @@ type Conn struct {
 	// --- Flags ---
 	// closedByIdleReapFlag records whether Close was triggered by the
 	// idle reaper (expected lifecycle) vs. some other reason (OOM /
-	// explicit shutdown / crash). The reconnect path in the ACP agent
+	// explicit shutdown / crash). The reconnect path in the ACP AI Provider
 	// reads this to pick the right log level — a reaper-triggered
 	// reconnect is not an error and must not pollute WARN aggregates.
 	closedByIdleReapFlag atomic.Bool
 
-	// supportsResume records whether the agent advertised the
+	// supportsResume records whether the AI Provider advertised the
 	// sessionCapabilities.resume capability during initialize. Set once
 	// right after the handshake (before the Conn is handed to callers, so
 	// no synchronization is needed) and read by the reconnect path to
@@ -311,10 +311,10 @@ func (c *Conn) clearActiveSession(sid SessionID) {
 }
 
 // NewTrackedConn creates a new Conn with the standard startup timeout and
-// registers it for idle reaping. Every caller path (service agent, probe)
+// registers it for idle reaping. Every caller path (service AI Provider, probe)
 // should go through this helper.
-func NewTrackedConn(ctx context.Context, agentType, workdir string) (*Conn, error) {
-	logger.Debugf(ctx, "[ACP] creating Conn for agentType=%s workdir=%s", agentType, workdir)
+func NewTrackedConn(ctx context.Context, aiProviderType, workdir string) (*Conn, error) {
+	logger.Debugf(ctx, "[ACP] creating Conn for aiProviderType=%s workdir=%s", aiProviderType, workdir)
 	if isConnPoolClosing() {
 		return nil, errConnPoolClosing
 	}
@@ -337,7 +337,7 @@ func NewTrackedConn(ctx context.Context, agentType, workdir string) (*Conn, erro
 	createCtx, createCancel := context.WithTimeout(context.WithoutCancel(ctx), createTimeout)
 	defer createCancel()
 
-	conn, err := NewConn(createCtx, agentType, workdir)
+	conn, err := NewConn(createCtx, aiProviderType, workdir)
 	if err != nil {
 		return nil, err
 	}
@@ -352,16 +352,16 @@ func NewTrackedConn(ctx context.Context, agentType, workdir string) (*Conn, erro
 //
 // Unlike NewTrackedConn it does NOT detach from the caller's cancellation
 // signal. A probe deliberately sets a tight deadline (see
-// backend/services/agent/probe.acpProbeTimeout) that must bound BOTH subprocess
+// backend/services/aiprovider/probe.acpProbeTimeout) that must bound BOTH subprocess
 // startup + initialize handshake AND the throwaway session/new that follows,
-// so an agent that is installed but not logged in — and therefore never
-// answers session/new — can't wedge the probe or the /agent/list request that
+// so an AI Provider that is installed but not logged in — and therefore never
+// answers session/new — can't wedge the probe or the /ai-provider/list request that
 // triggered it. NewTrackedConn preserves an earlier deadline but deliberately
 // ignores direct cancellation for shared creation; a probe must honor both.
 //
 // The returned Conn is not registered for idle reaping: probe callers Close it
 // immediately after reading its session info.
-func NewProbeConn(ctx context.Context, agentType, workdir string) (*Conn, error) {
+func NewProbeConn(ctx context.Context, aiProviderType, workdir string) (*Conn, error) {
 	if isConnPoolClosing() {
 		return nil, errConnPoolClosing
 	}
@@ -370,29 +370,29 @@ func NewProbeConn(ctx context.Context, agentType, workdir string) (*Conn, error)
 		ctx, cancel = context.WithTimeout(ctx, connCreateTimeout)
 		defer cancel()
 	}
-	return newConn(ctx, agentType, workdir, connOptions{noBrowser: true})
+	return newConn(ctx, aiProviderType, workdir, connOptions{noBrowser: true})
 }
 
-// NewConn starts an ACP agent subprocess and completes the initialize
+// NewConn starts an ACP AI Provider subprocess and completes the initialize
 // handshake. Caller is responsible for tracking the returned Conn for idle
 // reaping if desired; most callers should use NewTrackedConn instead.
-func NewConn(ctx context.Context, agentType, workdir string) (*Conn, error) {
-	return newConn(ctx, agentType, workdir, connOptions{})
+func NewConn(ctx context.Context, aiProviderType, workdir string) (*Conn, error) {
+	return newConn(ctx, aiProviderType, workdir, connOptions{})
 }
 
-func newConn(ctx context.Context, agentType, workdir string, options connOptions) (*Conn, error) {
-	if strings.TrimSpace(agentType) == "" {
-		return nil, fmt.Errorf("agentType is empty")
+func newConn(ctx context.Context, aiProviderType, workdir string, options connOptions) (*Conn, error) {
+	if strings.TrimSpace(aiProviderType) == "" {
+		return nil, fmt.Errorf("aiProviderType is empty")
 	}
-	if !IsAllowedAgentCommand(agentType) {
-		return nil, fmt.Errorf("agentType %q is not in the allowed list; allowed commands: %v", agentType, AllowedAgentCommands())
+	if !IsAllowedAIProviderCommand(aiProviderType) {
+		return nil, fmt.Errorf("aiProviderType %q is not in the allowed list; allowed commands: %v", aiProviderType, AllowedAIProviderCommands())
 	}
 	program := ""
 	var args []string
-	envKey := agentType
+	envKey := aiProviderType
 	var runtimeEnv []EnvVar
 	overrideEnv := false
-	if runtimeDefinition, ok := AgentRuntime(agentType); ok {
+	if runtimeDefinition, ok := AIProviderRuntime(aiProviderType); ok {
 		program = runtimeDefinition.Program
 		args = runtimeDefinition.Args
 		runtimeEnv = runtimeDefinition.Env
@@ -401,9 +401,9 @@ func newConn(ctx context.Context, agentType, workdir string, options connOptions
 			envKey = runtimeDefinition.EnvKey
 		}
 	} else {
-		// Compatibility path for legacy sessions. New Agent bindings always use
-		// RegisterAgentRuntime and preserve argv boundaries end to end.
-		parts := strings.Fields(agentType)
+		// Compatibility path for legacy sessions. New AI Provider bindings always use
+		// RegisterAIProviderRuntime and preserve argv boundaries end to end.
+		parts := strings.Fields(aiProviderType)
 		program = parts[0]
 		args = parts[1:]
 	}
@@ -413,7 +413,7 @@ func newConn(ctx context.Context, agentType, workdir string, options connOptions
 		return nil, err
 	}
 	defer releaseCreation()
-	cmd.Env = append(executil.AgentEnv(cmd, nil), ACPChildMarkerEnv+"="+ACPChildMarkerValue)
+	cmd.Env = append(executil.AIProviderEnv(cmd, nil), ACPChildMarkerEnv+"="+ACPChildMarkerValue)
 	cmd.SysProcAttr = sysProcAttr()
 
 	extras := runtimeEnv
@@ -430,7 +430,7 @@ func newConn(ctx context.Context, agentType, workdir string, options connOptions
 			count++
 		}
 		if count > 0 {
-			logger.Debugf(ctx, "[ACP] injecting %d env vars for agent %s", count, agentType)
+			logger.Debugf(ctx, "[ACP] injecting %d env vars for AI Provider %s", count, aiProviderType)
 		}
 	}
 
@@ -456,7 +456,7 @@ func newConn(ctx context.Context, agentType, workdir string, options connOptions
 	if err := cmd.Start(); err != nil {
 		_ = stdin.Close()
 		_ = stdout.Close()
-		return nil, fmt.Errorf("failed to start acp agent: %w", err)
+		return nil, fmt.Errorf("failed to start acp AI Provider: %w", err)
 	}
 
 	c := &Conn{
@@ -508,17 +508,17 @@ func newConn(ctx context.Context, agentType, workdir string, options connOptions
 		c.Close()
 		return nil, fmt.Errorf("acp initialize failed: %w, stderr: %s", err, stderrBuf.String())
 	}
-	logger.Debugf(ctx, "[ACP] connected to agentType=%s initResp=%s", agentType, json.String(initResp))
+	logger.Debugf(ctx, "[ACP] connected to aiProviderType=%s initResp=%s", aiProviderType, json.String(initResp))
 	c.authMethods = initResp.AuthMethods
 
 	// Record resume support so the reconnect path can prefer session/resume
 	// (no history replay) over session/load (replays history via
 	// session/update, which our stream handler would mis-attribute as new
 	// output). The capability uses {}-as-presence semantics: a non-nil
-	// Resume pointer means the agent supports session/resume.
-	c.supportsResume = initResp.AgentCapabilities.SessionCapabilities.Resume != nil
-	logger.Infof(ctx, "[ACP] capabilities: agentType=%s loadSession=%v resume=%v",
-		agentType, initResp.AgentCapabilities.LoadSession, c.supportsResume)
+	// Resume pointer means the AI Provider supports session/resume.
+	c.supportsResume = initResp.AIProviderCapabilities.SessionCapabilities.Resume != nil
+	logger.Infof(ctx, "[ACP] capabilities: aiProviderType=%s loadSession=%v resume=%v",
+		aiProviderType, initResp.AIProviderCapabilities.LoadSession, c.supportsResume)
 
 	runtimeMaintenance.Lock()
 	if runtimeMaintenance.blocked[envKey] || ctx.Err() != nil {
@@ -535,8 +535,8 @@ func newConn(ctx context.Context, agentType, workdir string, options connOptions
 }
 
 type initializeResponse struct {
-	ProtocolVersion   int                      `json:"protocolVersion"`
-	AgentInfo         *acpsdk.Implementation   `json:"agentInfo,omitempty"`
-	AgentCapabilities acpsdk.AgentCapabilities `json:"agentCapabilities"`
-	AuthMethods       []AuthMethod             `json:"authMethods"`
+	ProtocolVersion        int                      `json:"protocolVersion"`
+	AIProviderInfo         *acpsdk.Implementation   `json:"agentInfo,omitempty"`
+	AIProviderCapabilities acpsdk.AgentCapabilities `json:"agentCapabilities"`
+	AuthMethods            []AuthMethod             `json:"authMethods"`
 }

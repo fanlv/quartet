@@ -211,7 +211,7 @@ export interface CommandSystemMessageEvent extends BaseEvent {
   action?: CommandAction;
 }
 
-export type AgentEvent =
+export type AIProviderEvent =
   | RunStartedEvent
   | RunFinishedEvent
   | RunErrorEvent

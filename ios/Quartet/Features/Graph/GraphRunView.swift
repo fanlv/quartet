@@ -350,7 +350,7 @@ struct GraphRunView: View {
             instances: snapshot?.instances,
             edges: snapshot?.edges,
             eventCount: snapshot?.eventCount,
-            agents: snapshot?.agents
+            aiProviders: snapshot?.aiProviders
         )
     }
 
@@ -418,8 +418,8 @@ private struct GraphRunConfigurationEditorView: View {
     let onSaved: (GraphRunSummary) -> Void
 
     @State private var config: GraphConfig
-    @State private var agents: [AgentSummary] = []
-    @State private var agentPreferences: [String: AgentPreferences] = [:]
+    @State private var aiProviders: [AIProviderSummary] = []
+    @State private var aiProviderPreferences: [String: AIProviderPreferences] = [:]
     @State private var editingNodeID: String?
     @State private var showsGlobalEditor = false
     @State private var saving = false
@@ -486,8 +486,8 @@ private struct GraphRunConfigurationEditorView: View {
                    let node = config.nodes.first(where: { $0.id == nodeID }) {
                     GraphNodeConfigurationView(
                         node: nodeBinding,
-                        agents: agents,
-                        agentPreferences: agentPreferences,
+                        aiProviders: aiProviders,
+                        aiProviderPreferences: aiProviderPreferences,
                         editingRestriction: restriction(for: node)
                     )
                     .quartetSheetStyle()
@@ -502,7 +502,7 @@ private struct GraphRunConfigurationEditorView: View {
                     .quartetSheetStyle()
             }
         }
-        .task { await loadAgentConfiguration() }
+        .task { await loadAIProviderConfiguration() }
     }
 
     private var workspaceRoot: String? {
@@ -686,12 +686,12 @@ private struct GraphRunConfigurationEditorView: View {
         return trimmed.isEmpty ? fallback : trimmed.replacingOccurrences(of: "\n", with: " ")
     }
 
-    private func loadAgentConfiguration() async {
+    private func loadAIProviderConfiguration() async {
         do {
-            async let loadedAgents = appModel.agentCatalog()
-            async let loadedPreferences = appModel.agentPreferences()
-            agents = try await loadedAgents
-            agentPreferences = try await loadedPreferences
+            async let loadedAIProviders = appModel.aiProviderCatalog()
+            async let loadedPreferences = appModel.aiProviderPreferences()
+            aiProviders = try await loadedAIProviders
+            aiProviderPreferences = try await loadedPreferences
         } catch is CancellationError {
             return
         } catch {
@@ -890,7 +890,7 @@ private enum GraphAction: String, Identifiable, Equatable {
     }
     var hint: String {
         self == .sessionStop
-            ? "继续当前 Session 的后续步骤，在需要新建 Agent Session 前停止。".localizedForApp
+            ? "继续当前 Session 的后续步骤，在需要新建 AI 提供商 Session 前停止。".localizedForApp
             : ""
     }
     var isDestructive: Bool { self == .stop }

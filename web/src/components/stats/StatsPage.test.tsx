@@ -43,9 +43,9 @@ describe('StatsPage token trend accessibility', () => {
       byWorkspace: [{ workspaceId: 'example', workspaceName: 'Example', ...totals(600, 60) }],
       byModel: [],
       byTool: [],
-      dashboard: { hourly: false, totals: { tokens: 0 }, agents: {}, models: [], periods: [] },
+      dashboard: { hourly: false, totals: { tokens: 0 }, aiProviders: {}, models: [], periods: [] },
       activity: {
-        hourly: false, totals: totals(600, 60), detailedTurns: 3, agentTokens: {},
+        hourly: false, totals: totals(600, 60), detailedTurns: 3, aiProviderTokens: {},
         periods: daily.map((period) => ({ ...period, startAt: Date.parse(period.date), detailedTurns: 1 })),
       },
       note: 'stats.tokensLocalEstimateNote',

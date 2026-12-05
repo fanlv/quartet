@@ -12,9 +12,9 @@
 # init and detached from the old backend's process tree before it runs.
 #
 # It kills ONLY the single old backend process that holds the port — never the
-# whole process tree. The backend's descendants (agent/job shells, ACP
+# whole process tree. The backend's descendants (AI Provider/job shells, ACP
 # subprocesses, and any in-program caller that triggered this restart) must
-# survive; tree-killing here would SIGTERM the very agent/shell that asked for
+# survive; tree-killing here would SIGTERM the very AI Provider/shell that asked for
 # the restart. Orphaned descendants are reparented to init and reclaimed by the
 # new instance's startup cleanup (CleanupOrphanedConns + ACP orphan scan).
 

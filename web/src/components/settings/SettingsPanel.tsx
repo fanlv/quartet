@@ -5,18 +5,18 @@ import { UserManagement } from './UserManagement';
 import { RoleManagement } from './RoleManagement';
 import { PromptSettings } from './PromptSettings';
 import { SkillSettings } from './SkillSettings';
-import { AgentInstallSettings } from './AgentInstallSettings';
+import { AIProviderInstallSettings } from './AIProviderInstallSettings';
 import { CodexAccountsSettings } from './CodexAccountsSettings';
 import { ACPSettings } from './ACPSettings';
-import { AgentDefaultsSettings } from './AgentDefaultsSettings';
-import { AgentRoleSettings } from './AgentRoleSettings';
+import { AIProviderDefaultsSettings } from './AIProviderDefaultsSettings';
+import { AIProviderRoleSettings } from './AIProviderRoleSettings';
 import { LarkSettings } from './LarkSettings';
 import { WeChatSettings } from './WeChatSettings';
 import { WorkspacesSettings } from './WorkspacesSettings';
 import { LogsSettings } from './LogsSettings';
 import { DataManagementSettings } from './DataManagementSettings';
 import { APNSSettings } from './APNSSettings';
-import { AgentProxySettings } from './AgentProxySettings';
+import { AIProviderProxySettings } from './AIProviderProxySettings';
 import { MessagePresetSettings } from './MessagePresetSettings';
 import type { SettingsTab } from './Settings';
 import './WeChatSettings.css';
@@ -50,16 +50,16 @@ export function SettingsPanel({
       return <PromptSettings />;
     case 'skill':
       return <SkillSettings workspaceId={workspaceId} />;
-    case 'agents':
-      return <AgentInstallSettings onOpenCodexAccounts={onOpenCodexAccounts} />;
+    case 'aiProviders':
+      return <AIProviderInstallSettings onOpenCodexAccounts={onOpenCodexAccounts} />;
     case 'codex':
       return <CodexAccountsSettings onChanged={onSettingsChanged} />;
-    case 'agent-env':
+    case 'ai-provider-env':
       return <ACPSettings />;
-    case 'agent-defaults':
-      return <AgentDefaultsSettings />;
-    case 'agent-roles':
-      return <AgentRoleSettings />;
+    case 'ai-provider-defaults':
+      return <AIProviderDefaultsSettings />;
+    case 'ai-provider-roles':
+      return <AIProviderRoleSettings />;
     case 'lark':
       return <LarkSettings />;
     case 'wechat':
@@ -67,7 +67,7 @@ export function SettingsPanel({
     case 'storage':
       return <DataManagementSettings onHistoryChanged={onSettingsChanged} />;
     case 'proxy':
-      return <AgentProxySettings />;
+      return <AIProviderProxySettings />;
     case 'apns':
       return <APNSSettings />;
     case 'logs':

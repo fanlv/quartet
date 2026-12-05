@@ -11,7 +11,7 @@ import (
 
 	"github.com/cloudwego/hertz/pkg/app"
 	"github.com/cloudwego/hertz/pkg/route/param"
-	"github.com/fanlv/quartet/backend/services/agent/acp"
+	"github.com/fanlv/quartet/backend/services/aiprovider/acp"
 	graphsvc "github.com/fanlv/quartet/backend/services/graph"
 	jobsvc "github.com/fanlv/quartet/backend/services/job"
 	"github.com/fanlv/quartet/backend/services/session"
@@ -287,7 +287,7 @@ func TestDeleteMarkedJob_CleansSessionCreatedByConcurrentResume(t *testing.T) {
 		},
 	}
 	h := &Handler{
-		jobService: jobs, graphService: graphs, acpAgentService: acp.NewACPService(),
+		jobService: jobs, graphService: graphs, acpAIProviderService: acp.NewACPService(),
 		sessionServices: map[string]*sessionEntry{job.ID: newSessionEntry(sessions)},
 	}
 
@@ -570,12 +570,12 @@ func TestJobDelete_RunningGraphJoinsSchedulerBeforeRemovingDirectory(t *testing.
 		Workdir:     workspace.Workdir,
 		Nodes: []model.GraphNode{
 			{ID: "start", Type: model.GraphNodeTypeStart},
-			{ID: "agent", Type: model.GraphNodeTypePrompt, Config: model.GraphNodeConfig{Prompt: "wait", AgentType: "test"}},
+			{ID: "aiProvider", Type: model.GraphNodeTypePrompt, Config: model.GraphNodeConfig{Prompt: "wait", AIProviderType: "test"}},
 			{ID: "end", Type: model.GraphNodeTypeEnd},
 		},
 		Edges: []model.GraphEdge{
-			{ID: "start-agent", SourceNodeID: "start", TargetNodeID: "agent"},
-			{ID: "agent-end", SourceNodeID: "agent", TargetNodeID: "end"},
+			{ID: "start-ai-provider", SourceNodeID: "start", TargetNodeID: "aiProvider"},
+			{ID: "ai-provider-end", SourceNodeID: "aiProvider", TargetNodeID: "end"},
 		},
 	}
 	run, err := graphs.StartRun(ctx, &model.StartGraphRunRequest{
@@ -595,8 +595,8 @@ func TestJobDelete_RunningGraphJoinsSchedulerBeforeRemovingDirectory(t *testing.
 	}
 	h := &Handler{
 		jobService: jobs, graphService: graphs, workspaceService: workspaces,
-		acpAgentService: acp.NewACPService(),
-		sessionServices: map[string]*sessionEntry{job.ID: newSessionEntry(sessions)},
+		acpAIProviderService: acp.NewACPService(),
+		sessionServices:      map[string]*sessionEntry{job.ID: newSessionEntry(sessions)},
 	}
 	c := requestContextWithParam("jobId", job.ID)
 	deleteDone := make(chan struct{})
@@ -685,12 +685,12 @@ func TestJobDelete_RunningScheduledGraphSignalsDoneExactlyOnce(t *testing.T) {
 		WorkspaceID: workspace.ID, Workdir: workspace.Workdir,
 		Nodes: []model.GraphNode{
 			{ID: "start", Type: model.GraphNodeTypeStart},
-			{ID: "agent", Type: model.GraphNodeTypePrompt, Config: model.GraphNodeConfig{Prompt: "wait", AgentType: "test"}},
+			{ID: "aiProvider", Type: model.GraphNodeTypePrompt, Config: model.GraphNodeConfig{Prompt: "wait", AIProviderType: "test"}},
 			{ID: "end", Type: model.GraphNodeTypeEnd},
 		},
 		Edges: []model.GraphEdge{
-			{ID: "start-agent", SourceNodeID: "start", TargetNodeID: "agent"},
-			{ID: "agent-end", SourceNodeID: "agent", TargetNodeID: "end"},
+			{ID: "start-ai-provider", SourceNodeID: "start", TargetNodeID: "aiProvider"},
+			{ID: "ai-provider-end", SourceNodeID: "aiProvider", TargetNodeID: "end"},
 		},
 	}
 	_, err = graphs.StartRun(ctx, &model.StartGraphRunRequest{
@@ -707,7 +707,7 @@ func TestJobDelete_RunningScheduledGraphSignalsDoneExactlyOnce(t *testing.T) {
 
 	h := &Handler{
 		jobService: jobs, graphService: graphs, workspaceService: workspaces,
-		acpAgentService: acp.NewACPService(), sessionServices: map[string]*sessionEntry{},
+		acpAIProviderService: acp.NewACPService(), sessionServices: map[string]*sessionEntry{},
 	}
 	c := requestContextWithParam("jobId", job.ID)
 	deleted := make(chan struct{})

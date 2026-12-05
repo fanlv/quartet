@@ -18,8 +18,8 @@ struct SettingsView: View {
                     connectionSection
                     accountPreferencesSection
                     notificationsSection
-                    if model.can("agent.read") {
-                        agentSection
+                    if model.can("ai-provider.read") {
+                        aiProviderSection
                     }
                     workspaceResourcesSection
                     if model.can("system.manage") {
@@ -145,14 +145,14 @@ struct SettingsView: View {
         }
     }
 
-    private var agentSection: some View {
-        settingsSection("Agent 管理") {
+    private var aiProviderSection: some View {
+        settingsSection("AI 提供商") {
             settingsLink(
                 title: "安装与升级",
                 icon: "arrow.down.circle",
-                identifier: "settings-agent-catalog"
-            ) { AgentCatalogSettingsView() }
-            if model.can("agent.manage") {
+                identifier: "settings-ai-provider-catalog"
+            ) { AIProviderCatalogSettingsView() }
+            if model.can("ai-provider.manage") {
                 settingsDivider
                 settingsLink(
                     title: "Codex 账号",
@@ -165,20 +165,20 @@ struct SettingsView: View {
                 settingsLink(
                     title: "环境变量",
                     icon: "key",
-                    identifier: "settings-agent-environment"
-                ) { AgentEnvSettingsView() }
+                    identifier: "settings-ai-provider-environment"
+                ) { AIProviderEnvSettingsView() }
                 settingsDivider
                 settingsLink(
                     title: "默认参数",
                     icon: "slider.horizontal.3",
-                    identifier: "settings-agent-defaults"
-                ) { AgentDefaultsSettingsView() }
+                    identifier: "settings-ai-provider-defaults"
+                ) { AIProviderDefaultsSettingsView() }
                 settingsDivider
                 settingsLink(
                     title: "角色分工",
                     icon: "person.2.badge.gearshape",
-                    identifier: "settings-agent-roles"
-                ) { AgentRoleSettingsView() }
+                    identifier: "settings-ai-provider-roles"
+                ) { AIProviderRoleSettingsView() }
             }
         }
     }
@@ -220,7 +220,7 @@ struct SettingsView: View {
 
     private var systemSection: some View {
         settingsSection("系统管理") {
-            settingsLink(title: "代理", icon: "network", identifier: "settings-agent-proxy") { AgentProxySettingsView() }
+            settingsLink(title: "代理", icon: "network", identifier: "settings-ai-provider-proxy") { AIProviderProxySettingsView() }
             settingsDivider
             settingsLink(
                 title: "数据管理",
@@ -468,7 +468,7 @@ struct SettingsView: View {
         @ViewBuilder destination: () -> Destination
     ) -> some View {
         NavigationLink {
-            AgentSettingsDestination(title: title, content: destination)
+            AIProviderSettingsDestination(title: title, content: destination)
         } label: {
             settingsRow(title, icon: icon)
         }

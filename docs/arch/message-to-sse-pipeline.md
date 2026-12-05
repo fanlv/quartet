@@ -1,7 +1,7 @@
 # 用户消息 → SSE 推送链路
 
-> 范围：从前端发送一条用户消息，到 SSE 把 agent 产生的事件实时推回前端的完整调用链。
-> 适用：所有 Agent统一走 ACP 子进程一条接入路径，共用同一套事件 buffer 与 SSE 通道。
+> 范围：从前端发送一条用户消息，到 SSE 把 AI 提供商产生的事件实时推回前端的完整调用链。
+> 适用：所有 AI 提供商统一走 ACP 子进程一条接入路径，共用同一套事件 buffer 与 SSE 通道。
 > 关联：`docs/feature-2026-05-13-sse-event-buffer-detail.md`（事件 buffer 重构方案，本架构落地于该方案之上）。
 
 ---
@@ -17,7 +17,7 @@
 | SSE **推送**（当前设计 / 恢复语义 / 慢客户端） | [sse-event-buffer-design.md](./sse-event-buffer-design.md) |
 | SSE 推送**演进背景**（旧链路问题与重构方向） | [sse-event-buffer-history.md](./sse-event-buffer-history.md) |
 | **Graph 运行**的存储与实时流差异 | [graph-run-message-storage-and-live-flow.md](./graph-run-message-storage-and-live-flow.md) |
-| **ACP 分支**特有链路（session 初始化 / 子进程握手 / prompt 发送 / 事件翻译） | [acp-agent-message-flow.md](./acp-agent-message-flow.md) |
+| **ACP 分支**特有链路（session 初始化 / 子进程握手 / prompt 发送 / 事件翻译） | [acp-ai-provider-message-flow.md](./acp-ai-provider-message-flow.md) |
 
 ---
 
@@ -31,14 +31,14 @@
 └──────────────┘
        ▲                                                      │
        │                                                      ▼
-[8] SSE Writer ◄── [7] EventBus / Buffer ◄── [6] agentEventHandler ◄── [5] ACP runner
+[8] SSE Writer ◄── [7] EventBus / Buffer ◄── [6] aiProviderEventHandler ◄── [5] ACP runner
                                                   (agui.EventHandler   异步 goroutine
                                                    的实现)
 ```
 
 发送消息接口、首屏快照接口、事件订阅接口是 **三条独立** 的 HTTP 通道：
 
-- 发送接口立即返回 200，agent 真正的执行在后台 goroutine 中进行；
+- 发送接口立即返回 200，AI 提供商真正的执行在后台 goroutine 中进行；
 - 进入页面 / 刷新 / 410 fallback 时先调 `GET /api/v1/job/:jobId` 拿到 `(messages, job, lastEventSeq)`（响应是 `Job` 字段平铺 + `lastEventSeq` 一起的扁平 envelope，由 `JobGet` handler 经 `GetWithSnapshotSeq` 同时取出），UI 据此完整重建首屏；
 - 客户端再以 `lastEventSeq` 作为 `Last-Event-ID` 起点订阅 SSE，得到此后的实时增量；
 - 短暂断线重连不重拉快照，直接用客户端记住的最后一条事件 id 续传。
@@ -53,7 +53,7 @@
 |---|---|---|
 | 路由注册 | `backend/cmd/web/api.go` | `POST /:jobId/message` → `Handler.JobMessage` |
 | Handler | `backend/cmd/web/handler/job_message.go` `JobMessage` | 解析请求、`/command` 快速路径分流、把消息落入 `user_input` 仓库 |
-| 参数构造 | `job_message.go` `prepareJobSend → prepareJobMessage → prepareInteractiveRun` | 拼装发送参数：agentType / modelId / acpMode / sessionId / 多模态消息 |
+| 参数构造 | `job_message.go` `prepareJobSend → prepareJobMessage → prepareInteractiveRun` | 拼装发送参数：aiProviderType / modelId / acpMode / sessionId / 多模态消息 |
 | 构造 runner | `backend/cmd/web/handler/job_runner.go` `newJobRunner` | 把 Handler 包装成 service 层依赖的 `JobRunner` 接口 |
 | 触发执行 | `jobService.SendMessage` | **此时 HTTP 已可返回 200** |
 
@@ -62,21 +62,21 @@
 | 步骤 | 位置 | 职责 |
 |---|---|---|
 | 入口 | `backend/services/job/executor_run.go` `SendMessage` | 校验 Job 状态、置 Running、按写入顺序契约先落 `job.json` 再发布 `JOB_STARTED` |
-| 起 goroutine | `runInteractive` | 真正的 agent 执行从这里开始 **异步运行** |
-| 单轮执行 | `backend/services/job/executor_step.go` `executeAgentTurn` | 执行一次 Agent turn，按写入顺序契约维护 `job.json` 与事件 buffer |
+| 起 goroutine | `runInteractive` | 真正的 AI 提供商执行从这里开始 **异步运行** |
+| 单轮执行 | `backend/services/job/executor_step.go` `executeAIProviderTurn` | 执行一次 AI 提供商 turn，按写入顺序契约维护 `job.json` 与事件 buffer |
 
 ### ③ Iteration 收敛到 ACP
 
 | 步骤 | 位置 | 职责 |
 |---|---|---|
 | 入口 | `backend/cmd/web/handler/job_runner.go` `RunIteration` | 取 Session（必要时从磁盘 reload），统一走 ACP 路径 |
-| ACP 执行 | `backend/cmd/web/handler/agent_run.go` `runACPInternal` | 取 ACP agent lease → 按 modelId / acpMode / jobId 执行 |
+| ACP 执行 | `backend/cmd/web/handler/ai_provider_run.go` `runACPInternal` | 取 ACP AI 提供商 lease → 按 modelId / acpMode / jobId 执行 |
 
-**关键约定**：所有 Agent都是 ACP 子进程，注入同一个 `agentEventHandler` 实例，产出的事件 schema 完全一致，前端无需区分 agent 类型。
+**关键约定**：所有 AI 提供商都是 ACP 子进程，注入同一个 `aiProviderEventHandler` 实例，产出的事件 schema 完全一致，前端无需区分 AI 提供商类型。
 
 ### ④ EventHandler → model.Event
 
-`backend/services/job/agent_event_handler.go` 实现 `agui.EventHandler` 接口，把回调转换成统一的 `model.Event`：
+`backend/services/job/ai_provider_event_handler.go` 实现 `agui.EventHandler` 接口，把回调转换成统一的 `model.Event`：
 
 | EventHandler 回调 | 对应 model.Event 类型 |
 |---|---|
@@ -127,8 +127,8 @@
 
 ## 3. 关键约束 & 易踩坑点
 
-1. **HTTP 200 与执行解耦**：发送消息接口立即返回，agent 在后台 goroutine 中跑；前端必须先订阅好 SSE 才能看到推送，否则只能靠下次刷新走快照路径补回首屏 state。
-2. **handler 共用**：所有 agent 共用同一个 `agentEventHandler`，前端拿到的事件 schema 完全一致，不区分 agent 类型。
+1. **HTTP 200 与执行解耦**：发送消息接口立即返回，AI 提供商在后台 goroutine 中跑；前端必须先订阅好 SSE 才能看到推送，否则只能靠下次刷新走快照路径补回首屏 state。
+2. **handler 共用**：所有 AI 提供商共用同一个 `aiProviderEventHandler`，前端拿到的事件 schema 完全一致，不区分 AI 提供商类型。
 3. **流式来源**：真正吐 token 的是各 ACP 子进程；quartet 侧只负责把 ACP 事件翻译成 UI 语义。
 4. **thought 没有独立事件类型**：复用 `TEXT_MESSAGE_*`，靠 `external.isThinking` 区分；前端渲染时必须读这个字段。
 5. **写入顺序契约**（关键）：
@@ -152,11 +152,11 @@
 | 发送消息 Handler | `backend/cmd/web/handler/job_message.go` |
 | 首屏快照 Handler | `backend/cmd/web/handler/job_lifecycle.go` |
 | Job Runner 适配 | `backend/cmd/web/handler/job_runner.go` |
-| Agent 入口 | `backend/cmd/web/handler/agent_run.go` |
+| AI 提供商入口 | `backend/cmd/web/handler/ai_provider_run.go` |
 | Job Service - 异步调度 | `backend/services/job/executor_run.go` |
-| Job Service - Agent turn | `backend/services/job/executor_step.go` |
-| ACP Agent 会话与运行 | `backend/services/agent/acp/` |
-| EventHandler 实现 | `backend/services/job/agent_event_handler.go` |
+| Job Service - AI Provider turn | `backend/services/job/executor_step.go` |
+| ACP AI 提供商会话与运行 | `backend/services/aiprovider/acp/` |
+| EventHandler 实现 | `backend/services/job/ai_provider_event_handler.go` |
 | Event Buffer / 分类 GC | `backend/services/job/event_buffer.go` |
 | EventBus / Pub/Sub | `backend/services/job/executor_pubsub.go` |
 | SSE Handler | `backend/cmd/web/handler/job_lifecycle.go` |

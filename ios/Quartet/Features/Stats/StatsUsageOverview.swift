@@ -34,8 +34,8 @@ struct StatsUsageOverview: View {
     @State private var detail: Detail = .models
 
     let report: UsageDashboardReport
-    let agentId: String
-    let agents: [String: UsageDashboardAgent]
+    let aiProviderId: String
+    let aiProviders: [String: UsageDashboardAIProvider]
     let showIcons: Bool
 
     private enum Detail: String, CaseIterable {
@@ -43,20 +43,20 @@ struct StatsUsageOverview: View {
     }
 
     private var totals: UsageDashboardTotals {
-        agentId.isEmpty ? report.totals : report.agents[agentId] ?? .empty
+        aiProviderId.isEmpty ? report.totals : report.aiProviders[aiProviderId] ?? .empty
     }
 
     private var series: [StatsUsageSeries] {
         let colors = [QuartetTheme.primaryText, QuartetTheme.chartBlue, QuartetTheme.accentDeep,
                       QuartetTheme.chartViolet, QuartetTheme.chartOrange, QuartetTheme.chartRose]
-        return report.agents.sorted { a, b in
+        return report.aiProviders.sorted { a, b in
             a.value.tokens == b.value.tokens ? a.key < b.key : a.value.tokens > b.value.tokens
         }.enumerated().compactMap { index, entry in
-            guard agentId.isEmpty || agentId == entry.key else { return nil }
+            guard aiProviderId.isEmpty || aiProviderId == entry.key else { return nil }
             return StatsUsageSeries(
                 id: entry.key,
-                title: entry.key.isEmpty ? "未记录 Agent".localized(in: locale) : agents[entry.key]?.displayName ?? entry.key,
-                icon: showIcons ? agents[entry.key]?.iconUrl : nil,
+                title: entry.key.isEmpty ? "未记录 AI 提供商".localized(in: locale) : aiProviders[entry.key]?.displayName ?? entry.key,
+                icon: showIcons ? aiProviders[entry.key]?.iconUrl : nil,
                 color: entry.key.isEmpty ? QuartetTheme.secondaryText : colors[index % colors.count],
                 totals: entry.value
             )
@@ -80,7 +80,7 @@ struct StatsUsageOverview: View {
                 layout {
                     headline.frame(maxWidth: sizeClass == .regular ? 270 : .infinity, alignment: .leading)
                     StatsUsageTrend(periods: report.periods, series: series, hourly: report.hourly)
-                        .id("\(agentId):\(report.hourly)")
+                        .id("\(aiProviderId):\(report.hourly)")
                 }
                 summary
                 categories
@@ -106,7 +106,7 @@ struct StatsUsageOverview: View {
                 }
                 .font(.quartet(.detail))
                 .foregroundStyle(QuartetTheme.secondaryText)
-                .accessibilityHint("按 Agent 提供的金额或公开 API 标准费率估算。".localized(in: locale))
+                .accessibilityHint("按 AI 提供商提供的金额或公开 API 标准费率估算。".localized(in: locale))
                 let unpricedTokens = totals.tokens - (totals.cost?.pricedTokens ?? 0)
                 if unpricedTokens > 0 {
                     Text(String(
@@ -124,7 +124,7 @@ struct StatsUsageOverview: View {
                         Circle().fill(entry.color).frame(width: 7, height: 7)
                             .accessibilityHidden(true)
                         if let icon = entry.icon, icon.hasPrefix("/api/v1/icon?") {
-                            AgentIdentityIcon(iconUrl: icon)
+                            AIProviderIdentityIcon(iconUrl: icon)
                         }
                         Text(entry.title)
                         Spacer(minLength: 6)
@@ -248,19 +248,19 @@ struct StatsUsageOverview: View {
                 .foregroundStyle(QuartetTheme.secondaryText)
 
                 if detail == .models {
-                    let visible = report.models.filter { agentId.isEmpty || $0.agentId == agentId }.sorted {
+                    let visible = report.models.filter { aiProviderId.isEmpty || $0.aiProviderId == aiProviderId }.sorted {
                         let a = $0.totals.cost?.total ?? -1, b = $1.totals.cost?.total ?? -1
                         return a == b ? $0.totals.tokens > $1.totals.tokens : a > b
                     }
                     ForEach(Array(visible.enumerated()), id: \.offset) { _, row in
-                        let agent = series.first(where: { $0.id == row.agentId })
-                        detailRow(label: StatsFormat.modelName(row.modelId, locale: locale), totals: row.totals, agent: agent)
+                        let aiProvider = series.first(where: { $0.id == row.aiProviderId })
+                        detailRow(label: StatsFormat.modelName(row.modelId, locale: locale), totals: row.totals, aiProvider: aiProvider)
                     }
                 } else {
                     ForEach(report.periods.reversed()) { period in
-                        let usage = agentId.isEmpty ? period.totals : period.agents?[agentId] ?? .empty
+                        let usage = aiProviderId.isEmpty ? period.totals : period.aiProviders?[aiProviderId] ?? .empty
                         if usage.tokens > 0 || usage.sessions != nil {
-                            detailRow(label: period.label(hourly: report.hourly, full: true, locale: locale), totals: usage, agent: nil)
+                            detailRow(label: period.label(hourly: report.hourly, full: true, locale: locale), totals: usage, aiProvider: nil)
                         }
                     }
                 }
@@ -269,18 +269,18 @@ struct StatsUsageOverview: View {
     }
 
     @ViewBuilder
-    private func detailRow(label: String, totals: UsageDashboardTotals, agent: StatsUsageSeries?) -> some View {
+    private func detailRow(label: String, totals: UsageDashboardTotals, aiProvider: StatsUsageSeries?) -> some View {
         GridRow {
             VStack(alignment: .leading, spacing: 3) {
                 Text(label).fontWeight(.medium).fixedSize(horizontal: false, vertical: true)
-                if let agent {
-                    Text(agent.title)
+                if let aiProvider {
+                    Text(aiProvider.title)
                         .font(.quartet(.compact))
                         .foregroundStyle(QuartetTheme.secondaryText)
                 }
                 if let share = share(totals), share > 0 {
                     GeometryReader { proxy in
-                        Capsule().fill(agent?.color ?? QuartetTheme.primaryText)
+                        Capsule().fill(aiProvider?.color ?? QuartetTheme.primaryText)
                             .frame(width: min(140, proxy.size.width) * share)
                     }
                     .frame(height: 2)
@@ -409,7 +409,7 @@ private struct StatsUsageTrend: View {
             StatsTrendPlotSeries(
                 id: entry.id, color: entry.color,
                 values: periods.map { period in
-                    guard let totals = period.agents?[entry.id] else { return 0 }
+                    guard let totals = period.aiProviders?[entry.id] else { return 0 }
                     return totals.cost?.total
                 }
             )
@@ -454,7 +454,7 @@ private struct StatsUsageTrend: View {
     }
 
     private func caption(_ entry: StatsUsageSeries, _ period: UsageDashboardPeriod) -> String {
-        let value = period.agents?[entry.id].map { $0.cost?.total } ?? 0
+        let value = period.aiProviders?[entry.id].map { $0.cost?.total } ?? 0
         return "\(entry.title) \(StatsFormat.cost(value, locale: locale))"
     }
 }

@@ -11,7 +11,7 @@ import (
 )
 
 // AuthMethod describes the authentication options advertised by an ACP peer.
-// An omitted type indicates an agent-handled authentication method.
+// An omitted type indicates an ai-provider-handled authentication method.
 type AuthMethod struct {
 	ID          string            `json:"id"`
 	Name        string            `json:"name"`
@@ -43,8 +43,8 @@ func (c *Conn) AuthMethods() []AuthMethod {
 // is an explicit, separately cancellable action. Terminal methods are executed
 // by the user in an interactive terminal on the backend host; they are never
 // incorrectly sent to the authenticate RPC.
-func NewAuthenticationConn(ctx context.Context, agentType, workdir string, output func(string), link func(string, string)) (*Conn, error) {
-	return newConn(ctx, agentType, workdir, connOptions{noBrowser: true, onOutput: output, onAuthLink: link})
+func NewAuthenticationConn(ctx context.Context, aiProviderType, workdir string, output func(string), link func(string, string)) (*Conn, error) {
+	return newConn(ctx, aiProviderType, workdir, connOptions{noBrowser: true, onOutput: output, onAuthLink: link})
 }
 
 func (c *Conn) Authenticate(ctx context.Context, methodID string) error {
@@ -56,7 +56,7 @@ func (c *Conn) Authenticate(ctx context.Context, methodID string) error {
 		}
 	}
 	if !found {
-		return fmt.Errorf("ACP agent did not advertise an agent authentication method %q", methodID)
+		return fmt.Errorf("ACP AI Provider did not advertise an AI Provider authentication method %q", methodID)
 	}
 	err := c.conn.SendRequestNoResult(ctx, acpsdk.AgentMethodAuthenticate, acpsdk.AuthenticateRequest{MethodId: acpsdk.AuthMethodId(methodID)})
 	if err != nil {

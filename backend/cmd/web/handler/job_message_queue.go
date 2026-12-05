@@ -60,7 +60,7 @@ func (h *Handler) prepareQueuedJobDispatch(ctx context.Context, jobID string, it
 		return nil, nil, job.ErrJobNotFound
 	}
 	req := model.JobMessageRequest{
-		Messages: item.Messages, ModelID: item.ModelID, AgentType: item.AgentType,
+		Messages: item.Messages, ModelID: item.ModelID, AIProviderType: item.AIProviderType,
 		SessionID: item.SessionID, ClientMessageID: item.ID, ACPMode: item.ACPMode,
 		ACPThoughtLevel: item.ACPThoughtLevel, BypassCommand: item.BypassCommand,
 	}
@@ -71,15 +71,15 @@ func (h *Handler) prepareQueuedJobDispatch(ctx context.Context, jobID string, it
 	opts.FromMessageQueue = true
 
 	runner := newJobRunner(h, j)
-	if item.AgentID != "" && item.AgentRevision != "" {
-		binding, found, resolveErr := h.agentCatalog.ResolveBinding(ctx, item.AgentID, item.AgentRevision)
+	if item.AIProviderID != "" && item.AIProviderRevision != "" {
+		binding, found, resolveErr := h.aiProviderCatalog.ResolveBinding(ctx, item.AIProviderID, item.AIProviderRevision)
 		if resolveErr != nil {
 			return nil, nil, resolveErr
 		}
 		if !found {
 			return nil, nil, job.ErrJobNotRunnable
 		}
-		if err := h.validateInteractiveExecutionAgent(ctx, binding.AgentID, binding.Revision); err != nil {
+		if err := h.validateInteractiveExecutionAIProvider(ctx, binding.AIProviderID, binding.Revision); err != nil {
 			return nil, nil, err
 		}
 		if opts.SessionID != "" {
@@ -87,32 +87,32 @@ func (h *Handler) prepareQueuedJobDispatch(ctx context.Context, jobID string, it
 			if !exists {
 				return nil, nil, fmt.Errorf("session %s was not found", opts.SessionID)
 			}
-			sessionAgentID, sessionRevision := session.AgentID, session.AgentRevision
-			if sessionAgentID == "" || sessionRevision == "" {
-				legacy, legacyFound, legacyErr := h.agentCatalog.ResolveLegacyBinding(ctx, session.Type)
+			sessionAIProviderID, sessionRevision := session.AIProviderID, session.AIProviderRevision
+			if sessionAIProviderID == "" || sessionRevision == "" {
+				legacy, legacyFound, legacyErr := h.aiProviderCatalog.ResolveLegacyBinding(ctx, session.Type)
 				if legacyErr != nil {
 					return nil, nil, legacyErr
 				}
 				if legacyFound {
-					sessionAgentID, sessionRevision = legacy.AgentID, legacy.Revision
+					sessionAIProviderID, sessionRevision = legacy.AIProviderID, legacy.Revision
 				}
 			}
-			if sessionAgentID != binding.AgentID || sessionRevision != binding.Revision {
+			if sessionAIProviderID != binding.AIProviderID || sessionRevision != binding.Revision {
 				if item.SessionID != "" {
-					return nil, nil, fmt.Errorf("session %s does not match queued AgentID %s revision %s", opts.SessionID, binding.AgentID, binding.Revision)
+					return nil, nil, fmt.Errorf("session %s does not match queued AIProviderID %s revision %s", opts.SessionID, binding.AIProviderID, binding.Revision)
 				}
-				// The client selected an Agent revision but did not pin a session.
+				// The client selected an AI Provider revision but did not pin a session.
 				// A later queue item may have advanced the Job's latest session, so
 				// create a new session bound to the originally accepted revision.
 				opts.SessionID = ""
 			}
 		}
-		releaseExecution, acquired := h.agentExecutions.acquireExecution(binding.AgentID)
+		releaseExecution, acquired := h.aiProviderExecutions.acquireExecution(binding.AIProviderID)
 		if !acquired {
 			return nil, nil, job.ErrJobNotRunnable
 		}
 		runner.holdPreparedExecution(releaseExecution)
-		opts.AgentBinding = &binding
+		opts.AIProviderBinding = &binding
 	}
 	runner.prepareAccepted = func(acceptedCtx context.Context, acceptedJobID string) error {
 		if opts.SessionID != "" {

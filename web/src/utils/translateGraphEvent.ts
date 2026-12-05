@@ -1,5 +1,5 @@
 import {
-  AgentEvent,
+  AIProviderEvent,
   EventTypeEnum,
   MessageRoleEnum,
   ToolCallStatusEnum,
@@ -14,14 +14,14 @@ import {
 } from '../types';
 import type { GraphEvent } from '../types/graph';
 
-// translateGraphEvent maps a graph run's agent-level GraphEvent (the
-// agentMessage* / agentThought* / agentTool* token stream the backend writes to
+// translateGraphEvent maps a graph run's ai-provider-level GraphEvent (the
+// aiProviderMessage* / aiProviderThought* / aiProviderTool* token stream the backend writes to
 // the run's event JSONL — see backend/services/graph/runtime.go graphEventHandler) into
-// the generic AgentEvent shape that useJobChat's handleEvent already knows how
+// the generic AIProviderEvent shape that useJobChat's handleEvent already knows how
 // to render. Feeding the translated event through handleEvent reuses the entire
-// agent streaming pipeline (per-id bubble creation, thinking vs. content
+// AI Provider streaming pipeline (per-id bubble creation, thinking vs. content
 // routing, tool bubble lifecycle, Finished-status guards, id dedup), so graph
-// agent nodes stream token-by-token through the same chat renderer.
+// AI Provider nodes stream token-by-token through the same chat renderer.
 //
 // Returns null for events that carry no chat payload (lifecycle, edge/variable,
 // log/error, token usage) — those are handled by the caller's reconcile path.
@@ -30,7 +30,7 @@ import type { GraphEvent } from '../types/graph';
 // persists to the session transcript (Extra[msg_id]/[thought_msg_id]) and
 // returns from the history API, so a live bubble and its later history reload
 // share an id and dedup cleanly.
-export function translateGraphEvent(ev: GraphEvent): AgentEvent | null {
+export function translateGraphEvent(ev: GraphEvent): AIProviderEvent | null {
   const p = ev.payload ?? {};
   const sessionId = p.sessionId;
   // Every chat bubble must be tagged with a session so the message-list filter
@@ -46,7 +46,7 @@ export function translateGraphEvent(ev: GraphEvent): AgentEvent | null {
   };
 
   switch (ev.type) {
-    case 'agentMessageStart':
+    case 'aiProviderMessageStart':
       return {
         ...base,
         type: EventTypeEnum.TEXT_MESSAGE_START,
@@ -55,7 +55,7 @@ export function translateGraphEvent(ev: GraphEvent): AgentEvent | null {
         external: { isThinking: false },
       } as TextMessageStartEvent;
 
-    case 'agentMessageDelta':
+    case 'aiProviderMessageDelta':
       return {
         ...base,
         type: EventTypeEnum.TEXT_MESSAGE_CONTENT,
@@ -65,7 +65,7 @@ export function translateGraphEvent(ev: GraphEvent): AgentEvent | null {
         external: { isThinking: false },
       } as TextMessageContentEvent;
 
-    case 'agentMessageEnd':
+    case 'aiProviderMessageEnd':
       return {
         ...base,
         type: EventTypeEnum.TEXT_MESSAGE_END,
@@ -74,7 +74,7 @@ export function translateGraphEvent(ev: GraphEvent): AgentEvent | null {
         external: { isThinking: false },
       } as TextMessageEndEvent;
 
-    case 'agentThoughtStart':
+    case 'aiProviderThoughtStart':
       return {
         ...base,
         type: EventTypeEnum.TEXT_MESSAGE_START,
@@ -83,7 +83,7 @@ export function translateGraphEvent(ev: GraphEvent): AgentEvent | null {
         external: { isThinking: true },
       } as TextMessageStartEvent;
 
-    case 'agentThoughtDelta':
+    case 'aiProviderThoughtDelta':
       return {
         ...base,
         type: EventTypeEnum.TEXT_MESSAGE_CONTENT,
@@ -93,7 +93,7 @@ export function translateGraphEvent(ev: GraphEvent): AgentEvent | null {
         external: { isThinking: true },
       } as TextMessageContentEvent;
 
-    case 'agentThoughtEnd':
+    case 'aiProviderThoughtEnd':
       return {
         ...base,
         type: EventTypeEnum.TEXT_MESSAGE_END,
@@ -102,7 +102,7 @@ export function translateGraphEvent(ev: GraphEvent): AgentEvent | null {
         external: { isThinking: true },
       } as TextMessageEndEvent;
 
-    case 'agentToolStart':
+    case 'aiProviderToolStart':
       return {
         ...base,
         type: EventTypeEnum.TOOL_CALL_START,
@@ -111,7 +111,7 @@ export function translateGraphEvent(ev: GraphEvent): AgentEvent | null {
         toolCallStatus: mapToolStatus(p.status),
       } as ToolCallStartEvent;
 
-    case 'agentToolArgs':
+    case 'aiProviderToolArgs':
       return {
         ...base,
         type: EventTypeEnum.TOOL_CALL_ARGS,
@@ -121,8 +121,8 @@ export function translateGraphEvent(ev: GraphEvent): AgentEvent | null {
         toolCallStatus: mapToolStatus(p.status),
       } as ToolCallArgsEvent;
 
-    case 'agentToolResult':
-      // The backend reuses agentToolResult for both the normal terminal result
+    case 'aiProviderToolResult':
+      // The backend reuses aiProviderToolResult for both the normal terminal result
       // and the late "stitched" rewrite of a bubble that was already flushed as
       // a Placeholder. The stitched variant MUST map to TOOL_CALL_STITCHED —
       // that is the only handler that rewrites an already-Finished bubble in
@@ -146,7 +146,7 @@ export function translateGraphEvent(ev: GraphEvent): AgentEvent | null {
         toolCallStatus: mapToolStatus(p.status),
       } as ToolCallResultEvent;
 
-    case 'agentToolEnd': {
+    case 'aiProviderToolEnd': {
       const status = mapToolStatus(p.status);
       const evt: ToolCallEndEvent = {
         ...base,
@@ -162,7 +162,7 @@ export function translateGraphEvent(ev: GraphEvent): AgentEvent | null {
       return evt;
     }
 
-    // agentTokenUsage is intentionally dropped: feeding it as a token_usage
+    // aiProviderTokenUsage is intentionally dropped: feeding it as a token_usage
     // CUSTOM event would make the chat header's total jump around as parallel
     // graph nodes stream. Per-session token counts still arrive via the
     // reconcile/history path.

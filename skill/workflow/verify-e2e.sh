@@ -29,23 +29,23 @@ echo "$MINIMAL" | qwf validate >/dev/null 2>&1 && pass "minimal valid" || fail "
 echo "[2] validate: pure start->end should be invalid"
 echo "$BAD" | qwf validate >/dev/null 2>&1 && fail "pure start->end should be rejected" || pass "invalid config rejected"
 
-echo "[3] create: makes a type=agent workflow"
+echo "[3] create: makes a type=cli workflow"
 OUT="$(echo "$MINIMAL" | qwf create --name "ZZ-e2e-$$" 2>/dev/null)"
 ID="$(echo "$OUT" | python3 -c "import sys,json;print(json.load(sys.stdin)['id'])")"
 TYPE="$(echo "$OUT" | python3 -c "import sys,json;print(json.load(sys.stdin)['type'])")"
 [ -n "$ID" ] || fail "create returned no id"
-[ "$TYPE" = "agent" ] && pass "created $ID type=agent" || fail "expected type=agent, got '$TYPE'"
+[ "$TYPE" = "cli" ] && pass "created $ID type=cli" || fail "expected type=cli, got '$TYPE'"
 
-echo "[4] list --type agent: includes the new workflow"
-qwf list --type agent 2>/dev/null | grep -q "$ID" && pass "appears in agent list" || fail "missing from agent list"
+echo "[4] list --type cli: includes the new workflow"
+qwf list --type cli 2>/dev/null | grep -q "$ID" && pass "appears in CLI-managed list" || fail "missing from AI Provider list"
 
 echo "[5] list --type user: must NOT include it"
-qwf list --type user 2>/dev/null | grep -q "$ID" && fail "agent wf leaked into user list" || pass "not in user list"
+qwf list --type user 2>/dev/null | grep -q "$ID" && fail "CLI-managed workflow appeared into user list" || pass "not in user list"
 
-echo "[6] update: rename succeeds on agent workflow"
+echo "[6] update: rename succeeds on AI Provider workflow"
 qwf update "$ID" --name "ZZ-e2e-$$-renamed" >/dev/null 2>&1 && pass "update accepted" || fail "update should succeed"
 
-echo "[7] delete: removes the agent workflow"
+echo "[7] delete: removes the AI Provider workflow"
 qwf delete "$ID" >/dev/null 2>&1 && pass "delete accepted" || fail "delete should succeed"
 qwf list --type all 2>/dev/null | grep -q "$ID" && fail "still listed after delete" || pass "gone after delete"
 

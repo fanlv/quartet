@@ -38,15 +38,15 @@ const (
 	// settingsFile is the filename for general settings
 	settingsFile = "settings.json"
 
-	// agentCatalogFile stores the durable custom-agent directory. Built-in
+	// aiProviderCatalogFile stores custom AI providers. Built-in
 	// entries remain code-owned and are merged by the catalog service.
-	agentCatalogFile = "agents.json"
+	aiProviderCatalogFile = "ai-providers.json"
 
 	// recentDirsFile is the filename for recent directory history
 	recentDirsFile = "recent-dirs.json"
 
 	// acpProbeCacheFile stores the last successfully refreshed ACP selector
-	// snapshot so the Home agent list does not wait for subprocess cold starts.
+	// snapshot so the Home AI Provider list does not wait for subprocess cold starts.
 	acpProbeCacheFile = "acp-probe.json"
 
 	// jobMetaFile is the filename for job metadata
@@ -296,13 +296,13 @@ func SettingsConfigFile() (string, error) {
 	return filepath.Join(dir, settingsFile), nil
 }
 
-// AgentCatalogFile returns the persistent custom-agent catalog path.
-func AgentCatalogFile() (string, error) {
+// AIProviderCatalogFile returns the persistent custom AI provider catalog path.
+func AIProviderCatalogFile() (string, error) {
 	dir, err := QuartetDataDir()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(dir, agentCatalogFile), nil
+	return filepath.Join(dir, aiProviderCatalogFile), nil
 }
 
 // RecentDirsFile returns the runtime recent-directory state file.
@@ -389,7 +389,7 @@ func WorkspaceMessagePresetsFile(workspaceID string) (string, error) {
 
 // GraphRunDir returns the runtime artifact directory for a GraphRun bound to a
 // Job: {LOCAL_MEMORY}/quartet/data/workspaces/{wsID}/jobs/{jobID}/graph_run/.
-// The run data lives with the Job, not in the global agent directory.
+// The run data lives with the Job, not in the global AI Provider directory.
 func GraphRunDir(wsID, jobID string) string {
 	return filepath.Join(LocalJobDirInWorkspace(wsID, jobID), graphRunDir)
 }

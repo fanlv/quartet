@@ -101,7 +101,7 @@ func TestParseASCIIControls(t *testing.T) {
 // web/src/utils/commands.ts isKnownCommand), so "/job\tlist" IS a known command
 // there: the chat page skips the optimistic user bubble and waits for the
 // command result. The backend must agree, otherwise the text is forwarded to
-// the Agent as a regular message and the user sees nothing.
+// the AI Provider as a regular message and the user sees nothing.
 
 func TestParseTabSeparator(t *testing.T) {
 	cmd, args := Parse("/workspace\tlist")

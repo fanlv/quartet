@@ -34,7 +34,7 @@
 
 | 场景 | 基准字号 |
 | --- | --- |
-| 聊天消息正文（用户和 Agent） | 13px |
+| 聊天消息正文（用户和 AI 提供商） | 13px |
 | 聊天 Markdown 标题 | H1 19px，H2 17px，H3 15px，H4–H6 14px |
 | 聊天代码块正文 | 13px，视口宽度不超过 768px 时 12px |
 | 聊天时间戳与发送状态 | 10px |
@@ -78,13 +78,13 @@
 - 占位提示默认使用 14px，且不超过所在输入框的字号。
 - 键盘焦点清晰可见。
 
-## Agent 和模型选择
+## AI 提供商和模型选择
 
-各页面以首页为准，复用共享的 Agent 和模型选择组件。触发按钮、图标、下拉菜单和选中状态的样式保持一致。 [共享选择组件](../web/src/components/AgentModelPicker.tsx)
+各页面以首页为准，复用共享的 AI 提供商和模型选择组件。触发按钮、图标、下拉菜单和选中状态的样式保持一致。 [共享选择组件](../web/src/components/AIProviderModelPicker.tsx)
 
-## Agent 用量展示
+## AI 提供商用量展示
 
-用量卡片先显示 CLI 版本，再显示套餐、额度或金额。 [AgentUsageCard](../web/src/components/AgentUsageCard.tsx)
+用量卡片先显示 CLI 版本，再显示套餐、额度或金额。 [AIProviderUsageCard](../web/src/components/AIProviderUsageCard.tsx)
 
 用量统一展示已用比例或金额。Web 和 iOS 的 Codex 账号页使用横向进度条展示已用比例，并显示百分比和已有的支出金额。聊天栏使用圆环，窗口时长放在环内，圆弧随已用比例增长。 [Codex 用量组件](../web/src/components/CodexUsageIndicators.tsx)
 

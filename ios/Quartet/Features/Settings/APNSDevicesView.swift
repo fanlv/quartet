@@ -28,10 +28,10 @@ struct APNSDevicesView: View {
                 case .success(let settings):
                     content(settings)
                 case .failure(let error):
-                    AgentSettingsLoadFailure(detail: (error as? APIError)?.detail ?? String(reflecting: error), onRetry: reload)
+                    AIProviderSettingsLoadFailure(detail: (error as? APIError)?.detail ?? String(reflecting: error), onRetry: reload)
                 }
             } else {
-                AgentSettingsLoadingView(title: "正在加载 APNs 设备…")
+                AIProviderSettingsLoadingView(title: "正在加载 APNs 设备…")
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -58,7 +58,7 @@ struct APNSDevicesView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 12) {
                 if let error = settings.configurationError {
-                    AgentSettingsMessageView(kind: .failure, text: error)
+                    AIProviderSettingsMessageView(kind: .failure, text: error)
                 }
                 if settings.devices.isEmpty {
                     Text("暂无已登记设备")
@@ -67,7 +67,7 @@ struct APNSDevicesView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 ForEach(settings.devices) { device in
-                    AgentSettingsCard {
+                    AIProviderSettingsCard {
                         Text(device.deviceModel ?? "iOS 设备".localized(in: locale))
                             .font(.quartet(.regular, weight: .semibold))
                             .foregroundStyle(QuartetTheme.primaryText)

@@ -10,7 +10,7 @@ struct ScheduledTasksView: View {
     @State private var schedules: [ScheduleInfo] = []
     @State private var workflows: [GraphWorkflowSummary] = []
     @State private var warnings: [GraphWorkflowWarning] = []
-    @State private var agents: [AgentSummary] = []
+    @State private var aiProviders: [AIProviderSummary] = []
     @State private var isLoading = true
     @State private var editingSchedule: ScheduleInfo?
     @State private var isCreating = false
@@ -144,7 +144,7 @@ struct ScheduledTasksView: View {
                     VStack(alignment: .leading, spacing: 12) {
                         Text(schedule.name).font(.quartet(.regular, weight: .semibold))
                         Text(schedule.prompt ?? [workflowName(for: schedule), schedule.workflowVersion].compactMap { $0 }.joined(separator: " · "))
-                        Text([schedule.workspaceId, schedule.workdir, schedule.agentId, schedule.modelId].compactMap { $0 }.joined(separator: " · "))
+                        Text([schedule.workspaceId, schedule.workdir, schedule.aiProviderId, schedule.modelId].compactMap { $0 }.joined(separator: " · "))
                         Text([schedule.runAt ?? schedule.cronExpr, schedule.timeZone, schedule.endDate].compactMap { $0 }.joined(separator: " · "))
                         Button("确认并启用") { pendingEnable = nil; toggle(schedule) }
                             .accessibilityIdentifier("schedule-confirm-enable")
@@ -267,7 +267,7 @@ struct ScheduledTasksView: View {
             workflows: workflows,
             warnings: warnings,
             workspaces: model.workspaces,
-            agents: agents,
+            aiProviders: aiProviders,
             canExecute: canExecute,
             onPreview: { request in try await model.apiClient().previewSchedule(id: schedule?.id, body: request) },
             onSave: { request in try await save(schedule, request: request) }
@@ -292,10 +292,10 @@ struct ScheduledTasksView: View {
                 }
                 warnings = workflowsResponse.warnings ?? []
             }
-            if model.can("agent.read") {
-                let response = try await client.agents()
+            if model.can("ai-provider.read") {
+                let response = try await client.aiProviders()
                 guard !Task.isCancelled else { return }
-                agents = response.agentList
+                aiProviders = response.aiProviderList
             }
         } catch {
             guard !Task.isCancelled else { return }
@@ -403,7 +403,7 @@ struct ScheduledTasksView: View {
                     sessionCount: detail.sessionCount,
                     scheduleId: detail.scheduleId,
                     shareToken: nil,
-                    agentId: detail.initialAgentId,
+                    aiProviderId: detail.initialAIProviderId,
                     acpMode: detail.initialAcpMode,
                     acpThoughtLevel: detail.initialAcpThoughtLevel
                 )
@@ -678,7 +678,7 @@ private struct ScheduleActionsSheet: View {
                     if let workdir = schedule.workdir { LabeledContent("工作目录", value: workdir) }
                     if let workspace = schedule.workspaceId { LabeledContent("工作区", value: workspace) }
                     if let workflow = schedule.graphWorkflowId { LabeledContent("Graph Workflow", value: workflow) }
-                    if let agent = schedule.agentId { LabeledContent("Agent", value: agent) }
+                    if let aiProvider = schedule.aiProviderId { LabeledContent("提供商", value: aiProvider) }
                     if let model = schedule.modelId { LabeledContent("模型", value: model) }
                     if schedule.kind == "prompt" {
                         LabeledContent("运行超时", value: String(schedule.timeout ?? 0))
@@ -806,7 +806,7 @@ private struct ScheduleEditorView: View {
     let workflows: [GraphWorkflowSummary]
     let warnings: [GraphWorkflowWarning]
     let workspaces: [WorkspaceSummary]
-    let agents: [AgentSummary]
+    let aiProviders: [AIProviderSummary]
     let canExecute: (String?) -> Bool
     let onPreview: (ScheduleMutationRequest) async throws -> ScheduleInfo
     let onSave: (ScheduleMutationRequest) async throws -> Void
@@ -818,7 +818,7 @@ private struct ScheduleEditorView: View {
     @State private var graphWorkflowId: String
     @State private var kind: String
     @State private var prompt: String
-    @State private var agentId: String
+    @State private var aiProviderId: String
     @State private var modelId: String
     @State private var workdir: String
     @State private var single: Bool
@@ -840,7 +840,7 @@ private struct ScheduleEditorView: View {
         workflows: [GraphWorkflowSummary],
         warnings: [GraphWorkflowWarning],
         workspaces: [WorkspaceSummary],
-        agents: [AgentSummary],
+        aiProviders: [AIProviderSummary],
         canExecute: @escaping (String?) -> Bool,
         onPreview: @escaping (ScheduleMutationRequest) async throws -> ScheduleInfo,
         onSave: @escaping (ScheduleMutationRequest) async throws -> Void
@@ -849,7 +849,7 @@ private struct ScheduleEditorView: View {
         self.workflows = workflows
         self.warnings = warnings
         self.workspaces = workspaces
-        self.agents = agents
+        self.aiProviders = aiProviders
         self.canExecute = canExecute
         self.onPreview = onPreview
         self.onSave = onSave
@@ -861,7 +861,7 @@ private struct ScheduleEditorView: View {
         _graphWorkflowId = State(initialValue: schedule?.graphWorkflowId ?? "")
         _kind = State(initialValue: schedule?.kind ?? "graph")
         _prompt = State(initialValue: schedule?.prompt ?? "")
-        _agentId = State(initialValue: schedule?.agentId ?? "")
+        _aiProviderId = State(initialValue: schedule?.aiProviderId ?? "")
         _modelId = State(initialValue: schedule?.modelId ?? "")
         _workdir = State(initialValue: schedule?.workdir ?? "")
         _single = State(initialValue: schedule?.runAt != nil)
@@ -882,7 +882,7 @@ private struct ScheduleEditorView: View {
                         editorCard("确认执行配置", systemImage: "checkmark.circle") {
                             Text(preview.name)
                             Text(preview.prompt ?? [selectedWorkflow?.name ?? preview.graphWorkflowId, preview.workflowVersion].compactMap { $0 }.joined(separator: " · "))
-                            Text([preview.workspaceId, preview.workdir, preview.agentId, preview.modelId].compactMap { $0 }.joined(separator: " · "))
+                            Text([preview.workspaceId, preview.workdir, preview.aiProviderId, preview.modelId].compactMap { $0 }.joined(separator: " · "))
                             Text([timerPlan(preview), preview.timeZone, preview.endDate].compactMap { $0 }.joined(separator: " · "))
                             LabeledContent("最大并发", value: String(preview.maxConcurrent ?? 1))
                             LabeledContent("最大执行次数", value: String(preview.maxRuns ?? 0))
@@ -908,9 +908,9 @@ private struct ScheduleEditorView: View {
                                     .padding(12)
                                     .background(QuartetTheme.elevated, in: RoundedRectangle(cornerRadius: 12))
                                     .accessibilityIdentifier("schedule-prompt")
-                                selectionField(title: "Agent", value: selectedAgent?.displayName ?? (agentId.isEmpty ? "工作区默认值" : agentId),
-                                               identifier: "schedule-agent") { picker = .agent }
-                                if selectedAgent?.models?.availableModels.isEmpty == false {
+                                selectionField(title: "提供商", value: selectedAIProvider?.displayName ?? (aiProviderId.isEmpty ? "工作区默认值" : aiProviderId),
+                                               identifier: "schedule-ai-provider") { picker = .aiProvider }
+                                if selectedAIProvider?.models?.availableModels.isEmpty == false {
                                     selectionField(title: "模型", value: modelId.isEmpty ? "工作区默认值" : modelId,
                                                    identifier: "schedule-model") { picker = .model }
                                 } else {
@@ -1027,18 +1027,18 @@ private struct ScheduleEditorView: View {
         .onChange(of: kind) { _, newKind in
             if schedule == nil { enabled = canExecute(newKind) }
         }
-        .onChange(of: agentId) { _, _ in modelId = "" }
+        .onChange(of: aiProviderId) { _, _ in modelId = "" }
         .onChange(of: frequency) { _, rule in if !rule.isEmpty { cronExpr = rule } }
         .onAppear { if schedule == nil { enabled = canExecute(kind) } }
         .sheet(item: $picker) { target in
             switch target {
-            case .agent:
-                ScheduleChoiceSheet(title: "选择 Agent", choices: defaultChoice + agents.map {
+            case .aiProvider:
+                ScheduleChoiceSheet(title: "选择 AI 提供商", choices: defaultChoice + aiProviders.map {
                     ScheduleChoice(id: $0.id, title: $0.displayName, detail: $0.id)
-                }, selection: $agentId, accessibilityPrefix: "schedule-agent-option")
+                }, selection: $aiProviderId, accessibilityPrefix: "schedule-ai-provider-option")
                     .presentationDetents([.medium, .large]).quartetSheetStyle()
             case .model:
-                ScheduleChoiceSheet(title: "选择模型", choices: defaultChoice + (selectedAgent?.models?.availableModels ?? []).map {
+                ScheduleChoiceSheet(title: "选择模型", choices: defaultChoice + (selectedAIProvider?.models?.availableModels ?? []).map {
                     ScheduleChoice(id: $0.id, title: $0.name, detail: $0.description)
                 }, selection: $modelId, accessibilityPrefix: "schedule-model-option")
                     .presentationDetents([.medium, .large]).quartetSheetStyle()
@@ -1067,7 +1067,7 @@ private struct ScheduleEditorView: View {
     private var defaultChoice: [ScheduleChoice] {
         [ScheduleChoice(id: "", title: "工作区默认值".localizedForApp, detail: nil)]
     }
-    private var selectedAgent: AgentSummary? { agents.first { $0.id == agentId } }
+    private var selectedAIProvider: AIProviderSummary? { aiProviders.first { $0.id == aiProviderId } }
     private var selectedWorkflow: GraphWorkflowSummary? { workflows.first { $0.id == graphWorkflowId } }
     private var selectedWorkspace: WorkspaceSummary? { workspaces.first { $0.id == workspaceId } }
     private var scheduleTimeZone: TimeZone { TimeZone(identifier: timeZone) ?? .current }
@@ -1276,7 +1276,7 @@ private struct ScheduleEditorView: View {
             workdir: workdir,
             maxConcurrent: maxConcurrent,
             timeout: timeout,
-            kind: kind, prompt: prompt, agentId: agentId, modelId: modelId,
+            kind: kind, prompt: prompt, aiProviderId: aiProviderId, modelId: modelId,
             runAt: single ? formatter.string(from: runAt) : "", timeZone: timeZone,
             endDate: single ? "" : endDate, maxRuns: single ? 0 : Int(maxRuns) ?? 0
         )
@@ -1309,7 +1309,7 @@ private struct ScheduleEditorView: View {
 }
 
 private enum SchedulePickerTarget: String, Identifiable {
-    case agent
+    case aiProvider
     case model
     case workflow
     case workspace
@@ -1877,7 +1877,7 @@ private struct TimerExecutionDetailView: View {
             if let workflow = config.graphWorkflowId { detailField("Graph Workflow", value: workflow) }
             if let version = config.workflowVersion { detailField("工作流版本", value: version) }
             if let workdir = config.workdir { detailField("工作目录", value: workdir) }
-            if let agent = config.agentId { detailField("Agent", value: agent) }
+            if let aiProvider = config.aiProviderId { detailField("提供商", value: aiProvider) }
             if let model = config.modelId { detailField("模型", value: model) }
             if let zone = config.timeZone { detailField("时区", value: zone) }
             detailField("执行计划", value: config.runAt.map { formattedTimerDate($0, zone: timeZone) } ?? config.cronExpr)

@@ -47,7 +47,7 @@ func (r *fileSettingsRepo) Get() (*model.Settings, error) {
 	}
 
 	var s model.Settings
-	if err := json.Unmarshal([]byte(result.Content), &s); err != nil {
+	if err := model.UnmarshalProviderJSON([]byte(result.Content), &s); err != nil {
 		backupCorruptFile(context.Background(), r.filePath, err)
 		return &model.Settings{}, fmt.Errorf("parse settings file failed: %w", err)
 	}

@@ -9,7 +9,7 @@ import (
 func TestJobInitialInteractiveConfigurationJSONRoundTrip(t *testing.T) {
 	want := &Job{
 		ID:                     "job-config",
-		InitialAgentID:         "claude",
+		InitialAIProviderID:    "claude",
 		FirstModelID:           "claude-sonnet",
 		InitialACPMode:         "plan",
 		InitialACPThoughtLevel: "high",
@@ -22,7 +22,7 @@ func TestJobInitialInteractiveConfigurationJSONRoundTrip(t *testing.T) {
 	if err := json.Unmarshal(data, &got); err != nil {
 		t.Fatalf("unmarshal Job: %v", err)
 	}
-	if got.InitialAgentID != want.InitialAgentID ||
+	if got.InitialAIProviderID != want.InitialAIProviderID ||
 		got.FirstModelID != want.FirstModelID ||
 		got.InitialACPMode != want.InitialACPMode ||
 		got.InitialACPThoughtLevel != want.InitialACPThoughtLevel {
@@ -33,7 +33,7 @@ func TestJobInitialInteractiveConfigurationJSONRoundTrip(t *testing.T) {
 	if err := json.Unmarshal([]byte(`{"id":"legacy","sessionIds":[]}`), &legacy); err != nil {
 		t.Fatalf("unmarshal legacy Job: %v", err)
 	}
-	if legacy.InitialAgentID != "" || legacy.InitialACPMode != "" || legacy.InitialACPThoughtLevel != "" {
+	if legacy.InitialAIProviderID != "" || legacy.InitialACPMode != "" || legacy.InitialACPThoughtLevel != "" {
 		t.Fatalf("legacy Job should keep zero-value initial configuration: %+v", legacy)
 	}
 }

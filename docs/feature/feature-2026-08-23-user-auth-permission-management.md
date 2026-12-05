@@ -6,7 +6,7 @@
 
 ## 1. 背景与目标
 
-Quartet 当前使用 `X_AGENT_AUTH` 环境变量和 `X-AGENT-AUTH` 请求头保护私有接口。该凭证只代表“知道共享密钥的调用方”，无法识别具体用户，也无法支持账号停用、角色分配和权限控制。
+Quartet 当前使用 共享密钥环境变量和请求头保护私有接口。该凭证只代表“知道共享密钥的调用方”，无法识别具体用户，也无法支持账号停用、角色分配和权限控制。
 
 本功能将引入完整的本地用户模块：
 
@@ -15,7 +15,7 @@ Quartet 当前使用 `X_AGENT_AUTH` 环境变量和 `X-AGENT-AUTH` 请求头保�
 - 管理员可以创建、编辑、停用、删除和重置其他用户。
 - 管理员可以创建角色并为角色分配权限，再把一个或多个角色授予用户。
 - 用户、角色和认证策略保存到 `LOCAL_MEMORY` 下的持久配置目录。
-- 彻底移除 `X_AGENT_AUTH`、`X-AGENT-AUTH` 以及 URL `token` 参数的私有接口鉴权能力。
+- 彻底移除 旧共享密钥的环境变量和请求头 以及 URL `token` 参数的私有接口鉴权能力。
 
 ## 2. 核心设计结论
 
@@ -114,10 +114,10 @@ Quartet 当前使用 `X_AGENT_AUTH` 环境变量和 `X-AGENT-AUTH` 请求头保�
 | `file.read` | 浏览、搜索、读取和下载文件，查看 Git 分支 |
 | `file.write` | 创建目录、写入和上传文件 |
 | `file.share` | 查看、创建和取消文件分享 |
-| `agent.read` | 查看 Agent、目录、显示信息、用量、版本和安装候选项 |
-| `agent.manage` | 安装、升级、卸载、自定义、恢复、删除和重新验证 Agent |
-| `config.read` | 查看 Quartet、Prompt 和 Agent 配置 |
-| `config.write` | 修改 Quartet、Prompt 和 Agent 配置 |
+| `ai-provider.read` | 查看 AI 提供商、目录、显示信息、用量、版本和安装候选项 |
+| `ai-provider.manage` | 安装、升级、卸载、自定义、恢复、删除和重新验证 AI 提供商 |
+| `config.read` | 查看 Quartet、Prompt 和 AI 提供商配置 |
+| `config.write` | 修改 Quartet、Prompt 和 AI 提供商配置 |
 | `im.read` | 查看微信账号、登录状态、待处理项和 outbox 状态 |
 | `im.manage` | 登录或退出微信、处理管理员与待处理项 |
 | `im.send` | 发送微信主动消息 |
@@ -135,7 +135,7 @@ Quartet 当前使用 `X_AGENT_AUTH` 环境变量和 `X-AGENT-AUTH` 请求头保�
 
 新增私有接口时必须在路由注册处显式声明一个权限 ID，或明确声明为“仅需登录态”的用户自助接口。未声明鉴权策略的私有接口必须拒绝注册或默认拒绝访问。读取与修改权限分开，不能只按 HTTP 方法推断权限，因为当前存在使用 `POST` 的查询接口。
 
-管理类与执行类权限依赖完成其操作所需的读取权限。例如 `job.execute` 依赖 `job.read`、`agent.read` 和 `workspace.read`，`users.manage` 依赖 `users.read` 和 `roles.read`，其他模块的 `write`、`manage`、`execute`、`share` 权限至少依赖同资源的 `read` 权限。保存自定义角色时若缺少依赖权限，系统必须拒绝并完整列出缺失项，不做静默补全。
+管理类与执行类权限依赖完成其操作所需的读取权限。例如 `job.execute` 依赖 `job.read`、`ai-provider.read` 和 `workspace.read`，`users.manage` 依赖 `users.read` 和 `roles.read`，其他模块的 `write`、`manage`、`execute`、`share` 权限至少依赖同资源的 `read` 权限。保存自定义角色时若缺少依赖权限，系统必须拒绝并完整列出缺失项，不做静默补全。
 
 ### 5.3 私有路由权限矩阵
 
@@ -152,15 +152,15 @@ Quartet 当前使用 `X_AGENT_AUTH` 环境变量和 `X-AGENT-AUTH` 请求头保�
 | `/api/v1/permissions`、`/api/v1/roles`、`/api/v1/roles/:roleId` | GET | `roles.read` |
 | `/api/v1/roles` | POST | `roles.manage` |
 | `/api/v1/roles/:roleId` | PUT、DELETE | `roles.manage` |
-| `/api/v1/icon` | GET | `agent.read` |
-| `/api/v1/agent/list`、`/api/v1/agent/catalog`、`/api/v1/agent/catalog/deleted`、`/api/v1/agent/catalog/:agentId` | GET | `agent.read` |
-| `/api/v1/agent/display-info/resolve` | POST | `agent.read` |
-| `/api/v1/agent/usage`、`/api/v1/agent/version`、`/api/v1/agent/versions`、`/api/v1/agent/install/candidates` | GET | `agent.read` |
-| `/api/v1/agent/config` | POST | `job.execute` |
-| `/api/v1/agent/install`、`/api/v1/agent/:agentId/upgrade`、`/api/v1/agent/:agentId/uninstall`、`/api/v1/agent/:agentId/revalidate` | POST | `agent.manage` |
-| `/api/v1/agent/custom`、`/api/v1/agent/custom/:agentId/restore`、`/api/v1/agent/custom/:agentId/delete` | POST | `agent.manage` |
-| `/api/v1/agent/custom/:agentId` | PUT | `agent.manage` |
-| `/api/v1/agent/custom/:agentId/delete-impact` | GET | `agent.manage` |
+| `/api/v1/icon` | GET | `ai-provider.read` |
+| `/api/v1/ai-provider/list`、`/api/v1/ai-provider/catalog`、`/api/v1/ai-provider/catalog/deleted`、`/api/v1/ai-provider/catalog/:aiProviderId` | GET | `ai-provider.read` |
+| `/api/v1/ai-provider/display-info/resolve` | POST | `ai-provider.read` |
+| `/api/v1/ai-provider/usage`、`/api/v1/ai-provider/version`、`/api/v1/ai-provider/versions`、`/api/v1/ai-provider/install/candidates` | GET | `ai-provider.read` |
+| `/api/v1/ai-provider/config` | POST | `job.execute` |
+| `/api/v1/ai-provider/install`、`/api/v1/ai-provider/:aiProviderId/upgrade`、`/api/v1/ai-provider/:aiProviderId/uninstall`、`/api/v1/ai-provider/:aiProviderId/revalidate` | POST | `ai-provider.manage` |
+| `/api/v1/ai-provider/custom`、`/api/v1/ai-provider/custom/:aiProviderId/restore`、`/api/v1/ai-provider/custom/:aiProviderId/delete` | POST | `ai-provider.manage` |
+| `/api/v1/ai-provider/custom/:aiProviderId` | PUT | `ai-provider.manage` |
+| `/api/v1/ai-provider/custom/:aiProviderId/delete-impact` | GET | `ai-provider.manage` |
 | `/api/v1/list-dir`、`/api/v1/file-exists`、`/api/v1/search-files`、`/api/v1/git-branch`、`/api/v1/serve-file` | GET | `file.read` |
 | `/api/v1/read-file` | POST | `file.read` |
 | `/api/v1/mkdir`、`/api/v1/write-file`、`/api/v1/upload-file` | POST | `file.write` |
@@ -169,9 +169,9 @@ Quartet 当前使用 `X_AGENT_AUTH` 环境变量和 `X-AGENT-AUTH` 请求头保�
 | `/api/v1/sessions/:sessionId/messages` | GET | `job.read` |
 | `/api/v1/prompt/get` | POST | `config.read` |
 | `/api/v1/prompt/save` | POST | `config.write` |
-| `/api/v1/config/settings/get`、`/api/v1/config/settings/title-generation-agent`、`/api/v1/config/settings/group-reply-agent`、`/api/v1/config/settings/im-session-agent` | GET | `config.read` |
+| `/api/v1/config/settings/get`、`/api/v1/config/settings/title-generation-ai-provider`、`/api/v1/config/settings/group-reply-ai-provider`、`/api/v1/config/settings/im-session-ai-provider` | GET | `config.read` |
 | `/api/v1/config/settings/save` | POST | `config.write` |
-| `/api/v1/config/settings/title-generation-agent`、`/api/v1/config/settings/group-reply-agent`、`/api/v1/config/settings/im-session-agent`、`/api/v1/config/settings/agent/:agentId/env`、`/api/v1/config/settings/agent/:agentId/prefs` | PUT | `config.write` |
+| `/api/v1/config/settings/title-generation-ai-provider`、`/api/v1/config/settings/group-reply-ai-provider`、`/api/v1/config/settings/im-session-ai-provider`、`/api/v1/config/settings/ai-provider/:aiProviderId/env`、`/api/v1/config/settings/ai-provider/:aiProviderId/prefs` | PUT | `config.write` |
 | `/api/v1/wechat/login/status`、`/api/v1/wechat/accounts`、`/api/v1/wechat/pending`、`/api/v1/wechat/outbox/status`、`/api/v1/wechat/outbox/:taskId` | GET | `im.read` |
 | `/api/v1/wechat/login/start`、`/api/v1/wechat/logout`、`/api/v1/wechat/pending/dismiss`、`/api/v1/wechat/admin/add`、`/api/v1/wechat/admin/remove` | POST | `im.manage` |
 | `/api/v1/wechat/send` | POST | `im.send` |
@@ -205,15 +205,15 @@ Quartet 当前使用 `X_AGENT_AUTH` 环境变量和 `X-AGENT-AUTH` 请求头保�
 | `/api/v1/file-share/get` | GET | `file.share` |
 | `/api/v1/file-share/create`、`/api/v1/file-share/delete` | POST | `file.share` |
 
-`/api/v1/health`、`/api/v1/auth/init`、`/api/v1/auth/login` 和 `/api/v1/public/*` 不属于私有权限矩阵，分别按健康检查、初始化、登录和分享凭证规则处理。`/api/v1/auth/verify` 由轻量的 `/api/v1/auth/me` 替代；`/auth/me` 只读取用户与权限信息，不得触发 Agent 探测或其他重型业务加载。
+`/api/v1/health`、`/api/v1/auth/init`、`/api/v1/auth/login` 和 `/api/v1/public/*` 不属于私有权限矩阵，分别按健康检查、初始化、登录和分享凭证规则处理。`/api/v1/auth/verify` 由轻量的 `/api/v1/auth/me` 替代；`/auth/me` 只读取用户与权限信息，不得触发 AI 提供商探测或其他重型业务加载。
 
 ### 5.4 默认角色权限
 
 | 角色 | 默认权限 |
 | --- | --- |
 | `admin` | 所有当前及未来权限 |
-| `member` | `workspace.read`、`workspace.write`、`job.read`、`job.execute`、`job.manage`、`job.share`、`workflow.read`、`workflow.write`、`workflow.execute`、`schedule.read`、`schedule.write`、`schedule.execute`、`file.read`、`file.write`、`file.share`、`agent.read`、`config.read`、`stats.read`、`logs.report`、`skills.read` |
-| `viewer` | `workspace.read`、`job.read`、`workflow.read`、`schedule.read`、`file.read`、`agent.read`、`config.read`、`stats.read`、`logs.report`、`skills.read` |
+| `member` | `workspace.read`、`workspace.write`、`job.read`、`job.execute`、`job.manage`、`job.share`、`workflow.read`、`workflow.write`、`workflow.execute`、`schedule.read`、`schedule.write`、`schedule.execute`、`file.read`、`file.write`、`file.share`、`ai-provider.read`、`config.read`、`stats.read`、`logs.report`、`skills.read` |
+| `viewer` | `workspace.read`、`job.read`、`workflow.read`、`schedule.read`、`file.read`、`ai-provider.read`、`config.read`、`stats.read`、`logs.report`、`skills.read` |
 
 ## 6. Cookie 会话与接口鉴权
 
@@ -243,10 +243,10 @@ Cookie 会被浏览器自动携带，因此所有会改变状态的私有请求�
 | 退出与当前用户信息 | 必须有有效登录 Cookie |
 | 用户与角色管理 | 必须有有效登录 Cookie，并具有对应管理权限 |
 
-所有原先受 `agentAuthMiddleware` 保护的接口都迁移到“会话认证 + 权限校验”。以下旧能力同步删除：
+所有原先受 旧共享密钥中间件 保护的接口都迁移到“会话认证 + 权限校验”。以下旧能力同步删除：
 
-- `X_AGENT_AUTH` 环境变量对 API 的鉴权作用。
-- `X-AGENT-AUTH` 请求头。
+- 旧共享密钥环境变量对 API 的鉴权作用。
+- 旧共享密钥请求头。
 - 私有资源通过 `?token=` 传递登录凭证的兼容路径。
 - Web localStorage 中的共享 Token 和全局请求头注入逻辑。
 - iOS Keychain 中的旧共享 Token。
@@ -323,7 +323,7 @@ $LOCAL_MEMORY/var/quartet/state/auth/sessions/
 ### 9.2 iOS
 
 - 连接页从“服务地址 + Token”调整为“服务地址 + 用户名 + 密码”。
-- 登录成功后使用系统 Cookie 存储；不再把 `X-AGENT-AUTH` Token 写入 Keychain。
+- 登录成功后使用系统 Cookie 存储；不再把 旧共享密钥 写入 Keychain。
 - Cookie 失效时回到登录页，保留服务地址和非敏感离线缓存，但不得继续展示为已连接。
 - iOS 暂不提供用户和角色管理界面；已登录用户仍受服务端权限控制，权限不足时展示完整错误。
 
@@ -332,7 +332,7 @@ $LOCAL_MEMORY/var/quartet/state/auth/sessions/
 - 新增登录、查看当前用户和退出命令。登录时交互式读取密码，避免密码进入 shell 历史。
 - 登录后按服务地址保存 Cookie 会话，文件权限仅允许当前系统用户读取。
 - 后续命令自动携带 Cookie 和需要的 CSRF 凭证。会话失效时明确提示重新登录。
-- 删除 `X_AGENT_AUTH` 的读取、帮助文案和请求头逻辑。非交互自动化首期不提供长期 API Key，需使用专门登录会话。
+- 删除 旧共享密钥环境变量 的读取、帮助文案和请求头逻辑。非交互自动化首期不提供长期 API Key，需使用专门登录会话。
 
 ## 10. 旧鉴权迁移清单
 
@@ -340,11 +340,11 @@ $LOCAL_MEMORY/var/quartet/state/auth/sessions/
 
 | 范围 | 必须完成的迁移 |
 | --- | --- |
-| 后端路由与配置 | 用登录会话和权限校验替换旧鉴权；删除 `X_AGENT_AUTH`、`X-AGENT-AUTH`、私有 URL `token`、旧鉴权探测字段和旧 CORS 请求头配置 |
+| 后端路由与配置 | 用登录会话和权限校验替换旧鉴权；删除 旧共享密钥的环境变量和请求头、私有 URL `token`、旧鉴权探测字段和旧 CORS 请求头配置 |
 | Web | 删除 localStorage Token、全局请求头注入和 Token 输入页；改为初始化、登录、当前用户和 Cookie 流程 |
 | iOS | 删除 Token 输入、Keychain Token 和请求头注入；改为用户名密码登录及系统 Cookie 会话 |
 | `quartet-cli` | 删除共享 Token 环境变量和请求头逻辑；增加按服务地址保存和使用登录 Cookie 的命令 |
-| 项目内 Skills | 更新 `skill/workflow`、`skill/schedule`、`skill/wechat` 的说明、脚本和排障步骤，禁止再建议设置或读取 `X_AGENT_AUTH` |
+| 项目内 Skills | 更新 `skill/workflow`、`skill/schedule`、`skill/wechat` 的说明、脚本和排障步骤，禁止再建议设置或读取 旧共享密钥环境变量 |
 | 自动化脚本 | 检查所有调用 `quartet-cli` 或直接访问 `/api/v1/*` 的脚本，改用新的 CLI 登录会话；失效时完整报告登录错误 |
 | 测试 | 单元测试、前端组件测试和 E2E fixture 改为先初始化管理员或加载测试认证配置，再使用 Cookie；补齐匿名、登录、角色权限和旧 Token 拒绝场景 |
 | 使用文档 | 更新 `README.md`、`README.zh-CN.md`、`ios/README.md`、`AGENTS.md` 中的启动、调试和浏览器访问说明 |
@@ -352,7 +352,7 @@ $LOCAL_MEMORY/var/quartet/state/auth/sessions/
 | 历史测试方案 | 更新 `docs/feature/feature-2026-06-03-web-e2e.md` 和 `docs/feature/feature-2026-06-04-e2e-real-model.md` 中仍要求固定共享 Token 的测试环境约束 |
 | 旧多用户草案 | `docs/multi-user/` 的 JWT、SQLite、兼容模式和用户数据隔离方案与本文冲突，发布前删除或整体标记为已废弃，不得继续作为实施依据 |
 
-迁移完成的静态检查标准：除历史迁移说明和“旧能力已删除”的说明外，活跃源码、测试、Skills、README 和架构文档中不得再出现 `X_AGENT_AUTH`、`X-AGENT-AUTH`、`agentAuthMiddleware` 或通过私有 URL `token` 鉴权的用法。`shareToken` 和 `fileShareToken` 属于公开分享能力，不在删除范围内。
+迁移完成的静态检查标准：除历史迁移说明和“旧能力已删除”的说明外，活跃源码、测试、Skills、README 和架构文档中不得再出现 旧共享密钥的环境变量和请求头、旧共享密钥中间件 或通过私有 URL `token` 鉴权的用法。`shareToken` 和 `fileShareToken` 属于公开分享能力，不在删除范围内。
 
 ## 11. 用户故事与验收标准
 
@@ -362,7 +362,7 @@ $LOCAL_MEMORY/var/quartet/state/auth/sessions/
 
 **验收标准：**
 
-- [ ] 无认证数据时，Web 自动展示管理员初始化页，且不会请求 workspace、job、agent 等私有接口。
+- [ ] 无认证数据时，Web 自动展示管理员初始化页，且不会请求 workspace、job、AI 提供商等私有接口。
 - [ ] 初始化必须校验用户名、密码和确认密码。
 - [ ] 初始化成功后用户拥有 `admin` 角色并直接进入应用。
 - [ ] 重复或并发初始化不能创建第二个首任管理员。
@@ -431,7 +431,7 @@ $LOCAL_MEMORY/var/quartet/state/auth/sessions/
 **验收标准：**
 
 - [ ] Web、iOS 和 `quartet-cli` 均可登录并通过 Cookie 调用其有权访问的接口。
-- [ ] `X_AGENT_AUTH`、`X-AGENT-AUTH` 和私有 URL `token` 均不能再授权任何请求。
+- [ ] 旧共享密钥的环境变量和请求头 和私有 URL `token` 均不能再授权任何请求。
 - [ ] 浏览器原生图片请求和 SSE 不再依赖查询参数中的登录凭证。
 - [ ] 公开 Job 与文件分享仍可通过各自分享凭证只读访问。
 - [ ] 现有私有接口均已归属权限项，未归属的接口默认拒绝。
@@ -451,7 +451,7 @@ $LOCAL_MEMORY/var/quartet/state/auth/sessions/
 8. 删除或整体废弃 `docs/multi-user/` 旧方案，避免存在两套冲突的实施依据。
 9. 完成初始化、登录、权限矩阵、Cookie/SSE、配置恢复和多客户端回归验收。
 
-这次改造应作为一次原子版本升级发布：服务端开始拒绝 `X-AGENT-AUTH` 时，Web、iOS 和 `quartet-cli` 必须同时具备 Cookie 登录能力，避免出现部分客户端永久无法访问的中间状态。
+这次改造应作为一次原子版本升级发布：服务端开始拒绝 旧共享密钥请求头 时，Web、iOS 和 `quartet-cli` 必须同时具备 Cookie 登录能力，避免出现部分客户端永久无法访问的中间状态。
 
 ## 13. 非目标
 
@@ -466,5 +466,5 @@ $LOCAL_MEMORY/var/quartet/state/auth/sessions/
 - 发布说明必须明确这是破坏性鉴权升级，旧共享 Token 在升级后立即失效。
 - 升级前备份持久配置，并确认操作者可以完成 Web 初始化。
 - 第一次升级启动后，先完成管理员初始化，再恢复其他用户访问。
-- 回滚到旧版本前必须评估旧版本会重新接受 `X_AGENT_AUTH` 的风险；新版本生成的 Cookie 不应被旧版本识别。
-- 不由 agent 自动执行 `make web`；实现完成后的服务重启由用户在机器上手动执行。
+- 回滚到旧版本前必须评估旧版本会重新接受 旧共享密钥环境变量 的风险；新版本生成的 Cookie 不应被旧版本识别。
+- 不由 AI 提供商自动执行 `make web`；实现完成后的服务重启由用户在机器上手动执行。

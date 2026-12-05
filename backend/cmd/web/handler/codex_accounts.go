@@ -10,8 +10,8 @@ import (
 	pkgacp "github.com/fanlv/quartet/backend/pkg/acp"
 	"github.com/fanlv/quartet/backend/pkg/httputil"
 	"github.com/fanlv/quartet/backend/pkg/logger"
-	"github.com/fanlv/quartet/backend/services/agent/codexaccounts"
-	"github.com/fanlv/quartet/backend/services/agent/probe"
+	"github.com/fanlv/quartet/backend/services/aiprovider/codexaccounts"
+	"github.com/fanlv/quartet/backend/services/aiprovider/probe"
 	"github.com/fanlv/quartet/backend/types/model"
 )
 
@@ -25,12 +25,12 @@ func (h *Handler) saveCodexCredentials(ctx context.Context) {
 }
 
 func (h *Handler) acquireCodexAccountUpdate(ctx context.Context, force bool) (func(), error) {
-	release, err := h.agentExecutions.beginMaintenance("codex", force)
+	release, err := h.aiProviderExecutions.beginMaintenance("codex", force)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", codexaccounts.ErrConflict, err)
 	}
-	if force && h.agentAuthentication != nil {
-		if err := h.agentAuthentication.CancelAgent(ctx, "codex"); err != nil {
+	if force && h.aiProviderAuthentication != nil {
+		if err := h.aiProviderAuthentication.CancelAIProvider(ctx, "codex"); err != nil {
 			release()
 			return nil, fmt.Errorf("%w: %v", codexaccounts.ErrConflict, err)
 		}
@@ -40,7 +40,7 @@ func (h *Handler) acquireCodexAccountUpdate(ctx context.Context, force bool) (fu
 		release()
 		return nil, fmt.Errorf("%w: %v", codexaccounts.ErrConflict, err)
 	}
-	h.acpAgentService.DeleteByAgent("codex")
+	h.acpAIProviderService.DeleteByAIProvider("codex")
 	return func() { releaseRuntime(); release() }, nil
 }
 
@@ -54,7 +54,7 @@ func (h *Handler) invalidateCodexAccount(ctx context.Context) error {
 	if _, err := h.settingsService.StageACPEnvVars("codex", settings.ACPEnvVars["codex"]); err != nil {
 		return err
 	}
-	return h.acpProbeCache.InvalidateAgentAndPersist(ctx, "codex")
+	return h.acpProbeCache.InvalidateAIProviderAndPersist(ctx, "codex")
 }
 
 func (h *Handler) CodexAccountList(ctx context.Context, c *app.RequestContext) {
@@ -148,7 +148,7 @@ func (h *Handler) CodexAccountMutate(ctx context.Context, c *app.RequestContext)
 		return
 	}
 	if action == "activate" || action == "restore" || action == "update" || action == "capture" {
-		binding, found, resolveErr := h.agentCatalog.ResolveBinding(ctx, "codex", "")
+		binding, found, resolveErr := h.aiProviderCatalog.ResolveBinding(ctx, "codex", "")
 		if resolveErr != nil {
 			result.Warning = resolveErr.Error()
 		} else if found {
@@ -161,7 +161,7 @@ func (h *Handler) CodexAccountMutate(ctx context.Context, c *app.RequestContext)
 
 func (h *Handler) decorateCodexAccounts(ctx context.Context, result *model.CodexAccountResponse) {
 	result.Current.Availability = "pending_validation"
-	binding, found, err := h.agentCatalog.ResolveBinding(ctx, "codex", "")
+	binding, found, err := h.aiProviderCatalog.ResolveBinding(ctx, "codex", "")
 	if err != nil {
 		result.Current.Availability = "unavailable"
 		result.Current.ValidationError = err.Error()
@@ -169,10 +169,10 @@ func (h *Handler) decorateCodexAccounts(ctx context.Context, result *model.Codex
 	}
 	if !found {
 		result.Current.Availability = "unavailable"
-		result.Current.ValidationError = "Codex Agent does not exist"
+		result.Current.ValidationError = "Codex AI Provider does not exist"
 		return
 	}
-	if entry, ok := probe.CachedAgentValidation("codex", binding.Revision, h.settingsService.GetACPEnvVersion("codex")); ok {
+	if entry, ok := probe.CachedAIProviderValidation("codex", binding.Revision, h.settingsService.GetACPEnvVersion("codex")); ok {
 		result.Current.Availability = entry.Availability()
 		result.Current.ValidationError, result.Current.ValidatedAt = entry.Error, entry.RefreshedAt
 	} else {

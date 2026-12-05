@@ -59,7 +59,7 @@ func (h *Handler) JobMessage(ctx context.Context, c *app.RequestContext) {
 	//
 	// Only KNOWN commands (matching command.IsKnown) are intercepted. Unknown
 	// slash text — a typo like /hlep, or a path like /etc/hosts — falls through
-	// to the normal message flow and reaches the Agent, matching the frontend's
+	// to the normal message flow and reaches the AI Provider, matching the frontend's
 	// isKnownCommand check and IM's dispatchAdminCommand.
 	//
 	// Exception: when the caller explicitly opts out via BypassCommand, the
@@ -253,13 +253,13 @@ func (h *Handler) prepareQueuedJobMessage(ctx context.Context, j *model.Job, req
 	if err := validateFileAttachments(req.Messages); err != nil {
 		return model.QueuedJobMessage{}, err
 	}
-	agentID, revision, err := h.resolveInteractiveExecutionTarget(ctx, j, req)
+	aiProviderID, revision, err := h.resolveInteractiveExecutionTarget(ctx, j, req)
 	if err != nil {
 		return model.QueuedJobMessage{}, err
 	}
 	return model.QueuedJobMessage{
 		ID: req.ClientMessageID, Messages: req.Messages, SessionID: req.SessionID,
-		AgentType: req.AgentType, AgentID: agentID, AgentRevision: revision,
+		AIProviderType: req.AIProviderType, AIProviderID: aiProviderID, AIProviderRevision: revision,
 		ModelID: req.ModelID, ACPMode: req.ACPMode, ACPThoughtLevel: req.ACPThoughtLevel,
 		BypassCommand: req.BypassCommand, Source: "web", CreatedAt: time.Now().UnixMilli(),
 	}, nil
@@ -303,7 +303,7 @@ func mapPrepareJobSendError(c *app.RequestContext, err error) {
 //
 // Unknown commands are handled here too — the shared command module's
 // Execute returns ok=false, and we emit a "未知命令" system message so Web
-// behaves the same as IM (neither side forwards the text to the Agent).
+// behaves the same as IM (neither side forwards the text to the AI Provider).
 func (h *Handler) dispatchJobCommand(ctx context.Context, j *model.Job, clientMessageID, cmd, args string) *model.CommandSystemMessageEvent {
 	ec := &command.ExecCtx{
 		Ctx:                ctx,
@@ -370,17 +370,17 @@ func (h *Handler) prepareJobSend(ctx context.Context, j *model.Job, req *model.J
 		return nil, nil, job.ErrJobRunning
 	}
 
-	agentID, revision, err := h.resolveInteractiveExecutionTarget(ctx, j, req)
+	aiProviderID, revision, err := h.resolveInteractiveExecutionTarget(ctx, j, req)
 	if err != nil {
 		return nil, nil, err
 	}
 	runner := newJobRunner(h, j)
-	if agentID != "" {
-		releaseExecution, acquired := h.agentExecutions.acquireExecution(agentID)
+	if aiProviderID != "" {
+		releaseExecution, acquired := h.aiProviderExecutions.acquireExecution(aiProviderID)
 		if !acquired {
 			return nil, nil, fmt.Errorf(
-				"AgentID %q revision %q cannot start an interactive run: Agent deletion is in progress",
-				agentID,
+				"AIProviderID %q revision %q cannot start an interactive run: AI Provider deletion is in progress",
+				aiProviderID,
 				revision,
 			)
 		}
@@ -419,103 +419,103 @@ func (h *Handler) resolveInteractiveExecutionTarget(
 		if !ok {
 			return "", "", fmt.Errorf("session %s was not found", sessionID)
 		}
-		if req.AgentType != "" && !h.sameAgentReference(ctx, session, req.AgentType) {
+		if req.AIProviderType != "" && !h.sameAIProviderReference(ctx, session, req.AIProviderType) {
 			if req.SessionID != "" {
 				return "", "", fmt.Errorf(
-					"session %s agentType=%s does not match request agentType=%s",
+					"session %s aiProviderType=%s does not match request aiProviderType=%s",
 					sessionID,
 					session.Type,
-					req.AgentType,
+					req.AIProviderType,
 				)
 			}
 			sessionID = ""
 		} else {
 			var (
-				binding    model.AgentRuntimeBinding
+				binding    model.AIProviderRuntimeBinding
 				found      bool
 				resolveErr error
 			)
-			if session.AgentID != "" && session.AgentRevision != "" {
-				binding, found, resolveErr = h.agentCatalog.ResolveBinding(
+			if session.AIProviderID != "" && session.AIProviderRevision != "" {
+				binding, found, resolveErr = h.aiProviderCatalog.ResolveBinding(
 					ctx,
-					session.AgentID,
-					session.AgentRevision,
+					session.AIProviderID,
+					session.AIProviderRevision,
 				)
 			} else {
-				binding, found, resolveErr = h.agentCatalog.ResolveLegacyBinding(ctx, session.Type)
+				binding, found, resolveErr = h.aiProviderCatalog.ResolveLegacyBinding(ctx, session.Type)
 			}
 			if resolveErr != nil {
 				return "", "", resolveErr
 			}
 			if !found {
 				return "", "", fmt.Errorf(
-					"session %s Agent reference %q does not exist",
+					"session %s AI Provider reference %q does not exist",
 					sessionID,
-					firstNonEmptyString(session.AgentID, session.Type),
+					firstNonEmptyString(session.AIProviderID, session.Type),
 				)
 			}
-			if err := h.validateInteractiveExecutionAgent(ctx, binding.AgentID, binding.Revision); err != nil {
+			if err := h.validateInteractiveExecutionAIProvider(ctx, binding.AIProviderID, binding.Revision); err != nil {
 				return "", "", err
 			}
-			return binding.AgentID, binding.Revision, nil
+			return binding.AIProviderID, binding.Revision, nil
 		}
 	}
-	if sessionID == "" && req.AgentType == "" {
+	if sessionID == "" && req.AIProviderType == "" {
 		return "", "", nil
 	}
-	resolved, found, resolveErr := h.agentCatalog.Resolve(ctx, req.AgentType)
+	resolved, found, resolveErr := h.aiProviderCatalog.Resolve(ctx, req.AIProviderType)
 	if resolveErr != nil {
-		return "", "", fmt.Errorf("resolve Agent %q before interactive run failed: %w", req.AgentType, resolveErr)
+		return "", "", fmt.Errorf("resolve AI Provider %q before interactive run failed: %w", req.AIProviderType, resolveErr)
 	}
 	if !found {
-		return "", "", fmt.Errorf("resolve Agent %q before interactive run failed: Agent does not exist", req.AgentType)
+		return "", "", fmt.Errorf("resolve AI Provider %q before interactive run failed: AI Provider does not exist", req.AIProviderType)
 	}
-	if resolved.Deprecated || resolved.Lifecycle != model.AgentLifecycleActive {
+	if resolved.Deprecated || resolved.Lifecycle != model.AIProviderLifecycleActive {
 		return "", "", fmt.Errorf(
-			"AgentID %q revision %q cannot start an interactive run: deprecated=%t lifecycle=%q",
-			resolved.AgentID,
+			"AIProviderID %q revision %q cannot start an interactive run: deprecated=%t lifecycle=%q",
+			resolved.AIProviderID,
 			resolved.Revision,
 			resolved.Deprecated,
 			resolved.Lifecycle,
 		)
 	}
-	return resolved.AgentID, resolved.Revision, nil
+	return resolved.AIProviderID, resolved.Revision, nil
 }
 
-func (h *Handler) validateInteractiveExecutionAgent(ctx context.Context, agentID, revision string) error {
-	entry, found, err := h.agentCatalog.Find(ctx, agentID)
+func (h *Handler) validateInteractiveExecutionAIProvider(ctx context.Context, aiProviderID, revision string) error {
+	entry, found, err := h.aiProviderCatalog.Find(ctx, aiProviderID)
 	if err != nil {
 		return fmt.Errorf(
-			"validate AgentID %q revision %q before interactive run failed: %w",
-			agentID,
+			"validate AIProviderID %q revision %q before interactive run failed: %w",
+			aiProviderID,
 			revision,
 			err,
 		)
 	}
 	if !found {
 		return fmt.Errorf(
-			"AgentID %q revision %q cannot start an interactive run: Agent does not exist",
-			agentID,
+			"AIProviderID %q revision %q cannot start an interactive run: AI Provider does not exist",
+			aiProviderID,
 			revision,
 		)
 	}
-	if entry.Source == model.AgentCatalogSourceBuiltin &&
+	if entry.Source == model.AIProviderCatalogSourceBuiltin &&
 		entry.Builtin != nil && entry.Builtin.Deprecated {
 		return fmt.Errorf(
-			"AgentID %q revision %q cannot start an interactive run: Agent is deprecated",
-			agentID,
+			"AIProviderID %q revision %q cannot start an interactive run: AI Provider is deprecated",
+			aiProviderID,
 			revision,
 		)
 	}
-	if entry.Source == model.AgentCatalogSourceCustom &&
-		(entry.Custom == nil || entry.Custom.Lifecycle != model.AgentLifecycleActive) {
-		lifecycle := model.AgentLifecycle("")
+	if entry.Source == model.AIProviderCatalogSourceCustom &&
+		(entry.Custom == nil || entry.Custom.Lifecycle != model.AIProviderLifecycleActive) {
+		lifecycle := model.AIProviderLifecycle("")
 		if entry.Custom != nil {
 			lifecycle = entry.Custom.Lifecycle
 		}
 		return fmt.Errorf(
-			"AgentID %q revision %q cannot start an interactive run: lifecycle=%q",
-			agentID,
+			"AIProviderID %q revision %q cannot start an interactive run: lifecycle=%q",
+			aiProviderID,
 			revision,
 			lifecycle,
 		)
@@ -574,7 +574,7 @@ func validateFileAttachments(messages []model.RequestMessage) error {
 
 // prepareInteractiveRun handles interactive mode: build messages, resolve session, update model.
 //
-// ACP agents receive attachment paths in the
+// ACP AI Providers receive attachment paths in the
 // flattened text prompt. Ordinary-file metadata is also stored on the message
 // so history can render it without parsing prompt text.
 func (h *Handler) prepareInteractiveRun(j *model.Job, req *model.JobMessageRequest) (*job.SendMessageOptions, error) {
@@ -607,18 +607,18 @@ func (h *Handler) prepareInteractiveRun(j *model.Job, req *model.JobMessageReque
 		return nil, err
 	}
 
-	// Agent type is effectively a session-level choice: the run ultimately uses
+	// AI Provider type is effectively a session-level choice: the run ultimately uses
 	// session.Type (see jobRunnerImpl.RunIteration -> runACPInternal).
 	//
 	// If the caller did not explicitly pin a sessionId and the job has an existing
 	// session with a different type, prefer creating a new session so the new
-	// agentType can take effect. This avoids reusing a cached ACPAgent keyed by
+	// aiProviderType can take effect. This avoids reusing a cached ACPAIProvider keyed by
 	// sessionID with a mismatched underlying process.
-	if sessionID != "" && req.AgentType != "" {
+	if sessionID != "" && req.AIProviderType != "" {
 		s, ok := h.lookupSession(sessionID)
-		if ok && s.Type != "" && !h.sameAgentReference(context.Background(), s, req.AgentType) {
+		if ok && s.Type != "" && !h.sameAIProviderReference(context.Background(), s, req.AIProviderType) {
 			if req.SessionID != "" {
-				return nil, fmt.Errorf("session %s agentType=%s does not match request agentType=%s", sessionID, s.Type, req.AgentType)
+				return nil, fmt.Errorf("session %s aiProviderType=%s does not match request aiProviderType=%s", sessionID, s.Type, req.AIProviderType)
 			}
 			sessionID = ""
 		}
@@ -637,7 +637,7 @@ func (h *Handler) prepareIdempotencyOptions(req *model.JobMessageRequest) *job.S
 	msgs := make([]*chatmessage.Message, 0, len(req.Messages))
 	for i := range req.Messages {
 		m := &req.Messages[i]
-		message := chatmessage.UserMessage(m.AgentContent())
+		message := chatmessage.UserMessage(m.AIProviderContent())
 		if len(m.FileAttachments) > 0 {
 			message.Extra = map[string]any{
 				msgextra.KeyFileAttachments:     m.FileAttachments,
@@ -650,26 +650,26 @@ func (h *Handler) prepareIdempotencyOptions(req *model.JobMessageRequest) *job.S
 		IdempotencySessionID: req.SessionID,
 		ClientMessageID:      req.ClientMessageID,
 		Messages:             msgs,
-		AgentType:            req.AgentType,
+		AIProviderType:       req.AIProviderType,
 		ModelID:              req.ModelID,
 		ACPMode:              req.ACPMode,
 		ACPThoughtLevel:      req.ACPThoughtLevel,
 	}
 }
 
-func (h *Handler) sameAgentReference(ctx context.Context, session *model.Session, requested string) bool {
+func (h *Handler) sameAIProviderReference(ctx context.Context, session *model.Session, requested string) bool {
 	if session == nil {
 		return false
 	}
-	if session.AgentID != "" {
-		resolved, found, err := h.agentCatalog.Resolve(ctx, requested)
-		return err == nil && found && resolved.AgentID == session.AgentID
+	if session.AIProviderID != "" {
+		resolved, found, err := h.aiProviderCatalog.Resolve(ctx, requested)
+		return err == nil && found && resolved.AIProviderID == session.AIProviderID
 	}
-	existing, existingFound, existingErr := h.agentCatalog.Resolve(ctx, session.Type)
-	requestedAgent, requestedFound, requestedErr := h.agentCatalog.Resolve(ctx, requested)
+	existing, existingFound, existingErr := h.aiProviderCatalog.Resolve(ctx, session.Type)
+	requestedAIProvider, requestedFound, requestedErr := h.aiProviderCatalog.Resolve(ctx, requested)
 	return existingErr == nil && requestedErr == nil &&
 		existingFound && requestedFound &&
-		existing.AgentID == requestedAgent.AgentID
+		existing.AIProviderID == requestedAIProvider.AIProviderID
 }
 
 // resolveSessionID returns the session ID from the request (after validating it

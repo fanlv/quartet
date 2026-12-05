@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import type { CodexAccountUsageResponse, CodexResetCard } from '../../api/codexAccounts';
-import { codexSpendUsed, formatCodexSpendAmount, formatCodexWindowLabel, type CodexUsage } from '../../utils/agentUsage';
+import { codexSpendUsed, formatCodexSpendAmount, formatCodexWindowLabel, type CodexUsage } from '../../utils/aiProviderUsage';
 import { CodexUsageIndicators } from '../CodexUsageIndicators';
 
 const usageKey = 'settings.codexAccounts';
@@ -13,7 +13,7 @@ export function CodexAccountQuota({ usage, formatTime }: { usage: CodexUsage; fo
   return <>
     {usage.primary_window || usage.secondary_window || usage.spend_limit ? <div className="codex-usage-bars">
       <CodexUsageIndicators usage={usage} display="bar" />
-    </div> : <span className="codex-account-detail">{t('agentUsage.codexUsageUnavailable')}</span>}
+    </div> : <span className="codex-account-detail">{t('aiProviderUsage.codexUsageUnavailable')}</span>}
     {!!firstExpiry && <p className="codex-account-detail">{t(`${usageKey}.${expiryLabel}`, { time: formatTime(firstExpiry) })}</p>}
   </>;
 }
@@ -51,7 +51,7 @@ export function CodexAccountUsagePanel({ snapshot, formatTime, disabled, onRedee
       </dl>
     </div>}
     {spendDetails.length > 0 && <div className="codex-account-detail-group">
-      <h5>{t('agentUsage.codexSpendLimit')}</h5>
+      <h5>{t('aiProviderUsage.codexSpendLimit')}</h5>
       <dl className="codex-detail-fields">
         {spendDetails.map(({ label, value }) => <div key={label}><dt>{t(`${usageKey}.${label}`)}</dt><dd>{value}</dd></div>)}
       </dl>

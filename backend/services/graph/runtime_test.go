@@ -289,7 +289,7 @@ func (r *recordingUsageRecorder) Record(snap usagestats.Snapshot) {
 	r.ch <- snap
 }
 
-func TestPromptNodeStreamsAgentEventsAndRecordsUsage(t *testing.T) {
+func TestPromptNodeStreamsAIProviderEventsAndRecordsUsage(t *testing.T) {
 	uniqueMemoryRoot(t)
 	svc, err := NewService()
 	if err != nil {
@@ -302,7 +302,7 @@ func TestPromptNodeStreamsAgentEventsAndRecordsUsage(t *testing.T) {
 		Workdir:     t.TempDir(),
 		Nodes: []model.GraphNode{
 			node("s", model.GraphNodeTypeStart),
-			{ID: "p", Type: model.GraphNodeTypePrompt, Title: "Prompt", Config: model.GraphNodeConfig{Prompt: "say hi", AgentType: "tester"}},
+			{ID: "p", Type: model.GraphNodeTypePrompt, Title: "Prompt", Config: model.GraphNodeConfig{Prompt: "say hi", AIProviderType: "tester"}},
 			node("e", model.GraphNodeTypeEnd),
 		},
 		Edges: []model.GraphEdge{
@@ -316,7 +316,7 @@ func TestPromptNodeStreamsAgentEventsAndRecordsUsage(t *testing.T) {
 		t.Fatalf("StartRun failed: %v", err)
 	}
 
-	// Streaming agent events (message/thought/tool deltas) are no longer
+	// Streaming AI Provider events (message/thought/tool deltas) are no longer
 	// persisted to events.jsonl — they flow only through the in-memory event
 	// buffer for real-time SSE delivery (the authoritative conversation lives in
 	// the node's session messages). Attach a subscriber at the buffer's current
@@ -391,12 +391,12 @@ func TestPromptNodeStreamsAgentEventsAndRecordsUsage(t *testing.T) {
 	}
 	for _, ev := range persisted.Events {
 		switch ev.Type {
-		case model.GraphEventTypeAgentMessageStart, model.GraphEventTypeAgentMessageDelta,
-			model.GraphEventTypeAgentMessageEnd, model.GraphEventTypeAgentThoughtStart,
-			model.GraphEventTypeAgentThoughtDelta, model.GraphEventTypeAgentThoughtEnd,
-			model.GraphEventTypeAgentToolStart, model.GraphEventTypeAgentToolArgs,
-			model.GraphEventTypeAgentToolResult, model.GraphEventTypeAgentToolEnd,
-			model.GraphEventTypeAgentTokenUsage:
+		case model.GraphEventTypeAIProviderMessageStart, model.GraphEventTypeAIProviderMessageDelta,
+			model.GraphEventTypeAIProviderMessageEnd, model.GraphEventTypeAIProviderThoughtStart,
+			model.GraphEventTypeAIProviderThoughtDelta, model.GraphEventTypeAIProviderThoughtEnd,
+			model.GraphEventTypeAIProviderToolStart, model.GraphEventTypeAIProviderToolArgs,
+			model.GraphEventTypeAIProviderToolResult, model.GraphEventTypeAIProviderToolEnd,
+			model.GraphEventTypeAIProviderTokenUsage:
 			t.Fatalf("streaming event %s must not be persisted, but found it in the event log", ev.Type)
 		}
 	}
@@ -405,26 +405,26 @@ func TestPromptNodeStreamsAgentEventsAndRecordsUsage(t *testing.T) {
 		t.Fatalf("GetRunStatus EventCount = %d, want > 0", got.EventCount)
 	}
 	for _, typ := range []model.GraphEventType{
-		model.GraphEventTypeAgentMessageStart,
-		model.GraphEventTypeAgentMessageDelta,
-		model.GraphEventTypeAgentMessageEnd,
-		model.GraphEventTypeAgentThoughtStart,
-		model.GraphEventTypeAgentThoughtDelta,
-		model.GraphEventTypeAgentThoughtEnd,
-		model.GraphEventTypeAgentToolStart,
-		model.GraphEventTypeAgentToolArgs,
-		model.GraphEventTypeAgentToolResult,
-		model.GraphEventTypeAgentToolEnd,
-		model.GraphEventTypeAgentTokenUsage,
+		model.GraphEventTypeAIProviderMessageStart,
+		model.GraphEventTypeAIProviderMessageDelta,
+		model.GraphEventTypeAIProviderMessageEnd,
+		model.GraphEventTypeAIProviderThoughtStart,
+		model.GraphEventTypeAIProviderThoughtDelta,
+		model.GraphEventTypeAIProviderThoughtEnd,
+		model.GraphEventTypeAIProviderToolStart,
+		model.GraphEventTypeAIProviderToolArgs,
+		model.GraphEventTypeAIProviderToolResult,
+		model.GraphEventTypeAIProviderToolEnd,
+		model.GraphEventTypeAIProviderTokenUsage,
 	} {
 		if _, ok := seen[typ]; !ok {
 			t.Fatalf("missing graph event type %s in buffered events %#v", typ, seen)
 		}
 	}
-	if got := seen[model.GraphEventTypeAgentMessageDelta].Payload["delta"]; got != "hello" {
+	if got := seen[model.GraphEventTypeAIProviderMessageDelta].Payload["delta"]; got != "hello" {
 		t.Fatalf("message delta payload = %q, want hello", got)
 	}
-	if got := seen[model.GraphEventTypeAgentTokenUsage].Payload["totalTokens"]; got != "123" {
+	if got := seen[model.GraphEventTypeAIProviderTokenUsage].Payload["totalTokens"]; got != "123" {
 		t.Fatalf("token usage payload = %q, want 123", got)
 	}
 
@@ -497,18 +497,18 @@ func uniqueMemoryRoot(t *testing.T) string {
 	return dir
 }
 
-// TestIsPersistableGraphEvent locks the persistence policy: agent streaming
+// TestIsPersistableGraphEvent locks the persistence policy: AI Provider streaming
 // deltas must never reach events.jsonl (their authoritative copy lives in node
 // session messages), while every structural event type must persist so resume /
 // audit / post-restart replay can rebuild the run.
 func TestIsPersistableGraphEvent(t *testing.T) {
 	streaming := []model.GraphEventType{
-		model.GraphEventTypeAgentMessageStart, model.GraphEventTypeAgentMessageDelta,
-		model.GraphEventTypeAgentMessageEnd, model.GraphEventTypeAgentThoughtStart,
-		model.GraphEventTypeAgentThoughtDelta, model.GraphEventTypeAgentThoughtEnd,
-		model.GraphEventTypeAgentToolStart, model.GraphEventTypeAgentToolArgs,
-		model.GraphEventTypeAgentToolResult, model.GraphEventTypeAgentToolEnd,
-		model.GraphEventTypeAgentTokenUsage,
+		model.GraphEventTypeAIProviderMessageStart, model.GraphEventTypeAIProviderMessageDelta,
+		model.GraphEventTypeAIProviderMessageEnd, model.GraphEventTypeAIProviderThoughtStart,
+		model.GraphEventTypeAIProviderThoughtDelta, model.GraphEventTypeAIProviderThoughtEnd,
+		model.GraphEventTypeAIProviderToolStart, model.GraphEventTypeAIProviderToolArgs,
+		model.GraphEventTypeAIProviderToolResult, model.GraphEventTypeAIProviderToolEnd,
+		model.GraphEventTypeAIProviderTokenUsage,
 	}
 	for _, typ := range streaming {
 		if isPersistableGraphEvent(typ) {

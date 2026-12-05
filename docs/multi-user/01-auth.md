@@ -108,7 +108,7 @@ User 包含以下字段：
 
 - 算法：HS256
 - Payload 包含：`sub`（user ID）、`name`（username）、`role`、`token_version`、`exp`、`iat`
-- 签名密钥：启动时从环境变量 `QUARTET_JWT_SECRET` 读取；未设置则随机生成并持久化到 `$LOCAL_MEMORY/global/.jwt_secret`（仅多用户模式使用 JWT；单用户模式继续使用 `X_AGENT_AUTH`，不需要 JWT secret）
+- 签名密钥：启动时从环境变量 `QUARTET_JWT_SECRET` 读取；未设置则随机生成并持久化到 `$LOCAL_MEMORY/global/.jwt_secret`（仅多用户模式使用 JWT；单用户模式继续使用 旧共享密钥环境变量，不需要 JWT secret）
 - 传输方式：`Authorization: Bearer <token>` 请求头
 
 ### Refresh Token（Selector + Verifier）
@@ -120,16 +120,16 @@ User 包含以下字段：
 - 客户端存储：**仅通过 HttpOnly + Secure + SameSite=Strict cookie** 传输和存储
 - **禁止放入 localStorage**——refresh token 有效期长达 7 天，localStorage 对 XSS 无防护，公网多用户部署下风险过高
 
-## 4. 与现有 X_AGENT_AUTH 的关系
+## 4. 与现有 旧共享密钥 的关系
 
 | 模式 | 行为 |
 |---|---|
-| 单用户（`QUARTET_MULTI_USER` 未设置） | 沿用环境变量 `X_AGENT_AUTH` + 请求头 `X-AGENT-AUTH`，行为完全不变 |
-| 多用户（`QUARTET_MULTI_USER=true`） | 受保护的 `/api/v1/*` 路由不再接受 `X-AGENT-AUTH` 作为认证凭据，改为 `Authorization: Bearer <JWT>`；public share 路由仍按 shareToken 走独立校验 |
+| 单用户（`QUARTET_MULTI_USER` 未设置） | 沿用共享密钥环境变量与请求头，行为完全不变 |
+| 多用户（`QUARTET_MULTI_USER=true`） | 受保护的 `/api/v1/*` 路由不再接受 旧共享密钥请求头 作为认证凭据，改为 `Authorization: Bearer <JWT>`；public share 路由仍按 shareToken 走独立校验 |
 
 认证中间件行为：
 - 多用户模式：从 Authorization header 提取 JWT → 验证签名和过期 → 检查 claims 中的 `token_version` 与数据库中用户的 `TokenVersion` 是否一致 → **校验 `Status == "active"`** → 注入 UserContext
-- 单用户模式：走现有 `X-AGENT-AUTH` 校验逻辑
+- 单用户模式：走现有 旧共享密钥请求头 校验逻辑
 
 ## 5. 会话管理
 

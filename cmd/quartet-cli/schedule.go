@@ -69,8 +69,8 @@ func runScheduleGroup(args []string) error {
 }
 
 type timerFlags struct {
-	name, cron, workflow, prompt, agent, modelID, workspace, workdir, once, zone, endDate *string
-	maxRuns, maxConcurrent, timeout                                                       *int
+	name, cron, workflow, prompt, aiProvider, modelID, workspace, workdir, once, zone, endDate *string
+	maxRuns, maxConcurrent, timeout                                                            *int
 }
 
 func addTimerFlags(fs *flag.FlagSet) timerFlags {
@@ -79,7 +79,7 @@ func addTimerFlags(fs *flag.FlagSet) timerFlags {
 		cron:          fs.String("cron", "", "five-field Cron expression"),
 		workflow:      fs.String("workflow", "", "saved Graph workflow ID"),
 		prompt:        fs.String("prompt", "", "prompt text"),
-		agent:         fs.String("agent", "", "Agent ID for a prompt"),
+		aiProvider:    fs.String("ai-provider", "", "AI Provider ID for a prompt"),
 		modelID:       fs.String("model", "", "model ID for a prompt"),
 		workspace:     fs.String("workspace", "", "workspace ID (default: backend default)"),
 		workdir:       fs.String("workdir", "", "working directory (default: workspace directory)"),
@@ -110,7 +110,7 @@ func cmdScheduleCreate(args []string) error {
 	req := &model.CreateScheduleRequest{
 		Name: *o.name, CronExpr: *o.cron, GraphWorkflowID: *o.workflow, WorkspaceID: *o.workspace,
 		Workdir: *o.workdir, MaxConcurrent: *o.maxConcurrent, Timeout: *o.timeout,
-		TimerSpec: model.TimerSpec{Kind: kind, Prompt: *o.prompt, AgentID: *o.agent, ModelID: *o.modelID,
+		TimerSpec: model.TimerSpec{Kind: kind, Prompt: *o.prompt, AIProviderID: *o.aiProvider, ModelID: *o.modelID,
 			RunAt: *o.once, TimeZone: *o.zone, EndDate: *o.endDate, MaxRuns: *o.maxRuns},
 	}
 	ctx, client := context.Background(), newClient()
@@ -195,7 +195,7 @@ func cmdScheduleUpdate(args []string) error {
 		dest  **string
 	}{
 		"name": {o.name, &req.Name}, "cron": {o.cron, &req.CronExpr}, "workflow": {o.workflow, &req.GraphWorkflowID},
-		"prompt": {o.prompt, &req.Prompt}, "agent": {o.agent, &req.AgentID}, "model": {o.modelID, &req.ModelID},
+		"prompt": {o.prompt, &req.Prompt}, "ai-provider": {o.aiProvider, &req.AIProviderID}, "model": {o.modelID, &req.ModelID},
 		"workspace": {o.workspace, &req.WorkspaceID}, "workdir": {o.workdir, &req.Workdir}, "once": {o.once, &req.RunAt},
 		"timezone": {o.zone, &req.TimeZone}, "end-date": {o.endDate, &req.EndDate},
 	} {

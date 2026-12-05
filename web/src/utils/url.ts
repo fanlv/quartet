@@ -20,7 +20,7 @@ export type IconShareInfo = { shareToken: string };
 // probe). Browser-native same-origin requests carry the session cookie.
 //
 // Public share responses now return a Job-scoped opaque icon URL. The URL
-// contains no upstream target and already carries the Agent identity in its
+// contains no upstream target and already carries the AI Provider identity in its
 // path; this helper only attaches the share credential.
 //
 // Anything that is not a proxied icon (external http(s) URL, data: URI, emoji)

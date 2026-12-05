@@ -29,7 +29,7 @@ const (
 
 // ClientMessageState records the durable disposition of one idempotent
 // interactive message submission. A processing receipt is written before the
-// Agent goroutine starts. Once written, the same clientMessageId is never
+// AI Provider goroutine starts. Once written, the same clientMessageId is never
 // executed again; callers that intentionally retry a failed/stopped message
 // must submit it with a new ID.
 type ClientMessageState string
@@ -71,22 +71,22 @@ const (
 // QueuedJobMessage is a durable, not-yet-started interactive message. It is
 // hidden from ordinary Job JSON and exposed only through the queue API.
 type QueuedJobMessage struct {
-	ID              string             `json:"id"`
-	Messages        []RequestMessage   `json:"messages"`
-	SessionID       string             `json:"sessionId,omitempty"`
-	AgentType       string             `json:"agentType,omitempty"`
-	AgentID         string             `json:"agentId,omitempty"`
-	AgentRevision   string             `json:"agentRevision,omitempty"`
-	ModelID         string             `json:"modelId,omitempty"`
-	ACPMode         string             `json:"acpMode,omitempty"`
-	ACPThoughtLevel string             `json:"acpThoughtLevel,omitempty"`
-	BypassCommand   bool               `json:"bypassCommand,omitempty"`
-	Source          string             `json:"source,omitempty"`
-	ActorID         string             `json:"actorId,omitempty"`
-	State           QueuedMessageState `json:"state"`
-	Error           string             `json:"error,omitempty"`
-	CreatedAt       int64              `json:"createdAt"`
-	UpdatedAt       int64              `json:"updatedAt"`
+	ID                 string             `json:"id"`
+	Messages           []RequestMessage   `json:"messages"`
+	SessionID          string             `json:"sessionId,omitempty"`
+	AIProviderType     string             `json:"aiProviderType,omitempty"`
+	AIProviderID       string             `json:"aiProviderId,omitempty"`
+	AIProviderRevision string             `json:"aiProviderRevision,omitempty"`
+	ModelID            string             `json:"modelId,omitempty"`
+	ACPMode            string             `json:"acpMode,omitempty"`
+	ACPThoughtLevel    string             `json:"acpThoughtLevel,omitempty"`
+	BypassCommand      bool               `json:"bypassCommand,omitempty"`
+	Source             string             `json:"source,omitempty"`
+	ActorID            string             `json:"actorId,omitempty"`
+	State              QueuedMessageState `json:"state"`
+	Error              string             `json:"error,omitempty"`
+	CreatedAt          int64              `json:"createdAt"`
+	UpdatedAt          int64              `json:"updatedAt"`
 }
 
 type MessageQueueSnapshot struct {
@@ -101,7 +101,7 @@ type MessageQueueSnapshot struct {
 
 // CommandReceipt records a completed slash-command dispatch. Commands use a
 // separate receipt type because they execute synchronously and must never leave
-// an Agent-style processing receipt behind. Event is persisted so retries can
+// an AI Provider-style processing receipt behind. Event is persisted so retries can
 // replay the original response without repeating side effects.
 type CommandReceipt struct {
 	PayloadHash string                     `json:"payloadHash"`
@@ -118,7 +118,7 @@ type CommandReceipt struct {
 //
 // Immutable after creation (safe to read without lock):
 //
-//	ID, WorkspaceID, CreatedAt, ScheduleID, TimeoutMinutes, InitialAgentID,
+//	ID, WorkspaceID, CreatedAt, ScheduleID, TimeoutMinutes, InitialAIProviderID,
 //	InitialACPMode, InitialACPThoughtLevel
 //
 // Handler-owned (written by handler through targeted service mutators):
@@ -160,7 +160,7 @@ type Job struct {
 	// created. A Job has no Session yet at that point, so session metadata cannot
 	// recover these values for list rendering or the first send after a client
 	// reload. Once a Session exists, its metadata remains authoritative.
-	InitialAgentID         string `json:"initialAgentId,omitempty"`
+	InitialAIProviderID    string `json:"initialAIProviderId,omitempty"`
 	InitialACPMode         string `json:"initialAcpMode,omitempty"`
 	InitialACPThoughtLevel string `json:"initialAcpThoughtLevel,omitempty"`
 
@@ -175,7 +175,7 @@ type Job struct {
 	GraphRunID          string         `json:"graphRunId,omitempty"`
 	GraphStatus         GraphRunStatus `json:"graphStatus,omitempty"`
 	SessionIDs          []string       `json:"sessionIds"`
-	// GraphSessionIDs lists the sessions opened by Agent nodes of this job's
+	// GraphSessionIDs lists the sessions opened by AI Provider nodes of this job's
 	// graph run, kept separate from SessionIDs so they never pollute the
 	// linear chat/archive semantics of SessionIDs (e.g. the
 	// "last entry is the active session" assumption in resolveSessionID, or
@@ -194,7 +194,7 @@ type Job struct {
 
 	// Idempotency metadata is persisted by repository.JobRepo but hidden from
 	// ordinary/public Job JSON responses. Message receipts provide durable
-	// at-most-once Agent execution; command receipts replay synchronous command
+	// at-most-once AI Provider execution; command receipts replay synchronous command
 	// results; creation fields make downstream actions such as /new retry-safe.
 	ActiveClientMessageID   string                          `json:"-"`
 	TurnDurationPending     bool                            `json:"-"`
@@ -218,14 +218,14 @@ type Job struct {
 	FirstModelID string `json:"firstModelId,omitempty"`
 }
 
-// SessionOverrides carries optional agent/model overrides for session creation.
+// SessionOverrides carries optional AI Provider/model overrides for session creation.
 // Zero/empty values mean "use job-level defaults".
 type SessionOverrides struct {
-	AgentType       string
-	AgentBinding    *AgentRuntimeBinding
-	ModelID         string
-	ACPMode         string
-	ACPThoughtLevel string
+	AIProviderType    string
+	AIProviderBinding *AIProviderRuntimeBinding
+	ModelID           string
+	ACPMode           string
+	ACPThoughtLevel   string
 }
 
 // JobProgress stores durable diagnostics for a Job run.

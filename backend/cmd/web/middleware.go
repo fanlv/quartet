@@ -174,14 +174,14 @@ type skipConfig struct {
 
 var httpLogCfg = httpLogConfig{
 	skipExactPaths: map[string]struct{}{
-		"/api/v1/agent/list":    {},
-		"/api/v1/job/list":      {},
-		"/api/v1/serve-file":    {},
-		"/api/v1/file-exists":   {},
-		"/api/v1/schedule/list": {},
-		"/api/v1/logs/list":     {},
-		"/api/v1/logs/frontend": {},
-		"/api/v1/stats/usage":   {},
+		"/api/v1/ai-provider/list": {},
+		"/api/v1/job/list":         {},
+		"/api/v1/serve-file":       {},
+		"/api/v1/file-exists":      {},
+		"/api/v1/schedule/list":    {},
+		"/api/v1/logs/list":        {},
+		"/api/v1/logs/frontend":    {},
+		"/api/v1/stats/usage":      {},
 	},
 	skipConfigs: []*skipConfig{
 		{prefix: "/api/v1/sessions/", suffix: "/messages"},
@@ -270,8 +270,8 @@ func loggerMiddleware() app.HandlerFunc {
 
 		var reqBody, respBody string
 		if strings.HasPrefix(reqPath, "/api/v1/auth/") || strings.HasPrefix(reqPath, "/api/v1/push/") ||
-			strings.HasPrefix(reqPath, "/api/v1/system/agent-proxy") ||
-			strings.HasPrefix(reqPath, "/api/v1/system/apns") || strings.HasPrefix(reqPath, "/api/v1/agent/codex/accounts") ||
+			strings.HasPrefix(reqPath, "/api/v1/system/ai-provider-proxy") ||
+			strings.HasPrefix(reqPath, "/api/v1/system/apns") || strings.HasPrefix(reqPath, "/api/v1/ai-provider/codex/accounts") ||
 			reqPath == "/api/v1/users" || strings.HasSuffix(reqPath, "/reset-password") {
 			reqBody = "[redacted authentication payload]"
 			respBody = "[redacted authentication response]"

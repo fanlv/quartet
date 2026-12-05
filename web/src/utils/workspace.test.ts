@@ -37,8 +37,8 @@ describe('workspace utils', () => {
   it('loads, saves and removes per-workspace preferences', () => {
     expect(loadWorkspacePrefs('ws-prefs')).toEqual({});
 
-    saveWorkspacePrefs('ws-prefs', { defaultAgent: 'quartet', defaultModel: 'opus' });
-    expect(loadWorkspacePrefs('ws-prefs')).toEqual({ defaultAgent: 'quartet', defaultModel: 'opus' });
+    saveWorkspacePrefs('ws-prefs', { defaultAIProvider: 'quartet', defaultModel: 'opus' });
+    expect(loadWorkspacePrefs('ws-prefs')).toEqual({ defaultAIProvider: 'quartet', defaultModel: 'opus' });
 
     saveWorkspacePrefs('ws-prefs', {});
     expect(loadWorkspacePrefs('ws-prefs')).toEqual({});
@@ -68,16 +68,16 @@ describe('workspace utils', () => {
     expect(getLastUsedWorkspaceId()).toBe('ws-last');
   });
 
-  it('keeps only models exposed by the selected Agent', () => {
+  it('keeps only models exposed by the selected AI Provider', () => {
     const models = [{ modelId: 'owned-model' }];
     expect(validWorkspaceDefaultModel('owned-model', models)).toBe('owned-model');
-    expect(validWorkspaceDefaultModel('other-agent-model', models)).toBeUndefined();
+    expect(validWorkspaceDefaultModel('other-ai-provider-model', models)).toBeUndefined();
     expect(validWorkspaceDefaultModel(undefined, models)).toBeUndefined();
   });
 
   it('migrates legacy defaults with a versioned PATCH and clears local storage on success', async () => {
     localStorage.setItem('workspacePrefs_ws-migrate', JSON.stringify({
-      defaultAgent: 'legacy-agent',
+      defaultAIProvider: 'legacy-ai-provider',
       defaultModel: 'legacy-model',
     }));
 
@@ -90,7 +90,7 @@ describe('workspace utils', () => {
           title: 'Workspace',
           description: 'Desc',
           workdir: '/tmp/ws-migrate',
-          defaultAgent: '',
+          defaultAIProvider: '',
           defaultModel: '',
         }),
       })
@@ -98,18 +98,18 @@ describe('workspace utils', () => {
         ok: true,
         json: async () => ({
           id: 'ws-migrate',
-          defaultAgent: 'agent-canonical',
+          defaultAIProvider: 'ai-provider-canonical',
           defaultModel: 'legacy-model',
         }),
       });
     vi.stubGlobal('fetch', fetchMock);
 
     const migrated = await migrateWorkspacePrefsToServer('ws-migrate', (value) => (
-      value === 'legacy-agent' ? 'agent-canonical' : undefined
+      value === 'legacy-ai-provider' ? 'ai-provider-canonical' : undefined
     ));
 
     expect(migrated).toEqual({
-      defaultAgent: 'agent-canonical',
+      defaultAIProvider: 'ai-provider-canonical',
       defaultModel: 'legacy-model',
     });
     expect(fetchMock).toHaveBeenCalledTimes(2);
@@ -119,20 +119,20 @@ describe('workspace utils', () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         expectedVersion: 1,
-        defaultAgent: 'agent-canonical',
+        defaultAIProvider: 'ai-provider-canonical',
         defaultModel: 'legacy-model',
       }),
     });
     expect(localStorage.getItem('workspacePrefs_ws-migrate')).toBeNull();
     expect(loadWorkspacePrefs('ws-migrate')).toEqual({
-      defaultAgent: 'agent-canonical',
+      defaultAIProvider: 'ai-provider-canonical',
       defaultModel: 'legacy-model',
     });
   });
 
   it('keeps legacy local prefs when server update fails', async () => {
     localStorage.setItem('workspacePrefs_ws-fail', JSON.stringify({
-      defaultAgent: 'legacy-agent',
+      defaultAIProvider: 'legacy-ai-provider',
       defaultModel: 'legacy-model',
     }));
 
@@ -144,7 +144,7 @@ describe('workspace utils', () => {
           title: 'Workspace',
           description: 'Desc',
           workdir: '/tmp/ws-fail',
-          defaultAgent: '',
+          defaultAIProvider: '',
           defaultModel: '',
         }),
       })
@@ -156,45 +156,45 @@ describe('workspace utils', () => {
     const migrated = await migrateWorkspacePrefsToServer('ws-fail');
 
     expect(migrated).toEqual({
-      defaultAgent: 'legacy-agent',
+      defaultAIProvider: 'legacy-ai-provider',
       defaultModel: 'legacy-model',
     });
     expect(localStorage.getItem('workspacePrefs_ws-fail')).toBe(JSON.stringify({
-      defaultAgent: 'legacy-agent',
+      defaultAIProvider: 'legacy-ai-provider',
       defaultModel: 'legacy-model',
     }));
   });
 
-  it('drops an unresolved legacy Agent instead of writing it back to the server', async () => {
-    localStorage.setItem('workspacePrefs_ws-deleted-agent', JSON.stringify({
-      defaultAgent: 'custom-deleted',
+  it('drops an unresolved legacy AI Provider instead of writing it back to the server', async () => {
+    localStorage.setItem('workspacePrefs_ws-deleted-ai-provider', JSON.stringify({
+      defaultAIProvider: 'custom-deleted',
       defaultModel: 'deleted-model',
     }));
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
       json: async () => ({
-        id: 'ws-deleted-agent',
+        id: 'ws-deleted-ai-provider',
         version: 4,
         title: 'Workspace',
         description: 'Desc',
-        workdir: '/tmp/ws-deleted-agent',
-        defaultAgent: '',
+        workdir: '/tmp/ws-deleted-ai-provider',
+        defaultAIProvider: '',
         defaultModel: '',
       }),
     });
     vi.stubGlobal('fetch', fetchMock);
 
-    const migrated = await migrateWorkspacePrefsToServer('ws-deleted-agent', () => undefined);
+    const migrated = await migrateWorkspacePrefsToServer('ws-deleted-ai-provider', () => undefined);
 
     expect(migrated).toEqual({});
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(localStorage.getItem('workspacePrefs_ws-deleted-agent')).toBeNull();
+    expect(localStorage.getItem('workspacePrefs_ws-deleted-ai-provider')).toBeNull();
   });
 
-  it('drops a default model that does not belong to the resolved Agent', async () => {
+  it('drops a default model that does not belong to the resolved AI Provider', async () => {
     localStorage.setItem('workspacePrefs_ws-wrong-model', JSON.stringify({
-      defaultAgent: 'legacy-agent',
-      defaultModel: 'other-agent-model',
+      defaultAIProvider: 'legacy-ai-provider',
+      defaultModel: 'other-ai-provider-model',
     }));
     const fetchMock = vi.fn()
       .mockResolvedValueOnce({
@@ -202,7 +202,7 @@ describe('workspace utils', () => {
         json: async () => ({
           id: 'ws-wrong-model',
           version: 3,
-          defaultAgent: '',
+          defaultAIProvider: '',
           defaultModel: '',
         }),
       })
@@ -211,7 +211,7 @@ describe('workspace utils', () => {
         json: async () => ({
           id: 'ws-wrong-model',
           version: 4,
-          defaultAgent: 'agent-canonical',
+          defaultAIProvider: 'ai-provider-canonical',
           defaultModel: '',
         }),
       });
@@ -219,25 +219,25 @@ describe('workspace utils', () => {
 
     const migrated = await migrateWorkspacePrefsToServer(
       'ws-wrong-model',
-      () => 'agent-canonical',
-      (_agentID, modelID) => modelID === 'owned-model',
+      () => 'ai-provider-canonical',
+      (_ai_providerID, modelID) => modelID === 'owned-model',
     );
 
     expect(JSON.parse(fetchMock.mock.calls[1][1].body as string)).toEqual({
       expectedVersion: 3,
-      defaultAgent: 'agent-canonical',
+      defaultAIProvider: 'ai-provider-canonical',
       defaultModel: '',
     });
-    expect(migrated).toEqual({ defaultAgent: 'agent-canonical', defaultModel: undefined });
+    expect(migrated).toEqual({ defaultAIProvider: 'ai-provider-canonical', defaultModel: undefined });
   });
 
   it('prefers server shared prefs and clears obsolete local storage without rewriting', async () => {
     registerWorkspacePrefs('ws-server', {
-      defaultAgent: 'server-agent',
+      defaultAIProvider: 'server-ai-provider',
       defaultModel: 'server-model',
     });
     localStorage.setItem('workspacePrefs_ws-server', JSON.stringify({
-      defaultAgent: 'legacy-agent',
+      defaultAIProvider: 'legacy-ai-provider',
       defaultModel: 'legacy-model',
     }));
 
@@ -248,7 +248,7 @@ describe('workspace utils', () => {
         title: 'Workspace',
         description: 'Desc',
         workdir: '/tmp/ws-server',
-        defaultAgent: 'server-agent',
+        defaultAIProvider: 'server-ai-provider',
         defaultModel: 'server-model',
       }),
     });
@@ -257,7 +257,7 @@ describe('workspace utils', () => {
     const migrated = await migrateWorkspacePrefsToServer('ws-server');
 
     expect(migrated).toEqual({
-      defaultAgent: 'server-agent',
+      defaultAIProvider: 'server-ai-provider',
       defaultModel: 'server-model',
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);

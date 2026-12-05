@@ -15,26 +15,26 @@ interface UsageTotals {
 }
 
 interface UsageModel extends UsageTotals {
-  agentId: string;
+  aiProviderId: string;
   modelId: string;
 }
 
 interface UsagePeriod extends UsageTotals {
   date: string;
   startAt: number;
-  agents?: Record<string, UsageTotals>;
+  aiProviders?: Record<string, UsageTotals>;
 }
 
 export interface UsageDashboard {
   hourly: boolean;
   totals: UsageTotals;
-  agents: Record<string, UsageTotals>;
+  aiProviders: Record<string, UsageTotals>;
   models: UsageModel[];
   periods: UsagePeriod[];
   pricingError?: string;
 }
 
-export interface UsageAgent {
+export interface UsageAIProvider {
   displayName: string;
   iconUrl?: string;
 }
@@ -48,7 +48,7 @@ function trendCost(totals: UsageTotals | undefined) {
   return totals && (totals.tokens > 0 || totals.sessions) ? totals.cost?.total : 0;
 }
 
-interface AgentSeries {
+interface AIProviderSeries {
   id: string;
   title: string;
   icon?: string;
@@ -56,17 +56,17 @@ interface AgentSeries {
   totals: UsageTotals;
 }
 
-export function UsageDashboardPanel({ dashboard, agentId, agents, showIcons }: {
+export function UsageDashboardPanel({ dashboard, aiProviderId, aiProviders, showIcons }: {
   dashboard: UsageDashboard;
-  agentId: string;
-  agents?: Record<string, UsageAgent>;
+  aiProviderId: string;
+  aiProviders?: Record<string, UsageAIProvider>;
   showIcons: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const [group, setGroup] = useState<'models' | 'periods'>('models');
   const locale = i18n.resolvedLanguage || i18n.language;
   const fullDate = usagePeriodFormatter(dashboard.hourly, locale, true);
-  const totals = agentId ? dashboard.agents[agentId] ?? EMPTY : dashboard.totals;
+  const totals = aiProviderId ? dashboard.aiProviders[aiProviderId] ?? EMPTY : dashboard.totals;
   const cost = totals.cost;
   const total = cost?.total;
   const fmtMoney = new Intl.NumberFormat(locale, { style: 'currency', currency: 'USD', currencyDisplay: 'code' });
@@ -74,27 +74,27 @@ export function UsageDashboardPanel({ dashboard, agentId, agents, showIcons }: {
   const money = (value: number) => value > 0 && value < 0.01 ? `< ${fmtMoney.format(0.01)}` : fmtMoney.format(value);
   const format = (value?: number) => value === undefined ? t('stats.dashboard.unpricedLabel') : money(value);
   const share = (value?: number) => value === undefined || !total ? undefined : Math.min(1, value / total);
-  const agentName = (id: string) => id ? agents?.[id]?.displayName || id : t('stats.dashboard.unattributed');
-  const series: AgentSeries[] = Object.entries(dashboard.agents)
+  const aiProviderName = (id: string) => id ? aiProviders?.[id]?.displayName || id : t('stats.dashboard.unattributed');
+  const series: AIProviderSeries[] = Object.entries(dashboard.aiProviders)
     .sort(([aid, a], [bid, b]) => b.tokens - a.tokens || aid.localeCompare(bid))
     .map(([id, values], index) => ({
-      id, title: agentName(id), totals: values, color: id ? COLORS[index % COLORS.length] : 'var(--muted)',
-      icon: showIcons ? agents?.[id]?.iconUrl : undefined,
+      id, title: aiProviderName(id), totals: values, color: id ? COLORS[index % COLORS.length] : 'var(--muted)',
+      icon: showIcons ? aiProviders?.[id]?.iconUrl : undefined,
     }))
-    .filter((entry) => !agentId || entry.id === agentId)
+    .filter((entry) => !aiProviderId || entry.id === aiProviderId)
     .sort((a, b) => (b.totals.cost?.total ?? -1) - (a.totals.cost?.total ?? -1));
   const seriesByID = new Map(series.map((entry) => [entry.id, entry]));
   const rows = group === 'models'
-    ? dashboard.models.filter((row) => !agentId || row.agentId === agentId)
+    ? dashboard.models.filter((row) => !aiProviderId || row.aiProviderId === aiProviderId)
       .sort((a, b) => (b.cost?.total ?? -1) - (a.cost?.total ?? -1) || b.tokens - a.tokens)
       .map((row) => ({
-        key: JSON.stringify([row.agentId, row.modelId]), label: row.modelId || t('stats.unknownModel'),
-        agent: seriesByID.get(row.agentId), totals: row,
+        key: JSON.stringify([row.aiProviderId, row.modelId]), label: row.modelId || t('stats.unknownModel'),
+        aiProvider: seriesByID.get(row.aiProviderId), totals: row,
       }))
     : dashboard.periods.slice().reverse().flatMap((period) => {
-      const values = agentId ? period.agents?.[agentId] : period;
+      const values = aiProviderId ? period.aiProviders?.[aiProviderId] : period;
       return values && (values.tokens > 0 || values.sessions) ? [{
-        key: String(period.startAt), label: fullDate(period), agent: undefined, totals: values,
+        key: String(period.startAt), label: fullDate(period), aiProvider: undefined, totals: values,
       }] : [];
     });
 
@@ -136,31 +136,31 @@ export function UsageDashboardPanel({ dashboard, agentId, agents, showIcons }: {
                 {t('stats.dashboard.unpriced', { value: formatStatsCount(missingPrice) })}
               </p>
             )}
-            <ul className="usage-agents">
-              {series.map((agent) => {
-                const value = agent.totals.cost?.total;
+            <ul className="usage-ai-providers">
+              {series.map((aiProvider) => {
+                const value = aiProvider.totals.cost?.total;
                 const ratio = share(value);
                 return (
-                  <li key={agent.id}>
-                    <div className="usage-agent-row">
-                      <div className="usage-agent-name">
-                        <span className="usage-dot" style={{ backgroundColor: agent.color }} />
-                        <UsageAgentIcon icon={agent.icon} />
-                        <span>{agent.title}</span>
+                  <li key={aiProvider.id}>
+                    <div className="usage-ai-provider-row">
+                      <div className="usage-ai-provider-name">
+                        <span className="usage-dot" style={{ backgroundColor: aiProvider.color }} />
+                        <UsageAIProviderIcon icon={aiProvider.icon} />
+                        <span>{aiProvider.title}</span>
                       </div>
                       <strong>{format(value)}</strong>
                     </div>
-                    <div className="usage-agent-meta usage-muted">
-                      {agent.totals.sessions ? <span>{t('stats.dashboard.sessions', { count: agent.totals.sessions })}</span> : null}
+                    <div className="usage-ai-provider-meta usage-muted">
+                      {aiProvider.totals.sessions ? <span>{t('stats.dashboard.sessions', { count: aiProvider.totals.sessions })}</span> : null}
                       {ratio !== undefined && <span>{t('stats.dashboard.shareValue', { value: fmtPercent.format(ratio) })}</span>}
-                      <span>{formatStatsCount(agent.totals.tokens)} Token</span>
+                      <span>{formatStatsCount(aiProvider.totals.tokens)} Token</span>
                     </div>
                   </li>
                 );
               })}
             </ul>
           </section>
-          <UsageChart key={`${agentId}:${dashboard.hourly}`} periods={dashboard.periods} series={series}
+          <UsageChart key={`${aiProviderId}:${dashboard.hourly}`} periods={dashboard.periods} series={series}
             title={chartTitle} hourly={dashboard.hourly} locale={locale} format={format} />
         </div>
         <section className="usage-section">
@@ -219,11 +219,11 @@ export function UsageDashboardPanel({ dashboard, agentId, agents, showIcons }: {
                   <tr key={row.key}>
                     <th scope="row">
                       <div className="usage-detail-label">
-                        <UsageAgentIcon icon={row.agent?.icon} /> <span>{row.label}</span>
+                        <UsageAIProviderIcon icon={row.aiProvider?.icon} /> <span>{row.label}</span>
                       </div>
-                      {group === 'models' && row.agent && <small className="usage-muted">{row.agent.title}</small>}
+                      {group === 'models' && row.aiProvider && <small className="usage-muted">{row.aiProvider.title}</small>}
                       {ratio !== undefined && ratio > 0 && <span className="usage-share-track" aria-hidden="true"
-                        style={{ '--usage-share': ratio, color: row.agent?.color } as CSSProperties} />}
+                        style={{ '--usage-share': ratio, color: row.aiProvider?.color } as CSSProperties} />}
                     </th>
                     <td>{format(value)}</td>
                     <td>{ratio === undefined ? '—' : fmtPercent.format(ratio)}</td>
@@ -239,16 +239,16 @@ export function UsageDashboardPanel({ dashboard, agentId, agents, showIcons }: {
   );
 }
 
-export function UsageAgentIcon({ icon }: { icon?: string }) {
+export function UsageAIProviderIcon({ icon }: { icon?: string }) {
   const [failedIcon, setFailedIcon] = useState('');
   return icon?.startsWith('/api/v1/icon?') && icon !== failedIcon
-    ? <img className="usage-agent-icon" src={icon} alt="" onError={() => setFailedIcon(icon)} />
+    ? <img className="usage-ai-provider-icon" src={icon} alt="" onError={() => setFailedIcon(icon)} />
     : null;
 }
 
 function UsageChart({ periods, series, title, hourly, locale, format }: {
   periods: UsagePeriod[];
-  series: AgentSeries[];
+  series: AIProviderSeries[];
   title: string;
   hourly: boolean;
   locale: string;
@@ -271,7 +271,7 @@ function UsageChart({ periods, series, title, hourly, locale, format }: {
         <UsageTrendChart
           label={title}
           periods={periods.map((period) => {
-            const totals = series.length === 1 ? period.agents?.[series[0].id] : period;
+            const totals = series.length === 1 ? period.aiProviders?.[series[0].id] : period;
             return {
               key: period.startAt,
               label: tickDate(period),
@@ -283,7 +283,7 @@ function UsageChart({ periods, series, title, hourly, locale, format }: {
             };
           })}
           series={visible.map(({ id, color }) => ({
-            id, color, values: periods.map((period) => trendCost(period.agents?.[id]) ?? null),
+            id, color, values: periods.map((period) => trendCost(period.aiProviders?.[id]) ?? null),
           }))}
           selectedIndex={selected ? chosenIndex : undefined}
           onSelect={(index) => setChosen(periods[index].startAt)}
@@ -295,7 +295,7 @@ function UsageChart({ periods, series, title, hourly, locale, format }: {
       {selected && (
         <div className="usage-chart-caption" aria-live="polite">
           <strong>{fullDate(selected)}</strong>
-          {series.map((entry) => <span key={entry.id}>{entry.title} <b>{format(trendCost(selected.agents?.[entry.id]))}</b></span>)}
+          {series.map((entry) => <span key={entry.id}>{entry.title} <b>{format(trendCost(selected.aiProviders?.[entry.id]))}</b></span>)}
         </div>
       )}
     </section>

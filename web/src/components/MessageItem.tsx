@@ -15,7 +15,7 @@ import { DurationBadge } from './DurationBadge';
 import { FileViewer } from './FileViewer/FileViewer';
 import { FileTypeIcon } from './FileTypeIcon';
 import { ImageViewer } from './ImageViewer';
-import { AgentIdentityIcon } from './AgentIdentityIcon';
+import { AIProviderIdentityIcon } from './AIProviderIdentityIcon';
 import { MermaidDiagram } from './MermaidDiagram';
 import './MessageItem.css';
 
@@ -40,7 +40,7 @@ const ImageViewerContext = createContext<OpenImageViewerFn | null>(null);
 // after `delete` moves it to the most-recently-used end; eviction drops
 // from the oldest end via the first iterator entry.
 //
-// Negative results expire after FILE_EXISTS_NEG_TTL_MS so an agent that
+// Negative results expire after FILE_EXISTS_NEG_TTL_MS so an AI Provider that
 // creates a file *after* the chip first rendered (common with write-tool
 // responses) eventually becomes clickable without a full page reload.
 // Positive results are not expired — a file that exists is safe to keep
@@ -103,8 +103,8 @@ function checkFileExists(resolvedPath: string): Promise<boolean> {
 
 interface MessageItemProps {
   message: Message;
-  agentIconUrl?: string;
-  agentDisplayName?: string;
+  aiProviderIconUrl?: string;
+  aiProviderDisplayName?: string;
   jobId?: string;
   workdir?: string;
   shareToken?: string;
@@ -502,8 +502,8 @@ function ThinkingBlock({ message }: { message: AssistantMessage }) {
   );
 }
 
-function AssistantMessageContent({ message, agentIconUrl, agentDisplayName }: { message: AssistantMessage; agentIconUrl?: string; agentDisplayName?: string }) {
-  // Public share payloads carry a Job-scoped icon URL. AgentIdentityIcon adds
+function AssistantMessageContent({ message, aiProviderIconUrl, aiProviderDisplayName }: { message: AssistantMessage; aiProviderIconUrl?: string; aiProviderDisplayName?: string }) {
+  // Public share payloads carry a Job-scoped icon URL. AIProviderIdentityIcon adds
   // the share credential and falls back to a stable initial when loading fails.
   const shareInfo = useContext(ShareInfoContext);
   const messageRef = useRef<HTMLDivElement | null>(null);
@@ -579,14 +579,14 @@ function AssistantMessageContent({ message, agentIconUrl, agentDisplayName }: { 
               {message.isShellOutput ? (
                 <span className="assistant-bubble-icon">💻</span>
               ) : (
-                <AgentIdentityIcon
-                  iconUrl={agentIconUrl}
-                  displayName={agentDisplayName}
+                <AIProviderIdentityIcon
+                  iconUrl={aiProviderIconUrl}
+                  displayName={aiProviderDisplayName}
                   shareInfo={shareInfo}
                   className="assistant-bubble-icon-img"
                 />
               )}
-              <span className="assistant-bubble-name">{message.isShellOutput ? 'Shell' : (agentDisplayName || 'ASSISTANT')}</span>
+              <span className="assistant-bubble-name">{message.isShellOutput ? 'Shell' : (aiProviderDisplayName || 'ASSISTANT')}</span>
               {isStreaming && (
                 <span className="thinking-indicator" />
               )}
@@ -644,7 +644,7 @@ function sanitizeToolName(name: string | undefined | null): string {
 
 function getToolIcon(toolName: string): string {
   const iconMap: Record<string, string> = {
-    Agent: '🤖',
+    AIProvider: '🤖',
     Read: '📖',
     Edit: '✏️',
     Write: '📝',
@@ -1341,7 +1341,7 @@ function FileChip({ filePath, fileName, rawText, line, endLine, mention }: {
   );
 }
 
-export const MessageItem = memo(function MessageItem({ message, agentIconUrl, agentDisplayName, jobId, workdir, shareToken }: MessageItemProps) {
+export const MessageItem = memo(function MessageItem({ message, aiProviderIconUrl, aiProviderDisplayName, jobId, workdir, shareToken }: MessageItemProps) {
   const shareInfo = useMemo<ShareInfo | null>(
     () => (shareToken && jobId ? { shareToken, jobId } : null),
     [shareToken, jobId]
@@ -1369,7 +1369,7 @@ export const MessageItem = memo(function MessageItem({ message, agentIconUrl, ag
           case MessageRoleEnum.USER:
             return <UserMessageContent message={message as UserMessage} />;
           case MessageRoleEnum.ASSISTANT:
-            return <AssistantMessageContent message={message as AssistantMessage} agentIconUrl={agentIconUrl} agentDisplayName={agentDisplayName} />;
+            return <AssistantMessageContent message={message as AssistantMessage} aiProviderIconUrl={aiProviderIconUrl} aiProviderDisplayName={aiProviderDisplayName} />;
           case MessageRoleEnum.TOOL:
             return <ToolMessageContent message={message as ToolMessage} />;
           case MessageRoleEnum.SYSTEM:

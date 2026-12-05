@@ -10,10 +10,10 @@ import (
 
 	"github.com/fanlv/quartet/backend/pkg/logger"
 	"github.com/fanlv/quartet/backend/repository"
-	"github.com/fanlv/quartet/backend/services/agent/catalog"
-	agentinstall "github.com/fanlv/quartet/backend/services/agent/install"
-	"github.com/fanlv/quartet/backend/services/agent/probe"
-	"github.com/fanlv/quartet/backend/services/agentproxy"
+	"github.com/fanlv/quartet/backend/services/aiprovider/catalog"
+	aiproviderinstall "github.com/fanlv/quartet/backend/services/aiprovider/install"
+	"github.com/fanlv/quartet/backend/services/aiprovider/probe"
+	"github.com/fanlv/quartet/backend/services/aiproviderproxy"
 	"github.com/fanlv/quartet/backend/types/model"
 )
 
@@ -21,21 +21,21 @@ type SettingsService interface {
 	GetSettings() (*model.Settings, error)
 	SaveSettings(s *model.Settings) error
 	SaveLanguage(language string) error
-	SaveTitleGenerationAgent(config *model.AgentRoleConfig) error
-	SaveGroupReplyAgent(config *model.AgentRoleConfig) error
-	SaveIMSessionAgent(agent *model.IMSessionAgentConfig) error
-	SaveACPEnvVars(agentID string, entries []model.ACPEnvVarEntry) (version int64, changed bool, err error)
-	SaveACPProxyBinding(agentID string, bound bool) (version int64, changed bool, err error)
-	StageACPEnvVars(agentID string, entries []model.ACPEnvVarEntry) (int64, error)
-	RestoreACPEnvState(agentID string, expectedVersion int64, entries []model.ACPEnvVarEntry, version int64) error
-	SaveAgentPrefs(agentID string, prefs model.AgentPrefs) error
-	ClearAgentSettings(agentID string) error
-	GetACPEnvVars(agentType string) map[string]string
-	GetACPEnvVersion(agentType string) int64
+	SaveTitleGenerationAIProvider(config *model.AIProviderRoleConfig) error
+	SaveGroupReplyAIProvider(config *model.AIProviderRoleConfig) error
+	SaveIMSessionAIProvider(aiProvider *model.IMSessionAIProviderConfig) error
+	SaveACPEnvVars(aiProviderID string, entries []model.ACPEnvVarEntry) (version int64, changed bool, err error)
+	SaveACPProxyBinding(aiProviderID string, bound bool) (version int64, changed bool, err error)
+	StageACPEnvVars(aiProviderID string, entries []model.ACPEnvVarEntry) (int64, error)
+	RestoreACPEnvState(aiProviderID string, expectedVersion int64, entries []model.ACPEnvVarEntry, version int64) error
+	SaveAIProviderPrefs(aiProviderID string, prefs model.AIProviderPrefs) error
+	ClearAIProviderSettings(aiProviderID string) error
+	GetACPEnvVars(aiProviderType string) map[string]string
+	GetACPEnvVersion(aiProviderType string) int64
 	GetLarkConfig() (appID, appSecret string)
 	GetLarkIMSenderIDs() (adminSenderID, sophiaSenderID string)
-	GetIMConfig() (workspaceID string, agent *model.IMSessionAgentConfig)
-	GetGroupReplyAgent() *model.AgentRoleConfig
+	GetIMConfig() (workspaceID string, aiProvider *model.IMSessionAIProviderConfig)
+	GetGroupReplyAIProvider() *model.AIProviderRoleConfig
 
 	// WeChat admin whitelist — populated via scan-to-login + first-contact
 	// approval (see doc_wechat_integration.md §5.1). WeChat does not have a
@@ -48,11 +48,11 @@ type SettingsService interface {
 }
 
 type settingsServiceImpl struct {
-	repo         repository.SettingsRepo
-	agentCatalog *catalog.Service
-	proxyAddress func() string
+	repo              repository.SettingsRepo
+	aiProviderCatalog *catalog.Service
+	proxyAddress      func() string
 	// settingsMu serialises every read-modify-write sequence so independent
-	// Agent-role endpoints and stale general-settings pages cannot overwrite
+	// AI Provider-role endpoints and stale general-settings pages cannot overwrite
 	// one another.
 	// The repo has its own RWMutex that makes each Get/Save atomic, but
 	// that is not enough for compound operations.
@@ -64,11 +64,11 @@ func NewSettingsService(proxyAddress func() string) (SettingsService, error) {
 	if err != nil {
 		return nil, err
 	}
-	agentCatalog, err := catalog.NewService()
+	aiProviderCatalog, err := catalog.NewService()
 	if err != nil {
 		return nil, err
 	}
-	return &settingsServiceImpl{repo: repo, agentCatalog: agentCatalog, proxyAddress: proxyAddress}, nil
+	return &settingsServiceImpl{repo: repo, aiProviderCatalog: aiProviderCatalog, proxyAddress: proxyAddress}, nil
 }
 
 func (s *settingsServiceImpl) GetSettings() (*model.Settings, error) {
@@ -77,7 +77,7 @@ func (s *settingsServiceImpl) GetSettings() (*model.Settings, error) {
 		return nil, err
 	}
 	normalizeACPEnvVars(settings)
-	normalizeAgentPrefs(settings)
+	normalizeAIProviderPrefs(settings)
 	return settings, nil
 }
 
@@ -97,19 +97,19 @@ func (s *settingsServiceImpl) SaveSettings(settings *model.Settings) error {
 		// The language preference has its own endpoint (SaveLanguage), so a
 		// stale general-settings form must not roll it back.
 		settings.Language = current.Language
-		// Agent role settings have dedicated owners. Preserve the latest
+		// AI Provider role settings have dedicated owners. Preserve the latest
 		// service-side values so an old or concurrently opened general page
 		// cannot overwrite them with a stale snapshot.
-		settings.TitleGenerationAgent = cloneAgentRoleConfig(current.TitleGenerationAgent)
-		settings.GroupReplyAgent = cloneAgentRoleConfig(current.GroupReplyAgent)
-		settings.IMSessionAgent = cloneIMSessionAgentConfig(current.IMSessionAgent)
+		settings.TitleGenerationAIProvider = cloneAIProviderRoleConfig(current.TitleGenerationAIProvider)
+		settings.GroupReplyAIProvider = cloneAIProviderRoleConfig(current.GroupReplyAIProvider)
+		settings.IMSessionAIProvider = cloneIMSessionAIProviderConfig(current.IMSessionAIProvider)
 		settings.ACPEnvVars = cloneACPEnvVarMap(current.ACPEnvVars)
 		settings.ACPEnvVersions = cloneInt64Map(current.ACPEnvVersions)
 		settings.ACPProxyBindings = maps.Clone(current.ACPProxyBindings)
-		settings.AgentPrefs = cloneAgentPrefsMap(current.AgentPrefs)
+		settings.AIProviderPrefs = cloneAIProviderPrefsMap(current.AIProviderPrefs)
 	}
 	normalizeACPEnvVars(settings)
-	normalizeAgentPrefs(settings)
+	normalizeAIProviderPrefs(settings)
 	return s.repo.Save(settings)
 }
 
@@ -130,29 +130,29 @@ func (s *settingsServiceImpl) SaveLanguage(language string) error {
 	return s.repo.Save(settings)
 }
 
-func (s *settingsServiceImpl) validateEnvironmentAgent(agentID string) error {
-	if agentID == "" {
-		return fmt.Errorf("AgentID is required")
+func (s *settingsServiceImpl) validateEnvironmentAIProvider(aiProviderID string) error {
+	if aiProviderID == "" {
+		return fmt.Errorf("AIProviderID is required")
 	}
-	entry, found, err := s.findAgent(context.Background(), agentID)
+	entry, found, err := s.findAIProvider(context.Background(), aiProviderID)
 	if err != nil {
-		return fmt.Errorf("validate ACP environment AgentID %q failed: %w", agentID, err)
+		return fmt.Errorf("validate ACP environment AIProviderID %q failed: %w", aiProviderID, err)
 	}
 	if !found {
-		return fmt.Errorf("validate ACP environment AgentID %q failed: Agent does not exist", agentID)
+		return fmt.Errorf("validate ACP environment AIProviderID %q failed: AI Provider does not exist", aiProviderID)
 	}
-	if err := validateAgentRoleEntry(entry, false); err != nil {
-		return fmt.Errorf("validate ACP environment AgentID %q failed: %w", agentID, err)
+	if err := validateAIProviderRoleEntry(entry, false); err != nil {
+		return fmt.Errorf("validate ACP environment AIProviderID %q failed: %w", aiProviderID, err)
 	}
 	return nil
 }
 
 func (s *settingsServiceImpl) SaveACPEnvVars(
-	agentID string,
+	aiProviderID string,
 	entries []model.ACPEnvVarEntry,
 ) (int64, bool, error) {
-	agentID = strings.TrimSpace(agentID)
-	if err := s.validateEnvironmentAgent(agentID); err != nil {
+	aiProviderID = strings.TrimSpace(aiProviderID)
+	if err := s.validateEnvironmentAIProvider(aiProviderID); err != nil {
 		return 0, false, err
 	}
 	next := normalizeEnvEntries(entries)
@@ -170,29 +170,29 @@ func (s *settingsServiceImpl) SaveACPEnvVars(
 	if settings.ACPEnvVersions == nil {
 		settings.ACPEnvVersions = make(map[string]int64)
 	}
-	current := normalizeEnvEntries(settings.ACPEnvVars[agentID])
+	current := normalizeEnvEntries(settings.ACPEnvVars[aiProviderID])
 	configChanged := !envEntrySlicesEqual(current, next)
 	effectiveChanged := !effectiveEnvEqual(current, next)
 	if !configChanged {
-		return settings.ACPEnvVersions[agentID], false, nil
+		return settings.ACPEnvVersions[aiProviderID], false, nil
 	}
 	if len(next) == 0 {
-		delete(settings.ACPEnvVars, agentID)
+		delete(settings.ACPEnvVars, aiProviderID)
 	} else {
-		settings.ACPEnvVars[agentID] = next
+		settings.ACPEnvVars[aiProviderID] = next
 	}
 	if effectiveChanged {
-		settings.ACPEnvVersions[agentID]++
+		settings.ACPEnvVersions[aiProviderID]++
 	}
 	if err := s.repo.Save(settings); err != nil {
 		return 0, false, err
 	}
-	return settings.ACPEnvVersions[agentID], effectiveChanged, nil
+	return settings.ACPEnvVersions[aiProviderID], effectiveChanged, nil
 }
 
-func (s *settingsServiceImpl) SaveACPProxyBinding(agentID string, bound bool) (int64, bool, error) {
-	agentID = strings.TrimSpace(agentID)
-	if err := s.validateEnvironmentAgent(agentID); err != nil {
+func (s *settingsServiceImpl) SaveACPProxyBinding(aiProviderID string, bound bool) (int64, bool, error) {
+	aiProviderID = strings.TrimSpace(aiProviderID)
+	if err := s.validateEnvironmentAIProvider(aiProviderID); err != nil {
 		return 0, false, err
 	}
 	s.settingsMu.Lock()
@@ -201,38 +201,38 @@ func (s *settingsServiceImpl) SaveACPProxyBinding(agentID string, bound bool) (i
 	if err != nil {
 		return 0, false, err
 	}
-	if settings.ACPProxyBindings[agentID] == bound {
-		return settings.ACPEnvVersions[agentID], false, nil
+	if settings.ACPProxyBindings[aiProviderID] == bound {
+		return settings.ACPEnvVersions[aiProviderID], false, nil
 	}
 	if bound {
 		if settings.ACPProxyBindings == nil {
 			settings.ACPProxyBindings = make(map[string]bool)
 		}
-		settings.ACPProxyBindings[agentID] = true
+		settings.ACPProxyBindings[aiProviderID] = true
 	} else {
-		delete(settings.ACPProxyBindings, agentID)
+		delete(settings.ACPProxyBindings, aiProviderID)
 	}
 	if settings.ACPEnvVersions == nil {
 		settings.ACPEnvVersions = make(map[string]int64)
 	}
-	settings.ACPEnvVersions[agentID]++
+	settings.ACPEnvVersions[aiProviderID]++
 	if err := s.repo.Save(settings); err != nil {
 		return 0, false, err
 	}
-	return settings.ACPEnvVersions[agentID], true, nil
+	return settings.ACPEnvVersions[aiProviderID], true, nil
 }
 
 // StageACPEnvVars persists environment settings for an identity that is being
 // created or restored but is not active in the catalog yet. The management
 // transaction either publishes the catalog record immediately afterwards or
-// calls ClearAgentSettings on failure.
+// calls ClearAIProviderSettings on failure.
 func (s *settingsServiceImpl) StageACPEnvVars(
-	agentID string,
+	aiProviderID string,
 	entries []model.ACPEnvVarEntry,
 ) (int64, error) {
-	agentID = strings.TrimSpace(agentID)
-	if agentID == "" {
-		return 0, fmt.Errorf("AgentID is required")
+	aiProviderID = strings.TrimSpace(aiProviderID)
+	if aiProviderID == "" {
+		return 0, fmt.Errorf("AIProviderID is required")
 	}
 	next := normalizeEnvEntries(entries)
 	s.settingsMu.Lock()
@@ -248,19 +248,19 @@ func (s *settingsServiceImpl) StageACPEnvVars(
 		settings.ACPEnvVersions = make(map[string]int64)
 	}
 	if len(next) == 0 {
-		delete(settings.ACPEnvVars, agentID)
+		delete(settings.ACPEnvVars, aiProviderID)
 	} else {
-		settings.ACPEnvVars[agentID] = next
+		settings.ACPEnvVars[aiProviderID] = next
 	}
-	settings.ACPEnvVersions[agentID]++
+	settings.ACPEnvVersions[aiProviderID]++
 	if err := s.repo.Save(settings); err != nil {
 		return 0, err
 	}
-	return settings.ACPEnvVersions[agentID], nil
+	return settings.ACPEnvVersions[aiProviderID], nil
 }
 
 func (s *settingsServiceImpl) RestoreACPEnvState(
-	agentID string,
+	aiProviderID string,
 	expectedVersion int64,
 	entries []model.ACPEnvVarEntry,
 	version int64,
@@ -271,47 +271,47 @@ func (s *settingsServiceImpl) RestoreACPEnvState(
 	if err != nil {
 		return err
 	}
-	if settings.ACPEnvVersions[agentID] != expectedVersion {
+	if settings.ACPEnvVersions[aiProviderID] != expectedVersion {
 		return fmt.Errorf(
-			"restore Agent environment rejected because the configuration changed concurrently: AgentID=%q expectedVersion=%d currentVersion=%d",
-			agentID,
+			"restore AI Provider environment rejected because the configuration changed concurrently: AIProviderID=%q expectedVersion=%d currentVersion=%d",
+			aiProviderID,
 			expectedVersion,
-			settings.ACPEnvVersions[agentID],
+			settings.ACPEnvVersions[aiProviderID],
 		)
 	}
 	if len(entries) == 0 {
-		delete(settings.ACPEnvVars, agentID)
+		delete(settings.ACPEnvVars, aiProviderID)
 	} else {
 		if settings.ACPEnvVars == nil {
 			settings.ACPEnvVars = make(map[string][]model.ACPEnvVarEntry)
 		}
-		settings.ACPEnvVars[agentID] = cloneACPEnvVarEntries(entries)
+		settings.ACPEnvVars[aiProviderID] = cloneACPEnvVarEntries(entries)
 	}
 	if version == 0 {
-		delete(settings.ACPEnvVersions, agentID)
+		delete(settings.ACPEnvVersions, aiProviderID)
 	} else {
-		settings.ACPEnvVersions[agentID] = version
+		settings.ACPEnvVersions[aiProviderID] = version
 	}
 	return s.repo.Save(settings)
 }
 
-func (s *settingsServiceImpl) SaveAgentPrefs(agentID string, prefs model.AgentPrefs) error {
-	agentID = strings.TrimSpace(agentID)
-	if agentID == "" {
-		return fmt.Errorf("AgentID is required")
+func (s *settingsServiceImpl) SaveAIProviderPrefs(aiProviderID string, prefs model.AIProviderPrefs) error {
+	aiProviderID = strings.TrimSpace(aiProviderID)
+	if aiProviderID == "" {
+		return fmt.Errorf("AIProviderID is required")
 	}
-	entry, found, err := s.findAgent(context.Background(), agentID)
+	entry, found, err := s.findAIProvider(context.Background(), aiProviderID)
 	if err != nil {
-		return fmt.Errorf("validate Agent defaults AgentID %q failed: %w", agentID, err)
+		return fmt.Errorf("validate AI Provider defaults AIProviderID %q failed: %w", aiProviderID, err)
 	}
 	if !found {
-		return fmt.Errorf("validate Agent defaults AgentID %q failed: Agent does not exist", agentID)
+		return fmt.Errorf("validate AI Provider defaults AIProviderID %q failed: AI Provider does not exist", aiProviderID)
 	}
-	if err := validateAgentRoleEntry(entry, false); err != nil {
-		return fmt.Errorf("validate Agent defaults AgentID %q failed: %w", agentID, err)
+	if err := validateAIProviderRoleEntry(entry, false); err != nil {
+		return fmt.Errorf("validate AI Provider defaults AIProviderID %q failed: %w", aiProviderID, err)
 	}
-	if err := s.validateAgentAvailable(entry); err != nil {
-		return fmt.Errorf("validate Agent defaults AgentID %q failed: %w", agentID, err)
+	if err := s.validateAIProviderAvailable(entry); err != nil {
+		return fmt.Errorf("validate AI Provider defaults AIProviderID %q failed: %w", aiProviderID, err)
 	}
 
 	s.settingsMu.Lock()
@@ -320,29 +320,29 @@ func (s *settingsServiceImpl) SaveAgentPrefs(agentID string, prefs model.AgentPr
 	if err != nil {
 		return err
 	}
-	if settings.AgentPrefs == nil {
-		settings.AgentPrefs = make(map[string]model.AgentPrefs)
+	if settings.AIProviderPrefs == nil {
+		settings.AIProviderPrefs = make(map[string]model.AIProviderPrefs)
 	}
-	resolved, _, _ := s.findAgent(context.Background(), agentID)
-	if resolved.Command != "" && resolved.Command != agentID {
-		delete(settings.AgentPrefs, resolved.Command)
+	resolved, _, _ := s.findAIProvider(context.Background(), aiProviderID)
+	if resolved.Command != "" && resolved.Command != aiProviderID {
+		delete(settings.AIProviderPrefs, resolved.Command)
 	}
-	if resolved.Bin != "" && resolved.Bin != agentID {
-		delete(settings.AgentPrefs, resolved.Bin)
+	if resolved.Bin != "" && resolved.Bin != aiProviderID {
+		delete(settings.AIProviderPrefs, resolved.Bin)
 	}
 	prefs.FavoriteModelIDs = uniqueStrings(prefs.FavoriteModelIDs)
-	if agentPrefsEmpty(prefs) {
-		delete(settings.AgentPrefs, agentID)
+	if aiProviderPrefsEmpty(prefs) {
+		delete(settings.AIProviderPrefs, aiProviderID)
 	} else {
-		settings.AgentPrefs[agentID] = prefs
+		settings.AIProviderPrefs[aiProviderID] = prefs
 	}
 	return s.repo.Save(settings)
 }
 
-func (s *settingsServiceImpl) ClearAgentSettings(agentID string) error {
-	agentID = strings.TrimSpace(agentID)
-	if agentID == "" {
-		return fmt.Errorf("AgentID is required")
+func (s *settingsServiceImpl) ClearAIProviderSettings(aiProviderID string) error {
+	aiProviderID = strings.TrimSpace(aiProviderID)
+	if aiProviderID == "" {
+		return fmt.Errorf("AIProviderID is required")
 	}
 	s.settingsMu.Lock()
 	defer s.settingsMu.Unlock()
@@ -350,68 +350,68 @@ func (s *settingsServiceImpl) ClearAgentSettings(agentID string) error {
 	if err != nil {
 		return err
 	}
-	keys := probe.ACPAgentEnvLookupKeys(agentID)
+	keys := probe.ACPAIProviderEnvLookupKeys(aiProviderID)
 	if len(keys) == 0 {
-		keys = []string{agentID}
+		keys = []string{aiProviderID}
 	}
 	for _, key := range keys {
 		delete(settings.ACPEnvVars, key)
 		delete(settings.ACPEnvVersions, key)
 		delete(settings.ACPProxyBindings, key)
-		delete(settings.AgentPrefs, key)
+		delete(settings.AIProviderPrefs, key)
 	}
-	if settings.TitleGenerationAgent != nil && settings.TitleGenerationAgent.AgentID == agentID {
-		settings.TitleGenerationAgent = nil
+	if settings.TitleGenerationAIProvider != nil && settings.TitleGenerationAIProvider.AIProviderID == aiProviderID {
+		settings.TitleGenerationAIProvider = nil
 	}
-	if settings.GroupReplyAgent != nil && settings.GroupReplyAgent.AgentID == agentID {
-		settings.GroupReplyAgent = nil
+	if settings.GroupReplyAIProvider != nil && settings.GroupReplyAIProvider.AIProviderID == aiProviderID {
+		settings.GroupReplyAIProvider = nil
 	}
-	if settings.IMSessionAgent != nil && settings.IMSessionAgent.AgentID == agentID {
-		settings.IMSessionAgent = nil
+	if settings.IMSessionAIProvider != nil && settings.IMSessionAIProvider.AIProviderID == aiProviderID {
+		settings.IMSessionAIProvider = nil
 	}
 	return s.repo.Save(settings)
 }
 
-func (s *settingsServiceImpl) SaveTitleGenerationAgent(config *model.AgentRoleConfig) error {
-	return s.saveOneShotAgent(config, "title generation", func(settings *model.Settings, config *model.AgentRoleConfig) {
-		settings.TitleGenerationAgent = config
+func (s *settingsServiceImpl) SaveTitleGenerationAIProvider(config *model.AIProviderRoleConfig) error {
+	return s.saveOneShotAIProvider(config, "title generation", func(settings *model.Settings, config *model.AIProviderRoleConfig) {
+		settings.TitleGenerationAIProvider = config
 	})
 }
 
-func (s *settingsServiceImpl) SaveGroupReplyAgent(config *model.AgentRoleConfig) error {
-	return s.saveOneShotAgent(config, "group reply", func(settings *model.Settings, config *model.AgentRoleConfig) {
-		settings.GroupReplyAgent = config
+func (s *settingsServiceImpl) SaveGroupReplyAIProvider(config *model.AIProviderRoleConfig) error {
+	return s.saveOneShotAIProvider(config, "group reply", func(settings *model.Settings, config *model.AIProviderRoleConfig) {
+		settings.GroupReplyAIProvider = config
 	})
 }
 
-func (s *settingsServiceImpl) saveOneShotAgent(
-	config *model.AgentRoleConfig,
+func (s *settingsServiceImpl) saveOneShotAIProvider(
+	config *model.AIProviderRoleConfig,
 	role string,
-	apply func(*model.Settings, *model.AgentRoleConfig),
+	apply func(*model.Settings, *model.AIProviderRoleConfig),
 ) error {
-	next := cloneAgentRoleConfig(config)
+	next := cloneAIProviderRoleConfig(config)
 	if next != nil {
-		next.AgentID = strings.TrimSpace(next.AgentID)
+		next.AIProviderID = strings.TrimSpace(next.AIProviderID)
 	}
-	agentID := ""
+	aiProviderID := ""
 	if next != nil {
-		agentID = next.AgentID
+		aiProviderID = next.AIProviderID
 	}
-	if agentID == "" {
+	if aiProviderID == "" {
 		next = nil
 	} else {
-		entry, found, err := s.findAgent(context.Background(), agentID)
+		entry, found, err := s.findAIProvider(context.Background(), aiProviderID)
 		if err != nil {
-			return fmt.Errorf("validate %s Agent %q failed: %w", role, agentID, err)
+			return fmt.Errorf("validate %s AI Provider %q failed: %w", role, aiProviderID, err)
 		}
 		if !found {
-			return fmt.Errorf("validate %s Agent failed: AgentID %q does not exist", role, agentID)
+			return fmt.Errorf("validate %s AI Provider failed: AIProviderID %q does not exist", role, aiProviderID)
 		}
-		if err := validateAgentRoleEntry(entry, true); err != nil {
-			return fmt.Errorf("validate %s Agent %q failed: %w", role, agentID, err)
+		if err := validateAIProviderRoleEntry(entry, true); err != nil {
+			return fmt.Errorf("validate %s AI Provider %q failed: %w", role, aiProviderID, err)
 		}
-		if err := s.validateAgentAvailable(entry); err != nil {
-			return fmt.Errorf("validate %s Agent %q failed: %w", role, agentID, err)
+		if err := s.validateAIProviderAvailable(entry); err != nil {
+			return fmt.Errorf("validate %s AI Provider %q failed: %w", role, aiProviderID, err)
 		}
 	}
 
@@ -425,25 +425,25 @@ func (s *settingsServiceImpl) saveOneShotAgent(
 	return s.repo.Save(settings)
 }
 
-func (s *settingsServiceImpl) SaveIMSessionAgent(agent *model.IMSessionAgentConfig) error {
-	next := cloneIMSessionAgentConfig(agent)
+func (s *settingsServiceImpl) SaveIMSessionAIProvider(aiProvider *model.IMSessionAIProviderConfig) error {
+	next := cloneIMSessionAIProviderConfig(aiProvider)
 	if next != nil {
-		next.AgentID = strings.TrimSpace(next.AgentID)
-		if next.AgentID == "" {
+		next.AIProviderID = strings.TrimSpace(next.AIProviderID)
+		if next.AIProviderID == "" {
 			next = nil
 		} else {
-			entry, found, err := s.findAgent(context.Background(), next.AgentID)
+			entry, found, err := s.findAIProvider(context.Background(), next.AIProviderID)
 			if err != nil {
-				return fmt.Errorf("validate IM session Agent %q failed: %w", next.AgentID, err)
+				return fmt.Errorf("validate IM session AI Provider %q failed: %w", next.AIProviderID, err)
 			}
 			if !found {
-				return fmt.Errorf("validate IM session Agent failed: AgentID %q does not exist", next.AgentID)
+				return fmt.Errorf("validate IM session AI Provider failed: AIProviderID %q does not exist", next.AIProviderID)
 			}
-			if err := validateAgentRoleEntry(entry, false); err != nil {
-				return fmt.Errorf("validate IM session Agent %q failed: %w", next.AgentID, err)
+			if err := validateAIProviderRoleEntry(entry, false); err != nil {
+				return fmt.Errorf("validate IM session AI Provider %q failed: %w", next.AIProviderID, err)
 			}
-			if err := s.validateAgentAvailable(entry); err != nil {
-				return fmt.Errorf("validate IM session Agent %q failed: %w", next.AgentID, err)
+			if err := s.validateAIProviderAvailable(entry); err != nil {
+				return fmt.Errorf("validate IM session AI Provider %q failed: %w", next.AIProviderID, err)
 			}
 		}
 	}
@@ -454,19 +454,19 @@ func (s *settingsServiceImpl) SaveIMSessionAgent(agent *model.IMSessionAgentConf
 	if err != nil {
 		return err
 	}
-	settings.IMSessionAgent = next
+	settings.IMSessionAIProvider = next
 	return s.repo.Save(settings)
 }
 
-func (s *settingsServiceImpl) GetACPEnvVars(agentType string) map[string]string {
+func (s *settingsServiceImpl) GetACPEnvVars(aiProviderType string) map[string]string {
 	settings, err := s.repo.Get()
 	if err != nil || settings == nil {
 		return nil
 	}
 	normalizeACPEnvVars(settings)
-	result := effectiveEnvMap(envVarsForAgent(settings.ACPEnvVars, agentType))
-	if settings.ACPProxyBindings[probe.ACPAgentEnvKey(agentType)] && s.proxyAddress != nil {
-		return agentproxy.ApplyEnv(result, s.proxyAddress())
+	result := effectiveEnvMap(envVarsForAIProvider(settings.ACPEnvVars, aiProviderType))
+	if settings.ACPProxyBindings[probe.ACPAIProviderEnvKey(aiProviderType)] && s.proxyAddress != nil {
+		return aiproviderproxy.ApplyEnv(result, s.proxyAddress())
 	}
 	if len(result) == 0 {
 		return nil
@@ -474,13 +474,13 @@ func (s *settingsServiceImpl) GetACPEnvVars(agentType string) map[string]string 
 	return result
 }
 
-func (s *settingsServiceImpl) GetACPEnvVersion(agentType string) int64 {
+func (s *settingsServiceImpl) GetACPEnvVersion(aiProviderType string) int64 {
 	settings, err := s.repo.Get()
 	if err != nil || settings == nil {
 		return 0
 	}
-	agentID := probe.ACPAgentEnvKey(agentType)
-	return settings.ACPEnvVersions[agentID]
+	aiProviderID := probe.ACPAIProviderEnvKey(aiProviderType)
+	return settings.ACPEnvVersions[aiProviderID]
 }
 
 func normalizeACPEnvVars(settings *model.Settings) {
@@ -495,7 +495,7 @@ func normalizeACPEnvVars(settings *model.Settings) {
 	}
 	sources := make([]envSource, 0, len(settings.ACPEnvVars))
 	for savedKey, entries := range settings.ACPEnvVars {
-		envKey, priority := probe.ACPAgentEnvKeyPriority(savedKey)
+		envKey, priority := probe.ACPAIProviderEnvKeyPriority(savedKey)
 		sources = append(sources, envSource{
 			savedKey: savedKey,
 			envKey:   envKey,
@@ -529,33 +529,33 @@ func normalizeACPEnvVars(settings *model.Settings) {
 	settings.ACPEnvVars = normalized
 }
 
-func normalizeAgentPrefs(settings *model.Settings) {
-	if settings == nil || len(settings.AgentPrefs) == 0 {
+func normalizeAIProviderPrefs(settings *model.Settings) {
+	if settings == nil || len(settings.AIProviderPrefs) == 0 {
 		return
 	}
 	type source struct {
-		key      string
-		agentID  string
-		priority int
-		prefs    model.AgentPrefs
+		key          string
+		aiProviderID string
+		priority     int
+		prefs        model.AIProviderPrefs
 	}
-	sources := make([]source, 0, len(settings.AgentPrefs))
-	for key, prefs := range settings.AgentPrefs {
-		agentID, priority := probe.ACPAgentEnvKeyPriority(key)
-		sources = append(sources, source{key: key, agentID: agentID, priority: priority, prefs: prefs})
+	sources := make([]source, 0, len(settings.AIProviderPrefs))
+	for key, prefs := range settings.AIProviderPrefs {
+		aiProviderID, priority := probe.ACPAIProviderEnvKeyPriority(key)
+		sources = append(sources, source{key: key, aiProviderID: aiProviderID, priority: priority, prefs: prefs})
 	}
 	sort.Slice(sources, func(i, j int) bool {
-		if sources[i].agentID != sources[j].agentID {
-			return sources[i].agentID < sources[j].agentID
+		if sources[i].aiProviderID != sources[j].aiProviderID {
+			return sources[i].aiProviderID < sources[j].aiProviderID
 		}
 		if sources[i].priority != sources[j].priority {
 			return sources[i].priority > sources[j].priority
 		}
 		return sources[i].key < sources[j].key
 	})
-	normalized := make(map[string]model.AgentPrefs)
+	normalized := make(map[string]model.AIProviderPrefs)
 	for _, source := range sources {
-		current := normalized[source.agentID]
+		current := normalized[source.aiProviderID]
 		current.FavoriteModelIDs = uniqueStrings(append(current.FavoriteModelIDs, source.prefs.FavoriteModelIDs...))
 		if current.DefaultModelID == "" {
 			current.DefaultModelID = source.prefs.DefaultModelID
@@ -566,21 +566,21 @@ func normalizeAgentPrefs(settings *model.Settings) {
 		if current.DefaultThoughtLevel == "" {
 			current.DefaultThoughtLevel = source.prefs.DefaultThoughtLevel
 		}
-		normalized[source.agentID] = current
+		normalized[source.aiProviderID] = current
 	}
-	settings.AgentPrefs = normalized
+	settings.AIProviderPrefs = normalized
 }
 
-func envVarsForAgent(envMap map[string][]model.ACPEnvVarEntry, agentType string) []model.ACPEnvVarEntry {
+func envVarsForAIProvider(envMap map[string][]model.ACPEnvVarEntry, aiProviderType string) []model.ACPEnvVarEntry {
 	type source struct {
 		key      string
 		entries  []model.ACPEnvVarEntry
 		priority int
 	}
 	var sources []source
-	for _, key := range probe.ACPAgentEnvLookupKeys(agentType) {
+	for _, key := range probe.ACPAIProviderEnvLookupKeys(aiProviderType) {
 		if entries := envMap[key]; len(entries) > 0 {
-			_, keyPriority := probe.ACPAgentEnvKeyPriority(key)
+			_, keyPriority := probe.ACPAIProviderEnvKeyPriority(key)
 			sources = append(sources, source{key: key, entries: entries, priority: keyPriority})
 		}
 	}
@@ -635,11 +635,11 @@ func cloneInt64Map(in map[string]int64) map[string]int64 {
 	return out
 }
 
-func cloneAgentPrefsMap(in map[string]model.AgentPrefs) map[string]model.AgentPrefs {
+func cloneAIProviderPrefsMap(in map[string]model.AIProviderPrefs) map[string]model.AIProviderPrefs {
 	if in == nil {
 		return nil
 	}
-	out := make(map[string]model.AgentPrefs, len(in))
+	out := make(map[string]model.AIProviderPrefs, len(in))
 	for key, prefs := range in {
 		prefs.FavoriteModelIDs = append([]string(nil), prefs.FavoriteModelIDs...)
 		out[key] = prefs
@@ -713,19 +713,19 @@ func uniqueStrings(values []string) []string {
 	return out
 }
 
-func agentPrefsEmpty(prefs model.AgentPrefs) bool {
+func aiProviderPrefsEmpty(prefs model.AIProviderPrefs) bool {
 	return len(prefs.FavoriteModelIDs) == 0 &&
 		prefs.DefaultModelID == "" &&
 		prefs.DefaultMode == "" &&
 		prefs.DefaultThoughtLevel == ""
 }
 
-func (s *settingsServiceImpl) findAgent(ctx context.Context, identifier string) (catalog.ResolvedAgent, bool, error) {
-	if s.agentCatalog == nil {
+func (s *settingsServiceImpl) findAIProvider(ctx context.Context, identifier string) (catalog.ResolvedAIProvider, bool, error) {
+	if s.aiProviderCatalog == nil {
 		if builtin, ok := catalog.ResolveBuiltin(identifier); ok {
 			binding := catalog.BindingForBuiltin(builtin)
-			return catalog.ResolvedAgent{
-				AgentID:               builtin.AgentID,
+			return catalog.ResolvedAIProvider{
+				AIProviderID:          builtin.AIProviderID,
 				Revision:              binding.Revision,
 				RuntimeKey:            binding.RuntimeKey,
 				Definition:            binding.Definition,
@@ -733,53 +733,53 @@ func (s *settingsServiceImpl) findAgent(ctx context.Context, identifier string) 
 				Bin:                   builtin.Bin,
 				SupportsHeadlessPrint: builtin.SupportsHeadlessPrint,
 				Deprecated:            builtin.Deprecated,
-				Lifecycle:             model.AgentLifecycleActive,
+				Lifecycle:             model.AIProviderLifecycleActive,
 			}, true, nil
 		}
-		return catalog.ResolvedAgent{}, false, nil
+		return catalog.ResolvedAIProvider{}, false, nil
 	}
-	return s.agentCatalog.Resolve(ctx, identifier)
+	return s.aiProviderCatalog.Resolve(ctx, identifier)
 }
 
-func validateAgentRoleEntry(entry catalog.ResolvedAgent, requireHeadless bool) error {
+func validateAIProviderRoleEntry(entry catalog.ResolvedAIProvider, requireHeadless bool) error {
 	if entry.Deprecated {
-		return fmt.Errorf("Agent is deprecated")
+		return fmt.Errorf("AI Provider is deprecated")
 	}
-	if entry.Lifecycle != model.AgentLifecycleActive {
-		return fmt.Errorf("Agent lifecycle is %q, want %q", entry.Lifecycle, model.AgentLifecycleActive)
+	if entry.Lifecycle != model.AIProviderLifecycleActive {
+		return fmt.Errorf("AI Provider lifecycle is %q, want %q", entry.Lifecycle, model.AIProviderLifecycleActive)
 	}
 	if requireHeadless && !entry.SupportsHeadlessPrint {
-		return fmt.Errorf("Agent does not support one-shot text generation")
+		return fmt.Errorf("AI Provider does not support one-shot text generation")
 	}
 	return nil
 }
 
-func (s *settingsServiceImpl) validateAgentAvailable(entry catalog.ResolvedAgent) error {
-	status := (agentinstall.Checker{}).Check(agentinstall.Definition{
+func (s *settingsServiceImpl) validateAIProviderAvailable(entry catalog.ResolvedAIProvider) error {
+	status := (aiproviderinstall.Checker{}).Check(aiproviderinstall.Definition{
 		Bin:        entry.Definition.Bin,
 		ACPProgram: entry.Definition.ACPProgram,
 	})
 	if !status.Installed {
-		return fmt.Errorf("Agent is not installed: %s", status.Error)
+		return fmt.Errorf("AI Provider is not installed: %s", status.Error)
 	}
 	settings, err := s.repo.Get()
 	if err != nil {
-		return fmt.Errorf("read Agent environment version failed: %w", err)
+		return fmt.Errorf("read AI Provider environment version failed: %w", err)
 	}
-	envVersion := settings.ACPEnvVersions[entry.AgentID]
-	validation, matched := probe.CachedAgentValidation(entry.AgentID, entry.Revision, envVersion)
+	envVersion := settings.ACPEnvVersions[entry.AIProviderID]
+	validation, matched := probe.CachedAIProviderValidation(entry.AIProviderID, entry.Revision, envVersion)
 	if !matched {
 		return fmt.Errorf(
-			"Agent availability is pending validation: AgentID=%q revision=%q envVersion=%d",
-			entry.AgentID,
+			"AI Provider availability is pending validation: AIProviderID=%q revision=%q envVersion=%d",
+			entry.AIProviderID,
 			entry.Revision,
 			envVersion,
 		)
 	}
 	if !validation.Success {
 		return fmt.Errorf(
-			"Agent is unavailable: AgentID=%q revision=%q envVersion=%d error=%s",
-			entry.AgentID,
+			"AI Provider is unavailable: AIProviderID=%q revision=%q envVersion=%d error=%s",
+			entry.AIProviderID,
 			entry.Revision,
 			envVersion,
 			validation.Error,
@@ -788,7 +788,7 @@ func (s *settingsServiceImpl) validateAgentAvailable(entry catalog.ResolvedAgent
 	return nil
 }
 
-func cloneAgentRoleConfig(in *model.AgentRoleConfig) *model.AgentRoleConfig {
+func cloneAIProviderRoleConfig(in *model.AIProviderRoleConfig) *model.AIProviderRoleConfig {
 	if in == nil {
 		return nil
 	}
@@ -796,7 +796,7 @@ func cloneAgentRoleConfig(in *model.AgentRoleConfig) *model.AgentRoleConfig {
 	return &out
 }
 
-func cloneIMSessionAgentConfig(in *model.IMSessionAgentConfig) *model.IMSessionAgentConfig {
+func cloneIMSessionAIProviderConfig(in *model.IMSessionAIProviderConfig) *model.IMSessionAIProviderConfig {
 	if in == nil {
 		return nil
 	}
@@ -822,22 +822,22 @@ func (s *settingsServiceImpl) GetLarkIMSenderIDs() (adminSenderID, sophiaSenderI
 	return settings.LarkIMAdminSenderID, settings.LarkIMSophiaSenderID
 }
 
-func (s *settingsServiceImpl) GetIMConfig() (workspaceID string, agent *model.IMSessionAgentConfig) {
+func (s *settingsServiceImpl) GetIMConfig() (workspaceID string, aiProvider *model.IMSessionAIProviderConfig) {
 	settings, err := s.GetSettings()
 	if err != nil {
 		logger.Error("[settings] GetIMConfig: read failed: %v", err)
 		return "", nil
 	}
-	return settings.IMWorkspaceID, cloneIMSessionAgentConfig(settings.IMSessionAgent)
+	return settings.IMWorkspaceID, cloneIMSessionAIProviderConfig(settings.IMSessionAIProvider)
 }
 
-func (s *settingsServiceImpl) GetGroupReplyAgent() *model.AgentRoleConfig {
+func (s *settingsServiceImpl) GetGroupReplyAIProvider() *model.AIProviderRoleConfig {
 	settings, err := s.GetSettings()
 	if err != nil {
-		logger.Error("[settings] GetGroupReplyAgent: read failed: %v", err)
+		logger.Error("[settings] GetGroupReplyAIProvider: read failed: %v", err)
 		return nil
 	}
-	return cloneAgentRoleConfig(settings.GroupReplyAgent)
+	return cloneAIProviderRoleConfig(settings.GroupReplyAIProvider)
 }
 
 func (s *settingsServiceImpl) GetWeChatAdminIDs() []string {

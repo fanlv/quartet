@@ -11,9 +11,9 @@ interface MessageListProps {
   /** Label for the loading indicator; falls back to "AI 正在思考..." when absent. */
   loadingLabel?: string;
   onSendMessage?: (message: string, imageUrls?: string[]) => void;
-  agentIconUrl?: string;
-  agentDisplayName?: string;
-  resolveAgentForSession?: (sessionId?: string) => { iconUrl?: string; displayName?: string };
+  aiProviderIconUrl?: string;
+  aiProviderDisplayName?: string;
+  resolveAIProviderForSession?: (sessionId?: string) => { iconUrl?: string; displayName?: string };
   jobId?: string;
   workdir?: string;
   shareToken?: string;
@@ -84,9 +84,9 @@ export function MessageList({
   isLoading,
   loadingLabel,
   onSendMessage,
-  agentIconUrl,
-  agentDisplayName,
-  resolveAgentForSession,
+  aiProviderIconUrl,
+  aiProviderDisplayName,
+  resolveAIProviderForSession,
   jobId,
   workdir,
   shareToken,
@@ -486,12 +486,12 @@ export function MessageList({
             </div>
           )}
           {visibleMessages.map((message) => {
-            // Resolve agent icon per message from session metadata; fall back to global props
-            const resolved = resolveAgentForSession?.(message.sessionId);
-            const msgIconUrl = resolved?.iconUrl ?? agentIconUrl;
-            const msgDisplayName = resolved?.displayName ?? agentDisplayName;
+            // Resolve AI Provider icon per message from session metadata; fall back to global props
+            const resolved = resolveAIProviderForSession?.(message.sessionId);
+            const msgIconUrl = resolved?.iconUrl ?? aiProviderIconUrl;
+            const msgDisplayName = resolved?.displayName ?? aiProviderDisplayName;
             return (
-              <MessageItem key={message.id} message={message} agentIconUrl={msgIconUrl} agentDisplayName={msgDisplayName} jobId={jobId} workdir={workdir} shareToken={shareToken} />
+              <MessageItem key={message.id} message={message} aiProviderIconUrl={msgIconUrl} aiProviderDisplayName={msgDisplayName} jobId={jobId} workdir={workdir} shareToken={shareToken} />
             );
           })}
           {isLoading && messages.length > 0 && (

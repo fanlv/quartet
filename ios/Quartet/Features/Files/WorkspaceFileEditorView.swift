@@ -103,7 +103,7 @@ private struct WorkspaceFileEditorView: View {
     @State private var content: Content = .loading
     @State private var draft = ""
     /// 打开时（以及每次保存成功后）磁盘上的内容。既用来判断有没有未保存的修改，
-    /// 也用来在保存前确认文件没有被 Agent 或其他客户端改过。
+    /// 也用来在保存前确认文件没有被 AI 提供商或其他客户端改过。
     @State private var baseline = ""
     @State private var loadedSize: Int64 = 0
     @State private var loadedLineCount = 0
@@ -393,7 +393,7 @@ private struct WorkspaceFileEditorView: View {
         }
     }
 
-    /// 保存。默认先确认磁盘上的内容仍然是打开时读到的那份，避免把 Agent 刚写出来的
+    /// 保存。默认先确认磁盘上的内容仍然是打开时读到的那份，避免把 AI 提供商刚写出来的
     /// 结果直接覆盖掉；确认不了就交给用户决定，不静默写入。
     private func save(overwritingExternalChanges force: Bool) async {
         guard canEdit, !isSaving else { return }

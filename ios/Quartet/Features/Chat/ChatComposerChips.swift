@@ -248,20 +248,20 @@ struct ChatComposerWorkspaceFooter: View {
 
 struct ComposerMetadataChip: View {
     let icon: String?
-    let agentIconUrl: String?
+    let aiProviderIconUrl: String?
     let text: String
     let accessibilityLabel: String
 
     init(icon: String, text: String, accessibilityLabel: String) {
         self.icon = icon
-        agentIconUrl = nil
+        aiProviderIconUrl = nil
         self.text = text
         self.accessibilityLabel = accessibilityLabel
     }
 
-    init(agentIconUrl: String?, text: String, accessibilityLabel: String) {
+    init(aiProviderIconUrl: String?, text: String, accessibilityLabel: String) {
         icon = nil
-        self.agentIconUrl = agentIconUrl
+        self.aiProviderIconUrl = aiProviderIconUrl
         self.text = text
         self.accessibilityLabel = accessibilityLabel
     }
@@ -278,8 +278,8 @@ struct ComposerMetadataChip: View {
                     .id(icon)
                     .font(.chat(.detail, weight: .semibold))
             } else {
-                AgentIdentityIcon(iconUrl: agentIconUrl)
-                    .id(agentIconUrl)
+                AIProviderIdentityIcon(iconUrl: aiProviderIconUrl)
+                    .id(aiProviderIconUrl)
             }
             Text(text)
                 .font(.chat(.detail, weight: .medium))
@@ -329,7 +329,7 @@ struct ChatComposerTokenChip: View {
     }
 }
 
-enum AgentUsageProvider: String {
+enum AIProviderUsageProvider: String {
     case codex
     case claude
     case antigravity
@@ -340,7 +340,7 @@ enum AgentUsageProvider: String {
 
     /// Only stable built-in IDs and declared historical commands participate.
     /// A custom display name such as "Claude Reviewer" must not expose the
-    /// machine owner's Claude account quota on that custom Agent's row.
+    /// machine owner's Claude account quota on that custom AI Provider's row.
     static func resolve(command: String, displayName _: String) -> Self? {
         let normalized = command
             .split(whereSeparator: \.isWhitespace)
@@ -362,9 +362,9 @@ enum AgentUsageProvider: String {
     }
 }
 
-extension AgentUsageResponse {
+extension AIProviderUsageResponse {
     /// 快照里自带的 CLI 版本号。
-    func version(for provider: AgentUsageProvider) -> String? {
+    func version(for provider: AIProviderUsageProvider) -> String? {
         let raw: String?
         switch provider {
         case .codex: raw = codex?.version
@@ -375,30 +375,30 @@ extension AgentUsageResponse {
         case .cursor: raw = cursor?.version
         case .codebuddy: raw = codebuddy?.version
         }
-        return AgentUsageFormat.trimmed(raw)
+        return AIProviderUsageFormat.trimmed(raw)
     }
 }
 
-enum AgentUsageCache {
+enum AIProviderUsageCache {
     static func invalidateCodex(namespace: String) {
-        UserDefaults.standard.removeObject(forKey: key("agentUsage_codex", namespace: namespace))
+        UserDefaults.standard.removeObject(forKey: key("aiProviderUsage_codex", namespace: namespace))
     }
-    static func usage(provider: AgentUsageProvider, namespace: String) -> AgentUsageResponse? {
-        guard let data = UserDefaults.standard.data(forKey: key("agentUsage_\(provider.rawValue)", namespace: namespace)) else { return nil }
-        return try? JSONDecoder().decode(AgentUsageResponse.self, from: data)
+    static func usage(provider: AIProviderUsageProvider, namespace: String) -> AIProviderUsageResponse? {
+        guard let data = UserDefaults.standard.data(forKey: key("aiProviderUsage_\(provider.rawValue)", namespace: namespace)) else { return nil }
+        return try? JSONDecoder().decode(AIProviderUsageResponse.self, from: data)
     }
 
-    static func setUsage(_ usage: AgentUsageResponse, provider: AgentUsageProvider, namespace: String) {
+    static func setUsage(_ usage: AIProviderUsageResponse, provider: AIProviderUsageProvider, namespace: String) {
         guard let data = try? JSONEncoder().encode(usage) else { return }
-        UserDefaults.standard.set(data, forKey: key("agentUsage_\(provider.rawValue)", namespace: namespace))
+        UserDefaults.standard.set(data, forKey: key("aiProviderUsage_\(provider.rawValue)", namespace: namespace))
     }
 
     static func version(command: String, namespace: String) -> String {
-        UserDefaults.standard.string(forKey: key("agentVersion_\(command)", namespace: namespace)) ?? ""
+        UserDefaults.standard.string(forKey: key("aiProviderVersion_\(command)", namespace: namespace)) ?? ""
     }
 
     static func setVersion(_ version: String, command: String, namespace: String) {
-        let key = key("agentVersion_\(command)", namespace: namespace)
+        let key = key("aiProviderVersion_\(command)", namespace: namespace)
         if version.isEmpty {
             UserDefaults.standard.removeObject(forKey: key)
         } else {
@@ -411,10 +411,10 @@ enum AgentUsageCache {
     }
 }
 
-/// “选择 Agent”弹窗里一行的用量摘要：`text` 是单行文本（有数据时是版本号，
+/// “选择 AI 提供商”弹窗里一行的用量摘要：`text` 是单行文本（有数据时是版本号，
 /// 没有数据时是“正在读取 / 读取失败”），`badges` 是额度类信息，单独占一行并自动折行。
 /// `isFailure` 时 `text` 按警示色渲染。
-struct AgentUsageSummaryLine: Equatable, Sendable {
+struct AIProviderUsageSummaryLine: Equatable, Sendable {
     let text: String?
     let badges: [QuartetUsageBadge]
     let isFailure: Bool
@@ -429,8 +429,8 @@ struct AgentUsageSummaryLine: Equatable, Sendable {
     }
 }
 
-/// 一个待探测的 Agent。`command` 就是 ACP 启动命令（`AgentSummary.type`），也是缓存键。
-struct AgentUsageProbeTarget: Sendable, Hashable {
+/// 一个待探测的 AI 提供商。`command` 就是 ACP 启动命令（`AIProviderSummary.type`），也是缓存键。
+struct AIProviderUsageProbeTarget: Sendable, Hashable {
     let command: String
     let displayName: String
 
@@ -439,32 +439,32 @@ struct AgentUsageProbeTarget: Sendable, Hashable {
         self.displayName = displayName.isEmpty ? command : displayName
     }
 
-    /// 只探测可用的 Agent：不可用的行本身已经写着不可用原因，再探测一次只会白等超时。
-    static func targets(_ agents: [AgentSummary]) -> [AgentUsageProbeTarget] {
+    /// 只探测可用的 AI 提供商：不可用的行本身已经写着不可用原因，再探测一次只会白等超时。
+    static func targets(_ aiProviders: [AIProviderSummary]) -> [AIProviderUsageProbeTarget] {
         var seen: Set<String> = []
-        var targets: [AgentUsageProbeTarget] = []
-        for agent in agents where agent.available && !agent.type.isEmpty {
-            guard seen.insert(agent.type).inserted else { continue }
-            targets.append(AgentUsageProbeTarget(command: agent.type, displayName: agent.displayName))
+        var targets: [AIProviderUsageProbeTarget] = []
+        for aiProvider in aiProviders where aiProvider.available && !aiProvider.type.isEmpty {
+            guard seen.insert(aiProvider.type).inserted else { continue }
+            targets.append(AIProviderUsageProbeTarget(command: aiProvider.type, displayName: aiProvider.displayName))
         }
         return targets
     }
 }
 
-/// “选择 Agent”弹窗副标题（版本号 + Usage）的数据源。
+/// “选择 AI 提供商”弹窗副标题（版本号 + Usage）的数据源。
 ///
-/// 弹窗一次要显示所有 Agent，而版本号要 exec 一次 CLI、用量还可能在宿主机上拉起进程，
+/// 弹窗一次要显示所有 AI 提供商，而版本号要 exec 一次 CLI、用量还可能在宿主机上拉起进程，
 /// 所以策略是：先用聊天页用量条留下的本地缓存立即出字，再按 provider 去重、限并发刷新，
 /// 同一个命令在 `refreshInterval` 内不重复探测。换服务地址时内存态整体作废。
 @MainActor
-final class AgentUsageSummaryStore: ObservableObject {
+final class AIProviderUsageSummaryStore: ObservableObject {
     /// 节流与内存缓存要跨弹窗多次打开复用，所以是全局单例。
-    static let shared = AgentUsageSummaryStore()
+    static let shared = AIProviderUsageSummaryStore()
 
-    /// 单个 Agent 命令的探测结果。有 provider 的 Agent 版本号来自用量响应，
-    /// 其余 Agent 只读版本接口。
+    /// 单个 AI 提供商命令的探测结果。有 provider 的 AI 提供商版本号来自用量响应，
+    /// 其余 AI 提供商只读版本接口。
     struct Entry: Sendable {
-        var usage: AgentUsageResponse?
+        var usage: AIProviderUsageResponse?
         var version = ""
         var loading = false
         var failure: APIError?
@@ -473,7 +473,7 @@ final class AgentUsageSummaryStore: ObservableObject {
     /// 一次探测：要么按 provider 拉用量（映射到同一 provider 的命令共用一次请求），
     /// 要么按命令读 CLI 版本。
     private struct ProbeJob: Sendable {
-        let provider: AgentUsageProvider?
+        let provider: AIProviderUsageProvider?
         let commands: [String]
 
         var versionCommand: String { commands[0] }
@@ -481,7 +481,7 @@ final class AgentUsageSummaryStore: ObservableObject {
 
     private struct ProbeResult: Sendable {
         let job: ProbeJob
-        let usage: AgentUsageResponse?
+        let usage: AIProviderUsageResponse?
         let version: String?
         let failure: APIError?
     }
@@ -498,7 +498,7 @@ final class AgentUsageSummaryStore: ObservableObject {
     private var generation: UInt64 = 0
 
     func invalidateCodex(namespace: String) {
-        AgentUsageCache.invalidateCodex(namespace: namespace)
+        AIProviderUsageCache.invalidateCodex(namespace: namespace)
         guard self.namespace == namespace else { return }
         generation &+= 1
         entries = [:]
@@ -508,11 +508,11 @@ final class AgentUsageSummaryStore: ObservableObject {
 
     /// 弹窗打开时调用：先把本地缓存补进内存，再刷新过期的命令。
     /// 请求失败不占用节流窗口，所以“重试”就是再调一次本方法。
-    func load(agents: [AgentSummary], model: AppModel, force: Bool = false) async {
-        await load(targets: AgentUsageProbeTarget.targets(agents), model: model, force: force)
+    func load(aiProviders: [AIProviderSummary], model: AppModel, force: Bool = false) async {
+        await load(targets: AIProviderUsageProbeTarget.targets(aiProviders), model: model, force: force)
     }
 
-    func load(targets: [AgentUsageProbeTarget], model: AppModel, force: Bool = false) async {
+    func load(targets: [AIProviderUsageProbeTarget], model: AppModel, force: Bool = false) async {
         let requestNamespace = model.serverAddress
         if requestNamespace != namespace {
             namespace = requestNamespace
@@ -547,7 +547,7 @@ final class AgentUsageSummaryStore: ObservableObject {
     }
 
     private func refresh(
-        targets: [AgentUsageProbeTarget],
+        targets: [AIProviderUsageProbeTarget],
         namespace: String,
         generation: UInt64,
         client: APIClient,
@@ -562,9 +562,9 @@ final class AgentUsageSummaryStore: ObservableObject {
         await runProbes(jobs, client: client, generation: generation, namespace: namespace)
     }
 
-    private func recordFailure(targets: [AgentUsageProbeTarget], error: Error) {
+    private func recordFailure(targets: [AIProviderUsageProbeTarget], error: Error) {
         let failure = (error as? APIError)
-            ?? APIError(summary: "Agent 用量加载失败", detail: String(describing: error))
+            ?? APIError(summary: "AI 提供商用量加载失败", detail: String(describing: error))
         for target in targets {
             var entry = entries[target.command] ?? Entry()
             entry.loading = false
@@ -574,10 +574,10 @@ final class AgentUsageSummaryStore: ObservableObject {
         }
     }
 
-    /// UI 测试不打真实后端：为套餐型 Agent 塞入完整用量，其余 Agent 提供占位版本号。
-    private func applyUITestStub(targets: [AgentUsageProbeTarget]) {
+    /// UI 测试不打真实后端：为套餐型 AI 提供商塞入完整用量，其余 AI 提供商提供占位版本号。
+    private func applyUITestStub(targets: [AIProviderUsageProbeTarget]) {
         for target in targets {
-            guard let provider = AgentUsageProvider.resolve(
+            guard let provider = AIProviderUsageProvider.resolve(
                 command: target.command,
                 displayName: target.displayName
             ) else {
@@ -585,11 +585,11 @@ final class AgentUsageSummaryStore: ObservableObject {
                 continue
             }
             let now = Int64(Date().timeIntervalSince1970)
-            let fiveHours = AgentUsageWindow(
+            let fiveHours = AIProviderUsageWindow(
                 usedPercent: 36, limitWindowSeconds: 18_000,
                 resetAfterSeconds: 5_400, resetAt: now + 5_400
             )
-            let sevenDays = AgentUsageWindow(
+            let sevenDays = AIProviderUsageWindow(
                 usedPercent: 62, limitWindowSeconds: 604_800,
                 resetAfterSeconds: 172_800, resetAt: now + 172_800
             )
@@ -604,72 +604,72 @@ final class AgentUsageSummaryStore: ObservableObject {
     }
 
     private static func uiTestUsage(
-        provider: AgentUsageProvider,
+        provider: AIProviderUsageProvider,
         now: Int64,
-        fiveHours: AgentUsageWindow,
-        sevenDays: AgentUsageWindow
-    ) -> AgentUsageResponse {
+        fiveHours: AIProviderUsageWindow,
+        sevenDays: AIProviderUsageWindow
+    ) -> AIProviderUsageResponse {
         switch provider {
         case .codex:
-            AgentUsageResponse(
+            AIProviderUsageResponse(
                 code: 0, type: provider.rawValue,
-                codex: CodexAgentUsage(
+                codex: CodexAIProviderUsage(
                     email: "developer@example.com", planType: "plus", version: "v0.144.0",
                     primaryWindow: fiveHours, secondaryWindow: sevenDays, spendLimit: nil, resetCredits: 2,
                     resetCreditExpiries: [now + 259_200, now + 604_800]
                 )
             )
         case .claude:
-            AgentUsageResponse(
+            AIProviderUsageResponse(
                 code: 0, type: provider.rawValue,
-                claude: ClaudeAgentUsage(
+                claude: ClaudeAIProviderUsage(
                     planType: "max", rateLimitTier: "tier-1", version: "v2.1.202",
                     fiveHour: fiveHours, sevenDay: sevenDays, sevenDayOpus: nil,
                     weeklyScoped: nil, extraUsage: nil
                 )
             )
         case .antigravity:
-            AgentUsageResponse(
+            AIProviderUsageResponse(
                 code: 0, type: provider.rawValue,
-                antigravity: AntigravityAgentUsage(
+                antigravity: AntigravityAIProviderUsage(
                     version: "v1.1.1", claudeWeekly: sevenDays, claude5h: fiveHours,
                     geminiWeekly: sevenDays, gemini5h: fiveHours
                 )
             )
         case .kimi:
-            AgentUsageResponse(
+            AIProviderUsageResponse(
                 code: 0, type: provider.rawValue,
-                kimi: KimiAgentUsage(
+                kimi: KimiAIProviderUsage(
                     version: "v0.1.0", parallelLimit: 4, weekly: sevenDays,
                     fiveHour: fiveHours,
-                    total: AgentUsageWindow(
+                    total: AIProviderUsageWindow(
                         usedPercent: 41, limitWindowSeconds: 0,
                         resetAfterSeconds: 0, resetAt: 0
                     )
                 )
             )
         case .qoder:
-            AgentUsageResponse(
+            AIProviderUsageResponse(
                 code: 0, type: provider.rawValue,
-                qoder: QoderAgentUsage(
+                qoder: QoderAIProviderUsage(
                     version: "v1.0.48", planType: "personal_professional_trial",
                     unit: "credits", total: 1_000, used: 325, remaining: 675,
                     usedPercent: 32.5, expiresAt: now + 1_209_600, quotaExceeded: false
                 )
             )
         case .cursor:
-            AgentUsageResponse(
+            AIProviderUsageResponse(
                 code: 0, type: provider.rawValue,
-                cursor: CursorAgentUsage(
+                cursor: CursorAIProviderUsage(
                     version: "v2026.09.08", membershipType: "pro",
                     primaryWindow: sevenDays, secondaryWindow: fiveHours,
                     tertiaryWindow: nil, grokBotWindow: nil
                 )
             )
         case .codebuddy:
-            AgentUsageResponse(
+            AIProviderUsageResponse(
                 code: 0, type: provider.rawValue,
-                codebuddy: CodeBuddyAgentUsage(
+                codebuddy: CodeBuddyAIProviderUsage(
                     version: "v2.6.0", username: "developer", quotaText: "1400",
                     costText: "625.7965", quota: 1_400, cost: 625.7965,
                     remaining: 774.2035, usedPercent: 44.7
@@ -678,31 +678,31 @@ final class AgentUsageSummaryStore: ObservableObject {
         }
     }
 
-    /// 行内摘要：Agent 行直接传 `AgentSummary`，命令与显示名的取法全局一致。
-    func summary(agent: AgentSummary) -> AgentUsageSummaryLine? {
-        summary(command: agent.type, displayName: agent.displayName.isEmpty ? agent.type : agent.displayName)
+    /// 行内摘要：AI 提供商行直接传 `AIProviderSummary`，命令与显示名的取法全局一致。
+    func summary(aiProvider: AIProviderSummary) -> AIProviderUsageSummaryLine? {
+        summary(command: aiProvider.type, displayName: aiProvider.displayName.isEmpty ? aiProvider.type : aiProvider.displayName)
     }
 
     /// 副标题内容。没有任何可显示内容（既没缓存也没在读）时返回 nil，行内不占位。
-    func summary(command: String, displayName: String) -> AgentUsageSummaryLine? {
+    func summary(command: String, displayName: String) -> AIProviderUsageSummaryLine? {
         guard let entry = entries[command] else { return nil }
 
         var version: String?
         var badges: [QuartetUsageBadge] = []
-        if let provider = AgentUsageProvider.resolve(command: command, displayName: displayName),
+        if let provider = AIProviderUsageProvider.resolve(command: command, displayName: displayName),
            let usage = entry.usage {
             version = usage.version(for: provider)
             badges = Self.usageBadges(provider: provider, usage: usage)
         }
         // provider 没给版本号（未开启额度看板、或本身不带版本）时退回版本探测的结果。
-        if version == nil { version = AgentUsageFormat.trimmed(entry.version) }
+        if version == nil { version = AIProviderUsageFormat.trimmed(entry.version) }
 
         if version == nil, badges.isEmpty {
             if entry.loading {
-                return AgentUsageSummaryLine(text: "正在读取版本与用量…".localizedForApp)
+                return AIProviderUsageSummaryLine(text: "正在读取版本与用量…".localizedForApp)
             }
             if let failure = entry.failure {
-                return AgentUsageSummaryLine(
+                return AIProviderUsageSummaryLine(
                     text: String(
                         format: "版本与用量读取失败：%@".localizedForApp,
                         failure.summary
@@ -715,7 +715,7 @@ final class AgentUsageSummaryStore: ObservableObject {
         }
 
         // 有旧数据时刷新失败不清空：行尾已经有警示按钮和重试按钮，这里照常显示读到过的内容。
-        return AgentUsageSummaryLine(
+        return AIProviderUsageSummaryLine(
             text: version,
             badges: badges,
             detail: entry.failure.map { Self.failureDetail(command: command, failure: $0) }
@@ -727,26 +727,26 @@ final class AgentUsageSummaryStore: ObservableObject {
         [command, failure.summary, "", failure.detail].joined(separator: "\n")
     }
 
-    private func restoreCache(_ targets: [AgentUsageProbeTarget]) {
+    private func restoreCache(_ targets: [AIProviderUsageProbeTarget]) {
         for target in targets where entries[target.command] == nil {
             var entry = Entry()
-            if let provider = AgentUsageProvider.resolve(command: target.command, displayName: target.displayName) {
-                entry.usage = AgentUsageCache.usage(provider: provider, namespace: namespace)
+            if let provider = AIProviderUsageProvider.resolve(command: target.command, displayName: target.displayName) {
+                entry.usage = AIProviderUsageCache.usage(provider: provider, namespace: namespace)
             } else {
-                entry.version = AgentUsageCache.version(command: target.command, namespace: namespace)
+                entry.version = AIProviderUsageCache.version(command: target.command, namespace: namespace)
             }
             entries[target.command] = entry
         }
     }
 
     /// 按 provider（没有 provider 时按命令）分组，只保留还需要刷新的那几组。
-    private func plannedJobs(_ targets: [AgentUsageProbeTarget], force: Bool) -> [ProbeJob] {
+    private func plannedJobs(_ targets: [AIProviderUsageProbeTarget], force: Bool) -> [ProbeJob] {
         var keys: [String] = []
-        var providers: [String: AgentUsageProvider?] = [:]
+        var providers: [String: AIProviderUsageProvider?] = [:]
         var commands: [String: [String]] = [:]
 
         for target in targets {
-            let provider = AgentUsageProvider.resolve(command: target.command, displayName: target.displayName)
+            let provider = AIProviderUsageProvider.resolve(command: target.command, displayName: target.displayName)
             let key = provider.map { "usage:\($0.rawValue)" } ?? "version:\(target.command)"
             if commands[key] == nil {
                 keys.append(key)
@@ -823,14 +823,14 @@ final class AgentUsageSummaryStore: ObservableObject {
         do {
             if let provider = job.provider {
                 do {
-                    let response = try await client.agentUsage(provider: provider.rawValue)
+                    let response = try await client.aiProviderUsage(provider: provider.rawValue)
                     guard response.version(for: provider) != nil else {
                         // 用量快照可能缺少版本号，单独尝试读取 CLI 版本。
-                        let probe = try? await client.agentVersion(command: job.versionCommand)
+                        let probe = try? await client.aiProviderVersion(command: job.versionCommand)
                         return ProbeResult(
                             job: job,
                             usage: response,
-                            version: probe.map { AgentUsageFormat.trimmed($0.version) ?? "" },
+                            version: probe.map { AIProviderUsageFormat.trimmed($0.version) ?? "" },
                             failure: nil
                         )
                     }
@@ -838,14 +838,14 @@ final class AgentUsageSummaryStore: ObservableObject {
                 } catch {
                     // Quota access can fail independently (expired OAuth, provider
                     // outage). Still ask the lightweight version endpoint so the
-                    // Agent row keeps its useful local-version information.
-                    let version = try? await client.agentVersion(command: job.versionCommand).version
+                    // AI Provider row keeps its useful local-version information.
+                    let version = try? await client.aiProviderVersion(command: job.versionCommand).version
                     let failure = (error as? APIError)
-                        ?? APIError(summary: "Agent 用量加载失败", detail: String(describing: error))
+                        ?? APIError(summary: "AI 提供商用量加载失败", detail: String(describing: error))
                     return ProbeResult(job: job, usage: nil, version: version, failure: failure)
                 }
             }
-            let response = try await client.agentVersion(command: job.versionCommand)
+            let response = try await client.aiProviderVersion(command: job.versionCommand)
             return ProbeResult(
                 job: job,
                 usage: nil,
@@ -859,7 +859,7 @@ final class AgentUsageSummaryStore: ObservableObject {
                 job: job,
                 usage: nil,
                 version: nil,
-                failure: APIError(summary: "Agent 用量加载失败", detail: String(describing: error))
+                failure: APIError(summary: "AI 提供商用量加载失败", detail: String(describing: error))
             )
         }
     }
@@ -878,21 +878,21 @@ final class AgentUsageSummaryStore: ObservableObject {
 
         // 成功结果写回和聊天页用量条共用的本地缓存。
         if let provider = result.job.provider, let usage = result.usage {
-            AgentUsageCache.setUsage(usage, provider: provider, namespace: namespace)
+            AIProviderUsageCache.setUsage(usage, provider: provider, namespace: namespace)
         }
         if let version = result.version {
-            AgentUsageCache.setVersion(version, command: result.job.versionCommand, namespace: namespace)
+            AIProviderUsageCache.setVersion(version, command: result.job.versionCommand, namespace: namespace)
         }
     }
 
     /// 每个 provider 的额度角标：先套餐、后额度，顺序与聊天页用量条一致。
     /// 版本号不在这里 —— 它跟着命令走在副标题那一行（“先版本号、再套餐 / 额度”的展示约定）。
-    private static func usageBadges(provider: AgentUsageProvider, usage: AgentUsageResponse) -> [QuartetUsageBadge] {
+    private static func usageBadges(provider: AIProviderUsageProvider, usage: AIProviderUsageResponse) -> [QuartetUsageBadge] {
         switch provider {
         case .codex:
             guard let value = usage.codex else { return [] }
             var badges: [QuartetUsageBadge] = []
-            if let plan = AgentUsageFormat.codexPlan(value.planType) {
+            if let plan = AIProviderUsageFormat.codexPlan(value.planType) {
                 badges.append(QuartetUsageBadge(id: "codex.plan", text: plan))
             }
             if let spend = value.spendLimit {
@@ -914,7 +914,7 @@ final class AgentUsageSummaryStore: ObservableObject {
         case .claude:
             guard let value = usage.claude else { return [] }
             var badges: [QuartetUsageBadge] = []
-            if let plan = AgentUsageFormat.plan(value.planType) {
+            if let plan = AIProviderUsageFormat.plan(value.planType) {
                 badges.append(QuartetUsageBadge(id: "claude.plan", text: plan))
             }
             if let window = value.fiveHour { badges.append(windowBadge(id: "claude.5h", label: "5h", window: window)) }
@@ -926,10 +926,10 @@ final class AgentUsageSummaryStore: ObservableObject {
                 badges.append(windowBadge(id: "claude.scoped.\(index)", label: window.label, window: window.window))
             }
             if let extra = value.extraUsage, extra.enabled {
-                let currency = AgentUsageFormat.trimmed(extra.currency) ?? "USD"
-                let used = extra.usedCredits.map(AgentUsageFormat.credits) ?? "—"
+                let currency = AIProviderUsageFormat.trimmed(extra.currency) ?? "USD"
+                let used = extra.usedCredits.map(AIProviderUsageFormat.credits) ?? "—"
                 let text = extra.monthlyLimit
-                    .map { "\(used) / \(AgentUsageFormat.credits($0)) \(currency)" }
+                    .map { "\(used) / \(AIProviderUsageFormat.credits($0)) \(currency)" }
                     ?? "\(used) \(currency)"
                 badges.append(QuartetUsageBadge(
                     id: "claude.extra",
@@ -964,7 +964,7 @@ final class AgentUsageSummaryStore: ObservableObject {
             var badges = [QuartetUsageBadge(
                 id: "qoder.credits",
                 label: value.unit?.lowercased() == "credits" ? "Credits" : "额度".localizedForApp,
-                text: "\(AgentUsageFormat.credits(value.used)) / \(AgentUsageFormat.credits(value.total))",
+                text: "\(AIProviderUsageFormat.credits(value.used)) / \(AIProviderUsageFormat.credits(value.total))",
                 percent: value.usedPercent
             )]
             if value.quotaExceeded {
@@ -974,10 +974,10 @@ final class AgentUsageSummaryStore: ObservableObject {
         case .cursor:
             guard let value = usage.cursor else { return [] }
             var badges: [QuartetUsageBadge] = []
-            if let plan = AgentUsageFormat.plan(value.membershipType) {
+            if let plan = AIProviderUsageFormat.plan(value.membershipType) {
                 badges.append(QuartetUsageBadge(id: "cursor.plan", text: plan))
             }
-            let lanes: [(String, String, AgentUsageWindow?)] = [
+            let lanes: [(String, String, AIProviderUsageWindow?)] = [
                 ("cursor.total", "总量".localizedForApp, value.primaryWindow),
                 ("cursor.auto", "Auto", value.secondaryWindow),
                 ("cursor.api", "API", value.tertiaryWindow),
@@ -990,8 +990,8 @@ final class AgentUsageSummaryStore: ObservableObject {
             return badges
         case .codebuddy:
             guard let value = usage.codebuddy else { return [] }
-            let cost = value.cost.map(AgentUsageFormat.cny) ?? AgentUsageFormat.trimmed(value.costText)
-            let quota = value.quota.map(AgentUsageFormat.cny) ?? AgentUsageFormat.trimmed(value.quotaText)
+            let cost = value.cost.map(AIProviderUsageFormat.cny) ?? AIProviderUsageFormat.trimmed(value.costText)
+            let quota = value.quota.map(AIProviderUsageFormat.cny) ?? AIProviderUsageFormat.trimmed(value.quotaText)
             guard let cost else { return [] }
             // 额度是 “-” 这类特殊状态时只报已用金额，不拿它做百分比。
             return [QuartetUsageBadge(
@@ -1003,7 +1003,7 @@ final class AgentUsageSummaryStore: ObservableObject {
         }
     }
 
-    private static func windowBadge(id: String, label: String? = nil, window: AgentUsageWindow) -> QuartetUsageBadge {
+    private static func windowBadge(id: String, label: String? = nil, window: AIProviderUsageWindow) -> QuartetUsageBadge {
         let resolved = label ?? (window.durationLabel.isEmpty ? "额度".localizedForApp : window.durationLabel)
         return QuartetUsageBadge(id: id, label: resolved, text: window.percentLabel, percent: window.usedPercent)
     }
@@ -1012,7 +1012,7 @@ final class AgentUsageSummaryStore: ObservableObject {
     private static func groupBadge(
         id: String,
         name: String,
-        windows: [(String, AgentUsageWindow?)]
+        windows: [(String, AIProviderUsageWindow?)]
     ) -> QuartetUsageBadge? {
         let items = windows.compactMap { label, window -> QuartetUsageBadge.Item? in
             guard let window else { return nil }
@@ -1023,21 +1023,21 @@ final class AgentUsageSummaryStore: ObservableObject {
 }
 
 extension QuartetChoice {
-    static func composerModel(_ model: AgentModel) -> QuartetChoice {
+    static func composerModel(_ model: AIProviderModel) -> QuartetChoice {
         let name = model.name.trimmingCharacters(in: .whitespacesAndNewlines)
         return QuartetChoice(id: model.modelId, title: name.isEmpty ? model.modelId : name, detail: model.description)
     }
 
-    /// 所有 Agent 选择器共用的一行：
+    /// 所有 AI 提供商选择器共用的一行：
     /// 副标题只补充标题里没有的信息（命令、不可用原因）加上 CLI 版本号，额度类信息另起一行，
     /// 读取失败时行尾出现错误详情和重试入口。
-    static func agent(
+    static func aiProvider(
         id: String,
         title: String,
         command: String? = nil,
         note: String? = nil,
         disabled: Bool = false,
-        usage: AgentUsageSummaryLine?,
+        usage: AIProviderUsageSummaryLine?,
         retry: @escaping () -> Void
     ) -> QuartetChoice {
         let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1059,7 +1059,7 @@ extension QuartetChoice {
     }
 }
 
-struct AgentUsageDetail: Identifiable {
+struct AIProviderUsageDetail: Identifiable {
     let id = UUID()
     let title: String
     let lines: [String]
@@ -1075,21 +1075,21 @@ private extension CodexSpendDisplay {
     }
 }
 
-struct AgentUsageStrip: View {
+struct AIProviderUsageStrip: View {
     @EnvironmentObject private var appModel: AppModel
     @Environment(\.locale) private var locale
 
     let command: String
     let displayName: String
 
-    @State private var usage: AgentUsageResponse?
+    @State private var usage: AIProviderUsageResponse?
     @State private var version = ""
     @State private var loading = false
     @State private var requestError: APIError?
-    @State private var detail: AgentUsageDetail?
+    @State private var detail: AIProviderUsageDetail?
 
-    private var provider: AgentUsageProvider? {
-        AgentUsageProvider.resolve(command: command, displayName: displayName)
+    private var provider: AIProviderUsageProvider? {
+        AIProviderUsageProvider.resolve(command: command, displayName: displayName)
     }
 
     private var identity: String {
@@ -1107,7 +1107,7 @@ struct AgentUsageStrip: View {
                 ProgressView()
                     .controlSize(.mini)
                     .tint(QuartetTheme.secondaryText)
-                    .accessibilityLabel("正在获取 Agent 用量")
+                    .accessibilityLabel("正在获取 AI 提供商用量")
             } else {
                 Button {
                     Task { await refresh() }
@@ -1118,7 +1118,7 @@ struct AgentUsageStrip: View {
                         .frame(width: 22, height: 22)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("刷新 Agent 用量")
+                .accessibilityLabel("刷新 AI 提供商用量")
             }
 
             if let requestError {
@@ -1131,7 +1131,7 @@ struct AgentUsageStrip: View {
                         .frame(width: 22, height: 22)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("查看 Agent 用量错误")
+                .accessibilityLabel("查看 AI 提供商用量错误")
             }
         }
         .padding(.leading, 4)
@@ -1189,10 +1189,10 @@ struct AgentUsageStrip: View {
         }
     }
 
-    private func codexContent(_ value: CodexAgentUsage) -> some View {
+    private func codexContent(_ value: CodexAIProviderUsage) -> some View {
         Group {
             if let version = displayValue(value.version) { versionLabel(version) }
-            if let plan = AgentUsageFormat.codexPlan(value.planType, locale: locale) { planLabel(plan) }
+            if let plan = AIProviderUsageFormat.codexPlan(value.planType, locale: locale) { planLabel(plan) }
             if !value.hasQuotaDetails {
                 Text("暂未提供用量".localized(in: locale))
                     .font(.chat(.compact))
@@ -1202,7 +1202,7 @@ struct AgentUsageStrip: View {
         }
     }
 
-    private func claudeContent(_ value: ClaudeAgentUsage) -> some View {
+    private func claudeContent(_ value: ClaudeAIProviderUsage) -> some View {
         Group {
             if let version = displayValue(value.version) { versionLabel(version) }
             if let window = value.fiveHour { usageRing(label: "5h", window: window) }
@@ -1214,7 +1214,7 @@ struct AgentUsageStrip: View {
         }
     }
 
-    private func antigravityContent(_ value: AntigravityAgentUsage) -> some View {
+    private func antigravityContent(_ value: AntigravityAIProviderUsage) -> some View {
         HStack(spacing: 5) {
             if let version = displayValue(value.version) { versionLabel(version) }
             HStack(spacing: 3) {
@@ -1235,7 +1235,7 @@ struct AgentUsageStrip: View {
         .fixedSize(horizontal: true, vertical: true)
     }
 
-    private func kimiContent(_ value: KimiAgentUsage) -> some View {
+    private func kimiContent(_ value: KimiAIProviderUsage) -> some View {
         Group {
             if let version = displayValue(value.version) { versionLabel(version) }
             if let window = value.weekly { usageRing(label: windowLabel(window), window: window) }
@@ -1245,7 +1245,7 @@ struct AgentUsageStrip: View {
                     label: "Σ",
                     percent: window.usedPercent,
                     color: usageColor(window.usedPercent),
-                    detail: AgentUsageDetail(
+                    detail: AIProviderUsageDetail(
                         title: "累计额度 \(window.percentLabel)",
                         lines: value.parallelLimit.map { ["并发上限 \($0)"] } ?? []
                     )
@@ -1254,7 +1254,7 @@ struct AgentUsageStrip: View {
         }
     }
 
-    private func qoderContent(_ value: QoderAgentUsage) -> some View {
+    private func qoderContent(_ value: QoderAIProviderUsage) -> some View {
         Group {
             if let version = displayValue(value.version) { versionLabel(version) }
             Button {
@@ -1263,10 +1263,10 @@ struct AgentUsageStrip: View {
                     lines.append(plan.split(separator: "_").map { $0.capitalized }.joined(separator: " "))
                 }
                 if let expiresAt = value.expiresAt, expiresAt > 0 {
-                    lines.append(AppLanguage.localizedFormat("%@ 到期", AgentUsageFormat.quotaDate(expiresAt, includesDate: true)))
+                    lines.append(AppLanguage.localizedFormat("%@ 到期", AIProviderUsageFormat.quotaDate(expiresAt, includesDate: true)))
                 }
                 if value.quotaExceeded { lines.append("额度已用尽") }
-                detail = AgentUsageDetail(
+                detail = AIProviderUsageDetail(
                     title: "已用 \(credits(value.used)) / \(credits(value.total))",
                     lines: lines
                 )
@@ -1301,9 +1301,9 @@ struct AgentUsageStrip: View {
     private struct UsageLane: Identifiable {
         let id: String
         let label: String
-        let window: AgentUsageWindow
+        let window: AIProviderUsageWindow
 
-        init?(id: String, label: String, window: AgentUsageWindow?) {
+        init?(id: String, label: String, window: AIProviderUsageWindow?) {
             guard let window else { return nil }
             self.id = id
             self.label = label
@@ -1313,7 +1313,7 @@ struct AgentUsageStrip: View {
 
     /// Cursor 的通道用词（总量 / Auto / API / Grok）塞不进 22pt 的圆环，改成横向胶囊：
     /// 名字和百分比都直接读得到，重置时间仍在点开的浮层里。
-    private func cursorContent(_ value: CursorAgentUsage) -> some View {
+    private func cursorContent(_ value: CursorAIProviderUsage) -> some View {
         let lanes = [
             UsageLane(id: "total", label: "总量".localizedForApp, window: value.primaryWindow),
             UsageLane(id: "auto", label: "Auto", window: value.secondaryWindow),
@@ -1322,16 +1322,16 @@ struct AgentUsageStrip: View {
         ].compactMap { $0 }
         return WrappingHStack(spacing: 4, rowAlignment: .center) {
             if let version = displayValue(value.version) { versionLabel(version) }
-            if let plan = AgentUsageFormat.plan(value.membershipType) { planLabel(plan) }
+            if let plan = AIProviderUsageFormat.plan(value.membershipType) { planLabel(plan) }
             ForEach(lanes) { lane in
                 lanePill(label: lane.label, window: lane.window)
             }
         }
     }
 
-    private func codebuddyContent(_ value: CodeBuddyAgentUsage) -> some View {
-        let cost = value.cost.map(AgentUsageFormat.cny) ?? displayValue(value.costText)
-        let quota = value.quota.map(AgentUsageFormat.cny) ?? displayValue(value.quotaText)
+    private func codebuddyContent(_ value: CodeBuddyAIProviderUsage) -> some View {
+        let cost = value.cost.map(AIProviderUsageFormat.cny) ?? displayValue(value.costText)
+        let quota = value.quota.map(AIProviderUsageFormat.cny) ?? displayValue(value.quotaText)
         let color = value.usedPercent.map { usageColor($0) } ?? QuartetTheme.primaryText
         return Group {
             if let version = displayValue(value.version) { versionLabel(version) }
@@ -1346,7 +1346,7 @@ struct AgentUsageStrip: View {
                         lines.append("额度处于特殊状态，仅显示已用金额".localizedForApp)
                     }
                     if let username = displayValue(value.username) { lines.append(username) }
-                    detail = AgentUsageDetail(title: "CodeBuddy · \("本月".localizedForApp)", lines: lines)
+                    detail = AIProviderUsageDetail(title: "CodeBuddy · \("本月".localizedForApp)", lines: lines)
                 } label: {
                     HStack(spacing: 4) {
                         Image(systemName: "creditcard")
@@ -1392,10 +1392,10 @@ struct AgentUsageStrip: View {
             .accessibilityLabel("\("套餐".localizedForApp) \(value)")
     }
 
-    private func lanePill(label: String, window: AgentUsageWindow) -> some View {
+    private func lanePill(label: String, window: AIProviderUsageWindow) -> some View {
         let color = usageColor(window.usedPercent)
         return Button {
-            detail = AgentUsageDetail(title: "\(label) \(window.percentLabel)", lines: resetLines(window))
+            detail = AIProviderUsageDetail(title: "\(label) \(window.percentLabel)", lines: resetLines(window))
         } label: {
             HStack(spacing: 4) {
                 Text(label)
@@ -1421,12 +1421,12 @@ struct AgentUsageStrip: View {
             .font(.chat(.detail, weight: .medium, design: .monospaced))
             .foregroundStyle(QuartetTheme.secondaryText.opacity(0.74))
             .lineLimit(1)
-            .accessibilityLabel("Agent 版本 \(value)")
+            .accessibilityLabel("AI 提供商版本 \(value)")
     }
 
     private func antigravityQuotaGroup(
         name: String,
-        windows: [(String, AgentUsageWindow?)]
+        windows: [(String, AIProviderUsageWindow?)]
     ) -> some View {
         let visibleWindows = windows.compactMap { label, window in
             window.map { (label, $0) }
@@ -1440,7 +1440,7 @@ struct AgentUsageStrip: View {
             .joined(separator: "，")
 
         return Button {
-            detail = AgentUsageDetail(
+            detail = AIProviderUsageDetail(
                 title: "\(name) · \(usedLabel)",
                 lines: detailLines
             )
@@ -1478,7 +1478,7 @@ struct AgentUsageStrip: View {
         .accessibilityHint("查看重置时间".localizedForApp)
     }
 
-    private func antigravityWindowRow(label: String, window: AgentUsageWindow) -> some View {
+    private func antigravityWindowRow(label: String, window: AIProviderUsageWindow) -> some View {
         let color = usageColor(window.usedPercent)
         return HStack(spacing: 4) {
             Text(label)
@@ -1501,19 +1501,19 @@ struct AgentUsageStrip: View {
         }
     }
 
-    private func usageRing(label: String, window: AgentUsageWindow) -> some View {
+    private func usageRing(label: String, window: AIProviderUsageWindow) -> some View {
         usageRing(
             label: label,
             percent: window.usedPercent,
             color: usageColor(window.usedPercent),
-            detail: AgentUsageDetail(
-                title: "\(label) · \(AgentUsageFormat.usedLabel(window.percentLabel, locale: locale))",
+            detail: AIProviderUsageDetail(
+                title: "\(label) · \(AIProviderUsageFormat.usedLabel(window.percentLabel, locale: locale))",
                 lines: resetLines(window)
             )
         )
     }
 
-    private func usageRing(label: String, percent: Double, color: Color, detail value: AgentUsageDetail) -> some View {
+    private func usageRing(label: String, percent: Double, color: Color, detail value: AIProviderUsageDetail) -> some View {
         Button { detail = value } label: {
             ZStack {
                 Circle()
@@ -1536,9 +1536,9 @@ struct AgentUsageStrip: View {
     private func restoreCache() {
         requestError = nil
         usage = provider.flatMap {
-            AgentUsageCache.usage(provider: $0, namespace: appModel.serverAddress)
+            AIProviderUsageCache.usage(provider: $0, namespace: appModel.serverAddress)
         }
-        version = AgentUsageCache.version(command: command, namespace: appModel.serverAddress)
+        version = AIProviderUsageCache.version(command: command, namespace: appModel.serverAddress)
     }
 
     private func refresh() async {
@@ -1549,21 +1549,21 @@ struct AgentUsageStrip: View {
 
         do {
             if let provider {
-                let response = try await appModel.apiClient().agentUsage(provider: provider.rawValue)
+                let response = try await appModel.apiClient().aiProviderUsage(provider: provider.rawValue)
                 try Task.checkCancellation()
                 guard requestIdentity == identity else { return }
                 usage = response
-                AgentUsageCache.setUsage(response, provider: provider, namespace: appModel.serverAddress)
+                AIProviderUsageCache.setUsage(response, provider: provider, namespace: appModel.serverAddress)
                 // 用量快照可能缺少版本号，单独尝试读取 CLI 版本。
                 if response.version(for: provider) == nil {
                     try? await refreshVersionOnly()
                 }
             } else {
-                let response = try await appModel.apiClient().agentVersion(command: command)
+                let response = try await appModel.apiClient().aiProviderVersion(command: command)
                 try Task.checkCancellation()
                 guard requestIdentity == identity else { return }
                 version = response.version?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-                AgentUsageCache.setVersion(version, command: command, namespace: appModel.serverAddress)
+                AIProviderUsageCache.setVersion(version, command: command, namespace: appModel.serverAddress)
             }
         } catch is CancellationError {
             return
@@ -1593,17 +1593,17 @@ struct AgentUsageStrip: View {
                 }
             }
             guard requestIdentity == identity else { return }
-            requestError = APIError(summary: "Agent 用量加载失败", detail: String(describing: error))
+            requestError = APIError(summary: "AI 提供商用量加载失败", detail: String(describing: error))
         }
     }
 
     private func refreshVersionOnly() async throws {
         let requestIdentity = identity
-        let response = try await appModel.apiClient().agentVersion(command: command)
+        let response = try await appModel.apiClient().aiProviderVersion(command: command)
         try Task.checkCancellation()
         guard requestIdentity == identity else { return }
         version = response.version?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        AgentUsageCache.setVersion(version, command: command, namespace: appModel.serverAddress)
+        AIProviderUsageCache.setVersion(version, command: command, namespace: appModel.serverAddress)
     }
 
     private func usageColor(_ percent: Double) -> Color {
@@ -1612,23 +1612,23 @@ struct AgentUsageStrip: View {
         return QuartetTheme.success
     }
 
-    private func windowLabel(_ window: AgentUsageWindow) -> String {
+    private func windowLabel(_ window: AIProviderUsageWindow) -> String {
         let label = window.durationLabel
         return label.isEmpty ? "\(max(0, window.limitWindowSeconds))s" : label
     }
 
-    private func formatReset(_ window: AgentUsageWindow) -> String {
+    private func formatReset(_ window: AIProviderUsageWindow) -> String {
         let seconds = window.resetTimestamp ?? Int64(Date().timeIntervalSince1970)
-        return AgentUsageFormat.quotaDate(seconds, includesDate: window.limitWindowSeconds >= 86_400)
+        return AIProviderUsageFormat.quotaDate(seconds, includesDate: window.limitWindowSeconds >= 86_400)
     }
 
     /// 浮层里的重置时间。窗口本身没有重置语义（累计额度池）时没有这一行。
-    private func resetLines(_ window: AgentUsageWindow) -> [String] {
+    private func resetLines(_ window: AIProviderUsageWindow) -> [String] {
         guard window.resetAt > 0 || window.resetAfterSeconds > 0 else { return [] }
         return ["\(formatReset(window)) \("重置".localizedForApp)"]
     }
 
-    private func credits(_ value: Double) -> String { AgentUsageFormat.credits(value) }
+    private func credits(_ value: Double) -> String { AIProviderUsageFormat.credits(value) }
 
-    private func displayValue(_ value: String?) -> String? { AgentUsageFormat.trimmed(value) }
+    private func displayValue(_ value: String?) -> String? { AIProviderUsageFormat.trimmed(value) }
 }

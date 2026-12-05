@@ -42,7 +42,7 @@ import (
 // readyItem is a decided-active business instance awaiting dispatch, carrying
 // the visible variable snapshot computed at decision time and the scope it
 // belongs to (main graph or a loop iteration). inflowSession is the session
-// flowing in along the instance's in-edges (§3 会话血缘): an `inherit` Agent
+// flowing in along the instance's in-edges (§3 会话血缘): an `inherit` AI 提供商
 // forks from it, other nodes pass it through as their outflow.
 type readyItem struct {
 	node          model.GraphNode
@@ -76,7 +76,7 @@ type nodeResult struct {
 }
 
 // sessionOpened is a worker's early "I opened my session" signal, sent before
-// the agent runs so the scheduler can surface the node's display session (and
+// the AI Provider runs so the scheduler can surface the node's display session (and
 // its just-persisted user message) the instant work starts rather than only at
 // completion. Keyed by the full instance key so it matches per-iteration loop
 // instances. Sent non-blocking by the worker; applied by handleSessionOpened on
@@ -127,7 +127,7 @@ type scheduler struct {
 	// goroutine in response to a controlSignal delivered over `control`.
 	control     <-chan controlSignal
 	stepStop    bool                   // 步骤后停止: only dispatch the frozen batch
-	sessionStop bool                   // 会话后停止: keep inherited turns, hold new Agent sessions
+	sessionStop bool                   // 会话后停止: keep inherited turns, hold new AI 提供商 sessions
 	stopReason  string                 // reason recorded on graceful/hard stop
 	batchSeq    int                    // monotonically increasing ready-batch id source
 	curBatch    *model.GraphReadyBatch // the open ready batch (step-stop boundary)
@@ -167,7 +167,7 @@ func (s *serviceImpl) runGraph(ctx context.Context, runID string, runner Runner,
 		return
 	}
 
-	// In-memory SSE event buffer for this run. Streaming agent events publish
+	// In-memory SSE event buffer for this run. Streaming AI Provider events publish
 	// here only; structural events publish here and persist. On resume the run
 	// may reuse a buffer left terminal by a prior run in this process — flip GC
 	// back on so it doesn't stay frozen. MarkTerminal on exit keeps the tail
@@ -484,7 +484,7 @@ func (sc *scheduler) loop(ctx context.Context, resume bool) {
 				go func(it readyItem) {
 					nodeCtx, nodeCancel := contextWithNodeTimeout(workerCtx, it.runConfig, it.node)
 					// notify announces the node's session as soon as it is opened,
-					// before the agent replies. Non-blocking: a drop (channel full /
+					// before the AI Provider replies. Non-blocking: a drop (channel full /
 					// scheduler already draining) only forfeits early visibility, and
 					// the session still surfaces at completion via handleResult.
 					notify := func(sid string) {
@@ -534,7 +534,7 @@ func (sc *scheduler) loop(ctx context.Context, resume bool) {
 				sc.run.ID, res.node.ID, instanceKeyString(res.key), res.err != nil, inFlight, len(sc.ready))
 			sc.handleResult(ctx, res)
 		case so := <-sessionCh:
-			// A worker opened its Agent session; surface it now (eager session
+			// A worker opened its AI Provider session; surface it now (eager session
 			// visibility). Does not touch the semaphore / inFlight — the worker is
 			// still running and will report completion over resultCh.
 			sc.handleSessionOpened(ctx, so)
@@ -571,7 +571,7 @@ func (sc *scheduler) loop(ctx context.Context, resume bool) {
 
 // drain waits for every in-flight worker to report back, so no goroutine leaks
 // after cancellation short-circuits the loop. A worker may durably create an
-// Agent session after the scheduler has entered this path, so keep consuming
+// AI Provider session after the scheduler has entered this path, so keep consuming
 // sessionOpened notifications while waiting. Each result is also a fallback for
 // a non-blocking notification that was dropped because sessionCh was full.
 func (sc *scheduler) drain(ctx context.Context, resultCh <-chan nodeResult, sessionCh <-chan sessionOpened, inFlight *int) {
@@ -599,9 +599,9 @@ func (sc *scheduler) drain(ctx context.Context, resultCh <-chan nodeResult, sess
 			// shutdown drain, never both. Record cancelled/timed-out siblings here
 			// with the same dispatch-stable key used by the normal path.
 			sc.svc.recordUsageSnapshot(sc.run, res.key, state.StartedAt, res.outcome, finishedAt, durationMs)
-			if isAgent(res.node.Type) {
+			if isAIProvider(res.node.Type) {
 				sessionID := firstNonEmpty(res.outcome.sessionID, res.inflowSession)
-				sc.whitelistAgentSession(drainCtx, sessionID)
+				sc.whitelistAIProviderSession(drainCtx, sessionID)
 			}
 		}
 	}
@@ -643,7 +643,7 @@ func (sc *scheduler) interruptRunning(ctx context.Context, reason string) {
 // handleSessionOpened applies a worker's early session-open signal on the
 // scheduler goroutine (sole writer of sc.instances): it sets the instance's
 // DisplaySessionID so the UI lists the node's session — and its just-persisted
-// user message — the moment the agent starts, instead of only after it replies
+// user message — the moment the AI Provider starts, instead of only after it replies
 // (mirroring how Shell nodes surface their session at enqueue). It then persists
 // and re-publishes InstanceStarted, which the frontend already treats as a
 // reconcile trigger.
@@ -656,7 +656,7 @@ func (sc *scheduler) handleSessionOpened(ctx context.Context, so sessionOpened) 
 	if so.sessionID == "" {
 		return
 	}
-	sc.whitelistAgentSession(ctx, so.sessionID)
+	sc.whitelistAIProviderSession(ctx, so.sessionID)
 
 	keyStr := instanceKeyString(so.key)
 	state, ok := sc.instances[keyStr]
@@ -672,15 +672,15 @@ func (sc *scheduler) handleSessionOpened(ctx context.Context, so sessionOpened) 
 		sc.run.ID, state.NodeID, keyStr, so.sessionID)
 }
 
-// whitelistAgentSession records an Agent node's session on the job's
+// whitelistAIProviderSession records an AI Provider node's session on the job's
 // GraphSessionIDs whitelist so a user can keep chatting in it after the run
 // stops (backend/services/job AttachGraphSession is idempotent & de-duplicated). Called
-// at the three points an Agent session surfaces — eager open, success and
+// at the three points an AI Provider session surfaces — eager open, success and
 // failure — because the eager `notify` can be dropped when the channel is full.
 // Best-effort: a failure only forfeits the post-stop chat affordance for that
 // session and must never abort the run. Shell display sessions are excluded —
-// they are display-only, not a real agent conversation.
-func (sc *scheduler) whitelistAgentSession(ctx context.Context, sessionID string) {
+// they are display-only, not a real AI Provider conversation.
+func (sc *scheduler) whitelistAIProviderSession(ctx context.Context, sessionID string) {
 	if sessionID == "" || sc.jobs == nil {
 		return
 	}
@@ -824,9 +824,9 @@ func (sc *scheduler) handleResult(ctx context.Context, res nodeResult) {
 		produced[node.Config.LastAssistantAlias] = res.outcome.output
 		writersAfter[node.Config.LastAssistantAlias] = node.ID
 	}
-	// Outflow session (§3 会话血缘): an Agent node carries the session it created
+	// Outflow session (§3 会话血缘): an AI 提供商 node carries the session it created
 	// or forked; any other node passes the inflow session through unchanged so it
-	// keeps flowing to downstream Agents.
+	// keeps flowing to downstream AI Providers.
 	outflowSession := res.inflowSession
 	if res.outcome.sessionID != "" {
 		outflowSession = res.outcome.sessionID
@@ -839,7 +839,7 @@ func (sc *scheduler) handleResult(ctx context.Context, res nodeResult) {
 	// DisplaySessionID is the session the UI lists/opens for this instance. A
 	// Shell node keeps the display session minted at enqueue time (already on
 	// state.DisplaySessionID); its output is now appended via FinishShellSession.
-	// Agent and other nodes show their outflow session. Kept distinct from
+	// AI Provider and other nodes show their outflow session. Kept distinct from
 	// SessionID so a Shell display session never becomes a §3 lineage parent.
 	if node.Type == model.GraphNodeTypeShell {
 		if state.DisplaySessionID != "" {
@@ -857,7 +857,7 @@ func (sc *scheduler) handleResult(ctx context.Context, res nodeResult) {
 	sc.varsByKey[keyStr] = cloneStringMap(visibleAfter)
 	sc.writersByKey[keyStr] = cloneStringMap(writersAfter)
 	if node.Type != model.GraphNodeTypeShell {
-		sc.whitelistAgentSession(ctx, outflowSession)
+		sc.whitelistAIProviderSession(ctx, outflowSession)
 	}
 	sc.recordSessionLineage(key, node, res.inflowSession, res.outcome.sessionID)
 	updateRunProgress(sc.run, sc.instances)
@@ -944,7 +944,7 @@ func (sc *scheduler) handleResult(ctx context.Context, res nodeResult) {
 
 // failInstance records an instance failure with full context and fails the run.
 // It also records the failed instance's session (mirroring the success path's
-// display-session logic) so a failed Agent/Shell node still surfaces in the UI
+// display-session logic) so a failed AI Provider/Shell node still surfaces in the UI
 // session sidebar. Without this, a failed node's session id is dropped and the
 // frontend skips it entirely — the user can't open the session to inspect why
 // it failed (e.g. an output-protocol error whose evidence IS the model's raw
@@ -953,7 +953,7 @@ func (sc *scheduler) failInstance(ctx context.Context, state *model.GraphInstanc
 	rerr := runtimeError(sc.run.ID, key, node, err)
 	state.Status = model.GraphInstanceStatusFailed
 	state.Error = rerr
-	// Record the session this instance ran against (§3 会话血缘): an Agent node
+	// Record the session this instance ran against (§3 会话血缘): an AI 提供商 node
 	// carries its own created/forked session in outcome.sessionID; otherwise the
 	// inflow session passes through.
 	outflowSession := inflowSession
@@ -980,7 +980,7 @@ func (sc *scheduler) failInstance(ctx context.Context, state *model.GraphInstanc
 	}
 	sc.instances[instanceKeyString(key)] = *state
 	if node.Type != model.GraphNodeTypeShell {
-		sc.whitelistAgentSession(ctx, outflowSession)
+		sc.whitelistAIProviderSession(ctx, outflowSession)
 	}
 	sc.run.LastError = rerr
 	updateRunProgress(sc.run, sc.instances)
@@ -991,9 +991,9 @@ func (sc *scheduler) failInstance(ctx context.Context, state *model.GraphInstanc
 
 // recordSessionLineage records a succeeded instance's session lineage into the
 // run's resume state (§3 会话血缘 / §4 resume), keyed by instance-key string.
-// Only Agent-class nodes establish a session of their own (outflow != ""); for
+// Only AI Provider-class nodes establish a session of their own (outflow != ""); for
 // passthrough nodes (Shell/If-Else) nothing is recorded — their outflow is just
-// the inherited inflow. An `inherit` Agent reuses its inflow session, so its
+// the inherited inflow. An `inherit` AI Provider reuses its inflow session, so its
 // recorded outflow == inflow (ParentSessionID == SessionID), which self-documents
 // the reuse. The lineage is a forensic record; resume re-derives inflow from
 // surviving upstream instances rather than reading it back.
@@ -1129,7 +1129,7 @@ func (sc *scheduler) decide(ctx context.Context, scope *scopeRun, node model.Gra
 // other. The If-Else instance itself produces nothing and is recorded as
 // succeeded. It runs synchronously in the scheduler goroutine (no worker slot).
 // It passes the inflow session through unchanged (If-Else does not touch
-// sessions) so downstream Agents on the chosen branch can still inherit it.
+// sessions) so downstream AI Providers on the chosen branch can still inherit it.
 func (sc *scheduler) decideIfElse(ctx context.Context, scope *scopeRun, node model.GraphNode, key model.GraphInstanceKey, visible, writers map[string]string, inflowSession string) {
 	keyStr := instanceKeyString(key)
 	now := time.Now().UnixMilli()
@@ -1156,7 +1156,7 @@ func (sc *scheduler) decideIfElse(ctx context.Context, scope *scopeRun, node mod
 	// Persist the passthrough session on the instance (§3 会话血缘): If-Else does
 	// not touch sessions, but resume rebuilds a target's contribs from the SOURCE
 	// instance's persisted SessionID (resumeSourceContrib). Without this, an
-	// `inherit` Agent whose active upstream is an If-Else loses its inflow session
+	// `inherit` AI Provider whose active upstream is an If-Else loses its inflow session
 	// across a stop/resume and fails with "no upstream session to inherit".
 	sc.instances[keyStr] = model.GraphInstanceState{
 		Key: key, NodeID: node.ID, NodeTitle: node.Title, NodeType: node.Type,
@@ -1232,7 +1232,7 @@ func (sc *scheduler) pruneNode(ctx context.Context, scope *scopeRun, node model.
 // enqueue records a business instance as running and pushes it onto the ready
 // queue for the worker pool to dispatch, marking the owning scope as having one
 // more async unit in flight. inflowSession travels with the ready item so the
-// worker can fork it for an `inherit` Agent (§3 会话血缘).
+// worker can fork it for an `inherit` AI 提供商 (§3 会话血缘).
 func (sc *scheduler) enqueue(ctx context.Context, scope *scopeRun, node model.GraphNode, key model.GraphInstanceKey, visible, writers map[string]string, inflowSession string) {
 	if sc.stopScheduling {
 		return

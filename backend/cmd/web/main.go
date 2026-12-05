@@ -19,10 +19,10 @@ import (
 	"github.com/cloudwego/hertz/pkg/common/hlog"
 	"github.com/cloudwego/hertz/pkg/protocol/suite"
 	"github.com/fanlv/quartet/backend/cmd/web/handler"
-	acpagent "github.com/fanlv/quartet/backend/pkg/acp"
+	acpaiProvider "github.com/fanlv/quartet/backend/pkg/acp"
 	"github.com/fanlv/quartet/backend/pkg/logger"
 	"github.com/fanlv/quartet/backend/pkg/messaging/media"
-	acpprobe "github.com/fanlv/quartet/backend/services/agent/probe"
+	acpprobe "github.com/fanlv/quartet/backend/services/aiprovider/probe"
 	"github.com/fanlv/quartet/backend/services/auth"
 	"github.com/fanlv/quartet/backend/types/consts"
 	"github.com/hertz-contrib/cors"
@@ -261,15 +261,15 @@ func main() {
 	defer cancel()
 
 	// Register the ACP command allowlist before handler initialization
-	// can start any Agent probes.
-	acpprobe.InitAllowedAgentCommands()
+	// can start any AI Provider probes.
+	acpprobe.InitAllowedAIProviderCommands()
 
 	// Clean up orphaned ACP subprocesses left by a previous crash before
 	// creating any new connections. Must run BEFORE handler.NewHandler,
 	// which initializes the ACP probe cache and may spawn fresh ACP
 	// subprocesses — racing the cleanup window otherwise.
 	if !startupCheck {
-		acpagent.CleanupOrphanedConns()
+		acpaiProvider.CleanupOrphanedConns()
 	}
 
 	var h *handler.Handler
@@ -426,7 +426,7 @@ func main() {
 
 	// Start the idle reaper to periodically close unused ACP connections,
 	// preventing unbounded subprocess memory growth.
-	stopReaper := acpagent.StartIdleReaper()
+	stopReaper := acpaiProvider.StartIdleReaper()
 	media.StartCacheCleanup(ctx)
 
 	h.StartIMListeners(ctx)
@@ -477,7 +477,7 @@ func main() {
 		us.Flush(ctx)
 	}
 
-	acpagent.CloseAllConns()
+	acpaiProvider.CloseAllConns()
 
 	logger.Info("Server stopped")
 }

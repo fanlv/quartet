@@ -245,7 +245,7 @@
     .graph-node.loop { width: 472px; height: 250px; background: rgba(236, 254, 255, .72); border-color: #99f6e4; }
     .graph-node.start, .graph-node.end { width: 112px; min-height: 58px; text-align: center; border-color: #bfdbfe; background: #eff6ff; }
     .graph-node.shell { border-left: 5px solid #344054; }
-    .graph-node.agent { border-left: 5px solid var(--blue); }
+    .graph-node.prompt { border-left: 5px solid var(--blue); }
     .graph-node.condition { border-left: 5px solid var(--amber); }
     .graph-node h4 { margin: 0; font-size: 13px; letter-spacing: -.02em; }
     .graph-node p { margin: 6px 0 0; color: var(--muted); font-size: 11px; line-height: 1.45; }
@@ -294,10 +294,10 @@
     .switch.on { background: var(--blue); }
     .switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 2px 5px rgba(23,32,51,.22); transition: .18s; }
     .switch.on::after { left: 21px; }
-    .agent-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; margin-top: 14px; }
-    .agent-card { padding: 14px; border-radius: 18px; background: #fff; border: 1px solid var(--line); }
-    .agent-card b { display: block; margin-bottom: 6px; }
-    .agent-card span { color: var(--muted); font-size: 12px; line-height: 1.55; }
+    .provider-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; margin-top: 14px; }
+    .provider-card { padding: 14px; border-radius: 18px; background: #fff; border: 1px solid var(--line); }
+    .provider-card b { display: block; margin-bottom: 6px; }
+    .provider-card span { color: var(--muted); font-size: 12px; line-height: 1.55; }
 
     @media (max-width: 1240px) {
       .chat-page { grid-template-columns: 240px minmax(0,1fr); }
@@ -317,7 +317,7 @@
         <div class="brand-mark">Q</div>
         <div>
           <div class="brand-title">Quartet</div>
-          <div class="brand-sub">Agent 工作系统展示</div>
+          <div class="brand-sub">AI 提供商工作台演示</div>
         </div>
       </div>
       <nav class="nav-tabs" aria-label="功能页面">
@@ -330,7 +330,7 @@
       </nav>
       <div class="top-actions">
         <span class="pill"><span class="live-dot"></span>Local Runtime</span>
-        <span class="pill">6 Agents Online</span>
+        <span class="pill">Claude Code · 已连接</span>
         <div class="avatar" title="Demo User"></div>
       </div>
     </header>
@@ -340,8 +340,8 @@
         <div class="hero">
           <div class="hero-main">
             <div class="eyebrow">Pure HTML Demo · Quartet</div>
-            <h1 class="hero-title">一个入口展示 Agent 对话、图编排与运行治理。</h1>
-            <p class="hero-desc">这个演示页把 `web` 页面中的主要能力整理成可讲解的产品视图：用户从工作空间发起任务，Agent 执行工具与文件操作，复杂任务可升级为 Graph Workflow，系统沉淀统计、日志、调度和集成配置。</p>
+            <h1 class="hero-title">一个入口展示 AI 对话、图编排与运行治理。</h1>
+            <p class="hero-desc">这个演示页把 `web` 页面中的主要能力整理成可讲解的产品视图：用户从工作空间发起任务，AI 提供商执行工具与文件操作，复杂任务可升级为 Graph Workflow，系统沉淀统计、日志、调度和集成配置。</p>
             <div class="hero-actions">
               <button class="btn primary" data-go="workspace">查看任务入口</button>
               <button class="btn" data-go="graph">查看工作流编排</button>
@@ -354,9 +354,9 @@
             </div>
           </div>
           <div class="feature-map card">
-            <div class="feature-card"><div class="feature-icon" style="background:#1f6feb">01</div><h3>工作空间隔离</h3><p>按项目保存 workdir、默认 Agent、默认模型和任务历史，支持跨空间切换。</p></div>
+            <div class="feature-card"><div class="feature-icon" style="background:#1f6feb">01</div><h3>工作空间隔离</h3><p>按项目保存 workdir、默认 AI 提供商、默认模型和任务历史，支持跨空间切换。</p></div>
             <div class="feature-card"><div class="feature-icon" style="background:#00a7b5">02</div><h3>对话式执行</h3><p>消息、思考、工具调用、文件引用和图片上传统一在 Job Chat 中呈现。</p></div>
-            <div class="feature-card"><div class="feature-icon" style="background:#d97706">03</div><h3>Graph 编排</h3><p>可视化连接 Start、Shell、Agent、条件分支、循环组和 End 节点。</p></div>
+            <div class="feature-card"><div class="feature-icon" style="background:#d97706">03</div><h3>Graph 编排</h3><p>可视化连接 Start、Shell、Prompt、条件分支、循环组和 End 节点。</p></div>
             <div class="feature-card"><div class="feature-icon" style="background:#16a34a">04</div><h3>统计面板</h3><p>按模型、工作空间、工具和日期查看耗时、轮次、Token 与趋势。</p></div>
             <div class="feature-card"><div class="feature-icon" style="background:#344054">05</div><h3>系统集成</h3><p>集中配置模型、Prompt、Skill、ACP、Lark、微信、Token 和运行日志。</p></div>
           </div>
@@ -365,16 +365,16 @@
           <div class="timeline card">
             <div class="section-title">典型使用路径</div>
             <div class="timeline-list">
-              <div class="timeline-row"><div class="timeline-icon" style="background:#1f6feb">1</div><div><div class="timeline-title">选择工作空间并描述任务</div><div class="timeline-desc">系统自动带入 workdir、默认模型、默认 Agent 和历史上下文。</div></div><span class="tag blue">入口</span></div>
-              <div class="timeline-row"><div class="timeline-icon" style="background:#00a7b5">2</div><div><div class="timeline-title">Agent 执行工具与代码修改</div><div class="timeline-desc">消息流中展示思考、工具调用、文件结果、运行日志和错误恢复。</div></div><span class="tag green">执行</span></div>
-              <div class="timeline-row"><div class="timeline-icon" style="background:#7c3aed">3</div><div><div class="timeline-title">复杂任务转成 Graph Workflow</div><div class="timeline-desc">把重复流程、条件判断、Shell 脚本和多 Agent 协作固化下来。</div></div><span class="tag violet">编排</span></div>
+              <div class="timeline-row"><div class="timeline-icon" style="background:#1f6feb">1</div><div><div class="timeline-title">选择工作空间并描述任务</div><div class="timeline-desc">系统自动带入 workdir、默认模型、默认 AI 提供商和历史上下文。</div></div><span class="tag blue">入口</span></div>
+              <div class="timeline-row"><div class="timeline-icon" style="background:#00a7b5">2</div><div><div class="timeline-title">AI 提供商调用工具和修改代码</div><div class="timeline-desc">消息流中展示思考、工具调用、文件结果、运行日志和错误恢复。</div></div><span class="tag green">执行</span></div>
+              <div class="timeline-row"><div class="timeline-icon" style="background:#7c3aed">3</div><div><div class="timeline-title">复杂任务转成 Graph Workflow</div><div class="timeline-desc">把重复流程、条件判断、Shell 脚本和多个 AI 提供商的协作固化下来。</div></div><span class="tag violet">编排</span></div>
               <div class="timeline-row"><div class="timeline-icon" style="background:#d97706">4</div><div><div class="timeline-title">调度、统计与治理</div><div class="timeline-desc">定时触发、查看消耗、定位失败、复用模板并调整系统配置。</div></div><span class="tag amber">治理</span></div>
             </div>
           </div>
           <div class="architecture card">
             <div class="section-title">系统能力层</div>
             <div class="stack-layer"><b>入口层</b><div class="stack-chips"><span class="tag blue">Chat</span><span class="tag blue">Workspace</span><span class="tag blue">Job History</span></div></div>
-            <div class="stack-layer"><b>执行层</b><div class="stack-chips"><span class="tag green">Agent</span><span class="tag green">Tools</span><span class="tag green">SSE Stream</span><span class="tag green">File Browser</span></div></div>
+            <div class="stack-layer"><b>执行层</b><div class="stack-chips"><span class="tag green">AI Provider</span><span class="tag green">Tools</span><span class="tag green">SSE Stream</span><span class="tag green">File Browser</span></div></div>
             <div class="stack-layer"><b>编排层</b><div class="stack-chips"><span class="tag violet">Graph</span><span class="tag violet">Workflow</span><span class="tag violet">Variables</span></div></div>
             <div class="stack-layer"><b>治理层</b><div class="stack-chips"><span class="tag amber">Schedule</span><span class="tag amber">Stats</span><span class="tag amber">Logs</span><span class="tag amber">Settings</span></div></div>
           </div>
@@ -394,7 +394,7 @@
             <div>
               <div class="section-title">Home</div>
               <h1 class="h1" id="workspaceTitle">Sophia Core</h1>
-              <p class="muted" id="workspaceDesc" style="margin:8px 0 0">面向核心服务的 Agent 工作空间。</p>
+              <p class="muted" id="workspaceDesc" style="margin:8px 0 0">面向核心服务的 AI 工作空间。</p>
             </div>
             <div class="home-toolbar">
               <button class="btn dark">+ New Job</button>
@@ -414,10 +414,10 @@
             <div id="jobHistory"></div>
           </div>
           <div class="composer">
-            <textarea placeholder="向 Agent 描述一个任务，例如：分析最近失败的 Graph 运行，并生成修复建议"></textarea>
+            <textarea placeholder="描述一个任务，例如：分析最近失败的 Graph 运行，并生成修复建议"></textarea>
             <div class="composer-footer">
               <div class="toolstrip">
-                <button class="btn small">选择 Agent</button>
+                <button class="btn small">选择 AI 提供商</button>
                 <button class="btn small">选择模型</button>
                 <button class="btn small">附加文件</button>
                 <button class="btn small">MCP 工具</button>
@@ -439,13 +439,13 @@
           <div class="chat-head">
             <div>
               <div class="chat-title"><span class="tag blue">Graph Job</span> 分析失败链路并生成修复 MR</div>
-              <div class="muted" style="margin-top:5px;font-size:12px">workspace: Sophia Core · model: Claude Sonnet 4 · agent: deepagent-bubble</div>
+              <div class="muted" style="margin-top:5px;font-size:12px">workspace: Sophia Core · model: Claude Sonnet 4 · AI provider: Claude Code</div>
             </div>
             <div class="toolstrip"><button class="btn small">停止</button><button class="btn small">重命名</button><button class="btn small">分享</button></div>
           </div>
           <div class="messages">
             <div class="msg user"><div class="msg-body"><div class="bubble">帮我检查 Graph Runner 最近失败的运行，定位原因并给出修复方案。</div></div><div class="msg-avatar">我</div></div>
-            <div class="msg assistant"><div class="msg-avatar">A</div><div class="msg-body"><div class="bubble"><div class="assistant-head">Agent 回复</div>我会先读取最近的 Graph 运行状态、失败节点和关联日志，再检查对应的工作流配置。</div><div class="thinking">深度思考：需要同时核对 Job 事件流、Graph snapshot 和 Shell 节点退出码，避免只从最后一条错误判断。</div><div class="tool-call"><h4>tool: graph.runStatus</h4><pre>{
+            <div class="msg assistant"><div class="msg-avatar">A</div><div class="msg-body"><div class="bubble"><div class="assistant-head">Claude Code 回复</div>我会先读取最近的 Graph 运行状态、失败节点和关联日志，再检查对应的工作流配置。</div><div class="thinking">深度思考：需要同时核对 Job 事件流、Graph snapshot 和 Shell 节点退出码，避免只从最后一条错误判断。</div><div class="tool-call"><h4>tool: graph.runStatus</h4><pre>{
   "workflow": "Release Gatekeeper",
   "runId": "gr-20260624-0815",
   "failedNode": "condition-risk-score",
@@ -498,7 +498,7 @@
           <div class="graph-body">
             <div class="palette">
               <div class="section-title" style="margin-bottom:10px">节点</div>
-              <button class="node-chip"><span class="chip-icon" style="background:#1f6feb">A</span>Agent</button>
+              <button class="node-chip"><span class="chip-icon" style="background:#1f6feb">P</span>Prompt</button>
               <button class="node-chip"><span class="chip-icon" style="background:#344054">S</span>Shell</button>
               <button class="node-chip"><span class="chip-icon" style="background:#d97706">?</span>Condition</button>
               <button class="node-chip"><span class="chip-icon" style="background:#7c3aed">L</span>Loop Group</button>
@@ -519,7 +519,7 @@
               <div class="graph-node condition" style="left:526px;top:136px"><h4>风险评分</h4><p>risk_score &gt; threshold?</p><div class="ports"><span class="tag amber">if</span></div></div>
               <div class="graph-node end" style="left:802px;top:146px"><h4>End</h4><p>归档结果</p></div>
               <div class="graph-node loop" style="left:236px;top:316px"><h4>自动修复循环</h4><p>仅在高风险时进入，最多 3 次。</p>
-                <div class="graph-node agent" style="left:26px;top:82px"><h4>修复 Agent</h4><p>修改代码与测试</p></div>
+                <div class="graph-node prompt" style="left:26px;top:82px"><h4>修复代码</h4><p>修改代码与测试</p></div>
                 <div class="graph-node shell" style="left:242px;top:82px"><h4>验证命令</h4><p>npm test / go test</p></div>
               </div>
             </div>
@@ -580,23 +580,23 @@
         </aside>
         <div class="settings-content-demo card">
           <div style="display:flex;align-items:end;justify-content:space-between;gap:16px">
-            <div><div class="section-title">Configuration Center</div><h1 class="h1">集中管理模型、Agent、集成与运行策略</h1></div>
+            <div><div class="section-title">Configuration Center</div><h1 class="h1">集中管理模型、AI 提供商、集成与运行策略</h1></div>
             <button class="btn primary">保存设置</button>
           </div>
           <div class="settings-grid">
-            <div class="config-card"><h3>模型与 Agent</h3><div class="switch-row"><div><div class="switch-title">默认消息 Agent</div><div class="switch-desc">deepagent-bubble · Claude Sonnet 4</div></div><div class="switch on"></div></div><div class="switch-row"><div><div class="switch-title">深度思考级别</div><div class="switch-desc">按任务自动选择</div></div><div class="switch on"></div></div></div>
+            <div class="config-card"><h3>模型与 AI 提供商</h3><div class="switch-row"><div><div class="switch-title">对话默认 AI 提供商</div><div class="switch-desc">Claude Code · Claude Sonnet 4</div></div><div class="switch on"></div></div><div class="switch-row"><div><div class="switch-title">深度思考级别</div><div class="switch-desc">按任务自动选择</div></div><div class="switch on"></div></div></div>
             <div class="config-card"><h3>工作空间策略</h3><div class="switch-row"><div><div class="switch-title">记住最近工作空间</div><div class="switch-desc">刷新后恢复 workspaceId</div></div><div class="switch on"></div></div><div class="switch-row"><div><div class="switch-title">隔离文件白名单</div><div class="switch-desc">限制访问工作目录内文件</div></div><div class="switch on"></div></div></div>
             <div class="config-card"><h3>消息与集成</h3><div class="switch-row"><div><div class="switch-title">Lark 消息网关</div><div class="switch-desc">接收群消息并回复运行结果</div></div><div class="switch on"></div></div><div class="switch-row"><div><div class="switch-title">微信通知</div><div class="switch-desc">任务完成后推送摘要</div></div><div class="switch"></div></div></div>
-            <div class="config-card"><h3>运行日志</h3><div class="switch-row"><div><div class="switch-title">保留工具调用详情</div><div class="switch-desc">用于调试 SSE 与 Agent 执行链路</div></div><div class="switch on"></div></div><div class="switch-row"><div><div class="switch-title">失败响应采样</div><div class="switch-desc">自动记录接口失败上下文</div></div><div class="switch on"></div></div></div>
+            <div class="config-card"><h3>运行日志</h3><div class="switch-row"><div><div class="switch-title">保留工具调用详情</div><div class="switch-desc">用于调试 SSE 与 AI 提供商执行链路</div></div><div class="switch on"></div></div><div class="switch-row"><div><div class="switch-title">失败响应采样</div><div class="switch-desc">自动记录接口失败上下文</div></div><div class="switch on"></div></div></div>
           </div>
-          <div class="section-title" style="margin-top:20px">Agents & Skills</div>
-          <div class="agent-grid">
-            <div class="agent-card"><b>deepagent-bubble</b><span>通用任务、代码修改、工具调用与对话执行。</span><p><span class="tag green">online</span></p></div>
-            <div class="agent-card"><b>Code Reviewer</b><span>针对 diff、MR 和本地改动进行缺陷审查。</span><p><span class="tag blue">skill</span></p></div>
-            <div class="agent-card"><b>Researcher</b><span>跨来源调研、引用整理和报告生成。</span><p><span class="tag violet">skill</span></p></div>
-            <div class="agent-card"><b>Shell Runner</b><span>执行脚本、构建、测试和运行命令。</span><p><span class="tag gray">tool</span></p></div>
-            <div class="agent-card"><b>Lark Bot</b><span>接收飞书消息、同步文档和会议摘要。</span><p><span class="tag green">connected</span></p></div>
-            <div class="agent-card"><b>Graph Executor</b><span>执行可视化工作流并回放运行事件。</span><p><span class="tag amber">scheduler</span></p></div>
+          <div class="section-title" style="margin-top:20px">AI Providers &amp; Skills</div>
+          <div class="provider-grid">
+            <div class="provider-card"><b>Claude Code</b><span>通用任务、代码修改、工具调用与对话执行。</span><p><span class="tag green">online</span></p></div>
+            <div class="provider-card"><b>Code Reviewer</b><span>针对 diff、MR 和本地改动进行缺陷审查。</span><p><span class="tag blue">skill</span></p></div>
+            <div class="provider-card"><b>Researcher</b><span>跨来源调研、引用整理和报告生成。</span><p><span class="tag violet">skill</span></p></div>
+            <div class="provider-card"><b>Shell Runner</b><span>执行脚本、构建、测试和运行命令。</span><p><span class="tag gray">tool</span></p></div>
+            <div class="provider-card"><b>Lark Bot</b><span>接收飞书消息、同步文档和会议摘要。</span><p><span class="tag green">connected</span></p></div>
+            <div class="provider-card"><b>Graph Executor</b><span>执行可视化工作流并回放运行事件。</span><p><span class="tag amber">scheduler</span></p></div>
           </div>
         </div>
       </section>
@@ -614,7 +614,7 @@
     document.querySelectorAll('[data-go]').forEach(btn => btn.addEventListener('click', () => activate(btn.dataset.go)));
 
     const workspaces = [
-      { name: 'Sophia Core', path: '/quartet/services/sophia', desc: '面向核心服务的 Agent 工作空间。', color: '#1f6feb', letter: 'S' },
+      { name: 'Sophia Core', path: '/quartet/services/sophia', desc: '面向核心服务的 AI 工作空间。', color: '#1f6feb', letter: 'S' },
       { name: 'Graph Runner', path: '/quartet/services/graph', desc: '构建和运行可视化 Graph 工作流。', color: '#00a7b5', letter: 'G' },
       { name: 'Docs Studio', path: '/quartet/docs', desc: '沉淀产品说明、功能文档和展示资料。', color: '#7c3aed', letter: 'D' },
       { name: 'Ops Monitor', path: '/quartet/runtime/ops', desc: '调度巡检、日志分析和异常修复。', color: '#d97706', letter: 'O' }

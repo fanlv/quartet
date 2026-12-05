@@ -10,7 +10,7 @@ import (
 )
 
 // snapshotRunner is a stubGraphRunner that resolves a fixed model table, so a
-// test can assert StartRun freezes referenced Agent/model content into the run
+// test can assert StartRun freezes referenced AI Provider/model content into the run
 // snapshot.
 type snapshotRunner struct {
 	models map[string]string
@@ -31,17 +31,17 @@ func (r snapshotRunner) ResolveModelSnapshot(_ context.Context, modelID string) 
 	return inst, ok
 }
 
-func promptNodeWithModel(id, modelID, agentType string) model.GraphNode {
+func promptNodeWithModel(id, modelID, aiProviderType string) model.GraphNode {
 	return model.GraphNode{ID: id, Type: model.GraphNodeTypePrompt, Config: model.GraphNodeConfig{
-		Prompt:    "do " + id,
-		ModelID:   modelID,
-		AgentType: agentType,
+		Prompt:         "do " + id,
+		ModelID:        modelID,
+		AIProviderType: aiProviderType,
 	}}
 }
 
 // TestStartRunCapturesSnapshotContent asserts StartRun freezes the referenced
 // model content (keyed by string modelID, deduped across nodes) and the per-node
-// Agent snapshot (with the resolved system prompt) into BaseSnapshot, and that
+// AI Provider snapshot (with the resolved system prompt) into BaseSnapshot, and that
 // the baseline version carries the same content.
 func TestStartRunCapturesSnapshotContent(t *testing.T) {
 	uniqueMemoryRoot(t)
@@ -55,7 +55,7 @@ func TestStartRunCapturesSnapshotContent(t *testing.T) {
 			node("s", model.GraphNodeTypeStart),
 			promptNodeWithModel("a", "10", "codex"),
 			promptNodeWithModel("b", "10", "codex"), // shares model 10 with a
-			shellNode("sh", "echo hi"),              // not an Agent node: no snapshot
+			shellNode("sh", "echo hi"),              // not an AI Provider node: no snapshot
 			node("e", model.GraphNodeTypeEnd),
 		},
 		Edges: []model.GraphEdge{
@@ -83,16 +83,16 @@ func TestStartRunCapturesSnapshotContent(t *testing.T) {
 	if got := base.ModelSnapshots["10"]; got != "model-ten" {
 		t.Fatalf("model snapshot content wrong: %q", got)
 	}
-	if len(base.AgentSnapshots) != 2 {
-		t.Fatalf("expected 2 agent snapshots (a,b), got %d: %+v", len(base.AgentSnapshots), base.AgentSnapshots)
+	if len(base.AIProviderSnapshots) != 2 {
+		t.Fatalf("expected 2 AI Provider snapshots (a,b), got %d: %+v", len(base.AIProviderSnapshots), base.AIProviderSnapshots)
 	}
 	for _, id := range []string{"a", "b"} {
-		ag, ok := base.AgentSnapshots[id]
+		ag, ok := base.AIProviderSnapshots[id]
 		if !ok {
-			t.Fatalf("missing agent snapshot for node %q", id)
+			t.Fatalf("missing AI Provider snapshot for node %q", id)
 		}
-		if ag.ModelID != "10" || ag.AgentType != "codex" {
-			t.Fatalf("agent snapshot %q wrong: %+v", id, ag)
+		if ag.ModelID != "10" || ag.AIProviderType != "codex" {
+			t.Fatalf("AI Provider snapshot %q wrong: %+v", id, ag)
 		}
 	}
 	// Baseline version carries the same frozen content.
@@ -106,7 +106,7 @@ func TestStartRunCapturesSnapshotContent(t *testing.T) {
 
 // TestStartRunDegradedSnapshotDoesNotBlock asserts a node referencing a model
 // that does not resolve still starts the run (best-effort snapshot), with no
-// model snapshot recorded for the missing id but the agent snapshot still
+// model snapshot recorded for the missing id but the AI Provider snapshot still
 // present.
 func TestStartRunDegradedSnapshotDoesNotBlock(t *testing.T) {
 	uniqueMemoryRoot(t)
@@ -133,7 +133,7 @@ func TestStartRunDegradedSnapshotDoesNotBlock(t *testing.T) {
 	if len(status.Run.BaseSnapshot.ModelSnapshots) != 0 {
 		t.Fatalf("expected no model snapshot for unresolved model, got %+v", status.Run.BaseSnapshot.ModelSnapshots)
 	}
-	if _, ok := status.Run.BaseSnapshot.AgentSnapshots["a"]; !ok {
-		t.Fatalf("agent snapshot should still be captured for node a")
+	if _, ok := status.Run.BaseSnapshot.AIProviderSnapshots["a"]; !ok {
+		t.Fatalf("AI Provider snapshot should still be captured for node a")
 	}
 }

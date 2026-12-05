@@ -45,7 +45,7 @@ func (s *serviceImpl) ExecuteCommand(
 	}
 	if _, exists := job.ClientMessageReceipts[clientMessageID]; exists {
 		s.mu.Unlock()
-		return nil, false, fmt.Errorf("%w: %q was used for an Agent message", ErrClientMessageIDConflict, clientMessageID)
+		return nil, false, fmt.Errorf("%w: %q was used for an AI Provider message", ErrClientMessageIDConflict, clientMessageID)
 	}
 	if receipt, exists := job.CommandReceipts[clientMessageID]; exists {
 		if receipt.PayloadHash != payloadHash {

@@ -24,7 +24,7 @@
   border-top: 1px solid color-mix(in srgb, var(--border) 78%, transparent);
 }
 
-.public-share-agent,
+.public-share-ai-provider,
 .public-share-status,
 .public-share-source {
   display: inline-flex;
@@ -33,12 +33,12 @@
   min-width: 0;
 }
 
-.public-share-agent {
+.public-share-ai-provider {
   color: #23382b;
   font-weight: 650;
 }
 
-.public-share-agent-icon {
+.public-share-ai-provider-icon {
   width: 20px;
   height: 20px;
   border-radius: 6px;
@@ -206,13 +206,13 @@
     row-gap: 7px;
   }
 
-  .public-share-agent,
+  .public-share-ai-provider,
   .public-share-status {
     overflow: hidden;
     white-space: nowrap;
   }
 
-  .public-share-agent > span:last-child {
+  .public-share-ai-provider > span:last-child {
     overflow: hidden;
     text-overflow: ellipsis;
   }

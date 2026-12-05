@@ -2,7 +2,7 @@ package agui
 
 type TokenUsageHandler interface {
 	// OnTokenUsage reports the current context-window occupancy. estimated is
-	// false when the Agent CLI supplied the value and true when Quartet's local
+	// false when the AI Provider CLI supplied the value and true when Quartet's local
 	// tokenizer produced the fallback.
 	OnTokenUsage(totalTokens int, estimated bool) error
 }
@@ -58,7 +58,7 @@ type ToolCallHandler interface {
 	OnToolCallStitched(id string, content string, success bool, supersededAgoMs int64) error
 }
 
-// EventHandler receives a single agent run's UI callbacks. Implementations are
+// EventHandler receives a single AI Provider run's UI callbacks. Implementations are
 // not required to be goroutine-safe; producers must invoke callbacks
 // sequentially for a run unless a concrete handler explicitly documents
 // stronger concurrency guarantees.

@@ -36,7 +36,7 @@ import type {
   GraphWorkflowSummary,
   GraphWorkflowType,
   GraphWorkflowWarning,
-  AgentInfo,
+  AIProviderInfo,
   WorkspaceInfo,
 } from '../types';
 import { GraphSSEClient } from '../utils/graph-sse-client';
@@ -60,7 +60,7 @@ import { GraphInspector, BUILTIN_VARS } from './graph/GraphInspector';
 import { GraphRunInspector } from './graph/GraphRunInspector';
 import { registerWorkspaceColors, workspaceColor } from '../utils/workspace';
 import { useAuthPrincipal } from '../auth';
-import { fetchAvailableAgentList } from '../api/agents';
+import { fetchAvailableAIProviderList } from '../api/aiProviders';
 import './GraphWorkflowPage.css';
 
 type WorkspaceItem = WorkspaceInfo;
@@ -600,12 +600,12 @@ export function GraphWorkflowPage({
   const canWriteWorkflows = principal?.permissions.includes('workflow.write') ?? false;
   const canExecuteWorkflows = principal?.permissions.includes('workflow.execute') ?? false;
   const canExecuteJobs = principal?.permissions.includes('job.execute') ?? false;
-  const canReadAgents = principal?.permissions.includes('agent.read') ?? false;
+  const canReadAIProviders = principal?.permissions.includes('ai-provider.read') ?? false;
   const canReadWorkspaces = principal?.permissions.includes('workspace.read') ?? false;
   const isMobile = useIsMobile();
   const [workflows, setWorkflows] = useState<GraphWorkflowSummary[]>([]);
   // Which library tab is active: 'user' = workflows authored in this UI,
-  // 'agent' = workflows created/managed by a model through the CLI. The list is
+  // 'cli' = workflows created/managed by a model through the CLI. The list is
   // filtered to the active tab; the UI only ever creates 'user' workflows.
   const [activeTab, setActiveTab] = useState<GraphWorkflowType>('user');
   // Warnings for workflow files the backend skipped during list (unreadable /
@@ -626,8 +626,8 @@ export function GraphWorkflowPage({
   const [startingRun, setStartingRun] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<GraphWorkflowSummary | null>(null);
   const [deleting, setDeleting] = useState(false);
-  const [agents, setAgents] = useState<AgentInfo[]>([]);
-  const [agentListError, setAgentListError] = useState('');
+  const [aiProviders, setAIProviders] = useState<AIProviderInfo[]>([]);
+  const [aiProviderListError, setAIProviderListError] = useState('');
   const [viewMode, setViewMode] = useState<ViewMode>('canvas');
   const [jsonText, setJsonText] = useState('');
 
@@ -782,10 +782,10 @@ export function GraphWorkflowPage({
   const sortedWorkflows = useMemo(
     () =>
       [...workflows]
-        // Anything that is not explicitly 'agent' is shown in the user tab, so a
+        // Anything that is not explicitly 'cli' is shown in the user tab, so a
         // missing or unexpected type still surfaces somewhere instead of
         // vanishing from both tabs.
-        .filter((wf) => (wf.type === 'agent' ? 'agent' : 'user') === activeTab)
+        .filter((wf) => (wf.type === 'cli' ? 'cli' : 'user') === activeTab)
         .sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { numeric: true, sensitivity: 'base' })),
     [workflows, activeTab],
   );
@@ -1031,14 +1031,14 @@ export function GraphWorkflowPage({
   }, [loadWorkflows]);
 
   useEffect(() => {
-    // Load agents for the inspector's Agent/model selectors.
-    if (canReadAgents) void (async () => {
+    // Load AI Providers for the inspector's AI Provider/model selectors.
+    if (canReadAIProviders) void (async () => {
       try {
-        const data = await fetchAvailableAgentList();
-        setAgents(data.agents);
-        setAgentListError('');
+        const data = await fetchAvailableAIProviderList();
+        setAIProviders(data.aiProviders);
+        setAIProviderListError('');
       } catch (err) {
-        setAgentListError(err instanceof Error ? err.message : String(err));
+        setAIProviderListError(err instanceof Error ? err.message : String(err));
       }
     })();
     // Load the workspace list for the workspace selector (mirrors ChatPage).
@@ -1055,7 +1055,7 @@ export function GraphWorkflowPage({
         setWorkspaceListError(err instanceof Error ? err.message : String(err));
       }
     })();
-  }, [canReadAgents, canReadWorkspaces, t]);
+  }, [canReadAIProviders, canReadWorkspaces, t]);
 
   // Close the workspace dropdown on outside click (mirrors the former editor).
   useEffect(() => {
@@ -1318,7 +1318,7 @@ export function GraphWorkflowPage({
     const config = cloneDefaultConfig(t, workspaceId, workspaceWorkdir);
     exitRunView();
     // The UI only ever creates 'user'-library workflows, so switch to that tab
-    // — otherwise a new workflow saved while the 'agent' tab is active would be
+    // — otherwise a new workflow saved while the 'cli' tab is active would be
     // filtered out of the visible list.
     setActiveTab('user');
     setSelectedId(null);
@@ -2225,12 +2225,12 @@ export function GraphWorkflowPage({
             <button
               type="button"
               role="tab"
-              aria-selected={activeTab === 'agent'}
-              className={`graph-library-tab${activeTab === 'agent' ? ' active' : ''}`}
-              data-testid="graph-library-tab-agent"
-              onClick={() => setActiveTab('agent')}
+              aria-selected={activeTab === 'cli'}
+              className={`graph-library-tab${activeTab === 'cli' ? ' active' : ''}`}
+              data-testid="graph-library-tab-ai-provider"
+              onClick={() => setActiveTab('cli')}
             >
-              {t('graph.sidebar.tabAgent')}
+              {t('graph.sidebar.tabCLI')}
             </button>
           </div>
 
@@ -2527,7 +2527,7 @@ export function GraphWorkflowPage({
                   <GraphInspector
                     node={selectedGraphNode}
                     config={inspectorConfig}
-                    agents={agents}
+                    aiProviders={aiProviders}
                     readOnly={!canWriteWorkflows || editingLocked}
                     drawerOpen={!isMobile || inspectorDrawerOpen}
                     frozenNodeIds={frozenRunNodeIds}
@@ -2555,11 +2555,11 @@ export function GraphWorkflowPage({
             )}
           </div>
 
-          {(message || runMessage || agentListError || workspaceListError || listWarnings.length > 0 || errors.length > 0) && (
+          {(message || runMessage || aiProviderListError || workspaceListError || listWarnings.length > 0 || errors.length > 0) && (
             <div className={`graph-status ${errors.length > 0 ? 'error' : ''}`} data-testid="graph-status" role="status" aria-live="polite">
               {message && <div data-testid="graph-message">{message}</div>}
               {!viewingRun && runMessage && <div data-testid="graph-run-message">{runMessage}</div>}
-              {agentListError && <div data-testid="graph-agent-list-error">{t('graph.messages.agentListFailed', { detail: agentListError })}</div>}
+              {aiProviderListError && <div data-testid="graph-ai-provider-list-error">{t('graph.messages.aiProviderListFailed', { detail: aiProviderListError })}</div>}
               {workspaceListError && <div data-testid="graph-workspace-list-error">{t('graph.messages.workspaceListFailed', { detail: workspaceListError })}</div>}
               {listWarnings.length > 0 && (
                 <div data-testid="graph-workflow-warnings">

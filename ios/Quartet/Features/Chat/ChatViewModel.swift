@@ -9,7 +9,7 @@ struct ComposerDraft: Hashable, Sendable {
 struct OutboxRequestContext: Hashable, Sendable {
     let targetSessionID: String?
     let modelID: String?
-    let agentType: String?
+    let aiProviderType: String?
     let modeID: String?
     let thoughtLevelID: String?
     let bypassCommand: Bool
@@ -138,9 +138,9 @@ final class ChatViewModel: ObservableObject {
     private(set) var sessionID: String?
     private var preferredSessionID: String?
     @Published private var modelID: String?
-    @Published private var agentType: String?
-    @Published private var agentDisplayName: String?
-    @Published private var agentIconUrl: String?
+    @Published private var aiProviderType: String?
+    @Published private var aiProviderDisplayName: String?
+    @Published private var aiProviderIconUrl: String?
     @Published private var modeID: String?
     @Published private var thoughtLevelID: String?
     private var lastEventID: UInt64 = 0
@@ -155,7 +155,7 @@ final class ChatViewModel: ObservableObject {
     private var graphMonitorTask: Task<Void, Never>?
     private var didSeedInitialDraft = false
     private var knownQueuedItems: [String: QueuedJobMessage] = [:]
-    private var agentDisplayInfoByReference: [String: AgentDisplayInfo] = [:]
+    private var aiProviderDisplayInfoByReference: [String: AIProviderDisplayInfo] = [:]
     private var currentTurnIncludedInAccumulatedDuration = true
     private var interactiveAccumulatedDurationMs: Int64 = 0
     private var graphBaseDurationMs: Int64 = 0
@@ -219,14 +219,14 @@ final class ChatViewModel: ObservableObject {
             }
         }
     }
-    var agentDisplayLabel: String {
-        displayValue(agentDisplayName) ?? displayValue(agentType) ?? "未指定 Agent".localizedForApp
+    var aiProviderDisplayLabel: String {
+        displayValue(aiProviderDisplayName) ?? displayValue(aiProviderType) ?? "未指定 AI 提供商".localizedForApp
     }
-    var agentDisplayIconUrl: String? { displayValue(agentIconUrl) }
-    var agentRuntimeType: String? { displayValue(agentType) }
+    var aiProviderDisplayIconUrl: String? { displayValue(aiProviderIconUrl) }
+    var aiProviderRuntimeType: String? { displayValue(aiProviderType) }
     var configurationSessionID: String? { displayValue(preferredSessionID) ?? displayValue(sessionID) }
     var modelIDForDisplay: String? { displayValue(modelID) }
-    var agentReferenceForDisplay: String? { displayValue(agentType) }
+    var aiProviderReferenceForDisplay: String? { displayValue(aiProviderType) }
     var modeIDForDisplay: String? { displayValue(modeID) }
     var thoughtLevelIDForDisplay: String? { displayValue(thoughtLevelID) }
     var showsDuration: Bool {
@@ -296,9 +296,9 @@ final class ChatViewModel: ObservableObject {
             outbox = []
             serverQueue = MessageQueueSnapshot(jobId: route.summary.id, version: 0, paused: false, pauseReason: nil, willContinue: false, active: nil, items: [])
             sessionID = nil
-            agentDisplayName = nil
-            agentIconUrl = nil
-            agentDisplayInfoByReference = [:]
+            aiProviderDisplayName = nil
+            aiProviderIconUrl = nil
+            aiProviderDisplayInfoByReference = [:]
             totalTokens = 0
             tokenUsageEstimated = true
             runStartedAt = nil
@@ -323,7 +323,7 @@ final class ChatViewModel: ObservableObject {
         status = route.summary.status
         preferredSessionID = route.targetSessionID
         modelID = route.modelID ?? route.summary.modelId
-        agentType = route.agentType
+        aiProviderType = route.aiProviderType
         modeID = route.modeID
         thoughtLevelID = route.thoughtLevelID
         loading = true
@@ -383,15 +383,15 @@ final class ChatViewModel: ObservableObject {
             let requestedSession = preferredSessionID?.trimmingCharacters(in: .whitespacesAndNewlines)
             sessionID = (requestedSession?.isEmpty == false ? requestedSession : nil) ?? graphDefaultSessionID ?? fallbackSession
             if interactiveSessions.isEmpty && requestedSession?.isEmpty != false {
-                agentType = detail.initialAgentId ?? agentType
+                aiProviderType = detail.initialAIProviderId ?? aiProviderType
                 modelID = detail.firstModelId ?? modelID
                 modeID = detail.initialAcpMode ?? modeID
                 thoughtLevelID = detail.initialAcpThoughtLevel ?? thoughtLevelID
             }
-            if let reference = displayValue(agentType),
-               let agentInfo = await resolveAgentDisplayInfo(reference: reference) {
-                agentDisplayName = resolvedAgentName(agentInfo)
-                agentIconUrl = displayValue(agentInfo.iconUrl)
+            if let reference = displayValue(aiProviderType),
+               let aiProviderInfo = await resolveAIProviderDisplayInfo(reference: reference) {
+                aiProviderDisplayName = resolvedAIProviderName(aiProviderInfo)
+                aiProviderIconUrl = displayValue(aiProviderInfo.iconUrl)
             }
 
             if requestedSession?.isEmpty == false, let sessionID {
@@ -435,11 +435,11 @@ final class ChatViewModel: ObservableObject {
         status = route.summary.status
         sessionID = "session-preview"
         modelID = route.modelID ?? route.summary.modelId
-        agentType = route.agentType ?? route.summary.agentId
+        aiProviderType = route.aiProviderType ?? route.summary.aiProviderId
         modeID = route.modeID ?? route.summary.acpMode
         thoughtLevelID = route.thoughtLevelID ?? route.summary.acpThoughtLevel
-        agentDisplayName = "TraeCode"
-        agentIconUrl = "✨"
+        aiProviderDisplayName = "TraeCode"
+        aiProviderIconUrl = "✨"
         totalTokens = 12_480
         runStartedAt = Int64(Date().addingTimeInterval(-83).timeIntervalSince1970 * 1_000)
         runFinishedAt = isGraph || route.summary.status == "running" ? nil : Int64(Date().timeIntervalSince1970 * 1_000)
@@ -577,7 +577,7 @@ final class ChatViewModel: ObservableObject {
         OutboxRequestContext(
             targetSessionID: preferredSessionID ?? sessionID,
             modelID: modelID,
-            agentType: agentType,
+            aiProviderType: aiProviderType,
             modeID: modeID,
             thoughtLevelID: thoughtLevelID,
             bypassCommand: bypassCommand
@@ -670,9 +670,9 @@ final class ChatViewModel: ObservableObject {
             historyPageInfoBySession[sessionID] = nil
         }
         let response = try await client.sessionMessages(id: sessionID, limit: Self.historyPageSize)
-        let agentInfo = await resolveAgentDisplayInfo(for: response)
-        applySessionMetadata(response, agentInfo: agentInfo)
-        let historyMessages = convertHistoryMessages(response.messages, agentInfo: agentInfo)
+        let aiProviderInfo = await resolveAIProviderDisplayInfo(for: response)
+        applySessionMetadata(response, aiProviderInfo: aiProviderInfo)
+        let historyMessages = convertHistoryMessages(response.messages, aiProviderInfo: aiProviderInfo)
         // 上面有 await，缓冲里可能又攒了新 delta；紧贴写入点 flush，别让它们在替换之后才落地。
         flushPendingDeltas()
         applyNewestHistoryPage(historyMessages, sessionID: sessionID)
@@ -704,9 +704,9 @@ final class ChatViewModel: ObservableObject {
             historyPageInfoBySession = [:]
         }
         let response = try await client.sessionMessages(id: currentSessionID, limit: Self.historyPageSize)
-        let agentInfo = await resolveAgentDisplayInfo(for: response)
-        let combined = convertHistoryMessages(response.messages, agentInfo: agentInfo)
-        applySessionMetadata(response, agentInfo: agentInfo)
+        let aiProviderInfo = await resolveAIProviderDisplayInfo(for: response)
+        let combined = convertHistoryMessages(response.messages, aiProviderInfo: aiProviderInfo)
+        applySessionMetadata(response, aiProviderInfo: aiProviderInfo)
         if !continuesSameSession {
             historyPageInfoBySession[currentSessionID] = response.page ?? MessagePageInfo(hasMoreBefore: false, beforeCursor: nil)
         }
@@ -858,13 +858,13 @@ final class ChatViewModel: ObservableObject {
         )
         guard historyGeneration == generation, historySessionIDs.indices.contains(index),
               historySessionIDs[index] == currentSessionID else { return nil }
-        let agentInfo = await resolveAgentDisplayInfo(for: response)
+        let aiProviderInfo = await resolveAIProviderDisplayInfo(for: response)
         guard historyGeneration == generation else { return nil }
         let isNewestInteractiveSession = !isGraph && index == historySessionIDs.count - 1
         let earlier = convertHistoryMessages(
             response.messages,
             idPrefix: isNewestInteractiveSession || isGraph ? nil : currentSessionID,
-            agentInfo: agentInfo
+            aiProviderInfo: aiProviderInfo
         )
         let nextPage = response.page ?? MessagePageInfo(hasMoreBefore: false, beforeCursor: nil)
         return PrefetchedHistoryPage(
@@ -924,7 +924,7 @@ final class ChatViewModel: ObservableObject {
     private func convertHistoryMessages(
         _ history: [HistoryMessage],
         idPrefix: String? = nil,
-        agentInfo: AgentDisplayInfo? = nil
+        aiProviderInfo: AIProviderDisplayInfo? = nil
     ) -> [ChatMessage] {
         func scopedID(_ id: String) -> String {
             idPrefix.map { "\($0):\(id)" } ?? id
@@ -1006,8 +1006,8 @@ final class ChatViewModel: ObservableObject {
             converted[index].placeholderReason = "unknown"
         }
         for index in converted.indices where converted[index].kind == .assistant {
-            converted[index].agentDisplayName = resolvedAgentName(agentInfo)
-            converted[index].agentIconUrl = displayValue(agentInfo?.iconUrl)
+            converted[index].aiProviderDisplayName = resolvedAIProviderName(aiProviderInfo)
+            converted[index].aiProviderIconUrl = displayValue(aiProviderInfo?.iconUrl)
         }
         return converted
     }
@@ -1175,7 +1175,7 @@ final class ChatViewModel: ObservableObject {
                         fileAttachments: item.remoteFileAttachments.isEmpty ? nil : item.remoteFileAttachments
                     )],
                     modelId: item.requestContext.modelID,
-                    agentType: item.requestContext.agentType,
+                    aiProviderType: item.requestContext.aiProviderType,
                     sessionId: item.requestContext.targetSessionID,
                     clientMessageId: item.id,
                     acpMode: item.requestContext.modeID,
@@ -1412,7 +1412,7 @@ final class ChatViewModel: ObservableObject {
         let fallbackSession = interactiveSessions.last ?? snapshot.graphSessionIds?.last
         sessionID = preferredSessionID ?? fallbackSession
         if interactiveSessions.isEmpty && preferredSessionID == nil {
-            agentType = snapshot.initialAgentId ?? agentType
+            aiProviderType = snapshot.initialAIProviderId ?? aiProviderType
             modelID = snapshot.firstModelId ?? modelID
             modeID = snapshot.initialAcpMode ?? modeID
             thoughtLevelID = snapshot.initialAcpThoughtLevel ?? thoughtLevelID
@@ -1444,47 +1444,47 @@ final class ChatViewModel: ObservableObject {
         if !Self.deltaEventTypes.contains(event.type) { flushPendingDeltas() }
 
         switch event.type {
-        case "agentMessageStart":
+        case "aiProviderMessageStart":
             guard belongsToVisibleSession, let messageID = payload["messageId"], !messageID.isEmpty else { return }
             upsert(
                 id: messageID, kind: .assistant, content: "", detail: nil,
                 finished: false, failed: false, timestamp: event.createdAt
             )
-        case "agentMessageDelta":
+        case "aiProviderMessageDelta":
             guard belongsToVisibleSession, let messageID = payload["messageId"], !messageID.isEmpty else { return }
             append(
                 id: messageID, kind: .assistant,
                 text: payload["delta"] ?? event.message ?? "", timestamp: event.createdAt
             )
-        case "agentMessageEnd":
+        case "aiProviderMessageEnd":
             guard belongsToVisibleSession else { return }
             finish(id: payload["messageId"], timestamp: event.createdAt)
-        case "agentThoughtStart":
+        case "aiProviderThoughtStart":
             guard belongsToVisibleSession, let messageID = payload["messageId"], !messageID.isEmpty else { return }
             upsert(
                 id: messageID, kind: .thought, content: "", detail: nil,
                 finished: false, failed: false, timestamp: event.createdAt
             )
-        case "agentThoughtDelta":
+        case "aiProviderThoughtDelta":
             guard belongsToVisibleSession, let messageID = payload["messageId"], !messageID.isEmpty else { return }
             append(
                 id: messageID, kind: .thought,
                 text: payload["delta"] ?? event.message ?? "", timestamp: event.createdAt
             )
-        case "agentThoughtEnd":
+        case "aiProviderThoughtEnd":
             guard belongsToVisibleSession else { return }
             finish(id: payload["messageId"], timestamp: event.createdAt)
-        case "agentToolStart":
+        case "aiProviderToolStart":
             guard belongsToVisibleSession, let toolID = payload["toolCallId"], !toolID.isEmpty else { return }
             upsert(
                 id: toolID, kind: .tool, content: "", detail: nil,
                 finished: false, failed: false, timestamp: event.createdAt
             )
             configureTool(id: toolID, name: payload["toolName"], status: payload["status"])
-        case "agentToolArgs":
+        case "aiProviderToolArgs":
             guard belongsToVisibleSession, let toolID = payload["toolCallId"], !toolID.isEmpty else { return }
             appendToolArguments(id: toolID, text: payload["delta"] ?? "", replace: payload["replace"] == "true")
-        case "agentToolResult":
+        case "aiProviderToolResult":
             guard belongsToVisibleSession, let toolID = payload["toolCallId"], !toolID.isEmpty else { return }
             if payload["stitched"] == "true", let index = messages.lastIndex(where: { $0.id == toolID }) {
                 messages[index].content = payload["delta"] ?? event.message ?? messages[index].content
@@ -1505,7 +1505,7 @@ final class ChatViewModel: ObservableObject {
                     messages[index].toolStatus = ChatMessage.ToolStatus(serverValue: payload["status"])
                 }
             }
-        case "agentToolEnd":
+        case "aiProviderToolEnd":
             guard belongsToVisibleSession else { return }
             if let toolID = payload["toolCallId"], let index = messages.lastIndex(where: { $0.id == toolID }) {
                 messages[index].isFailed = payload["status"] == "Error"
@@ -1772,7 +1772,7 @@ final class ChatViewModel: ObservableObject {
         case "RUN_FINISHED":
             runFinishedAt = event.timestamp ?? runFinishedAt
             finishOpenMessages(outcome: "completed", timestamp: event.timestamp)
-            // RUN_FINISHED closes the Agent round, but the backend publishes the
+            // RUN_FINISHED closes the AI Provider round, but the backend publishes the
             // authoritative JOB_* terminal event only after it has persisted the
             // Job transition. Keep the local queue paused until that event arrives;
             // sending here races the backend's still-running gate and returns 409.
@@ -1964,7 +1964,7 @@ final class ChatViewModel: ObservableObject {
 
     /// 可以进缓冲的纯 delta 事件；其余事件一律先 flush 再处理。
     static let deltaEventTypes: Set<String> = [
-        "agentMessageDelta", "agentThoughtDelta", "agentToolArgs",
+        "aiProviderMessageDelta", "aiProviderThoughtDelta", "aiProviderToolArgs",
         "TEXT_MESSAGE_CONTENT", "TOOL_CALL_ARGS",
     ]
 
@@ -2109,7 +2109,7 @@ final class ChatViewModel: ObservableObject {
 
     /// Places the bubble for the message the backend is running right now.
     ///
-    /// The run persists that message before the agent produces anything, so
+    /// The run persists that message before the AI Provider produces anything, so
     /// "not in `messages`" does NOT mean "not on disk": the list only holds the
     /// newest history page, and a long turn pushes the message that started it
     /// above that window. Appending in that case renders the user's own message
@@ -2228,32 +2228,32 @@ final class ChatViewModel: ObservableObject {
         detail.sessionCount > 0 || messages.contains { !$0.isOptimistic }
     }
 
-    private func applySessionMetadata(_ response: SessionMessagesResponse, agentInfo: AgentDisplayInfo?) {
+    private func applySessionMetadata(_ response: SessionMessagesResponse, aiProviderInfo: AIProviderDisplayInfo?) {
         modelID = response.modelId
-        agentType = response.type
+        aiProviderType = response.type
         modeID = response.acpMode
         thoughtLevelID = response.acpThoughtLevel
         totalTokens = response.tokenUsage?.totalTokens ?? totalTokens
         tokenUsageEstimated = response.tokenUsage?.estimated ?? tokenUsageEstimated
-        agentDisplayName = resolvedAgentName(agentInfo)
-        agentIconUrl = displayValue(agentInfo?.iconUrl)
+        aiProviderDisplayName = resolvedAIProviderName(aiProviderInfo)
+        aiProviderIconUrl = displayValue(aiProviderInfo?.iconUrl)
     }
 
-    private func resolveAgentDisplayInfo(for response: SessionMessagesResponse) async -> AgentDisplayInfo? {
+    private func resolveAIProviderDisplayInfo(for response: SessionMessagesResponse) async -> AIProviderDisplayInfo? {
         guard let reference = displayValue(response.type) else { return nil }
-        if let embedded = response.agents?[reference] {
-            agentDisplayInfoByReference[reference] = embedded
+        if let embedded = response.aiProviders?[reference] {
+            aiProviderDisplayInfoByReference[reference] = embedded
             return embedded
         }
-        return await resolveAgentDisplayInfo(reference: reference)
+        return await resolveAIProviderDisplayInfo(reference: reference)
     }
 
-    private func resolveAgentDisplayInfo(reference: String) async -> AgentDisplayInfo? {
-        if let cached = agentDisplayInfoByReference[reference] { return cached }
+    private func resolveAIProviderDisplayInfo(reference: String) async -> AIProviderDisplayInfo? {
+        if let cached = aiProviderDisplayInfoByReference[reference] { return cached }
         guard let client else { return nil }
         do {
-            let info = try await client.resolveAgentDisplayInfo(ids: [reference]).agents[reference]
-            if let info { agentDisplayInfoByReference[reference] = info }
+            let info = try await client.resolveAIProviderDisplayInfo(ids: [reference]).aiProviders[reference]
+            if let info { aiProviderDisplayInfoByReference[reference] = info }
             return info
         } catch {
             errorDetail = errorText(error)
@@ -2261,7 +2261,7 @@ final class ChatViewModel: ObservableObject {
         }
     }
 
-    private func resolvedAgentName(_ info: AgentDisplayInfo?) -> String? {
+    private func resolvedAIProviderName(_ info: AIProviderDisplayInfo?) -> String? {
         guard let info, let name = displayValue(info.displayName) else { return nil }
         return info.deleted ? "\(name)（已删除）" : name
     }

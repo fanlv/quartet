@@ -8,7 +8,7 @@
 #     is free for the backend),
 #   - reaps orphan quartet-web instances not bound to the target port,
 #   - starts the backend DETACHED (setsid, reparented to init) so it survives
-#     the caller (`make web` from an agent shell), restarting in place when one
+#     the caller (`make web` from an AI Provider shell), restarting in place when one
 #     is already bound to the port,
 #   - waits until it is accepting connections, and prints the access URL.
 #

@@ -5,7 +5,6 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -36,7 +35,7 @@ func (h *Handler) JobCreate(ctx context.Context, c *app.RequestContext) {
 
 	job, duplicate, err := h.createJobIdempotent(ctx, &req)
 	if err != nil {
-		logger.Errorf(ctx, "[job] create failed: type=%s err=%v", req.AgentType, err)
+		logger.Errorf(ctx, "[job] create failed: type=%s err=%v", req.AIProviderType, err)
 		if errors.Is(err, jobsvc.ErrClientMessageIDConflict) {
 			httputil.Conflict(c, err.Error())
 		} else if errors.Is(err, errJobPersistFailed) {
@@ -47,7 +46,7 @@ func (h *Handler) JobCreate(ctx context.Context, c *app.RequestContext) {
 		return
 	}
 
-	logger.Debugf(ctx, "[job] created: jobId=%s type=%s", job.ID, req.AgentType)
+	logger.Debugf(ctx, "[job] created: jobId=%s type=%s", job.ID, req.AIProviderType)
 
 	c.JSON(http.StatusOK, model.CreateJobResponse{
 		JobID:     job.ID,
@@ -69,14 +68,14 @@ func (h *Handler) createJobIdempotent(ctx context.Context, req *model.CreateJobR
 	}
 	payload := struct {
 		ModelID         string        `json:"modelId"`
-		AgentType       string        `json:"agentType"`
+		AIProviderType  string        `json:"aiProviderType"`
 		ACPMode         string        `json:"acpMode"`
 		ACPThoughtLevel string        `json:"acpThoughtLevel"`
 		Mode            model.JobMode `json:"mode"`
 		Workdir         string        `json:"workdir"`
 		WorkspaceID     string        `json:"workspaceId"`
-	}{req.ModelID, req.AgentType, req.ACPMode, req.ACPThoughtLevel, req.Mode, req.Workdir, req.WorkspaceID}
-	data, err := json.Marshal(payload)
+	}{req.ModelID, req.AIProviderType, req.ACPMode, req.ACPThoughtLevel, req.Mode, req.Workdir, req.WorkspaceID}
+	data, err := model.MarshalProviderFingerprint(payload)
 	if err != nil {
 		return nil, false, fmt.Errorf("hash create job payload: %w", err)
 	}
@@ -104,8 +103,8 @@ func (h *Handler) createJobIdempotent(ctx context.Context, req *model.CreateJobR
 var errJobPersistFailed = errors.New("failed to persist job")
 
 func (h *Handler) buildJob(ctx context.Context, req *model.CreateJobRequest) (*model.Job, error) {
-	if req.AgentType == "" {
-		return nil, fmt.Errorf("agentType is required")
+	if req.AIProviderType == "" {
+		return nil, fmt.Errorf("aiProviderType is required")
 	}
 
 	if req.Mode == "" {
@@ -145,7 +144,7 @@ func (h *Handler) buildJob(ctx context.Context, req *model.CreateJobRequest) (*m
 
 	job := model.NewJob(req.Workdir, req.WorkspaceID)
 	job.Mode = req.Mode
-	job.InitialAgentID = req.AgentType
+	job.InitialAIProviderID = req.AIProviderType
 	job.FirstModelID = req.ModelID
 	job.InitialACPMode = req.ACPMode
 	job.InitialACPThoughtLevel = req.ACPThoughtLevel
@@ -287,7 +286,7 @@ func (h *Handler) JobGet(ctx context.Context, c *app.RequestContext) {
 		return
 	}
 	if _, isPublic := getPublicJob(c); isPublic {
-		refs := h.collectJobAgentRefs(ctx, job)
+		refs := h.collectJobAIProviderRefs(ctx, job)
 		resp := model.PublicJobResponse{
 			ID:                  job.ID,
 			Title:               job.Title,
@@ -301,7 +300,7 @@ func (h *Handler) JobGet(ctx context.Context, c *app.RequestContext) {
 			LastRunOutcome:      job.LastRunOutcome,
 			LastEventSeq:        lastSeq,
 			ServerTime:          time.Now().UnixMilli(),
-			Agents:              h.resolvePublicAgents(ctx, refs, job.ID),
+			AIProviders:         h.resolvePublicAIProviders(ctx, refs, job.ID),
 		}
 		if job.Progress != nil && job.Progress.LastError != "" {
 			resp.Progress = &model.PublicJobProgress{LastError: job.Progress.LastError}
@@ -342,15 +341,15 @@ type jobGetEnvelope struct {
 	ServerTime   int64  `json:"serverTime"`
 }
 
-func (h *Handler) collectJobAgentRefs(ctx context.Context, job *model.Job) []string {
+func (h *Handler) collectJobAIProviderRefs(ctx context.Context, job *model.Job) []string {
 	if job == nil {
 		return nil
 	}
 	var refs []string
 	seen := make(map[string]bool)
-	if job.InitialAgentID != "" {
-		seen[job.InitialAgentID] = true
-		refs = append(refs, job.InitialAgentID)
+	if job.InitialAIProviderID != "" {
+		seen[job.InitialAIProviderID] = true
+		refs = append(refs, job.InitialAIProviderID)
 	}
 	for _, sessionID := range jobAllSessionIDs(job) {
 		session, ok := h.lookupSession(sessionID)
@@ -360,7 +359,7 @@ func (h *Handler) collectJobAgentRefs(ctx context.Context, job *model.Job) []str
 		if !ok || session == nil {
 			continue
 		}
-		ref := session.AgentID
+		ref := session.AIProviderID
 		if ref == "" {
 			ref = session.Type
 		}
@@ -371,21 +370,21 @@ func (h *Handler) collectJobAgentRefs(ctx context.Context, job *model.Job) []str
 	}
 	if job.GraphRunID != "" {
 		if status, err := h.graphService.GetRunStatus(ctx, job.GraphRunID); err == nil && status.Run != nil {
-			addSnapshot := func(snapshot model.GraphAgentSnapshot) {
-				ref := snapshot.AgentID
+			addSnapshot := func(snapshot model.GraphAIProviderSnapshot) {
+				ref := snapshot.AIProviderID
 				if ref == "" {
-					ref = snapshot.AgentType
+					ref = snapshot.AIProviderType
 				}
 				if ref != "" && !seen[ref] {
 					seen[ref] = true
 					refs = append(refs, ref)
 				}
 			}
-			for _, snapshot := range status.Run.BaseSnapshot.AgentSnapshots {
+			for _, snapshot := range status.Run.BaseSnapshot.AIProviderSnapshots {
 				addSnapshot(snapshot)
 			}
 			for _, version := range status.Run.Versions {
-				for _, snapshot := range version.AgentSnapshots {
+				for _, snapshot := range version.AIProviderSnapshots {
 					addSnapshot(snapshot)
 				}
 			}
@@ -453,7 +452,7 @@ func validateWorkdir(workdir string) error {
 // or partially-provisioned); we fall back to the existence check only.
 //
 // Symlinks are resolved on both sides before the containment check, otherwise
-// a symlink placed inside the workspace (by the agent itself or a prior job)
+// a symlink placed inside the workspace (by the AI Provider itself or a prior job)
 // could point at a sibling tree and still pass a lexical Rel() comparison.
 func ensureWorkdirWithinWorkspace(workdir, wsWorkdir string) error {
 	if workdir == "" || wsWorkdir == "" {

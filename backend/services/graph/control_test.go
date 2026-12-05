@@ -163,7 +163,7 @@ func TestFinishAwaitingReportsGraphStatusAndSession(t *testing.T) {
 		Workdir: t.TempDir(),
 		Nodes: []model.GraphNode{
 			node("start", model.GraphNodeTypeStart),
-			{ID: "clarify", Type: model.GraphNodeTypeClarify, Config: model.GraphNodeConfig{AgentType: "tester"}},
+			{ID: "clarify", Type: model.GraphNodeTypeClarify, Config: model.GraphNodeConfig{AIProviderType: "tester"}},
 			node("end", model.GraphNodeTypeEnd),
 		},
 		Edges: []model.GraphEdge{
@@ -193,7 +193,7 @@ func TestFinishAwaitingReportsGraphStatusAndSession(t *testing.T) {
 
 // promptNode builds a Prompt business node (uses the runner, unlike Shell).
 func promptNode(id string) model.GraphNode {
-	return model.GraphNode{ID: id, Type: model.GraphNodeTypePrompt, Config: model.GraphNodeConfig{Prompt: "do " + id, AgentType: "tester"}}
+	return model.GraphNode{ID: id, Type: model.GraphNodeTypePrompt, Config: model.GraphNodeConfig{Prompt: "do " + id, AIProviderType: "tester"}}
 }
 
 // waitRunningCount polls the run until at least n instances are running.

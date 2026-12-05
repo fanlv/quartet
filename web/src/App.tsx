@@ -73,7 +73,7 @@ function WorkspaceApp() {
   const [isInitializing, setIsInitializing] = useState(false);
   const [initialWorkdir, setInitialWorkdir] = useState<string | undefined>();
   const [initialModelId, setInitialModelId] = useState<string | undefined>();
-  const [initialAgentType, setInitialAgentType] = useState<string | undefined>();
+  const [initialAIProviderType, setInitialAIProviderType] = useState<string | undefined>();
   const [initialAcpMode, setInitialAcpMode] = useState<string | undefined>();
   const [initialAcpThoughtLevel, setInitialAcpThoughtLevel] = useState<string | undefined>();
   const [showSettings, setShowSettings] = useState(false);
@@ -138,7 +138,7 @@ function WorkspaceApp() {
         setInitialImageUrls(undefined);
         setInitialFileAttachments(undefined);
         setInitialModelId(undefined);
-        setInitialAgentType(undefined);
+        setInitialAIProviderType(undefined);
         setInitialAcpMode(undefined);
       }
       if (!wsId) {
@@ -252,16 +252,16 @@ function WorkspaceApp() {
     setMissingJobNoticeId(null);
     setIsInitializing(true);
     try {
-      // Web-only: workspace-level default agent/model takes priority over the
+      // Web-only: workspace-level default AI Provider/model takes priority over the
       // explicit selection only when the caller didn't pick anything. In this
-      // handler the caller always passes agent/model from the UI dropdown, so
+      // handler the caller always passes AI Provider/model from the UI dropdown, so
       // workspace prefs only fill in when the UI hasn't made a choice.
       const prefs = loadWorkspacePrefs(currentWorkspace?.id);
-      const effectiveType = type || prefs.defaultAgent || '';
+      const effectiveType = type || prefs.defaultAIProvider || '';
       const effectiveModel = modelId || prefs.defaultModel || '';
       const body: Record<string, unknown> = {
         modelId: effectiveModel,
-        agentType: effectiveType,
+        aiProviderType: effectiveType,
         mode: 'interactive',
       };
       if (workdir) body.workdir = workdir;
@@ -301,7 +301,7 @@ function WorkspaceApp() {
       setInitialFileAttachments(fileAttachments);
       setInitialWorkdir(workdir);
       setInitialModelId(modelId);
-      setInitialAgentType(type);
+      setInitialAIProviderType(type);
       setInitialAcpMode(acpMode);
       setInitialAcpThoughtLevel(acpThoughtLevel);
       setShowChat(true);
@@ -328,13 +328,13 @@ function WorkspaceApp() {
     setInitialFileAttachments(undefined);
   }, []);
 
-  const handleStartNewChat = useCallback(async (modelId: string, agentType: string, workdir?: string) => {
+  const handleStartNewChat = useCallback(async (modelId: string, aiProviderType: string, workdir?: string) => {
     setMissingJobNoticeId(null);
     setIsInitializing(true);
     try {
       const body: Record<string, unknown> = {
         modelId,
-        agentType,
+        aiProviderType,
         mode: 'interactive',
       };
       if (workdir) body.workdir = workdir;
@@ -364,7 +364,7 @@ function WorkspaceApp() {
       setInitialFileAttachments(undefined);
       setInitialWorkdir(workdir);
       setInitialModelId(modelId);
-      setInitialAgentType(agentType);
+      setInitialAIProviderType(aiProviderType);
       setInitialAcpMode(undefined);
       setShowChat(true);
     } catch (err) {
@@ -394,7 +394,7 @@ function WorkspaceApp() {
     setInitialFileAttachments(undefined);
     setCurrentJobId(undefined);
     setInitialModelId(undefined);
-    setInitialAgentType(undefined);
+    setInitialAIProviderType(undefined);
     setInitialAcpMode(undefined);
     setShowChat(false);
   }, []);
@@ -432,7 +432,7 @@ function WorkspaceApp() {
     setInitialImageUrls(undefined);
     setInitialFileAttachments(undefined);
     setInitialModelId(undefined);
-    setInitialAgentType(undefined);
+    setInitialAIProviderType(undefined);
     setInitialAcpMode(undefined);
     setInitialSessionId(undefined);
     setShowChat(true);
@@ -466,7 +466,7 @@ function WorkspaceApp() {
     setInitialImageUrls(undefined);
     setInitialFileAttachments(undefined);
     setInitialModelId(undefined);
-    setInitialAgentType(undefined);
+    setInitialAIProviderType(undefined);
     setInitialAcpMode(undefined);
     setShowChat(false);
     setMissingJobNoticeId(staleJobId);
@@ -477,7 +477,7 @@ function WorkspaceApp() {
   // dropdown. Empty Job = sessionCount === 0 (an existing job becomes non-empty
   // as soon as the first message creates a session).
   //
-  // New-job agent/model resolution uses workspace-level preferences.
+  // New-job AI Provider/model resolution uses workspace-level preferences.
   // Workdir comes from the target workspace.
   //
   // Returns the target jobId when we successfully land on a Job (reused or
@@ -510,21 +510,21 @@ function WorkspaceApp() {
     }
 
     // 2. No empty Job — create one from workspace-level preferences.
-    let agentType = '';
+    let aiProviderType = '';
     let modelId = '';
     const acpMode = '';
     const acpThoughtLevel = '';
     const prefs = loadWorkspacePrefs(ws.id);
-    if (prefs.defaultAgent) agentType = prefs.defaultAgent;
+    if (prefs.defaultAIProvider) aiProviderType = prefs.defaultAIProvider;
     if (prefs.defaultModel) modelId = prefs.defaultModel;
-    if (!agentType) {
-      console.error('[reuseOrCreateJob] no agent_type available; configure a workspace default');
+    if (!aiProviderType) {
+      console.error('[reuseOrCreateJob] no ai_provider_type available; configure a workspace default');
       return null;
     }
 
     const body: Record<string, unknown> = {
       modelId,
-      agentType,
+      aiProviderType,
       mode: 'interactive',
       workspaceId: ws.id,
     };
@@ -574,7 +574,7 @@ function WorkspaceApp() {
         setInitialImageUrls(undefined);
         setInitialFileAttachments(undefined);
         setInitialModelId(undefined);
-        setInitialAgentType(undefined);
+        setInitialAIProviderType(undefined);
         setInitialAcpMode(undefined);
         setInitialSessionId(undefined);
       } else {
@@ -604,7 +604,7 @@ function WorkspaceApp() {
   //     that workspace's context.
   //   - bind_job        → switch to the given Job (and its workspace).
   //   - new_job         → immediately create a new Job in the current
-  //     workspace inheriting the current Job's agent/model, and navigate to
+  //     workspace inheriting the current Job's AI Provider/model, and navigate to
   //     it.
   useEffect(() => {
     const notifyError = (msg: string, err?: unknown) => {
@@ -678,20 +678,20 @@ function WorkspaceApp() {
           setInitialImageUrls(undefined);
           setInitialFileAttachments(undefined);
           setInitialModelId(undefined);
-          setInitialAgentType(undefined);
+          setInitialAIProviderType(undefined);
           setInitialAcpMode(undefined);
           setInitialSessionId(undefined);
         } else if (action.type === 'new_job') {
           // Immediately create a new Job in the current workspace, inheriting
-          // agent/model/workdir from the current Job so the user can continue
+          // AI Provider/model/workdir from the current Job so the user can continue
           // doing the same kind of work in a clean conversation.
           const targetWsId = action.workspaceId || currentWorkspace?.id;
           if (!targetWsId) {
             notifyError('创建新对话失败：当前没有可用的工作空间上下文。');
             return;
           }
-          // 1. Read the current Job so we can inherit agent/model/workdir.
-          let inheritedAgent = '';
+          // 1. Read the current Job so we can inherit AI Provider/model/workdir.
+          let inheritedAIProvider = '';
           let inheritedModel = '';
           let inheritedWorkdir = '';
           if (currentJobId) {
@@ -700,8 +700,8 @@ function WorkspaceApp() {
               if (jobRes.ok) {
                 const j = await jobRes.json();
                 // The first session's modelId is denormalized onto
-                // job.firstModelId. The Job payload has no agentType field,
-                // so the agent falls back to workspace preferences below.
+                // job.firstModelId. The Job payload has no aiProviderType field,
+                // so the AI Provider falls back to workspace preferences below.
                 if (j?.firstModelId) inheritedModel = j.firstModelId;
                 if (j?.workdir) inheritedWorkdir = j.workdir;
               }
@@ -710,16 +710,16 @@ function WorkspaceApp() {
             }
           }
           // 2. Fall back to workspace-level preferences if the current Job
-          //    didn't surface an agent (e.g. /new from a fresh empty Job).
-          if (!inheritedAgent) {
+          //    didn't surface an AI Provider (e.g. /new from a fresh empty Job).
+          if (!inheritedAIProvider) {
             const prefs = loadWorkspacePrefs(targetWsId);
-            if (prefs.defaultAgent) inheritedAgent = prefs.defaultAgent;
+            if (prefs.defaultAIProvider) inheritedAIProvider = prefs.defaultAIProvider;
             if (!inheritedModel && prefs.defaultModel) inheritedModel = prefs.defaultModel;
           }
           const inheritedAcpMode = '';
           const inheritedAcpThoughtLevel = '';
-          if (!inheritedAgent) {
-            notifyError('创建新对话失败：未配置默认 Agent（请在设置或工作空间偏好中选择默认 Agent）。');
+          if (!inheritedAIProvider) {
+            notifyError('创建新对话失败：未配置默认 AI 提供商（请在设置或工作空间偏好中选择默认 AI 提供商）。');
             return;
           }
           // 3. Fall back workdir to the workspace workdir if the current Job
@@ -733,7 +733,7 @@ function WorkspaceApp() {
           // 4. Create the Job.
           const body: Record<string, unknown> = {
             modelId: inheritedModel,
-            agentType: inheritedAgent,
+            aiProviderType: inheritedAIProvider,
             mode: 'interactive',
             workspaceId: targetWsId,
           };
@@ -767,7 +767,7 @@ function WorkspaceApp() {
             setInitialImageUrls(undefined);
             setInitialFileAttachments(undefined);
             setInitialModelId(undefined);
-            setInitialAgentType(undefined);
+            setInitialAIProviderType(undefined);
             setInitialAcpMode(undefined);
             setInitialSessionId(undefined);
           } catch (err) {
@@ -853,8 +853,8 @@ function WorkspaceApp() {
     setSettingsInitialTab('general');
     setShowSettings(true);
   }, []);
-  const handleOpenAgentSettings = useCallback(() => {
-    setSettingsInitialTab('agents');
+  const handleOpenAIProviderSettings = useCallback(() => {
+    setSettingsInitialTab('aiProviders');
     setShowSettings(true);
   }, []);
   const handleCloseSettings = useCallback(() => {
@@ -914,7 +914,7 @@ function WorkspaceApp() {
     setInitialFileAttachments(undefined);
     setInitialWorkdir(undefined);
     setInitialModelId(undefined);
-    setInitialAgentType(undefined);
+    setInitialAIProviderType(undefined);
     setInitialAcpMode(undefined);
     setShowChat(false);
     setWorkspaceView(undefined);
@@ -997,7 +997,7 @@ function WorkspaceApp() {
               <StatsPage
                 currentWorkspaceId={currentWorkspace?.id}
                 onJumpToWorkspace={handleJumpToWorkspace}
-                canReadAgents={principal.permissions.includes('agent.read')}
+                canReadAIProviders={principal.permissions.includes('ai-provider.read')}
               />
             )}
             {workspaceView === 'timers' && <TimerManagement permissions={principal.permissions} />}
@@ -1026,7 +1026,7 @@ function WorkspaceApp() {
               initialWorkdir={initialWorkdir}
               initialSessionId={initialSessionId}
               initialModelId={initialModelId}
-              initialAgentType={initialAgentType}
+              initialAIProviderType={initialAIProviderType}
               initialAcpMode={initialAcpMode}
               initialAcpThoughtLevel={initialAcpThoughtLevel}
               workspaceId={currentWorkspace?.id}
@@ -1056,7 +1056,7 @@ function WorkspaceApp() {
               workspaceTitle={currentWorkspace?.title}
               onSelectWorkspace={handleSelectWorkspace}
               onSelectJob={handleSelectJob}
-              onOpenAgentSettings={principal?.permissions.includes('agent.manage') ? handleOpenAgentSettings : undefined}
+              onOpenAIProviderSettings={principal?.permissions.includes('ai-provider.manage') ? handleOpenAIProviderSettings : undefined}
               {...navigation}
             />
           </Suspense>

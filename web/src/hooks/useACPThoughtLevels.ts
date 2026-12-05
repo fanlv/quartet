@@ -17,15 +17,15 @@ const emptyResult: LinkedThoughtLevels = {
 };
 
 // Refreshes the model-linked thought-level list whenever an ACP selector picks
-// a concrete agent/model pair. Results are keyed so a response from an older
+// a concrete AI Provider/model pair. Results are keyed so a response from an older
 // selection is never rendered for the current one.
 export function useACPThoughtLevels(
-  agentType: string,
+  aiProviderType: string,
   modelId: string,
   enabled = true,
   cachedState: SessionThoughtLevelState | null = null,
 ): LinkedThoughtLevels {
-  const key = enabled && agentType && modelId ? `${agentType}::${modelId}` : '';
+  const key = enabled && aiProviderType && modelId ? `${aiProviderType}::${modelId}` : '';
   const cachedStateRef = useRef(cachedState);
   cachedStateRef.current = cachedState;
   const [result, setResult] = useState<LinkedThoughtLevels>(emptyResult);
@@ -43,7 +43,7 @@ export function useACPThoughtLevels(
       loading: true,
       error: '',
     }));
-    void relinkACPThoughtLevels(agentType, modelId).then((state) => {
+    void relinkACPThoughtLevels(aiProviderType, modelId).then((state) => {
       if (!cancelled) setResult({ key, state, loading: false, error: '' });
     }).catch((err) => {
       if (!cancelled) {
@@ -59,7 +59,7 @@ export function useACPThoughtLevels(
     return () => {
       cancelled = true;
     };
-  }, [agentType, key, modelId]);
+  }, [aiProviderType, key, modelId]);
 
   return result.key === key ? result : { ...emptyResult, key, state: cachedState };
 }

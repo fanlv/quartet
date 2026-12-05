@@ -12,7 +12,7 @@ const views = ['plans', 'executions'] as const;
 type View = typeof views[number];
 const viewIcons = { plans: 'clock', executions: 'history' } as const;
 const statusOptions = ['accepted', 'dispatching', 'pending', 'running', 'awaitingInput', 'recovering', 'completed', 'failed', 'stopped', 'timedOut', 'interrupted', 'skipped', 'missed'];
-const initialOptions: TimerOptions = { workspaces: [], workflows: [], agents: [] };
+const initialOptions: TimerOptions = { workspaces: [], workflows: [], aiProviders: [] };
 const base = '/api/v1/schedule';
 
 function locationFilters() {
@@ -52,7 +52,7 @@ export default function TimerManagement({ permissions }: { permissions: string[]
   const canReadJobs = permissions.includes('job.read');
   const canReadWorkspaces = permissions.includes('workspace.read');
   const canReadWorkflows = permissions.includes('workflow.read');
-  const canReadAgents = permissions.includes('agent.read');
+  const canReadAIProviders = permissions.includes('ai-provider.read');
   const [{ view, scheduleId, executionId }, setFilters] = useState(locationFilters);
   const [workspace, setWorkspace] = useState('');
   const [status, setStatus] = useState('');
@@ -101,14 +101,14 @@ export default function TimerManagement({ permissions }: { permissions: string[]
       const results = await Promise.allSettled([
         canReadWorkspaces ? timerFetch<{ workspaces: TimerOptions['workspaces'] }>('/api/v1/workspace/list', 'GET', undefined, controller.signal) : Promise.resolve({ workspaces: [] }),
         canReadWorkflows ? timerFetch<{ workflows: TimerOptions['workflows']; warnings?: { file: string; error: string }[] }>('/api/v1/graph/workflow/list', 'GET', undefined, controller.signal) : Promise.resolve({ workflows: [], warnings: [] }),
-        canReadAgents ? timerFetch<{ agent_list: TimerOptions['agents'] }>('/api/v1/agent/list?cachedOnly=true', 'GET', undefined, controller.signal) : Promise.resolve({ agent_list: [] }),
+        canReadAIProviders ? timerFetch<{ ai_provider_list: TimerOptions['aiProviders'] }>('/api/v1/ai-provider/list?cachedOnly=true', 'GET', undefined, controller.signal) : Promise.resolve({ ai_provider_list: [] }),
       ] as const);
       if (controller.signal.aborted) return;
-      const [workspaces, workflows, agents] = results;
+      const [workspaces, workflows, aiProviders] = results;
       setOptions({
         workspaces: workspaces.status === 'fulfilled' ? workspaces.value.workspaces ?? [] : [],
         workflows: workflows.status === 'fulfilled' ? workflows.value.workflows ?? [] : [],
-        agents: agents.status === 'fulfilled' ? agents.value.agent_list ?? [] : [],
+        aiProviders: aiProviders.status === 'fulfilled' ? aiProviders.value.ai_provider_list ?? [] : [],
       });
       const warnings = workflows.status === 'fulfilled' ? workflows.value.warnings ?? [] : [];
       setOptionsError([
@@ -118,7 +118,7 @@ export default function TimerManagement({ permissions }: { permissions: string[]
     };
     void fetchOptions();
     return () => controller.abort();
-  }, [canReadAgents, canReadWorkflows, canReadWorkspaces]);
+  }, [canReadAIProviders, canReadWorkflows, canReadWorkspaces]);
 
   useEffect(() => {
     if (view !== 'executions') return;

@@ -31,7 +31,7 @@ type Service interface {
 	GetPrompt(ctx context.Context, key string) (string, error)
 	// ResolvePrompt returns the content with all reference placeholders
 	// expanded against the latest SOUL / USER / MEMORY values. Runtime
-	// consumers (agent session init, IM gateway) must use this instead
+	// consumers (AI Provider session init, IM gateway) must use this instead
 	// of GetPrompt so updates to SOUL / USER / MEMORY propagate without
 	// requiring users to re-save every dependent prompt.
 	ResolvePrompt(ctx context.Context, key string) (string, error)

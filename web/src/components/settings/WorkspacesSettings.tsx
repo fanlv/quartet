@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { DirPicker } from '../DirPicker';
-import type { AgentInfo, WorkspaceRecord } from '../../types';
+import type { AIProviderInfo, WorkspaceRecord } from '../../types';
 import {
   DEFAULT_WORKSPACE_ID,
   isDefaultWorkspace,
@@ -23,7 +23,7 @@ export function WorkspacesSettings() {
   const [loading, setLoading] = useState(true);
   const [formState, setFormState] = useState<{ mode: 'closed' } | { mode: 'create' } | { mode: 'edit'; ws: WorkspaceItem }>({ mode: 'closed' });
   const [deleteConfirm, setDeleteConfirm] = useState<WorkspaceItem | null>(null);
-  const [agents, setAgents] = useState<AgentInfo[]>([]);
+  const [aiProviders, setAIProviders] = useState<AIProviderInfo[]>([]);
   const [regenerating, setRegenerating] = useState(false);
   const [organizing, setOrganizing] = useState(false);
 
@@ -51,10 +51,10 @@ export function WorkspacesSettings() {
 
   useEffect(() => {
     void refresh();
-    fetch('/api/v1/agent/list')
+    fetch('/api/v1/ai-provider/list')
       .then((r) => r.json())
-      .then((d) => setAgents((d?.agent_list || []).filter((agent: AgentInfo) => agent.available === true)))
-      .catch(() => setAgents([]));
+      .then((d) => setAIProviders((d?.ai_provider_list || []).filter((aiProvider: AIProviderInfo) => aiProvider.available === true)))
+      .catch(() => setAIProviders([]));
   }, [refresh]);
 
   const handleRegenerateColors = useCallback(async () => {
@@ -201,9 +201,9 @@ export function WorkspacesSettings() {
                     {isDefault && <span className="ws-settings-row-badge">{t('settings.workspace.defaultBadge')}</span>}
                   </div>
                   <div className="ws-settings-row-path">{ws.workdir}</div>
-                  {(prefs.defaultAgent || prefs.defaultModel) && (
+                  {(prefs.defaultAIProvider || prefs.defaultModel) && (
                     <div className="ws-settings-row-prefs">
-                      {t('settings.workspace.defaultPrefs', { agent: prefs.defaultAgent || '—', model: prefs.defaultModel || '—' })}
+                      {t('settings.workspace.defaultPrefs', { aiProvider: prefs.defaultAIProvider || '—', model: prefs.defaultModel || '—' })}
                     </div>
                   )}
                 </div>
@@ -247,7 +247,7 @@ export function WorkspacesSettings() {
         <WorkspaceFormModal
           mode={formState.mode}
           initial={formState.mode === 'edit' ? formState.ws : undefined}
-          agents={agents}
+          aiProviders={aiProviders}
           onClose={() => setFormState({ mode: 'closed' })}
           onSaved={() => { setFormState({ mode: 'closed' }); void refresh(); }}
         />
@@ -274,12 +274,12 @@ export function WorkspacesSettings() {
 interface FormProps {
   mode: 'create' | 'edit';
   initial?: WorkspaceItem;
-  agents: AgentInfo[];
+  aiProviders: AIProviderInfo[];
   onClose: () => void;
   onSaved: () => void;
 }
 
-function WorkspaceFormModal({ mode, initial, agents, onClose, onSaved }: FormProps) {
+function WorkspaceFormModal({ mode, initial, aiProviders, onClose, onSaved }: FormProps) {
   const { t } = useTranslation();
   const [title, setTitle] = useState(initial?.title || '');
   const [description, setDescription] = useState(initial?.description || '');
@@ -317,7 +317,7 @@ function WorkspaceFormModal({ mode, initial, agents, onClose, onSaved }: FormPro
     title !== (initial?.title || '') ||
     description !== (initial?.description || '') ||
     workdir !== baselineWorkdir ||
-    (prefs.defaultAgent || '') !== (initialPrefs.defaultAgent || '') ||
+    (prefs.defaultAIProvider || '') !== (initialPrefs.defaultAIProvider || '') ||
     (prefs.defaultModel || '') !== (initialPrefs.defaultModel || '');
 
   const requestClose = useCallback(() => {
@@ -339,10 +339,10 @@ function WorkspaceFormModal({ mode, initial, agents, onClose, onSaved }: FormPro
 
   const isDefault = initial ? isDefaultWorkspace(initial.id) : false;
 
-  const selectedAgentInfo = prefs.defaultAgent
-    ? agents.find((a) => a.type === prefs.defaultAgent)
+  const selectedAIProviderInfo = prefs.defaultAIProvider
+    ? aiProviders.find((a) => a.type === prefs.defaultAIProvider)
     : undefined;
-  const availableModels = selectedAgentInfo?.models?.availableModels || [];
+  const availableModels = selectedAIProviderInfo?.models?.availableModels || [];
 
   const canSave = title.trim() && workdir.trim() && !saving;
 
@@ -355,7 +355,7 @@ function WorkspaceFormModal({ mode, initial, agents, onClose, onSaved }: FormPro
         title: title.trim(),
         description: description.trim(),
         workdir: workdir.trim(),
-        defaultAgent: prefs.defaultAgent || '',
+        defaultAIProvider: prefs.defaultAIProvider || '',
         defaultModel: validWorkspaceDefaultModel(prefs.defaultModel, availableModels) || '',
       };
       const url = mode === 'edit' ? `/api/v1/workspace/${initial!.id}` : '/api/v1/workspace/create';
@@ -367,7 +367,7 @@ function WorkspaceFormModal({ mode, initial, agents, onClose, onSaved }: FormPro
           title: body.title,
           description: body.description,
           workdir: body.workdir,
-          defaultAgent: body.defaultAgent,
+          defaultAIProvider: body.defaultAIProvider,
           defaultModel: body.defaultModel,
         } : body),
       });
@@ -378,11 +378,11 @@ function WorkspaceFormModal({ mode, initial, agents, onClose, onSaved }: FormPro
       const data = await res.json();
       const savedId = (data?.id as string | undefined) ?? initial?.id;
       if (savedId) {
-        const supportsSharedPrefs = Object.prototype.hasOwnProperty.call(data, 'defaultAgent')
+        const supportsSharedPrefs = Object.prototype.hasOwnProperty.call(data, 'defaultAIProvider')
           || Object.prototype.hasOwnProperty.call(data, 'defaultModel');
         if (supportsSharedPrefs) {
           registerWorkspacePrefs(savedId, {
-            defaultAgent: data?.defaultAgent || undefined,
+            defaultAIProvider: data?.defaultAIProvider || undefined,
             defaultModel: data?.defaultModel || undefined,
           });
           try { localStorage.removeItem(`workspacePrefs_${savedId}`); } catch { /* ignore */ }
@@ -425,17 +425,17 @@ function WorkspaceFormModal({ mode, initial, agents, onClose, onSaved }: FormPro
             </div>
           </div>
           <div className="ws-form-field">
-            <label>{t('settings.workspace.formDefaultAgent')}</label>
+            <label>{t('settings.workspace.formDefaultAIProvider')}</label>
             <select
-              value={prefs.defaultAgent || ''}
-              onChange={(e) => setPrefs({ defaultAgent: e.target.value || undefined, defaultModel: undefined })}
+              value={prefs.defaultAIProvider || ''}
+              onChange={(e) => setPrefs({ defaultAIProvider: e.target.value || undefined, defaultModel: undefined })}
             >
-              <option value="">{t('settings.workspace.formDefaultAgentOption')}</option>
-              {agents.map((a) => (
+              <option value="">{t('settings.workspace.formDefaultAIProviderOption')}</option>
+              {aiProviders.map((a) => (
                 <option key={a.type} value={a.type}>{a.display_name || a.type}</option>
               ))}
             </select>
-            <span className="ws-form-hint">{t('settings.workspace.formDefaultAgentHint')}</span>
+            <span className="ws-form-hint">{t('settings.workspace.formDefaultAIProviderHint')}</span>
           </div>
           {availableModels.length > 0 && (
             <div className="ws-form-field">

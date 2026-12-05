@@ -240,7 +240,7 @@ func (s *service) Record(snap Snapshot) {
 	entry := turnUsage{
 		FinishedAtMs: snap.FinishedAtMs,
 		SessionID:    snap.SessionID,
-		AgentID:      snap.AgentID,
+		AIProviderID: snap.AIProviderID,
 		ModelID:      snap.ModelID,
 		Tokens:       snap.Tokens.Total,
 		Models:       snap.modelUsage,

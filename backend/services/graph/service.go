@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -17,7 +16,7 @@ import (
 	fsmodel "github.com/fanlv/quartet/backend/pkg/fileserver/model"
 	"github.com/fanlv/quartet/backend/pkg/logger"
 	"github.com/fanlv/quartet/backend/repository"
-	"github.com/fanlv/quartet/backend/services/agent/catalog"
+	"github.com/fanlv/quartet/backend/services/aiprovider/catalog"
 	jobsvc "github.com/fanlv/quartet/backend/services/job"
 	"github.com/fanlv/quartet/backend/services/usagestats"
 	workspacesvc "github.com/fanlv/quartet/backend/services/workspace"
@@ -89,7 +88,7 @@ type Service interface {
 	// ListReplayEvents reads at most limit persistable structural events from
 	// startLine for SSE disk-replay (a run with no live buffer in this process).
 	// It bounds the read so a pathologically large event log can't be streamed in
-	// full, and filters out any agent streaming deltas that may linger in legacy
+	// full, and filters out any AI Provider streaming deltas that may linger in legacy
 	// logs. The canvas is rebuilt from the run snapshot, so this stream is only a
 	// best-effort structural backfill.
 	ListReplayEvents(ctx context.Context, runID string, startLine, limit int) (*model.GraphRunEventsResponse, error)
@@ -118,8 +117,8 @@ type Service interface {
 	// StepStopRun freezes the current ready batch and stops after its members
 	// reach a terminal state; the run becomes "stepStopped" and stays resumable.
 	StepStopRun(ctx context.Context, runID, reason string) (*model.GraphRun, error)
-	// SessionStopRun continues inherited Agent turns and stops before dispatching
-	// an Agent node that needs a new session. The run stays resumable.
+	// SessionStopRun continues inherited AI Provider turns and stops before dispatching
+	// an AI Provider node that needs a new session. The run stays resumable.
 	SessionStopRun(ctx context.Context, runID, reason string) (*model.GraphRun, error)
 	// CancelStopRun cancels a pending step/session stop, releases the held
 	// dispatch frontier, and returns the run to "running".
@@ -140,12 +139,12 @@ type Service interface {
 	// the edit against the persisted run state (already-running/succeeded/skipped
 	// instances and their config are immutable; paths/edges depended on by
 	// completed instances may not be removed). The new version's referenced
-	// Agent/model config content is frozen into the run. On a live run the
+	// AI Provider/model config content is frozen into the run. On a live run the
 	// scheduler refreshes its effective topology, so not-yet-started instances
 	// use the new version while in-flight and completed instances keep their
 	// execution-time version.
 	UpdateRunVersion(ctx context.Context, runID string, req *model.UpdateGraphRunVersionRequest, src Runner) (*model.GraphRun, error)
-	// SetUsageRecorder wires the optional usage-stats sink for Agent-class graph
+	// SetUsageRecorder wires the optional usage-stats sink for AI Provider-class graph
 	// nodes. Passing nil disables recording (used by tests).
 	SetUsageRecorder(r usagestats.Recorder)
 	// SetEndHookScriptProvider wires the getter for the global default End-node
@@ -215,7 +214,7 @@ type runLifecycle struct {
 type serviceImpl struct {
 	repo                    repository.GraphWorkflowRepo
 	runRepo                 repository.GraphRunRepo
-	agentCatalog            *catalog.Service
+	aiProviderCatalog       *catalog.Service
 	transientRetryDelay     time.Duration
 	rateLimitRetryBaseDelay time.Duration
 
@@ -223,7 +222,7 @@ type serviceImpl struct {
 	lifecycles  map[string]*runLifecycle
 
 	// bufMu guards eventBufs, the per-run in-memory SSE event buffers. A live
-	// run publishes its streaming agent events (and a copy of structural
+	// run publishes its streaming AI Provider events (and a copy of structural
 	// events) here for real-time delivery; the buffer is absent for runs not
 	// active in this process (e.g. after restart), and the SSE handler degrades
 	// to replaying persisted structural events from disk.
@@ -257,28 +256,28 @@ type Runner interface {
 	ResolveModelSnapshot(ctx context.Context, modelID string) (string, bool)
 }
 
-type AgentSnapshotResolver interface {
-	ResolveAgentSnapshot(ctx context.Context, identifier string) (model.GraphAgentSnapshot, error)
+type AIProviderSnapshotResolver interface {
+	ResolveAIProviderSnapshot(ctx context.Context, identifier string) (model.GraphAIProviderSnapshot, error)
 }
 
-// AgentSnapshotLeaseResolver extends AgentSnapshotResolver for runtimes that
+// AIProviderSnapshotLeaseResolver extends AIProviderSnapshotResolver for runtimes that
 // must hold an execution admission lease from snapshot resolution until the
 // GraphRun has been durably bound to its Job. The release callback must be
 // called on every success and failure path.
-type AgentSnapshotLeaseResolver interface {
-	ResolveAgentSnapshotWithLease(ctx context.Context, identifier string) (model.GraphAgentSnapshot, func(), error)
+type AIProviderSnapshotLeaseResolver interface {
+	ResolveAIProviderSnapshotWithLease(ctx context.Context, identifier string) (model.GraphAIProviderSnapshot, func(), error)
 }
 
-type AgentBindingLeaseResolver interface {
-	ValidateAgentBindingWithLease(ctx context.Context, binding model.AgentRuntimeBinding) (func(), error)
+type AIProviderBindingLeaseResolver interface {
+	ValidateAIProviderBindingWithLease(ctx context.Context, binding model.AIProviderRuntimeBinding) (func(), error)
 }
 
-type AgentSessionLeaseResolver interface {
-	ValidateSessionAgentWithLease(ctx context.Context, sessionID string) (func(), error)
+type AIProviderSessionLeaseResolver interface {
+	ValidateSessionAIProviderWithLease(ctx context.Context, sessionID string) (func(), error)
 }
 
-type LegacyAgentBindingResolver interface {
-	ResolveLegacyAgentBinding(ctx context.Context, identifier string) (*model.AgentRuntimeBinding, error)
+type LegacyAIProviderBindingResolver interface {
+	ResolveLegacyAIProviderBinding(ctx context.Context, identifier string) (*model.AIProviderRuntimeBinding, error)
 }
 
 // ShellSessionRecorder is an optional capability a Runner may implement to give
@@ -304,10 +303,10 @@ type ShellSessionRecorder interface {
 }
 
 // PromptUserMessageRecorder is an optional capability a Runner may implement so
-// an Agent-class node (Prompt/Clarify) can persist its rendered prompt as the
-// session's user message at enqueue time — before the agent subprocess spawns
+// an AI Provider-class node (Prompt/Clarify) can persist its rendered prompt as the
+// session's user message at enqueue time — before the AI Provider subprocess spawns
 // and starts replying. Without it, the user message is only written inside the
-// agent's Run (ctxManager.BeginRun), which for a freshly-minted ACP session
+// AI Provider's Run (ctxManager.BeginRun), which for a freshly-minted ACP session
 // sits behind subprocess warmup, so the Chat sidebar lists the session but
 // shows nothing for the whole startup. Recording it up front makes the
 // auto-sent prompt visible the instant the node starts (the Chat reconcile
@@ -344,7 +343,7 @@ type JobStateSink interface {
 	// the Job is still bound to that exact run (it may have been re-bound to a
 	// newer run since).
 	ClearGraphRunLinkage(ctx context.Context, jobID, graphRunID string) error
-	// AttachGraphSession records an Agent node's session on the job's
+	// AttachGraphSession records an AI Provider node's session on the job's
 	// GraphSessionIDs whitelist (de-duplicated) so an interactive message may
 	// later target it — letting a user keep chatting in a finished node's
 	// session after the run stops. Best-effort and idempotent; kept off
@@ -365,20 +364,20 @@ func NewService() (Service, error) {
 	if err != nil {
 		return nil, fmt.Errorf("init graph run repo failed: %w", err)
 	}
-	agentCatalog, err := catalog.NewService()
+	aiProviderCatalog, err := catalog.NewService()
 	if err != nil {
-		return nil, fmt.Errorf("init Agent catalog for graph workflow migration failed: %w", err)
+		return nil, fmt.Errorf("init AI Provider catalog for graph workflow migration failed: %w", err)
 	}
 	service := &serviceImpl{
 		repo:                    repo,
 		runRepo:                 runRepo,
-		agentCatalog:            agentCatalog,
+		aiProviderCatalog:       aiProviderCatalog,
 		transientRetryDelay:     defaultGraphTransientRetryDelay,
 		rateLimitRetryBaseDelay: defaultGraphRateLimitRetryBaseDelay,
 		lifecycles:              map[string]*runLifecycle{},
 		eventBufs:               map[string]*graphEventBuffer{},
 	}
-	if err := service.migrateWorkflowAgentReferences(context.Background()); err != nil {
+	if err := service.migrateWorkflowAIProviderReferences(context.Background()); err != nil {
 		return nil, err
 	}
 	return service, nil
@@ -508,15 +507,15 @@ func (s *serviceImpl) ValidateConfig(_ context.Context, cfg *model.GraphConfig) 
 	return validateConfig(cfg)
 }
 
-func (s *serviceImpl) migrateWorkflowAgentReferences(ctx context.Context) error {
+func (s *serviceImpl) migrateWorkflowAIProviderReferences(ctx context.Context) error {
 	workflows, warnings, err := s.repo.List(ctx)
 	if err != nil {
-		return fmt.Errorf("list GraphWorkflows for AgentID migration failed: %w", err)
+		return fmt.Errorf("list GraphWorkflows for AIProviderID migration failed: %w", err)
 	}
 	for _, warning := range warnings {
 		logger.Warnf(
 			ctx,
-			"[graph] skip unreadable GraphWorkflow during AgentID migration: file=%s err=%s",
+			"[graph] skip unreadable GraphWorkflow during AIProviderID migration: file=%s err=%s",
 			warning.File,
 			warning.Error,
 		)
@@ -539,10 +538,10 @@ func (s *serviceImpl) normalizeLoadedWorkflow(
 	if workflow == nil {
 		return nil, nil
 	}
-	changed, err := s.normalizeWorkflowAgentReferences(ctx, &workflow.Config)
+	changed, err := s.normalizeWorkflowAIProviderReferences(ctx, &workflow.Config)
 	if err != nil {
 		return nil, fmt.Errorf(
-			"normalize GraphWorkflow %q Agent references failed: %w",
+			"normalize GraphWorkflow %q AI Provider references failed: %w",
 			workflow.ID,
 			err,
 		)
@@ -560,7 +559,7 @@ func (s *serviceImpl) normalizeLoadedWorkflow(
 			if loadErr != nil {
 				return nil, loadErr
 			}
-			changed, normalizeErr := s.normalizeWorkflowAgentReferences(ctx, &current.Config)
+			changed, normalizeErr := s.normalizeWorkflowAIProviderReferences(ctx, &current.Config)
 			if normalizeErr != nil {
 				return nil, normalizeErr
 			}
@@ -577,7 +576,7 @@ func (s *serviceImpl) normalizeLoadedWorkflow(
 				if errors.Is(retryErr, repository.ErrGraphWorkflowVersionConflict) {
 					logger.Warnf(
 						ctx,
-						"[graph] defer concurrent GraphWorkflow AgentID migration: workflowId=%s",
+						"[graph] defer concurrent GraphWorkflow AIProviderID migration: workflowId=%s",
 						workflow.ID,
 					)
 					return current, nil
@@ -587,7 +586,7 @@ func (s *serviceImpl) normalizeLoadedWorkflow(
 			return current, nil
 		}
 		return nil, fmt.Errorf(
-			"persist GraphWorkflow %q AgentID migration failed: %w",
+			"persist GraphWorkflow %q AIProviderID migration failed: %w",
 			workflow.ID,
 			err,
 		)
@@ -595,36 +594,36 @@ func (s *serviceImpl) normalizeLoadedWorkflow(
 	return workflow, nil
 }
 
-func (s *serviceImpl) normalizeWorkflowAgentReferences(
+func (s *serviceImpl) normalizeWorkflowAIProviderReferences(
 	ctx context.Context,
 	config *model.GraphConfig,
 ) (bool, error) {
-	if config == nil || s.agentCatalog == nil {
+	if config == nil || s.aiProviderCatalog == nil {
 		return false, nil
 	}
 	changed := false
 	for index := range config.Nodes {
 		node := &config.Nodes[index]
-		if !isAgent(node.Type) {
+		if !isAIProvider(node.Type) {
 			continue
 		}
-		identifier := strings.TrimSpace(node.Config.AgentType)
+		identifier := strings.TrimSpace(node.Config.AIProviderType)
 		if identifier == "" {
 			continue
 		}
-		resolved, found, err := s.agentCatalog.Resolve(ctx, identifier)
+		resolved, found, err := s.aiProviderCatalog.Resolve(ctx, identifier)
 		if err != nil {
 			return false, fmt.Errorf(
-				"resolve Graph node %q Agent reference %q failed: %w",
+				"resolve Graph node %q AI Provider reference %q failed: %w",
 				node.ID,
 				identifier,
 				err,
 			)
 		}
-		if !found || resolved.AgentID == identifier {
+		if !found || resolved.AIProviderID == identifier {
 			continue
 		}
-		node.Config.AgentType = resolved.AgentID
+		node.Config.AIProviderType = resolved.AIProviderID
 		changed = true
 	}
 	return changed, nil
@@ -661,18 +660,18 @@ func (s *serviceImpl) CreateWorkflow(ctx context.Context, req *model.CreateGraph
 	}
 	// Type is a closed enum (empty defaults to user). Reject any other value at
 	// creation so a bogus type can never reach disk — a workflow with an
-	// unknown type would be invisible in the UI (neither the user nor the agent
+	// unknown type would be invisible in the UI (neither the user nor the AI Provider
 	// tab matches it).
 	wfType := model.GraphWorkflowType(firstNonEmpty(string(req.Type), string(model.GraphWorkflowTypeUser)))
-	if wfType != model.GraphWorkflowTypeUser && wfType != model.GraphWorkflowTypeAgent {
-		return nil, fmt.Errorf("%w: invalid type %q (must be %q or %q)", ErrWorkflowBadRequest, req.Type, model.GraphWorkflowTypeUser, model.GraphWorkflowTypeAgent)
+	if wfType != model.GraphWorkflowTypeUser && wfType != model.GraphWorkflowTypeCLI {
+		return nil, fmt.Errorf("%w: invalid type %q (must be %q or %q)", ErrWorkflowBadRequest, req.Type, model.GraphWorkflowTypeUser, model.GraphWorkflowTypeCLI)
 	}
 	if errs := validateConfig(&req.Config); len(errs) > 0 {
 		return nil, &ValidationError{Errors: errs}
 	}
 	now := time.Now()
 	config := req.Config
-	if _, err := s.normalizeWorkflowAgentReferences(ctx, &config); err != nil {
+	if _, err := s.normalizeWorkflowAIProviderReferences(ctx, &config); err != nil {
 		return nil, err
 	}
 	workspaceID := firstNonEmpty(req.WorkspaceID, config.WorkspaceID)
@@ -710,7 +709,7 @@ func (s *serviceImpl) GetWorkflow(ctx context.Context, id string) (*model.GraphW
 	}
 	wf, err = s.normalizeLoadedWorkflow(ctx, wf)
 	if err != nil {
-		return nil, fmt.Errorf("migrate graph workflow %s Agent references failed: %w", id, err)
+		return nil, fmt.Errorf("migrate graph workflow %s AI Provider references failed: %w", id, err)
 	}
 	return wf, nil
 }
@@ -763,7 +762,7 @@ func (s *serviceImpl) UpdateWorkflow(ctx context.Context, id string, req *model.
 			return nil, &ValidationError{Errors: errs}
 		}
 		config := *req.Config
-		if _, err := s.normalizeWorkflowAgentReferences(ctx, &config); err != nil {
+		if _, err := s.normalizeWorkflowAIProviderReferences(ctx, &config); err != nil {
 			return nil, err
 		}
 		config.WorkspaceID = workspaceID
@@ -845,7 +844,7 @@ func (s *serviceImpl) CreateRunJob(ctx context.Context, req *model.StartGraphRun
 	req.ClientMessageID = strings.TrimSpace(req.ClientMessageID)
 	creationPayloadHash := ""
 	if req.ClientMessageID != "" {
-		data, err := json.Marshal(struct {
+		data, err := model.MarshalProviderFingerprint(struct {
 			WorkflowID        string             `json:"workflowId,omitempty"`
 			WorkflowUpdatedAt *time.Time         `json:"workflowUpdatedAt,omitempty"`
 			WorkspaceID       string             `json:"workspaceId,omitempty"`

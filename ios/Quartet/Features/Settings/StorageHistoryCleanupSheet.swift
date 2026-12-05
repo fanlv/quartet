@@ -92,7 +92,7 @@ struct StorageHistoryCleanupSheet: View {
                 }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                AgentSettingsSaveBar(
+                AIProviderSettingsSaveBar(
                     title: result != nil ? "完成" : review == nil ? "预览清理" : "确认清理",
                     savingTitle: review == nil ? "正在预览…" : "正在清理…",
                     isSaving: isBusy,
@@ -116,7 +116,7 @@ struct StorageHistoryCleanupSheet: View {
             .quartetSheetStyle()
         }
         .sheet(item: $error) { error in
-            AgentSettingsErrorSheet(error: error)
+            AIProviderSettingsErrorSheet(error: error)
                 .presentationDetents([.medium, .large])
                 .quartetSheetStyle()
         }
@@ -128,10 +128,10 @@ struct StorageHistoryCleanupSheet: View {
             ? AnyLayout(HStackLayout(alignment: .top, spacing: 12))
             : AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
 
-        return AgentSettingsCard {
+        return AIProviderSettingsCard {
             layout {
                 if isTasks {
-                    AgentSettingsSelectionRow(
+                    AIProviderSettingsSelectionRow(
                         title: "工作空间",
                         value: workspaceTitle(for: workspaceId),
                         identifier: "storage-history-workspace"
@@ -143,26 +143,26 @@ struct StorageHistoryCleanupSheet: View {
                     identifier: "storage-history-date"
                 )
             }
-            agentSettingsHint(labels.dateRule)
+            aiProviderSettingsHint(labels.dateRule)
         }
         .disabled(isBusy)
     }
 
     private func reviewCard(_ review: Review) -> some View {
-        AgentSettingsCard {
+        AIProviderSettingsCard {
             VStack(alignment: .leading, spacing: 4) {
                 let date = QuartetCalendarDateField.formattedDate(review.request.beforeDate, locale: locale)
                 Text(AppLanguage.localizedFormat("清理 %@ 之前的数据，保留当天。", date))
                     .font(.quartet(.control, weight: .medium))
                 if isTasks {
-                    agentSettingsHint(AppLanguage.localizedFormat("工作空间 · %@", workspaceTitle(for: review.request.workspaceId)))
+                    aiProviderSettingsHint(AppLanguage.localizedFormat("工作空间 · %@", workspaceTitle(for: review.request.workspaceId)))
                 }
             }
             if review.preview.count > 0 {
                 metrics(labels.matches, count: review.preview.count, spaceTitle: "预计释放空间", bytes: review.preview.bytes)
-                agentSettingsHint(labels.effect)
+                aiProviderSettingsHint(labels.effect)
             } else {
-                agentSettingsHint("没有符合条件的项目。")
+                aiProviderSettingsHint("没有符合条件的项目。")
             }
             if review.preview.skippedCount > 0 { skippedRows(review.preview.skippedCount) }
             Button("返回修改") { self.review = nil }
@@ -178,7 +178,7 @@ struct StorageHistoryCleanupSheet: View {
     }
 
     private func resultCard(_ result: StorageHistoryCleanupResult) -> some View {
-        AgentSettingsCard {
+        AIProviderSettingsCard {
             metrics(labels.removed, count: result.removedCount, spaceTitle: "已释放空间", bytes: result.removedBytes)
             if result.skippedCount > 0 { skippedRows(result.skippedCount) }
             if let detail = result.error {
@@ -199,7 +199,7 @@ struct StorageHistoryCleanupSheet: View {
     @ViewBuilder
     private func skippedRows(_ skipped: Int) -> some View {
         metric("已跳过", count(skipped))
-        agentSettingsHint(labels.skipped)
+        aiProviderSettingsHint(labels.skipped)
     }
 
     private func metric(_ title: String, _ value: String) -> some View {

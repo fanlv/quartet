@@ -47,7 +47,7 @@ func (r *fileACPProbeCacheRepo) Load(ctx context.Context) (*model.ACPProbeCacheS
 	}
 
 	var snapshot model.ACPProbeCacheSnapshot
-	if err := json.Unmarshal([]byte(result.Content), &snapshot); err != nil {
+	if err := model.UnmarshalProviderJSON([]byte(result.Content), &snapshot); err != nil {
 		backupCorruptFile(ctx, r.filePath, err)
 		return nil, fmt.Errorf("unmarshal ACP probe cache %q failed: %w", r.filePath, err)
 	}

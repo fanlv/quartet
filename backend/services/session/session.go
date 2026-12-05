@@ -8,7 +8,7 @@ import (
 )
 
 type Service interface {
-	New(modelID string, agentType, workdir string, binding *model.AgentRuntimeBinding) (*model.Session, error)
+	New(modelID string, aiProviderType, workdir string, binding *model.AIProviderRuntimeBinding) (*model.Session, error)
 	// Get returns the session pointer for sid. Callers MUST treat the returned
 	// *model.Session as read-only. Metadata updates must go through one of the
 	// Update* methods; mutating the pointer directly races with concurrent
@@ -18,7 +18,7 @@ type Service interface {
 	// onto the in-memory session and persist. After this call external callers
 	// must not mutate fields on the pointer returned by Get.
 	SetInitFields(sid, jobID, wsID string) error
-	UpdateAgentBinding(sid string, binding model.AgentRuntimeBinding) error
+	UpdateAIProviderBinding(sid string, binding model.AIProviderRuntimeBinding) error
 	// Delete durably writes the deletion tombstone before removing the
 	// session from memory. A persistence failure leaves the session available
 	// for retry and is returned to the caller.
@@ -36,7 +36,7 @@ type Service interface {
 	UpdateTitle(sid, title string) error
 	// UpdateACPState atomically sets ACPSessionID + the ACP sync
 	// fingerprint (count + content hash) and persists. Used by the ACP
-	// agent when a fresh subprocess session is minted so id and
+	// AI Provider when a fresh subprocess session is minted so id and
 	// fingerprint advance as a pair — a partial write would let the
 	// next Run prompt a session id whose sync baseline does not match
 	// disk, so the next drift check would either miss a real divergence

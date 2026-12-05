@@ -89,7 +89,7 @@ export interface TimerJobReference {
 export interface ScheduleInfo {
   kind?: 'graph' | 'prompt';
   prompt?: string;
-  agentId?: string;
+  aiProviderId?: string;
   modelId?: string;
   runAt?: string;
   timeZone?: string;

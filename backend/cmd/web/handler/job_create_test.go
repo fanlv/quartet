@@ -69,7 +69,7 @@ func TestJobCreateHTTPIdempotency(t *testing.T) {
 	engine.POST("/api/v1/job/create", h.JobCreate)
 	req := model.CreateJobRequest{
 		ClientMessageID: commandActionClientMessageID("source-job", "command-client-http"),
-		AgentType:       "claude",
+		AIProviderType:  "claude",
 		ModelID:         "sonnet",
 		Mode:            model.JobModeInteractive,
 		WorkspaceID:     ws.ID,
@@ -127,7 +127,7 @@ func TestCreateJobPersistsInitialInteractiveConfiguration(t *testing.T) {
 		recentDirsService: createJobRecentDirsService{},
 	}
 	req := &model.CreateJobRequest{
-		AgentType:       "claude",
+		AIProviderType:  "claude",
 		ModelID:         "claude-sonnet",
 		ACPMode:         "plan",
 		ACPThoughtLevel: "high",
@@ -141,7 +141,7 @@ func TestCreateJobPersistsInitialInteractiveConfiguration(t *testing.T) {
 		t.Fatalf("createJob failed: %v", err)
 	}
 	for name, values := range map[string][2]string{
-		"agent":         {created.InitialAgentID, req.AgentType},
+		"aiProvider":    {created.InitialAIProviderID, req.AIProviderType},
 		"model":         {created.FirstModelID, req.ModelID},
 		"mode":          {created.InitialACPMode, req.ACPMode},
 		"thought level": {created.InitialACPThoughtLevel, req.ACPThoughtLevel},
@@ -153,7 +153,7 @@ func TestCreateJobPersistsInitialInteractiveConfiguration(t *testing.T) {
 	if jobService.created == nil {
 		t.Fatal("job service did not receive the new Job")
 	}
-	if jobService.created.InitialAgentID != req.AgentType || jobService.created.FirstModelID != req.ModelID {
+	if jobService.created.InitialAIProviderID != req.AIProviderType || jobService.created.FirstModelID != req.ModelID {
 		t.Fatalf("persisted Job lost initial configuration: %+v", jobService.created)
 	}
 }

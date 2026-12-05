@@ -2,7 +2,7 @@
 
 最后更新：2026-07-25
 
-本文描述一条消息（用户消息 / Agent 回复 / 工具结果）如何在磁盘上落地：目录布局、写入路径、原子性、并发锁、去重、损坏恢复与内存缓存。SSE 实时推送不落盘，见 [sse-event-buffer-design.md](./sse-event-buffer-design.md)；拉取见 [message-pull.md](./message-pull.md)。
+本文描述一条消息（用户消息 / AI 提供商回复 / 工具结果）如何在磁盘上落地：目录布局、写入路径、原子性、并发锁、去重、损坏恢复与内存缓存。SSE 实时推送不落盘，见 [sse-event-buffer-design.md](./sse-event-buffer-design.md)；拉取见 [message-pull.md](./message-pull.md)。
 
 ## 一句话结论
 
@@ -10,7 +10,7 @@
 - **聊天消息**是 per-session 的 `.meta/messages.jsonl`，**追加为主**，截断/缝合时整文件原子重写。
 - 并发写由**进程级 sessionDir 锁**串行化；读加速由**进程级 LRU 缓存**承担。
 - **持久化是唯一事实源**：SSE 事件纯内存，页面任意时刻都能从磁盘重建。
-- Agent 在子进程中管理自己的上下文。Quartet 按保存顺序返回消息。
+- AI 提供商在子进程中管理自己的上下文。Quartet 按保存顺序返回消息。
 
 ## 磁盘布局
 
@@ -40,8 +40,8 @@
 Quartet 使用自己的聊天消息类型，将每条消息保存为一行 JSON。
 
 ```
-Agent 执行器（acp / shell）
-  → backend/services/agent/chatctx.ChatContextManager        编排：截断孤儿尾、追加、缝合占位
+AIProvider 执行器（acp / shell）
+  → backend/services/aiprovider/chatctx.ChatContextManager        编排：截断孤儿尾、追加、缝合占位
     → backend/repository/chat_context.go（chatContextRepo）   仓库：JSONL 追加 / 整文件重写
       → backend/repository/atomic.go AtomicWriteFile          原子整写（元数据 / 重写路径）
       → JSONL 追加原语（O_APPEND + fsync）             追加路径
@@ -104,6 +104,6 @@ Job / Session 元数据写：各自 `Save` 做 `json.Marshal` → `AtomicWriteFi
 | 聊天上下文仓库 | `backend/repository/chat_context.go` |
 | Session 锁 | `backend/repository/session_locks.go` |
 | 消息缓存 | `backend/repository/chat_context_cache.go` |
-| 编排层 | `backend/services/agent/chatctx/manager.go` |
+| 编排层 | `backend/services/aiprovider/chatctx/manager.go` |
 | Session / Job 仓库 | `backend/repository/session.go`、`backend/repository/job.go` |
 | Job service 持久化 | `backend/services/job/executor_store.go`、`executor_persist.go` |

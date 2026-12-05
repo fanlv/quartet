@@ -8,14 +8,14 @@ import (
 	"github.com/cloudwego/hertz/pkg/app"
 	"github.com/fanlv/quartet/backend/pkg/httputil"
 	"github.com/fanlv/quartet/backend/pkg/logger"
-	"github.com/fanlv/quartet/backend/services/agent/probe"
+	"github.com/fanlv/quartet/backend/services/aiprovider/probe"
 	"github.com/fanlv/quartet/backend/types/model"
 )
 
 // SetACPConfig applies an ACP live-config switch (model / mode / thought_level)
 // and returns the refreshed selector lists. With a sessionId it switches on
-// that session's live ACP agent and persists the new selection to the session;
-// without one it updates and refreshes the Home selector cache for agentType.
+// that session's live ACP AI Provider and persists the new selection to the session;
+// without one it updates and refreshes the Home selector cache for aiProviderType.
 func (h *Handler) SetACPConfig(ctx context.Context, c *app.RequestContext) {
 	var req model.SetACPConfigRequest
 	if err := c.BindJSON(&req); err != nil {
@@ -46,7 +46,7 @@ func (h *Handler) SetACPConfig(ctx context.Context, c *app.RequestContext) {
 	c.JSON(http.StatusOK, model.SetACPConfigResponse{ACPConfigState: *state})
 }
 
-// setACPConfigForSession applies the switch on the session's live ACP agent
+// setACPConfigForSession applies the switch on the session's live ACP AI Provider
 // and persists the new selection so the next Run re-applies it after
 // reconnect / restart.
 func (h *Handler) setACPConfigForSession(ctx context.Context, req *model.SetACPConfigRequest) (*model.ACPConfigState, error) {
@@ -63,7 +63,7 @@ func (h *Handler) setACPConfigForSession(ctx context.Context, req *model.SetACPC
 		return nil, err
 	}
 	defer releaseExecution()
-	binding, err := h.ensureSessionAgentBinding(ctx, ss, s)
+	binding, err := h.ensureSessionAIProviderBinding(ctx, ss, s)
 	if err != nil {
 		return nil, err
 	}
@@ -71,7 +71,7 @@ func (h *Handler) setACPConfigForSession(ctx context.Context, req *model.SetACPC
 
 	switch req.Target {
 	case model.ACPConfigTargetModel:
-		state, err := h.acpAgentService.SetModel(ctx, ss, s.WorkspaceID, s.JobID, s.ID, runtimeKey, s.Workdir, req.Model)
+		state, err := h.acpAIProviderService.SetModel(ctx, ss, s.WorkspaceID, s.JobID, s.ID, runtimeKey, s.Workdir, req.Model)
 		if err != nil {
 			return nil, err
 		}
@@ -81,7 +81,7 @@ func (h *Handler) setACPConfigForSession(ctx context.Context, req *model.SetACPC
 		}
 		return state, nil
 	case model.ACPConfigTargetMode:
-		state, err := h.acpAgentService.SetMode(ctx, ss, s.WorkspaceID, s.JobID, s.ID, runtimeKey, s.Workdir, req.Mode)
+		state, err := h.acpAIProviderService.SetMode(ctx, ss, s.WorkspaceID, s.JobID, s.ID, runtimeKey, s.Workdir, req.Mode)
 		if err != nil {
 			return nil, err
 		}
@@ -91,7 +91,7 @@ func (h *Handler) setACPConfigForSession(ctx context.Context, req *model.SetACPC
 		}
 		return state, nil
 	case model.ACPConfigTargetThoughtLevel:
-		state, err := h.acpAgentService.SetThoughtLevel(ctx, ss, s.WorkspaceID, s.JobID, s.ID, runtimeKey, s.Workdir, req.ThoughtLevel)
+		state, err := h.acpAIProviderService.SetThoughtLevel(ctx, ss, s.WorkspaceID, s.JobID, s.ID, runtimeKey, s.Workdir, req.ThoughtLevel)
 		if err != nil {
 			return nil, err
 		}
@@ -107,38 +107,38 @@ func (h *Handler) setACPConfigForSession(ctx context.Context, req *model.SetACPC
 // setACPConfigPreview runs a Home (session-less) cache selection. Cache hits
 // return immediately and refresh asynchronously; misses probe synchronously.
 func (h *Handler) setACPConfigPreview(ctx context.Context, req *model.SetACPConfigRequest) (*model.ACPConfigState, error) {
-	if req.AgentType == "" {
-		return nil, fmt.Errorf("agentType is required for a session-less config switch")
+	if req.AIProviderType == "" {
+		return nil, fmt.Errorf("aiProviderType is required for a session-less config switch")
 	}
-	resolved, found, err := h.agentCatalog.Resolve(ctx, req.AgentType)
+	resolved, found, err := h.aiProviderCatalog.Resolve(ctx, req.AIProviderType)
 	if err != nil {
-		return nil, fmt.Errorf("resolve Agent %q for config preview failed: %w", req.AgentType, err)
+		return nil, fmt.Errorf("resolve AI Provider %q for config preview failed: %w", req.AIProviderType, err)
 	}
 	if !found {
-		return nil, fmt.Errorf("resolve Agent %q for config preview failed: Agent does not exist", req.AgentType)
+		return nil, fmt.Errorf("resolve AI Provider %q for config preview failed: AI Provider does not exist", req.AIProviderType)
 	}
-	if resolved.Deprecated || resolved.Lifecycle != model.AgentLifecycleActive {
+	if resolved.Deprecated || resolved.Lifecycle != model.AIProviderLifecycleActive {
 		return nil, fmt.Errorf(
-			"AgentID %q revision %q cannot preview ACP config: deprecated=%t lifecycle=%q",
-			resolved.AgentID,
+			"AIProviderID %q revision %q cannot preview ACP config: deprecated=%t lifecycle=%q",
+			resolved.AIProviderID,
 			resolved.Revision,
 			resolved.Deprecated,
 			resolved.Lifecycle,
 		)
 	}
-	releaseExecution, acquired := h.agentExecutions.acquireExecution(resolved.AgentID)
+	releaseExecution, acquired := h.aiProviderExecutions.acquireExecution(resolved.AIProviderID)
 	if !acquired {
 		return nil, fmt.Errorf(
-			"AgentID %q revision %q cannot preview ACP config: Agent deletion is in progress",
-			resolved.AgentID,
+			"AIProviderID %q revision %q cannot preview ACP config: AI Provider deletion is in progress",
+			resolved.AIProviderID,
 			resolved.Revision,
 		)
 	}
-	binding := model.AgentRuntimeBinding{
-		AgentID:    resolved.AgentID,
-		Revision:   resolved.Revision,
-		RuntimeKey: resolved.RuntimeKey,
-		Definition: resolved.Definition,
+	binding := model.AIProviderRuntimeBinding{
+		AIProviderID: resolved.AIProviderID,
+		Revision:     resolved.Revision,
+		RuntimeKey:   resolved.RuntimeKey,
+		Definition:   resolved.Definition,
 	}
 	if err := h.ensureBindingAvailable(ctx, binding); err != nil {
 		releaseExecution()

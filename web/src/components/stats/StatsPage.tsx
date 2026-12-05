@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityDashboard, type Activity, type ActivityRows, type WorkspaceMetric } from './ActivityDashboard';
-import { UsageDashboardPanel, type UsageDashboard, type UsageAgent } from './UsageDashboard';
+import { UsageDashboardPanel, type UsageDashboard, type UsageAIProvider } from './UsageDashboard';
 import './StatsPage.css';
 import './UsageDashboard.css';
 
@@ -15,9 +15,9 @@ interface UsageReport extends ActivityRows {
   dashboard?: UsageDashboard;
   activity?: Activity;
   workspaces?: WorkspaceOption[];
-  agentIds?: string[];
-  agents?: Record<string, UsageAgent>;
-  agentError?: string;
+  aiProviderIds?: string[];
+  aiProviders?: Record<string, UsageAIProvider>;
+  aiProviderError?: string;
   comparisonError?: string;
   failed?: boolean;
   error?: string;
@@ -26,7 +26,7 @@ interface UsageReport extends ActivityRows {
 interface StatsPageProps {
   currentWorkspaceId?: string;
   onJumpToWorkspace?: (workspaceId: string) => void;
-  canReadAgents?: boolean;
+  canReadAIProviders?: boolean;
 }
 
 function dateKey(offset = 0) {
@@ -36,7 +36,7 @@ function dateKey(offset = 0) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
-export function StatsPage({ currentWorkspaceId, onJumpToWorkspace, canReadAgents = false }: StatsPageProps) {
+export function StatsPage({ currentWorkspaceId, onJumpToWorkspace, canReadAIProviders = false }: StatsPageProps) {
   const { t, i18n } = useTranslation();
   const locale = i18n.resolvedLanguage || i18n.language;
   const [preset, setPreset] = useState<RangePreset>('30d');
@@ -45,9 +45,9 @@ export function StatsPage({ currentWorkspaceId, onJumpToWorkspace, canReadAgents
   const [mode, setMode] = useState<StatsMode>('cost');
   const [workspaceMetric, setWorkspaceMetric] = useState<WorkspaceMetric>('turns');
   const [workspaceId, setWorkspaceId] = useState('');
-  const [agentId, setAgentId] = useState('');
+  const [aiProviderId, setAIProviderId] = useState('');
   const [workspaces, setWorkspaces] = useState<WorkspaceOption[]>([]);
-  const [knownAgents, setKnownAgents] = useState<Record<string, UsageAgent>>({});
+  const [knownAIProviders, setKnownAIProviders] = useState<Record<string, UsageAIProvider>>({});
   const [refresh, setRefresh] = useState(0);
   const [result, setResult] = useState<{ url: string; refresh: number; report?: UsageReport; error?: string }>();
   const customRangeRef = useRef<HTMLDivElement>(null);
@@ -70,7 +70,7 @@ export function StatsPage({ currentWorkspaceId, onJumpToWorkspace, canReadAgents
     params.set('dashboard', '1');
   } else {
     params.set('activity', '1');
-    if (agentId) params.set('agentId', agentId);
+    if (aiProviderId) params.set('aiProviderId', aiProviderId);
     if (preset !== 'all') params.set('compare', '1');
   }
   const url = `/api/v1/stats/usage?${params}`;
@@ -87,7 +87,7 @@ export function StatsPage({ currentWorkspaceId, onJumpToWorkspace, canReadAgents
 
   useEffect(() => {
     if (!revealCustomRange.current || preset !== 'custom') return;
-    // The Agent filter can change the scroll position when the new report arrives.
+    // The AI Provider filter can change the scroll position when the new report arrives.
     customRangeRef.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
     if (!loading) revealCustomRange.current = false;
   }, [loading, preset]);
@@ -112,7 +112,7 @@ export function StatsPage({ currentWorkspaceId, onJumpToWorkspace, canReadAgents
         }
         if (controller.signal.aborted) return;
         setWorkspaces(data.workspaces ?? []);
-        if (data.agents) setKnownAgents((known) => ({ ...known, ...data.agents }));
+        if (data.aiProviders) setKnownAIProviders((known) => ({ ...known, ...data.aiProviders }));
         setResult({ url, refresh, report: data });
       } catch (error) {
         if (controller.signal.aborted) return;
@@ -124,14 +124,14 @@ export function StatsPage({ currentWorkspaceId, onJumpToWorkspace, canReadAgents
     return () => controller.abort();
   }, [cost, locale, refresh, t, url]);
 
-  const availableAgents = [...new Set([
-    ...(report?.agentIds ?? Object.keys(report?.dashboard?.agents ?? {})).filter(Boolean),
-    ...(agentId ? [agentId] : []),
+  const availableAIProviders = [...new Set([
+    ...(report?.aiProviderIds ?? Object.keys(report?.dashboard?.aiProviders ?? {})).filter(Boolean),
+    ...(aiProviderId ? [aiProviderId] : []),
   ])].sort();
   const scopes = workspaceId && !workspaces.some((option) => option.id === workspaceId)
     ? [...workspaces, { id: workspaceId, title: workspaceId }] : workspaces;
   const retry = () => setRefresh((revision) => revision + 1);
-  const error = current?.error || report?.comparisonError || report?.agentError;
+  const error = current?.error || report?.comparisonError || report?.aiProviderError;
 
   return (
     <main className="stats-page">
@@ -155,10 +155,10 @@ export function StatsPage({ currentWorkspaceId, onJumpToWorkspace, canReadAgents
               <option value="">{t('stats.dashboard.allWorkspaces')}</option>
               {scopes.map(({ id, title }) => <option key={id} value={id}>{title}</option>)}
             </select>
-            {(availableAgents.length > 0 || agentId) && <select aria-label={t('stats.dashboard.agent')} value={agentId}
-              onChange={(event) => setAgentId(event.target.value)}>
-              <option value="">{t('stats.dashboard.allAgents')}</option>
-              {availableAgents.map((id) => <option key={id} value={id}>{knownAgents[id]?.displayName || id}</option>)}
+            {(availableAIProviders.length > 0 || aiProviderId) && <select aria-label={t('stats.dashboard.aiProvider')} value={aiProviderId}
+              onChange={(event) => setAIProviderId(event.target.value)}>
+              <option value="">{t('stats.dashboard.allAIProviders')}</option>
+              {availableAIProviders.map((id) => <option key={id} value={id}>{knownAIProviders[id]?.displayName || id}</option>)}
             </select>}
           </div>
           <div className="usage-range stats-segmented usage-segmented" role="group" aria-label={t('stats.rangeLabel')}>
@@ -190,17 +190,17 @@ export function StatsPage({ currentWorkspaceId, onJumpToWorkspace, canReadAgents
           {loading && !report && <div className="stats-status" role="status">{t('stats.loading')}</div>}
           {error && (
             <div className="stats-status stats-error" role="alert">
-              {[current?.error, report?.comparisonError, report?.agentError].filter(Boolean).map((message, index) => (
+              {[current?.error, report?.comparisonError, report?.aiProviderError].filter(Boolean).map((message, index) => (
                 <div key={index}>{t('stats.fetchError', { message })}</div>
               ))}
               <button type="button" className="stats-retry-btn" onClick={retry}>{t('stats.retry')}</button>
             </div>
           )}
-          {cost && report?.dashboard && <UsageDashboardPanel dashboard={report.dashboard} agentId={agentId}
-            agents={report.agents} showIcons={canReadAgents} />}
+          {cost && report?.dashboard && <UsageDashboardPanel dashboard={report.dashboard} aiProviderId={aiProviderId}
+            aiProviders={report.aiProviders} showIcons={canReadAIProviders} />}
           {!cost && report?.activity && <ActivityDashboard key={mode} activity={report.activity} rows={report} mode={mode}
             workspaceMetric={workspaceMetric} onWorkspaceMetricChange={setWorkspaceMetric}
-            agents={report.agents} showIcons={canReadAgents} currentWorkspaceId={currentWorkspaceId} onOpenWorkspace={onJumpToWorkspace} />}
+            aiProviders={report.aiProviders} showIcons={canReadAIProviders} currentWorkspaceId={currentWorkspaceId} onOpenWorkspace={onJumpToWorkspace} />}
         </div>
       </div>
     </main>

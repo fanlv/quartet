@@ -230,7 +230,7 @@ describe('useJobChat graph jobs', () => {
           {
             key: { nodeId: 'n1' },
             nodeId: 'n1',
-            nodeTitle: 'Agent',
+            nodeTitle: 'AI Provider',
             nodeType: 'prompt',
             status: 'completed',
             version: 1,
@@ -264,7 +264,7 @@ describe('useJobChat graph jobs', () => {
 
 describe('useJobChat running message outside the newest page', () => {
   // The message queue reports the message the backend is running as `active`,
-  // and the run persists it before the agent produces anything. Pagination
+  // and the run persists it before the AI Provider produces anything. Pagination
   // only loads the newest page, so on a long turn that message is on disk but
   // ABOVE the loaded window — "not in the list" must not be read as "not sent
   // yet", or the user's own question renders below the replies to it.
