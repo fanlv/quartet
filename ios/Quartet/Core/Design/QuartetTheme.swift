@@ -911,7 +911,6 @@ struct WrappingHStack: Layout {
 
     let spacing: CGFloat
     var rowAlignment: RowAlignment = .top
-    var alignsLastItemToTrailing = false
 
     func sizeThatFits(
         proposal: ProposedViewSize,
@@ -920,9 +919,6 @@ struct WrappingHStack: Layout {
     ) -> CGSize {
         let maxWidth = proposal.width ?? .greatestFiniteMagnitude
         let result = layout(subviews: subviews, maxWidth: maxWidth)
-        if alignsLastItemToTrailing, let width = proposal.width, width.isFinite {
-            return CGSize(width: width, height: result.height)
-        }
         return CGSize(width: result.width, height: result.height)
     }
 
@@ -934,11 +930,8 @@ struct WrappingHStack: Layout {
     ) {
         let result = layout(subviews: subviews, maxWidth: bounds.width)
         for item in result.items {
-            let x = alignsLastItemToTrailing && item.index == subviews.indices.last
-                ? bounds.maxX - item.size.width
-                : bounds.minX + item.origin.x
             subviews[item.index].place(
-                at: CGPoint(x: x, y: bounds.minY + item.origin.y),
+                at: CGPoint(x: bounds.minX + item.origin.x, y: bounds.minY + item.origin.y),
                 anchor: .topLeading,
                 proposal: ProposedViewSize(item.size)
             )

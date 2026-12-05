@@ -19,13 +19,13 @@ struct ChatComposerCard<Content: View>: View {
 extension View {
     func chatComposerDock() -> some View {
         padding(.horizontal, 12)
-            .padding(.vertical, 6)
+            .padding(.top, 10)
+            .padding(.bottom, 20)
             .background(.thinMaterial)
     }
 
     func chatComposerTapTarget() -> some View {
-        frame(minWidth: 44, minHeight: 44)
-            .contentShape(Rectangle())
+        contentShape(.interaction, Rectangle().inset(by: -7))
     }
 }
 
@@ -41,28 +41,26 @@ struct ChatComposerInput: View {
             .lineLimit(1...6)
             .focused(focus)
             .padding(.horizontal, 15)
-            .padding(.vertical, 10)
-            .frame(minHeight: 44, alignment: .topLeading)
+            .padding(.vertical, 14)
+            .frame(minHeight: 54, alignment: .topLeading)
             .accessibilityIdentifier(identifier)
     }
 }
 
-struct ChatComposerToolbar<Details: View, Actions: View>: View {
-    @ViewBuilder let details: Details
-    @ViewBuilder let actions: Actions
+struct ChatComposerToolbar<Content: View>: View {
+    @ViewBuilder let content: Content
 
     var body: some View {
         VStack(spacing: 0) {
             Divider()
                 .overlay(QuartetTheme.divider.opacity(0.7))
 
-            WrappingHStack(spacing: 2, rowAlignment: .center, alignsLastItemToTrailing: true) {
-                details
-                HStack(spacing: 2) { actions }
+            WrappingHStack(spacing: 7, rowAlignment: .center) {
+                content
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 10)
-            .padding(.vertical, 2)
+            .padding(.vertical, 9)
         }
     }
 }
@@ -80,6 +78,19 @@ struct ChatComposerActionIcon: View {
             .frame(width: 30, height: 30)
             .background(background, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             .chatComposerTapTarget()
+    }
+}
+
+struct ChatComposerSendControls<Send: View>: View {
+    @Binding var draft: String
+    let dismissKeyboard: () -> Void
+    @ViewBuilder let send: Send
+
+    var body: some View {
+        HStack(spacing: 7) {
+            ChatVoiceInputButton(draft: $draft, dismissKeyboard: dismissKeyboard)
+            send
+        }
     }
 }
 
@@ -280,6 +291,41 @@ struct ComposerMetadataChip: View {
         .background(QuartetTheme.elevated, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityLabel)
+    }
+}
+
+struct ChatComposerDurationChip: View {
+    let label: String
+
+    var body: some View {
+        ComposerMetadataChip(icon: "clock", text: label, accessibilityLabel: "耗时，\(label)")
+    }
+}
+
+struct ChatComposerTokenChip: View {
+    let totalTokens: Int
+    let tokenUsageEstimated: Bool
+
+    var body: some View {
+        ComposerMetadataChip(icon: tokenCountSourceIcon, text: tokenCountLabel, accessibilityLabel: tokenCountAccessibilityLabel)
+    }
+
+    private var tokenCountLabel: String { "Tokens: \(Self.compactCount(totalTokens))" }
+    private var tokenCountSourceIcon: String { tokenUsageEstimated ? "desktopcomputer" : "cloud" }
+    private var tokenCountAccessibilityLabel: String {
+        String(
+            format: "Token 数量 %lld，%@".localizedForApp,
+            locale: AppLanguage.currentLocale,
+            Int64(totalTokens),
+            (tokenUsageEstimated ? "本地估算" : "厂商上报").localizedForApp
+        )
+    }
+
+    private static func compactCount(_ value: Int) -> String {
+        guard value > 0 else { return "0" }
+        guard value >= 1_000 else { return String(value) }
+        guard value >= 1_000_000 else { return String(format: "%.2fK", Double(value) / 1_000) }
+        return String(format: "%.2fM", Double(value) / 1_000_000)
     }
 }
 
@@ -1051,49 +1097,45 @@ struct AgentUsageStrip: View {
     }
 
     var body: some View {
-        Group {
-            if provider != nil || !version.isEmpty || requestError != nil {
-                let layout = provider == .codex
-                    ? AnyLayout(WrappingHStack(spacing: 5, rowAlignment: .center))
-                    : AnyLayout(HStackLayout(spacing: 5))
-                layout {
-                    usageContent
+        let layout = provider == .codex
+            ? AnyLayout(WrappingHStack(spacing: 5, rowAlignment: .center))
+            : AnyLayout(HStackLayout(spacing: 5))
+        layout {
+            usageContent
 
-                    if loading {
-                        ProgressView()
-                            .controlSize(.mini)
-                            .tint(QuartetTheme.secondaryText)
-                            .accessibilityLabel("正在获取 Agent 用量")
-                    } else {
-                        Button {
-                            Task { await refresh() }
-                        } label: {
-                            Image(systemName: "arrow.clockwise")
-                                .font(.chat(.detail, weight: .semibold))
-                                .foregroundStyle(QuartetTheme.secondaryText.opacity(0.72))
-                                .frame(width: 22, height: 22)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("刷新 Agent 用量")
-                    }
-
-                    if let requestError {
-                        Button {
-                            appModel.present(requestError)
-                        } label: {
-                            Image(systemName: "exclamationmark.triangle.fill")
-                                .font(.chat(.detail, weight: .semibold))
-                                .foregroundStyle(QuartetTheme.failed)
-                                .frame(width: 22, height: 22)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("查看 Agent 用量错误")
-                    }
+            if loading {
+                ProgressView()
+                    .controlSize(.mini)
+                    .tint(QuartetTheme.secondaryText)
+                    .accessibilityLabel("正在获取 Agent 用量")
+            } else {
+                Button {
+                    Task { await refresh() }
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.chat(.detail, weight: .semibold))
+                        .foregroundStyle(QuartetTheme.secondaryText.opacity(0.72))
+                        .frame(width: 22, height: 22)
                 }
-                .padding(.leading, 4)
-                .accessibilityElement(children: .contain)
+                .buttonStyle(.plain)
+                .accessibilityLabel("刷新 Agent 用量")
+            }
+
+            if let requestError {
+                Button {
+                    appModel.present(requestError)
+                } label: {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.chat(.detail, weight: .semibold))
+                        .foregroundStyle(QuartetTheme.failed)
+                        .frame(width: 22, height: 22)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("查看 Agent 用量错误")
             }
         }
+        .padding(.leading, 4)
+        .accessibilityElement(children: .contain)
         .task(id: identity) {
             restoreCache()
             if appModel.isRunningUITests {

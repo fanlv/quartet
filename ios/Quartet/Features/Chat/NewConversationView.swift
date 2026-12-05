@@ -179,6 +179,12 @@ struct NewConversationView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            if !agents.isEmpty {
+                configurationMenu
+                    .disabled(creating)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .padding(.horizontal, 16)
+            }
             Spacer()
                 .contentShape(Rectangle())
                 .onTapGesture { composerFocused = false }
@@ -310,7 +316,13 @@ struct NewConversationView: View {
 
             ChatComposerToolbar {
                 configurationControls
-            } actions: {
+                ChatComposerDurationChip(label: "0ms")
+                ChatComposerTokenChip(totalTokens: 0, tokenUsageEstimated: true)
+                if let agent {
+                    AgentUsageStrip(command: agent.type, displayName: agentName)
+                        .id(agent.type)
+                }
+
                 Button {
                     composerFocused = false
                     loadSentMessageHistory()
@@ -332,29 +344,29 @@ struct NewConversationView: View {
                     identifier: "new-task-attachment-menu"
                 )
 
-                ChatVoiceInputButton(draft: $message) { composerFocused = false }
-
-                Button {
-                    composerFocused = false
-                    Task { await create() }
-                } label: {
-                    if creating {
-                        ProgressView()
-                            .controlSize(.small)
-                            .chatComposerTapTarget()
-                    } else {
-                        ChatComposerActionIcon(
-                            icon: "arrow.up",
-                            foreground: cannotCreate ? QuartetTheme.secondaryText : QuartetTheme.onAccent,
-                            background: cannotCreate ? QuartetTheme.elevated : QuartetTheme.accent,
-                            weight: .bold
-                        )
+                ChatComposerSendControls(draft: $message, dismissKeyboard: { composerFocused = false }) {
+                    Button {
+                        composerFocused = false
+                        Task { await create() }
+                    } label: {
+                        if creating {
+                            ProgressView()
+                                .controlSize(.small)
+                                .frame(width: 30, height: 30)
+                        } else {
+                            ChatComposerActionIcon(
+                                icon: "arrow.up",
+                                foreground: cannotCreate ? QuartetTheme.secondaryText : QuartetTheme.onAccent,
+                                background: cannotCreate ? QuartetTheme.elevated : QuartetTheme.accent,
+                                weight: .bold
+                            )
+                        }
                     }
+                    .buttonStyle(.plain)
+                    .disabled(cannotCreate)
+                    .accessibilityLabel(creating ? Text("正在创建…") : Text("发送消息"))
+                    .accessibilityIdentifier("new-conversation-create")
                 }
-                .buttonStyle(.plain)
-                .disabled(cannotCreate)
-                .accessibilityLabel(creating ? Text("正在创建…") : Text("发送消息"))
-                .accessibilityIdentifier("new-conversation-create")
             }
             .simultaneousGesture(TapGesture().onEnded { composerFocused = false })
 
@@ -403,28 +415,30 @@ struct NewConversationView: View {
                     ))
                     .disabled(isLinkingThoughtLevels)
                 }
-
-                Menu {
-                    if agent?.modes?.availableModes.isEmpty == false {
-                        Button { picker = .mode } label: {
-                            Label("模式 · \(modeName)", systemImage: "point.3.connected.trianglepath.dotted")
-                        }
-                    }
-                    Toggle("设为空间默认", isOn: $savesDefaults)
-                    if model.can("terminal.open") {
-                        Button { showsTerminal = true } label: {
-                            Label("打开终端", systemImage: "terminal")
-                        }
-                        .accessibilityIdentifier("new-task-terminal")
-                    }
-                } label: {
-                    ChatComposerActionIcon(icon: "ellipsis")
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("运行配置")
-                .accessibilityIdentifier("new-task-configuration")
             }
         }
+    }
+
+    private var configurationMenu: some View {
+        Menu {
+            if agent?.modes?.availableModes.isEmpty == false {
+                Button { picker = .mode } label: {
+                    Label("模式 · \(modeName)", systemImage: "point.3.connected.trianglepath.dotted")
+                }
+            }
+            Toggle("设为空间默认", isOn: $savesDefaults)
+            if model.can("terminal.open") {
+                Button { showsTerminal = true } label: {
+                    Label("打开终端", systemImage: "terminal")
+                }
+                .accessibilityIdentifier("new-task-terminal")
+            }
+        } label: {
+            ChatComposerActionIcon(icon: "ellipsis")
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("运行配置")
+        .accessibilityIdentifier("new-task-configuration")
     }
 
     private func configurationButton(_ target: NewConversationPicker, label: ComposerMetadataChip) -> some View {

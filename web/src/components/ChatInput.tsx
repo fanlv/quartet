@@ -16,7 +16,7 @@ import { uploadChatAttachment, usePendingAttachments, type UploadedAttachment } 
 import { PendingAttachmentPreviews, UploadedFilePreviews } from './AttachmentPreviews';
 import type { FileAttachment } from '../types';
 import { workspaceColor } from '../utils/workspace';
-import { formatTokenCount } from '../utils/statsFormat';
+import { TokenUsageBadge } from './TokenUsageBadge';
 import { isImeComposing } from '../utils/keyboard';
 import { showToast } from '../utils/toast';
 import { AgentPicker, ModelPicker } from './AgentModelPicker';
@@ -32,19 +32,6 @@ import './ChatInput.css';
 function toImagePreviewUrl(path: string): string {
   if (path.startsWith('http://') || path.startsWith('https://') || path.startsWith('data:') || path.startsWith('blob:')) return path;
   return `/api/v1/serve-file?path=${encodeURIComponent(path)}`;
-}
-
-function TokenUsageSourceIcon({ estimated }: { estimated: boolean }) {
-  return estimated ? (
-    <svg className="token-usage-source-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <rect x="3" y="4" width="18" height="13" rx="2" />
-      <path d="M8 21h8M12 17v4" />
-    </svg>
-  ) : (
-    <svg className="token-usage-source-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M6.5 18h11a3.5 3.5 0 0 0 .4-6.98A6 6 0 0 0 6.55 8.8 4.5 4.5 0 0 0 6.5 18Z" />
-    </svg>
-  );
 }
 
 type LocalSentMessage = SentMessageHistoryItem;
@@ -966,15 +953,6 @@ export function ChatInput({
                 )}
               </div>
             )}
-            <span
-              className={`token-usage ${tokenUsageEstimated ? 'estimated' : 'reported'}`}
-              data-testid="chat-token-usage"
-              title={t(tokenUsageEstimated ? 'chat.tokenUsageLocalHint' : 'chat.tokenUsageVendorHint')}
-              aria-label={t(tokenUsageEstimated ? 'chat.tokenUsageLocalLabel' : 'chat.tokenUsageVendorLabel', { count: totalTokens })}
-            >
-              <TokenUsageSourceIcon key={tokenUsageEstimated ? 'estimated' : 'reported'} estimated={tokenUsageEstimated} />
-              <span>Tokens: {formatTokenCount(totalTokens)}</span>
-            </span>
             {/* Duration badge:
                - Graph mode passes `totalDuration*` so the badge reflects the
                  whole Graph run (sum of session durations + live delta of any
@@ -983,20 +961,12 @@ export function ChatInput({
                  which is what the old badge always showed.
                - Backward-compat: old history rounds may miss `roundFinishedAt`.
                  Only show a running total while a run is active. */}
-            {(totalDurationBaseMs != null || (totalDurationRunningStartedAts && totalDurationRunningStartedAts.length > 0)) ? (
-              ((totalDurationBaseMs ?? 0) > 0 || (totalDurationRunningStartedAts && totalDurationRunningStartedAts.length > 0)) && (
-                <DurationBadge
-                  startedAt={totalDurationRunningStartedAts}
-                  baseMs={totalDurationBaseMs ?? 0}
-                  variant="total"
-                  showIcon
-                />
-              )
+            {totalDurationBaseMs != null || totalDurationRunningStartedAts?.length ? (
+              <DurationBadge startedAt={totalDurationRunningStartedAts} baseMs={totalDurationBaseMs ?? 0} variant="total" showIcon showZero />
             ) : (
-              roundStartedAt != null && (isLoading || roundFinishedAt != null) && (
-                <DurationBadge startedAt={roundStartedAt} endedAt={roundFinishedAt} variant="total" showIcon />
-              )
+              <DurationBadge startedAt={isLoading || roundFinishedAt != null ? roundStartedAt : undefined} endedAt={roundFinishedAt} variant="total" showIcon showZero />
             )}
+            <TokenUsageBadge totalTokens={totalTokens} estimated={tokenUsageEstimated} />
             {usageAgentType && (
               <AgentUsageCard
                 agentType={usageAgentType}

@@ -425,7 +425,7 @@ final class QuartetUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Quartet Studio："].exists)
         XCTAssertTrue(app.staticTexts["/workspace/quartet"].exists)
         XCTAssertTrue(app.staticTexts["main"].exists)
-        XCTAssertGreaterThan(app.buttons["chat-send"].frame.minX, app.buttons["chat-voice-input"].frame.minX)
+        checkComposerLayout(historyID: "chat-message-history", sendID: "chat-send", screenshot: "Conversation")
 
         let modelSelector = app.buttons["chat-model-selector"]
         XCTAssertTrue(modelSelector.isEnabled)
@@ -655,7 +655,7 @@ final class QuartetUITests: XCTestCase {
         XCTAssertTrue(agentSelector.waitForExistence(timeout: 3))
         XCTAssertTrue(agentSelector.label.contains("TraeCode"))
         XCTAssertTrue(modelSelector.label.contains("GPT-5.6"))
-        XCTAssertGreaterThan(app.buttons["new-conversation-create"].frame.minX, app.buttons["chat-voice-input"].frame.minX)
+        checkComposerLayout(historyID: "new-task-message-history", sendID: "new-conversation-create", screenshot: "Home")
 
         agentSelector.tap()
         XCTAssertTrue(app.navigationBars["选择 Agent"].waitForExistence(timeout: 3))
@@ -1145,6 +1145,30 @@ final class QuartetUITests: XCTestCase {
             app.buttons["main-tab-1"].tap()
             _ = app.navigationBars["定时任务"].waitForExistence(timeout: 10)
         }
+    }
+
+    private func checkComposerLayout(historyID: String, sendID: String, screenshot: String) {
+        let refresh = app.buttons["刷新 Agent 用量"]
+        XCTAssertTrue(refresh.waitForExistence(timeout: 3))
+        let history = app.buttons[historyID]
+        let voice = app.buttons["chat-voice-input"]
+        let send = app.buttons[sendID]
+
+        if abs(refresh.frame.midY - history.frame.midY) < 2 {
+            XCTAssertGreaterThan(history.frame.midX, refresh.frame.midX)
+            XCTAssertLessThanOrEqual(history.frame.minX - refresh.frame.maxX, 8)
+        } else {
+            XCTAssertGreaterThan(history.frame.midY, refresh.frame.midY)
+            XCTAssertLessThanOrEqual(history.frame.minX, app.textFields.firstMatch.frame.minX)
+        }
+        XCTAssertEqual(send.frame.midY, voice.frame.midY, accuracy: 1)
+        XCTAssertGreaterThan(send.frame.midX, voice.frame.midX)
+        XCTAssertLessThanOrEqual(send.frame.minX - voice.frame.maxX, 8)
+
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        attachment.name = screenshot
+        attachment.lifetime = .keepAlways
+        add(attachment)
     }
 
     private func openRunningChat() {

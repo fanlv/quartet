@@ -229,16 +229,6 @@ final class ChatViewModel: ObservableObject {
     var agentReferenceForDisplay: String? { displayValue(agentType) }
     var modeIDForDisplay: String? { displayValue(modeID) }
     var thoughtLevelIDForDisplay: String? { displayValue(thoughtLevelID) }
-    var tokenCountLabel: String { "Tokens: \(Self.compactCount(totalTokens))" }
-    var tokenCountSourceIcon: String { tokenUsageEstimated ? "desktopcomputer" : "cloud" }
-    var tokenCountAccessibilityLabel: String {
-        String(
-            format: "Token 数量 %lld，%@".localizedForApp,
-            locale: AppLanguage.currentLocale,
-            Int64(totalTokens),
-            (tokenUsageEstimated ? "本地估算" : "厂商上报").localizedForApp
-        )
-    }
     var showsDuration: Bool {
         accumulatedDurationMs > 0 || !graphRunningStartedAts.isEmpty
             || (runStartedAt != nil && !currentTurnIncludedInAccumulatedDuration)
@@ -2343,13 +2333,6 @@ final class ChatViewModel: ObservableObject {
 
     // 与 Web 端 formatTokenCount 保持一致：保留两位小数让数字在每一轮之间可见地增长，
     // 过百万切 M，否则长上下文模型会显示成 "1234.57K"。
-    private static func compactCount(_ value: Int) -> String {
-        guard value > 0 else { return "0" }
-        guard value >= 1_000 else { return String(value) }
-        guard value >= 1_000_000 else { return String(format: "%.2fK", Double(value) / 1_000) }
-        return String(format: "%.2fM", Double(value) / 1_000_000)
-    }
-
     private static func formatDuration(_ milliseconds: Int64) -> String {
         guard milliseconds >= 1_000 else { return "\(milliseconds)ms" }
         if milliseconds < 60_000 {
