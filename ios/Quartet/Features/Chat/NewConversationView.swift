@@ -309,8 +309,6 @@ struct NewConversationView: View {
             )
 
             ChatComposerToolbar {
-                configurationControls
-
                 Button {
                     composerFocused = false
                     loadSentMessageHistory()
@@ -355,8 +353,18 @@ struct NewConversationView: View {
                 .disabled(cannotCreate)
                 .accessibilityLabel(creating ? Text("正在创建…") : Text("发送消息"))
                 .accessibilityIdentifier("new-conversation-create")
+            } details: {
+                configurationControls
             }
             .simultaneousGesture(TapGesture().onEnded { composerFocused = false })
+
+            if let workspace {
+                ChatComposerWorkspaceFooter(
+                    name: workspace.displayName,
+                    workdir: workspace.workdir,
+                    dismissKeyboard: { composerFocused = false }
+                )
+            }
         }
         .disabled(creating)
         .chatComposerDock()

@@ -112,6 +112,7 @@ func TestOpeningChatRefreshesThoughtLevelsForTheRestoredAgentAndModel(t *testing
 
 func TestExistingChatCanSwitchModelAndThoughtLevelAndShowsWorkspaceContext(t *testing.T) {
 	chat := iosSource(t, "Quartet/Features/Chat/JobChatView.swift")
+	composer := iosSource(t, "Quartet/Features/Chat/ChatComposerChips.swift")
 	client := iosSource(t, "Quartet/Core/Networking/APIClient.swift")
 	models := iosSource(t, "Quartet/Core/Models/APIModels.swift")
 
@@ -126,14 +127,18 @@ func TestExistingChatCanSwitchModelAndThoughtLevelAndShowsWorkspaceContext(t *te
 		`accessibilityIdentifier("chat-thought-level-selector")`,
 		`appModel.setACPConfig(SetACPConfigRequest(`,
 		`sessionId: sessionID`,
-		`workspaceName ?? route.summary.workspaceId`,
-		`workspaceWorkdir`,
-		`accessibilityIdentifier("workspace-footer")`,
+		`ChatComposerWorkspaceFooter(`,
+		`name: workspaceName ?? route.summary.workspaceId`,
+		`workdir: workspaceWorkdir`,
+		`gitBranch: gitBranch`,
 		`gitBranch = response.branch`,
 	} {
 		if !strings.Contains(chat, contract) {
 			t.Fatalf("existing-chat composer contract missing %q", contract)
 		}
+	}
+	if !strings.Contains(composer, `accessibilityIdentifier("workspace-footer")`) {
+		t.Fatal("the shared workspace footer must retain its accessibility identifier")
 	}
 	if !strings.Contains(client, `path: "api/v1/git-branch"`) {
 		t.Fatal("iOS client must expose the workspace git-branch endpoint")

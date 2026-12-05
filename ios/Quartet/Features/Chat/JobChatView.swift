@@ -109,7 +109,6 @@ struct JobChatView: View {
     @State private var changingACPConfiguration = false
     @State private var configurationPicker: ChatConfigurationPicker?
     @State private var gitBranch = ""
-    @State private var showsWorkspacePathTip = false
     @State private var linkOpener = ChatLinkOpener()
     @State private var webDestination: ChatWebDestination?
     @FocusState private var composerFocused: Bool
@@ -820,14 +819,6 @@ struct JobChatView: View {
                 ChatComposerInput(placeholder: "继续对话…", text: $draft, focus: $composerFocused)
 
                 ChatComposerToolbar {
-                    composerContext
-
-                    ComposerMetadataChip(
-                        icon: chat.tokenCountSourceIcon,
-                        text: chat.tokenCountLabel,
-                        accessibilityLabel: chat.tokenCountAccessibilityLabel
-                    )
-
                     Button {
                         composerFocused = false
                         loadSentMessageHistory()
@@ -884,15 +875,26 @@ struct JobChatView: View {
                     .opacity(chat.sending ? 0.55 : 1)
                     .accessibilityLabel("发送消息")
                     .accessibilityIdentifier("chat-send")
+                } details: {
+                    composerContext
+
+                    ComposerMetadataChip(
+                        icon: chat.tokenCountSourceIcon,
+                        text: chat.tokenCountLabel,
+                        accessibilityLabel: chat.tokenCountAccessibilityLabel
+                    )
 
                     composerAgentUsage
                 }
                 .simultaneousGesture(TapGesture().onEnded { composerFocused = false })
 
                 if workspaceName != nil || workspaceWorkdir != nil {
-                    Divider()
-                        .overlay(QuartetTheme.divider.opacity(0.7))
-                    workspaceFooter
+                    ChatComposerWorkspaceFooter(
+                        name: workspaceName ?? route.summary.workspaceId,
+                        workdir: workspaceWorkdir,
+                        gitBranch: gitBranch,
+                        dismissKeyboard: { composerFocused = false }
+                    )
                 }
             }
 
@@ -980,82 +982,6 @@ struct JobChatView: View {
             text: label,
             accessibilityLabel: "耗时，\(label)"
         )
-    }
-
-    private var workspaceFooter: some View {
-        Button {
-            composerFocused = false
-            showsWorkspacePathTip = true
-        } label: {
-            ViewThatFits(in: .horizontal) {
-                workspaceFooterLine(path: workspaceWorkdir ?? "—")
-                    .fixedSize(horizontal: true, vertical: false)
-                workspaceFooterLine(path: abbreviatedWorkspacePath)
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .disabled(workspaceWorkdir == nil)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 7)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(
-            "工作空间，\(workspaceName ?? route.summary.workspaceId ?? "未指定")，"
-                + "目录，\(workspaceWorkdir ?? "未指定")"
-                + (gitBranch.isEmpty ? "" : "，Git 分支，\(gitBranch)")
-        )
-        .accessibilityHint("轻点查看完整路径".localizedForApp)
-        .accessibilityIdentifier("workspace-footer")
-        .popover(
-            isPresented: $showsWorkspacePathTip,
-            attachmentAnchor: .rect(.bounds),
-            arrowEdge: .bottom
-        ) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("完整路径".localizedForApp)
-                    .font(.chat(.detail, weight: .semibold))
-                    .foregroundStyle(QuartetTheme.primaryText)
-                Text(workspaceWorkdir ?? "—")
-                    .font(.chat(.compact, design: .monospaced))
-                    .foregroundStyle(QuartetTheme.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .textSelection(.enabled)
-                    .accessibilityIdentifier("workspace-full-path")
-            }
-            .padding(12)
-            .frame(width: 300, alignment: .leading)
-            .background(QuartetTheme.surface)
-            .presentationCompactAdaptation(.popover)
-            .presentationBackground(QuartetTheme.surface)
-        }
-    }
-
-    private func workspaceFooterLine(path: String) -> some View {
-        HStack(spacing: 6) {
-            Image(systemName: "square.stack.3d.up")
-                .foregroundStyle(QuartetTheme.accent)
-            Text("\(workspaceName ?? route.summary.workspaceId ?? "—")：")
-                .font(.chat(.detail, weight: .semibold))
-                .foregroundStyle(QuartetTheme.primaryText)
-                .lineLimit(1)
-            Text(path)
-                .font(.chat(.detail, weight: .medium, design: .monospaced))
-                .foregroundStyle(QuartetTheme.secondaryText)
-                .lineLimit(1)
-                .truncationMode(.middle)
-            Spacer(minLength: 0)
-            if !gitBranch.isEmpty {
-                Label(gitBranch, systemImage: "point.3.connected.trianglepath.dotted")
-                    .font(.chat(.detail, weight: .semibold))
-                    .foregroundStyle(QuartetTheme.accent)
-                    .lineLimit(1)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 2)
-                    .frame(minHeight: 22)
-                    .background(QuartetTheme.accent.opacity(0.1), in: Capsule())
-            }
-        }
     }
 
     private var sendDisabled: Bool {
@@ -1230,16 +1156,6 @@ struct JobChatView: View {
             return nil
         }
         return value
-    }
-
-    private var abbreviatedWorkspacePath: String {
-        guard let path = workspaceWorkdir else { return "—" }
-        let components = path.split(separator: "/", omittingEmptySubsequences: true)
-        guard components.count > 2, let first = components.first, let last = components.last else {
-            return path
-        }
-        let leadingSlash = path.hasPrefix("/") ? "/" : ""
-        return "\(leadingSlash)\(first)/.../\(last)"
     }
 
     private var workspaceContextKey: String {
