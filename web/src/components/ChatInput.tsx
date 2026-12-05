@@ -863,6 +863,74 @@ export function ChatInput({
           onChange={(e) => { handleImageSelect(e.target.files); e.target.value = ''; }}
         />
         <div className="chat-input-footer" data-testid="chat-input-footer">
+          <div className="chat-input-actions">
+            <MessagePresetHistoryMenu
+              workspaceId={workspaceId}
+              disabled={interactionDisabled}
+              isMobile={isMobile}
+              currentInput={fileMention.text}
+              historyItems={historyItems}
+              onApplyPreset={(content, mode) => {
+                setComposerDraft((current) => ({
+                  ...current,
+                  text: mode === 'append' && current.text ? `${current.text}\n\n${content}` : content,
+                }));
+                fileMention.close();
+                closeSlash();
+                historyCursorRef.current = null;
+                historyDraftRef.current = null;
+                requestAnimationFrame(() => {
+                  textareaRef.current?.focus();
+                  if (textareaRef.current) textareaRef.current.selectionStart = textareaRef.current.selectionEnd = textareaRef.current.value.length;
+                });
+              }}
+              onApplyHistory={(item) => {
+                const nextInput = (item.content === '[image]' || item.content === '[file]') && ((item.imageUrls?.length ?? 0) + (item.fileAttachments?.length ?? 0) > 0) ? '' : item.content;
+                setComposerDraft({
+                  text: nextInput,
+                  imageUrls: item.imageUrls || [],
+                  fileAttachments: item.fileAttachments || [],
+                });
+                clearAttachments();
+                fileMention.close();
+                closeSlash();
+                historyCursorRef.current = null;
+                historyDraftRef.current = null;
+                requestAnimationFrame(() => {
+                  textareaRef.current?.focus();
+                  if (textareaRef.current) textareaRef.current.selectionStart = textareaRef.current.selectionEnd = textareaRef.current.value.length;
+                });
+              }}
+            />
+            <button
+              className="chat-btn upload-btn"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={composerLocked}
+              title={t('chat.uploadAttachment')}
+            >
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2">
+                <path d="m21.4 11.6-8.9 8.9a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5" />
+              </svg>
+            </button>
+            {isLoading && (
+              <button className="chat-btn stop-btn" onClick={onStop} disabled={controlsDisabled || !onStop} title={hasQueued ? t('chat.stopAndPauseQueue') : t('chat.stopGeneration')} data-testid="chat-stop-button">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
+                  <rect x="6" y="6" width="12" height="12" rx="2" />
+                </svg>
+              </button>
+            )}
+            {(!isLoading || canQueue) && (
+            <button
+              className="chat-btn send-btn"
+              onClick={handleSend}
+              disabled={composerLocked || (!input.trim() && pendingAttachments.length === 0 && pickedImageUrls.length === 0 && pickedFileAttachments.length === 0) || pendingAttachments.some((attachment) => attachment.uploading)}
+              title={isLoading && canQueue ? t('chat.queueSend') : t('chat.sendMessage')}
+              data-testid="chat-send-button"
+            >
+              <SendIcon />
+              </button>
+            )}
+          </div>
           <div className="chat-input-options">
             {agents && (
               <div className="chat-model-selector" ref={dropdownRef}>
@@ -1153,79 +1221,11 @@ export function ChatInput({
                 <DurationBadge startedAt={roundStartedAt} endedAt={roundFinishedAt} variant="total" showIcon />
               )
             )}
-            <button
-              className="chat-btn upload-btn"
-              onClick={() => fileInputRef.current?.click()}
-              disabled={composerLocked}
-              title={t('chat.uploadAttachment')}
-            >
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="m21.4 11.6-8.9 8.9a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5" />
-              </svg>
-            </button>
             {usageAgentType && (
               <AgentUsageCard
                 agentType={usageAgentType}
                 refreshKey={usageRefreshKey}
               />
-            )}
-          </div>
-          <div className="chat-input-actions">
-            <MessagePresetHistoryMenu
-              workspaceId={workspaceId}
-              disabled={interactionDisabled}
-              isMobile={isMobile}
-              currentInput={fileMention.text}
-              historyItems={historyItems}
-              onApplyPreset={(content, mode) => {
-                setComposerDraft((current) => ({
-                  ...current,
-                  text: mode === 'append' && current.text ? `${current.text}\n\n${content}` : content,
-                }));
-                fileMention.close();
-                closeSlash();
-                historyCursorRef.current = null;
-                historyDraftRef.current = null;
-                requestAnimationFrame(() => {
-                  textareaRef.current?.focus();
-                  if (textareaRef.current) textareaRef.current.selectionStart = textareaRef.current.selectionEnd = textareaRef.current.value.length;
-                });
-              }}
-              onApplyHistory={(item) => {
-                const nextInput = (item.content === '[image]' || item.content === '[file]') && ((item.imageUrls?.length ?? 0) + (item.fileAttachments?.length ?? 0) > 0) ? '' : item.content;
-                setComposerDraft({
-                  text: nextInput,
-                  imageUrls: item.imageUrls || [],
-                  fileAttachments: item.fileAttachments || [],
-                });
-                clearAttachments();
-                fileMention.close();
-                closeSlash();
-                historyCursorRef.current = null;
-                historyDraftRef.current = null;
-                requestAnimationFrame(() => {
-                  textareaRef.current?.focus();
-                  if (textareaRef.current) textareaRef.current.selectionStart = textareaRef.current.selectionEnd = textareaRef.current.value.length;
-                });
-              }}
-            />
-            {isLoading && (
-              <button className="chat-btn stop-btn" onClick={onStop} disabled={controlsDisabled || !onStop} title={hasQueued ? t('chat.stopAndPauseQueue') : t('chat.stopGeneration')} data-testid="chat-stop-button">
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
-                  <rect x="6" y="6" width="12" height="12" rx="2" />
-                </svg>
-              </button>
-            )}
-            {(!isLoading || canQueue) && (
-            <button
-              className="chat-btn send-btn"
-              onClick={handleSend}
-              disabled={composerLocked || (!input.trim() && pendingAttachments.length === 0 && pickedImageUrls.length === 0 && pickedFileAttachments.length === 0) || pendingAttachments.some((attachment) => attachment.uploading)}
-              title={isLoading && canQueue ? t('chat.queueSend') : t('chat.sendMessage')}
-              data-testid="chat-send-button"
-            >
-              <SendIcon />
-              </button>
             )}
           </div>
           {(workdir || displayWorkdir || workspaceId) && (

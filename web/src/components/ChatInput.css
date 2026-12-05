@@ -152,25 +152,18 @@
 }
 
 .chat-input-footer {
+  --composer-control-gap: 2px;
   display: flex;
   align-items: center;
-  justify-content: space-between;
   padding: 8px 12px;
   border-top: 1px solid #e7eee9;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--composer-control-gap);
   overflow: visible;
 }
 
 .chat-input-options {
-  display: flex;
-  align-items: center;
-  align-content: center;
-  gap: 3px;
-  position: relative;
-  flex: 1;
-  min-width: 0;
-  flex-wrap: wrap;
+  display: contents;
 }
 
 .workdir-row {
@@ -394,8 +387,7 @@
 .chat-input-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-left: auto;
+  gap: var(--composer-control-gap);
   flex-shrink: 0;
 }
 
@@ -623,17 +615,6 @@
 
   .chat-input-footer {
     padding: 5px 8px;
-    gap: 4px;
-  }
-
-  .chat-input-options {
-    gap: 3px;
-    flex-wrap: wrap;
-  }
-
-  .chat-input-actions {
-    margin-left: auto;
-    flex-shrink: 0;
   }
 
   .workdir-row {
@@ -677,7 +658,6 @@
 
   .chat-input-footer {
     padding: 5px 10px;
-    gap: 6px;
   }
 
 }
@@ -697,16 +677,6 @@
 
   .chat-input-footer {
     padding: 6px 8px;
-    flex-wrap: wrap;
-    gap: 6px;
-    align-items: center;
-  }
-
-  .chat-input-options {
-    gap: 3px;
-    flex: 1;
-    min-width: 0;
-    flex-wrap: wrap;
   }
 
   .model-dropdown {
@@ -754,6 +724,13 @@
   .chat-btn {
     width: 36px;
     height: 36px;
+  }
+}
+
+@media (pointer: coarse) {
+  .chat-input-actions .chat-btn {
+    width: 44px;
+    height: 44px;
   }
 }
 

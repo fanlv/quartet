@@ -42,16 +42,18 @@ struct ChatComposerInput: View {
     }
 }
 
-struct ChatComposerToolbar<Content: View>: View {
-    @ViewBuilder let content: Content
+struct ChatComposerToolbar<Actions: View, Details: View>: View {
+    @ViewBuilder let actions: Actions
+    @ViewBuilder let details: Details
 
     var body: some View {
         VStack(spacing: 0) {
             Divider()
                 .overlay(QuartetTheme.divider.opacity(0.7))
 
-            WrappingHStack(spacing: 7, rowAlignment: .center) {
-                content
+            WrappingHStack(spacing: 2, rowAlignment: .center) {
+                HStack(spacing: 2) { actions }
+                details
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 10)
@@ -70,9 +72,9 @@ struct ChatComposerActionIcon: View {
         Image(systemName: icon)
             .font(.chat(.compact, weight: weight))
             .foregroundStyle(foreground)
-            .frame(width: 30, height: 30)
+            .frame(width: 44, height: 40)
             .background(background, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .frame(width: 44, height: 44)
+            .frame(height: 44)
             .contentShape(Rectangle())
     }
 }
@@ -119,6 +121,116 @@ struct ChatComposerAttachmentButton: View {
     }
 }
 
+struct ChatComposerWorkspaceFooter: View {
+    let name: String?
+    let workdir: String?
+    var gitBranch = ""
+    let dismissKeyboard: () -> Void
+
+    @State private var showsPath = false
+
+    private var path: String? {
+        guard let workdir = workdir?.trimmingCharacters(in: .whitespacesAndNewlines), !workdir.isEmpty else {
+            return nil
+        }
+        return workdir
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Divider()
+                .overlay(QuartetTheme.divider.opacity(0.7))
+            workspaceButton
+        }
+    }
+
+    private var abbreviatedPath: String {
+        guard let path else { return "—" }
+        let components = path.split(separator: "/", omittingEmptySubsequences: true)
+        guard components.count > 2, let first = components.first, let last = components.last else {
+            return path
+        }
+        let leadingSlash = path.hasPrefix("/") ? "/" : ""
+        return "\(leadingSlash)\(first)/.../\(last)"
+    }
+
+    private var workspaceButton: some View {
+        Button {
+            dismissKeyboard()
+            showsPath = true
+        } label: {
+            ViewThatFits(in: .horizontal) {
+                workspaceFooterLine(path: path ?? "—")
+                    .fixedSize(horizontal: true, vertical: false)
+                workspaceFooterLine(path: abbreviatedPath)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(path == nil)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(
+            "工作空间，\(name ?? "未指定")，"
+                + "目录，\(path ?? "未指定")"
+                + (gitBranch.isEmpty ? "" : "，Git 分支，\(gitBranch)")
+        )
+        .accessibilityHint("轻点查看完整路径".localizedForApp)
+        .accessibilityIdentifier("workspace-footer")
+        .popover(
+            isPresented: $showsPath,
+            attachmentAnchor: .rect(.bounds),
+            arrowEdge: .bottom
+        ) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("完整路径".localizedForApp)
+                    .font(.chat(.detail, weight: .semibold))
+                    .foregroundStyle(QuartetTheme.primaryText)
+                Text(path ?? "—")
+                    .font(.chat(.compact, design: .monospaced))
+                    .foregroundStyle(QuartetTheme.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
+                    .accessibilityIdentifier("workspace-full-path")
+            }
+            .padding(12)
+            .frame(width: 300, alignment: .leading)
+            .background(QuartetTheme.surface)
+            .presentationCompactAdaptation(.popover)
+            .presentationBackground(QuartetTheme.surface)
+        }
+    }
+
+    private func workspaceFooterLine(path: String) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: "square.stack.3d.up")
+                .foregroundStyle(QuartetTheme.accent)
+            Text("\(name ?? "—")：")
+                .font(.chat(.detail, weight: .semibold))
+                .foregroundStyle(QuartetTheme.primaryText)
+                .lineLimit(1)
+            Text(path)
+                .font(.chat(.detail, weight: .medium, design: .monospaced))
+                .foregroundStyle(QuartetTheme.secondaryText)
+                .lineLimit(1)
+                .truncationMode(.middle)
+            Spacer(minLength: 0)
+            if !gitBranch.isEmpty {
+                Label(gitBranch, systemImage: "point.3.connected.trianglepath.dotted")
+                    .font(.chat(.detail, weight: .semibold))
+                    .foregroundStyle(QuartetTheme.accent)
+                    .lineLimit(1)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 2)
+                    .frame(minHeight: 22)
+                    .background(QuartetTheme.accent.opacity(0.1), in: Capsule())
+            }
+        }
+    }
+}
+
 struct ComposerMetadataChip: View {
     let icon: String?
     let agentIconUrl: String?
@@ -159,7 +271,7 @@ struct ComposerMetadataChip: View {
         }
         .foregroundStyle(QuartetTheme.secondaryText)
         .padding(.horizontal, 9)
-        .frame(height: 30)
+        .frame(minHeight: 40)
         .background(QuartetTheme.elevated, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityLabel)
