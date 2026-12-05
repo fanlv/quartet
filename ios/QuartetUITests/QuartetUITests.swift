@@ -41,6 +41,10 @@ final class QuartetUITests: XCTestCase {
         XCTAssertTrue(app.buttons["stats-system-summary"].exists)
         XCTAssertFalse(app.staticTexts["优化 iOS 交互体验"].exists)
         app.openTaskList()
+        let listBar = app.navigationBars["任务列表"]
+        XCTAssertFalse(listBar.buttons["connection-status-button"].exists)
+        XCTAssertFalse(listBar.buttons["stats-system-summary"].exists)
+        XCTAssertTrue(listBar.buttons["new-graph-workflow-button"].exists)
         XCTAssertFalse(app.buttons["dashboard-new-conversation"].exists)
         XCTAssertFalse(app.buttons["jobs-push-messages"].exists)
         XCTAssertFalse(app.searchFields.firstMatch.exists)
@@ -65,6 +69,11 @@ final class QuartetUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["发布前检查流水线"].waitForExistence(timeout: 2))
         XCTAssertTrue(app.staticTexts["优化 iOS 交互体验"].exists)
 
+        let sheetTop = listBar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0))
+        let bottom = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98))
+        sheetTop.press(forDuration: 0.05, thenDragTo: bottom)
+        XCTAssertTrue(listBar.waitForNonExistence(timeout: 3))
+        XCTAssertTrue(app.textFields["new-conversation-message"].exists)
         app.buttons["connection-status-button"].tap()
         XCTAssertTrue(app.navigationBars["连接状态"].waitForExistence(timeout: 2))
         XCTAssertTrue(app.staticTexts["连接正常"].exists)
@@ -559,11 +568,10 @@ final class QuartetUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["总计"].exists)
     }
 
-    func testRecentJobsScrollAboveDockedTabBar() {
+    func testTaskListScrollsInSheet() {
         app.launchArguments = ["--ui-testing-docked-tabbar"]
         app.launch()
 
-        app.openTaskList()
         let recentTab = app.buttons["main-tab-0"]
         let tabBar = app.descendants(matching: .any)["main-tab-bar"]
         let targetJob = app.buttons["job-job-tabbar-14"]
@@ -572,7 +580,8 @@ final class QuartetUITests: XCTestCase {
         XCTAssertFalse(app.tabBars.firstMatch.exists, "系统 TabBar 不应残留背景或第二套按钮")
         XCTAssertEqual(tabBar.frame.maxY, app.frame.maxY, accuracy: 1, "自定义 TabBar 应贴住屏幕底边")
 
-        let scrollView = app.scrollViews.firstMatch
+        app.openTaskList()
+        let scrollView = app.scrollViews["task-list-scroll"]
         XCTAssertTrue(scrollView.exists)
         for _ in 0..<12 where !targetJob.isHittable {
             scrollView.swipeUp()
@@ -581,13 +590,13 @@ final class QuartetUITests: XCTestCase {
         XCTAssertTrue(targetJob.isHittable)
 
         let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        attachment.name = "最近任务与吸底实心 TabBar"
+        attachment.name = "任务列表弹窗底部"
         attachment.lifetime = .keepAlways
         add(attachment)
         XCTAssertLessThanOrEqual(
             targetJob.frame.maxY,
-            tabBar.frame.minY + 1,
-            "最后一条任务应完整滚动到实心 TabBar 上方"
+            scrollView.frame.maxY + 1,
+            "最后一条任务应完整滚入弹窗可见区域"
         )
     }
 
@@ -765,6 +774,10 @@ final class QuartetUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["等待人工讨论"].exists)
         XCTAssertTrue(app.staticTexts["2/4"].exists)
         XCTAssertTrue(app.staticTexts["人工确认发布"].exists)
+
+        app.navigationBars["发布前检查流水线"].buttons["返回"].tap()
+        XCTAssertTrue(app.navigationBars["任务列表"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["job-job-graph-waiting"].exists)
     }
 
     func testLiveBackendNewConversationStreamsAssistantMessage() throws {
@@ -822,7 +835,7 @@ final class QuartetUITests: XCTestCase {
                 return
             }
             app.navigationBars.buttons.element(boundBy: 0).tap()
-            XCTAssertTrue(app.buttons["main-tab-0"].waitForExistence(timeout: 5))
+            XCTAssertTrue(app.navigationBars["任务列表"].waitForExistence(timeout: 5))
         }
 
         XCTAssertTrue(openedChat, "No interactive chat was available in the live Job list.")
@@ -1317,7 +1330,7 @@ final class QuartetScreenshotCapture: XCTestCase {
             if app.navigationBars.buttons.count > 0 {
                 app.navigationBars.buttons.element(boundBy: 0).tap()
             }
-            _ = app.buttons["main-tab-0"].waitForExistence(timeout: 5)
+            _ = app.navigationBars["任务列表"].waitForExistence(timeout: 5)
         }
         XCTAssertTrue(openedChat, "no interactive chat could be opened")
         app.openTaskList()

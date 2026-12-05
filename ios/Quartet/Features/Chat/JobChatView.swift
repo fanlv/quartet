@@ -189,6 +189,7 @@ struct JobChatView: View {
             } catch is CancellationError {
                 return
             } catch {
+                guard !Task.isCancelled else { return }
                 agentPreferences = [:]
                 appModel.present(error)
             }
@@ -818,10 +819,7 @@ struct JobChatView: View {
 
                 ChatComposerInput(placeholder: "继续对话…", text: $draft, focus: $composerFocused)
 
-                Divider()
-                    .overlay(QuartetTheme.divider.opacity(0.7))
-
-                WrappingHStack(spacing: 7, rowAlignment: .center) {
+                ChatComposerToolbar {
                     composerContext
 
                     ComposerMetadataChip(
@@ -855,14 +853,12 @@ struct JobChatView: View {
                             composerFocused = false
                             confirmsStop = true
                         } label: {
-                            Image(systemName: "stop.fill")
-                                .font(.chat(.compact, weight: .bold))
-                                .foregroundStyle(QuartetTheme.onAccent)
-                                .frame(width: 30, height: 30)
-                                .background(
-                                    QuartetTheme.chatStop,
-                                    in: RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                )
+                            ChatComposerActionIcon(
+                                icon: "stop.fill",
+                                foreground: QuartetTheme.onAccent,
+                                background: QuartetTheme.chatStop,
+                                weight: .bold
+                            )
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("停止生成")
@@ -891,9 +887,6 @@ struct JobChatView: View {
 
                     composerAgentUsage
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 9)
                 .simultaneousGesture(TapGesture().onEnded { composerFocused = false })
 
                 if workspaceName != nil || workspaceWorkdir != nil {
@@ -910,10 +903,7 @@ struct JobChatView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.top, 10)
-        .padding(.bottom, 20)
-        .background(.thinMaterial)
+        .chatComposerDock()
     }
 
     private var composerContext: some View {
@@ -932,6 +922,8 @@ struct JobChatView: View {
                     text: modelDisplayLabel,
                     accessibilityLabel: "模型，\(modelDisplayLabel)"
                 )
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .disabled(availableModels.isEmpty || changingACPConfiguration)
@@ -949,6 +941,8 @@ struct JobChatView: View {
                         text: thoughtLevel,
                         accessibilityLabel: thoughtLevelAccessibilityLabel
                     )
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .disabled(!canSelectThoughtLevel)

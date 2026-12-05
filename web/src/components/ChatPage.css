@@ -10,41 +10,6 @@
   max-width: 100%;
 }
 
-.home-content {
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-  max-width: 1360px;
-  margin: 0 auto;
-  flex: 1;
-  min-height: 0;
-  overflow: hidden;
-  padding: 16px 24px 24px;
-}
-
-.home-center-status {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  min-height: 0;
-  padding: 24px 16px;
-  color: #5d6c62;
-  font-size: 13px;
-}
-
-.home-center-spinner {
-  color: var(--accent);
-  animation: spin 0.9s linear infinite;
-  flex-shrink: 0;
-}
-
-.home-center-text {
-  letter-spacing: 0.2px;
-}
-
 .home-header {
   display: flex;
   flex-direction: column;
@@ -53,114 +18,15 @@
   text-align: center;
 }
 
-.home-input-wrapper {
-  width: 100%;
-  background: color-mix(in srgb, var(--surface) 94%, transparent);
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  overflow: visible;
-  box-shadow:
-    0 1px 2px rgba(20, 32, 25, 0.04),
-    var(--shadow-soft);
-  transition: border-color 0.2s, box-shadow 0.2s, transform 0.2s;
-  flex-shrink: 0;
-  margin-top: auto;
-}
-
-/* Outer container that keeps the input aligned (max-width + padding) with
- * .home-content when the wrapper lives outside it, mirroring the
- * .chat-input-container / .chat-input-wrapper pairing used in ChatInput. */
 .home-input-container {
+  --composer-input-font-size: var(--text-compact-input);
   width: 100%;
   max-width: 1360px;
-  margin: 0 auto;
-  padding: 0 24px 24px;
+  margin: auto auto 0;
+  padding: 0 24px 12px;
   flex-shrink: 0;
   min-width: 0;
   box-sizing: border-box;
-}
-
-.home-input-wrapper:focus-within {
-  border-color: var(--accent);
-  box-shadow:
-    0 1px 2px rgba(20, 32, 25, 0.04),
-    0 10px 30px var(--accent-soft),
-    0 0 0 3px var(--accent-ring);
-}
-
-.home-input {
-  /* See .chat-input for why block + full width are explicit. */
-  display: block;
-  width: 100%;
-  border: none;
-  background: transparent;
-  font-size: var(--text-compact-input);
-  line-height: 1.6;
-  resize: none;
-  outline: none;
-  min-height: 24px;
-  max-height: 200px;
-  padding: 16px 18px;
-  font-family: inherit;
-  box-sizing: border-box;
-  scrollbar-width: none;
-  /* Text is painted by .chat-input-backdrop (skill chips, see SlashCompletion);
-     the textarea itself only shows the caret and selection. */
-  color: transparent;
-  caret-color: var(--fg);
-  position: relative;
-  z-index: 1;
-}
-
-/* Home-page metrics for the shared highlight backdrop (base styles live in
-   ChatInput.css's .chat-input-backdrop); must mirror .home-input exactly.
-   Keep this selector more specific than the base rule: ChatInput.css can be
-   injected later as an async chunk, so source/load order is not stable. */
-.chat-input-backdrop.home-input-backdrop {
-  padding: 16px 18px;
-  font-size: var(--text-compact-input);
-}
-
-.home-input::placeholder {
-  font-size: inherit;
-}
-
-.chat-input-editor:has(.home-input:disabled) .chat-input-backdrop {
-  opacity: 0.6;
-}
-
-/* Hide the textarea's scrollbar on every engine: a classic (layout-consuming)
-   scrollbar steals ~15px of content width, so the textarea wraps earlier than
-   the highlight backdrop and the caret drifts right of the painted text. */
-.home-input::-webkit-scrollbar {
-  width: 0;
-  height: 0;
-}
-
-.home-input:disabled {
-  cursor: not-allowed;
-  opacity: 0.6;
-}
-
-.home-input-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 10px 14px;
-  border-top: 1px solid #e7eee9;
-}
-
-.home-input-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.home-input-options {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  position: relative;
 }
 
 .home-agent-loading {
@@ -314,46 +180,17 @@
   background: rgba(0, 0, 0, 0.06);
 }
 
-.home-job-list-title {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--fg);
-  line-height: 1.35;
+.panel-dialog.home-job-list-dialog {
+  max-width: min(94vw, 1040px);
+  height: min(680px, 85dvh);
 }
-
-.home-job-list-count {
-  display: inline-flex;
-  align-items: center;
-  min-height: 22px;
-  padding: 1px 8px;
-  border-radius: 999px;
-  background: #edf3ee;
-  color: #5d6c62;
-  font-size: 9px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-/* Job History Section — Compact List */
 
 .home-job-list {
   display: flex;
   flex-direction: column;
-  width: 100%;
-  flex: 0 0 auto;
+  flex: 1;
   min-height: 0;
-  margin-bottom: 16px;
-  border-top: 1px solid rgba(0, 0, 0, 0.06);
-  padding-top: 0;
-}
-
-.home-job-list.expanded {
-  flex: 1 1 0;
-}
-
-/* Leave room for the centered loading or offline indicator when there are no jobs. */
-.home-content:is([data-home-state='loading'], [data-home-state='offline']) .home-job-list[data-empty] {
-  flex: 0 0 auto;
+  padding: 0 18px 12px;
 }
 
 .home-job-list-header {
@@ -361,160 +198,52 @@
   flex: none;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 0;
-  padding: 8px 4px;
-  user-select: none;
-  background: rgba(248, 250, 252, 0.7);
-  -webkit-backdrop-filter: saturate(160%) blur(8px);
-  backdrop-filter: saturate(160%) blur(8px);
-  border-bottom: 1px solid rgba(15, 23, 42, 0.07);
-  min-width: 0;
-  overflow: hidden;
-}
-
-.home-job-list-title {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  min-height: 42px;
+  padding: 6px 4px;
+  border-bottom: 1px solid var(--border);
 }
 
 .home-job-list-count {
-  margin-inline-start: 6px;
+  display: inline-flex;
+  align-items: center;
+  min-height: 22px;
+  padding: 1px 8px;
+  border-radius: 7px;
+  background: var(--elevated);
+  color: var(--muted);
+  font-size: 9px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
   text-transform: uppercase;
-}
-
-.home-job-list-chevron {
-  transition: transform 0.2s;
-  flex-shrink: 0;
-  color: #87958b;
-}
-
-.home-job-list-title[aria-expanded='true'] .home-job-list-chevron {
-  transform: rotate(90deg);
 }
 
 .home-job-list-filter {
   display: flex;
   align-items: center;
-  gap: 12px;
-  margin-left: auto;
-  margin-right: 8px;
-  flex-shrink: 1;
-  min-width: 0;
-}
-
-.home-job-ws-filter {
-  position: relative;
-  display: flex;
-  align-items: center;
   gap: 6px;
   min-width: 0;
-}
-
-.home-job-ws-filter-trigger {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 22px;
-  padding: 0 8px;
-  border-radius: 6px;
-  border: 1px solid #d5dfd7;
-  background: var(--surface);
-  color: #344338;
-  font-size: 11px;
-  font-weight: 500;
-  cursor: pointer;
-  max-width: 180px;
-  min-width: 0;
-  transition: background 0.15s, border-color 0.15s;
-}
-
-.home-job-ws-filter-trigger:hover {
-  background: #f9fafb;
-  border-color: #cdd9d0;
-}
-
-.home-job-ws-filter-trigger.active {
-  border-color: #b7dfc1;
-  background: #edf9f0;
-  color: #166534;
-}
-
-.home-job-ws-filter-dot {
-  width: 6px;
-  height: 10px;
-  border-radius: 2px;
-  flex-shrink: 0;
-}
-
-.home-job-ws-filter-text {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  min-width: 0;
-}
-
-.home-job-ws-filter-dropdown {
-  min-width: 220px;
-  max-width: 320px;
-  max-height: 320px;
-  overflow-y: auto;
-  background: var(--surface);
-  border: 1px solid #d5dfd7;
-  border-radius: 8px;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.1);
-  padding: 4px 0;
-}
-
-.home-job-ws-filter-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 10px;
-  font-size: 13px;
-  color: #1b2920;
-  cursor: pointer;
-}
-
-.home-job-ws-filter-item:hover {
-  background-color: #edf3ee;
-}
-
-.home-job-ws-filter-item.active {
-  background-color: #edf9f0;
-  color: #166534;
-}
-
-.home-job-ws-filter-item-color {
-  width: 6px;
-  height: 14px;
-  border-radius: 3px;
-  flex-shrink: 0;
-}
-
-.home-job-ws-filter-item-title {
-  font-weight: 500;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  min-width: 0;
-}
-
-.home-job-filter-label {
+  color: var(--muted);
   font-size: 9.5px;
-  color: #738077;
-  white-space: nowrap;
-  user-select: none;
+}
+
+.home-job-list-filter select {
+  min-width: 0;
+  max-width: 200px;
+  min-height: var(--compact-control-height);
+  padding: 4px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--fg);
+  font-size: var(--text-compact-input);
 }
 
 .home-job-history-body {
   display: flex;
   flex-direction: column;
+  flex: 1;
   gap: 8px;
   min-height: 0;
   overflow-y: auto;
@@ -889,45 +618,29 @@
 }
 
 @media (max-width: 768px) {
-  .home-content {
-    padding: 8px 12px 12px;
-    max-width: 100%;
-    overflow-x: hidden;
+  .panel-dialog.home-job-list-dialog {
+    max-width: calc(100% - 20px);
+    height: 80dvh;
+    max-height: 80dvh;
+    border-radius: var(--radius-sheet);
+  }
+
+  .home-job-list-dialog .panel-dialog-header {
+    min-height: 54px;
+    padding: 8px 14px;
+    border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+  }
+
+  .home-job-list {
+    padding-inline: 10px;
   }
 
   .home-input-container {
-    padding: 0 12px max(env(safe-area-inset-bottom, 0px), 12px);
+    padding: 0 12px calc(6px + env(safe-area-inset-bottom, 0px));
   }
 
   .home-header {
     margin-bottom: 20px;
-  }
-
-  .home-input {
-    padding: 12px 14px;
-  }
-
-  .chat-input-backdrop.home-input-backdrop {
-    padding: 12px 14px;
-  }
-
-  .home-input-footer {
-    padding: 6px 8px;
-    flex-wrap: wrap;
-    gap: 6px;
-    align-items: center;
-  }
-
-  .home-input-options {
-    gap: 3px;
-    flex: 1;
-    min-width: 0;
-    flex-wrap: wrap;
-  }
-
-  .home-input-actions {
-    gap: 6px;
-    flex-shrink: 0;
   }
 
   .model-tag.home-agent-empty-trigger {
@@ -955,41 +668,6 @@
 
   .workdir-path {
     font-size: 11px;
-  }
-
-  .home-job-list {
-    margin-bottom: 8px;
-    overflow-x: hidden;
-  }
-
-  .home-job-list-header {
-    gap: 6px;
-    flex-wrap: wrap;
-  }
-
-  .home-job-list-count {
-    margin-inline-start: 0;
-  }
-
-  .home-job-list-filter {
-    gap: 8px;
-    flex-wrap: nowrap;
-    justify-content: space-between;
-    flex-basis: 100%;
-    margin-left: 0;
-    margin-right: 0;
-  }
-
-  .home-job-ws-filter {
-    flex: 1 1 auto;
-    min-width: 0;
-  }
-
-  .home-job-ws-filter-trigger {
-    max-width: none;
-    flex: 1 1 auto;
-    min-width: 0;
-    padding: 0 6px;
   }
 
   /* Two-line layout comes from the <=1200px block; only the phone-sized

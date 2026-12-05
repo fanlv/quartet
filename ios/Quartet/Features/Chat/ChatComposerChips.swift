@@ -16,6 +16,14 @@ struct ChatComposerCard<Content: View>: View {
     }
 }
 
+extension View {
+    func chatComposerDock() -> some View {
+        padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(.thinMaterial)
+    }
+}
+
 struct ChatComposerInput: View {
     let placeholder: LocalizedStringKey
     @Binding var text: String
@@ -28,9 +36,27 @@ struct ChatComposerInput: View {
             .lineLimit(1...6)
             .focused(focus)
             .padding(.horizontal, 15)
-            .padding(.vertical, 14)
-            .frame(minHeight: 54, alignment: .topLeading)
+            .padding(.vertical, 10)
+            .frame(minHeight: 44, alignment: .topLeading)
             .accessibilityIdentifier(identifier)
+    }
+}
+
+struct ChatComposerToolbar<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Divider()
+                .overlay(QuartetTheme.divider.opacity(0.7))
+
+            WrappingHStack(spacing: 7, rowAlignment: .center) {
+                content
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 2)
+        }
     }
 }
 
@@ -46,6 +72,8 @@ struct ChatComposerActionIcon: View {
             .foregroundStyle(foreground)
             .frame(width: 30, height: 30)
             .background(background, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
     }
 }
 
@@ -56,7 +84,6 @@ struct ChatComposerAttachmentButton: View {
     let onCamera: () -> Void
     let onFile: () -> Void
     var identifier = "chat-attachment-menu"
-    var tapSize: CGFloat = 30
 
     @State private var isPresented = false
 
@@ -70,8 +97,6 @@ struct ChatComposerAttachmentButton: View {
                 foreground: hasAttachments ? QuartetTheme.accent : QuartetTheme.secondaryText,
                 weight: .bold
             )
-            .frame(minWidth: tapSize, minHeight: tapSize)
-            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel("更多附件来源")

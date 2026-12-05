@@ -90,7 +90,7 @@ test('creates and runs a Prompt timer in Web and opens its archived Job from the
   const name = `Browser Prompt ${randomUUID()}`
   await page.addInitScript(() => localStorage.setItem('quartet-language', 'en'))
   await page.goto('/')
-  await expect(page.getByTestId('home-job-history')).toBeVisible()
+  await expect(page.getByTestId('task-list-button')).toBeVisible()
   await expect(page.getByText('Scheduled Tasks', { exact: true })).toHaveCount(0)
   await expect(page.getByLabel('Hide scheduled tasks')).toHaveCount(0)
   await page.getByRole('button', { name: 'Timer management' }).click()
@@ -174,7 +174,7 @@ test('creates and runs a Prompt timer in Web and opens its archived Job from the
   const measured = await executions(request, schedule.id)
   expect(measured.map(entry => entry.id)).toEqual(results.map(entry => entry.id).reverse())
   await page.goto('/')
-  await expect(page.getByTestId('home-job-history')).toBeVisible()
+  await expect(page.getByTestId('task-list-button')).toBeVisible()
   await expect(page.getByText(name, { exact: true })).toHaveCount(0)
 })
 

@@ -3,11 +3,15 @@ import UIKit
 
 struct JobsView: View {
     enum Destination: Hashable {
-        case list
         case graphLaunch
         case job(ChatRoute)
         case jobDetail(JobSummary)
         case taskPush(TaskPushDestination)
+    }
+
+    private enum TaskListSelection {
+        case destination(Destination)
+        case homeChat(route: ChatRoute, scope: HomeScope)
     }
 
     fileprivate struct HomeScope: Equatable {
@@ -40,9 +44,11 @@ struct JobsView: View {
     @Environment(\.mainTabBarInset) private var mainTabBarInset
     @Binding var path: [Destination]
     @Binding var homeSelection: HomeSelection?
+    @Binding var presentsTaskList: Bool
     @State private var homeWorkspaceOverride: HomeScope?
     @State private var homeRestoreFailure: (request: HomeRestoreRequest, error: Error)?
     @State private var homeRestoreAttempt: UInt = 0
+    @State private var taskListSelection: TaskListSelection?
     @State private var actionPresentation: JobActionPresentation?
     @State private var presentsConnectionStatus = false
     @State private var presentsHomeWorkspaceSelector = false
@@ -54,12 +60,10 @@ struct JobsView: View {
             homePage
                 .navigationDestination(for: Destination.self) { destination in
                     switch destination {
-                    case .list:
-                        taskListPage
                     case .graphLaunch:
                         GraphWorkflowLaunchView { route in
                             guard path.last == .graphLaunch else { return }
-                            path = [.list, .job(route)]
+                            path = [.job(route)]
                         }
                         .quartetNavigationTitle("创建 Graph Workflow 任务")
                         .quartetPlainNavigationBackButton()
@@ -79,6 +83,9 @@ struct JobsView: View {
         }
         .toolbarBackground(QuartetTheme.canvas, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
+        .sheet(isPresented: $presentsTaskList, onDismiss: taskListDismissed) {
+            taskListSheet
+        }
         .sheet(isPresented: $presentsConnectionStatus) {
             DashboardConnectionView()
                 .environmentObject(model)
@@ -95,6 +102,51 @@ struct JobsView: View {
             )
             .presentationDetents([.medium, .large])
             .quartetSheetStyle()
+        }
+        // Even when a destination covers the list, keep its shared snapshot fresh.
+        .task(id: dashboardPollingConfiguration) {
+            let configuration = dashboardPollingConfiguration
+            guard configuration.isActive, !model.isRunningUITests else { return }
+            while !Task.isCancelled {
+                do {
+                    try await Task.sleep(for: .seconds(5))
+                } catch {
+                    return
+                }
+                guard !Task.isCancelled else { return }
+                await model.pollDashboard()
+            }
+        }
+        .onChange(of: model.taskPushDestination?.id) { _, destinationID in
+            guard destinationID != nil else { return }
+            taskListSelection = nil
+            presentsConnectionStatus = false
+            presentsHomeWorkspaceSelector = false
+        }
+        .onChange(of: path) { previous, current in
+            guard previous.count > current.count else { return }
+            switch previous.first {
+            case .taskPush(let destination):
+                model.dismissTaskPushDestination(destination)
+            case .graphLaunch, .job:
+                if current.isEmpty { presentsTaskList = true }
+            default:
+                break
+            }
+            Task { await model.reloadJobs() }
+        }
+    }
+
+    private var taskListSheet: some View {
+        NavigationStack {
+            taskListPage
+        }
+        .toolbarBackground(QuartetTheme.canvas, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
+        .presentationDetents([.medium, .large])
+        .quartetSheetStyle()
+        .sheet(item: $model.presentedError) { error in
+            ErrorDetailView(error: error)
         }
         .sheet(isPresented: $presentsListWorkspaceSelector) {
             WorkspaceLaunchPicker(
@@ -140,34 +192,35 @@ struct JobsView: View {
             .presentationDetents([.medium])
             .quartetSheetStyle()
         }
-        // Even when a destination covers the list, keep its shared snapshot fresh.
-        .task(id: dashboardPollingConfiguration) {
-            let configuration = dashboardPollingConfiguration
-            guard configuration.isActive, !model.isRunningUITests else { return }
-            while !Task.isCancelled {
-                do {
-                    try await Task.sleep(for: .seconds(5))
-                } catch {
-                    return
-                }
-                guard !Task.isCancelled else { return }
-                await model.pollDashboard()
+    }
+
+    private func taskListDismissed() {
+        let selection = taskListSelection
+        taskListSelection = nil
+        presentsListWorkspaceSelector = false
+        actionPresentation = nil
+        guard path.isEmpty, model.taskPushDestination == nil else { return }
+        switch selection {
+        case .destination(let destination):
+            path.append(destination)
+            return
+        case .homeChat(let route, let scope):
+            if scope.account == model.conversationHomeAccount,
+               model.workspaces.contains(where: { $0.id == scope.workspaceID }),
+               activeHomeSelection?.chat?.route.summary.id != route.summary.id {
+                selectHomeWorkspace(scope.workspaceID)
+                showHomeChat(route, in: scope)
             }
+        case nil:
+            break
         }
-        .onChange(of: model.taskPushDestination?.id) { _, destinationID in
-            guard destinationID != nil else { return }
-            presentsConnectionStatus = false
-            presentsHomeWorkspaceSelector = false
-            presentsListWorkspaceSelector = false
-            actionPresentation = nil
-        }
-        .onChange(of: path) { previous, current in
-            guard previous.count > current.count else { return }
-            if case .taskPush(let destination) = previous.first {
-                model.dismissTaskPushDestination(destination)
-            }
-            Task { await model.reloadJobs() }
-        }
+        Task { await model.reloadJobs() }
+    }
+
+    private func selectFromTaskList(_ selection: TaskListSelection) {
+        // Start the destination's view tasks after the sheet is dismissed.
+        taskListSelection = selection
+        presentsTaskList = false
     }
 
     private var homePage: some View {
@@ -195,7 +248,7 @@ struct JobsView: View {
                         }
                         toolbarButton("任务列表", icon: "list.bullet", identifier: "task-list-button") {
                             quartetDismissKeyboard()
-                            path.append(.list)
+                            presentsTaskList = true
                         }
                         .disabled(activeHomeSelection?.isCreating == true)
 
@@ -354,35 +407,21 @@ struct JobsView: View {
                 sectionHeader
                 jobList
             }
+            .padding(.bottom, 12)
         }
+        .accessibilityIdentifier("task-list-scroll")
+        .accessibilityAction(.escape) { presentsTaskList = false }
         .background(QuartetTheme.canvas)
-        .mainTabBarBottomInset(mainTabBarInset)
-        .navigationTitle("任务列表")
-        .navigationBarTitleDisplayMode(.inline)
-        .quartetPlainNavigationBackButton()
+        .quartetNavigationTitle("任务列表")
         .refreshable { await model.refreshDashboard() }
         .task(id: model.connectionState.isConnected) {
             guard model.connectionState.isConnected else { return }
             await model.refreshAgentCatalog()
         }
         .toolbar {
-            ToolbarItem(placement: .principal) {
-                workspaceSelector(title: selectedWorkspaceTitle, identifier: "workspace-selector") {
-                    presentsListWorkspaceSelector = true
-                }
-            }
-            ToolbarItem(placement: .topBarLeading) {
-                connectionStatusButton
-            }
-            .sharedBackgroundVisibility(.hidden)
             ToolbarItem(placement: .topBarTrailing) {
-                HStack(spacing: 0) {
-                    if model.can("stats.read") {
-                        SystemResourcesCard(inToolbar: true)
-                    }
-                    toolbarButton("创建 Graph Workflow 任务", icon: "point.3.connected.trianglepath.dotted", identifier: "new-graph-workflow-button") {
-                        path.append(.graphLaunch)
-                    }
+                toolbarButton("创建 Graph Workflow 任务", icon: "point.3.connected.trianglepath.dotted", identifier: "new-graph-workflow-button") {
+                    selectFromTaskList(.destination(.graphLaunch))
                 }
             }
             .sharedBackgroundVisibility(.hidden)
@@ -530,7 +569,7 @@ struct JobsView: View {
     private var sectionHeader: some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 10) {
-                sectionTitle
+                listWorkspaceSelector
                 scheduledJobsToggle
                 Spacer(minLength: 0)
                 activeJobsFilter
@@ -538,7 +577,7 @@ struct JobsView: View {
 
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 10) {
-                    sectionTitle
+                    listWorkspaceSelector
                     Spacer(minLength: 8)
                     activeJobsFilter
                 }
@@ -550,11 +589,10 @@ struct JobsView: View {
         .padding(.bottom, 10)
     }
 
-    private var sectionTitle: some View {
-        Text("最近任务")
-            .font(.quartet(.regular, weight: .semibold))
-            .foregroundStyle(QuartetTheme.primaryText)
-            .fixedSize(horizontal: true, vertical: false)
+    private var listWorkspaceSelector: some View {
+        workspaceSelector(title: selectedWorkspaceTitle, identifier: "workspace-selector") {
+            presentsListWorkspaceSelector = true
+        }
     }
 
     private var scheduledJobsToggle: some View {
@@ -638,15 +676,11 @@ struct JobsView: View {
         guard job.mode == "interactive" || job.mode == nil,
               let workspaceID = job.workspaceId, model.workspaces.contains(where: { $0.id == workspaceID }),
               let account = model.conversationHomeAccount else {
-            path.append(.job(route))
+            selectFromTaskList(.destination(.job(route)))
             return
         }
         let scope = HomeScope(account: account, workspaceID: workspaceID)
-        if activeHomeSelection?.chat?.route.summary.id != job.id {
-            selectHomeWorkspace(workspaceID)
-            showHomeChat(route, in: scope)
-        }
-        path.removeAll()
+        selectFromTaskList(.homeChat(route: route, scope: scope))
     }
 
     private func chatRoute(for job: JobSummary) -> ChatRoute {

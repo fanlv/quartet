@@ -19,8 +19,10 @@ import { fileMentionPrompt } from '../utils/fileMentions';
 import { slashCompletionKeyDown, useSlashCompletion } from '../utils/slashCompletion';
 import { AgentUsageCard } from './AgentUsageCard';
 import { AgentPicker, ModelPicker } from './AgentModelPicker';
-import { ClockIcon, ConfigurationIcon } from './ComposerIcons';
+import { ClockIcon, ConfigurationIcon, SendIcon } from './ComposerIcons';
 import { HomeNavigation } from './HomeNavigation';
+import { PanelDialog } from './PanelDialog';
+import { TimerDialog } from './TimerDialog';
 import { MessagePresetHistoryMenu, type SentMessageHistoryItem } from './MessagePresetHistoryMenu';
 import { copyToClipboard } from '../utils/clipboard';
 import { useIsMobile } from '../hooks/useIsMobile';
@@ -515,16 +517,6 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
   useEffect(() => {
     try { localStorage.setItem('home_filter_workspace_id', filterWorkspaceId); } catch { /* ignore */ }
   }, [filterWorkspaceId]);
-  const [wsFilterOpen, setWsFilterOpen] = useState(false);
-  const wsFilterRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!wsFilterOpen) return;
-    const onDocClick = (e: MouseEvent) => {
-      if (!wsFilterRef.current?.contains(e.target as Node)) setWsFilterOpen(false);
-    };
-    document.addEventListener('mousedown', onDocClick);
-    return () => document.removeEventListener('mousedown', onDocClick);
-  }, [wsFilterOpen]);
 
   const [allWorkspaces, setAllWorkspaces] = useState<WorkspaceInfo[]>([]);
   useEffect(() => {
@@ -619,12 +611,13 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
     disabled: !canReadJobs || !connected,
     refreshKey,
   });
-  const [jobHistoryExpanded, setJobHistoryExpanded] = useState(true);
+  const [jobListOpen, setJobListOpen] = useState(false);
+  const jobListScrollRef = useRef<HTMLDivElement>(null);
   const loadMoreSentinelRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const el = loadMoreSentinelRef.current;
-    if (!el || !hasMoreJobs || isLoadingMoreJobs || !jobHistoryExpanded) return;
+    if (!el || !hasMoreJobs || isLoadingMoreJobs || !jobListOpen) return;
     if (typeof IntersectionObserver === 'undefined') return;
     const observer = new IntersectionObserver(
       (entries) => {
@@ -632,11 +625,11 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
           void loadMoreJobs();
         }
       },
-      { rootMargin: '200px 0px' }
+      { root: jobListScrollRef.current, rootMargin: '200px 0px' }
     );
     observer.observe(el);
     return () => observer.disconnect();
-  }, [hasMoreJobs, isLoadingMoreJobs, jobHistoryExpanded, loadMoreJobs]);
+  }, [hasMoreJobs, isLoadingMoreJobs, jobListOpen, loadMoreJobs]);
 
   const composerLocked = isInitializing || !jobEnable || !connected;
   const fileMention = useFileMention({
@@ -891,6 +884,7 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
   }, [jobs]);
 
   const handleJobSelect = useCallback((jobId: string, workspaceId?: string) => {
+    setJobListOpen(false);
     onSelectJob?.(jobId, workspaceId);
   }, [onSelectJob]);
 
@@ -1228,166 +1222,95 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
         jobListCache={jobListCache}
         onOpenSettings={onOpenSettings}
         onOpenStats={onOpenStats}
+        onOpenJobList={canReadJobs ? () => setJobListOpen(true) : undefined}
         onOpenGraph={onOpenGraph}
         onOpenTimers={onOpenTimers}
         onOpenPushMessages={onOpenPushMessages}
       />
 
-      <div
-        className="home-content"
-        data-testid="home-content"
-        data-home-state={
-          !connected
-            ? 'offline'
-            : isLoadingJobs
-              ? 'loading'
-              : jobs.length === 0
-                ? 'empty'
-                : 'ready'
-        }
-      >
-        <div className={`home-job-list ${jobHistoryExpanded ? 'expanded' : 'collapsed'}`} data-testid="home-job-history" data-expanded={jobHistoryExpanded ? 'true' : 'false'} data-empty={jobs.length === 0 || undefined}>
-          <div className="home-job-list-header" data-testid="home-job-history-header">
-              <button type="button" className="home-job-list-title" aria-expanded={jobHistoryExpanded} onClick={() => setJobHistoryExpanded(expanded => !expanded)}>
-                <svg className="home-job-list-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true">
-                  <path d="M9 18l6-6-6-6" />
-                </svg>
-                {t('home.jobHistory')}
-                <span className="home-job-list-count" data-testid="home-job-history-count">{t('home.jobCount', { count: jobs.length })}</span>
-              </button>
-              <div className="home-job-list-filter">
-                {allWorkspaces.length > 0 && (
-                  <div className="home-job-ws-filter" ref={wsFilterRef}>
-                    <span className="home-job-filter-label">{isMobile ? t('home.filterByWorkspaceShort') : t('home.filterByWorkspace')}</span>
-                    <button
-                      type="button"
-                      className={`home-job-ws-filter-trigger ${filterWorkspaceId ? 'active' : ''}`}
-                      onClick={() => setWsFilterOpen((v) => !v)}
-                      title={filterWorkspaceId ? (wsNameById.get(filterWorkspaceId) || filterWorkspaceId) : t('home.allWorkspaces')}
-                      aria-expanded={wsFilterOpen}
-                    >
-                      {filterWorkspaceId && (
-                        <span
-                          className="home-job-ws-filter-dot"
-                          style={{ backgroundColor: workspaceColor(filterWorkspaceId) }}
-                          aria-hidden
+      {jobListOpen && (
+        <PanelDialog
+          title={t('home.jobHistory')}
+          onClose={() => setJobListOpen(false)}
+          className="home-job-list-dialog"
+          testId="home-job-history"
+        >
+          <div className="home-job-list" data-testid="home-job-history">
+            <div className="home-job-list-header">
+              <span className="home-job-list-count">{t('home.jobCount', { count: jobs.length })}</span>
+              {(allWorkspaces.length > 0 || filterWorkspaceId) && (
+                <label className="home-job-list-filter">
+                  <span>{isMobile ? t('home.filterByWorkspaceShort') : t('home.filterByWorkspace')}</span>
+                  <select value={filterWorkspaceId} onChange={(event) => setFilterWorkspaceId(event.target.value)}>
+                    <option value="">{t('home.allWorkspaces')}</option>
+                    {filterWorkspaceId && !wsNameById.has(filterWorkspaceId) && (
+                      <option value={filterWorkspaceId}>{filterWorkspaceId}</option>
+                    )}
+                    {allWorkspaces.map((ws) => (
+                      <option key={ws.id} value={ws.id}>{ws.title || ws.id}</option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </div>
+            <div className="home-job-history-body" ref={jobListScrollRef} data-testid="home-job-history-body">
+              {showJobsLoading ? (
+                <div className="home-job-history-empty" role="status">{t('home.loading')}</div>
+              ) : jobsByDay.length === 0 && (
+                <div className="home-job-history-empty">
+                  {connected ? t('home.noJobsInWorkspace') : t('connection.cache.empty')}
+                </div>
+              )}
+              {jobsByDay.map(group => {
+                const dayStats = dailyStats[group.dayKey];
+                const dayStatsLabel = dayStats && (dayStats.totalMs > 0 || dayStats.turnCount > 0)
+                  ? `${formatStatsDuration(dayStats.totalMs)} · ${t('home.dayStatsTurns', { count: dayStats.turnCount })}`
+                  : '';
+                return (
+                  <section key={group.dayKey} className="home-job-day-group">
+                    <div className="home-job-day-divider">
+                      <span className="home-job-day-divider-text">{formatJobDayLabel(group.dayKey, i18n.resolvedLanguage || i18n.language)}</span>
+                      {dayStatsLabel && <span className="home-job-day-divider-stats" title={dayStatsLabel}>{dayStatsLabel}</span>}
+                      <span className="home-job-day-divider-count">{group.items.length}</span>
+                    </div>
+                    <div className="home-job-history-rows">
+                      {group.items.map(job => (
+                        <JobHistoryRow
+                          key={job.id}
+                          job={job}
+                          modelLabel={getJobModelLabel(job)}
+                          workspaceName={job.workspaceId ? wsNameById.get(job.workspaceId) || job.workspaceId : undefined}
+                          onSelect={handleJobSelect}
+                          onPin={canManageJobs ? handleJobPinClick : undefined}
+                          onDelete={canManageJobs ? handleJobDeleteClick : undefined}
                         />
-                      )}
-                      <span className="home-job-ws-filter-text">
-                        {filterWorkspaceId ? (wsNameById.get(filterWorkspaceId) || filterWorkspaceId) : t('home.allWorkspaces')}
-                      </span>
-                      <span className="dropdown-chevron" aria-hidden="true" />
-                    </button>
-                    {wsFilterOpen && wsFilterRef.current && createPortal(
-                      (() => {
-                        const rect = wsFilterRef.current.getBoundingClientRect();
-                        return (
-                          <div
-                            className="home-job-ws-filter-dropdown"
-                            onMouseDown={(e) => e.stopPropagation()}
-                            onClick={(e) => e.stopPropagation()}
-                            style={{
-                              position: 'fixed',
-                              left: Math.max(8, rect.right - 260),
-                              top: rect.bottom + 4,
-                              zIndex: 9999,
-                            }}
-                          >
-                            <div
-                              className={`home-job-ws-filter-item ${!filterWorkspaceId ? 'active' : ''}`}
-                              onClick={() => { setFilterWorkspaceId(''); setWsFilterOpen(false); }}
-                            >
-                              <span className="home-job-ws-filter-item-title">{t('home.allWorkspaces')}</span>
-                            </div>
-                            {allWorkspaces.map((ws) => (
-                              <div
-                                key={ws.id}
-                                className={`home-job-ws-filter-item ${ws.id === filterWorkspaceId ? 'active' : ''}`}
-                                onClick={() => { setFilterWorkspaceId(ws.id); setWsFilterOpen(false); }}
-                                title={ws.workdir}
-                              >
-                                <span
-                                  className="home-job-ws-filter-item-color"
-                                  style={{ backgroundColor: workspaceColor(ws) }}
-                                />
-                                <span className="home-job-ws-filter-item-title">{ws.title || ws.id}</span>
-                              </div>
-                            ))}
-                          </div>
-                        );
-                      })(),
-                      document.body
-                    )}
-                  </div>
-                )}
-              </div>
+                      ))}
+                    </div>
+                  </section>
+                );
+              })}
+              {hasMoreJobs && (
+                <div className="home-job-loadmore" ref={loadMoreSentinelRef}>
+                  {isLoadingMoreJobs && (
+                    <svg
+                      className="home-job-loadmore-spinner"
+                      width="20"
+                      height="20"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      aria-label={t('home.loading')}
+                    >
+                      <path d="M21 12a9 9 0 1 1-6.219-8.56" />
+                    </svg>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
-          {jobHistoryExpanded && (
-              <div className="home-job-history-body" data-testid="home-job-history-body">
-                {connected && jobsByDay.length === 0 && !showJobsLoading && (
-                  <div className="home-job-history-empty">
-                    {t('home.noJobsInWorkspace')}
-                  </div>
-                )}
-                {jobsByDay.map(group => {
-                  const dayStats = dailyStats[group.dayKey];
-                  const dayStatsLabel = dayStats && (dayStats.totalMs > 0 || dayStats.turnCount > 0)
-                    ? `${formatStatsDuration(dayStats.totalMs)} · ${t('home.dayStatsTurns', { count: dayStats.turnCount })}`
-                    : '';
-                  return (
-                    <section key={group.dayKey} className="home-job-day-group">
-                      <div className="home-job-day-divider">
-                        <span className="home-job-day-divider-text">{formatJobDayLabel(group.dayKey, i18n.resolvedLanguage || i18n.language)}</span>
-                        {dayStatsLabel && <span className="home-job-day-divider-stats" title={dayStatsLabel}>{dayStatsLabel}</span>}
-                        <span className="home-job-day-divider-count">{group.items.length}</span>
-                      </div>
-                      <div className="home-job-history-rows">
-                        {group.items.map(job => (
-                          <JobHistoryRow
-                            key={job.id}
-                            job={job}
-                            modelLabel={getJobModelLabel(job)}
-                            workspaceName={job.workspaceId ? wsNameById.get(job.workspaceId) || job.workspaceId : undefined}
-                            onSelect={handleJobSelect}
-                            onPin={canManageJobs ? handleJobPinClick : undefined}
-                            onDelete={canManageJobs ? handleJobDeleteClick : undefined}
-                          />
-                        ))}
-                      </div>
-                    </section>
-                  );
-                })}
-                {hasMoreJobs && (
-                  <div className="home-job-loadmore" ref={loadMoreSentinelRef}>
-                    {isLoadingMoreJobs && (
-                      <svg
-                        className="home-job-loadmore-spinner"
-                        width="20"
-                        height="20"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2"
-                        aria-label="加载中"
-                      >
-                        <path d="M21 12a9 9 0 1 1-6.219-8.56" />
-                      </svg>
-                    )}
-                  </div>
-                )}
-              </div>
-          )}
-        </div>
-
-        {showJobsLoading && (
-          <div className="home-center-status" data-testid="home-center-status" data-home-center-status="loading">
-            <svg className="home-center-spinner" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-              <path d="M21 12a9 9 0 11-6.219-8.56" />
-            </svg>
-            <span className="home-center-text" data-testid="home-center-status-text">{t('home.loading')}</span>
-          </div>
-        )}
-      </div>
+        </PanelDialog>
+      )}
 
       <div className="home-input-container">
       {connected && acpConfigError && (
@@ -1397,8 +1320,7 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
         </div>
       )}
       <div
-        className={`home-input-wrapper${isDraggingAttachment ? ' attachment-drag-active' : ''}`}
-        style={{ position: 'relative' }}
+        className={`chat-input-wrapper${isDraggingAttachment ? ' attachment-drag-active' : ''}`}
         {...attachmentDropHandlers}
       >
           {isDraggingAttachment && (
@@ -1435,12 +1357,11 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
               input={fileMention.text}
               fileMentions={fileMention.mentions}
               skillNameSet={skillNameSet}
-              className="home-input-backdrop"
               backdropRef={backdropRef}
             />
             <textarea
               ref={textareaRef}
-              className="home-input"
+              className="chat-input"
               value={fileMention.text}
               onChange={handleInputChange}
               onKeyDown={handleKeyDown}
@@ -1476,8 +1397,8 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
             style={{ display: 'none' }}
             onChange={(e) => { handleImageSelect(e.target.files); e.target.value = ''; }}
           />}
-          <div className="home-input-footer">
-            <div className="home-input-options">
+          <div className="chat-input-footer">
+            <div className="chat-input-options">
               {!agentsLoaded ? (
                 <div className="chat-model-selector">
                   <div className="model-tag disabled home-agent-loading" aria-live="polite">
@@ -1669,7 +1590,7 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
                 />
               )}
             </div>
-            <div className="home-input-actions">
+            <div className="chat-input-actions">
               <MessagePresetHistoryMenu
                 workspaceId={workspaceId}
                 disabled={!jobEnable || isInitializing}
@@ -1715,10 +1636,7 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
                 aria-label={t('chat.sendMessage')}
                 data-testid="home-send-button"
               >
-                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2">
-                  <path d="M22 2L11 13" />
-                  <path d="M22 2L15 22L11 13L2 9L22 2Z" />
-                </svg>
+                <SendIcon />
               </button>
             </div>
           </div>
@@ -1829,18 +1747,22 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
       )}
 
       {deleteConfirm && (
-        <div className="delete-confirm-overlay" onClick={() => setDeleteConfirm(null)} data-testid="delete-confirm-overlay">
-          <div className="delete-confirm-dialog" onClick={(e) => e.stopPropagation()} data-testid="delete-confirm-dialog">
-            <div className="delete-confirm-title">Delete Job</div>
-            <div className="delete-confirm-message">
-              Are you sure you want to delete "<strong>{deleteConfirm.title}</strong>"?
-            </div>
-            <div className="delete-confirm-actions">
-              <button className="delete-confirm-cancel" onClick={() => setDeleteConfirm(null)} data-testid="delete-confirm-cancel">Cancel</button>
-              <button className="delete-confirm-ok" onClick={handleJobDeleteConfirm} data-testid="delete-confirm-ok">Delete</button>
-            </div>
-          </div>
-        </div>
+        <TimerDialog
+          title={t('sidebar.deleteJob')}
+          compact
+          busy={false}
+          onClose={() => setDeleteConfirm(null)}
+          onSubmit={(event) => {
+            event.preventDefault();
+            void handleJobDeleteConfirm();
+          }}
+          actions={<>
+            <button type="button" className="timer-button" onClick={() => setDeleteConfirm(null)}>{t('common.cancel')}</button>
+            <button type="submit" className="timer-button timer-button-destructive">{t('common.delete')}</button>
+          </>}
+        >
+          <p>{t('home.confirmDeleteJob', { title: deleteConfirm.title })}</p>
+        </TimerDialog>
       )}
 
     </div>

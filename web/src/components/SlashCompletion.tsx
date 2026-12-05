@@ -62,14 +62,11 @@ export function SlashFloater({ items, activeIdx, onPick, onActiveIdxChange }: {
   );
 }
 
-/** Highlight layer under a transparent-text textarea. Must mirror the
- *  textarea's exact text metrics — page-specific padding/font-size come from
- *  `className` (e.g. .home-input-backdrop overrides). */
-export function ComposerBackdrop({ input, skillNameSet, fileMentions, className, backdropRef }: {
+/** Highlight layer under a transparent-text textarea with matching text metrics. */
+export function ComposerBackdrop({ input, skillNameSet, fileMentions, backdropRef }: {
   input: string;
   skillNameSet: ReadonlySet<string>;
   fileMentions: FileMentionRange[];
-  className?: string;
   backdropRef: RefObject<HTMLDivElement | null>;
 }) {
   const renderSkills = (text: string) => splitSkillSegments(text, skillNameSet).map((segment, index) => (
@@ -80,7 +77,7 @@ export function ComposerBackdrop({ input, skillNameSet, fileMentions, className,
 
   return (
     <div
-      className={`chat-input-backdrop${className ? ` ${className}` : ''}`}
+      className="chat-input-backdrop"
       ref={backdropRef}
       aria-hidden="true"
     >

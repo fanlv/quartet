@@ -308,37 +308,29 @@ struct NewConversationView: View {
                 identifier: "new-conversation-message"
             )
 
-            Divider().overlay(QuartetTheme.divider.opacity(0.7))
+            ChatComposerToolbar {
+                configurationControls
 
-            HStack(alignment: .bottom, spacing: 7) {
-                WrappingHStack(spacing: 4, rowAlignment: .center) {
-                    configurationControls
-
-                    Button {
-                        composerFocused = false
-                        loadSentMessageHistory()
-                        showsMessageLibrary = true
-                    } label: {
-                        ChatComposerActionIcon(icon: "clock.arrow.circlepath")
-                            .frame(minWidth: 44, minHeight: 44)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("预置消息与历史")
-                    .accessibilityHint("打开后可从分组列表中选择")
-                    .accessibilityIdentifier("new-task-message-history")
-
-                    ChatComposerAttachmentButton(
-                        hasAttachments: !pendingAttachments.isEmpty,
-                        dismissKeyboard: { composerFocused = false },
-                        onPhotoLibrary: { showsPhotoPicker = true },
-                        onCamera: requestCameraAccess,
-                        onFile: { showsDocumentPicker = true },
-                        identifier: "new-task-attachment-menu",
-                        tapSize: 44
-                    )
+                Button {
+                    composerFocused = false
+                    loadSentMessageHistory()
+                    showsMessageLibrary = true
+                } label: {
+                    ChatComposerActionIcon(icon: "clock.arrow.circlepath")
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .buttonStyle(.plain)
+                .accessibilityLabel("预置消息与历史")
+                .accessibilityHint("打开后可从分组列表中选择")
+                .accessibilityIdentifier("new-task-message-history")
+
+                ChatComposerAttachmentButton(
+                    hasAttachments: !pendingAttachments.isEmpty,
+                    dismissKeyboard: { composerFocused = false },
+                    onPhotoLibrary: { showsPhotoPicker = true },
+                    onCamera: requestCameraAccess,
+                    onFile: { showsDocumentPicker = true },
+                    identifier: "new-task-attachment-menu"
+                )
 
                 ChatVoiceInputButton(draft: $message) { composerFocused = false }
 
@@ -346,35 +338,28 @@ struct NewConversationView: View {
                     composerFocused = false
                     Task { await create() }
                 } label: {
-                    Group {
-                        if creating {
-                            ProgressView().controlSize(.small)
-                        } else {
-                            ChatComposerActionIcon(
-                                icon: "arrow.up",
-                                foreground: cannotCreate ? QuartetTheme.secondaryText : QuartetTheme.onAccent,
-                                background: cannotCreate ? QuartetTheme.elevated : QuartetTheme.accent,
-                                weight: .bold
-                            )
-                        }
+                    if creating {
+                        ProgressView()
+                            .controlSize(.small)
+                            .frame(width: 44, height: 44)
+                    } else {
+                        ChatComposerActionIcon(
+                            icon: "arrow.up",
+                            foreground: cannotCreate ? QuartetTheme.secondaryText : QuartetTheme.onAccent,
+                            background: cannotCreate ? QuartetTheme.elevated : QuartetTheme.accent,
+                            weight: .bold
+                        )
                     }
-                    .frame(minWidth: 44, minHeight: 44)
-                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .disabled(cannotCreate)
                 .accessibilityLabel(creating ? Text("正在创建…") : Text("发送消息"))
                 .accessibilityIdentifier("new-conversation-create")
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 2)
+            .simultaneousGesture(TapGesture().onEnded { composerFocused = false })
         }
         .disabled(creating)
-        .padding(.horizontal, 12)
-        .padding(.top, 10)
-        .padding(.bottom, 20)
-        .background(.thinMaterial)
+        .chatComposerDock()
     }
 
     private var configurationControls: some View {

@@ -1033,7 +1033,7 @@ test('graph review #42: schedule modal surfaces graph workflow list warnings', a
   })
   await page.goto(`/?workspaceId=${workspace.workspaceId}`)
   await expect(page.getByTestId('auth-gate')).toHaveCount(0)
-  await expect(page.getByTestId('home-content')).toBeVisible({ timeout: 10_000 })
+  await expect(page.getByTestId('home-page')).toBeVisible({ timeout: 10_000 })
 
   await page.getByRole('button', { name: 'Timer management' }).click()
   await page.getByRole('button', { name: 'New timer' }).click()
@@ -2608,7 +2608,7 @@ test('graph review #49: schedule modal displays full save and trigger errors', a
     })
   })
   await page.goto(`/?workspaceId=${workspace.workspaceId}`)
-  await expect(page.getByTestId('home-content')).toBeVisible({ timeout: 10_000 })
+  await expect(page.getByTestId('home-page')).toBeVisible({ timeout: 10_000 })
   await page.getByRole('button', { name: 'Timer management' }).click()
   await page.getByRole('button', { name: 'New timer' }).click()
   await expect(page.getByRole('heading', { name: 'New timer' })).toBeVisible()
