@@ -297,6 +297,12 @@ final class AppModel: ObservableObject {
 
     var isRunningUITests: Bool { uiTestScenario != nil && uiTestScenario != "--ui-testing-live-onboarding" }
 
+#if DEBUG
+    var voiceInputUITestTranscript: String? {
+        uiTestScenario == "--ui-testing-voice-input" ? "这是一段测试语音。" : nil
+    }
+#endif
+
     var seedsImageEditorUITestAttachment: Bool {
 #if DEBUG
         uiTestScenario == "--ui-testing-image-editor"

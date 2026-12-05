@@ -591,6 +591,50 @@ final class QuartetUITests: XCTestCase {
         )
     }
 
+    func testVoiceInputRetriesAndAppendsToTheCurrentDraft() {
+        app.launchArguments = ["--ui-testing-voice-input"]
+        app.launch()
+
+        let newDraft = app.textFields["new-conversation-message"]
+        XCTAssertTrue(newDraft.waitForExistence(timeout: 5))
+        newDraft.tap()
+        newDraft.typeText("已有草稿")
+
+        let microphone = app.buttons["chat-voice-input"]
+        let recorder = app.navigationBars["语音输入"]
+        microphone.tap()
+        XCTAssertTrue(recorder.waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["voice-recording-timer"].exists)
+        app.buttons["voice-recording-stop"].tap()
+        XCTAssertTrue(app.buttons["voice-transcription-retry"].waitForExistence(timeout: 3))
+        app.buttons["voice-recording-error"].tap()
+        XCTAssertTrue(app.staticTexts["Synthetic transcription failure."].waitForExistence(timeout: 3))
+        app.buttons["关闭"].tap()
+        app.buttons["voice-transcription-retry"].tap()
+
+        XCTAssertTrue(recorder.waitForNonExistence(timeout: 3))
+        XCTAssertEqual(newDraft.value as? String, "已有草稿\n这是一段测试语音。")
+        XCTAssertFalse(app.scrollViews["chat-timeline"].exists)
+
+        openRunningChat()
+        let chatDraft = app.textFields["chat-composer"]
+        XCTAssertTrue(chatDraft.waitForExistence(timeout: 5))
+        microphone.tap()
+        XCTAssertTrue(recorder.waitForExistence(timeout: 3))
+        app.buttons["voice-recording-cancel"].tap()
+        XCTAssertTrue(recorder.waitForNonExistence(timeout: 3))
+        XCTAssertEqual(chatDraft.value as? String, "继续对话…")
+
+        microphone.tap()
+        XCTAssertTrue(app.buttons["voice-recording-stop"].waitForExistence(timeout: 3))
+        app.buttons["voice-recording-stop"].tap()
+        XCTAssertTrue(app.buttons["voice-transcription-retry"].waitForExistence(timeout: 3))
+        app.buttons["voice-transcription-retry"].tap()
+        XCTAssertTrue(recorder.waitForNonExistence(timeout: 3))
+        XCTAssertEqual(chatDraft.value as? String, "这是一段测试语音。")
+        XCTAssertFalse(app.staticTexts["这是一段测试语音。"].exists)
+    }
+
     func testCreatesANewConversationFromPrimaryAction() {
         launchDashboard()
 

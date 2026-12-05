@@ -43,6 +43,7 @@
 		A10000000000000000000031 /* MarkdownRendering.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000031 /* MarkdownRendering.swift */; };
 		A10000000000000000000032 /* ChatViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000032 /* ChatViewModel.swift */; };
 		A10000000000000000000033 /* ChatComposerChips.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000033 /* ChatComposerChips.swift */; };
+		A10000000000000000000085 /* ChatVoiceInput.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000085 /* ChatVoiceInput.swift */; };
 		A10000000000000000000034 /* ChatImageLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000034 /* ChatImageLoader.swift */; };
 		A10000000000000000000035 /* ChatWebView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000035 /* ChatWebView.swift */; };
 		A1000000000000000000003D /* MessageImageViewer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000003D /* MessageImageViewer.swift */; };
@@ -141,6 +142,7 @@
 		A20000000000000000000031 /* MarkdownRendering.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownRendering.swift; sourceTree = "<group>"; };
 		A20000000000000000000032 /* ChatViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatViewModel.swift; sourceTree = "<group>"; };
 		A20000000000000000000033 /* ChatComposerChips.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatComposerChips.swift; sourceTree = "<group>"; };
+		A20000000000000000000085 /* ChatVoiceInput.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatVoiceInput.swift; sourceTree = "<group>"; };
 		A20000000000000000000034 /* ChatImageLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatImageLoader.swift; sourceTree = "<group>"; };
 		A20000000000000000000035 /* ChatWebView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatWebView.swift; sourceTree = "<group>"; };
 		A2000000000000000000003D /* MessageImageViewer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageImageViewer.swift; sourceTree = "<group>"; };
@@ -389,6 +391,7 @@
 				A20000000000000000000031 /* MarkdownRendering.swift */,
 				A20000000000000000000032 /* ChatViewModel.swift */,
 				A20000000000000000000033 /* ChatComposerChips.swift */,
+				A20000000000000000000085 /* ChatVoiceInput.swift */,
 				A20000000000000000000035 /* ChatWebView.swift */,
 				A2000000000000000000003D /* MessageImageViewer.swift */,
 				A20000000000000000000011 /* ChatAttachmentSupport.swift */,
@@ -629,6 +632,7 @@
 				A10000000000000000000031 /* MarkdownRendering.swift in Sources */,
 				A10000000000000000000032 /* ChatViewModel.swift in Sources */,
 				A10000000000000000000033 /* ChatComposerChips.swift in Sources */,
+				A10000000000000000000085 /* ChatVoiceInput.swift in Sources */,
 				A10000000000000000000034 /* ChatImageLoader.swift in Sources */,
 				A10000000000000000000036 /* AppLanguage.swift in Sources */,
 				A10000000000000000000073 /* AgentUsageFormat.swift in Sources */,

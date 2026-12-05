@@ -340,6 +340,8 @@ struct NewConversationView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 
+                ChatVoiceInputButton(draft: $message) { composerFocused = false }
+
                 Button {
                     composerFocused = false
                     Task { await create() }

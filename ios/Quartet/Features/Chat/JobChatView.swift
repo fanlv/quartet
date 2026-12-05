@@ -869,6 +869,9 @@ struct JobChatView: View {
                         .accessibilityIdentifier("chat-stop")
                     }
 
+                    ChatVoiceInputButton(draft: $draft) { composerFocused = false }
+                        .id(route.summary.id)
+
                     Button {
                         composerFocused = false
                         enqueueDraft()
