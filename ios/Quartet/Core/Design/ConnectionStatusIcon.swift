@@ -26,7 +26,6 @@ enum ConnectionStatus {
 }
 
 struct ConnectionStatusIcon: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
 
     let status: ConnectionStatus
@@ -34,44 +33,31 @@ struct ConnectionStatusIcon: View {
 
     var body: some View {
         Group {
-            if status == .connected {
+            switch status {
+            case .connected:
                 Image("ConnectionStatusConnected")
                     .renderingMode(.template)
                     .resizable()
                     .foregroundStyle(QuartetTheme.success)
-            } else {
-                statusCanvas
+            case .connecting:
+                TimelineView(.animation(
+                    minimumInterval: QuartetRunningMotion.minimumFrameInterval,
+                    paused: scenePhase != .active
+                )) { context in
+                    statusCanvas(approach: QuartetRunningMotion.breathProgress(at: context.date))
+                }
+            case .failed:
+                statusCanvas()
             }
         }
         .frame(width: size, height: size)
-        .overlay {
-            if status == .connecting {
-                connectingArc
-            }
-        }
         .accessibilityHidden(true)
     }
 
-    private var connectingArc: some View {
-        TimelineView(.animation(
-            minimumInterval: QuartetRunningMotion.minimumFrameInterval,
-            paused: reduceMotion || scenePhase != .active
-        )) { context in
-            let progress = reduceMotion ? 0 : QuartetRunningMotion.sweepProgress(at: context.date)
-            let scale = size / 24
-            Circle()
-                .trim(from: 0, to: 0.25)
-                .stroke(QuartetTheme.onConnecting, style: StrokeStyle(lineWidth: 1.5 * scale, lineCap: .round))
-                .frame(width: 21 * scale, height: 21 * scale)
-                .rotationEffect(.degrees(progress * 360 - 90))
-        }
-    }
-
-    private var statusCanvas: some View {
+    private func statusCanvas(approach: Double? = nil) -> some View {
         Canvas { context, size in
             var context = context
-            let isConnecting = status == .connecting
-            let (background, glyphColor) = isConnecting
+            let (background, glyphColor) = approach != nil
                 ? (QuartetTheme.connecting, QuartetTheme.onConnecting)
                 : (QuartetTheme.failed, QuartetTheme.onDanger)
             // Use the same 24-point coordinates as the Web SVG.
@@ -90,11 +76,14 @@ struct ConnectionStatusIcon: View {
                 )
                 path.addLine(to: CGPoint(x: 9, y: 15.5))
             }
-            var glyph = leftLink
-            glyph.addPath(leftLink, transform: CGAffineTransform(translationX: 24, y: 0).scaledBy(x: -1, y: 1))
+            let offset = approach.map { 1.6 * $0 - 1 } ?? 0
+            var glyph = leftLink.applying(CGAffineTransform(translationX: offset, y: 0))
+            glyph.addPath(leftLink, transform: CGAffineTransform(translationX: 24 - offset, y: 0).scaledBy(x: -1, y: 1))
 
-            if isConnecting {
-                context.fill(Path(ellipseIn: CGRect(x: 10.6, y: 10.6, width: 2.8, height: 2.8)), with: foreground)
+            if let approach {
+                let width = 2 + 3 * approach
+                let connector = CGRect(x: 12 - width / 2, y: 11, width: width, height: 2)
+                context.fill(Path(roundedRect: connector, cornerRadius: 1), with: .color(glyphColor.opacity(0.4 + 0.6 * approach)))
             } else {
                 glyph.move(to: CGPoint(x: 10.5, y: 10.5))
                 glyph.addLine(to: CGPoint(x: 13.5, y: 13.5))
