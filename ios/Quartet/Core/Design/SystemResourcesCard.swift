@@ -1,7 +1,13 @@
 import SwiftUI
 
 struct SystemResourcesCard: View {
-    private struct ToolbarMetric {
+    enum Placement {
+        case card
+        case toolbar
+        case composer
+    }
+
+    private struct SummaryMetric {
         let title: String
         let icon: String
         let usage: Double?
@@ -14,7 +20,7 @@ struct SystemResourcesCard: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var parentRefreshRevision = 0
-    var inToolbar = false
+    var placement: Placement = .card
 
     @State private var report: SystemStatsReport?
     @State private var isLoading = false
@@ -36,10 +42,11 @@ struct SystemResourcesCard: View {
 
     var body: some View {
         Group {
-            if inToolbar {
-                toolbarResources
-            } else {
+            switch placement {
+            case .card:
                 card
+            case .toolbar, .composer:
+                resourceSummary
             }
         }
         .task(id: refreshKey) {
@@ -142,8 +149,8 @@ struct SystemResourcesCard: View {
         }
     }
 
-    private var toolbarResources: some View {
-        let metrics = toolbarMetrics
+    private var resourceSummary: some View {
+        let metrics = summaryMetrics
         return Button { isDetailsExpanded = true } label: {
             HStack(spacing: 4) {
                 ForEach(metrics, id: \.icon) { metric in
@@ -162,20 +169,20 @@ struct SystemResourcesCard: View {
                         .foregroundStyle(QuartetTheme.failed)
                 }
             }
-            .frame(minWidth: 44, minHeight: 44)
-            .contentShape(Rectangle())
+            .frame(minWidth: 44, minHeight: placement == .composer ? 30 : 44)
+            .contentShape(.interaction, Rectangle().inset(by: placement == .composer ? -7 : 0))
         }
         .buttonStyle(.plain)
         .accessibilityLabel("机器资源")
         .accessibilityValue(metrics.map { "\($0.title) \($0.value)" }.joined(separator: " · "))
         .accessibilityHint("查看用量详情")
         .accessibilityIdentifier("stats-system-summary")
-        .popover(isPresented: $isDetailsExpanded, arrowEdge: .top) {
+        .popover(isPresented: $isDetailsExpanded, arrowEdge: placement == .composer ? .bottom : .top) {
             let content = VStack(alignment: .leading, spacing: 8) {
                 Text("机器资源")
                     .font(.quartet(.detail, weight: .semibold))
                     .foregroundStyle(QuartetTheme.primaryText)
-                ForEach(toolbarMetrics, id: \.icon) { metric in
+                ForEach(summaryMetrics, id: \.icon) { metric in
                     LabeledContent(metric.title, value: metric.value)
                         .font(.quartet(.detail))
                         .monospacedDigit()
@@ -207,17 +214,17 @@ struct SystemResourcesCard: View {
         }
     }
 
-    private var toolbarMetrics: [ToolbarMetric] {
+    private var summaryMetrics: [SummaryMetric] {
         [
-            ToolbarMetric(
+            SummaryMetric(
                 title: "CPU".localized(in: locale), icon: "cpu", usage: report?.cpu?.usagePercent,
                 value: report?.cpu.map { percent($0.usagePercent) } ?? unavailableText
             ),
-            ToolbarMetric(
+            SummaryMetric(
                 title: "内存".localized(in: locale), icon: "memorychip", usage: report?.memory?.usagePercent,
                 value: report?.memory.map { compactCapacity(used: $0.usedBytes, total: $0.totalBytes) } ?? unavailableText
             ),
-            ToolbarMetric(
+            SummaryMetric(
                 title: "磁盘".localized(in: locale), icon: "internaldrive", usage: report?.disk?.usagePercent,
                 value: report?.disk.map { compactCapacity(used: $0.usedBytes, total: $0.totalBytes) } ?? unavailableText
             ),

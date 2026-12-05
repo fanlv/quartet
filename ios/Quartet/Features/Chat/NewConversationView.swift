@@ -322,6 +322,9 @@ struct NewConversationView: View {
                     AgentUsageStrip(command: agent.type, displayName: agentName)
                         .id(agent.type)
                 }
+                if model.can("stats.read") {
+                    SystemResourcesCard(placement: .composer)
+                }
 
                 Button {
                     composerFocused = false

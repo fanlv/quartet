@@ -243,9 +243,6 @@ struct JobsView: View {
                 .sharedBackgroundVisibility(.hidden)
                 ToolbarItem(placement: .topBarTrailing) {
                     HStack(spacing: 0) {
-                        if model.can("stats.read") {
-                            SystemResourcesCard(inToolbar: true)
-                        }
                         toolbarButton("任务列表", icon: "list.bullet", identifier: "task-list-button") {
                             quartetDismissKeyboard()
                             presentsTaskList = true

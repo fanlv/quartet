@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import type { AgentInfo } from '../types';
 import { AgentUsageCard } from './AgentUsageCard';
+import { SystemStatsRings } from './stats/SystemStatsRings';
 import { FileMention } from './FileMention';
 import { ComposerBackdrop, SlashFloater } from './SlashCompletion';
 import { fileMentionPrompt } from '../utils/fileMentions';
@@ -149,6 +150,7 @@ interface ChatInputProps {
   tokenUsageEstimated?: boolean;
   usageAgentType?: string;
   usageRefreshKey?: number;
+  canReadStats?: boolean;
   /** Timestamp of the first message in the current round (for total duration display). */
   roundStartedAt?: number;
   /** Timestamp when the last message in the current round finished. Undefined = still running. */
@@ -215,6 +217,7 @@ export function ChatInput({
   tokenUsageEstimated = true,
   usageAgentType,
   usageRefreshKey,
+  canReadStats = false,
   roundStartedAt,
   roundFinishedAt,
   totalDurationBaseMs,
@@ -973,6 +976,7 @@ export function ChatInput({
                 refreshKey={usageRefreshKey}
               />
             )}
+            {canReadStats && <SystemStatsRings />}
           </div>
           <div className="chat-input-actions">
             <MessagePresetHistoryMenu

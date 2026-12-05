@@ -40,7 +40,7 @@ struct JobDetailView: View {
         .toolbar {
             if model.can("stats.read") {
                 ToolbarItem(placement: .topBarTrailing) {
-                    SystemResourcesCard(inToolbar: true)
+                    SystemResourcesCard(placement: .toolbar)
                 }
                 .sharedBackgroundVisibility(.hidden)
             }
