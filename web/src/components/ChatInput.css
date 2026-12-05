@@ -14,6 +14,7 @@
 }
 
 .chat-input-wrapper {
+  position: relative;
   display: flex;
   flex-direction: column;
   background: var(--surface);
@@ -31,8 +32,7 @@
     0 0 0 3px rgba(249, 115, 22, 0.1);
 }
 
-.chat-input-wrapper.attachment-drag-active,
-.home-input-wrapper.attachment-drag-active {
+.chat-input-wrapper.attachment-drag-active {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-ring);
 }
@@ -64,7 +64,7 @@
   width: 100%;
   border: none;
   background: transparent;
-  font-size: var(--text-input);
+  font-size: var(--composer-input-font-size, var(--text-input));
   line-height: 1.6;
   resize: none;
   outline: none;
@@ -92,7 +92,7 @@
   position: absolute;
   inset: 0;
   padding: 14px 16px;
-  font-size: var(--text-input);
+  font-size: var(--composer-input-font-size, var(--text-input));
   line-height: 1.6;
   font-family: inherit;
   color: var(--fg);
@@ -110,7 +110,7 @@
 /* While an IME composition is active the textarea holds un-committed text
    that the backdrop cannot mirror — swap painting back to the textarea
    (chip styling returns once the composition commits). */
-.chat-input-editor.composing :is(.chat-input, .home-input) {
+.chat-input-editor.composing .chat-input {
   color: var(--fg);
   -webkit-text-fill-color: var(--fg);
 }

@@ -507,6 +507,17 @@ test('home job history lists real jobs and navigates into a selected job', async
   const second = await createInteractiveJob(request, 'ws-1', 'E2E Real Job Two')
 
   await openAppWithAuth(page, '/?workspaceId=ws-1')
+  const trigger = page.getByTestId('task-list-button')
+  const dialog = page.getByRole('dialog', { name: 'Task list' })
+  await expect(dialog).toBeHidden()
+  await trigger.click()
+  await expect(dialog).toBeVisible()
+  await expect(dialog.locator('.system-stats-rings, .connection-indicator')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  await expect(trigger).toBeFocused()
+  await trigger.click()
+  await dialog.getByRole('combobox', { name: 'Filter by workspace' }).selectOption('ws-1')
   const history = page.getByTestId('home-job-history')
   await expect(history).toBeVisible()
   const rows = history.locator('.home-job-history-rows').first()
@@ -522,6 +533,7 @@ test('home job history lists real jobs and navigates into a selected job', async
   await page.setViewportSize({ width: 390, height: 844 })
   await expect(rows).toHaveCSS('grid-template-columns', /^[\d.]+px$/)
   await page.locator(`[data-testid="home-job-history-row"][data-job-id="${second.jobId}"]`).click()
+  await expect(dialog).toBeHidden()
   await expect(page.getByTestId('job-chat')).toHaveAttribute('data-job-id', second.jobId)
   await expect(page.getByTestId('job-chat-header')).toContainText('E2E Real Job Two')
 })
@@ -565,6 +577,7 @@ test('home job history rename persists through the real API', async ({ page, req
   const job = await createInteractiveJob(request, 'ws-1', 'E2E Rename Source')
 
   await openAppWithAuth(page, '/?workspaceId=ws-1')
+  await page.getByTestId('task-list-button').click()
   const item = page.locator(`[data-testid="home-job-history-row"][data-job-id="${job.jobId}"]`)
   await expect(item).toBeVisible()
   await item.click()
@@ -713,6 +726,7 @@ test('home job history uses pin response UpdatedAt when a job is unpinned', asyn
   })
 
   await openAppWithAuth(page)
+  await page.getByTestId('task-list-button').click()
   await expect(page.getByTestId('home-job-history')).toBeVisible()
 
   const rowIds = async () => await page.locator('[data-testid="home-job-history-row"]').evaluateAll((rows) =>
@@ -741,22 +755,24 @@ test('home job history delete requires confirmation and persists removal', async
   const remove = await createInteractiveJob(request, 'ws-1', 'E2E Delete Target')
 
   await openAppWithAuth(page, '/?workspaceId=ws-1')
+  await page.getByTestId('task-list-button').click()
   await expect(page.getByTestId('home-job-history')).toBeVisible()
 
   const deleteItem = page.locator(`[data-testid="home-job-history-row"][data-job-id="${remove.jobId}"]`)
+  const confirmation = page.getByRole('dialog', { name: 'Delete Job' })
   await expect(deleteItem).toBeVisible()
   await deleteItem.getByTestId('home-job-history-row-delete').click()
-  await expect(page.getByTestId('delete-confirm-dialog')).toBeVisible()
-  await expect(page.getByTestId('delete-confirm-dialog')).toContainText('E2E Delete Target')
+  await expect(confirmation).toBeVisible()
+  await expect(confirmation).toContainText('E2E Delete Target')
 
   // Cancel leaves it in place.
-  await page.getByTestId('delete-confirm-cancel').click()
-  await expect(page.getByTestId('delete-confirm-dialog')).toHaveCount(0)
+  await confirmation.getByRole('button', { name: 'Cancel' }).click()
+  await expect(confirmation).toHaveCount(0)
   await expect(deleteItem).toBeVisible()
 
   // Confirm removes it from the list and the backend.
   await deleteItem.getByTestId('home-job-history-row-delete').click()
-  await page.getByTestId('delete-confirm-ok').click()
+  await confirmation.getByRole('button', { name: 'Delete', exact: true }).click()
   await expect(deleteItem).toHaveCount(0)
   await expect(page.locator(`[data-testid="home-job-history-row"][data-job-id="${keep.jobId}"]`)).toBeVisible()
 

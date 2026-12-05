@@ -22,7 +22,7 @@ import { isImageUrl, resolveIconSrc } from '../utils/url';
 import { showToast } from '../utils/toast';
 import { splitFavoriteModels } from '../utils/agentPrefs';
 import { DurationBadge } from './DurationBadge';
-import { ClockIcon, ConfigurationIcon } from './ComposerIcons';
+import { ClockIcon, ConfigurationIcon, SendIcon } from './ComposerIcons';
 import { MessagePresetHistoryMenu, type SentMessageHistoryItem } from './MessagePresetHistoryMenu';
 import { useLocalComposerDraft } from '../hooks/useLocalComposerDraft';
 import { useFileMention } from '../hooks/useFileMention';
@@ -791,7 +791,6 @@ export function ChatInput({
       )}
       <div
         className={`chat-input-wrapper${isDraggingAttachment ? ' attachment-drag-active' : ''}`}
-        style={{ position: 'relative' }}
       >
         {isDraggingAttachment && (
           <div className="attachment-drop-overlay" data-testid="attachment-drop-overlay">
@@ -1225,9 +1224,7 @@ export function ChatInput({
               title={isLoading && canQueue ? t('chat.queueSend') : t('chat.sendMessage')}
               data-testid="chat-send-button"
             >
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
-                <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z" />
-              </svg>
+              <SendIcon />
               </button>
             )}
           </div>

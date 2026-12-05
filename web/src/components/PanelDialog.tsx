@@ -9,9 +9,10 @@ interface PanelDialogProps {
   headerActions?: ReactNode;
   children: ReactNode;
   testId?: string;
+  className?: string;
 }
 
-export function PanelDialog({ title, onClose, onEscape = onClose, headerActions, children, testId }: PanelDialogProps) {
+export function PanelDialog({ title, onClose, onEscape = onClose, headerActions, children, testId, className }: PanelDialogProps) {
   const { t } = useTranslation();
   const titleId = useId();
   const overlayRef = useRef<HTMLDivElement>(null);
@@ -74,7 +75,7 @@ export function PanelDialog({ title, onClose, onEscape = onClose, headerActions,
       onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}
     >
       <div
-        className="panel-dialog"
+        className={className ? `panel-dialog ${className}` : 'panel-dialog'}
         ref={modalRef}
         role="dialog"
         aria-modal="true"

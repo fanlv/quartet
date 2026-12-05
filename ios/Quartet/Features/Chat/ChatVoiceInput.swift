@@ -17,8 +17,6 @@ struct ChatVoiceInputButton: View {
             presentsRecorder = true
         } label: {
             ChatComposerActionIcon(icon: "mic")
-                .frame(minWidth: 44, minHeight: 44)
-                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel("开始录音")

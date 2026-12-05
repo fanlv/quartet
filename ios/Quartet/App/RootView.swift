@@ -5,6 +5,7 @@ struct RootView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.scenePhase) private var scenePhase
     @State private var selectedTab = 0
+    @State private var presentsTaskList = false
 
     var body: some View {
         ZStack {
@@ -16,7 +17,11 @@ struct RootView: View {
             case .disconnected, .connecting:
                 ConnectionView()
             case .connected:
-                MainView(selectedTab: $selectedTab, taskPushDestination: model.taskPushDestination)
+                MainView(
+                    selectedTab: $selectedTab,
+                    presentsTaskList: $presentsTaskList,
+                    taskPushDestination: model.taskPushDestination
+                )
             }
         }
         .tint(QuartetTheme.accent)
@@ -27,7 +32,13 @@ struct RootView: View {
         .onChange(of: scenePhase) { _, phase in
             Task { await model.handleScenePhaseChange(phase) }
         }
-        .sheet(item: $model.presentedError) { error in
+        .onChange(of: model.canPresentDashboard) { _, canPresentDashboard in
+            if !canPresentDashboard { presentsTaskList = false }
+        }
+        .sheet(item: Binding(
+            get: { presentsTaskList && model.canPresentDashboard ? nil : model.presentedError },
+            set: { model.presentedError = $0 }
+        )) { error in
             ErrorDetailView(error: error)
         }
         .sheet(item: $model.presentedPushArchive) { archive in
@@ -131,6 +142,7 @@ extension View {
 private struct MainView: View {
     @EnvironmentObject private var model: AppModel
     @Binding var selectedTab: Int
+    @Binding var presentsTaskList: Bool
     let taskPushDestination: TaskPushDestination?
     @State private var jobsPath: [JobsView.Destination]
     @State private var homeSelection: JobsView.HomeSelection?
@@ -138,8 +150,9 @@ private struct MainView: View {
     @State private var bottomWithoutKeyboard: CGFloat = 0
     @ScaledMetric(relativeTo: .caption2) private var tabBarContentHeight = MainTabBar.standardContentHeight
 
-    init(selectedTab: Binding<Int>, taskPushDestination: TaskPushDestination?) {
+    init(selectedTab: Binding<Int>, presentsTaskList: Binding<Bool>, taskPushDestination: TaskPushDestination?) {
         _selectedTab = selectedTab
+        _presentsTaskList = presentsTaskList
         self.taskPushDestination = taskPushDestination
         _jobsPath = State(initialValue: taskPushDestination.map { [.taskPush($0)] } ?? [])
     }
@@ -148,7 +161,7 @@ private struct MainView: View {
         switch selectedTab {
         case 1: scheduledTasksPath.isEmpty
         case 2, 3, 4: true
-        default: jobsPath.isEmpty || jobsPath == [.list]
+        default: jobsPath.isEmpty
         }
     }
 
@@ -168,14 +181,15 @@ private struct MainView: View {
                         WorkspaceFilesView()
                     case 3:
                         StatsView { workspaceID in
-                            jobsPath = [.list]
+                            jobsPath = []
                             selectedTab = 0
+                            presentsTaskList = true
                             Task { await model.selectWorkspace(workspaceID) }
                         }
                     case 4:
                         SettingsView()
                     default:
-                        JobsView(path: $jobsPath, homeSelection: $homeSelection)
+                        JobsView(path: $jobsPath, homeSelection: $homeSelection, presentsTaskList: $presentsTaskList)
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -191,8 +205,7 @@ private struct MainView: View {
                         MainTabBar(
                             selection: $selectedTab,
                             contentHeight: tabBarContentHeight,
-                            bottomSafeAreaHeight: bottomSafeAreaHeight,
-                            onReselect: { if selectedTab == 0, jobsPath == [.list] { jobsPath = [] } }
+                            bottomSafeAreaHeight: bottomSafeAreaHeight
                         )
                         .transition(.identity)
                     }
@@ -210,6 +223,7 @@ private struct MainView: View {
         }
         .onChange(of: taskPushDestination, initial: true) { _, destination in
             if let destination {
+                presentsTaskList = false
                 jobsPath = [.taskPush(destination)]
                 selectedTab = 0
             } else if case .taskPush = jobsPath.first {
@@ -218,7 +232,7 @@ private struct MainView: View {
         }
         .onChange(of: selectedTab) { previous, _ in
             if previous == 1 { scheduledTasksPath = NavigationPath() }
-            if previous == 0, jobsPath == [.list] { jobsPath = [] }
+            if previous == 0 { presentsTaskList = false }
         }
     }
 }
@@ -228,7 +242,6 @@ private struct MainTabBar: View {
     @Binding var selection: Int
     let contentHeight: CGFloat
     let bottomSafeAreaHeight: CGFloat
-    let onReselect: () -> Void
 
     private let items = [
         TabItem(id: 0, title: "首页", systemImage: "bubble.left.and.bubble.right"),
@@ -277,11 +290,7 @@ private struct MainTabBar: View {
         HStack(spacing: 0) {
             ForEach(items) { item in
                 Button {
-                    if selection == item.id {
-                        onReselect()
-                    } else {
-                        selection = item.id
-                    }
+                    selection = item.id
                 } label: {
                     VStack(spacing: 1) {
                         Image(systemName: item.systemImage)

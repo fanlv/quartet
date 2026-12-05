@@ -57,7 +57,7 @@
   transform: translateY(1px) scale(0.985);
 }
 
-#root :is(.header-more-menu, .model-dropdown, .settings-model-dropdown, .home-job-ws-filter-dropdown) {
+#root :is(.header-more-menu, .model-dropdown, .settings-model-dropdown) {
   color: var(--fg);
   background: color-mix(in srgb, var(--surface) 96%, transparent);
   border: 1px solid var(--border-strong);
@@ -66,43 +66,9 @@
 }
 
 /* Keep workspace pages on the same measure as the dashboard. */
-#root :is(.home-content, .home-input-container, .timer-shell, .push-messages-page) {
+#root :is(.home-input-container, .timer-shell, .push-messages-page) {
   max-width: 1220px;
   padding-inline: 28px 22px;
-}
-
-#root .home-content {
-  padding-block: 8px 24px;
-  gap: 0;
-}
-
-#root .home-job-list {
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-}
-
-#root .home-job-list {
-  padding-top: 0;
-  border-top: 1px solid var(--border);
-}
-
-#root .home-job-list-header {
-  min-height: 42px;
-  padding: 7px 4px 9px;
-  background: color-mix(in srgb, var(--canvas) 92%, transparent);
-  border-bottom: 1px solid color-mix(in srgb, var(--divider, var(--border-strong)) 72%, transparent);
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-}
-
-#root .home-job-list-count {
-  color: var(--muted);
-  background: var(--elevated);
-  border-radius: 7px;
 }
 
 #root .home-job-history-rows {
@@ -155,17 +121,13 @@
   border-radius: 7px;
 }
 
-#root .home-input-container {
-  padding-block: 0 24px;
-}
-
 #root .chat-input-container {
   max-width: 1220px;
   width: 100%;
   margin: 0 auto;
 }
 
-#root :is(.home-input-wrapper, .chat-input-wrapper) {
+#root .chat-input-wrapper {
   background: var(--surface);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-card);
@@ -173,12 +135,12 @@
   transition: border-color var(--motion-base), box-shadow var(--motion-base), transform var(--motion-base);
 }
 
-#root :is(.home-input-wrapper, .chat-input-wrapper):focus-within {
+#root .chat-input-wrapper:focus-within {
   border-color: var(--accent);
   box-shadow: 0 10px 30px rgba(20, 32, 25, 0.075), 0 0 0 3px var(--accent-ring);
 }
 
-#root :is(.home-input-footer, .chat-input-footer) {
+#root .chat-input-footer {
   border-top-color: var(--border);
 }
 
@@ -457,22 +419,8 @@
     height: 32px;
   }
 
-  #root :is(.home-content, .home-input-container, .timer-shell, .push-messages-page) {
+  #root :is(.home-input-container, .timer-shell, .push-messages-page) {
     padding-inline: 12px 6px;
-  }
-
-  #root .home-content {
-    padding-block: 6px 10px;
-    gap: 0;
-  }
-
-  #root .home-job-list {
-    padding-inline: 0;
-    border-radius: 0;
-  }
-
-  #root .home-input-container {
-    padding-block: 0 calc(12px + env(safe-area-inset-bottom));
   }
 
   #root .chat-input-container {
