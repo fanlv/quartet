@@ -309,6 +309,8 @@ struct NewConversationView: View {
             )
 
             ChatComposerToolbar {
+                configurationControls
+            } actions: {
                 Button {
                     composerFocused = false
                     loadSentMessageHistory()
@@ -339,7 +341,7 @@ struct NewConversationView: View {
                     if creating {
                         ProgressView()
                             .controlSize(.small)
-                            .frame(width: 44, height: 44)
+                            .chatComposerTapTarget()
                     } else {
                         ChatComposerActionIcon(
                             icon: "arrow.up",
@@ -353,8 +355,6 @@ struct NewConversationView: View {
                 .disabled(cannotCreate)
                 .accessibilityLabel(creating ? Text("正在创建…") : Text("发送消息"))
                 .accessibilityIdentifier("new-conversation-create")
-            } details: {
-                configurationControls
             }
             .simultaneousGesture(TapGesture().onEnded { composerFocused = false })
 
@@ -383,27 +383,33 @@ struct NewConversationView: View {
                     .frame(minHeight: 44)
                     .accessibilityIdentifier("new-task-reload-agents")
             } else {
-                Menu {
-                    Button { picker = .agent } label: {
-                        Label("Agent · \(agentName.localizedForApp)", systemImage: "command")
-                    }
-                    Button { picker = .model } label: {
-                        Label("模型 · \(modelName.localizedForApp)", systemImage: "cpu")
-                    }
-                    .disabled(orderedModels.isEmpty)
+                configurationButton(.agent, label: ComposerMetadataChip(
+                    agentIconUrl: agent?.iconUrl,
+                    text: agentName.localizedForApp,
+                    accessibilityLabel: "Agent，\(agentName.localizedForApp)"
+                ))
+                configurationButton(.model, label: ComposerMetadataChip(
+                    icon: "cpu",
+                    text: modelName.localizedForApp,
+                    accessibilityLabel: "模型，\(modelName.localizedForApp)"
+                ))
+                .disabled(orderedModels.isEmpty)
 
+                if isLinkingThoughtLevels || linkedThoughtLevels?.availableThoughtLevels.isEmpty == false {
+                    configurationButton(.thoughtLevel, label: ComposerMetadataChip(
+                        icon: isLinkingThoughtLevels ? "arrow.trianglehead.2.clockwise.rotate.90" : "brain.head.profile",
+                        text: thoughtLevelName.localizedForApp,
+                        accessibilityLabel: "思考等级，\(thoughtLevelName.localizedForApp)"
+                    ))
+                    .disabled(isLinkingThoughtLevels)
+                }
+
+                Menu {
                     if agent?.modes?.availableModes.isEmpty == false {
                         Button { picker = .mode } label: {
                             Label("模式 · \(modeName)", systemImage: "point.3.connected.trianglepath.dotted")
                         }
                     }
-
-                    if linkedThoughtLevels?.availableThoughtLevels.isEmpty == false {
-                        Button { picker = .thoughtLevel } label: {
-                            Label("思考等级 · \(thoughtLevelName)", systemImage: "brain")
-                        }
-                    }
-
                     Toggle("设为空间默认", isOn: $savesDefaults)
                     if model.can("terminal.open") {
                         Button { showsTerminal = true } label: {
@@ -412,20 +418,24 @@ struct NewConversationView: View {
                         .accessibilityIdentifier("new-task-terminal")
                     }
                 } label: {
-                    ComposerMetadataChip(
-                        icon: "slider.horizontal.3",
-                        text: modelID.isEmpty ? agentName : "\(agentName) · \(modelName)",
-                        accessibilityLabel: "\(agentName)，\(modelName.localizedForApp)"
-                    )
-                    .frame(minWidth: 44, minHeight: 44)
-                    .contentShape(Rectangle())
+                    ChatComposerActionIcon(icon: "ellipsis")
                 }
                 .buttonStyle(.plain)
-                .simultaneousGesture(TapGesture().onEnded { composerFocused = false })
-                .accessibilityHint("运行配置")
+                .accessibilityLabel("运行配置")
                 .accessibilityIdentifier("new-task-configuration")
             }
         }
+    }
+
+    private func configurationButton(_ target: NewConversationPicker, label: ComposerMetadataChip) -> some View {
+        Button {
+            composerFocused = false
+            picker = target
+        } label: {
+            label.chatComposerTapTarget()
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("new-task-\(target.rawValue)-selector")
     }
 
     @ViewBuilder
@@ -687,15 +697,7 @@ struct NewConversationView: View {
                 )
             }
         case .model:
-            return orderedModels.map { item in
-                let name = item.name.trimmingCharacters(in: .whitespacesAndNewlines)
-                let description = item.description?.trimmingCharacters(in: .whitespacesAndNewlines)
-                return QuartetChoice(
-                    id: item.modelId,
-                    title: name.isEmpty ? item.modelId : name,
-                    detail: description?.isEmpty == false ? description : item.modelId
-                )
-            }
+            return orderedModels.map(QuartetChoice.composerModel)
         case .mode:
             return [QuartetChoice(id: "", title: "跟随 Agent", detail: "使用 Agent 自身的默认模式")]
                 + (agent?.modes?.availableModes ?? []).map { QuartetChoice(id: $0.id, title: $0.name) }

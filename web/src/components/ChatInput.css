@@ -155,6 +155,7 @@
   --composer-control-gap: 2px;
   display: flex;
   align-items: center;
+  justify-content: space-between;
   padding: 8px 12px;
   border-top: 1px solid #e7eee9;
   flex-wrap: wrap;
@@ -163,7 +164,14 @@
 }
 
 .chat-input-options {
-  display: contents;
+  display: flex;
+  align-items: center;
+  align-content: center;
+  gap: 3px;
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  flex-wrap: wrap;
 }
 
 .workdir-row {
@@ -388,6 +396,7 @@
   display: flex;
   align-items: center;
   gap: var(--composer-control-gap);
+  margin-inline-start: auto;
   flex-shrink: 0;
 }
 
@@ -404,43 +413,43 @@
 }
 
 .send-btn {
-  background: #142019;
+  background-color: #142019;
   color: white;
 }
 
 .send-btn:hover:not(:disabled) {
-  background: #29362d;
+  background-color: #29362d;
 }
 
 .send-btn:disabled {
-  background: #cdd9d0;
+  background-color: #cdd9d0;
   color: #9ca99f;
   cursor: not-allowed;
 }
 
 .stop-btn {
-  background: #ef4444;
+  background-color: #ef4444;
   color: white;
 }
 
 .stop-btn:hover {
-  background: #dc2626;
+  background-color: #dc2626;
 }
 
 .stop-btn:disabled {
-  background: #f3b1b1;
+  background-color: #f3b1b1;
   color: rgba(255, 255, 255, 0.8);
   cursor: not-allowed;
 }
 
 .upload-btn {
-  background: transparent;
+  background-color: transparent;
   color: #87958b;
 }
 
 .upload-btn:hover:not(:disabled) {
   color: #29362d;
-  background: #f3f7f4;
+  background-color: #f3f7f4;
 }
 
 .upload-btn:disabled {
@@ -449,12 +458,12 @@
 }
 
 .history-btn {
-  background: #f3f7f4;
+  background-color: #f3f7f4;
   color: #5d6c62;
 }
 
 .history-btn:hover:not(:disabled) {
-  background: #ebebeb;
+  background-color: #ebebeb;
   color: #29362d;
 }
 
@@ -728,9 +737,13 @@
 }
 
 @media (pointer: coarse) {
+  /* Keep the compact visible button inside the touch target. */
   .chat-input-actions .chat-btn {
     width: 44px;
     height: 44px;
+    padding: 4px;
+    border-radius: 12px;
+    background-clip: content-box;
   }
 }
 

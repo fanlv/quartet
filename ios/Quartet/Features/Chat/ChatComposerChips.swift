@@ -22,6 +22,11 @@ extension View {
             .padding(.vertical, 6)
             .background(.thinMaterial)
     }
+
+    func chatComposerTapTarget() -> some View {
+        frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
+    }
 }
 
 struct ChatComposerInput: View {
@@ -42,18 +47,18 @@ struct ChatComposerInput: View {
     }
 }
 
-struct ChatComposerToolbar<Actions: View, Details: View>: View {
-    @ViewBuilder let actions: Actions
+struct ChatComposerToolbar<Details: View, Actions: View>: View {
     @ViewBuilder let details: Details
+    @ViewBuilder let actions: Actions
 
     var body: some View {
         VStack(spacing: 0) {
             Divider()
                 .overlay(QuartetTheme.divider.opacity(0.7))
 
-            WrappingHStack(spacing: 2, rowAlignment: .center) {
-                HStack(spacing: 2) { actions }
+            WrappingHStack(spacing: 2, rowAlignment: .center, alignsLastItemToTrailing: true) {
                 details
+                HStack(spacing: 2) { actions }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 10)
@@ -72,10 +77,9 @@ struct ChatComposerActionIcon: View {
         Image(systemName: icon)
             .font(.chat(.compact, weight: weight))
             .foregroundStyle(foreground)
-            .frame(width: 44, height: 40)
+            .frame(width: 30, height: 30)
             .background(background, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .frame(height: 44)
-            .contentShape(Rectangle())
+            .chatComposerTapTarget()
     }
 }
 
@@ -264,6 +268,7 @@ struct ComposerMetadataChip: View {
                     .font(.chat(.detail, weight: .semibold))
             } else {
                 AgentIdentityIcon(iconUrl: agentIconUrl)
+                    .id(agentIconUrl)
             }
             Text(text)
                 .font(.chat(.detail, weight: .medium))
@@ -271,7 +276,7 @@ struct ComposerMetadataChip: View {
         }
         .foregroundStyle(QuartetTheme.secondaryText)
         .padding(.horizontal, 9)
-        .frame(minHeight: 40)
+        .frame(minHeight: 30)
         .background(QuartetTheme.elevated, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityLabel)
@@ -972,6 +977,11 @@ final class AgentUsageSummaryStore: ObservableObject {
 }
 
 extension QuartetChoice {
+    static func composerModel(_ model: AgentModel) -> QuartetChoice {
+        let name = model.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return QuartetChoice(id: model.modelId, title: name.isEmpty ? model.modelId : name, detail: model.description)
+    }
+
     /// 所有 Agent 选择器共用的一行：
     /// 副标题只补充标题里没有的信息（命令、不可用原因）加上 CLI 版本号，额度类信息另起一行，
     /// 读取失败时行尾出现错误详情和重试入口。

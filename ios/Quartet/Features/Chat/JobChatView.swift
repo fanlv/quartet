@@ -10,16 +10,10 @@ private enum ChatConfigurationPicker: String, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .model: "选择模型".localizedForApp
-        case .thoughtLevel: "选择思考等级".localizedForApp
+        case .model: "选择模型"
+        case .thoughtLevel: "选择思考等级"
         }
     }
-}
-
-private struct ChatConfigurationOption: Identifiable {
-    let id: String
-    let name: String
-    let detail: String?
 }
 
 private struct ChatAgentModelSelection: Hashable {
@@ -301,22 +295,24 @@ struct JobChatView: View {
             .quartetSheetStyle()
         }
         .sheet(item: $configurationPicker) { picker in
-            ChatConfigurationSelectionSheet(
+            QuartetChoiceSheet(
                 title: picker.title,
-                options: configurationOptions(for: picker),
-                selectedID: configurationSelectionID(for: picker),
-                favoriteIDs: picker == .model ? favoriteModelIDs : [],
-                onSelect: { id in
-                    configurationPicker = nil
-                    Task {
-                        switch picker {
-                        case .model:
-                            await selectModel(id)
-                        case .thoughtLevel:
-                            await selectThoughtLevel(id)
+                choices: configurationOptions(for: picker),
+                selection: Binding(
+                    get: { configurationSelectionID(for: picker) ?? "" },
+                    set: { id in
+                        Task {
+                            switch picker {
+                            case .model:
+                                await selectModel(id)
+                            case .thoughtLevel:
+                                await selectThoughtLevel(id)
+                            }
                         }
                     }
-                }
+                ),
+                accessibilityPrefix: "chat-configuration-option",
+                favoriteIDs: picker == .model ? favoriteModelIDs : []
             )
             .presentationDetents([.medium, .large])
             .quartetSheetStyle()
@@ -819,6 +815,16 @@ struct JobChatView: View {
                 ChatComposerInput(placeholder: "继续对话…", text: $draft, focus: $composerFocused)
 
                 ChatComposerToolbar {
+                    composerContext
+
+                    ComposerMetadataChip(
+                        icon: chat.tokenCountSourceIcon,
+                        text: chat.tokenCountLabel,
+                        accessibilityLabel: chat.tokenCountAccessibilityLabel
+                    )
+
+                    composerAgentUsage
+                } actions: {
                     Button {
                         composerFocused = false
                         loadSentMessageHistory()
@@ -875,16 +881,6 @@ struct JobChatView: View {
                     .opacity(chat.sending ? 0.55 : 1)
                     .accessibilityLabel("发送消息")
                     .accessibilityIdentifier("chat-send")
-                } details: {
-                    composerContext
-
-                    ComposerMetadataChip(
-                        icon: chat.tokenCountSourceIcon,
-                        text: chat.tokenCountLabel,
-                        accessibilityLabel: chat.tokenCountAccessibilityLabel
-                    )
-
-                    composerAgentUsage
                 }
                 .simultaneousGesture(TapGesture().onEnded { composerFocused = false })
 
@@ -924,8 +920,7 @@ struct JobChatView: View {
                     text: modelDisplayLabel,
                     accessibilityLabel: "模型，\(modelDisplayLabel)"
                 )
-                .frame(minWidth: 44, minHeight: 44)
-                .contentShape(Rectangle())
+                .chatComposerTapTarget()
             }
             .buttonStyle(.plain)
             .disabled(availableModels.isEmpty || changingACPConfiguration)
@@ -943,8 +938,7 @@ struct JobChatView: View {
                         text: thoughtLevel,
                         accessibilityLabel: thoughtLevelAccessibilityLabel
                     )
-                    .frame(minWidth: 44, minHeight: 44)
-                    .contentShape(Rectangle())
+                    .chatComposerTapTarget()
                 }
                 .buttonStyle(.plain)
                 .disabled(!canSelectThoughtLevel)
@@ -1123,15 +1117,13 @@ struct JobChatView: View {
         displayedThoughtLevels?.availableThoughtLevels ?? []
     }
 
-    private func configurationOptions(for picker: ChatConfigurationPicker) -> [ChatConfigurationOption] {
+    private func configurationOptions(for picker: ChatConfigurationPicker) -> [QuartetChoice] {
         switch picker {
         case .model:
-            return orderedModels.map {
-                ChatConfigurationOption(id: $0.modelId, name: $0.name, detail: $0.description)
-            }
+            return orderedModels.map(QuartetChoice.composerModel)
         case .thoughtLevel:
             return availableThoughtLevels.map {
-                ChatConfigurationOption(id: $0.id, name: $0.name, detail: $0.description)
+                QuartetChoice(id: $0.id, title: $0.name, detail: $0.description)
             }
         }
     }
@@ -1527,118 +1519,5 @@ struct JobChatView: View {
                 contentType: UTType(filenameExtension: url.pathExtension)
             )
         }
-    }
-}
-
-private struct ChatConfigurationSelectionSheet: View {
-    @Environment(\.dismiss) private var dismiss
-
-    let title: String
-    let options: [ChatConfigurationOption]
-    let selectedID: String?
-    let favoriteIDs: Set<String>
-    let onSelect: (String) -> Void
-
-    private var favoriteOptions: [ChatConfigurationOption] {
-        options.filter { favoriteIDs.contains($0.id) }
-    }
-
-    private var otherOptions: [ChatConfigurationOption] {
-        options.filter { !favoriteIDs.contains($0.id) }
-    }
-
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    if favoriteOptions.isEmpty {
-                        optionGroup(options)
-                    } else {
-                        optionGroup(favoriteOptions, title: "收藏".localizedForApp)
-                        if !otherOptions.isEmpty {
-                            optionGroup(otherOptions, title: "其他模型".localizedForApp)
-                        }
-                    }
-                }
-                .padding(.horizontal, 20)
-                .padding(.top, 8)
-                .padding(.bottom, 24)
-            }
-            .background(QuartetTheme.canvas)
-            .quartetNavigationTitle(title)
-        }
-    }
-
-    @ViewBuilder
-    private func optionGroup(_ groupOptions: [ChatConfigurationOption], title: String? = nil) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            if let title {
-                Text(title)
-                    .font(.quartet(.detail, weight: .semibold))
-                    .foregroundStyle(QuartetTheme.secondaryText)
-                    .padding(.horizontal, 4)
-            }
-
-            VStack(spacing: 0) {
-                ForEach(Array(groupOptions.enumerated()), id: \.element.id) { index, option in
-                    optionRow(option)
-                    if index < groupOptions.count - 1 {
-                        Divider()
-                            .overlay(QuartetTheme.divider)
-                            .padding(.leading, 56)
-                    }
-                }
-            }
-            .background(QuartetTheme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .stroke(QuartetTheme.divider.opacity(0.8), lineWidth: 1)
-            }
-        }
-    }
-
-    private func optionRow(_ option: ChatConfigurationOption) -> some View {
-        Button {
-            onSelect(option.id)
-            dismiss()
-        } label: {
-            HStack(spacing: 12) {
-                Image(systemName: optionIcon(for: option))
-                    .font(.quartet(.regular, weight: .semibold))
-                    .foregroundStyle(
-                        option.id == selectedID || favoriteIDs.contains(option.id)
-                            ? QuartetTheme.accent
-                            : QuartetTheme.secondaryText
-                    )
-                    .frame(width: 28)
-
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(option.name)
-                        .font(.quartet(.control, weight: .semibold))
-                        .foregroundStyle(QuartetTheme.primaryText)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    if let detail = option.detail?.trimmingCharacters(in: .whitespacesAndNewlines),
-                       !detail.isEmpty {
-                        Text(detail)
-                            .font(.quartet(.detail))
-                            .foregroundStyle(QuartetTheme.secondaryText)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                }
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 11)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(option.name)
-        .accessibilityAddTraits(option.id == selectedID ? .isSelected : [])
-        .accessibilityIdentifier("chat-configuration-option-\(option.id)")
-    }
-
-    private func optionIcon(for option: ChatConfigurationOption) -> String {
-        if option.id == selectedID { return "checkmark.circle.fill" }
-        if favoriteIDs.contains(option.id) { return "star.fill" }
-        return "circle"
     }
 }
