@@ -191,13 +191,13 @@ func clientMessagePayloadHash(opts *SendMessageOptions) (string, error) {
 	payload := struct {
 		SessionID       string                     `json:"sessionId,omitempty"`
 		Messages        []clientMessagePayloadPart `json:"messages"`
-		AgentType       string                     `json:"agentType,omitempty"`
+		AIProviderType  string                     `json:"aiProviderType,omitempty"`
 		ModelID         string                     `json:"modelId,omitempty"`
 		ACPMode         string                     `json:"acpMode,omitempty"`
 		ACPThoughtLevel string                     `json:"acpThoughtLevel,omitempty"`
 	}{
 		SessionID:       opts.IdempotencySessionID,
-		AgentType:       opts.AgentType,
+		AIProviderType:  opts.AIProviderType,
 		ModelID:         opts.ModelID,
 		ACPMode:         opts.ACPMode,
 		ACPThoughtLevel: opts.ACPThoughtLevel,
@@ -214,7 +214,7 @@ func clientMessagePayloadHash(opts *SendMessageOptions) (string, error) {
 			UserInputMultiContent: message.UserInputMultiContent,
 		})
 	}
-	data, err := json.Marshal(payload)
+	data, err := model.MarshalProviderFingerprint(payload)
 	if err != nil {
 		return "", fmt.Errorf("hash clientMessageId payload: %w", err)
 	}
@@ -275,11 +275,11 @@ func (s *serviceImpl) runInteractive(ctx context.Context, job *model.Job, runner
 	sessionID := opts.SessionID
 	if sessionID == "" {
 		sid, err := s.initAndAttachSession(ctx, job, runner, &model.SessionOverrides{
-			AgentType:       opts.AgentType,
-			AgentBinding:    opts.AgentBinding,
-			ModelID:         opts.ModelID,
-			ACPMode:         opts.ACPMode,
-			ACPThoughtLevel: opts.ACPThoughtLevel,
+			AIProviderType:    opts.AIProviderType,
+			AIProviderBinding: opts.AIProviderBinding,
+			ModelID:           opts.ModelID,
+			ACPMode:           opts.ACPMode,
+			ACPThoughtLevel:   opts.ACPThoughtLevel,
 		})
 		if err != nil {
 			logger.Errorf(ctx, "[interactive] init session failed: jobId=%s err=%v", job.ID, err)
@@ -292,7 +292,7 @@ func (s *serviceImpl) runInteractive(ctx context.Context, job *model.Job, runner
 	}
 	round.sessionID = sessionID
 
-	// Extract the user message text so executeAgentTurn can publish RUN_STARTED /
+	// Extract the user message text so executeAIProviderTurn can publish RUN_STARTED /
 	// RunOutcome for the round.
 	msg := opts.Messages[0].Content
 	if msg == "" && len(opts.Messages[0].UserInputMultiContent) > 0 {
@@ -304,7 +304,7 @@ func (s *serviceImpl) runInteractive(ctx context.Context, job *model.Job, runner
 		}
 	}
 
-	assistantText, err := s.executeAgentTurn(ctx, job, runner, msg, sessionID, opts)
+	assistantText, err := s.executeAIProviderTurn(ctx, job, runner, msg, sessionID, opts)
 	round.assistantText = assistantText
 	switch {
 	case ctx.Err() != nil && (err == nil || isInterruptedRun(err)):

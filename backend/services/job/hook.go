@@ -56,7 +56,7 @@ func (s *serviceImpl) SetEndHookPolicyProvider(fn func() EndHookPolicy) {
 
 // interactiveRound carries what an interactive round's end hook reports beyond
 // the Job itself. It is filled in as the round progresses and read by the
-// deferred hook trigger, so a round that dies before reaching the agent still
+// deferred hook trigger, so a round that dies before reaching the AI Provider still
 // fires the hook with whatever is known.
 type interactiveRound struct {
 	sessionID     string

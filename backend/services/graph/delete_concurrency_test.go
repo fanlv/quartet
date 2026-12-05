@@ -204,13 +204,13 @@ func (*lifecycleTerminalGateSink) AttachGraphSession(context.Context, string, st
 }
 func (*lifecycleTerminalGateSink) JobTitle(context.Context, string) string { return "" }
 
-func (r *lifecycleSnapshotGateRunner) ResolveAgentSnapshot(ctx context.Context, _ string) (model.GraphAgentSnapshot, error) {
+func (r *lifecycleSnapshotGateRunner) ResolveAIProviderSnapshot(ctx context.Context, _ string) (model.GraphAIProviderSnapshot, error) {
 	close(r.entered)
 	select {
 	case <-r.release:
-		return model.GraphAgentSnapshot{}, nil
+		return model.GraphAIProviderSnapshot{}, nil
 	case <-ctx.Done():
-		return model.GraphAgentSnapshot{}, ctx.Err()
+		return model.GraphAIProviderSnapshot{}, ctx.Err()
 	}
 }
 
@@ -357,7 +357,7 @@ func TestDeleteRunWinsAgainstPreparedStaticVersionCommit(t *testing.T) {
 		t.Fatal(err)
 	}
 	svc := api.(*serviceImpl)
-	// Use a fresh static run with no frozen instances so adding an Agent node is
+	// Use a fresh static run with no frozen instances so adding an AI Provider node is
 	// a legal edit that reaches snapshot resolution.
 	staticRun := &model.GraphRun{
 		ID: model.NewGraphRunID(), JobID: "job-static-version-delete", WorkspaceID: "ws-1",
@@ -380,7 +380,7 @@ func TestDeleteRunWinsAgainstPreparedStaticVersionCommit(t *testing.T) {
 	req := &model.UpdateGraphRunVersionRequest{Config: cloneGraphConfig(baseCfg), Reason: "race"}
 	req.Config.Nodes = []model.GraphNode{
 		node("s", model.GraphNodeTypeStart),
-		{ID: "new-prompt", Type: model.GraphNodeTypePrompt, Config: model.GraphNodeConfig{Prompt: "new", AgentType: "agent-x"}},
+		{ID: "new-prompt", Type: model.GraphNodeTypePrompt, Config: model.GraphNodeConfig{Prompt: "new", AIProviderType: "ai-provider-x"}},
 		node("e", model.GraphNodeTypeEnd),
 	}
 	req.Config.Edges = []model.GraphEdge{edge("s_new", "s", "new-prompt"), edge("new_e", "new-prompt", "e")}

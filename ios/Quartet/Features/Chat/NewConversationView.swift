@@ -11,7 +11,7 @@ struct ChatRoute: Hashable {
     /// server can deduplicate a replay of the one-shot initial message.
     var initialMessageID: String?
     var initialAttachments: [PendingUpload]?
-    var agentType: String?
+    var aiProviderType: String?
     var modelID: String?
     var modeID: String?
     var thoughtLevelID: String?
@@ -24,7 +24,7 @@ struct ChatRoute: Hashable {
         initialMessage: String? = nil,
         initialMessageID: String? = nil,
         initialAttachments: [PendingUpload]? = nil,
-        agentType: String? = nil,
+        aiProviderType: String? = nil,
         modelID: String? = nil,
         modeID: String? = nil,
         thoughtLevelID: String? = nil,
@@ -36,7 +36,7 @@ struct ChatRoute: Hashable {
         self.initialMessage = initialMessage
         self.initialMessageID = initialMessageID
         self.initialAttachments = initialAttachments
-        self.agentType = agentType
+        self.aiProviderType = aiProviderType
         self.modelID = modelID
         self.modeID = modeID
         self.thoughtLevelID = thoughtLevelID
@@ -48,7 +48,7 @@ struct ChatRoute: Hashable {
 
 struct CreateJobIntentPayload: Equatable {
     let workspaceID: String
-    let agentType: String
+    let aiProviderType: String
     let modelID: String
     let modeID: String?
     let thoughtLevelID: String?
@@ -60,15 +60,15 @@ struct CreateJobIntent {
     let payload: CreateJobIntentPayload
 }
 
-private struct NewConversationAgentModelSelection: Hashable {
-    let agentID: String
-    let agentType: String
+private struct NewConversationAIProviderModelSelection: Hashable {
+    let aiProviderID: String
+    let aiProviderType: String
     let modelID: String
 }
 
 /// 运行配置里的“选一个”入口，统一走 `QuartetChoiceSheet`。
 private enum NewConversationPicker: String, Identifiable {
-    case agent
+    case aiProvider
     case model
     case mode
     case thoughtLevel
@@ -78,7 +78,7 @@ private enum NewConversationPicker: String, Identifiable {
     /// 弹窗标题；`QuartetChoiceSheet` 内部负责本地化。
     var title: String {
         switch self {
-        case .agent: "选择 Agent"
+        case .aiProvider: "选择 AI 提供商"
         case .model: "选择模型"
         case .mode: "选择模式"
         case .thoughtLevel: "选择思考等级"
@@ -93,19 +93,19 @@ struct NewConversationView: View {
     @Binding var createIntent: CreateJobIntent?
     let onCreated: (ChatRoute) -> Void
 
-    /// “选择 Agent”弹窗副标题要显示的版本号与用量。全局单例，跨弹窗复用缓存与节流。
-    @ObservedObject private var agentUsageSummaries = AgentUsageSummaryStore.shared
+    /// “选择 AI 提供商”弹窗副标题要显示的版本号与用量。全局单例，跨弹窗复用缓存与节流。
+    @ObservedObject private var aiProviderUsageSummaries = AIProviderUsageSummaryStore.shared
 
-    @State private var agents: [AgentSummary] = []
-    @State private var agentPreferences: [String: AgentPreferences] = [:]
-    @State private var agentID = ""
+    @State private var aiProviders: [AIProviderSummary] = []
+    @State private var aiProviderPreferences: [String: AIProviderPreferences] = [:]
+    @State private var aiProviderID = ""
     @State private var modelID = ""
     @State private var modeID = ""
     @State private var thoughtLevelID = ""
     @State private var preferredThoughtLevelID: String?
     @State private var hasExplicitConfigurationSelection = false
-    @State private var linkedThoughtLevels: AgentThoughtLevelState?
-    @State private var linkedThoughtLevelSelection: NewConversationAgentModelSelection?
+    @State private var linkedThoughtLevels: AIProviderThoughtLevelState?
+    @State private var linkedThoughtLevelSelection: NewConversationAIProviderModelSelection?
     @State private var thoughtLevelRequestID: UUID?
     @State private var message = ""
     @State private var restoredMessageDraft = false
@@ -130,27 +130,27 @@ struct NewConversationView: View {
     @FocusState private var composerFocused: Bool
 
     private var workspace: WorkspaceSummary? { model.workspaces.first { $0.id == workspaceID } }
-    private var agent: AgentSummary? { agents.first { $0.id == agentID } }
-    private var agentName: String {
-        guard let agent else { return "选择 Agent" }
-        return agent.displayName.isEmpty ? agent.type : agent.displayName
+    private var aiProvider: AIProviderSummary? { aiProviders.first { $0.id == aiProviderID } }
+    private var aiProviderName: String {
+        guard let aiProvider else { return "选择 AI 提供商" }
+        return aiProvider.displayName.isEmpty ? aiProvider.type : aiProvider.displayName
     }
     private var modelName: String {
-        agent?.models?.availableModels.first(where: { $0.modelId == modelID })?.name
+        aiProvider?.models?.availableModels.first(where: { $0.modelId == modelID })?.name
             ?? (modelID.isEmpty ? "选择模型" : modelID)
     }
     private var modeName: String {
-        agent?.modes?.availableModes.first(where: { $0.id == modeID })?.name
-            ?? (modeID.isEmpty ? "跟随 Agent" : modeID)
+        aiProvider?.modes?.availableModes.first(where: { $0.id == modeID })?.name
+            ?? (modeID.isEmpty ? "跟随 AI 提供商" : modeID)
     }
     private var thoughtLevelName: String {
         if isLinkingThoughtLevels { return "正在刷新…" }
         return linkedThoughtLevels?.availableThoughtLevels.first(where: { $0.id == thoughtLevelID })?.name
-            ?? (thoughtLevelID.isEmpty ? "跟随 Agent" : thoughtLevelID)
+            ?? (thoughtLevelID.isEmpty ? "跟随 AI 提供商" : thoughtLevelID)
     }
-    private var thoughtLevelSelection: NewConversationAgentModelSelection? {
-        guard let agent, agent.available, !modelID.isEmpty, agent.models != nil else { return nil }
-        return NewConversationAgentModelSelection(agentID: agent.agentId, agentType: agent.type, modelID: modelID)
+    private var thoughtLevelSelection: NewConversationAIProviderModelSelection? {
+        guard let aiProvider, aiProvider.available, !modelID.isEmpty, aiProvider.models != nil else { return nil }
+        return NewConversationAIProviderModelSelection(aiProviderID: aiProvider.aiProviderId, aiProviderType: aiProvider.type, modelID: modelID)
     }
     private var isLinkingThoughtLevels: Bool {
         guard let selection = thoughtLevelSelection else { return false }
@@ -162,14 +162,14 @@ struct NewConversationView: View {
             || isLinkingThoughtLevels
             || attachmentImportCount > 0
             || workspaceID.isEmpty
-            || agent?.available != true
+            || aiProvider?.available != true
             || (message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && pendingAttachments.isEmpty)
     }
     private var currentCreatePayload: CreateJobIntentPayload? {
-        guard let workspace, let agent else { return nil }
+        guard let workspace, let aiProvider else { return nil }
         return CreateJobIntentPayload(
             workspaceID: workspace.id,
-            agentType: agent.type,
+            aiProviderType: aiProvider.type,
             modelID: modelID,
             modeID: modeID.isEmpty ? nil : modeID,
             thoughtLevelID: thoughtLevelID.isEmpty ? nil : thoughtLevelID,
@@ -179,7 +179,7 @@ struct NewConversationView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if !agents.isEmpty {
+            if !aiProviders.isEmpty {
                 configurationMenu
                     .disabled(creating)
                     .frame(maxWidth: .infinity, alignment: .trailing)
@@ -188,7 +188,7 @@ struct NewConversationView: View {
             Spacer()
                 .contentShape(Rectangle())
                 .onTapGesture { composerFocused = false }
-            agentStatusNotice
+            aiProviderStatusNotice
                 .padding(.horizontal, 12)
             composer
         }
@@ -235,8 +235,8 @@ struct NewConversationView: View {
             .presentationDetents([.medium, .large])
             .quartetSheetStyle()
             .task {
-                guard picker == .agent else { return }
-                await loadAgentUsageSummaries()
+                guard picker == .aiProvider else { return }
+                await loadAIProviderUsageSummaries()
             }
         }
         .sheet(isPresented: $showsCameraPicker) {
@@ -318,9 +318,9 @@ struct NewConversationView: View {
                 configurationControls
                 ChatComposerDurationChip(label: "0ms")
                 ChatComposerTokenChip(totalTokens: 0, tokenUsageEstimated: true)
-                if let agent {
-                    AgentUsageStrip(command: agent.type, displayName: agentName)
-                        .id(agent.type)
+                if let aiProvider {
+                    AIProviderUsageStrip(command: aiProvider.type, displayName: aiProviderName)
+                        .id(aiProvider.type)
                 }
                 if model.can("stats.read") {
                     SystemResourcesCard(placement: .composer)
@@ -387,21 +387,21 @@ struct NewConversationView: View {
 
     private var configurationControls: some View {
         Group {
-            if loading, agents.isEmpty {
+            if loading, aiProviders.isEmpty {
                 ProgressView()
                     .controlSize(.small)
                     .frame(minWidth: 44, minHeight: 44)
                     .accessibilityLabel("正在准备任务")
-            } else if agents.isEmpty {
+            } else if aiProviders.isEmpty {
                 Button("重新检查") { Task { await load() } }
                     .font(.chat(.detail, weight: .semibold))
                     .frame(minHeight: 44)
-                    .accessibilityIdentifier("new-task-reload-agents")
+                    .accessibilityIdentifier("new-task-reload-ai-providers")
             } else {
-                configurationButton(.agent, label: ComposerMetadataChip(
-                    agentIconUrl: agent?.iconUrl,
-                    text: agentName.localizedForApp,
-                    accessibilityLabel: "Agent，\(agentName.localizedForApp)"
+                configurationButton(.aiProvider, label: ComposerMetadataChip(
+                    aiProviderIconUrl: aiProvider?.iconUrl,
+                    text: aiProviderName.localizedForApp,
+                    accessibilityLabel: "AIProvider，\(aiProviderName.localizedForApp)"
                 ))
                 configurationButton(.model, label: ComposerMetadataChip(
                     icon: "cpu",
@@ -424,7 +424,7 @@ struct NewConversationView: View {
 
     private var configurationMenu: some View {
         Menu {
-            if agent?.modes?.availableModes.isEmpty == false {
+            if aiProvider?.modes?.availableModes.isEmpty == false {
                 Button { picker = .mode } label: {
                     Label("模式 · \(modeName)", systemImage: "point.3.connected.trianglepath.dotted")
                 }
@@ -456,21 +456,21 @@ struct NewConversationView: View {
     }
 
     @ViewBuilder
-    private var agentStatusNotice: some View {
-        if let agent, !agent.available {
+    private var aiProviderStatusNotice: some View {
+        if let aiProvider, !aiProvider.available {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
-                    if agent.isValidationPending && waitingForValidation {
+                    if aiProvider.isValidationPending && waitingForValidation {
                         ProgressView().controlSize(.small)
                     } else {
-                        Image(systemName: agent.isValidationPending ? "clock" : "exclamationmark.triangle.fill")
+                        Image(systemName: aiProvider.isValidationPending ? "clock" : "exclamationmark.triangle.fill")
                     }
-                    Text(agent.isValidationPending
-                        ? (validationTimedOut ? "Agent 验证尚未完成" : "Agent \(agent.availabilityLabel)，正在自动重试")
-                        : "Agent 当前不可用")
+                    Text(aiProvider.isValidationPending
+                        ? (validationTimedOut ? "AI 提供商验证尚未完成" : "AI 提供商 \(aiProvider.availabilityLabel)，正在自动重试")
+                        : "AI 提供商当前不可用")
                         .font(.quartet(.control, weight: .semibold))
                 }
-                if let error = agent.error, !error.isEmpty {
+                if let error = aiProvider.error, !error.isEmpty {
                     Text(error)
                         .font(.quartet(.detail))
                         .foregroundStyle(QuartetTheme.failed)
@@ -495,35 +495,35 @@ struct NewConversationView: View {
         validationTimedOut = false
         defer { loading = false }
         do {
-            agentPreferences = try await model.agentPreferences()
+            aiProviderPreferences = try await model.aiProviderPreferences()
         } catch is CancellationError {
             return
         } catch {
             guard !Task.isCancelled else { return }
             present(error)
-            agentPreferences = [:]
+            aiProviderPreferences = [:]
         }
         do {
-            var didInitializeSelection = preserveSelection && !agentID.isEmpty
+            var didInitializeSelection = preserveSelection && !aiProviderID.isEmpty
             var receivedSnapshot = false
             for attempt in 1...15 {
                 try Task.checkCancellation()
-                let snapshot = try await model.agentCatalog()
+                let snapshot = try await model.aiProviderCatalog()
                 try Task.checkCancellation()
                 receivedSnapshot = true
                 guard !snapshot.isEmpty else {
-                    throw APIError(summary: "没有可用的 Agent", detail: "GET /api/v1/agent/list 返回空列表。")
+                    throw APIError(summary: "没有可用的 AI 提供商", detail: "GET /api/v1/ai-provider/list 返回空列表。")
                 }
-                let selectedWasAvailable = agent?.available == true
-                agents = snapshot
-                if !didInitializeSelection || !snapshot.contains(where: { $0.id == agentID }) {
+                let selectedWasAvailable = aiProvider?.available == true
+                aiProviders = snapshot
+                if !didInitializeSelection || !snapshot.contains(where: { $0.id == aiProviderID }) {
                     applyWorkspaceDefaults()
                     didInitializeSelection = true
                 } else if !hasExplicitConfigurationSelection {
-                    // Validation can make the remembered Agent available after the first snapshot.
+                    // Validation can make the remembered AI Provider available after the first snapshot.
                     applyWorkspaceDefaults()
-                } else if !selectedWasAvailable, agent?.available == true {
-                    applyAgentDefaults(includeWorkspaceDefault: true)
+                } else if !selectedWasAvailable, aiProvider?.available == true {
+                    applyAIProviderDefaults(includeWorkspaceDefault: true)
                 }
                 loading = false
 
@@ -546,30 +546,30 @@ struct NewConversationView: View {
     }
 
     private func applyWorkspaceDefaults() {
-        let requested = workspace?.defaultAgent?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let requested = workspace?.defaultAIProvider?.trimmingCharacters(in: .whitespacesAndNewlines)
         let hasWorkspaceDefault = !(requested ?? "").isEmpty
         let remembered = model.lastNewConversationConfiguration
-        let rememberedAgent = remembered.flatMap { selection in
-            agents.first { $0.available && $0.agentId == selection.agentID }
+        let rememberedAIProvider = remembered.flatMap { selection in
+            aiProviders.first { $0.available && $0.aiProviderId == selection.aiProviderID }
         }
-        let fallback = agents.first(where: \.available) ?? agents.first
+        let fallback = aiProviders.first(where: \.available) ?? aiProviders.first
         if hasWorkspaceDefault, let requested {
-            agentID = agents.first(where: {
-                $0.available && ($0.type == requested || $0.agentId == requested)
+            aiProviderID = aiProviders.first(where: {
+                $0.available && ($0.type == requested || $0.aiProviderId == requested)
             })?.id ?? fallback?.id ?? ""
         } else {
-            agentID = rememberedAgent?.id ?? fallback?.id ?? ""
+            aiProviderID = rememberedAIProvider?.id ?? fallback?.id ?? ""
         }
-        let selectedRemembered = !hasWorkspaceDefault && rememberedAgent?.id == agentID
-        applyAgentDefaults(includeWorkspaceDefault: true, remembered: selectedRemembered ? remembered : nil)
+        let selectedRemembered = !hasWorkspaceDefault && rememberedAIProvider?.id == aiProviderID
+        applyAIProviderDefaults(includeWorkspaceDefault: true, remembered: selectedRemembered ? remembered : nil)
     }
 
-    private func selectAgent(_ id: String) {
-        guard agentID != id else { return }
+    private func selectAIProvider(_ id: String) {
+        guard aiProviderID != id else { return }
         hasExplicitConfigurationSelection = true
         let previousSelection = thoughtLevelSelection
-        agentID = id
-        applyAgentDefaults(includeWorkspaceDefault: false)
+        aiProviderID = id
+        applyAIProviderDefaults(includeWorkspaceDefault: false)
         if let selection = thoughtLevelSelection, selection == previousSelection {
             linkedThoughtLevels = nil
             linkedThoughtLevelSelection = nil
@@ -589,37 +589,37 @@ struct NewConversationView: View {
     }
 
     private func rememberCurrentConfiguration() {
-        guard let agent, agent.available else { return }
+        guard let aiProvider, aiProvider.available else { return }
         model.recordNewConversationConfiguration(NewConversationConfiguration(
-            agentID: agent.agentId,
+            aiProviderID: aiProvider.aiProviderId,
             modelID: modelID,
             modeID: modeID,
             thoughtLevelID: thoughtLevelID
         ))
     }
 
-    private func applyAgentDefaults(
+    private func applyAIProviderDefaults(
         includeWorkspaceDefault: Bool = false,
         remembered: NewConversationConfiguration? = nil
     ) {
-        guard let agent else { return }
-        let preferences = agentPreferences[agent.agentId] ?? agentPreferences[agent.type]
-        let availableModels = agent.models?.availableModels ?? []
-        let workspaceMatchesAgent = workspace?.defaultAgent == agent.type || workspace?.defaultAgent == agent.agentId
-        let workspaceModel = includeWorkspaceDefault && workspaceMatchesAgent ? workspace?.defaultModel : nil
+        guard let aiProvider else { return }
+        let preferences = aiProviderPreferences[aiProvider.aiProviderId] ?? aiProviderPreferences[aiProvider.type]
+        let availableModels = aiProvider.models?.availableModels ?? []
+        let workspaceMatchesAIProvider = workspace?.defaultAIProvider == aiProvider.type || workspace?.defaultAIProvider == aiProvider.aiProviderId
+        let workspaceModel = includeWorkspaceDefault && workspaceMatchesAIProvider ? workspace?.defaultModel : nil
         modelID = validID(workspaceModel, in: availableModels.map(\.modelId))
             ?? validID(remembered?.modelID, in: availableModels.map(\.modelId))
             ?? validID(preferences?.defaultModelID, in: availableModels.map(\.modelId))
             ?? availableModels.first?.modelId
-            ?? agent.modelId
+            ?? aiProvider.modelId
 
-        let availableModes = agent.modes?.availableModes.map(\.id) ?? []
+        let availableModes = aiProvider.modes?.availableModes.map(\.id) ?? []
         let rememberedMode = remembered.flatMap { selection in
             selection.modeID.isEmpty ? "" : validID(selection.modeID, in: availableModes)
         }
         modeID = rememberedMode
             ?? validID(preferences?.defaultMode, in: availableModes)
-            ?? validID(agent.modes?.currentModeId, in: availableModes)
+            ?? validID(aiProvider.modes?.currentModeId, in: availableModes)
             ?? ""
 
         preferredThoughtLevelID = modelID == remembered?.modelID ? remembered?.thoughtLevelID : nil
@@ -633,7 +633,7 @@ struct NewConversationView: View {
         thoughtLevelID = ""
     }
 
-    private func refreshThoughtLevels(for selection: NewConversationAgentModelSelection?) async {
+    private func refreshThoughtLevels(for selection: NewConversationAIProviderModelSelection?) async {
         guard let selection else {
             linkedThoughtLevels = nil
             linkedThoughtLevelSelection = nil
@@ -646,12 +646,12 @@ struct NewConversationView: View {
         thoughtLevelRequestID = requestID
         do {
             let state = try await model.relinkACPThoughtLevels(
-                agentType: selection.agentType,
+                aiProviderType: selection.aiProviderType,
                 modelID: selection.modelID
             )
             try Task.checkCancellation()
             guard thoughtLevelSelection == selection, thoughtLevelRequestID == requestID else { return }
-            let preferences = agentPreferences[selection.agentID] ?? agentPreferences[selection.agentType]
+            let preferences = aiProviderPreferences[selection.aiProviderID] ?? aiProviderPreferences[selection.aiProviderType]
             let available = state.availableThoughtLevels.map(\.id)
             linkedThoughtLevels = state
             linkedThoughtLevelSelection = selection
@@ -669,7 +669,7 @@ struct NewConversationView: View {
             return
         } catch {
             guard thoughtLevelSelection == selection, thoughtLevelRequestID == requestID else { return }
-            linkedThoughtLevels = AgentThoughtLevelState(
+            linkedThoughtLevels = AIProviderThoughtLevelState(
                 availableThoughtLevels: [],
                 currentThoughtLevelId: ""
             )
@@ -685,13 +685,13 @@ struct NewConversationView: View {
     }
 
     private var favoriteModelIDs: Set<String> {
-        guard let agent else { return [] }
-        return Set((agentPreferences[agent.agentId] ?? agentPreferences[agent.type])?.favoriteModelIDs ?? [])
+        guard let aiProvider else { return [] }
+        return Set((aiProviderPreferences[aiProvider.aiProviderId] ?? aiProviderPreferences[aiProvider.type])?.favoriteModelIDs ?? [])
     }
 
-    private var orderedModels: [AgentModel] {
-        let available = agent?.models?.availableModels ?? []
-        let favoriteOrder = (agent.flatMap { agentPreferences[$0.agentId] ?? agentPreferences[$0.type] })?.favoriteModelIDs ?? []
+    private var orderedModels: [AIProviderModel] {
+        let available = aiProvider?.models?.availableModels ?? []
+        let favoriteOrder = (aiProvider.flatMap { aiProviderPreferences[$0.aiProviderId] ?? aiProviderPreferences[$0.type] })?.favoriteModelIDs ?? []
         let byID = Dictionary(available.map { ($0.modelId, $0) }, uniquingKeysWith: { first, _ in first })
         let favorites = favoriteOrder.compactMap { byID[$0] }
         let favoriteSet = Set(favoriteOrder)
@@ -700,40 +700,40 @@ struct NewConversationView: View {
 
     private func choices(for picker: NewConversationPicker) -> [QuartetChoice] {
         switch picker {
-        case .agent:
-            return agents.map { item in
+        case .aiProvider:
+            return aiProviders.map { item in
                 let name = item.displayName.isEmpty ? item.type : item.displayName
-                return .agent(
+                return .aiProvider(
                     id: item.id,
                     title: name,
                     command: item.type,
                     note: item.available ? nil : item.availabilityLabel,
-                    disabled: !item.available && item.id != agentID,
-                    usage: agentUsageSummaries.summary(agent: item),
-                    retry: { Task { await loadAgentUsageSummaries() } }
+                    disabled: !item.available && item.id != aiProviderID,
+                    usage: aiProviderUsageSummaries.summary(aiProvider: item),
+                    retry: { Task { await loadAIProviderUsageSummaries() } }
                 )
             }
         case .model:
             return orderedModels.map(QuartetChoice.composerModel)
         case .mode:
-            return [QuartetChoice(id: "", title: "跟随 Agent", detail: "使用 Agent 自身的默认模式")]
-                + (agent?.modes?.availableModes ?? []).map { QuartetChoice(id: $0.id, title: $0.name) }
+            return [QuartetChoice(id: "", title: "跟随 AI 提供商", detail: "使用 AI 提供商自身的默认模式")]
+                + (aiProvider?.modes?.availableModes ?? []).map { QuartetChoice(id: $0.id, title: $0.name) }
         case .thoughtLevel:
-            return [QuartetChoice(id: "", title: "跟随 Agent", detail: "使用 Agent 自身的默认思考等级")]
+            return [QuartetChoice(id: "", title: "跟随 AI 提供商", detail: "使用 AI 提供商自身的默认思考等级")]
                 + (linkedThoughtLevels?.availableThoughtLevels ?? []).map { QuartetChoice(id: $0.id, title: $0.name) }
         }
     }
 
-    /// 打开“选择 Agent”弹窗时读取每个 Agent 的版本号与用量：先出缓存，再后台刷新。
+    /// 打开“选择 AI 提供商”弹窗时读取每个 AI 提供商的版本号与用量：先出缓存，再后台刷新。
     /// 失败不占用节流窗口，所以行内“重试”按钮直接再调一次。
-    private func loadAgentUsageSummaries() async {
-        await agentUsageSummaries.load(agents: agents, model: model)
+    private func loadAIProviderUsageSummaries() async {
+        await aiProviderUsageSummaries.load(aiProviders: aiProviders, model: model)
     }
 
     private func selectionBinding(for picker: NewConversationPicker) -> Binding<String> {
         switch picker {
-        case .agent:
-            return Binding(get: { agentID }, set: { selectAgent($0) })
+        case .aiProvider:
+            return Binding(get: { aiProviderID }, set: { selectAIProvider($0) })
         case .model:
             return Binding(get: { modelID }, set: { selectModel($0) })
         case .mode:
@@ -752,7 +752,7 @@ struct NewConversationView: View {
     }
 
     private func create() async {
-        guard !cannotCreate, let workspace, let agent, let payload = currentCreatePayload else { return }
+        guard !cannotCreate, let workspace, let aiProvider, let payload = currentCreatePayload else { return }
         let generation = model.currentConnectionGeneration
         let submittedMessage = message
         let submittedAttachments = pendingAttachments
@@ -762,7 +762,7 @@ struct NewConversationView: View {
             if savesDefaults {
                 try await model.saveWorkspaceDefaults(
                     workspaceID: workspace.id,
-                    agent: agent.type,
+                    aiProvider: aiProvider.type,
                     model: modelID
                 )
             }
@@ -776,7 +776,7 @@ struct NewConversationView: View {
             guard let createIntent else { return }
             let request = CreateJobRequest(
                 modelId: payload.modelID,
-                agentType: payload.agentType,
+                aiProviderType: payload.aiProviderType,
                 acpMode: payload.modeID,
                 acpThoughtLevel: payload.thoughtLevelID,
                 workdir: payload.workdir,
@@ -787,7 +787,7 @@ struct NewConversationView: View {
             guard generation == model.currentConnectionGeneration else { return }
             self.createIntent = nil
             model.recordNewConversationConfiguration(NewConversationConfiguration(
-                agentID: agent.agentId,
+                aiProviderID: aiProvider.aiProviderId,
                 modelID: payload.modelID,
                 modeID: payload.modeID ?? "",
                 thoughtLevelID: payload.thoughtLevelID ?? ""
@@ -817,7 +817,7 @@ struct NewConversationView: View {
                 sessionCount: 0,
                 scheduleId: nil,
                 shareToken: nil,
-                agentId: payload.agentType,
+                aiProviderId: payload.aiProviderType,
                 acpMode: payload.modeID,
                 acpThoughtLevel: payload.thoughtLevelID
             )
@@ -827,7 +827,7 @@ struct NewConversationView: View {
                 initialMessage: submittedMessage.trimmingCharacters(in: .whitespacesAndNewlines),
                 initialMessageID: "initial-\(createIntent.id)",
                 initialAttachments: submittedAttachments,
-                agentType: payload.agentType,
+                aiProviderType: payload.aiProviderType,
                 modelID: payload.modelID,
                 modeID: payload.modeID,
                 thoughtLevelID: payload.thoughtLevelID,

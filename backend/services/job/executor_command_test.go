@@ -273,13 +273,13 @@ func TestExecuteCommandPersistFailureDoesNotExposeReceiptAndAllowsRetry(t *testi
 	assertIdempotencyCommandEvent(t, receipt.Event, wantEvent)
 }
 
-func TestClientMessageIDCannotChangeBetweenCommandAndAgentMessage(t *testing.T) {
+func TestClientMessageIDCannotChangeBetweenCommandAndAIProviderMessage(t *testing.T) {
 	tests := []struct {
 		name         string
 		commandFirst bool
 	}{
-		{name: "command then Agent message", commandFirst: true},
-		{name: "Agent message then command", commandFirst: false},
+		{name: "command then AI Provider message", commandFirst: true},
+		{name: "AI Provider message then command", commandFirst: false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -309,11 +309,11 @@ func TestClientMessageIDCannotChangeBetweenCommandAndAgentMessage(t *testing.T) 
 				}
 				waitForIdempotencyReceipt(t, svc, jobID, opts, model.ClientMessageStateCompleted)
 				if _, _, err := svc.ExecuteCommand(context.Background(), jobID, clientMessageID, "/help", execute); !errors.Is(err, ErrClientMessageIDConflict) {
-					t.Fatalf("ExecuteCommand after Agent message error=%v, want conflict", err)
+					t.Fatalf("ExecuteCommand after AI Provider message error=%v, want conflict", err)
 				}
 			}
 			if tt.commandFirst && runner.callCount() != 0 {
-				t.Fatalf("Agent executed after cross-type conflict: %d", runner.callCount())
+				t.Fatalf("AI Provider executed after cross-type conflict: %d", runner.callCount())
 			}
 			if !tt.commandFirst && commandCalls != 0 {
 				t.Fatalf("command callback executed after cross-type conflict: %d", commandCalls)

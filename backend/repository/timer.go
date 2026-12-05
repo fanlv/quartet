@@ -37,7 +37,7 @@ func (r *TimerRepo) Load(id string) (*model.TimerLedger, error) {
 		return nil, fmt.Errorf("read timer ledger %s: %w", name, err)
 	}
 	var ledger model.TimerLedger
-	if err := json.Unmarshal(data, &ledger); err != nil {
+	if err := model.UnmarshalProviderJSON(data, &ledger); err != nil {
 		return nil, fmt.Errorf("decode timer ledger %s: %w", name, err)
 	}
 	if ledger.ID != id {

@@ -22,7 +22,7 @@ func CommandContext(ctx context.Context, name string, args ...string) *exec.Cmd 
 	if extension == ".cmd" {
 		// npm publishes a PowerShell shim next to every .cmd shim. -File keeps
 		// each structured argument separate and avoids cmd.exe interpreting a
-		// custom Agent argument as shell syntax.
+		// custom AI Provider argument as shell syntax.
 		powerShellShim := strings.TrimSuffix(name, extension) + ".ps1"
 		if _, err := os.Stat(powerShellShim); err == nil {
 			commandArgs := append([]string{"-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", powerShellShim}, args...)

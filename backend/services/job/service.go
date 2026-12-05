@@ -92,7 +92,7 @@ type Service interface {
 	// ClearGraphRunLinkage detaches a Job from a deleted GraphRun, but only if it
 	// is still bound to that exact run. Best-effort cleanup on GraphRun delete.
 	ClearGraphRunLinkage(ctx context.Context, jobID, graphRunID string) error
-	// AttachGraphSession records an Agent node's session on the job's
+	// AttachGraphSession records an AI Provider node's session on the job's
 	// GraphSessionIDs whitelist (de-duplicated, kept off SessionIDs) so an
 	// interactive message may later target it — letting a user keep chatting in
 	// a finished graph node's session after the run stops. During tombstoned
@@ -120,7 +120,7 @@ type Service interface {
 	// clientMessageId and durably stores its response for later retries.
 	ExecuteCommand(ctx context.Context, jobID, clientMessageID, payload string, execute func() *model.CommandSystemMessageEvent) (*model.CommandSystemMessageEvent, bool, error)
 	// SendMessage atomically accepts (or deduplicates) an interactive message.
-	// A Started result owns a newly launched Agent run; Duplicate means this
+	// A Started result owns a newly launched AI Provider run; Duplicate means this
 	// clientMessageId was accepted previously and no new run was launched.
 	SendMessage(ctx context.Context, jobID string, runner JobRunner, opts *SendMessageOptions) (SendMessageResult, error)
 	Stop(jobID string)
@@ -207,11 +207,11 @@ type SendMessageOptions struct {
 	ActorID              string
 	Messages             []*chatmessage.Message
 
-	// Agent/model configuration for this message run.
-	AgentType    string
-	AgentBinding *model.AgentRuntimeBinding
-	ModelID      string
-	ACPMode      string
+	// AI Provider/model configuration for this message run.
+	AIProviderType    string
+	AIProviderBinding *model.AIProviderRuntimeBinding
+	ModelID           string
+	ACPMode           string
 
 	ACPThoughtLevel  string
 	FromMessageQueue bool

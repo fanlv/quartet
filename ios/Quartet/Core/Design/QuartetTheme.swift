@@ -23,15 +23,15 @@ enum QuartetTheme {
     static let running = terminalGreen
     static let warning = dynamic(light: 0xA16207, dark: 0xFACC15)
     static let onWarning = dynamic(light: 0xFFFFFF, dark: 0x2E1B03)
-    /// Agent 生命周期操作使用稳定的功能分色：安装绿、升级蓝、卸载红。
+    /// AI 提供商生命周期操作使用稳定的功能分色：安装绿、升级蓝、卸载红。
     static let installAction = dynamic(light: 0x15803D, dark: 0x4ADE80)
     static let upgradeAction = dynamic(light: 0x2563EB, dark: 0x60A5FA)
     static let onUpgradeAction = dynamic(light: 0xFFFFFF, dark: 0x07152E)
     static let softwareUpdate = upgradeAction
     static let uninstallAction = dynamic(light: 0xDC2626, dark: 0xF87171)
     static let onUninstallAction = dynamic(light: 0xFFFFFF, dark: 0x2B070B)
-    static let agentActionDisabled = elevated
-    static let onAgentActionDisabled = secondaryText
+    static let aiProviderActionDisabled = elevated
+    static let onAIProviderActionDisabled = secondaryText
     static let failed = dynamic(light: 0xB62435, dark: 0xFF5364)
     static let chatStop = Color(red: 239 / 255, green: 68 / 255, blue: 68 / 255)
     static let onDanger = dynamic(light: 0xFFFFFF, dark: 0x190205)
@@ -115,7 +115,7 @@ enum QuartetFontSize {
     case large
     /// 段落标题，对应 Markdown `###`。
     case headline
-    /// 聊天正文。中英混排的阅读档，也是用户气泡与 Agent 气泡唯一的正文尺寸 ——
+    /// 聊天正文。中英混排的阅读档，也是用户气泡与 AI 提供商气泡唯一的正文尺寸 ——
     /// 两侧此前分别用 `.control` 和 `.regular`，同一条会话里一大一小。
     case reading
     /// 常规正文与列表主标题。
@@ -206,7 +206,7 @@ extension Font {
 /// 用户气泡的宽度上限此前写死一个手机档的磅值：在 iPhone 上它比气泡行实际能给出的空间还大，
 /// 真正决定宽度的是同一行里让位给复制按钮和时间戳的挤压，所以看不出问题；但 iPad 的内容宽度
 /// 是手机的两三倍，那个上限就成了硬约束 —— 一条消息只排几个字就折行，右侧留下大片空白，
-/// 而对侧的 Agent 卡片是满宽的，两边观感完全不对等。
+/// 而对侧的 AI 提供商卡片是满宽的，两边观感完全不对等。
 ///
 /// 所以宽度上限按内容宽度取比例，再夹进一对端点：下限维持手机上原有的观感，上限控制单行的
 /// 阅读长度，不让宽屏上的一行长到读起来要来回扫视。想整体调气泡宽窄只改这里的三个数字。
@@ -982,7 +982,7 @@ struct WrappingHStack: Layout {
 /// 一枚用量角标：`label` 是短前缀（窗口长度、通道名、套餐名），`items` 是一个或多个数值。
 /// 带 `percent` 的数值按用量压力着色，不带的（版本、套餐、计数）保持中性色。
 ///
-/// 角标之所以不再拼成一条长文本：Agent 行的可用宽度只够十来个字，命令和版本号先占满之后，
+/// 角标之所以不再拼成一条长文本：AI 提供商行的可用宽度只够十来个字，命令和版本号先占满之后，
 /// 最该被看到的百分比反而被裁掉。拆成若干枚定宽很小的角标后可以自动折行，一个数字都不丢。
 struct QuartetUsageBadge: Identifiable, Equatable, Sendable {
     struct Item: Equatable, Sendable {
@@ -1070,7 +1070,7 @@ struct QuartetChoice: Identifiable {
     let id: String
     let title: String
     let detail: String?
-    /// 补充信息（如 Agent 的版本号），与 `detail` 在同一条副标题中显示。
+    /// 补充信息（如 AI 提供商的版本号），与 `detail` 在同一条副标题中显示。
     /// 内容由调用方拼好并本地化，弹窗不再二次查表。
     let footnote: String?
     /// `footnote` 承载的是失败原因，按警示色渲染。

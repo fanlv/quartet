@@ -59,11 +59,11 @@ func registerRoutes(s *server.Hertz, h *handler.Handler) {
 	// deployment into an open probe for anything the host can reach (LAN
 	// services, cloud metadata endpoints). <img> cannot send a header, so the
 	// same-origin browser requests carry the session cookie. Public shares use
-	// a separate Job+Agent route that never accepts a caller-supplied URL.
-	api.GET("/icon", permit(auth.PermissionAgentRead), h.IconProxy)
+	// a separate Job+AI Provider route that never accepts a caller-supplied URL.
+	api.GET("/icon", permit(auth.PermissionAIProviderRead), h.IconProxy)
 
-	agent := api.Group("/agent")
-	codexAccounts := agent.Group("/codex/accounts", permit(auth.PermissionAgentManage))
+	aiProvider := api.Group("/ai-provider")
+	codexAccounts := aiProvider.Group("/codex/accounts", permit(auth.PermissionAIProviderManage))
 	codexAccounts.GET("", h.CodexAccountList)
 	codexAccounts.GET("/current/usage", h.CodexAccountUsage)
 	codexAccounts.GET("/:accountId/usage", h.CodexAccountUsage)
@@ -75,48 +75,48 @@ func registerRoutes(s *server.Hertz, h *handler.Handler) {
 	codexAccounts.POST("/:accountId/:action", h.CodexAccountMutate)
 	codexAccounts.PUT("/:accountId", h.CodexAccountMutate)
 	codexAccounts.DELETE("/:accountId", h.CodexAccountMutate)
-	agent.GET("/list", permit(auth.PermissionAgentRead), h.AgentList)
+	aiProvider.GET("/list", permit(auth.PermissionAIProviderRead), h.AIProviderList)
 	// Complete management catalog: append-only built-ins followed by persisted
 	// custom entries, with structured ACP startup definitions and capabilities.
-	agent.GET("/catalog", permit(auth.PermissionAgentRead), h.AgentCatalog)
-	agent.GET("/catalog/deleted", permit(auth.PermissionAgentRead), h.DeletedAgentCatalog)
-	agent.GET("/catalog/:agentId", permit(auth.PermissionAgentRead), h.AgentCatalogDetail)
-	// Batch display-info resolution for historical Agent references (old
+	aiProvider.GET("/catalog", permit(auth.PermissionAIProviderRead), h.AIProviderCatalog)
+	aiProvider.GET("/catalog/deleted", permit(auth.PermissionAIProviderRead), h.DeletedAIProviderCatalog)
+	aiProvider.GET("/catalog/:aiProviderId", permit(auth.PermissionAIProviderRead), h.AIProviderCatalogDetail)
+	// Batch display-info resolution for historical AI Provider references (old
 	// session serve commands, graph node snapshots). Used by the chat view to
-	// render agents that were renamed or deleted since the history was made.
-	agent.POST("/display-info/resolve", permit(auth.PermissionAgentRead), h.AgentDisplayInfoResolve)
-	// Live subscription / quota info for the Codex / Claude ACP agents,
-	// shown on the Home page. Refetched on every agent-type switch.
-	agent.GET("/usage", permit(auth.PermissionAgentRead), h.AgentUsage)
-	// Installed CLI version of a known ACP agent, keyed by its serve command.
-	// Backs the composer usage strip for agents without a quota view.
-	agent.GET("/version", permit(auth.PermissionAgentRead), h.AgentVersion)
+	// render AI Providers that were renamed or deleted since the history was made.
+	aiProvider.POST("/display-info/resolve", permit(auth.PermissionAIProviderRead), h.AIProviderDisplayInfoResolve)
+	// Live subscription / quota info for the Codex / Claude ACP AI Providers,
+	// shown on the Home page. Refetched on every ai-provider-type switch.
+	aiProvider.GET("/usage", permit(auth.PermissionAIProviderRead), h.AIProviderUsage)
+	// Installed CLI version of a known ACP AI Provider, keyed by its serve command.
+	// Backs the composer usage strip for AI Providers without a quota view.
+	aiProvider.GET("/version", permit(auth.PermissionAIProviderRead), h.AIProviderVersion)
 	// Management-page version inventory and controlled built-in upgrade flow.
 	// Version checks are read-only and cached; upgrades execute only the preset
-	// catalog steps for the route's AgentID.
-	agent.GET("/versions", permit(auth.PermissionAgentRead), h.AgentVersionCheck)
-	agent.POST("/:agentId/upgrade", permit(auth.PermissionAgentManage), h.AgentUpgrade)
+	// catalog steps for the route's AIProviderID.
+	aiProvider.GET("/versions", permit(auth.PermissionAIProviderRead), h.AIProviderVersionCheck)
+	aiProvider.POST("/:aiProviderId/upgrade", permit(auth.PermissionAIProviderManage), h.AIProviderUpgrade)
 	// ACP live-config switch: change model / mode / thought_level and get the
 	// refreshed selector lists back. Body carries an optional sessionId (live
-	// session switch) or agentType (Home session-less preview).
-	agent.POST("/config", permit(auth.PermissionJobExecute), h.SetACPConfig)
-	// Built-in agent installation: candidates are the not-installed,
-	// not-deprecated catalog entries; install only accepts an AgentID and
+	// session switch) or aiProviderType (Home session-less preview).
+	aiProvider.POST("/config", permit(auth.PermissionJobExecute), h.SetACPConfig)
+	// Built-in AI Provider installation: candidates are the not-installed,
+	// not-deprecated catalog entries; install only accepts an AIProviderID and
 	// executes the catalog's preset flow, then rechecks installation and
 	// runs a full ACP validation.
-	agent.GET("/install/candidates", permit(auth.PermissionAgentRead), h.AgentInstallCandidates)
-	agent.POST("/install", permit(auth.PermissionAgentManage), h.AgentInstall)
-	agent.POST("/:agentId/uninstall", permit(auth.PermissionAgentManage), h.AgentUninstall)
-	agent.POST("/custom", permit(auth.PermissionAgentManage), h.CreateCustomAgent)
-	agent.PUT("/custom/:agentId", permit(auth.PermissionAgentManage), h.UpdateCustomAgent)
-	agent.POST("/custom/:agentId/restore", permit(auth.PermissionAgentManage), h.RestoreCustomAgent)
-	agent.POST("/:agentId/revalidate", permit(auth.PermissionAgentManage), h.RevalidateAgent)
-	agent.GET("/:agentId/authentication", permit(auth.PermissionAgentManage), h.AgentAuthenticationInfo)
-	agent.POST("/:agentId/authentication", permit(auth.PermissionAgentManage), h.StartAgentAuthentication)
-	agent.GET("/:agentId/authentication/:attemptId", permit(auth.PermissionAgentManage), h.AgentAuthenticationAttempt)
-	agent.POST("/:agentId/authentication/:attemptId/cancel", permit(auth.PermissionAgentManage), h.CancelAgentAuthentication)
-	agent.GET("/custom/:agentId/delete-impact", permit(auth.PermissionAgentManage), h.CustomAgentDeleteImpact)
-	agent.POST("/custom/:agentId/delete", permit(auth.PermissionAgentManage), h.DeleteCustomAgent)
+	aiProvider.GET("/install/candidates", permit(auth.PermissionAIProviderRead), h.AIProviderInstallCandidates)
+	aiProvider.POST("/install", permit(auth.PermissionAIProviderManage), h.AIProviderInstall)
+	aiProvider.POST("/:aiProviderId/uninstall", permit(auth.PermissionAIProviderManage), h.AIProviderUninstall)
+	aiProvider.POST("/custom", permit(auth.PermissionAIProviderManage), h.CreateCustomAIProvider)
+	aiProvider.PUT("/custom/:aiProviderId", permit(auth.PermissionAIProviderManage), h.UpdateCustomAIProvider)
+	aiProvider.POST("/custom/:aiProviderId/restore", permit(auth.PermissionAIProviderManage), h.RestoreCustomAIProvider)
+	aiProvider.POST("/:aiProviderId/revalidate", permit(auth.PermissionAIProviderManage), h.RevalidateAIProvider)
+	aiProvider.GET("/:aiProviderId/authentication", permit(auth.PermissionAIProviderManage), h.AIProviderAuthenticationInfo)
+	aiProvider.POST("/:aiProviderId/authentication", permit(auth.PermissionAIProviderManage), h.StartAIProviderAuthentication)
+	aiProvider.GET("/:aiProviderId/authentication/:attemptId", permit(auth.PermissionAIProviderManage), h.AIProviderAuthenticationAttempt)
+	aiProvider.POST("/:aiProviderId/authentication/:attemptId/cancel", permit(auth.PermissionAIProviderManage), h.CancelAIProviderAuthentication)
+	aiProvider.GET("/custom/:aiProviderId/delete-impact", permit(auth.PermissionAIProviderManage), h.CustomAIProviderDeleteImpact)
+	aiProvider.POST("/custom/:aiProviderId/delete", permit(auth.PermissionAIProviderManage), h.DeleteCustomAIProvider)
 
 	api.GET("/list-dir", permit(auth.PermissionFileRead), h.ListDir)
 	api.POST("/mkdir", permit(auth.PermissionFileWrite), h.MkDir)
@@ -150,16 +150,16 @@ func registerRoutes(s *server.Hertz, h *handler.Handler) {
 	settings.GET("/get", permit(auth.PermissionConfigRead), h.GetSettings)
 	settings.POST("/save", permit(auth.PermissionConfigWrite), h.SaveSettings)
 	settings.PUT("/language", permit(auth.PermissionConfigWrite), h.SaveLanguage)
-	settings.GET("/title-generation-agent", permit(auth.PermissionConfigRead), h.GetTitleGenerationAgent)
-	settings.PUT("/title-generation-agent", permit(auth.PermissionConfigWrite), h.SaveTitleGenerationAgent)
-	settings.GET("/group-reply-agent", permit(auth.PermissionConfigRead), h.GetGroupReplyAgent)
-	settings.PUT("/group-reply-agent", permit(auth.PermissionConfigWrite), h.SaveGroupReplyAgent)
-	settings.GET("/im-session-agent", permit(auth.PermissionConfigRead), h.GetIMSessionAgent)
-	settings.PUT("/im-session-agent", permit(auth.PermissionConfigWrite), h.SaveIMSessionAgent)
-	settings.PUT("/agent/:agentId/env", permit(auth.PermissionConfigWrite), h.SaveAgentEnvVars)
-	settings.GET("/agent/:agentId/proxy", permit(auth.PermissionConfigRead), h.GetAgentProxyBinding)
-	settings.PUT("/agent/:agentId/proxy", permit(auth.PermissionConfigWrite), h.SaveAgentProxyBinding)
-	settings.PUT("/agent/:agentId/prefs", permit(auth.PermissionConfigWrite), h.SaveAgentPrefs)
+	settings.GET("/title-generation-ai-provider", permit(auth.PermissionConfigRead), h.GetTitleGenerationAIProvider)
+	settings.PUT("/title-generation-ai-provider", permit(auth.PermissionConfigWrite), h.SaveTitleGenerationAIProvider)
+	settings.GET("/group-reply-ai-provider", permit(auth.PermissionConfigRead), h.GetGroupReplyAIProvider)
+	settings.PUT("/group-reply-ai-provider", permit(auth.PermissionConfigWrite), h.SaveGroupReplyAIProvider)
+	settings.GET("/im-session-ai-provider", permit(auth.PermissionConfigRead), h.GetIMSessionAIProvider)
+	settings.PUT("/im-session-ai-provider", permit(auth.PermissionConfigWrite), h.SaveIMSessionAIProvider)
+	settings.PUT("/ai-provider/:aiProviderId/env", permit(auth.PermissionConfigWrite), h.SaveAIProviderEnvVars)
+	settings.GET("/ai-provider/:aiProviderId/proxy", permit(auth.PermissionConfigRead), h.GetAIProviderProxyBinding)
+	settings.PUT("/ai-provider/:aiProviderId/proxy", permit(auth.PermissionConfigWrite), h.SaveAIProviderProxyBinding)
+	settings.PUT("/ai-provider/:aiProviderId/prefs", permit(auth.PermissionConfigWrite), h.SaveAIProviderPrefs)
 
 	messagePresets := config.Group("/message-presets")
 	messagePresets.GET("/effective", permit(auth.PermissionWorkspaceRead), h.EffectiveMessagePresets)
@@ -266,11 +266,11 @@ func registerRoutes(s *server.Hertz, h *handler.Handler) {
 	// System operation routes.
 	systemGroup := api.Group("/system")
 	systemGroup.POST("/restart-web", permit(auth.PermissionSystemManage), h.SystemRestartWeb)
-	agentProxy := systemGroup.Group("/agent-proxy", permit(auth.PermissionSystemManage))
-	agentProxy.GET("", h.AgentProxyStatus)
-	agentProxy.POST("/operations", h.StartAgentProxyOperation)
-	agentProxy.POST("/operations/:operationId/cancel", h.CancelAgentProxyDownload)
-	agentProxy.DELETE("/subscriptions/:subscriptionId", h.DeleteAgentProxySubscription)
+	aiProviderProxy := systemGroup.Group("/ai-provider-proxy", permit(auth.PermissionSystemManage))
+	aiProviderProxy.GET("", h.AIProviderProxyStatus)
+	aiProviderProxy.POST("/operations", h.StartAIProviderProxyOperation)
+	aiProviderProxy.POST("/operations/:operationId/cancel", h.CancelAIProviderProxyDownload)
+	aiProviderProxy.DELETE("/subscriptions/:subscriptionId", h.DeleteAIProviderProxySubscription)
 	apns := systemGroup.Group("/apns", permit(auth.PermissionSystemManage))
 	apns.GET("", h.APNSSettings)
 	apns.POST("/keys", h.APNSUploadKey)
@@ -310,7 +310,7 @@ func registerRoutes(s *server.Hertz, h *handler.Handler) {
 	// Public read-only routes (no auth, validated by shareToken)
 	pub := s.Group("/api/v1/public", shareTokenMiddleware(h.GetJobService()))
 	pub.GET("/job/:jobId", h.JobGet)
-	pub.GET("/job/:jobId/agents/:agentId/icon", h.PublicJobAgentIcon)
+	pub.GET("/job/:jobId/ai-providers/:aiProviderId/icon", h.PublicJobAIProviderIcon)
 	pub.GET("/job/:jobId/events", h.JobEvents)
 	pub.GET("/sessions/:sessionId/messages", h.PublicGetSessionMessages)
 	pub.GET("/serve-file", h.PublicServeFile)

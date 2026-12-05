@@ -88,7 +88,7 @@ func (r *fileGraphWorkflowRepo) Get(_ context.Context, id string) (*model.GraphW
 		return nil, err
 	}
 	var wf model.GraphWorkflow
-	if err := json.Unmarshal([]byte(readResult.Content), &wf); err != nil {
+	if err := model.UnmarshalProviderJSON([]byte(readResult.Content), &wf); err != nil {
 		return nil, err
 	}
 	normalizeGraphWorkflowType(&wf)
@@ -124,7 +124,7 @@ func (r *fileGraphWorkflowRepo) List(ctx context.Context) ([]*model.GraphWorkflo
 			continue
 		}
 		var wf model.GraphWorkflow
-		if err := json.Unmarshal([]byte(readResult.Content), &wf); err != nil {
+		if err := model.UnmarshalProviderJSON([]byte(readResult.Content), &wf); err != nil {
 			logger.Warnf(ctx, "[graphWorkflowRepo] skip malformed JSON %s: %v", filePath, err)
 			warnings = append(warnings, model.GraphWorkflowWarning{File: filePath, Error: err.Error()})
 			continue
@@ -230,7 +230,7 @@ func (r *fileGraphWorkflowRepo) readWorkflowFile(fp string) (*model.GraphWorkflo
 		return nil, err
 	}
 	var wf model.GraphWorkflow
-	if err := json.Unmarshal([]byte(readResult.Content), &wf); err != nil {
+	if err := model.UnmarshalProviderJSON([]byte(readResult.Content), &wf); err != nil {
 		return nil, err
 	}
 	normalizeGraphWorkflowType(&wf)

@@ -13,7 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/fanlv/quartet/backend/pkg/messaging"
-	"github.com/fanlv/quartet/backend/services/agent/catalog"
+	"github.com/fanlv/quartet/backend/services/aiprovider/catalog"
 	"github.com/fanlv/quartet/backend/services/config"
 	imservice "github.com/fanlv/quartet/backend/services/im"
 	jobsvc "github.com/fanlv/quartet/backend/services/job"
@@ -79,11 +79,11 @@ func (r *fakeMediaReplier) ReplyMedia(_ context.Context, messageID string, media
 type imTaskSettings struct {
 	config.SettingsService
 	workspaceID string
-	agent       *model.IMSessionAgentConfig
+	aiProvider  *model.IMSessionAIProviderConfig
 }
 
-func (s *imTaskSettings) GetIMConfig() (string, *model.IMSessionAgentConfig) {
-	return s.workspaceID, s.agent
+func (s *imTaskSettings) GetIMConfig() (string, *model.IMSessionAIProviderConfig) {
+	return s.workspaceID, s.aiProvider
 }
 
 type imTaskStore struct {
@@ -219,9 +219,9 @@ func TestBuildQueuedJobTaskWiresIMClientMessageID(t *testing.T) {
 	}
 	g := &imGateway{
 		h: &Handler{
-			settingsService: &imTaskSettings{agent: &model.IMSessionAgentConfig{AgentID: "codex"}},
-			agentCatalog:    new(catalog.Service),
-			jobService:      &imTaskJobService{job: &model.Job{ID: jobID}},
+			settingsService:   &imTaskSettings{aiProvider: &model.IMSessionAIProviderConfig{AIProviderID: "codex"}},
+			aiProviderCatalog: new(catalog.Service),
+			jobService:        &imTaskJobService{job: &model.Job{ID: jobID}},
 		},
 		store: &imTaskStore{mapping: mapping},
 	}

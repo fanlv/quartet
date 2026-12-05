@@ -277,7 +277,7 @@ func (h *Handler) cancelJobSessions(ctx context.Context, job *model.Job) error {
 
 	// The session service may be missing (idle eviction or never loaded
 	// because the job has been quiet since startup). Look it up best-effort:
-	// even with a nil sessionSVC we can still flush the in-memory ACP agent
+	// even with a nil sessionSVC we can still flush the in-memory ACP AI Provider
 	// leases that are keyed by (wsId, jobId, sessionId), so the cancel path
 	// is still useful.
 	h.sessionMu.RLock()
@@ -290,10 +290,10 @@ func (h *Handler) cancelJobSessions(ctx context.Context, job *model.Job) error {
 
 	logger.Debugf(ctx, "[job] stop sessions: jobId=%s sessions=%d sessionSvcLoaded=%v", job.ID, len(job.SessionIDs), sessionSVC != nil)
 	for _, sid := range job.SessionIDs {
-		// ACP agent lease is keyed independently of the session service —
+		// ACP AI Provider lease is keyed independently of the session service —
 		// look it up directly so an evicted/unloaded session service does
 		// not cause the lease to leak.
-		if lease, ok := h.acpAgentService.Get(job.WorkspaceID, job.ID, sid); ok {
+		if lease, ok := h.acpAIProviderService.Get(job.WorkspaceID, job.ID, sid); ok {
 			logger.Debugf(ctx, "[job] stop+flush ACP: jobId=%s acpSession=%s", job.ID, lease.Value.SessionID())
 			lease.Value.StopAndFlush()
 			lease.Release()

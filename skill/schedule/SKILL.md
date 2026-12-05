@@ -9,16 +9,16 @@ Use `quartet-cli schedule` against the user's connected Quartet backend. Plans r
 
 ## Resolve the request
 
-- Confirm an ambiguous time, time zone, Prompt, workflow, workspace, or Agent/model before creating or changing the plan. Interpret relative dates in the timer's time zone. If needed, use `quartet-cli workspace list`, `quartet-cli agent list`, and `quartet-cli workflow list` to resolve names to IDs.
+- Confirm an ambiguous time, time zone, Prompt, workflow, workspace, or AI Provider/model before creating or changing the plan. Interpret relative dates in the timer's time zone. If needed, use `quartet-cli workspace list`, `quartet-cli ai-provider list`, and `quartet-cli workflow list` to resolve names to IDs.
 - Use `--once YYYY-MM-DDTHH:MM` for a single execution and `--cron 'minute hour day month weekday'` for repetition. The backend provides its local time zone by default. Use `--timezone Area/City` when the user specifies a zone.
-- A Prompt uses `--prompt`, optional `--agent` and `--model` (the workspace defaults apply when usable), and optional `--timeout` in minutes. A saved workflow uses `--workflow`.
+- A Prompt uses `--prompt`, optional `--ai-provider` and `--model` (the workspace defaults apply when usable), and optional `--timeout` in minutes. A saved workflow uses `--workflow`.
 - A repeating timer may use `--end-date YYYY-MM-DD` (inclusive in its time zone) or `--max-runs N`. If both are set, the first limit ends the plan. `--max-concurrent` sets the parallel run limit.
 - Creation defaults to enabled when the account has execution permission. Use `--disabled` to save a paused timer.
 
 ## Commands
 
 ```sh
-quartet-cli schedule create --name 'Weekly changes' --once '2026-12-01T09:00' --timezone Asia/Shanghai --workspace ws-example --agent codex --model '<model-id>' --prompt 'Summarize this week’s changes'
+quartet-cli schedule create --name 'Weekly changes' --once '2026-12-01T09:00' --timezone Asia/Shanghai --workspace ws-example --ai-provider codex --model '<model-id>' --prompt 'Summarize this week’s changes'
 quartet-cli schedule create --name 'Daily report' --cron '0 18 * * *' --timezone Asia/Shanghai --end-date 2026-12-31 --workflow '<workflow-id>'
 quartet-cli schedule list --json
 quartet-cli schedule get '<timer-id>'

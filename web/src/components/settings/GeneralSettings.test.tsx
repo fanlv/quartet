@@ -31,11 +31,11 @@ describe('GeneralSettings i18n behavior', () => {
           avatar_url: '',
         },
       }),
-      '/api/v1/agent/list': jsonResponse({ agent_list: [] }),
-      '/api/v1/agent/catalog': jsonResponse({ code: 0, agents: [] }),
-      '/api/v1/config/settings/title-generation-agent': jsonResponse({ code: 0, config: null }),
-      '/api/v1/config/settings/group-reply-agent': jsonResponse({ code: 0, config: null }),
-      '/api/v1/config/settings/im-session-agent': jsonResponse({ code: 0, config: null }),
+      '/api/v1/ai-provider/list': jsonResponse({ ai_provider_list: [] }),
+      '/api/v1/ai-provider/catalog': jsonResponse({ code: 0, aiProviders: [] }),
+      '/api/v1/config/settings/title-generation-ai-provider': jsonResponse({ code: 0, config: null }),
+      '/api/v1/config/settings/group-reply-ai-provider': jsonResponse({ code: 0, config: null }),
+      '/api/v1/config/settings/im-session-ai-provider': jsonResponse({ code: 0, config: null }),
       '/api/v1/config/settings/language': jsonResponse({ code: 0 }),
     })
 

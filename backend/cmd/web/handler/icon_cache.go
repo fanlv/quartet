@@ -32,29 +32,29 @@ func (h *Handler) IconProxy(ctx context.Context, c *app.RequestContext) {
 	h.serveRemoteIcon(ctx, c, iconURL, true)
 }
 
-// PublicJobAgentIcon serves one catalog icon only after the share middleware
+// PublicJobAIProviderIcon serves one catalog icon only after the share middleware
 // has validated the Job token and this handler has verified that the requested
-// Agent is actually referenced by that Job. The caller never supplies an
+// AI Provider is actually referenced by that Job. The caller never supplies an
 // upstream URL, so the public endpoint cannot be used as a general SSRF proxy.
-func (h *Handler) PublicJobAgentIcon(ctx context.Context, c *app.RequestContext) {
+func (h *Handler) PublicJobAIProviderIcon(ctx context.Context, c *app.RequestContext) {
 	job, ok := getPublicJob(c)
 	if !ok {
 		c.AbortWithStatus(http.StatusForbidden)
 		return
 	}
-	agentID := strings.TrimSpace(c.Param("agentId"))
-	if agentID == "" {
+	aiProviderID := strings.TrimSpace(c.Param("aiProviderId"))
+	if aiProviderID == "" {
 		c.AbortWithStatus(http.StatusBadRequest)
 		return
 	}
-	agents, err := h.agentCatalog.ResolveDisplayInfos(ctx, h.collectJobAgentRefs(ctx, job))
+	aiProviders, err := h.aiProviderCatalog.ResolveDisplayInfos(ctx, h.collectJobAIProviderRefs(ctx, job))
 	if err != nil {
-		logger.Errorf(ctx, "[icon-cache] resolve public Agent failed: jobId=%s agentId=%s err=%v", job.ID, agentID, err)
+		logger.Errorf(ctx, "[icon-cache] resolve public AI Provider failed: jobId=%s aiProviderId=%s err=%v", job.ID, aiProviderID, err)
 		c.AbortWithStatus(http.StatusInternalServerError)
 		return
 	}
-	for _, info := range agents {
-		if info.AgentID == agentID && isRemoteIconURL(info.IconURL) {
+	for _, info := range aiProviders {
+		if info.AIProviderID == aiProviderID && isRemoteIconURL(info.IconURL) {
 			h.serveRemoteIcon(ctx, c, info.IconURL, false)
 			return
 		}
@@ -185,11 +185,11 @@ func (h *Handler) serveCachedIcon(c *app.RequestContext, dataPath, metaPath stri
 	return served
 }
 
-func PublicAgentIconURL(jobID, agentID string) string {
+func PublicAIProviderIconURL(jobID, aiProviderID string) string {
 	return fmt.Sprintf(
-		"/api/v1/public/job/%s/agents/%s/icon",
+		"/api/v1/public/job/%s/ai-providers/%s/icon",
 		url.PathEscape(jobID),
-		url.PathEscape(agentID),
+		url.PathEscape(aiProviderID),
 	)
 }
 

@@ -121,7 +121,7 @@ func TestExtractContent_MultiItem(t *testing.T) {
 
 func TestExtractContent_UnknownType(t *testing.T) {
 	// ItemType=99 is not in the known set; must surface a visible placeholder
-	// so the Agent / user_input stream never sees empty Content.
+	// so the AI Provider / user_input stream never sees empty Content.
 	msg := ilink.WeixinMessage{
 		ItemList: []ilink.MessageItem{
 			{Type: 99},

@@ -1,4 +1,4 @@
-import type { AgentDisplayInfo } from '../utils/agentDisplay';
+import type { AIProviderDisplayInfo } from '../utils/aiProviderDisplay';
 
 export type GraphNodeType = 'start' | 'end' | 'shell' | 'prompt' | 'clarify' | 'ifElse' | 'loop';
 export type GraphEdgePort = 'default' | 'yes' | 'no';
@@ -8,9 +8,9 @@ export type GraphLoopMode = 'fixed' | 'until';
 // runs the node's own hookScript, 'off' disables it. Empty/undefined = default.
 export type GraphEndHookMode = 'default' | 'custom' | 'off';
 // Which library a workflow belongs to: 'user' = hand-authored in the Web UI,
-// 'agent' = created/managed by a model through the CLI. Legacy workflows with no
+// 'cli' = created/managed by a model through the CLI. Legacy workflows with no
 // type are treated as 'user' by the backend's read-time normalization.
-export type GraphWorkflowType = 'user' | 'agent';
+export type GraphWorkflowType = 'user' | 'cli';
 
 export interface GraphWorkflow {
   id: string;
@@ -60,7 +60,7 @@ export interface GraphNode {
 export interface GraphNodeConfig {
   script?: string;
   prompt?: string;
-  agentType?: string;
+  aiProviderType?: string;
   modelId?: string;
   acpMode?: string;
   acpThoughtLevel?: string;
@@ -172,17 +172,17 @@ export type GraphEventType =
   | 'variableWritten'
   | 'loopIteration'
   | 'progressUpdated'
-  | 'agentMessageStart'
-  | 'agentMessageDelta'
-  | 'agentMessageEnd'
-  | 'agentThoughtStart'
-  | 'agentThoughtDelta'
-  | 'agentThoughtEnd'
-  | 'agentToolStart'
-  | 'agentToolArgs'
-  | 'agentToolResult'
-  | 'agentToolEnd'
-  | 'agentTokenUsage'
+  | 'aiProviderMessageStart'
+  | 'aiProviderMessageDelta'
+  | 'aiProviderMessageEnd'
+  | 'aiProviderThoughtStart'
+  | 'aiProviderThoughtDelta'
+  | 'aiProviderThoughtEnd'
+  | 'aiProviderToolStart'
+  | 'aiProviderToolArgs'
+  | 'aiProviderToolResult'
+  | 'aiProviderToolEnd'
+  | 'aiProviderTokenUsage'
   | 'log'
   | 'error'
   | 'hookCompleted'
@@ -215,10 +215,10 @@ export interface GraphRun {
 // node's ModelID, the value is the model's display form — the ACP model
 // identifier itself, already display-ready and snapshotted as-is.
 
-// Per-node agent snapshot captured at run start / version edit (mirrors
-// model.GraphAgentSnapshot).
-export interface GraphAgentSnapshot {
-  agentType: string;
+// Per-node AI Provider snapshot captured at run start / version edit (mirrors
+// model.GraphAIProviderSnapshot).
+export interface GraphAIProviderSnapshot {
+  aiProviderType: string;
   modelId?: string;
   acpMode?: string;
   acpThoughtLevel?: string;
@@ -229,7 +229,7 @@ export interface GraphRunSnapshot {
   workflowName?: string;
   config: GraphConfig;
   modelSnapshots?: Record<string, string>;
-  agentSnapshots?: Record<string, GraphAgentSnapshot>;
+  aiProviderSnapshots?: Record<string, GraphAIProviderSnapshot>;
   capturedAt: number;
 }
 
@@ -237,7 +237,7 @@ export interface GraphRunVersion {
   version: number;
   config: GraphConfig;
   modelSnapshots?: Record<string, string>;
-  agentSnapshots?: Record<string, GraphAgentSnapshot>;
+  aiProviderSnapshots?: Record<string, GraphAIProviderSnapshot>;
   reason?: string;
   createdAt: number;
   createdBy?: string;
@@ -273,7 +273,7 @@ export interface GraphInstanceState {
   version: number;
   batchId?: string;
   // sessionId is the instance's §3 lineage (outflow) session. displaySessionId
-  // is the session the Chat sidebar lists/opens for this instance: Agent nodes
+  // is the session the Chat sidebar lists/opens for this instance: AI Provider nodes
   // reuse sessionId, Shell nodes carry their own recording session here.
   sessionId?: string;
   displaySessionId?: string;
@@ -368,10 +368,10 @@ export interface GraphRunStatusResponse {
   instances?: GraphInstanceState[];
   edges?: GraphEdgeState[];
   eventCount?: number;
-  // Minimal display info of the Agents this run references, keyed by the
-  // reference string (node agentType / session type). Public share responses
-  // only; private clients use the agent display-info resolve endpoint.
-  agents?: Record<string, AgentDisplayInfo>;
+  // Minimal display info of the AI Providers this run references, keyed by the
+  // reference string (node aiProviderType / session type). Public share responses
+  // only; private clients use the AI Provider display-info resolve endpoint.
+  aiProviders?: Record<string, AIProviderDisplayInfo>;
 }
 
 // GraphHookResult is one node hook's execution result (§ 节点 Hook), surfaced in

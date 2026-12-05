@@ -2,8 +2,8 @@ import { useCallback, useEffect, useRef, useState, KeyboardEvent } from 'react';
 import type { CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import type { AgentInfo } from '../types';
-import { AgentUsageCard } from './AgentUsageCard';
+import type { AIProviderInfo } from '../types';
+import { AIProviderUsageCard } from './AIProviderUsageCard';
 import { SystemStatsRings } from './stats/SystemStatsRings';
 import { FileMention } from './FileMention';
 import { ComposerBackdrop, SlashFloater } from './SlashCompletion';
@@ -20,7 +20,7 @@ import { workspaceColor } from '../utils/workspace';
 import { TokenUsageBadge } from './TokenUsageBadge';
 import { isImeComposing } from '../utils/keyboard';
 import { showToast } from '../utils/toast';
-import { AgentPicker, ModelPicker } from './AgentModelPicker';
+import { AIProviderPicker, ModelPicker } from './AIProviderModelPicker';
 import { DurationBadge } from './DurationBadge';
 import { ClockIcon, ConfigurationIcon, SendIcon } from './ComposerIcons';
 import { MessagePresetHistoryMenu, type SentMessageHistoryItem } from './MessagePresetHistoryMenu';
@@ -130,25 +130,25 @@ interface ChatInputProps {
   disabled?: boolean;
   readOnly?: boolean;
   placeholder?: string;
-  agents?: AgentInfo[];
-  selectedAgentIndex?: number;
-  onSelectAgent?: (index: number) => void;
+  aiProviders?: AIProviderInfo[];
+  selectedAIProviderIndex?: number;
+  onSelectAIProvider?: (index: number) => void;
   onSelectModel?: (modelId: string) => void;
   onSelectMode?: (modeId: string) => void;
   onSelectThoughtLevel?: (thoughtLevelId: string) => void;
-  /** Favorite model ids for the currently selected agent. When non-empty the
+  /** Favorite model ids for the currently selected AI Provider. When non-empty the
    *  model dropdown renders a pinned "favorites" group on top, then the rest.
    *  Undefined/empty → flat list (preserves shared/readonly behaviour). */
   favoriteModelIds?: string[];
-  /** Override model ID display (per-session, takes priority over agent.models.currentModelId) */
+  /** Override model ID display (per-session, takes priority over AI Provider.models.currentModelId) */
   overrideModelId?: string | null;
-  /** Override mode ID display (per-session, takes priority over agent.modes.currentModeId) */
+  /** Override mode ID display (per-session, takes priority over AI Provider.modes.currentModeId) */
   overrideModeId?: string | null;
-  /** Override thought-level ID display (per-session, takes priority over agent.thoughtLevels.currentThoughtLevelId) */
+  /** Override thought-level ID display (per-session, takes priority over AI Provider.thoughtLevels.currentThoughtLevelId) */
   overrideThoughtLevelId?: string | null;
   totalTokens?: number;
   tokenUsageEstimated?: boolean;
-  usageAgentType?: string;
+  usageAIProviderType?: string;
   usageRefreshKey?: number;
   canReadStats?: boolean;
   /** Timestamp of the first message in the current round (for total duration display). */
@@ -203,9 +203,9 @@ export function ChatInput({
   disabled = false,
   readOnly = false,
   placeholder = 'What can I help you?',
-  agents,
-  selectedAgentIndex,
-  onSelectAgent,
+  aiProviders,
+  selectedAIProviderIndex,
+  onSelectAIProvider,
   onSelectModel,
   onSelectMode,
   onSelectThoughtLevel,
@@ -215,7 +215,7 @@ export function ChatInput({
   overrideThoughtLevelId,
   totalTokens = 0,
   tokenUsageEstimated = true,
-  usageAgentType,
+  usageAIProviderType,
   usageRefreshKey,
   canReadStats = false,
   roundStartedAt,
@@ -626,13 +626,13 @@ export function ChatInput({
     }
   };
 
-  const selectedAgent = agents && selectedAgentIndex != null ? agents[selectedAgentIndex] ?? null : null;
-  const canSelectMode = !!selectedAgent?.modes && (selectedAgent.modes.availableModes?.length ?? 0) > 1 && !!onSelectMode && !controlsDisabled;
-  const canSelectThoughtLevel = !!selectedAgent?.thoughtLevels && (selectedAgent.thoughtLevels.availableThoughtLevels?.length ?? 0) > 1 && !!onSelectThoughtLevel && !controlsDisabled;
-  // Effective model/mode ID: prefer per-session override over agent-level value
-  const effectiveModelId = overrideModelId ?? selectedAgent?.models?.currentModelId;
-  const effectiveModeId = overrideModeId ?? selectedAgent?.modes?.currentModeId;
-  const effectiveThoughtLevelId = overrideThoughtLevelId ?? selectedAgent?.thoughtLevels?.currentThoughtLevelId;
+  const selectedAIProvider = aiProviders && selectedAIProviderIndex != null ? aiProviders[selectedAIProviderIndex] ?? null : null;
+  const canSelectMode = !!selectedAIProvider?.modes && (selectedAIProvider.modes.availableModes?.length ?? 0) > 1 && !!onSelectMode && !controlsDisabled;
+  const canSelectThoughtLevel = !!selectedAIProvider?.thoughtLevels && (selectedAIProvider.thoughtLevels.availableThoughtLevels?.length ?? 0) > 1 && !!onSelectThoughtLevel && !controlsDisabled;
+  // Effective model/mode ID: prefer per-session override over ai-provider-level value
+  const effectiveModelId = overrideModelId ?? selectedAIProvider?.models?.currentModelId;
+  const effectiveModeId = overrideModeId ?? selectedAIProvider?.modes?.currentModeId;
+  const effectiveThoughtLevelId = overrideThoughtLevelId ?? selectedAIProvider?.thoughtLevels?.currentThoughtLevelId;
   const containerStyle = isTabletLayout
     ? ({ '--tablet-bottom-gap': `${tabletBottomGap}px` } as CSSProperties)
     : undefined;
@@ -798,29 +798,29 @@ export function ChatInput({
         />
         <div className="chat-input-footer" data-testid="chat-input-footer">
           <div className="chat-input-options">
-            {agents && (
-              <AgentPicker
-                label={t('sidebar.selectAgent')}
-                value={selectedAgent?.agent_id || selectedAgent?.type || ''}
-                agents={agents}
-                disabled={!onSelectAgent || interactionDisabled}
+            {aiProviders && (
+              <AIProviderPicker
+                label={t('sidebar.selectAIProvider')}
+                value={selectedAIProvider?.ai_provider_id || selectedAIProvider?.type || ''}
+                aiProviders={aiProviders}
+                disabled={!onSelectAIProvider || interactionDisabled}
                 onChange={id => {
-                  const index = agents.findIndex(agent => (agent.agent_id || agent.type) === id);
-                  if (index >= 0) onSelectAgent?.(index);
+                  const index = aiProviders.findIndex(aiProvider => (aiProvider.ai_provider_id || aiProvider.type) === id);
+                  if (index >= 0) onSelectAIProvider?.(index);
                 }}
               />
             )}
-            {selectedAgent?.models?.availableModels?.length && onSelectModel ? (
+            {selectedAIProvider?.models?.availableModels?.length && onSelectModel ? (
               <ModelPicker
                 label={t('chat.selectModel')}
                 value={effectiveModelId ?? ''}
-                models={selectedAgent.models.availableModels}
+                models={selectedAIProvider.models.availableModels}
                 favoriteIds={favoriteModelIds}
                 disabled={controlsDisabled}
                 onChange={onSelectModel}
               />
             ) : null}
-            {selectedAgent?.modes && (selectedAgent.modes.availableModes?.length ?? 0) > 1 && onSelectMode && (
+            {selectedAIProvider?.modes && (selectedAIProvider.modes.availableModes?.length ?? 0) > 1 && onSelectMode && (
               <div className="chat-model-selector" ref={modeDropdownRef}>
                 <div
                   className={`model-tag ${canSelectMode ? '' : 'disabled'}`}
@@ -831,14 +831,14 @@ export function ChatInput({
                   }}
                 >
                   <ConfigurationIcon kind="mode" />
-                  <span>{selectedAgent.modes.availableModes.find(m => m.id === effectiveModeId)?.name || effectiveModeId}</span>
+                  <span>{selectedAIProvider.modes.availableModes.find(m => m.id === effectiveModeId)?.name || effectiveModeId}</span>
                   <span className="dropdown-chevron" data-open={showModeDropdown} aria-hidden="true" />
                 </div>
                 {showModeDropdown && (
                   isMobile ? createPortal(
                     <div className="mobile-dropdown-overlay" onClick={() => setShowModeDropdown(false)}>
                       <div className="mobile-dropdown-sheet" onClick={e => e.stopPropagation()}>
-                        {selectedAgent.modes.availableModes.map((m) => (
+                        {selectedAIProvider.modes.availableModes.map((m) => (
                           <div
                             key={m.id}
                             className={`model-dropdown-item ${m.id === effectiveModeId ? 'active' : ''}`}
@@ -863,7 +863,7 @@ export function ChatInput({
                     document.body
                   ) : (
                   <div className="model-dropdown">
-                    {selectedAgent.modes.availableModes.map((m) => (
+                    {selectedAIProvider.modes.availableModes.map((m) => (
                       <div
                         key={m.id}
                         className={`model-dropdown-item ${m.id === effectiveModeId ? 'active' : ''}`}
@@ -888,7 +888,7 @@ export function ChatInput({
                 )}
               </div>
             )}
-            {selectedAgent?.thoughtLevels && (selectedAgent.thoughtLevels.availableThoughtLevels?.length ?? 0) > 1 && onSelectThoughtLevel && (
+            {selectedAIProvider?.thoughtLevels && (selectedAIProvider.thoughtLevels.availableThoughtLevels?.length ?? 0) > 1 && onSelectThoughtLevel && (
               <div className="chat-model-selector" ref={thoughtLevelDropdownRef}>
                 <div
                   className={`model-tag ${canSelectThoughtLevel ? '' : 'disabled'}`}
@@ -899,14 +899,14 @@ export function ChatInput({
                   }}
                 >
                   <ConfigurationIcon kind="thought" />
-                  <span>{selectedAgent.thoughtLevels.availableThoughtLevels.find(m => m.id === effectiveThoughtLevelId)?.name || effectiveThoughtLevelId}</span>
+                  <span>{selectedAIProvider.thoughtLevels.availableThoughtLevels.find(m => m.id === effectiveThoughtLevelId)?.name || effectiveThoughtLevelId}</span>
                   <span className="dropdown-chevron" data-open={showThoughtLevelDropdown} aria-hidden="true" />
                 </div>
                 {showThoughtLevelDropdown && (
                   isMobile ? createPortal(
                     <div className="mobile-dropdown-overlay" onClick={() => setShowThoughtLevelDropdown(false)}>
                       <div className="mobile-dropdown-sheet" onClick={e => e.stopPropagation()}>
-                        {selectedAgent.thoughtLevels.availableThoughtLevels.map((m) => (
+                        {selectedAIProvider.thoughtLevels.availableThoughtLevels.map((m) => (
                           <div
                             key={m.id}
                             className={`model-dropdown-item ${m.id === effectiveThoughtLevelId ? 'active' : ''}`}
@@ -931,7 +931,7 @@ export function ChatInput({
                     document.body
                   ) : (
                   <div className="model-dropdown">
-                    {selectedAgent.thoughtLevels.availableThoughtLevels.map((m) => (
+                    {selectedAIProvider.thoughtLevels.availableThoughtLevels.map((m) => (
                       <div
                         key={m.id}
                         className={`model-dropdown-item ${m.id === effectiveThoughtLevelId ? 'active' : ''}`}
@@ -970,9 +970,9 @@ export function ChatInput({
               <DurationBadge startedAt={isLoading || roundFinishedAt != null ? roundStartedAt : undefined} endedAt={roundFinishedAt} variant="total" showIcon showZero />
             )}
             <TokenUsageBadge totalTokens={totalTokens} estimated={tokenUsageEstimated} />
-            {usageAgentType && (
-              <AgentUsageCard
-                agentType={usageAgentType}
+            {usageAIProviderType && (
+              <AIProviderUsageCard
+                aiProviderType={usageAIProviderType}
                 refreshKey={usageRefreshKey}
               />
             )}

@@ -46,7 +46,7 @@ func EffectiveConfig(run *model.GraphRun) model.GraphConfig {
 }
 
 // UpdateRunVersion validates an edit against the persisted run state and, on
-// success, appends a new graph version (with frozen referenced Agent/model
+// success, appends a new graph version (with frozen referenced AI Provider/model
 // content) and advances CurrentVersion. In-flight edits are routed through the
 // scheduler so its in-memory run state cannot overwrite the newly appended
 // version on the next persist.
@@ -225,10 +225,10 @@ func (s *serviceImpl) prepareRunVersion(ctx context.Context, run *model.GraphRun
 		return nil, fmt.Errorf("request is required")
 	}
 	newCfg := cloneGraphConfig(req.Config)
-	if _, err := s.normalizeWorkflowAgentReferences(ctx, &newCfg); err != nil {
+	if _, err := s.normalizeWorkflowAIProviderReferences(ctx, &newCfg); err != nil {
 		return nil, err
 	}
-	updateRevisionNodes := stringSet(req.UpdateAgentRevisionNodeIDs)
+	updateRevisionNodes := stringSet(req.UpdateAIProviderRevisionNodeIDs)
 	if graphConfigNoOpEqual(effectiveConfig(run), newCfg) && len(updateRevisionNodes) == 0 {
 		return run, nil
 	}
@@ -252,16 +252,16 @@ func (s *serviceImpl) prepareRunVersion(ctx context.Context, run *model.GraphRun
 		nextNodes := nodesByID(newCfg)
 		for nodeID := range updateRevisionNodes {
 			node, exists := nextNodes[nodeID]
-			if !exists || !isAgent(node.Type) {
+			if !exists || !isAIProvider(node.Type) {
 				return nil, fmt.Errorf(
-					"update Agent revision failed: node %q does not exist or is not an Agent node",
+					"update AI Provider revision failed: node %q does not exist or is not an AI Provider node",
 					nodeID,
 				)
 			}
 			for key, state := range instances {
 				if state.NodeID == nodeID {
 					return nil, fmt.Errorf(
-						"update Agent revision failed: node %q instance %q already selected execution version %d with status %s",
+						"update AI Provider revision failed: node %q instance %q already selected execution version %d with status %s",
 						nodeID,
 						key,
 						state.Version,
@@ -272,55 +272,55 @@ func (s *serviceImpl) prepareRunVersion(ctx context.Context, run *model.GraphRun
 		}
 	}
 
-	previousSnapshots := effectiveAgentSnapshots(run)
+	previousSnapshots := effectiveAIProviderSnapshots(run)
 	oldNodes := nodesByID(effectiveConfig(run))
 	nextNodes := nodesByID(newCfg)
-	inheritedAgents := make(map[string]model.GraphAgentSnapshot)
+	inheritedAIProviders := make(map[string]model.GraphAIProviderSnapshot)
 	for nodeID, previous := range previousSnapshots {
 		oldNode, oldExists := oldNodes[nodeID]
 		newNode, newExists := nextNodes[nodeID]
 		if !oldExists || !newExists ||
-			oldNode.Config.AgentType != newNode.Config.AgentType ||
+			oldNode.Config.AIProviderType != newNode.Config.AIProviderType ||
 			updateRevisionNodes[nodeID] {
 			continue
 		}
-		inheritedAgents[nodeID] = previous
+		inheritedAIProviders[nodeID] = previous
 	}
-	models, agents, releaseAgentLeases, err := buildSnapshotContent(
+	models, aiProviders, releaseAIProviderLeases, err := buildSnapshotContent(
 		ctx,
 		newCfg,
 		src,
-		inheritedAgents,
+		inheritedAIProviders,
 	)
 	if err != nil {
 		return nil, err
 	}
-	defer releaseAgentLeases()
+	defer releaseAIProviderLeases()
 	now := time.Now()
 	newVersion := run.CurrentVersion + 1
 	run.Versions = append(run.Versions, model.GraphRunVersion{
-		Version:        newVersion,
-		Config:         newCfg,
-		ModelSnapshots: models,
-		AgentSnapshots: agents,
-		Reason:         req.Reason,
-		CreatedAt:      now.UnixMilli(),
+		Version:             newVersion,
+		Config:              newCfg,
+		ModelSnapshots:      models,
+		AIProviderSnapshots: aiProviders,
+		Reason:              req.Reason,
+		CreatedAt:           now.UnixMilli(),
 	})
 	run.CurrentVersion = newVersion
 	run.UpdatedAt = now
 	return run, nil
 }
 
-func effectiveAgentSnapshots(run *model.GraphRun) map[string]model.GraphAgentSnapshot {
+func effectiveAIProviderSnapshots(run *model.GraphRun) map[string]model.GraphAIProviderSnapshot {
 	if run == nil {
 		return nil
 	}
 	for _, version := range run.Versions {
 		if version.Version == run.CurrentVersion {
-			return version.AgentSnapshots
+			return version.AIProviderSnapshots
 		}
 	}
-	return run.BaseSnapshot.AgentSnapshots
+	return run.BaseSnapshot.AIProviderSnapshots
 }
 
 func stringSet(values []string) map[string]bool {
@@ -387,7 +387,7 @@ func executionConfigEqual(a, b model.GraphNode) bool {
 	ca, cb := a.Config, b.Config
 	if ca.Script != cb.Script ||
 		ca.Prompt != cb.Prompt ||
-		ca.AgentType != cb.AgentType ||
+		ca.AIProviderType != cb.AIProviderType ||
 		ca.ModelID != cb.ModelID ||
 		ca.ACPMode != cb.ACPMode ||
 		ca.ACPThoughtLevel != cb.ACPThoughtLevel ||

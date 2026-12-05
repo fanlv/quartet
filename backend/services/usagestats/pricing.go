@@ -88,8 +88,8 @@ func fetchModelRates(ctx context.Context, url, accept string) (modelRates, error
 	return rates, nil
 }
 
-func (rates modelRates) price(agentID, modelID string, usage UsageBreakdown, reportedUSD float64) *UsageCost {
-	cost := rates.estimate(agentID, modelID, usage)
+func (rates modelRates) price(aiProviderID, modelID string, usage UsageBreakdown, reportedUSD float64) *UsageCost {
+	cost := rates.estimate(aiProviderID, modelID, usage)
 	if reportedUSD <= 0 {
 		return cost
 	}
@@ -107,10 +107,10 @@ func (rates modelRates) price(agentID, modelID string, usage UsageBreakdown, rep
 	return cost
 }
 
-func (rates modelRates) estimate(agentID, modelID string, usage UsageBreakdown) *UsageCost {
+func (rates modelRates) estimate(aiProviderID, modelID string, usage UsageBreakdown) *UsageCost {
 	modelID, _, _ = strings.Cut(strings.ToLower(strings.TrimSpace(modelID)), "[")
 	prefix, name, qualified := strings.Cut(modelID, "/")
-	if agentID == "opencode" && (prefix == "opencode" || prefix == "opencode-go") && strings.HasSuffix(name, "-free") {
+	if aiProviderID == "opencode" && (prefix == "opencode" || prefix == "opencode-go") && strings.HasSuffix(name, "-free") {
 		return &UsageCost{CacheSavings: new(float64), PricedTokens: usage.total()}
 	}
 	if prefix == "opencode-go" {
@@ -118,13 +118,13 @@ func (rates modelRates) estimate(agentID, modelID string, usage UsageBreakdown) 
 	}
 	rate, found := rates[modelID]
 	if !found && qualified {
-		// First-party route IDs may be qualified in an Agent but bare in
+		// First-party route IDs may be qualified in an AI Provider but bare in
 		// the catalog. Match the catalog provider before dropping a prefix.
 		if alias, ok := rates[name]; ok && alias.Provider == prefix {
 			rate = alias
 		}
 	} else if !found {
-		switch agentID {
+		switch aiProviderID {
 		case "codex":
 			rate = rates["openai/"+modelID]
 		case "claude":

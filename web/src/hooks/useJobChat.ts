@@ -4,7 +4,7 @@ import {
   UserMessage,
   AssistantMessage,
   ToolMessage,
-  AgentEvent,
+  AIProviderEvent,
   EventTypeEnum,
   CommandSystemMessageEvent,
   MessageRoleEnum,
@@ -21,7 +21,7 @@ import {
 import { SSEClient } from '../utils/sse-client';
 import { GraphSSEClient } from '../utils/graph-sse-client';
 import { mergeLatestHistoryPage, mergeMessages } from '../utils/mergeMessages';
-import { markAgentDisplayUnknown, primeAgentDisplays } from '../utils/agentDisplay';
+import { markAIProviderDisplayUnknown, primeAIProviderDisplays } from '../utils/aiProviderDisplay';
 import { translateGraphEvent } from '../utils/translateGraphEvent';
 import { backendPhaseKind, type ChatPhase } from '../utils/chatPhase';
 import { useConnectionStatus } from '../contexts/ConnectionStatus';
@@ -30,7 +30,7 @@ import { claimJobCreateIntent, clearJobCreateIntent } from '../utils/jobCreateIn
 
 // deriveStreamingPhase reads the current streaming phase off the LAST
 // message — O(1), so it runs inline on render with no useMemo. A tail
-// message that is still streaming (not Finished) tells us what the agent
+// message that is still streaming (not Finished) tells us what the AI Provider
 // is doing right now: a live tool call, a reasoning segment, or the reply
 // body. Returns null when the tail is the user turn or an already-finished
 // bubble (the caller falls back to the backend preparation phase, then to
@@ -149,7 +149,7 @@ function mapGraphInstanceStatus(status: GraphInstanceStatus): GraphSessionEntry[
       return 'completed';
     // A clarify node parked at awaitingInput has finished its turn and is open
     // for the user to discuss — render it as completed (no spinner) rather than
-    // running, so the sidebar doesn't imply the agent is still busy.
+    // running, so the sidebar doesn't imply the AI Provider is still busy.
     case 'awaitingInput':
       return 'completed';
     case 'failed':
@@ -174,7 +174,7 @@ function instanceKeyString(key: GraphInstanceKey | undefined): string {
 }
 
 // graphSessionEntries derives session entries from a Graph run's
-// executed instances. Agent nodes (Prompt/Clarify) expose their session via
+// executed instances. AI Provider nodes (Prompt/Clarify) expose their session via
 // sessionId; Shell nodes record their own transcript session in
 // displaySessionId. Nodes with neither (IfElse/start/end) have no session and
 // show on the mini canvas instead.
@@ -210,7 +210,7 @@ function graphSessionEntries(
   });
   for (const inst of ordered) {
     // Only nodes that own a real conversation/transcript belong in the session
-    // sidebar: Agent nodes (Prompt/Clarify) and Shell nodes. Control nodes
+    // sidebar: AI Provider nodes (Prompt/Clarify) and Shell nodes. Control nodes
     // (loop/ifElse/start/end) inherit a sessionId via session lineage but never
     // represent a chat round — and a loop instance that is still iterating stays
     // `running`, which would pin its whole session group to ⏳ forever even after
@@ -219,7 +219,7 @@ function graphSessionEntries(
       continue;
     }
     // Prefer displaySessionId (Shell nodes record their own transcript session
-    // there); fall back to the lineage sessionId for Agent nodes.
+    // there); fall back to the lineage sessionId for AI Provider nodes.
     const displaySid = inst.displaySessionId || inst.sessionId;
     if (!displaySid) continue;
     entries.push({
@@ -258,7 +258,7 @@ export interface QueuedMessage {
   modelId?: string | null;
   acpMode?: string;
   acpThoughtLevel?: string;
-  agentType?: string;
+  aiProviderType?: string;
   state?: 'queued' | 'blocked' | 'processing';
   error?: string;
 }
@@ -269,7 +269,7 @@ interface MessageQueueItem {
   modelId?: string;
   acpMode?: string;
   acpThoughtLevel?: string;
-  agentType?: string;
+  aiProviderType?: string;
   state?: 'queued' | 'blocked' | 'processing';
   error?: string;
   createdAt?: number;
@@ -299,7 +299,7 @@ interface UseJobChatOptions {
   initialSessionId?: string;
   shareToken?: string;
   /** Optimistic first message created by the home page. It is rendered while
-   * job history, agents and the SSE connection are still initializing. */
+   * job history, aiProviders and the SSE connection are still initializing. */
   initialUserMessage?: UserMessage;
   /** Fired when the backend returns 404 for the existing Job (deleted / never
    *  existed). Lets the parent clear the stale jobId from URL + state and
@@ -387,7 +387,7 @@ export function useJobChat(options: UseJobChatOptions = {}) {
   const [hasMoreEarlierMessages, setHasMoreEarlierMessages] = useState(false);
   // Backend preparation-phase hint (subprocess launch / reconnect /
   // history replay / waiting for the first token). Set ONLY from
-  // agent_phase custom events and reset at each round start. The streaming
+  // ai_provider_phase custom events and reset at each round start. The streaming
   // phases (reasoning / replying / tool) are derived from the message list
   // (see activePhase below), so the handlers stay free of per-phase
   // bookkeeping. Delivered via a transient event that does not replay on
@@ -511,7 +511,7 @@ export function useJobChat(options: UseJobChatOptions = {}) {
       modelId: item.modelId,
       acpMode: item.acpMode,
       acpThoughtLevel: item.acpThoughtLevel,
-      agentType: item.agentType,
+      aiProviderType: item.aiProviderType,
       state: item.state,
       error: item.error,
     });
@@ -548,7 +548,7 @@ export function useJobChat(options: UseJobChatOptions = {}) {
           clientMessageId: active.id, pending: true, deliveryStatus: 'sent', imageUrls: active.imageUrls, fileAttachments: active.fileAttachments,
         } as Message;
         // `active` is the message the backend is running right now, and the run
-        // persists it before the agent emits anything, so "not in the list"
+        // persists it before the AI Provider emits anything, so "not in the list"
         // does NOT mean "not on disk": the list is only the newest page, and a
         // long turn pushes the message that started it above that window.
         // Appending in that case renders the user's own message BELOW the
@@ -654,12 +654,12 @@ export function useJobChat(options: UseJobChatOptions = {}) {
   const [sessionLoadRetrySeq, setSessionLoadRetrySeq] = useState(0);
   const [sessionLoadErrors, setSessionLoadErrors] = useState<Map<string, string>>(new Map());
 
-  // Per-session agent metadata (populated during loadHistory for Graph sessions)
+  // Per-session AI Provider metadata (populated during loadHistory for Graph sessions)
   const sessionMetaMapRef = useRef<Map<string, { modelId: string | null; type: string | null; acpMode: string | null; acpThoughtLevel: string | null }>>(new Map());
   // Stable identity on purpose: consumers put this in effect dependency lists
-  // (JobChat resolves historical Agent references from it). A fresh closure per
+  // (JobChat resolves historical AI Provider references from it). A fresh closure per
   // render re-fires those effects on every render, and one of them fetches —
-  // which re-renders — so an unresolvable Agent reference turned into an
+  // which re-renders — so an unresolvable AI Provider reference turned into an
   // endless resolve loop against the backend.
   const getSessionMeta = useCallback(
     (sessionId: string) => sessionMetaMapRef.current.get(sessionId) ?? null,
@@ -741,7 +741,7 @@ export function useJobChat(options: UseJobChatOptions = {}) {
     // The previous terminal event intentionally closes SSE. Surface that
     // real preparation step immediately while React establishes a fresh
     // subscription, then do not launch the backend run until the server has
-    // registered its reader. Otherwise unbuffered agent_phase events can be
+    // registered its reader. Otherwise unbuffered ai_provider_phase events can be
     // emitted into the disconnect window and disappear.
     setBackendPhase({ kind: 'reconnecting' });
     if (!current || current.isDisconnected()) {
@@ -787,7 +787,7 @@ export function useJobChat(options: UseJobChatOptions = {}) {
   // every call; stale responses (where captured gen < current) are discarded.
   const syncGenerationRef = useRef<number>(0);
   // Buffer SSE events that arrive before history is loaded so they are not lost.
-  const pendingEventsRef = useRef<AgentEvent[]>([]);
+  const pendingEventsRef = useRef<AIProviderEvent[]>([]);
   const graphSessionsRef = useRef<GraphSessionEntry[]>([]);
   const activeSessionIdRef = useRef<string | null>(null);
   const followLatestSessionRef = useRef(true);
@@ -968,7 +968,7 @@ export function useJobChat(options: UseJobChatOptions = {}) {
     setInteractiveAccumulatedMs(0);
   }, [existingJobId, initialUserMessage, applyActiveSessionSelection, markEventStreamReady, setGraphSessions, settleEventStreamReadyWaiters]);
 
-  const handleEventRef = useRef<(event: AgentEvent) => void>(() => {});
+  const handleEventRef = useRef<(event: AIProviderEvent) => void>(() => {});
   // Ref to syncJobState so handleEvent can call it without a dependency cycle
   // (syncJobState is defined after handleEvent). Updated alongside handleEventRef.
   const syncJobStateRef = useRef<(id: string, metadataOnly?: boolean, forceSkipMessages?: boolean) => Promise<void>>(() => Promise.resolve());
@@ -1068,8 +1068,8 @@ export function useJobChat(options: UseJobChatOptions = {}) {
     }));
   }, [setMessages]);
 
-  // Handle interactive job events and translated Graph Agent events.
-  const handleEvent = useCallback((event: AgentEvent) => {
+  // Handle interactive job events and translated Graph AI Provider events.
+  const handleEvent = useCallback((event: AIProviderEvent) => {
     // Track the server clock from every event as close to arrival time as
     // possible, so DurationBadge live ticks can project server-now without
     // mixing reference frames. Done before the pre-history buffer check so
@@ -1167,7 +1167,7 @@ export function useJobChat(options: UseJobChatOptions = {}) {
         break;
       }
 
-      // Agent-level events (same as useAgentChat)
+      // AI Provider-level events (same as useAIProviderChat)
       case EventTypeEnum.RUN_STARTED:
         setIsLoading(true);
         setError(null);
@@ -1487,8 +1487,8 @@ export function useJobChat(options: UseJobChatOptions = {}) {
         break;
 
       case EventTypeEnum.CUSTOM:
-        if (event.name === 'agent_phase') {
-          // Preparation-window hint from the ACP agent (transient). Streaming
+        if (event.name === 'ai_provider_phase') {
+          // Preparation-window hint from the ACP AI Provider (transient). Streaming
           // phases are derived from the message list, so only the backend
           // preparation phase is stored here.
           const v = event.value as { phase?: string; detail?: string } | null;
@@ -1567,13 +1567,13 @@ export function useJobChat(options: UseJobChatOptions = {}) {
       }
       const data = await response.json();
 
-      // Public share responses carry the minimal display info of the Agent
+      // Public share responses carry the minimal display info of the AI Provider
       // this session references. Prime the shared display cache with it (the
       // share page never calls the private resolve endpoint); a referenced
-      // Agent missing from the map is unresolvable — rendered as unknown.
+      // AI Provider missing from the map is unresolvable — rendered as unknown.
       if (isPublic) {
-        primeAgentDisplays(data.agents);
-        if (data.type && !data.agents?.[data.type]) markAgentDisplayUnknown(data.type, true);
+        primeAIProviderDisplays(data.aiProviders);
+        if (data.type && !data.aiProviders?.[data.type]) markAIProviderDisplayUnknown(data.type, true);
       }
 
       // Always store per-session metadata for Graph sessions
@@ -1850,7 +1850,7 @@ export function useJobChat(options: UseJobChatOptions = {}) {
     }
     if (collected.length > 0) {
       // No toolCallId dedup on this path: an older page can only re-declare a
-      // tool call id that is already rendered when the agent reuses ids across
+      // tool call id that is already rendered when the AI Provider reuses ids across
       // rounds (`call_1`, `call_2`, …), and dropping the *newer* bubble for an
       // older namesake would delete it from the visible tail. Genuine overlap
       // is already covered by id dedup — a tool message's id IS its toolCallId
@@ -1935,7 +1935,7 @@ export function useJobChat(options: UseJobChatOptions = {}) {
         setJobTitle(job.title);
       }
       if (isPublic) {
-        primeAgentDisplays(job.agents);
+        primeAIProviderDisplays(job.aiProviders);
         const sharedWorkspaceName = typeof job.shareContext?.workspaceName === 'string'
           ? job.shareContext.workspaceName.trim()
           : '';
@@ -2417,7 +2417,7 @@ export function useJobChat(options: UseJobChatOptions = {}) {
     };
   }, [jobId, isPublic, reportViewerVisibility]);
 
-  // Graph mode has one page-level stream. It feeds agent deltas into the chat,
+  // Graph mode has one page-level stream. It feeds AI Provider deltas into the chat,
   // reconciles node sessions, and publishes the same authoritative run snapshot
   // to GraphRunProgress. Keeping all three consumers behind this one owner
   // avoids opening a second /graph-run/events connection from the progress
@@ -2448,9 +2448,9 @@ export function useJobChat(options: UseJobChatOptions = {}) {
           throw new Error(await readHTTPError(res, `GET /job/${jobId}/graph-run`));
         }
         data = (await res.json()) as GraphRunStatusResponse;
-        // Share pages resolve historical agent display exclusively from the
-        // public payloads' agents maps (see loadHistory).
-        if (isPublic) primeAgentDisplays(data.agents);
+        // Share pages resolve historical AI Provider display exclusively from the
+        // public payloads' AI Providers maps (see loadHistory).
+        if (isPublic) primeAIProviderDisplays(data.aiProviders);
       } catch (err) {
         const error = err instanceof Error ? err : new Error(String(err));
         console.error(`[graph-sse] reconcile fetch failed for job ${jobId} run ${graphRunId}:`, error);
@@ -2513,7 +2513,7 @@ export function useJobChat(options: UseJobChatOptions = {}) {
     };
 
     // Throttle reconciliation so bursts of graph events don't hammer the
-    // run-status endpoint. Keep a trailing refresh: an Agent node emits
+    // run-status endpoint. Keep a trailing refresh: an AI Provider node emits
     // `instanceStarted` before its session is opened, then another
     // `instanceStarted` with message="session opened" milliseconds later.
     // Dropping that trailing refresh leaves the new session out of the chat
@@ -2572,13 +2572,13 @@ export function useJobChat(options: UseJobChatOptions = {}) {
           }
           return;
         }
-        // Agent token stream: translate the graph event into the shared
-        // AgentEvent shape and feed it through handleEvent so graph nodes stream
+        // AI Provider token stream: translate the graph event into the shared
+        // AIProviderEvent shape and feed it through handleEvent so graph nodes stream
         // token-by-token (thought / content / tool calls), instead of only
         // surfacing at node completion.
         const translated = translateGraphEvent(evt);
         if (!translated) return;
-        // A node's first agent delta can arrive before reconcile has added its
+        // A node's first AI Provider delta can arrive before reconcile has added its
         // session to the list / made it the active (followed) conversation. The
         // bubble is created tagged with its sessionId so nothing is lost, but it
         // stays filtered out of view until the session is active — nudge a
@@ -2636,7 +2636,7 @@ export function useJobChat(options: UseJobChatOptions = {}) {
   // server to skip its command-dispatch branch. Used by the home-page path
   // where the user typed `/help` as the very first message so the text becomes
   // the Job's first message, not a command.
-  const sendMessage = useCallback(async (content: string, modelId?: string | null, targetSessionId?: string | null, imageUrls?: string[], fileAttachments?: FileAttachment[], acpMode?: string, agentType?: string, acpThoughtLevel?: string, options?: { bypassCommand?: boolean; optimisticMessageId?: string; presentAsQueued?: boolean; onAccepted?: (clientMessageId: string) => void }) => {
+  const sendMessage = useCallback(async (content: string, modelId?: string | null, targetSessionId?: string | null, imageUrls?: string[], fileAttachments?: FileAttachment[], acpMode?: string, aiProviderType?: string, acpThoughtLevel?: string, options?: { bypassCommand?: boolean; optimisticMessageId?: string; presentAsQueued?: boolean; onAccepted?: (clientMessageId: string) => void }) => {
     if (!jobId || isPublic) return;
     // We're about to flip the buffering flag so handleEvent will route
     // incoming SSE events straight to state. Any events that were buffered
@@ -2782,7 +2782,7 @@ export function useJobChat(options: UseJobChatOptions = {}) {
       payload.clientMessageId = clientMessageId;
       if (acpMode) payload.acpMode = acpMode;
       if (acpThoughtLevel) payload.acpThoughtLevel = acpThoughtLevel;
-      if (agentType) payload.agentType = agentType;
+      if (aiProviderType) payload.aiProviderType = aiProviderType;
       if (effectiveBypassCommand) payload.bypassCommand = true;
 
       const response = await fetch(`/api/v1/job/${jobId}/message`, {
@@ -2914,7 +2914,7 @@ export function useJobChat(options: UseJobChatOptions = {}) {
 
   const queueMessage = useCallback((msg: Omit<QueuedMessage, 'id'>) => {
     if (isGraph) return;
-    void sendMessage(msg.content, msg.modelId ?? null, null, msg.imageUrls, msg.fileAttachments, msg.acpMode, msg.agentType, msg.acpThoughtLevel, { presentAsQueued: true });
+    void sendMessage(msg.content, msg.modelId ?? null, null, msg.imageUrls, msg.fileAttachments, msg.acpMode, msg.aiProviderType, msg.acpThoughtLevel, { presentAsQueued: true });
   }, [isGraph, sendMessage]);
 
   const cancelQueuedMessage = useCallback(async (id: string) => {
@@ -3030,7 +3030,7 @@ export function useJobChat(options: UseJobChatOptions = {}) {
         }
         setJobTitle(job.title || '');
         if (isPublic) {
-          primeAgentDisplays(job.agents);
+          primeAIProviderDisplays(job.aiProviders);
           const sharedWorkspaceName = typeof job.shareContext?.workspaceName === 'string'
             ? job.shareContext.workspaceName.trim()
             : '';
@@ -3041,7 +3041,7 @@ export function useJobChat(options: UseJobChatOptions = {}) {
         }
         // Hydrate base job metadata on refresh.
         if (job.workdir) setSessionWorkdir(job.workdir);
-        // modelId, agentType, acpMode are now per-session; they will
+        // modelId, aiProviderType, acpMode are now per-session; they will
         // be hydrated from GetMessagesResponse when session history is loaded below.
 
         // Hydrate round timing from persisted job timestamps so the "total
@@ -3224,7 +3224,7 @@ export function useJobChat(options: UseJobChatOptions = {}) {
   }, [existingJobId, initialSessionId, apiUrl, isPublic, loadHistory, loadHistoryPage, prefetchEarlierMessages, applyActiveSessionSelection, setGraphSessions, seedServerClockFromResponse, reportDisconnect, applyGraphRunStatusSnapshot, recordJobFinishedAt]);
 
   // When the active Graph session changes, update session-level metadata
-  // so ChatInput/MessageList reflect the session's agent/model.
+  // so ChatInput/MessageList reflect the session's AI Provider/model.
   // Also re-run when loadedSessionIds changes: if a session was selected before
   // its history finished loading, sessionMetaMapRef had no data and the effect
   // returned early. Re-running when the session finishes loading picks up the

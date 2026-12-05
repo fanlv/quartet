@@ -3,7 +3,6 @@ package schedule
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"fmt"
 	"github.com/fanlv/quartet/backend/types/consts"
 	"os"
@@ -17,7 +16,7 @@ func normalizeTimer(t *model.ScheduledTask) error {
 	t.Name = strings.TrimSpace(t.Name)
 	t.CronExpr = strings.Join(strings.Fields(t.CronExpr), " ")
 	t.GraphWorkflowID = strings.TrimSpace(t.GraphWorkflowID)
-	t.AgentID = strings.TrimSpace(t.AgentID)
+	t.AIProviderID = strings.TrimSpace(t.AIProviderID)
 	t.ModelID = strings.TrimSpace(t.ModelID)
 	t.Workdir = strings.TrimSpace(t.Workdir)
 	t.WorkspaceID = strings.TrimSpace(t.WorkspaceID)
@@ -33,7 +32,7 @@ func normalizeTimer(t *model.ScheduledTask) error {
 		if t.GraphWorkflowID == "" {
 			return ErrGraphWorkflowRequired
 		}
-		t.Prompt, t.AgentID, t.ModelID = "", "", ""
+		t.Prompt, t.AIProviderID, t.ModelID = "", "", ""
 		t.Timeout = 0
 	case model.TimerPrompt:
 		if strings.TrimSpace(t.Prompt) == "" {
@@ -204,12 +203,12 @@ func timerEndReason(t *model.ScheduledTask, ledger *model.TimerLedger, now time.
 func timerFingerprint(target *model.TimerTarget) (string, error) {
 	t := target.Task
 	value := struct {
-		Spec                                                  model.TimerSpec
-		Cron, WorkflowID, WorkspaceID, Workdir, AgentRevision string
-		Concurrent, Timeout                                   int
-		Workflow                                              *model.GraphWorkflow
-	}{t.TimerSpec, t.CronExpr, t.GraphWorkflowID, t.WorkspaceID, t.Workdir, target.AgentRevision, t.MaxConcurrent, t.Timeout, target.Workflow}
-	data, err := json.Marshal(value)
+		Spec                                                       model.TimerSpec
+		Cron, WorkflowID, WorkspaceID, Workdir, AIProviderRevision string
+		Concurrent, Timeout                                        int
+		Workflow                                                   *model.GraphWorkflow
+	}{t.TimerSpec, t.CronExpr, t.GraphWorkflowID, t.WorkspaceID, t.Workdir, target.AIProviderRevision, t.MaxConcurrent, t.Timeout, target.Workflow}
+	data, err := model.MarshalProviderFingerprint(value)
 	if err != nil {
 		return "", err
 	}
@@ -233,7 +232,7 @@ func patchTimer(t *model.ScheduledTask, req *model.UpdateScheduleRequest) {
 	}{
 		{req.Name, &t.Name}, {req.CronExpr, &t.CronExpr}, {req.GraphWorkflowID, &t.GraphWorkflowID},
 		{req.WorkspaceID, &t.WorkspaceID}, {req.Workdir, &t.Workdir}, {req.Kind, &t.Kind},
-		{req.Prompt, &t.Prompt}, {req.AgentID, &t.AgentID}, {req.ModelID, &t.ModelID},
+		{req.Prompt, &t.Prompt}, {req.AIProviderID, &t.AIProviderID}, {req.ModelID, &t.ModelID},
 		{req.RunAt, &t.RunAt}, {req.TimeZone, &t.TimeZone}, {req.EndDate, &t.EndDate},
 	} {
 		if field.value != nil {

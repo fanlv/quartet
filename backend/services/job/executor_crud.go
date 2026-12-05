@@ -310,7 +310,7 @@ func summarize(j *model.Job) model.JobSummary {
 	sum := model.JobSummary{
 		ID:              j.ID,
 		Title:           j.Title,
-		AgentID:         j.InitialAgentID,
+		AIProviderID:    j.InitialAIProviderID,
 		ModelID:         j.FirstModelID,
 		ACPMode:         j.InitialACPMode,
 		ACPThoughtLevel: j.InitialACPThoughtLevel,

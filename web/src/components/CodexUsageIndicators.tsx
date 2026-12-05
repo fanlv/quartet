@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import {
   codexSpendUsed, formatCodexSpendAmount, formatCodexWindowLabel, formatQuotaDate, formatResetAt, formatWindowLabel,
   type CodexSpendLimit, type CodexUsage,
-} from '../utils/agentUsage';
+} from '../utils/aiProviderUsage';
 import { HoverTip, UsageRing } from './UsageRing';
 
 type UsageDisplay = 'ring' | 'bar';
@@ -53,9 +53,9 @@ export function CodexUsageIndicators({ usage, display = 'ring' }: { usage: Codex
       const label = display === 'bar' || window.limit_window_seconds <= 0
         ? formatCodexWindowLabel(window.limit_window_seconds, t)
         : ringLabel;
-      const used = t('agentUsage.usedAmount', { amount: percentLabel(window.used_percent, i18n.resolvedLanguage) });
+      const used = t('aiProviderUsage.usedAmount', { amount: percentLabel(window.used_percent, i18n.resolvedLanguage) });
       const reset = window.reset_at > 0 || window.reset_after_seconds > 0
-        ? t('agentUsage.resetAt', { time: formatResetAt(window) })
+        ? t('aiProviderUsage.resetAt', { time: formatResetAt(window) })
         : undefined;
       return <CodexUsageIndicator
         key={index}
@@ -88,7 +88,7 @@ function CodexResetCreditIndicator({ usage }: { usage: CodexUsage }) {
       <span className="usage-tip-line usage-tip-head">{title}</span>
       {(usage.reset_credit_expiries ?? []).map((expiry, index) => (
         <span key={index} className="usage-tip-line">
-          {t('agentUsage.creditExpiry', { time: formatQuotaDate(expiry) })}
+          {t('aiProviderUsage.creditExpiry', { time: formatQuotaDate(expiry) })}
         </span>
       ))}
     </>}
@@ -108,11 +108,11 @@ function CodexSpendIndicator({ spend, display }: { spend: CodexSpendLimit; displ
   const numeratorUnit = cap && spend.unit?.trim().toLowerCase() !== 'usd' ? undefined : spend.unit;
   const usedAmount = used == null ? undefined : amount(used, numeratorUnit);
   const ratio = usedAmount && cap ? `${usedAmount} / ${cap}` : undefined;
-  const usedLine = usedAmount && t('agentUsage.usedAmount', { amount: ratio ?? usedAmount });
-  const percentLine = percentText && t('agentUsage.usedAmount', { amount: percentText });
-  const capLine = !usedAmount && cap ? t('agentUsage.codexSpendCap', { amount: cap }) : undefined;
-  const title = t(spend.reached ? 'agentUsage.codexSpendReached' : 'agentUsage.codexSpendLimit');
-  const unavailable = !percentLine && !usedLine ? t('agentUsage.codexUsageUnavailable') : undefined;
+  const usedLine = usedAmount && t('aiProviderUsage.usedAmount', { amount: ratio ?? usedAmount });
+  const percentLine = percentText && t('aiProviderUsage.usedAmount', { amount: percentText });
+  const capLine = !usedAmount && cap ? t('aiProviderUsage.codexSpendCap', { amount: cap }) : undefined;
+  const title = t(spend.reached ? 'aiProviderUsage.codexSpendReached' : 'aiProviderUsage.codexSpendLimit');
+  const unavailable = !percentLine && !usedLine ? t('aiProviderUsage.codexUsageUnavailable') : undefined;
   const value = [percentLine, usedLine ?? capLine].filter(Boolean).join(' · ') || unavailable;
   const spending = t('settings.codexAccounts.spend');
   const caption = ratio ?? usedLine ?? capLine ?? (display === 'ring' ? spending : unavailable);
@@ -132,7 +132,7 @@ function CodexSpendIndicator({ spend, display }: { spend: CodexSpendLimit; displ
       {capLine && <span className="usage-tip-line">{capLine}</span>}
       {unavailable && <span className="usage-tip-line">{unavailable}</span>}
       {spend.reset_at != null && spend.reset_at > 0 && (
-        <span className="usage-tip-line">{t('agentUsage.resetAt', { time: formatQuotaDate(spend.reset_at) })}</span>
+        <span className="usage-tip-line">{t('aiProviderUsage.resetAt', { time: formatQuotaDate(spend.reset_at) })}</span>
       )}
     </>}
   />;

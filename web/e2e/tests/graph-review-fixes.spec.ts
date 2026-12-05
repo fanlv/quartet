@@ -2043,9 +2043,8 @@ test('graph review #25: embedded editor handles loop nesting, deletion cascade, 
   await embedded.locator('[data-testid^="graph-node-shell-"]').filter({ hasNotText: 'Loop shell' }).last().click()
   await page.locator('.gi-field', { hasText: 'Output variable declaration' }).locator('input').fill('fresh_loop_var')
 
-  const loopBox = await embedded.locator('[data-testid="graph-loop-loop-1"]').boundingBox()
-  expect(loopBox, 'loop container should have a visible bounding box').toBeTruthy()
-  await page.mouse.click(loopBox!.x + 32, loopBox!.y + 24)
+  const loopBadge = embedded.getByTestId('graph-loop-loop-1').locator('.qg-loop-badge')
+  await loopBadge.click()
   await page.getByRole('button', { name: 'Until condition' }).click()
   const conditionVar = page.locator('.gi-cond-var').first()
   await expect(conditionVar).toBeVisible()
@@ -2055,7 +2054,7 @@ test('graph review #25: embedded editor handles loop nesting, deletion cascade, 
 
   const addedShellTestId = await addedShell.getAttribute('data-testid')
   expect(addedShellTestId).toBeTruthy()
-  await page.mouse.click(loopBox!.x + 32, loopBox!.y + 24)
+  await loopBadge.click()
   await page.getByRole('button', { name: 'Delete node' }).click()
   await expect(embedded.locator('[data-testid="graph-loop-loop-1"]')).toHaveCount(0)
   await expect(embedded.locator('[data-testid="graph-node-shell-1"]')).toHaveCount(0)

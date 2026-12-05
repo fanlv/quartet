@@ -29,7 +29,7 @@ const (
 	// KeyPrePersisted is an in-memory-only marker set on a user message that
 	// has ALREADY been appended to messages.jsonl by an upstream caller
 	// (graph Prompt/评估 nodes persist the rendered prompt at enqueue time so
-	// the Chat sidebar shows it before the agent replies — see
+	// the Chat sidebar shows it before the AI Provider replies — see
 	// backend/services/graph/runtime.go executeNode). When ChatContextManager.BeginRun
 	// sees every user message carrying this marker it SKIPS the append (the
 	// row is already on disk) while still running the orphan-tail truncate, so
@@ -56,12 +56,12 @@ const (
 
 	// KeyTokenCountCache is the legacy per-message cache used before text and
 	// image accounting were separated. Kept so persisted messages still decode.
-	KeyTokenCountCache = "_agent_middleware_token_count"
+	KeyTokenCountCache = "_ai_provider_middleware_token_count"
 
 	// KeyTextTokenCountCacheV2 caches text-only tokens. The legacy cache may
 	// include generated image-path markup, so image-aware counting must not
 	// reuse it before adding the independently calculated image-token subset.
-	KeyTextTokenCountCacheV2 = "_agent_middleware_text_token_count_v2"
+	KeyTextTokenCountCacheV2 = "_ai_provider_middleware_text_token_count_v2"
 
 	// KeyPlaceholderToolResult marks a role=tool message as a synthetic
 	// placeholder inserted by the round builder when a round is flushed

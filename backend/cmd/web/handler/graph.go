@@ -68,7 +68,7 @@ func graphWorkflowErrorMappings() []httputil.ErrorMapping {
 // node/edge/variable/config key.
 func (h *Handler) CreateGraphWorkflow(ctx context.Context, c *app.RequestContext) {
 	var req model.CreateGraphWorkflowRequest
-	if err := c.BindJSON(&req); err != nil {
+	if err := model.UnmarshalProviderJSON(c.Request.Body(), &req); err != nil {
 		httputil.BadRequest(c, "invalid request: "+err.Error())
 		return
 	}
@@ -142,7 +142,7 @@ func (h *Handler) UpdateGraphWorkflow(ctx context.Context, c *app.RequestContext
 		return
 	}
 	var req model.UpdateGraphWorkflowRequest
-	if err := c.BindJSON(&req); err != nil {
+	if err := model.UnmarshalProviderJSON(c.Request.Body(), &req); err != nil {
 		httputil.BadRequest(c, "invalid request: "+err.Error())
 		return
 	}
@@ -186,7 +186,7 @@ func (h *Handler) DeleteGraphWorkflow(ctx context.Context, c *app.RequestContext
 // always returns 200 with {valid, errors}.
 func (h *Handler) ValidateGraphWorkflow(ctx context.Context, c *app.RequestContext) {
 	var req model.ValidateGraphWorkflowRequest
-	if err := c.BindJSON(&req); err != nil {
+	if err := model.UnmarshalProviderJSON(c.Request.Body(), &req); err != nil {
 		httputil.BadRequest(c, "invalid request: "+err.Error())
 		return
 	}
@@ -199,7 +199,7 @@ func (h *Handler) ValidateGraphWorkflow(ctx context.Context, c *app.RequestConte
 
 func (h *Handler) StartGraphRun(ctx context.Context, c *app.RequestContext) {
 	var req model.StartGraphRunRequest
-	if err := c.BindJSON(&req); err != nil {
+	if err := model.UnmarshalProviderJSON(c.Request.Body(), &req); err != nil {
 		httputil.BadRequest(c, "invalid request: "+err.Error())
 		return
 	}
@@ -333,10 +333,10 @@ func (h *Handler) GetJobGraphRunStatus(ctx context.Context, c *app.RequestContex
 		return
 	}
 	// Public share responses carry the minimal display projection of every
-	// Agent the run references. Collect before slimming — slimGraphRunStatus
-	// strips the agent snapshots from the payload.
+	// AI Provider the run references. Collect before slimming — slimGraphRunStatus
+	// strips the AI Provider snapshots from the payload.
 	if _, isPublic := getPublicJob(c); isPublic {
-		resp.Agents = h.resolvePublicAgents(ctx, h.collectGraphRunAgentRefs(resp, j), j.ID)
+		resp.AIProviders = h.resolvePublicAIProviders(ctx, h.collectGraphRunAIProviderRefs(resp, j), j.ID)
 		scrubPublicGraphRunStatus(resp)
 	}
 	c.JSON(http.StatusOK, slimGraphRunStatus(resp))
@@ -389,7 +389,7 @@ func (h *Handler) JobGraphRunHooks(ctx context.Context, c *app.RequestContext) {
 // ~12KB each). On a 91-instance run that was ~3.1MB of a 3.5MB response.
 //
 // On top of that, run.baseSnapshot and every run.versions[] entry each carry a
-// full model/agent content snapshot (frozen system prompts), and those are the
+// full model/AI Provider content snapshot (frozen system prompts), and those are the
 // single largest remaining contributor (~200KB each, duplicated across the base
 // snapshot and the baseline version). The client never reads them — it only
 // uses versions[].config to draw the canvas — so they are stripped here too.
@@ -421,10 +421,10 @@ func slimGraphRunStatus(resp *model.GraphRunStatusResponse) *model.GraphRunStatu
 		// The frozen prompt snapshots are audit-only and never read by the
 		// client; drop them from both the base snapshot and every version.
 		resp.Run.BaseSnapshot.ModelSnapshots = nil
-		resp.Run.BaseSnapshot.AgentSnapshots = nil
+		resp.Run.BaseSnapshot.AIProviderSnapshots = nil
 		for i := range resp.Run.Versions {
 			resp.Run.Versions[i].ModelSnapshots = nil
-			resp.Run.Versions[i].AgentSnapshots = nil
+			resp.Run.Versions[i].AIProviderSnapshots = nil
 		}
 		// archivedInstances feeds the chat session sidebar (key + sessionId);
 		// it never needs the variable snapshots either.
@@ -598,7 +598,7 @@ func (h *Handler) JobGraphRunEvents(ctx context.Context, c *app.RequestContext) 
 // graphRunEventsReplayFromDisk serves the SSE stream for a run that has no live
 // in-memory buffer in this process (opened after a restart, or already terminal
 // with its buffer freed). It replays the persisted structural events once from
-// startSeq — streaming agent deltas were never persisted, so the conversation
+// startSeq — streaming AI Provider deltas were never persisted, so the conversation
 // is recovered separately from each node's session messages, and the canvas
 // from the replayed instance lifecycle events + the run-status snapshot — then
 // holds the connection with keep-alives until the client leaves or the terminal
@@ -691,7 +691,7 @@ func (h *Handler) StepStopJobGraphRun(ctx context.Context, c *app.RequestContext
 	})
 }
 
-// SessionStopJobGraphRun stops before the next new Agent session.
+// SessionStopJobGraphRun stops before the next new AI Provider session.
 func (h *Handler) SessionStopJobGraphRun(ctx context.Context, c *app.RequestContext) {
 	h.jobGraphRunControl(ctx, c, func(runID, reason string) (*model.GraphRun, error) {
 		return h.graphService.SessionStopRun(ctx, runID, reason)
@@ -797,7 +797,7 @@ func (h *Handler) UpdateJobGraphRunVersion(ctx context.Context, c *app.RequestCo
 		return
 	}
 	var req model.UpdateGraphRunVersionRequest
-	if err := c.BindJSON(&req); err != nil {
+	if err := model.UnmarshalProviderJSON(c.Request.Body(), &req); err != nil {
 		httputil.BadRequest(c, "invalid request: "+err.Error())
 		return
 	}

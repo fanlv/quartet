@@ -235,7 +235,7 @@ func (h *Handler) ScheduleSessions(ctx context.Context, c *app.RequestContext) {
 			sessions = append(sessions, model.TimerSession{
 				ID: id, ScheduleID: record.ScheduleID, ScheduleName: record.Name, ExecutionID: record.ID,
 				JobID: j.ID, WorkspaceID: j.WorkspaceID, Title: session.Title, CreatedAt: session.CreatedAt,
-				AgentID: firstNonEmptyString(session.AgentID, session.Type), ModelID: session.ModelID,
+				AIProviderID: firstNonEmptyString(session.AIProviderID, session.Type), ModelID: session.ModelID,
 				NodeID: node.NodeID, NodeName: node.NodeTitle, Loop: node.Key.Iterations,
 			})
 		}

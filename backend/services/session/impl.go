@@ -69,13 +69,13 @@ func (m *serviceImpl) load() error {
 	return nil
 }
 
-func (m *serviceImpl) New(modelID string, agentType, workdir string, binding *model.AgentRuntimeBinding) (*model.Session, error) {
+func (m *serviceImpl) New(modelID string, aiProviderType, workdir string, binding *model.AIProviderRuntimeBinding) (*model.Session, error) {
 	s := model.NewSession()
 	s.ModelID = modelID
-	s.Type = agentType
+	s.Type = aiProviderType
 	s.Workdir = workdir
 	if binding != nil {
-		applyAgentBinding(s, *binding)
+		applyAIProviderBinding(s, *binding)
 	}
 	state := m.persistState(s.ID)
 	state.mu.Lock()
@@ -93,7 +93,7 @@ func (m *serviceImpl) New(modelID string, agentType, workdir string, binding *mo
 	return s, nil
 }
 
-func (m *serviceImpl) UpdateAgentBinding(sid string, binding model.AgentRuntimeBinding) error {
+func (m *serviceImpl) UpdateAIProviderBinding(sid string, binding model.AIProviderRuntimeBinding) error {
 	state := m.persistState(sid)
 	state.mu.Lock()
 	defer state.mu.Unlock()
@@ -104,30 +104,30 @@ func (m *serviceImpl) UpdateAgentBinding(sid string, binding model.AgentRuntimeB
 	if !ok {
 		return nil
 	}
-	if cp.AgentID == binding.AgentID &&
-		cp.AgentRevision == binding.Revision &&
-		cp.AgentRuntimeKey == binding.RuntimeKey {
+	if cp.AIProviderID == binding.AIProviderID &&
+		cp.AIProviderRevision == binding.Revision &&
+		cp.AIProviderRuntimeKey == binding.RuntimeKey {
 		return nil
 	}
 	now := time.Now()
-	applyAgentBinding(&cp, binding)
+	applyAIProviderBinding(&cp, binding)
 	cp.UpdatedAt = now
 	if err := m.repo.Save(cp.ID, &cp); err != nil {
 		return err
 	}
 	m.commit(sid, func(s *model.Session) {
-		applyAgentBinding(s, binding)
+		applyAIProviderBinding(s, binding)
 		s.UpdatedAt = now
 	})
 	return nil
 }
 
-func applyAgentBinding(session *model.Session, binding model.AgentRuntimeBinding) {
-	session.AgentID = binding.AgentID
-	session.AgentRevision = binding.Revision
-	session.AgentRuntimeKey = binding.RuntimeKey
-	session.AgentDefinition = binding.Definition
-	session.AgentDefinition.ACPArgs = append([]string(nil), binding.Definition.ACPArgs...)
+func applyAIProviderBinding(session *model.Session, binding model.AIProviderRuntimeBinding) {
+	session.AIProviderID = binding.AIProviderID
+	session.AIProviderRevision = binding.Revision
+	session.AIProviderRuntimeKey = binding.RuntimeKey
+	session.AIProviderDefinition = binding.Definition
+	session.AIProviderDefinition.ACPArgs = append([]string(nil), binding.Definition.ACPArgs...)
 }
 
 func (m *serviceImpl) store(sid string, s *model.Session) {

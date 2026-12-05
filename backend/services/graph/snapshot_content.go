@@ -8,15 +8,15 @@ import (
 	"github.com/fanlv/quartet/backend/types/model"
 )
 
-// buildSnapshotContent freezes the referenced Agent/model config content of a
+// buildSnapshotContent freezes the referenced AI Provider/model config content of a
 // GraphConfig so a GraphRun can replay immune to later global config edits
-// (§4 GraphRun 启动保存基线快照). It walks the Agent-class nodes (Prompt and
+// (§4 GraphRun 启动保存基线快照). It walks the AI 提供商-class nodes (Prompt and
 // Clarify) and captures:
 //
 //   - ModelSnapshots: keyed by the node's string ModelID, the model's display
 //     form (the ACP model identifier itself). Deduplicated across nodes
 //     sharing a model.
-//   - AgentSnapshots: keyed by node ID, the node's AgentType/ModelID/ACPMode/
+//   - AIProviderSnapshots: keyed by node ID, the node's AIProviderType/ModelID/ACPMode/
 //     ACPThoughtLevel.
 //
 // A missing model never blocks run start — the snapshot degrades to whatever
@@ -26,14 +26,14 @@ func buildSnapshotContent(
 	ctx context.Context,
 	cfg model.GraphConfig,
 	src Runner,
-	inheritedAgents map[string]model.GraphAgentSnapshot,
-) (map[string]string, map[string]model.GraphAgentSnapshot, func(), error) {
+	inheritedAIProviders map[string]model.GraphAIProviderSnapshot,
+) (map[string]string, map[string]model.GraphAIProviderSnapshot, func(), error) {
 	if src == nil {
 		return nil, nil, func() {}, nil
 	}
 
 	models := map[string]string{}
-	agents := map[string]model.GraphAgentSnapshot{}
+	aiProviders := map[string]model.GraphAIProviderSnapshot{}
 	var releases []func()
 	releaseAll := func() {
 		for index := len(releases) - 1; index >= 0; index-- {
@@ -43,62 +43,62 @@ func buildSnapshotContent(
 		}
 	}
 	for _, n := range cfg.Nodes {
-		if !isAgent(n.Type) {
+		if !isAIProvider(n.Type) {
 			continue
 		}
 		if n.Config.SessionStrategy == model.GraphSessionStrategyInherit {
 			// An inherited node executes against the upstream session's existing
-			// Agent binding. Its own hidden Agent/model fields are irrelevant and
+			// AI Provider binding. Its own hidden AI Provider/model fields are irrelevant and
 			// must not be resolved into a new runtime snapshot.
 			continue
 		}
-		snapshot := model.GraphAgentSnapshot{
-			AgentType:       n.Config.AgentType,
+		snapshot := model.GraphAIProviderSnapshot{
+			AIProviderType:  n.Config.AIProviderType,
 			ModelID:         n.Config.ModelID,
 			ACPMode:         n.Config.ACPMode,
 			ACPThoughtLevel: n.Config.ACPThoughtLevel,
 		}
-		if inherited, ok := inheritedAgents[n.ID]; ok {
-			inherited.AgentType = n.Config.AgentType
+		if inherited, ok := inheritedAIProviders[n.ID]; ok {
+			inherited.AIProviderType = n.Config.AIProviderType
 			inherited.ModelID = n.Config.ModelID
 			inherited.ACPMode = n.Config.ACPMode
 			inherited.ACPThoughtLevel = n.Config.ACPThoughtLevel
 			snapshot = inherited
-		} else if resolver, ok := src.(AgentSnapshotLeaseResolver); ok {
-			resolved, release, err := resolver.ResolveAgentSnapshotWithLease(ctx, n.Config.AgentType)
+		} else if resolver, ok := src.(AIProviderSnapshotLeaseResolver); ok {
+			resolved, release, err := resolver.ResolveAIProviderSnapshotWithLease(ctx, n.Config.AIProviderType)
 			if err != nil {
 				releaseAll()
 				return nil, nil, func() {}, fmt.Errorf(
-					"Graph node %q Agent %q is unavailable: %w",
+					"Graph node %q AI Provider %q is unavailable: %w",
 					n.ID,
-					n.Config.AgentType,
+					n.Config.AIProviderType,
 					err,
 				)
 			}
 			releases = append(releases, release)
-			resolved.AgentType = n.Config.AgentType
+			resolved.AIProviderType = n.Config.AIProviderType
 			resolved.ModelID = n.Config.ModelID
 			resolved.ACPMode = n.Config.ACPMode
 			resolved.ACPThoughtLevel = n.Config.ACPThoughtLevel
 			snapshot = resolved
-		} else if resolver, ok := src.(AgentSnapshotResolver); ok {
-			resolved, err := resolver.ResolveAgentSnapshot(ctx, n.Config.AgentType)
+		} else if resolver, ok := src.(AIProviderSnapshotResolver); ok {
+			resolved, err := resolver.ResolveAIProviderSnapshot(ctx, n.Config.AIProviderType)
 			if err != nil {
 				releaseAll()
 				return nil, nil, func() {}, fmt.Errorf(
-					"Graph node %q Agent %q is unavailable: %w",
+					"Graph node %q AI Provider %q is unavailable: %w",
 					n.ID,
-					n.Config.AgentType,
+					n.Config.AIProviderType,
 					err,
 				)
 			}
-			resolved.AgentType = n.Config.AgentType
+			resolved.AIProviderType = n.Config.AIProviderType
 			resolved.ModelID = n.Config.ModelID
 			resolved.ACPMode = n.Config.ACPMode
 			resolved.ACPThoughtLevel = n.Config.ACPThoughtLevel
 			snapshot = resolved
 		}
-		agents[n.ID] = snapshot
+		aiProviders[n.ID] = snapshot
 		if n.Config.ModelID == "" {
 			continue
 		}
@@ -116,8 +116,8 @@ func buildSnapshotContent(
 	if len(models) == 0 {
 		models = nil
 	}
-	if len(agents) == 0 {
-		agents = nil
+	if len(aiProviders) == 0 {
+		aiProviders = nil
 	}
-	return models, agents, releaseAll, nil
+	return models, aiProviders, releaseAll, nil
 }

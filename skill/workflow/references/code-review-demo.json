@@ -58,7 +58,7 @@
     {
       "id": "ifElse-4",
       "type": "ifElse",
-      "title": "Agent 选择",
+      "title": "AI 提供商选择",
       "parentId": "loop-6",
       "config": { "condition": "{{MultiWorker}} == \"1\" 且 {{QUARTET_LOOP_INDEX}} 是偶数" },
       "layout": { "x": 98.40, "y": 172.40 }
@@ -70,7 +70,7 @@
       "parentId": "loop-6",
       "config": {
         "prompt": "你现在是一名资深 Golang 架构师、后端技术负责人和代码重构专家。请对当前 Go 项目代码进行系统性 Review，从架构设计、代码质量、错误处理、并发与安全、性能与资源、可测试性、业务抽象与扩展性等维度审查。\n\n输出要求：每个问题必须包含 1.问题标题 2.问题位置（文件/模块/函数） 3.问题描述 4.修改建议。\n\n技术文档目录：{{Doc}}\n现在开始。请用 gh 查看 {{PR}} 的 PR 代码、目录结构，然后按上述格式输出 review 结果。不要重新开新的 PR，也不要随便合并 PR。",
-        "agentType": "traex acp serve",
+        "aiProviderType": "traex acp serve",
         "modelId": "gpt-5.5",
         "sessionStrategy": "new"
       },
@@ -83,7 +83,7 @@
       "parentId": "loop-6",
       "config": {
         "prompt": "你现在是一名资深 Golang 架构师、后端技术负责人和代码重构专家。请对当前 Go 项目代码进行系统性 Review，从架构设计、代码质量、错误处理、并发与安全、性能与资源、可测试性、业务抽象与扩展性等维度审查。\n\n输出要求：每个问题必须包含 1.问题标题 2.问题位置（文件/模块/函数） 3.问题描述 4.修改建议。\n\n技术文档目录：{{Doc}}\n现在开始。请用 gh 查看 {{PR}} 的 PR 代码、目录结构，然后按上述格式输出 review 结果。不要重新开新的 PR，也不要随便合并 PR。",
-        "agentType": "traex acp serve",
+        "aiProviderType": "traex acp serve",
         "modelId": "gpt-5.5",
         "sessionStrategy": "new"
       },
@@ -106,17 +106,17 @@
       "type": "ifElse",
       "title": "对抗验证？",
       "parentId": "loop-6",
-      "config": { "condition": "{{AgentCheck}} == \"1\"" },
+      "config": { "condition": "{{AIProviderCheck}} == \"1\"" },
       "layout": { "x": 879.08, "y": 185.03 }
     },
     {
       "id": "prompt-20",
       "type": "prompt",
-      "title": "多 Agent 验证",
+      "title": "多 AI 提供商验证",
       "parentId": "loop-6",
       "config": {
-        "prompt": "{{issues}}\n---\n上面是其他 Agent Review 输出的内容，确认上面其他 Agent 描述的问题是不是真的是问题。重新输出你觉得真的是问题的 issue list。\n\n{{Notice}}",
-        "agentType": "npx @agentclientprotocol/claude-agent-acp",
+        "prompt": "{{issues}}\n---\n上面是其他 AI 提供商 Review 输出的内容，确认上面其他 AI 提供商描述的问题是不是真的是问题。重新输出你觉得真的是问题的 issue list。\n\n{{Notice}}",
+        "aiProviderType": "npx @agentclientprotocol/claude-agent-acp",
         "modelId": "default",
         "sessionStrategy": "new"
       },
@@ -153,7 +153,7 @@
   "variables": {
     "Code": "/demo/code",
     "Doc": "/demo/docs",
-    "AgentCheck": "1",
+    "AIProviderCheck": "1",
     "Info": "",
     "MultiWorker": "0",
     "Notice": " ",

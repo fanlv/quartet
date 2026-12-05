@@ -171,7 +171,7 @@ struct ConnectionView: View {
     }
 
     private var boundaryNote: some View {
-        Label("密码不会保存在设备上；登录状态由系统 Cookie 管理。应用不会在 iPhone 上运行 Agent。", systemImage: "lock.shield")
+        Label("密码不会保存在设备上；登录状态由系统 Cookie 管理。应用不会在 iPhone 上运行 AI 提供商。", systemImage: "lock.shield")
             .font(.quartet(.detail))
             .foregroundStyle(QuartetTheme.secondaryText)
     }

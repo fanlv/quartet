@@ -77,7 +77,7 @@ func BuildTitleInput(cfg model.GraphConfig) TitleInput {
 
 	for _, n := range nodes {
 		switch {
-		case isAgent(n.Type):
+		case isAIProvider(n.Type):
 			text := strings.TrimSpace(substituteVariables(n.Config.Prompt, cfg.Variables, disabled))
 			if text == "" {
 				continue

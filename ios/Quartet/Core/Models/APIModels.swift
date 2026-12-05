@@ -171,7 +171,7 @@ struct CodexAccountsResponse: Decodable, Sendable {
 
 struct CodexAccountUsageResponse: Decodable, Sendable {
     let code: Int
-    let usage: CodexAgentUsage
+    let usage: CodexAIProviderUsage
     let resetCards: [CodexResetCard]?
     let resetCardsError: String?
 
@@ -416,9 +416,9 @@ struct UsageStatsReport: Decodable, Sendable {
     var dashboard: UsageDashboardReport?
     var activity: UsageActivityReport?
     var workspaces: [UsageDashboardWorkspace]?
-    var agentIds: [String]?
-    var agents: [String: UsageDashboardAgent]?
-    var agentError: String?
+    var aiProviderIds: [String]?
+    var aiProviders: [String: UsageDashboardAIProvider]?
+    var aiProviderError: String?
     var comparisonError: String?
 }
 
@@ -426,7 +426,7 @@ struct UsageActivityReport: Decodable, Sendable {
     let hourly: Bool
     let totals: UsageStatsSectionTotals
     let periods: [UsageActivityPeriod]
-    let agentTokens: [String: Int]
+    let aiProviderTokens: [String: Int]
     let sessions: Int?
     var partial: Bool?
     let detailedTurns: Int
@@ -437,7 +437,7 @@ struct UsageActivityPeriod: Decodable, Identifiable, Sendable {
     let date: String
     let totals: UsageStatsSectionTotals
     let models: [String: UsageStatsSectionTotals]?
-    let agentTokens: [String: Int]?
+    let aiProviderTokens: [String: Int]?
     let workspaces: [UsageStatsWorkspaceRow]?
     let tools: [UsageStatsToolRow]?
     var partial: Bool?
@@ -449,7 +449,7 @@ struct UsageActivityPeriod: Decodable, Identifiable, Sendable {
 struct UsageDashboardReport: Decodable, Sendable {
     let hourly: Bool
     let totals: UsageDashboardTotals
-    let agents: [String: UsageDashboardTotals]
+    let aiProviders: [String: UsageDashboardTotals]
     let models: [UsageDashboardModel]
     let periods: [UsageDashboardPeriod]
     let pricingError: String?
@@ -482,21 +482,21 @@ struct UsageDashboardCost: Decodable, Sendable {
 }
 
 struct UsageDashboardModel: Decodable, Sendable {
-    let agentId: String
+    let aiProviderId: String
     let modelId: String
     let totals: UsageDashboardTotals
 
-    private enum CodingKeys: String, CodingKey { case agentId, modelId }
+    private enum CodingKeys: String, CodingKey { case aiProviderId, modelId }
 
-    init(agentId: String, modelId: String, totals: UsageDashboardTotals) {
-        self.agentId = agentId
+    init(aiProviderId: String, modelId: String, totals: UsageDashboardTotals) {
+        self.aiProviderId = aiProviderId
         self.modelId = modelId
         self.totals = totals
     }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        agentId = try container.decode(String.self, forKey: .agentId)
+        aiProviderId = try container.decode(String.self, forKey: .aiProviderId)
         modelId = try container.decode(String.self, forKey: .modelId)
         totals = try UsageDashboardTotals(from: decoder)
     }
@@ -505,16 +505,16 @@ struct UsageDashboardModel: Decodable, Sendable {
 struct UsageDashboardPeriod: Decodable, Identifiable, Sendable {
     let startAt: Int64
     let date: String
-    let agents: [String: UsageDashboardTotals]?
+    let aiProviders: [String: UsageDashboardTotals]?
     let totals: UsageDashboardTotals
     var id: Int64 { startAt }
 
-    private enum CodingKeys: String, CodingKey { case startAt, date, agents }
+    private enum CodingKeys: String, CodingKey { case startAt, date, aiProviders }
 
-    init(startAt: Int64, date: String, agents: [String: UsageDashboardTotals]?, totals: UsageDashboardTotals) {
+    init(startAt: Int64, date: String, aiProviders: [String: UsageDashboardTotals]?, totals: UsageDashboardTotals) {
         self.startAt = startAt
         self.date = date
-        self.agents = agents
+        self.aiProviders = aiProviders
         self.totals = totals
     }
 
@@ -522,7 +522,7 @@ struct UsageDashboardPeriod: Decodable, Identifiable, Sendable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         startAt = try container.decode(Int64.self, forKey: .startAt)
         date = try container.decode(String.self, forKey: .date)
-        agents = try container.decodeIfPresent([String: UsageDashboardTotals].self, forKey: .agents)
+        aiProviders = try container.decodeIfPresent([String: UsageDashboardTotals].self, forKey: .aiProviders)
         totals = try UsageDashboardTotals(from: decoder)
     }
 }
@@ -532,7 +532,7 @@ struct UsageDashboardWorkspace: Decodable, Identifiable, Sendable {
     let title: String
 }
 
-struct UsageDashboardAgent: Decodable, Sendable {
+struct UsageDashboardAIProvider: Decodable, Sendable {
     let displayName: String
     let iconUrl: String?
 }
@@ -697,7 +697,7 @@ struct WorkspaceSummary: Codable, Identifiable, Hashable, Sendable {
     var title: String
     var description: String
     var workdir: String
-    var defaultAgent: String?
+    var defaultAIProvider: String?
     var defaultModel: String?
     var color: String?
     var favorite: Bool
@@ -723,7 +723,7 @@ struct CreateWorkspaceRequest: Encodable, Sendable {
     let title: String
     let description: String
     let workdir: String
-    let defaultAgent: String
+    let defaultAIProvider: String
     let defaultModel: String
 }
 
@@ -732,7 +732,7 @@ struct WorkspacePatchRequest: Encodable, Sendable {
     let title: String?
     let description: String?
     let workdir: String?
-    let defaultAgent: String?
+    let defaultAIProvider: String?
     let defaultModel: String?
 
     init(
@@ -740,14 +740,14 @@ struct WorkspacePatchRequest: Encodable, Sendable {
         title: String? = nil,
         description: String? = nil,
         workdir: String? = nil,
-        defaultAgent: String? = nil,
+        defaultAIProvider: String? = nil,
         defaultModel: String? = nil
     ) {
         self.expectedVersion = expectedVersion
         self.title = title
         self.description = description
         self.workdir = workdir
-        self.defaultAgent = defaultAgent
+        self.defaultAIProvider = defaultAIProvider
         self.defaultModel = defaultModel
     }
 }
@@ -823,7 +823,7 @@ struct ScheduleInfo: Codable, Identifiable, Hashable, Sendable {
     var cronExpr: String
     var kind: String?
     var prompt: String?
-    var agentId: String?
+    var aiProviderId: String?
     var modelId: String?
     var runAt: String?
     var timeZone: String?
@@ -868,7 +868,7 @@ struct ScheduleMutationRequest: Encodable, Sendable {
     let timeout: Int
     var kind: String?
     var prompt: String?
-    var agentId: String?
+    var aiProviderId: String?
     var modelId: String?
     var runAt: String?
     var timeZone: String?
@@ -892,7 +892,7 @@ struct TimerExecution: Decodable, Identifiable, Hashable, Sendable {
         let graphWorkflowId: String?
         let workflowVersion: String?
         let workdir: String?
-        let agentId: String?
+        let aiProviderId: String?
         let modelId: String?
         let runAt: String?
         let cronExpr: String
@@ -936,12 +936,12 @@ struct GitBranchResponse: Decodable, Sendable {
 
 struct UpdateWorkspaceRequest: Encodable, Sendable {
     let expectedVersion: UInt64
-    let defaultAgent: String
+    let defaultAIProvider: String
     let defaultModel: String
 }
 
-struct AgentSummary: Decodable, Identifiable, Hashable, Sendable {
-    let agentId: String
+struct AIProviderSummary: Decodable, Identifiable, Hashable, Sendable {
+    let aiProviderId: String
     let type: String
     let modelId: String
     let displayName: String
@@ -949,16 +949,16 @@ struct AgentSummary: Decodable, Identifiable, Hashable, Sendable {
     let available: Bool
     let refreshing: Bool?
     let error: String?
-    let models: AgentModelState?
-    let modes: AgentModeState?
-    let thoughtLevels: AgentThoughtLevelState?
-    /// ACP 环境变量的存储键。内置 Agent 用 serve 命令派生，自定义 Agent 就是 AgentID；
+    let models: AIProviderModelState?
+    let modes: AIProviderModeState?
+    let thoughtLevels: AIProviderThoughtLevelState?
+    /// ACP 环境变量的存储键。内置 AI 提供商用 serve 命令派生，自定义 AI 提供商就是 AIProviderID；
     /// 缺失时回退到 `type`，与 Web 端的读取顺序一致。
     var envKey: String? = nil
     var iconUrl: String? = nil
 
-    var id: String { agentId }
-    /// 环境变量设置页按这个键读写；后端保存时仍以 AgentID 为路径参数。
+    var id: String { aiProviderId }
+    /// 环境变量设置页按这个键读写；后端保存时仍以 AIProviderID 为路径参数。
     var environmentKey: String {
         guard let envKey, !envKey.isEmpty else { return type }
         return envKey
@@ -978,7 +978,7 @@ struct AgentSummary: Decodable, Identifiable, Hashable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case agentId = "agent_id"
+        case aiProviderId = "ai_provider_id"
         case type
         case modelId = "model_id"
         case displayName = "display_name"
@@ -994,25 +994,25 @@ struct AgentSummary: Decodable, Identifiable, Hashable, Sendable {
     }
 }
 
-struct AgentModelState: Decodable, Hashable, Sendable {
-    let availableModels: [AgentModel]
+struct AIProviderModelState: Decodable, Hashable, Sendable {
+    let availableModels: [AIProviderModel]
     let currentModelId: String
 }
 
-struct AgentModel: Decodable, Identifiable, Hashable, Sendable {
+struct AIProviderModel: Decodable, Identifiable, Hashable, Sendable {
     let modelId: String
     let name: String
     let description: String?
     var id: String { modelId }
 }
 
-struct AgentModeState: Decodable, Hashable, Sendable {
-    let availableModes: [AgentOption]
+struct AIProviderModeState: Decodable, Hashable, Sendable {
+    let availableModes: [AIProviderOption]
     let currentModeId: String
 }
 
-struct AgentThoughtLevelState: Decodable, Hashable, Sendable {
-    let availableThoughtLevels: [AgentOption]
+struct AIProviderThoughtLevelState: Decodable, Hashable, Sendable {
+    let availableThoughtLevels: [AIProviderOption]
     let currentThoughtLevelId: String
 }
 
@@ -1025,7 +1025,7 @@ enum ACPConfigTarget: String, Encodable, Equatable, Sendable {
 struct SetACPConfigRequest: Encodable, Sendable {
     let target: ACPConfigTarget
     let sessionId: String?
-    let agentType: String?
+    let aiProviderType: String?
     let model: String?
     let mode: String?
     let thoughtLevel: String?
@@ -1033,14 +1033,14 @@ struct SetACPConfigRequest: Encodable, Sendable {
     init(
         target: ACPConfigTarget,
         sessionId: String? = nil,
-        agentType: String? = nil,
+        aiProviderType: String? = nil,
         model: String? = nil,
         mode: String? = nil,
         thoughtLevel: String? = nil
     ) {
         self.target = target
         self.sessionId = sessionId
-        self.agentType = agentType
+        self.aiProviderType = aiProviderType
         self.model = model
         self.mode = mode
         self.thoughtLevel = thoughtLevel
@@ -1049,29 +1049,29 @@ struct SetACPConfigRequest: Encodable, Sendable {
 
 struct SetACPConfigResponse: Decodable, Sendable {
     let code: Int
-    let models: AgentModelState?
-    let modes: AgentModeState?
-    let thoughtLevels: AgentThoughtLevelState?
+    let models: AIProviderModelState?
+    let modes: AIProviderModeState?
+    let thoughtLevels: AIProviderThoughtLevelState?
 }
 
-struct AgentOption: Decodable, Identifiable, Hashable, Sendable {
+struct AIProviderOption: Decodable, Identifiable, Hashable, Sendable {
     let id: String
     let name: String
     let description: String?
 }
 
-enum AgentConfigurationDisplay {
+enum AIProviderConfigurationDisplay {
     static func modelName(
         _ modelID: String?,
-        agentReference: String?,
-        agents: [AgentSummary]
+        aiProviderReference: String?,
+        aiProviders: [AIProviderSummary]
     ) -> String? {
         guard let modelID = displayValue(modelID) else { return nil }
-        let candidates = matchingAgents(agentReference, in: agents)
+        let candidates = matchingAIProviders(aiProviderReference, in: aiProviders)
         let name = candidates
             .lazy
-            .compactMap { agent in
-                agent.models?.availableModels.first(where: { $0.modelId == modelID })?.name
+            .compactMap { aiProvider in
+                aiProvider.models?.availableModels.first(where: { $0.modelId == modelID })?.name
             }
             .compactMap { displayValue($0) }
             .first
@@ -1080,40 +1080,40 @@ enum AgentConfigurationDisplay {
 
     static func thoughtLevelName(
         _ thoughtLevelID: String?,
-        agentReference: String?,
-        agents: [AgentSummary]
+        aiProviderReference: String?,
+        aiProviders: [AIProviderSummary]
     ) -> String? {
         optionName(
             thoughtLevelID,
-            agentReference: agentReference,
-            agents: agents,
+            aiProviderReference: aiProviderReference,
+            aiProviders: aiProviders,
             options: { $0.thoughtLevels?.availableThoughtLevels ?? [] }
         )
     }
 
     private static func optionName(
         _ optionID: String?,
-        agentReference: String?,
-        agents: [AgentSummary],
-        options: @escaping (AgentSummary) -> [AgentOption]
+        aiProviderReference: String?,
+        aiProviders: [AIProviderSummary],
+        options: @escaping (AIProviderSummary) -> [AIProviderOption]
     ) -> String? {
         guard let optionID = displayValue(optionID) else { return nil }
-        let name = matchingAgents(agentReference, in: agents)
+        let name = matchingAIProviders(aiProviderReference, in: aiProviders)
             .lazy
-            .compactMap { agent in
-                options(agent).first(where: { $0.id == optionID })?.name
+            .compactMap { aiProvider in
+                options(aiProvider).first(where: { $0.id == optionID })?.name
             }
             .compactMap { displayValue($0) }
             .first
         return name ?? optionID
     }
 
-    private static func matchingAgents(
+    private static func matchingAIProviders(
         _ reference: String?,
-        in agents: [AgentSummary]
-    ) -> [AgentSummary] {
-        guard let reference = displayValue(reference) else { return agents }
-        return agents.filter { $0.agentId == reference || $0.type == reference }
+        in aiProviders: [AIProviderSummary]
+    ) -> [AIProviderSummary] {
+        guard let reference = displayValue(reference) else { return aiProviders }
+        return aiProviders.filter { $0.aiProviderId == reference || $0.type == reference }
     }
 
     private static func displayValue(_ value: String?) -> String? {
@@ -1123,42 +1123,42 @@ enum AgentConfigurationDisplay {
     }
 }
 
-struct AgentListResponse: Decodable, Sendable {
+struct AIProviderListResponse: Decodable, Sendable {
     let code: Int
-    let agentList: [AgentSummary]
+    let aiProviderList: [AIProviderSummary]
     let workdir: String
     let jobEnable: Bool
 
     enum CodingKeys: String, CodingKey {
         case code
-        case agentList = "agent_list"
+        case aiProviderList = "ai_provider_list"
         case workdir
         case jobEnable = "job_enable"
     }
 }
 
-struct AgentUsageResponse: Codable, Hashable, Sendable {
+struct AIProviderUsageResponse: Codable, Hashable, Sendable {
     let code: Int
     let type: String
-    let codex: CodexAgentUsage?
-    let claude: ClaudeAgentUsage?
-    let antigravity: AntigravityAgentUsage?
-    let kimi: KimiAgentUsage?
-    let qoder: QoderAgentUsage?
-    let cursor: CursorAgentUsage?
-    let codebuddy: CodeBuddyAgentUsage?
+    let codex: CodexAIProviderUsage?
+    let claude: ClaudeAIProviderUsage?
+    let antigravity: AntigravityAIProviderUsage?
+    let kimi: KimiAIProviderUsage?
+    let qoder: QoderAIProviderUsage?
+    let cursor: CursorAIProviderUsage?
+    let codebuddy: CodeBuddyAIProviderUsage?
 
     /// 只有被请求的那个 provider 会有值，所以构造时只写关心的那一个。
     init(
         code: Int,
         type: String,
-        codex: CodexAgentUsage? = nil,
-        claude: ClaudeAgentUsage? = nil,
-        antigravity: AntigravityAgentUsage? = nil,
-        kimi: KimiAgentUsage? = nil,
-        qoder: QoderAgentUsage? = nil,
-        cursor: CursorAgentUsage? = nil,
-        codebuddy: CodeBuddyAgentUsage? = nil
+        codex: CodexAIProviderUsage? = nil,
+        claude: ClaudeAIProviderUsage? = nil,
+        antigravity: AntigravityAIProviderUsage? = nil,
+        kimi: KimiAIProviderUsage? = nil,
+        qoder: QoderAIProviderUsage? = nil,
+        cursor: CursorAIProviderUsage? = nil,
+        codebuddy: CodeBuddyAIProviderUsage? = nil
     ) {
         self.code = code
         self.type = type
@@ -1172,7 +1172,7 @@ struct AgentUsageResponse: Codable, Hashable, Sendable {
     }
 }
 
-struct AgentUsageWindow: Codable, Hashable, Sendable {
+struct AIProviderUsageWindow: Codable, Hashable, Sendable {
     let usedPercent: Double
     let limitWindowSeconds: Int64
     let resetAfterSeconds: Int64
@@ -1186,13 +1186,13 @@ struct AgentUsageWindow: Codable, Hashable, Sendable {
     }
 }
 
-struct CodexAgentUsage: Codable, Hashable, Sendable {
+struct CodexAIProviderUsage: Codable, Hashable, Sendable {
     let email: String?
     let planType: String?
     let version: String?
-    let primaryWindow: AgentUsageWindow?
-    let secondaryWindow: AgentUsageWindow?
-    let spendLimit: CodexAgentSpendLimit?
+    let primaryWindow: AIProviderUsageWindow?
+    let secondaryWindow: AIProviderUsageWindow?
+    let spendLimit: CodexAIProviderSpendLimit?
     let resetCredits: Int
     let resetCreditExpiries: [Int64]?
 
@@ -1212,7 +1212,7 @@ struct CodexAgentUsage: Codable, Hashable, Sendable {
     }
 }
 
-struct CodexAgentSpendLimit: Codable, Hashable, Sendable {
+struct CodexAIProviderSpendLimit: Codable, Hashable, Sendable {
     let unit: String?
     let limit: Double?
     let used: Double?
@@ -1227,15 +1227,15 @@ struct CodexAgentSpendLimit: Codable, Hashable, Sendable {
     }
 }
 
-struct ClaudeAgentUsage: Codable, Hashable, Sendable {
+struct ClaudeAIProviderUsage: Codable, Hashable, Sendable {
     let planType: String?
     let rateLimitTier: String?
     let version: String?
-    let fiveHour: AgentUsageWindow?
-    let sevenDay: AgentUsageWindow?
-    let sevenDayOpus: AgentUsageWindow?
-    let weeklyScoped: [ClaudeScopedAgentUsageWindow]?
-    let extraUsage: ClaudeExtraAgentUsage?
+    let fiveHour: AIProviderUsageWindow?
+    let sevenDay: AIProviderUsageWindow?
+    let sevenDayOpus: AIProviderUsageWindow?
+    let weeklyScoped: [ClaudeScopedAIProviderUsageWindow]?
+    let extraUsage: ClaudeExtraAIProviderUsage?
 
     enum CodingKeys: String, CodingKey {
         case planType = "plan_type"
@@ -1249,15 +1249,15 @@ struct ClaudeAgentUsage: Codable, Hashable, Sendable {
     }
 }
 
-struct ClaudeScopedAgentUsageWindow: Codable, Hashable, Sendable {
+struct ClaudeScopedAIProviderUsageWindow: Codable, Hashable, Sendable {
     let label: String
     let usedPercent: Double
     let limitWindowSeconds: Int64
     let resetAfterSeconds: Int64
     let resetAt: Int64
 
-    var window: AgentUsageWindow {
-        AgentUsageWindow(
+    var window: AIProviderUsageWindow {
+        AIProviderUsageWindow(
             usedPercent: usedPercent,
             limitWindowSeconds: limitWindowSeconds,
             resetAfterSeconds: resetAfterSeconds,
@@ -1288,7 +1288,7 @@ struct ClaudeScopedAgentUsageWindow: Codable, Hashable, Sendable {
     }
 }
 
-struct ClaudeExtraAgentUsage: Codable, Hashable, Sendable {
+struct ClaudeExtraAIProviderUsage: Codable, Hashable, Sendable {
     let enabled: Bool
     let monthlyLimit: Double?
     let usedCredits: Double?
@@ -1302,12 +1302,12 @@ struct ClaudeExtraAgentUsage: Codable, Hashable, Sendable {
     }
 }
 
-struct AntigravityAgentUsage: Codable, Hashable, Sendable {
+struct AntigravityAIProviderUsage: Codable, Hashable, Sendable {
     let version: String?
-    let claudeWeekly: AgentUsageWindow?
-    let claude5h: AgentUsageWindow?
-    let geminiWeekly: AgentUsageWindow?
-    let gemini5h: AgentUsageWindow?
+    let claudeWeekly: AIProviderUsageWindow?
+    let claude5h: AIProviderUsageWindow?
+    let geminiWeekly: AIProviderUsageWindow?
+    let gemini5h: AIProviderUsageWindow?
 
     enum CodingKeys: String, CodingKey {
         case version
@@ -1318,12 +1318,12 @@ struct AntigravityAgentUsage: Codable, Hashable, Sendable {
     }
 }
 
-struct KimiAgentUsage: Codable, Hashable, Sendable {
+struct KimiAIProviderUsage: Codable, Hashable, Sendable {
     let version: String?
     let parallelLimit: Int64?
-    let weekly: AgentUsageWindow?
-    let fiveHour: AgentUsageWindow?
-    let total: AgentUsageWindow?
+    let weekly: AIProviderUsageWindow?
+    let fiveHour: AIProviderUsageWindow?
+    let total: AIProviderUsageWindow?
 
     enum CodingKeys: String, CodingKey {
         case version
@@ -1334,7 +1334,7 @@ struct KimiAgentUsage: Codable, Hashable, Sendable {
     }
 }
 
-struct QoderAgentUsage: Codable, Hashable, Sendable {
+struct QoderAIProviderUsage: Codable, Hashable, Sendable {
     let version: String?
     let planType: String?
     let unit: String?
@@ -1360,13 +1360,13 @@ struct QoderAgentUsage: Codable, Hashable, Sendable {
 
 /// Cursor 的三个套餐窗口共用月度账单周期：primary 是套餐总量，secondary 是 Auto 通道，
 /// tertiary 是 API 通道；grokBotWindow 在账号没有 Grok Bot 权限时为空。
-struct CursorAgentUsage: Codable, Hashable, Sendable {
+struct CursorAIProviderUsage: Codable, Hashable, Sendable {
     let version: String?
     let membershipType: String?
-    let primaryWindow: AgentUsageWindow?
-    let secondaryWindow: AgentUsageWindow?
-    let tertiaryWindow: AgentUsageWindow?
-    let grokBotWindow: AgentUsageWindow?
+    let primaryWindow: AIProviderUsageWindow?
+    let secondaryWindow: AIProviderUsageWindow?
+    let tertiaryWindow: AIProviderUsageWindow?
+    let grokBotWindow: AIProviderUsageWindow?
 
     enum CodingKeys: String, CodingKey {
         case version
@@ -1380,7 +1380,7 @@ struct CursorAgentUsage: Codable, Hashable, Sendable {
 
 /// CodeBuddy 的月度额度与当月已用金额（人民币）。额度为“-”这类特殊状态时 `quota` 为空，
 /// 此时 `remaining` / `usedPercent` 也一并为空，只能展示原始文本。
-struct CodeBuddyAgentUsage: Codable, Hashable, Sendable {
+struct CodeBuddyAIProviderUsage: Codable, Hashable, Sendable {
     let version: String?
     let username: String?
     let quotaText: String?
@@ -1402,12 +1402,12 @@ struct CodeBuddyAgentUsage: Codable, Hashable, Sendable {
     }
 }
 
-struct AgentVersionResponse: Codable, Hashable, Sendable {
+struct AIProviderVersionResponse: Codable, Hashable, Sendable {
     let code: Int
     let version: String?
 }
 
-struct AgentPreferences: Codable, Hashable, Sendable {
+struct AIProviderPreferences: Codable, Hashable, Sendable {
     let favoriteModelIDs: [String]?
     let defaultModelID: String?
     let defaultMode: String?
@@ -1421,20 +1421,20 @@ struct AgentPreferences: Codable, Hashable, Sendable {
     }
 }
 
-struct AgentPreferencesSettings: Decodable, Sendable {
-    let agentPreferences: [String: AgentPreferences]?
-    /// ACP 环境变量按环境键分组；键与 `AgentSummary.environmentKey` 对应。
-    let acpEnvVars: [String: [AgentEnvironmentItem]]?
+struct AIProviderPreferencesSettings: Decodable, Sendable {
+    let aiProviderPreferences: [String: AIProviderPreferences]?
+    /// ACP 环境变量按环境键分组；键与 `AIProviderSummary.environmentKey` 对应。
+    let acpEnvVars: [String: [AIProviderEnvironmentItem]]?
 
     enum CodingKeys: String, CodingKey {
-        case agentPreferences = "agent_prefs"
+        case aiProviderPreferences = "ai_provider_prefs"
         case acpEnvVars = "acp_env_vars"
     }
 }
 
-struct AgentPreferencesResponse: Decodable, Sendable {
+struct AIProviderPreferencesResponse: Decodable, Sendable {
     let code: Int
-    let settings: AgentPreferencesSettings?
+    let settings: AIProviderPreferencesSettings?
 }
 
 /// 任意 JSON 值。用在“必须整份回传、又不该在客户端穷举字段”的接口上：客户端只改自己
@@ -1511,7 +1511,7 @@ struct SettingsSaveResponse: Decodable, Sendable {
 }
 
 /// “用户配置”页编辑的字段，外加一份完整 settings 快照。后端保存接口接收整份配置，
-/// 只有 Agent 角色、ACP 环境变量、AgentPrefs 和微信白名单会被服务端保留，其余没送的
+/// 只有 AI 提供商角色、ACP 环境变量、AIProviderPrefs 和微信白名单会被服务端保留，其余没送的
 /// 字段会被写成零值，所以 `snapshot` 必须原样回传。
 struct UserConfig: Sendable {
     var avatarURL: String
@@ -1620,8 +1620,8 @@ struct SkillInfo: Decodable, Identifiable, Hashable, Sendable {
     let name: String
     let path: String
     let scope: String
-    /// skills CLI 回报的是 Agent 展示名（“Claude Code”），不是安装时用的 slug。
-    let agents: [String]?
+    /// skills CLI 回报的是 AI 提供商展示名（“Claude Code”），不是安装时用的 slug。
+    let aiProviders: [String]?
     let source: String?
     let sourceUrl: String?
     let sourceType: String?
@@ -1665,7 +1665,7 @@ struct SkillAddRequest: Encodable, Sendable {
     let package: String
     let global: Bool
     let workspaceId: String
-    let agents: [String]
+    let aiProviders: [String]
 }
 
 struct SkillRemoveRequest: Encodable, Sendable {
@@ -1702,7 +1702,7 @@ struct JobSummary: Decodable, Identifiable, Hashable, Sendable {
     let id: String
     let title: String
     let modelId: String?
-    let agentId: String?
+    let aiProviderId: String?
     let acpMode: String?
     let acpThoughtLevel: String?
     let status: String
@@ -1730,14 +1730,14 @@ struct JobSummary: Decodable, Identifiable, Hashable, Sendable {
         sessionCount: Int,
         scheduleId: String?,
         shareToken: String?,
-        agentId: String? = nil,
+        aiProviderId: String? = nil,
         acpMode: String? = nil,
         acpThoughtLevel: String? = nil
     ) {
         self.id = id
         self.title = title
         self.modelId = modelId
-        self.agentId = agentId
+        self.aiProviderId = aiProviderId
         self.acpMode = acpMode
         self.acpThoughtLevel = acpThoughtLevel
         self.status = status
@@ -1753,7 +1753,7 @@ struct JobSummary: Decodable, Identifiable, Hashable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, title, modelId, agentId, acpMode, acpThoughtLevel, status, mode
+        case id, title, modelId, aiProviderId, acpMode, acpThoughtLevel, status, mode
         case workspaceId, workdir, createdAt, updatedAt, pinnedAt, sessionCount
         case scheduleId, shareToken
     }
@@ -1763,7 +1763,7 @@ struct JobSummary: Decodable, Identifiable, Hashable, Sendable {
         id = try values.decode(String.self, forKey: .id)
         title = try values.decode(String.self, forKey: .title)
         modelId = try values.decodeIfPresent(String.self, forKey: .modelId)
-        agentId = try values.decodeIfPresent(String.self, forKey: .agentId)
+        aiProviderId = try values.decodeIfPresent(String.self, forKey: .aiProviderId)
         acpMode = try values.decodeIfPresent(String.self, forKey: .acpMode)
         acpThoughtLevel = try values.decodeIfPresent(String.self, forKey: .acpThoughtLevel)
         status = try values.decode(String.self, forKey: .status)
@@ -1819,7 +1819,7 @@ struct JobSummary: Decodable, Identifiable, Hashable, Sendable {
             sessionCount: sessionCount,
             scheduleId: scheduleId,
             shareToken: shareToken,
-            agentId: agentId,
+            aiProviderId: aiProviderId,
             acpMode: acpMode,
             acpThoughtLevel: acpThoughtLevel
         )
@@ -1857,7 +1857,7 @@ struct JobDetail: Decodable, Identifiable, Sendable {
     let progress: JobRunProgress?
     let lastRunOutcome: String?
     let firstModelId: String?
-    let initialAgentId: String?
+    let initialAIProviderId: String?
     let initialAcpMode: String?
     let initialAcpThoughtLevel: String?
     let lastEventSeq: UInt64
@@ -1876,7 +1876,7 @@ struct JobDetail: Decodable, Identifiable, Sendable {
             id: id, title: title, modelId: firstModelId, status: status, mode: mode,
             workspaceId: workspaceId, workdir: workdir, createdAt: milliseconds(createdAt),
             updatedAt: milliseconds(updatedAt), pinnedAt: nil, sessionCount: sessionCount,
-            scheduleId: scheduleId, shareToken: nil, agentId: initialAgentId,
+            scheduleId: scheduleId, shareToken: nil, aiProviderId: initialAIProviderId,
             acpMode: initialAcpMode, acpThoughtLevel: initialAcpThoughtLevel
         )
     }
@@ -1889,7 +1889,7 @@ struct JobDetail: Decodable, Identifiable, Sendable {
         case id, title, status, mode, workspaceId, workdir, scheduleId
         case createdAt, updatedAt, startedAt, finishedAt, totalTurnDurationMs, serverTime, graphRunId
         case sessionIds, graphSessionIds, progress, lastRunOutcome, firstModelId
-        case initialAgentId, initialAcpMode, initialAcpThoughtLevel, lastEventSeq
+        case initialAIProviderId, initialAcpMode, initialAcpThoughtLevel, lastEventSeq
     }
 
     init(from decoder: Decoder) throws {
@@ -1913,7 +1913,7 @@ struct JobDetail: Decodable, Identifiable, Sendable {
         progress = try values.decodeIfPresent(JobRunProgress.self, forKey: .progress)
         lastRunOutcome = try values.decodeIfPresent(String.self, forKey: .lastRunOutcome)
         firstModelId = try values.decodeIfPresent(String.self, forKey: .firstModelId)
-        initialAgentId = try values.decodeIfPresent(String.self, forKey: .initialAgentId)
+        initialAIProviderId = try values.decodeIfPresent(String.self, forKey: .initialAIProviderId)
         initialAcpMode = try values.decodeIfPresent(String.self, forKey: .initialAcpMode)
         initialAcpThoughtLevel = try values.decodeIfPresent(String.self, forKey: .initialAcpThoughtLevel)
         lastEventSeq = try values.decodeIfPresent(UInt64.self, forKey: .lastEventSeq) ?? 0
@@ -1934,7 +1934,7 @@ struct SessionMessagesResponse: Decodable, Sendable {
     let workdir: String?
     let acpMode: String?
     let acpThoughtLevel: String?
-    let agents: [String: AgentDisplayInfo]?
+    let aiProviders: [String: AIProviderDisplayInfo]?
     let page: MessagePageInfo?
 }
 
@@ -1952,18 +1952,18 @@ struct TokenUsage: Decodable, Hashable, Sendable {
     let estimated: Bool
 }
 
-struct AgentDisplayInfo: Decodable, Hashable, Sendable {
-    let agentId: String
+struct AIProviderDisplayInfo: Decodable, Hashable, Sendable {
+    let aiProviderId: String
     let displayName: String
     let iconUrl: String
     let deleted: Bool
 }
 
-struct ResolveAgentDisplayInfoResponse: Decodable, Sendable {
-    let agents: [String: AgentDisplayInfo]
+struct ResolveAIProviderDisplayInfoResponse: Decodable, Sendable {
+    let aiProviders: [String: AIProviderDisplayInfo]
 }
 
-struct ResolveAgentDisplayInfoRequest: Encodable, Sendable {
+struct ResolveAIProviderDisplayInfoRequest: Encodable, Sendable {
     let ids: [String]
 }
 
@@ -2036,8 +2036,8 @@ struct ChatMessage: Identifiable, Hashable, Sendable {
     var toolArguments: String?
     var toolStatus: ToolStatus?
     var placeholderReason: String?
-    var agentDisplayName: String?
-    var agentIconUrl: String?
+    var aiProviderDisplayName: String?
+    var aiProviderIconUrl: String?
     var isOptimistic: Bool
     /// True for the stand-in copy of the user message that opened the round the
     /// loaded window is showing. The real record is already on disk but sits
@@ -2064,8 +2064,8 @@ struct ChatMessage: Identifiable, Hashable, Sendable {
         toolArguments: String? = nil,
         toolStatus: ToolStatus? = nil,
         placeholderReason: String? = nil,
-        agentDisplayName: String? = nil,
-        agentIconUrl: String? = nil,
+        aiProviderDisplayName: String? = nil,
+        aiProviderIconUrl: String? = nil,
         isOptimistic: Bool = false,
         isRoundHeadPinned: Bool = false
     ) {
@@ -2087,8 +2087,8 @@ struct ChatMessage: Identifiable, Hashable, Sendable {
         self.toolArguments = toolArguments
         self.toolStatus = toolStatus
         self.placeholderReason = placeholderReason
-        self.agentDisplayName = agentDisplayName
-        self.agentIconUrl = agentIconUrl
+        self.aiProviderDisplayName = aiProviderDisplayName
+        self.aiProviderIconUrl = aiProviderIconUrl
         self.isOptimistic = isOptimistic
         self.isRoundHeadPinned = isRoundHeadPinned
     }
@@ -2132,8 +2132,8 @@ struct ChatMessage: Identifiable, Hashable, Sendable {
             toolStatus = nil
         }
         placeholderReason = history.placeholderReason
-        agentDisplayName = nil
-        agentIconUrl = nil
+        aiProviderDisplayName = nil
+        aiProviderIconUrl = nil
         isOptimistic = false
         isRoundHeadPinned = false
     }
@@ -2213,7 +2213,7 @@ struct CreateJobResponse: Decodable, Sendable {
 
 struct CreateJobRequest: Encodable, Sendable {
     let modelId: String
-    let agentType: String
+    let aiProviderType: String
     let acpMode: String?
     let acpThoughtLevel: String?
     let mode = "interactive"
@@ -2223,7 +2223,7 @@ struct CreateJobRequest: Encodable, Sendable {
 
     init(
         modelId: String,
-        agentType: String,
+        aiProviderType: String,
         acpMode: String?,
         acpThoughtLevel: String?,
         workdir: String?,
@@ -2231,7 +2231,7 @@ struct CreateJobRequest: Encodable, Sendable {
         clientMessageId: String? = nil
     ) {
         self.modelId = modelId
-        self.agentType = agentType
+        self.aiProviderType = aiProviderType
         self.acpMode = acpMode
         self.acpThoughtLevel = acpThoughtLevel
         self.workdir = workdir
@@ -2261,7 +2261,7 @@ struct SendMessageRequest: Encodable, Sendable {
 
     let messages: [Message]
     let modelId: String?
-    let agentType: String?
+    let aiProviderType: String?
     let sessionId: String?
     let clientMessageId: String
     let acpMode: String?
@@ -2271,7 +2271,7 @@ struct SendMessageRequest: Encodable, Sendable {
     init(
         messages: [Message],
         modelId: String?,
-        agentType: String?,
+        aiProviderType: String?,
         sessionId: String?,
         clientMessageId: String,
         acpMode: String?,
@@ -2280,7 +2280,7 @@ struct SendMessageRequest: Encodable, Sendable {
     ) {
         self.messages = messages
         self.modelId = modelId
-        self.agentType = agentType
+        self.aiProviderType = aiProviderType
         self.sessionId = sessionId
         self.clientMessageId = clientMessageId
         self.acpMode = acpMode
@@ -2459,7 +2459,7 @@ struct GraphNode: Codable, Identifiable, Hashable, Sendable {
 struct GraphNodeConfiguration: Codable, Hashable, Sendable {
     var script: String? = nil
     var prompt: String? = nil
-    var agentType: String? = nil
+    var aiProviderType: String? = nil
     var modelId: String? = nil
     var acpMode: String? = nil
     var acpThoughtLevel: String? = nil
@@ -2573,7 +2573,7 @@ struct GraphRunStatusResponse: Decodable, Sendable {
     let instances: [GraphInstanceSummary]?
     let edges: [GraphEdgeSummary]?
     let eventCount: Int?
-    let agents: [String: AgentDisplayInfo]?
+    let aiProviders: [String: AIProviderDisplayInfo]?
 
     init(
         run: GraphRunSummary?,
@@ -2581,14 +2581,14 @@ struct GraphRunStatusResponse: Decodable, Sendable {
         instances: [GraphInstanceSummary]?,
         edges: [GraphEdgeSummary]? = nil,
         eventCount: Int? = nil,
-        agents: [String: AgentDisplayInfo]? = nil
+        aiProviders: [String: AIProviderDisplayInfo]? = nil
     ) {
         self.run = run
         self.progress = progress
         self.instances = instances
         self.edges = edges
         self.eventCount = eventCount
-        self.agents = agents
+        self.aiProviders = aiProviders
     }
 }
 
@@ -2755,10 +2755,10 @@ extension Int64 {
     var quartetDate: Date { Date(timeIntervalSince1970: TimeInterval(self) / 1_000) }
 }
 
-// MARK: - Agent 管理
+// MARK: - AI 提供商管理
 
 /// ACP 服务端的启动定义。参数按顺序原样传给 argv，不经过 shell。
-struct AgentRuntimeDefinition: Codable, Hashable, Sendable {
+struct AIProviderRuntimeDefinition: Codable, Hashable, Sendable {
     let bin: String
     let acpProgram: String
     let acpArgs: [String]
@@ -2788,20 +2788,20 @@ struct AgentRuntimeDefinition: Codable, Hashable, Sendable {
     }
 }
 
-struct AgentRuntimeRevision: Decodable, Identifiable, Hashable, Sendable {
+struct AIProviderRuntimeRevision: Decodable, Identifiable, Hashable, Sendable {
     let revision: String
-    let definition: AgentRuntimeDefinition
+    let definition: AIProviderRuntimeDefinition
 
     var id: String { revision }
 }
 
-/// Agent 目录里的一条记录，内置与自定义共用同一投影。
-struct AgentCatalogItem: Decodable, Identifiable, Hashable, Sendable {
-    let agentId: String
+/// AI 提供商目录里的一条记录，内置与自定义共用同一投影。
+struct AIProviderCatalogItem: Decodable, Identifiable, Hashable, Sendable {
+    let aiProviderId: String
     let source: String
     let displayName: String
     let iconUrl: String
-    let definition: AgentRuntimeDefinition
+    let definition: AIProviderRuntimeDefinition
     let cliExecutableEnv: String?
     let supportsHeadlessPrint: Bool
     let deprecated: Bool
@@ -2822,7 +2822,7 @@ struct AgentCatalogItem: Decodable, Identifiable, Hashable, Sendable {
     let deleteError: String?
     let refreshing: Bool
 
-    var id: String { agentId }
+    var id: String { aiProviderId }
     var isBuiltin: Bool { source == "builtin" }
     var isCustom: Bool { source == "custom" }
 
@@ -2855,7 +2855,7 @@ struct AgentCatalogItem: Decodable, Identifiable, Hashable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case agentId = "agent_id"
+        case aiProviderId = "ai_provider_id"
         case source
         case displayName = "display_name"
         case iconUrl = "icon_url"
@@ -2883,12 +2883,12 @@ struct AgentCatalogItem: Decodable, Identifiable, Hashable, Sendable {
 
     init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
-        agentId = try values.decode(String.self, forKey: .agentId)
+        aiProviderId = try values.decode(String.self, forKey: .aiProviderId)
         source = try values.decodeIfPresent(String.self, forKey: .source) ?? "builtin"
         displayName = try values.decodeIfPresent(String.self, forKey: .displayName) ?? ""
         iconUrl = try values.decodeIfPresent(String.self, forKey: .iconUrl) ?? ""
-        definition = try values.decodeIfPresent(AgentRuntimeDefinition.self, forKey: .definition)
-            ?? AgentRuntimeDefinition(bin: "", acpProgram: "", acpArgs: [])
+        definition = try values.decodeIfPresent(AIProviderRuntimeDefinition.self, forKey: .definition)
+            ?? AIProviderRuntimeDefinition(bin: "", acpProgram: "", acpArgs: [])
         cliExecutableEnv = try values.decodeIfPresent(String.self, forKey: .cliExecutableEnv)
         supportsHeadlessPrint = try values.decodeIfPresent(Bool.self, forKey: .supportsHeadlessPrint) ?? false
         deprecated = try values.decodeIfPresent(Bool.self, forKey: .deprecated) ?? false
@@ -2912,35 +2912,35 @@ struct AgentCatalogItem: Decodable, Identifiable, Hashable, Sendable {
 }
 
 #if DEBUG
-extension AgentCatalogItem {
+extension AIProviderCatalogItem {
     static func uiTest(
-        agentId: String,
+        aiProviderId: String,
         displayName: String,
         installed: Bool = true,
         source: String = "builtin"
     ) throws -> Self {
         var object: [String: Any] = [
-            "agent_id": agentId,
+            "ai_provider_id": aiProviderId,
             "source": source,
             "display_name": displayName,
             "icon_url": "",
-            "definition": ["bin": agentId, "acp_program": agentId, "acp_args": []],
+            "definition": ["bin": aiProviderId, "acp_program": aiProviderId, "acp_args": []],
             "supports_headless_print": true,
             "deprecated": false,
             "lifecycle": "active",
             "current_revision": "ui-test",
             "install_method": "npm",
-            "install_commands": ["npm install -g \(agentId)"],
-            "uninstall_commands": ["npm uninstall -g \(agentId)"],
+            "install_commands": ["npm install -g \(aiProviderId)"],
+            "uninstall_commands": ["npm uninstall -g \(aiProviderId)"],
             "auto_installable": true,
             "auto_uninstallable": true,
             "installed": installed,
             "availability": installed ? "available" : "not_installed",
             "refreshing": false,
         ]
-        if agentId == "codex" {
+        if aiProviderId == "codex" {
             object["cli_executable_env"] = "CODEX_PATH"
-        } else if agentId == "claude" {
+        } else if aiProviderId == "claude" {
             object["cli_executable_env"] = "CLAUDE_CODE_EXECUTABLE"
         }
         return try JSONDecoder().decode(Self.self, from: JSONSerialization.data(withJSONObject: object))
@@ -2948,18 +2948,18 @@ extension AgentCatalogItem {
 }
 #endif
 
-struct AgentCatalogListResponse: Decodable, Sendable {
+struct AIProviderCatalogListResponse: Decodable, Sendable {
     let code: Int
-    let agents: [AgentCatalogItem]?
+    let aiProviders: [AIProviderCatalogItem]?
 }
 
-struct AgentCatalogDetailResponse: Decodable, Sendable {
+struct AIProviderCatalogDetailResponse: Decodable, Sendable {
     let code: Int
-    let agent: AgentCatalogItem?
-    let revisions: [AgentRuntimeRevision]?
+    let aiProvider: AIProviderCatalogItem?
+    let revisions: [AIProviderRuntimeRevision]?
 }
 
-struct AgentVersionComponent: Decodable, Hashable, Sendable, Identifiable {
+struct AIProviderVersionComponent: Decodable, Hashable, Sendable, Identifiable {
     let name: String
     let kind: String
     let currentVersion: String?
@@ -2989,17 +2989,17 @@ struct AgentVersionComponent: Decodable, Hashable, Sendable, Identifiable {
     }
 }
 
-struct AgentVersionInfo: Decodable, Hashable, Sendable, Identifiable {
-    let agentId: String
-    let components: [AgentVersionComponent]
+struct AIProviderVersionInfo: Decodable, Hashable, Sendable, Identifiable {
+    let aiProviderId: String
+    let components: [AIProviderVersionComponent]
     let updateAvailable: Bool
     let upgradeSupported: Bool
 
-    var id: String { agentId }
+    var id: String { aiProviderId }
     var hasKnownLatest: Bool { components.contains { !($0.latestVersion ?? "").isEmpty } }
 
     enum CodingKeys: String, CodingKey {
-        case agentId = "agent_id"
+        case aiProviderId = "ai_provider_id"
         case components
         case updateAvailable = "update_available"
         case upgradeSupported = "upgrade_supported"
@@ -3007,20 +3007,20 @@ struct AgentVersionInfo: Decodable, Hashable, Sendable, Identifiable {
 
     init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
-        agentId = try values.decode(String.self, forKey: .agentId)
-        components = try values.decodeIfPresent([AgentVersionComponent].self, forKey: .components) ?? []
+        aiProviderId = try values.decode(String.self, forKey: .aiProviderId)
+        components = try values.decodeIfPresent([AIProviderVersionComponent].self, forKey: .components) ?? []
         updateAvailable = try values.decodeIfPresent(Bool.self, forKey: .updateAvailable) ?? false
         upgradeSupported = try values.decodeIfPresent(Bool.self, forKey: .upgradeSupported) ?? false
     }
 }
 
 #if DEBUG
-extension AgentVersionInfo {
-    static func uiTest(agentId: String, updateAvailable: Bool, upgradeSupported: Bool) throws -> Self {
+extension AIProviderVersionInfo {
+    static func uiTest(aiProviderId: String, updateAvailable: Bool, upgradeSupported: Bool) throws -> Self {
         let object: [String: Any] = [
-            "agent_id": agentId,
+            "ai_provider_id": aiProviderId,
             "components": [[
-                "name": agentId,
+                "name": aiProviderId,
                 "kind": "npm",
                 "current_version": "1.0.0",
                 "latest_version": updateAvailable ? "2.0.0" : "1.0.0",
@@ -3034,25 +3034,25 @@ extension AgentVersionInfo {
 }
 #endif
 
-struct AgentVersionCheckResponse: Decodable, Sendable {
+struct AIProviderVersionCheckResponse: Decodable, Sendable {
     let code: Int
     let checkedAt: Int64?
-    let agents: [AgentVersionInfo]?
+    let aiProviders: [AIProviderVersionInfo]?
 
-    init(code: Int, checkedAt: Int64?, agents: [AgentVersionInfo]?) {
+    init(code: Int, checkedAt: Int64?, aiProviders: [AIProviderVersionInfo]?) {
         self.code = code
         self.checkedAt = checkedAt
-        self.agents = agents
+        self.aiProviders = aiProviders
     }
 
     enum CodingKeys: String, CodingKey {
         case code
         case checkedAt = "checked_at"
-        case agents
+        case aiProviders
     }
 }
 
-struct AgentInstallStepResult: Decodable, Hashable, Sendable {
+struct AIProviderInstallStepResult: Decodable, Hashable, Sendable {
     let display: String
     let stdout: String
     let stderr: String
@@ -3074,20 +3074,20 @@ struct AgentInstallStepResult: Decodable, Hashable, Sendable {
     var succeeded: Bool { exitCode == 0 && !timedOut && (error ?? "").isEmpty }
 }
 
-struct AgentValidationResult: Decodable, Hashable, Sendable {
+struct AIProviderValidationResult: Decodable, Hashable, Sendable {
     let ok: Bool
     let error: String?
 }
 
-struct AgentInstallResult: Decodable, Hashable, Sendable {
-    let agentId: String
-    let steps: [AgentInstallStepResult]
+struct AIProviderInstallResult: Decodable, Hashable, Sendable {
+    let aiProviderId: String
+    let steps: [AIProviderInstallStepResult]
     let installed: Bool
     let installError: String?
-    let validation: AgentValidationResult?
+    let validation: AIProviderValidationResult?
 
     enum CodingKeys: String, CodingKey {
-        case agentId = "agent_id"
+        case aiProviderId = "ai_provider_id"
         case steps
         case installed
         case installError = "install_error"
@@ -3097,32 +3097,32 @@ struct AgentInstallResult: Decodable, Hashable, Sendable {
     var stepsSucceeded: Bool { steps.allSatisfy(\.succeeded) }
 }
 
-struct AgentInstallResponse: Decodable, Sendable {
+struct AIProviderInstallResponse: Decodable, Sendable {
     let code: Int
-    let result: AgentInstallResult?
+    let result: AIProviderInstallResult?
 }
 
-struct AgentInstallRequest: Encodable, Sendable {
-    let agentId: String
+struct AIProviderInstallRequest: Encodable, Sendable {
+    let aiProviderId: String
 
     enum CodingKeys: String, CodingKey {
-        case agentId = "agent_id"
+        case aiProviderId = "ai_provider_id"
     }
 }
 
-struct AgentEnvironmentItem: Codable, Hashable, Sendable {
+struct AIProviderEnvironmentItem: Codable, Hashable, Sendable {
     let key: String
     let value: String
     let enabled: Bool
 }
 
-struct CustomAgentUpsertRequest: Encodable, Sendable {
+struct CustomAIProviderUpsertRequest: Encodable, Sendable {
     let displayName: String
     let iconUrl: String
     let supportsHeadlessPrint: Bool
-    let definition: AgentRuntimeDefinition
+    let definition: AIProviderRuntimeDefinition
     /// 只有新建和恢复时才允许一并写入环境变量；编辑走环境变量标签页。
-    let environment: [AgentEnvironmentItem]?
+    let environment: [AIProviderEnvironmentItem]?
 
     enum CodingKeys: String, CodingKey {
         case displayName = "display_name"
@@ -3133,20 +3133,20 @@ struct CustomAgentUpsertRequest: Encodable, Sendable {
     }
 }
 
-struct CustomAgentResponse: Decodable, Sendable {
+struct CustomAIProviderResponse: Decodable, Sendable {
     let code: Int
-    let agent: AgentCatalogItem?
+    let aiProvider: AIProviderCatalogItem?
     let warning: String?
 }
 
-struct AgentRevalidateResponse: Decodable, Sendable {
+struct AIProviderRevalidateResponse: Decodable, Sendable {
     let code: Int
-    let validation: AgentValidationResult?
+    let validation: AIProviderValidationResult?
     let warning: String?
 }
 
-struct AgentDeleteImpact: Decodable, Hashable, Sendable {
-    let agentId: String
+struct AIProviderDeleteImpact: Decodable, Hashable, Sendable {
+    let aiProviderId: String
     let clearedSettings: [String]
     let retainedWorkflows: [String]
     let retainedSchedules: [String]
@@ -3155,7 +3155,7 @@ struct AgentDeleteImpact: Decodable, Hashable, Sendable {
     let blockingJobIds: [String]
 
     enum CodingKeys: String, CodingKey {
-        case agentId = "agent_id"
+        case aiProviderId = "ai_provider_id"
         case clearedSettings = "cleared_settings"
         case retainedWorkflows = "retained_workflows"
         case retainedSchedules = "retained_schedules"
@@ -3166,7 +3166,7 @@ struct AgentDeleteImpact: Decodable, Hashable, Sendable {
 
     init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
-        agentId = try values.decodeIfPresent(String.self, forKey: .agentId) ?? ""
+        aiProviderId = try values.decodeIfPresent(String.self, forKey: .aiProviderId) ?? ""
         clearedSettings = try values.decodeIfPresent([String].self, forKey: .clearedSettings) ?? []
         retainedWorkflows = try values.decodeIfPresent([String].self, forKey: .retainedWorkflows) ?? []
         retainedSchedules = try values.decodeIfPresent([String].self, forKey: .retainedSchedules) ?? []
@@ -3176,12 +3176,12 @@ struct AgentDeleteImpact: Decodable, Hashable, Sendable {
     }
 }
 
-struct AgentDeleteImpactResponse: Decodable, Sendable {
+struct AIProviderDeleteImpactResponse: Decodable, Sendable {
     let code: Int
-    let impact: AgentDeleteImpact?
+    let impact: AIProviderDeleteImpact?
 }
 
-struct AgentDeleteStopResult: Decodable, Hashable, Sendable, Identifiable {
+struct AIProviderDeleteStopResult: Decodable, Hashable, Sendable, Identifiable {
     let jobId: String
     let graphRunId: String?
     let stopped: Bool
@@ -3197,10 +3197,10 @@ struct AgentDeleteStopResult: Decodable, Hashable, Sendable, Identifiable {
     }
 }
 
-struct AgentDeleteResult: Decodable, Hashable, Sendable {
+struct AIProviderDeleteResult: Decodable, Hashable, Sendable {
     let status: String
-    let stopResults: [AgentDeleteStopResult]?
-    let impact: AgentDeleteImpact?
+    let stopResults: [AIProviderDeleteStopResult]?
+    let impact: AIProviderDeleteImpact?
 
     enum CodingKeys: String, CodingKey {
         case status
@@ -3209,32 +3209,32 @@ struct AgentDeleteResult: Decodable, Hashable, Sendable {
     }
 }
 
-struct AgentDeleteResponse: Decodable, Sendable {
+struct AIProviderDeleteResponse: Decodable, Sendable {
     let code: Int
-    let result: AgentDeleteResult?
+    let result: AIProviderDeleteResult?
 }
 
-struct AgentDeleteRequest: Encodable, Sendable {
+struct AIProviderDeleteRequest: Encodable, Sendable {
     let force: Bool
 }
 
-struct AgentEnvSaveRequest: Encodable, Sendable {
-    let entries: [AgentEnvironmentItem]
+struct AIProviderEnvSaveRequest: Encodable, Sendable {
+    let entries: [AIProviderEnvironmentItem]
 }
 
-struct AgentEnvSaveResponse: Decodable, Sendable {
+struct AIProviderEnvSaveResponse: Decodable, Sendable {
     let code: Int
     let version: Int64?
     let changed: Bool?
     let warning: String?
 }
 
-enum AgentProxyState: String, Decodable, Sendable {
+enum AIProviderProxyState: String, Decodable, Sendable {
     case uninstalled, disabled, starting, ready, maintenance, error
 }
 
-struct AgentProxyBindingStatus: Decodable, Equatable, Sendable {
-    let status: AgentProxyState
+struct AIProviderProxyBindingStatus: Decodable, Equatable, Sendable {
+    let status: AIProviderProxyState
     let address: String?
     let nodeName: String?
     let error: String?
@@ -3248,8 +3248,8 @@ struct AgentProxyBindingStatus: Decodable, Equatable, Sendable {
     }
 }
 
-struct AgentProxyStatus: Decodable, Equatable, Sendable {
-    let status: AgentProxyState
+struct AIProviderProxyStatus: Decodable, Equatable, Sendable {
+    let status: AIProviderProxyState
     let enabled: Bool
     let source: String?
     let address: String?
@@ -3258,9 +3258,9 @@ struct AgentProxyStatus: Decodable, Equatable, Sendable {
     let version: String?
     let availableVersion: String?
     let selectionOutdated: Bool
-    let subscriptions: [AgentProxySubscription]
-    let operation: AgentProxyOperation?
-    let warp: AgentProxyWarpStatus?
+    let subscriptions: [AIProviderProxySubscription]
+    let operation: AIProviderProxyOperation?
+    let warp: AIProviderProxyWarpStatus?
 
     enum CodingKeys: String, CodingKey {
         case status, enabled, source, address, error, version, subscriptions, operation, warp
@@ -3270,7 +3270,7 @@ struct AgentProxyStatus: Decodable, Equatable, Sendable {
     }
 }
 
-struct AgentProxyWarpStatus: Decodable, Equatable, Sendable {
+struct AIProviderProxyWarpStatus: Decodable, Equatable, Sendable {
     let port: Int
     let manager: Bool
     let managerNeedsUpdate: Bool?
@@ -3298,7 +3298,7 @@ struct AgentProxyWarpStatus: Decodable, Equatable, Sendable {
     }
 }
 
-struct AgentProxyOperation: Decodable, Equatable, Sendable {
+struct AIProviderProxyOperation: Decodable, Equatable, Sendable {
     let id: String
     let kind: String
     let phase: String
@@ -3316,12 +3316,12 @@ struct AgentProxyOperation: Decodable, Equatable, Sendable {
     var active: Bool { phase != "done" && phase != "failed" }
 }
 
-struct AgentProxySubscription: Decodable, Equatable, Identifiable, Sendable {
+struct AIProviderProxySubscription: Decodable, Equatable, Identifiable, Sendable {
     let id: String
     let name: String
     let updatedAt: String
     let quota: Quota?
-    let nodes: [AgentProxyNode]
+    let nodes: [AIProviderProxyNode]
     let changes: Changes
     let issues: [String]?
     let error: String?
@@ -3352,7 +3352,7 @@ struct AgentProxySubscription: Decodable, Equatable, Identifiable, Sendable {
     }
 }
 
-struct AgentProxyNode: Decodable, Equatable, Identifiable, Sendable {
+struct AIProviderProxyNode: Decodable, Equatable, Identifiable, Sendable {
     let id: String
     let name: String
     let `protocol`: String
@@ -3370,7 +3370,7 @@ struct AgentProxyNode: Decodable, Equatable, Identifiable, Sendable {
     }
 }
 
-struct AgentProxyAction: Encodable, Sendable {
+struct AIProviderProxyAction: Encodable, Sendable {
     let kind: String
     var name: String? = nil
     var url: String? = nil
@@ -3388,35 +3388,35 @@ struct AgentProxyAction: Encodable, Sendable {
     }
 }
 
-struct AgentProxyBindingRequest: Encodable, Sendable {
+struct AIProviderProxyBindingRequest: Encodable, Sendable {
     let bound: Bool
 }
 
-struct AgentPrefsSaveRequest: Encodable, Sendable {
-    let prefs: AgentPreferences
+struct AIProviderPrefsSaveRequest: Encodable, Sendable {
+    let prefs: AIProviderPreferences
 }
 
-struct AgentCodeResponse: Decodable, Sendable {
+struct AIProviderCodeResponse: Decodable, Sendable {
     let code: Int
     let warning: String?
 }
 
 /// 标题生成 / 群回复 / IM 会话三个角色共用的配置载体。
-struct AgentRoleConfig: Decodable, Hashable, Sendable {
-    var agentId: String
+struct AIProviderRoleConfig: Decodable, Hashable, Sendable {
+    var aiProviderId: String
     var modelId: String
     var acpMode: String
     var acpThoughtLevel: String
 
-    init(agentId: String = "", modelId: String = "", acpMode: String = "", acpThoughtLevel: String = "") {
-        self.agentId = agentId
+    init(aiProviderId: String = "", modelId: String = "", acpMode: String = "", acpThoughtLevel: String = "") {
+        self.aiProviderId = aiProviderId
         self.modelId = modelId
         self.acpMode = acpMode
         self.acpThoughtLevel = acpThoughtLevel
     }
 
     enum CodingKeys: String, CodingKey {
-        case agentId = "agent_id"
+        case aiProviderId = "ai_provider_id"
         case modelId = "model_id"
         case acpMode = "acp_mode"
         case acpThoughtLevel = "acp_thought_level"
@@ -3424,7 +3424,7 @@ struct AgentRoleConfig: Decodable, Hashable, Sendable {
 
     init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
-        agentId = try values.decodeIfPresent(String.self, forKey: .agentId) ?? ""
+        aiProviderId = try values.decodeIfPresent(String.self, forKey: .aiProviderId) ?? ""
         modelId = try values.decodeIfPresent(String.self, forKey: .modelId) ?? ""
         acpMode = try values.decodeIfPresent(String.self, forKey: .acpMode) ?? ""
         acpThoughtLevel = try values.decodeIfPresent(String.self, forKey: .acpThoughtLevel) ?? ""
@@ -3432,30 +3432,30 @@ struct AgentRoleConfig: Decodable, Hashable, Sendable {
 }
 
 /// 保存角色配置的请求体。IM 会话角色额外携带 `acp_mode`。
-struct AgentRoleSaveRequest: Encodable, Sendable {
-    let agentId: String
+struct AIProviderRoleSaveRequest: Encodable, Sendable {
+    let aiProviderId: String
     let modelId: String
     let acpMode: String?
     let acpThoughtLevel: String
 
-    init(config: AgentRoleConfig, includeMode: Bool) {
-        agentId = config.agentId
+    init(config: AIProviderRoleConfig, includeMode: Bool) {
+        aiProviderId = config.aiProviderId
         modelId = config.modelId
         acpMode = includeMode ? config.acpMode : nil
         acpThoughtLevel = config.acpThoughtLevel
     }
 
     enum CodingKeys: String, CodingKey {
-        case agentId = "agent_id"
+        case aiProviderId = "ai_provider_id"
         case modelId = "model_id"
         case acpMode = "acp_mode"
         case acpThoughtLevel = "acp_thought_level"
     }
 }
 
-struct AgentRoleConfigResponse: Decodable, Sendable {
+struct AIProviderRoleConfigResponse: Decodable, Sendable {
     let code: Int
-    let config: AgentRoleConfig?
+    let config: AIProviderRoleConfig?
 
     enum CodingKeys: String, CodingKey {
         case code

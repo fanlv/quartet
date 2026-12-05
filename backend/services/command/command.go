@@ -189,7 +189,7 @@ func IsKnown(text string) bool {
 }
 
 // IsReadOnly reports whether a known command only reads state and can safely
-// run while an Agent turn is active. Navigation and mutation commands are
+// run while an AI Provider turn is active. Navigation and mutation commands are
 // rejected by the Web adapter during a running turn rather than delayed.
 func IsReadOnly(text string) bool {
 	cmd, args := Parse(text)
@@ -543,7 +543,7 @@ func splitSub(args string) (sub, rest string) {
 // detection splits on /\s+/ (see web/src/utils/commands.ts isKnownCommand), so
 // the backend must treat tabs, NBSP, etc. as separators too — otherwise e.g.
 // "/job\tlist" is a known command on the frontend (user bubble suppressed,
-// command result awaited) while the backend forwards it to the Agent as a
+// command result awaited) while the backend forwards it to the AI Provider as a
 // regular message.
 func splitHead(s string) (head, tail string) {
 	idx := strings.IndexFunc(s, unicode.IsSpace)

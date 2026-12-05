@@ -1,11 +1,11 @@
-import type { AgentEvent } from '../types';
+import type { AIProviderEvent } from '../types';
 import { SSEClient } from './sse-client';
 
 export type GraphSSEReconcileReason = 'connected' | 'reconnected' | 'resumePointGone';
 
 export interface GraphSSEClientOptions {
   url: string | (() => string);
-  onEvent: (event: AgentEvent) => void;
+  onEvent: (event: AIProviderEvent) => void;
   onReconcile: (reason: GraphSSEReconcileReason, resumeError?: string) => void | Promise<void>;
   onError: (error: Error) => void;
   onDisconnect?: () => void;

@@ -1,16 +1,16 @@
 # Quartet
 
 <p align="center">
-  <strong>本地优先的 AI Agent 工作台，覆盖对话、可视化工作流与定时自动化。</strong>
+  <strong>本地优先的 AI 提供商工作台，覆盖对话、可视化工作流与定时自动化。</strong>
 </p>
 
 <p align="center">
   <a href="./README.md">English</a> | 简体中文
 </p>
 
-Quartet 将电脑上已经安装的 AI 编程 Agent 汇集到一个浏览器工作台中。它以
+Quartet 将电脑上已经安装的 AI 编程工具汇集到一个浏览器工作台中。它以
 [Agent Client Protocol（ACP）](https://agentclientprotocol.com/)作为统一接入边界，
-让你可以在同一套界面中进行交互式对话、编排可复用的多 Agent 工作流、观察实时执行过程，
+让你可以在同一套界面中进行交互式对话、编排可复用的多 AI 提供商工作流、观察实时执行过程，
 并将任务历史保存在本地。
 
 Quartet 面向在个人电脑或其他受控环境中运行的可信共享实例。多个登录账号共享同一套工作区和
@@ -19,11 +19,11 @@ Quartet 面向在个人电脑或其他受控环境中运行的可信共享实例
 
 ## 核心功能
 
-- **统一接入多个 Agent**：维护内置与自定义 ACP Agent 目录，探测可用模型和模式，并支持在
-  对话中切换 Agent、模型、运行模式和思考等级。
-- **Agent 生命周期管理**：检查可用性和版本，并可从 Web 或 iOS 执行目录中明确声明的安装、
+- **统一接入多个 AI 提供商**：维护内置与自定义 ACP AI 提供商目录，探测可用模型和模式，并支持在
+  对话中切换 AI 提供商、模型、运行模式和思考等级。
+- **AI 提供商生命周期管理**：检查可用性和版本，并可从 Web 或 iOS 执行目录中明确声明的安装、
   升级与卸载流程。
-- **实时 Agent 对话**：实时展示回答、思考过程、工具调用、图片和完整错误信息；保存会话历史，
+- **实时 AI 提供商对话**：实时展示回答、思考过程、工具调用、图片和完整错误信息；保存会话历史，
   支持停止、恢复、重命名、置顶和只读分享任务。任务运行期间发送的后续消息会进入 Web 与
   iOS 共享的服务端持久队列。
 - **安静的完成通知**：Graph 结束和对话轮次可以共用 Shell Hook 通知外部系统；当 Web 或 iOS
@@ -40,18 +40,18 @@ Quartet 面向在个人电脑或其他受控环境中运行的可信共享实例
 - **即时通讯接入**：在设置中完成配置后，可通过飞书/Lark 和个人微信接收任务并回复结果。
 - **原生 iOS 客户端**：`ios/` 下的 SwiftUI 应用 Sophia 在局域网内连接同一个后端，支持对话、
   附件、Graph 运行、定时任务和用量统计。
-- **可由 Agent 操作的自动化**：内置 `quartet-cli` 以及工作流、定时任务和微信 Skill，让兼容
-  的编程 Agent 管理自动化，同时避免修改用户手工编排的工作流。
+- **可由 AI 提供商操作的自动化**：内置 `quartet-cli` 以及工作流、定时任务和微信 Skill，让兼容
+  的 AI 编程工具管理自动化，同时避免修改用户手工编排的工作流。
 
 ## 界面预览
 
 ### 首页与工作区
 
-![Quartet 首页，展示工作区、Agent、任务和定时任务](./docs/images/home.png)
+![Quartet 首页中的任务列表](./docs/images/home.png)
 
-### Agent 对话
+### AI 提供商对话
 
-![Quartet Agent 对话与实时工具调用](./docs/images/chat.png)
+![Quartet AI 提供商对话与实时工具调用](./docs/images/chat.png)
 
 ### 可视化工作流
 
@@ -71,9 +71,9 @@ Quartet 面向在个人电脑或其他受控环境中运行的可信共享实例
 |---|---|
 | ![Sophia 最近任务列表](./docs/images/ios-recent-tasks.jpg) | ![Sophia 新任务面板](./docs/images/ios-new-task-composer.png) |
 
-| Agent 对话 | 定时任务 |
+| AI 提供商对话 | 定时任务 |
 |---|---|
-| ![Sophia Agent 对话与实时工具调用](./docs/images/ios-agent-conversation.png) | ![Sophia 定时任务列表](./docs/images/ios-scheduled-tasks.jpg) |
+| ![Sophia AI 提供商对话与实时工具调用](./docs/images/ios-ai-provider-conversation.png) | ![Sophia 定时任务列表](./docs/images/ios-scheduled-tasks.jpg) |
 
 | 文件浏览 | 设置 |
 |---|---|
@@ -88,13 +88,13 @@ Quartet 面向在个人电脑或其他受控环境中运行的可信共享实例
 Graph Workflow 将可重复的工作从一段超长 Prompt，变成可视化、可执行、可观察的流程。工作流
 独立保存，可以绑定工作区和工作目录，既能手动启动，也能交给定时任务自动运行。
 
-### 编排多 Agent 流程
+### 编排多 AI 提供商流程
 
-- **Prompt 节点**通过指定的 ACP Agent、模型、模式和思考等级执行任务。每个节点可以创建
-  新会话，也可以继承上游 Agent 会话的上下文。
+- **Prompt 节点**通过指定的 ACP AI 提供商、模型、模式和思考等级执行任务。每个节点可以创建
+  新会话，也可以继承上游 AI 提供商会话的上下文。
 - **Clarify 节点**会主动暂停工作流，等待人工讨论。你可以在该节点的会话中继续沟通，得出
   结论后再恢复后续流程。
-- **Shell 节点**在 Agent 任务之间运行项目命令，因此可以把分析与构建、测试、Lint、脚本
+- **Shell 节点**在 AI 提供商任务之间运行项目命令，因此可以把分析与构建、测试、Lint、脚本
   或部署步骤串在一起。
 - **If/Else 节点**根据变量条件选择分支；**Loop 节点**可以按固定次数执行嵌套子图，也可以
   一直运行到满足指定条件。
@@ -107,7 +107,7 @@ Graph Workflow 将可重复的工作从一段超长 Prompt，变成可视化、�
 
 ### 观察、控制与恢复运行
 
-- 画布实时展示节点和连线状态；每个 Agent 节点的对话、思考、工具调用、命令输出、耗时和
+- 画布实时展示节点和连线状态；每个 AI 提供商节点的对话、思考、工具调用、命令输出、耗时和
   完整错误信息都可以在运行记录中查看。
 - 可以立即停止整个流程，也可以请求在当前步骤边界停止；尚未生效的分步停止还可以取消。
 - 失败、超时、中断和分步停止的流程都会保留可恢复状态。继续运行时会保留已经完成的工作，
@@ -117,25 +117,25 @@ Graph Workflow 将可重复的工作从一段超长 Prompt，变成可视化、�
 - 节点 Hook 和结束 Hook 可用于发送通知、记录外部状态或触发后续脚本，并且不会改变工作流
   本身的执行结果。
 
-Graph Workflow 适合多 Agent 代码审查、规划/实现/验证流水线、带人工审批的调研任务、重复
+Graph Workflow 适合多 AI 提供商代码审查、规划/实现/验证流水线、带人工审批的调研任务、重复
 批处理，以及其他比单轮对话更需要控制力和可观察性的任务。
 
 ### Code Review 示例
 
-[`docs/demo/review-demo.json`](./docs/demo/review-demo.json) 提供了一个可复用的多 Agent
-代码审查工作流。流程会在两个主审 Agent 之间轮换，要求当前 Agent 逐项复核审查结果，可选
-调用另一个 Agent 进行对抗验证，再复用原会话修复确认的问题。外层与内层循环会重复执行审查、
+[`docs/demo/review-demo.json`](./docs/demo/review-demo.json) 提供了一个可复用的多 AI 提供商
+代码审查工作流。流程会在两个主审 AI 提供商之间轮换，要求当前 AI 提供商逐项复核审查结果，可选
+调用另一个 AI 提供商进行对抗验证，再复用原会话修复确认的问题。外层与内层循环会重复执行审查、
 验证和修复，直到结果逐步收敛。
 
 该示例是可移植的 Graph 配置，不包含本机工作区 ID 或个人绝对路径。运行前需要选择自己的
-工作区，按需设置 `Code`、`Doc`、`MultiWorker`、`AgentCheck` 和 `Notice` 变量，并根据
-本机可用的 ACP Agent 调整各节点的 Agent 与模型配置。也可以通过下面的命令校验配置，并将
-它添加到 Agent 管理的工作流库：
+工作区，按需设置 `Code`、`Doc`、`MultiWorker`、`AIProviderCheck` 和 `Notice` 变量，并根据
+本机可用的 ACP AI 提供商调整各节点的 AI 提供商与模型配置。也可以通过下面的命令校验配置，并将
+它添加到 CLI 管理的工作流库：
 
 ```bash
 quartet-cli workflow validate --config-file docs/demo/review-demo.json
 quartet-cli workflow create --name "Code Review" \
-  --description "多 Agent 迭代审查、验证与修复" \
+  --description "多 AI 提供商迭代审查、验证与修复" \
   --config-file docs/demo/review-demo.json
 ```
 
@@ -169,7 +169,7 @@ Web 或 iOS 页面正在可见地查看该 Job，对话 Hook 会被跳过。隐�
 ## iOS 客户端
 
 [`ios/`](./ios) 目录是原生 SwiftUI 客户端 **Sophia**，连接同一个 Quartet 后端，面向个人在
-局域网内使用：手机上不运行任何 Agent，也不直接访问后端机器的文件系统，所有能力都通过 Web 端
+局域网内使用：手机上不运行任何 AI 提供商，也不直接访问后端机器的文件系统，所有能力都通过 Web 端
 同样的登录态 HTTP 与 SSE 接口完成，因此两个客户端看到的是同一份工作区、任务和会话。
 
 - **连接与登录**：配置一个 Quartet 服务地址，使用 Quartet 用户名和密码登录。进入主界面前
@@ -178,9 +178,9 @@ Web 或 iOS 页面正在可见地查看该 Job，对话 Hook 会被跳过。隐�
 - **最近任务**：分页任务列表，支持按工作区筛选，以及置顶、重命名、删除和停止；可以切换隐藏
   或显示由定时任务生成的运行。工作区与任务摘要有本地缓存，后端不可达时仍能打开列表并标记
   数据已过期。
-- **Agent 对话**：新建对话时选择工作区、Agent、模型、运行模式和思考等级，也可以继续已有
+- **AI 提供商对话**：新建对话时选择工作区、AI 提供商、模型、运行模式和思考等级，也可以继续已有
   对话。回答、思考过程、工具调用、图片、Markdown、表格和可单独复制的代码块通过 SSE 实时
-  展示，输入区同时显示 Token 累计、耗时、当前工作目录和 Git 分支。Agent 忙碌时发送的消息
+  展示，输入区同时显示 Token 累计、耗时、当前工作目录和 Git 分支。AI 提供商忙碌时发送的消息
   会保留在服务端队列中，App 重启后仍可恢复，并与 Web 端同步。
 - **附件**：支持发送照片、相机拍摄和系统文件选择器中的图片，过大的图片会在上传前压缩。
 - **预置消息与历史**：可以复用当前工作区的预置消息、全部工作区共享的预置消息，以及最近
@@ -191,7 +191,7 @@ Web 或 iOS 页面正在可见地查看该 Job，对话 Hook 会被跳过。隐�
 - **定时任务**：管理 Prompt 和图工作流定时器，可立即运行、筛选执行记录并打开关联的 Job。
 - **用量统计**：支持 7/30/90 天、全部和自定义范围，展示耗时、轮次、每日 Token 明细、模型
   提供方上报的缓存命中率，以及按工作区、模型和工具的排行。
-- **Agent 管理**：查看内置与自定义 Agent，检查可用性和版本，执行受支持的安装、升级和卸载
+- **AI 提供商**设置可查看内置与自定义 AI 提供商，检查可用性和版本，执行受支持的安装、升级和卸载
   流程，并配置环境变量、默认参数、收藏模型与角色分工。
 - **连接管理**：查看当前服务地址和最后成功同步时间，重启 Web 服务、重新配置连接，或退出并
   清除连接。
@@ -212,12 +212,12 @@ make e2e-ios       # 在模拟器运行原生 XCUITest 端到端测试
 请打开 `ios/Quartet.xcworkspace`，不要直接打开 `ios/Quartet.xcodeproj`；选择签名团队后即可
 运行。更详细的能力范围和验证边界见 [`ios/README.md`](./ios/README.md)。
 
-## Agent 支持
+## AI 提供商支持
 
-Quartet 的内置目录目前支持以下 ACP CLI。Agent 管理页面可对目录中声明了对应能力的条目执行
+Quartet 的内置目录目前支持以下 ACP CLI。「AI 提供商」页面可对目录中声明了对应能力的条目执行
 安装、升级、卸载和可用性检查，也可以在同一目录中添加自定义 ACP 启动定义。
 
-| Agent | 必需的 CLI | Quartet 使用的 ACP 命令 | ACP 接入方式 |
+| AI 提供商 | 必需的 CLI | Quartet 使用的 ACP 命令 | ACP 接入方式 |
 |---|---|---|---|
 | TraeCLI | `traex` | `traex acp serve` | CLI 内置 |
 | Grok | `grok` | `grok --no-auto-update agent stdio` | CLI 内置 |
@@ -232,12 +232,12 @@ Quartet 的内置目录目前支持以下 ACP CLI。Agent 管理页面可对目�
 | CodeBuddy | `codebuddy` | `codebuddy --acp` | CLI 内置 |
 | Kiro | `kiro-cli` | `kiro-cli acp` | CLI 内置 |
 | OpenCode | `opencode` | `opencode acp` | CLI 内置 |
-| KiloCode | `kilocode` | `kilocode acp` | 可通过 Agent 目录使用 npm 安装 |
+| KiloCode | `kilocode` | `kilocode acp` | 可通过 AI 提供商目录使用 npm 安装 |
 | QCode | `qoderclicn` | `qoderclicn --acp` | CLI 内置 |
 
 外部工具的账号、订阅和认证仍由对应厂商的工具自行管理。
 
-只要有一个可用 Agent 就能开始对话。某个 Agent 不可用或探测失败时，Quartet 会跳过它，
+只要有一个可用 AI 提供商就能开始对话。某个 AI 提供商不可用或探测失败时，Quartet 会跳过它，
 不会阻塞应用其余部分的加载。
 
 ## 快速开始
@@ -248,8 +248,8 @@ Quartet 的内置目录目前支持以下 ACP CLI。Agent 管理页面可对目�
 - Node.js `>=22.18.0 <23`
 - npm `>=10.9.0 <11`
 - Git、GNU Make、Bash，以及 `lsof` 等常用 Unix 工具
-- 至少一个受支持 ACP Agent 的可用账号；对应 CLI 可在启动前安装，也可以稍后从
-  **设置 > Agent 管理**安装
+- 至少一个受支持 ACP AI 提供商的可用账号；对应 CLI 可在启动前安装，也可以稍后从
+  **设置 > AI 提供商**安装
 
 当前构建和服务脚本主要面向 Linux 与其他类 Unix 环境。
 
@@ -283,14 +283,14 @@ http://127.0.0.1:8090
 
 ### 3. 打开页面
 
-首次打开时先创建管理员账号，后续访问需要登录 Quartet。创建或选择工作区，选择可用的 Agent
-和模型，然后发送消息。Agent 安装、环境变量、收藏模型、默认参数和角色分工统一在
-**设置 > Agent 管理**中维护。
+首次打开时先创建管理员账号，后续访问需要登录 Quartet。创建或选择工作区，选择可用的 AI 提供商
+和模型，然后发送消息。AI 提供商安装、环境变量、收藏模型、默认参数和角色分工统一在
+**设置 > AI 提供商**中维护。
 
-## 外部 ACP Agent
+## 外部 ACP AI 提供商
 
-最直接的方式是使用**设置 > Agent 管理 > 安装与升级**；执行前会展示目录中预置的完整命令，
-执行后会保留完整结果。也可以使用外部 Agent 的官方工具手工安装和登录；此时需要确保 Agent
+最直接的方式是使用**设置 > AI 提供商 > 安装与升级**。执行前会展示目录中预置的完整命令，
+执行后会保留完整结果。也可以使用外部 AI 提供商的官方工具手工安装和登录。此时需要确保 AI 提供商
 CLI 及其 ACP 适配器都位于启动 Quartet 时使用的同一个 `PATH` 中，修改 `PATH` 后重启后端。
 
 Claude Code 和 Codex 的主 CLI 包本身不提供 Quartet 使用的 ACP 命令。安装 `claude` 或
@@ -343,7 +343,7 @@ Claude Code 要求后端的 `PATH` 中同时能找到 `claude` 和 `claude-agent
 | `QUARTET_STATIC_DIR` | 否 | 构建后的前端目录，默认为 `static` |
 | `QUARTET_CERTS_DIR` | 否 | 存放 `cert.pem` 和 `key.pem` 的目录，默认为 `certs` |
 | `QUARTET_DISABLE_HTTPS` | 否 | 设为 `1`、`true` 或 `yes` 时即使证书存在也强制使用 HTTP；启停和状态命令需传入相同取值 |
-| `QUARTET_MAX_ACP_AGENTS` | 否 | ACP Agent 实例缓存上限 |
+| `QUARTET_MAX_ACP_AI_PROVIDERS` | 否 | ACP AI 提供商实例缓存上限 |
 | `QUARTET_ACP_PROBE_CONCURRENCY` | 否 | ACP 能力探测最大并发数 |
 | `QUARTET_MESSAGES_CACHE_BYTES` | 否 | 消息历史内存缓存预算；设为 `0` 可关闭 |
 | `QUARTET_BASE_URL` | 否 | `quartet-cli` 使用的后端地址，默认 `http://127.0.0.1:8090` |
@@ -364,7 +364,7 @@ Quartet 自身状态使用本地文件保存：
 $LOCAL_MEMORY/
 ├── quartet/
 │   ├── config/       # 认证、Prompt、工作流、定时任务和预置消息
-│   ├── data/         # 设置、Agent 目录、工作区、任务、上传、IM 与分享数据
+│   ├── data/         # 设置、AIProvider 目录、工作区、任务、上传、IM 与分享数据
 │   └── usage-stats/  # 按月分片的用量统计
 └── var/quartet/
     ├── state/        # 会话与定时任务状态
@@ -375,7 +375,7 @@ $LOCAL_MEMORY/
 重要记录采用原子写入。备份 `LOCAL_MEMORY` 即可备份整个 Quartet 实例的状态。登录账号共享工作区
 与业务数据，角色只控制功能能力，不提供数据隔离。
 
-消息和文件仍会发送给你选择的 Agent 与模型提供方。请查看对应提供方的隐私政策，并了解其
+消息和文件仍会发送给你选择的 AI 提供商与模型提供方。请查看对应提供方的隐私政策，并了解其
 本地 CLI 获得的权限。
 
 ## 架构
@@ -386,7 +386,7 @@ flowchart LR
     IOS["SwiftUI iOS 客户端"]
     CLI["quartet-cli + 项目 Skill"]
     API["Go + Hertz 后端"]
-    ACP["ACP Agent 子进程"]
+    ACP["ACP AI 提供商子进程"]
     DATA["本地文件存储"]
     IM["飞书 / Lark 与微信"]
 
@@ -399,25 +399,25 @@ flowchart LR
 ```
 
 HTTP handler 只负责参数校验、鉴权与服务编排，业务规则由 service 维护，repository 负责
-持久化，`backend/types/path` 统一管理存储布局。所有 Agent 都通过同一套 ACP 会话与事件
+持久化，`backend/types/path` 统一管理存储布局。所有 AI 提供商都通过同一套 ACP 会话与事件
 链路接入。根目录的 `go.mod` 管理后端、CLI 和 iOS Go 契约测试。
 
 | 路径 | 作用 |
 |---|---|
 | `backend/cmd/web` | Web 服务、API 路由、中间件和应用装配 |
-| `backend/services` | 认证、Agent、任务、Graph、调度、工作区、IM、Skill 与统计业务逻辑 |
+| `backend/services` | 认证、AI 提供商、任务、Graph、调度、工作区、IM、Skill 与统计业务逻辑 |
 | `backend/repository` | 本地数据持久化 |
 | `backend/pkg` | ACP、即时通讯、文件存储、日志和通用基础设施 |
 | `backend/types/model` | 共享请求、响应与领域模型 |
 | `backend/types/path` | 配置、业务数据和运行状态的统一路径规则 |
-| `cmd/quartet-cli` | 通过认证 API 管理工作流、定时任务、工作区、Job、Agent 与微信 |
+| `cmd/quartet-cli` | 通过认证 API 管理工作流、定时任务、工作区、Job、AI 提供商与微信 |
 | `web` | React 前端 |
 | `ios` | 面向个人局域网使用的原生 SwiftUI 客户端（Sophia） |
 | `skill` | 由 `quartet-cli` 驱动的工作流、定时任务与微信 Skill |
 
 ## CLI 与项目 Skill
 
-为受支持的编程 Agent 安装 `quartet-cli` 与全部三套项目 Skill：
+为受支持的 AI 编程工具安装 `quartet-cli` 与全部三套项目 Skill：
 
 ```bash
 make install-project-tools
@@ -425,12 +425,12 @@ make install-project-tools
 
 该命令会将 `quartet-cli` 默认安装到 `~/.local/bin`，并注册：
 
-- `quartet-workflow`：在 Agent 工作流库中创建、查看、校验、更新、删除和运行工作流；用户
+- `quartet-workflow` 支持创建、查看、校验、更新、删除和运行 CLI 管理的工作流。用户
   手工编排的工作流对 CLI 保持只读。
 - `quartet-schedule`：管理 Prompt 和图工作流定时器，并查询执行历史。
 - `quartet-wechat`：列出已连接的 iLink 账号，并通过持久化微信 outbox 主动发送文本消息。
 
-CLI 还可以列出工作区和已安装 Agent，并查看或停止 Job。只安装一套项目 Skill 时，显式指定
+CLI 还可以列出工作区和已安装 AI 提供商，并查看或停止 Job。只安装一套项目 Skill 时，显式指定
 其名称：
 
 ```bash

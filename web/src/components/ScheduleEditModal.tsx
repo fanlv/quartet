@@ -1,39 +1,42 @@
 import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { AgentInfo, ScheduleInfo, WorkspaceInfo } from '../types';
-import { resolveAgentDefaults } from '../utils/agentPrefs';
+import type { AIProviderInfo, ScheduleInfo, WorkspaceInfo } from '../types';
+import { resolveAIProviderDefaults } from '../utils/aiProviderPrefs';
 import { timerFetch } from '../utils/timers';
-import { AgentPicker, ModelPicker } from './AgentModelPicker';
+import { AIProviderPicker, ModelPicker } from './AIProviderModelPicker';
 import { TimerDialog } from './TimerDialog';
 import { TimerConfiguration } from './TimerPresentation';
 
 export interface TimerOptions {
   workspaces: WorkspaceInfo[];
   workflows: { id: string; name: string }[];
-  agents: AgentInfo[];
+  aiProviders: AIProviderInfo[];
 }
 
-interface TimerAgentSelection {
-  agentId: string;
+interface TimerAIProviderSelection {
+  aiProviderId: string;
   modelId: string;
 }
 
-const TIMER_AGENT_SELECTION_KEY = 'quartet:timers:lastAgentSelection';
+const TIMER_AI_PROVIDER_SELECTION_KEY = 'quartet:timers:lastAIProviderSelection';
+const LEGACY_TIMER_SELECTION_KEY = 'quartet:timers:lastAgentSelection';
 
-function readLastAgentSelection(): TimerAgentSelection {
+function readLastAIProviderSelection(): TimerAIProviderSelection {
   try {
-    const stored = localStorage.getItem(TIMER_AGENT_SELECTION_KEY);
-    const selection = stored ? JSON.parse(stored) as Partial<TimerAgentSelection> | null : null;
-    if (typeof selection?.agentId === 'string' && typeof selection.modelId === 'string') {
-      return { agentId: selection.agentId, modelId: selection.modelId };
+    const stored = localStorage.getItem(TIMER_AI_PROVIDER_SELECTION_KEY) ?? localStorage.getItem(LEGACY_TIMER_SELECTION_KEY);
+    const selection = stored ? JSON.parse(stored) as (Partial<TimerAIProviderSelection> & { agentId?: string }) | null : null;
+    const aiProviderId = selection?.aiProviderId ?? selection?.agentId;
+    if (typeof aiProviderId === 'string' && typeof selection?.modelId === 'string') {
+      return { aiProviderId, modelId: selection.modelId };
     }
   } catch { /* Ignore unavailable storage and invalid preferences. */ }
-  return { agentId: '', modelId: '' };
+  return { aiProviderId: '', modelId: '' };
 }
 
-function rememberAgentSelection(selection: TimerAgentSelection) {
+function rememberAIProviderSelection(selection: TimerAIProviderSelection) {
   try {
-    localStorage.setItem(TIMER_AGENT_SELECTION_KEY, JSON.stringify(selection));
+    localStorage.setItem(TIMER_AI_PROVIDER_SELECTION_KEY, JSON.stringify(selection));
+    localStorage.removeItem(LEGACY_TIMER_SELECTION_KEY);
   } catch { /* The current form selection remains usable. */ }
 }
 
@@ -71,8 +74,8 @@ export function ScheduleEditModal({ schedule, options, optionsError, permissions
   const [workspace, setWorkspace] = useState(schedule?.workspaceId ?? '');
   const [workdir, setWorkdir] = useState(schedule?.workdir ?? '');
   const [selection, setSelection] = useState(() => schedule
-    ? { agentId: schedule.agentId ?? '', modelId: schedule.modelId ?? '' }
-    : readLastAgentSelection());
+    ? { aiProviderId: schedule.aiProviderId ?? '', modelId: schedule.modelId ?? '' }
+    : readLastAIProviderSelection());
   const [single, setSingle] = useState(Boolean(schedule?.runAt));
   const [cron, setCron] = useState(schedule?.cronExpr || '0 9 * * *');
   const [customCron, setCustomCron] = useState(Boolean(schedule?.cronExpr && !repeatPresets.some(([rule]) => rule === schedule.cronExpr)));
@@ -87,36 +90,36 @@ export function ScheduleEditModal({ schedule, options, optionsError, permissions
   const [error, setError] = useState('');
   const [confirmation, setConfirmation] = useState<{ preview: ScheduleInfo; body: object; path: string } | null>(null);
   const canEnable = permissions.includes(kind === 'prompt' ? 'job.execute' : 'workflow.execute');
-  const agents = options.agents.filter(agent =>
-    agent.available !== false && agent.models?.availableModels?.length);
-  // Keep the saved target when editing a timer whose Agent or model is no longer listed.
-  const selectedAgent = agents.find(agent => agent.agent_id === selection.agentId)
-    ?? (schedule && selection.agentId ? undefined : agents[0]);
-  const agentId = selectedAgent?.agent_id ?? (schedule ? selection.agentId : '');
-  const models = selectedAgent?.models?.availableModels ?? [];
-  const preferredModelId = selection.agentId === agentId ? selection.modelId : '';
-  const defaultModelId = selectedAgent && resolveAgentDefaults(selectedAgent, { default_model_id: preferredModelId }).modelId;
+  const aiProviders = options.aiProviders.filter(aiProvider =>
+    aiProvider.available !== false && aiProvider.models?.availableModels?.length);
+  // Keep the saved target when editing a timer whose AI Provider or model is no longer listed.
+  const selectedAIProvider = aiProviders.find(aiProvider => aiProvider.ai_provider_id === selection.aiProviderId)
+    ?? (schedule && selection.aiProviderId ? undefined : aiProviders[0]);
+  const aiProviderId = selectedAIProvider?.ai_provider_id ?? (schedule ? selection.aiProviderId : '');
+  const models = selectedAIProvider?.models?.availableModels ?? [];
+  const preferredModelId = selection.aiProviderId === aiProviderId ? selection.modelId : '';
+  const defaultModelId = selectedAIProvider && resolveAIProviderDefaults(selectedAIProvider, { default_model_id: preferredModelId }).modelId;
   const modelId = (schedule && preferredModelId) || defaultModelId || '';
   const availableWorkflow = options.workflows.some(item => item.id === workflow);
   const availableWorkspace = options.workspaces.some(item => item.id === workspace);
 
-  const updateSelection = (next: TimerAgentSelection) => {
+  const updateSelection = (next: TimerAIProviderSelection) => {
     setSelection(next);
-    if (!schedule) rememberAgentSelection(next);
+    if (!schedule) rememberAIProviderSelection(next);
   };
 
-  const selectAgent = (id: string) => {
-    const nextAgent = agents.find(agent => agent.agent_id === id);
-    if (!nextAgent) return;
-    const nextModelId = id === agentId ? modelId : resolveAgentDefaults(nextAgent).modelId ?? '';
-    updateSelection({ agentId: id, modelId: nextModelId });
+  const selectAIProvider = (id: string) => {
+    const nextAIProvider = aiProviders.find(aiProvider => aiProvider.ai_provider_id === id);
+    if (!nextAIProvider) return;
+    const nextModelId = id === aiProviderId ? modelId : resolveAIProviderDefaults(nextAIProvider).modelId ?? '';
+    updateSelection({ aiProviderId: id, modelId: nextModelId });
   };
 
   const save = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (busy) return;
-    if (!confirmation && kind === 'prompt' && (!agentId || !modelId)) {
-      setError(t('timers.agentModelUnavailable'));
+    if (!confirmation && kind === 'prompt' && (!aiProviderId || !modelId)) {
+      setError(t('timers.aiProviderModelUnavailable'));
       return;
     }
     setBusy(true);
@@ -126,7 +129,7 @@ export function ScheduleEditModal({ schedule, options, optionsError, permissions
     const starts = enabled && (canEnable || Boolean(schedule?.enabled));
     const body = {
       name, kind, graphWorkflowId: workflow, prompt, workspaceId: workspace, workdir,
-      ...(kind === 'prompt' && { agentId, modelId }),
+      ...(kind === 'prompt' && { aiProviderId, modelId }),
       cronExpr: single ? '' : cron,
       runAt: single ? (schedule?.runAt && runAt === localInputDate(schedule.runAt, schedule.timeZone) && zone === schedule.timeZone ? schedule.runAt : runAt) : '',
       timeZone: zone, endDate: single ? '' : endDate, maxRuns: single ? 0 : maxRuns,
@@ -143,8 +146,8 @@ export function ScheduleEditModal({ schedule, options, optionsError, permissions
       const saved = schedule
         ? await timerFetch<ScheduleInfo>(requestPath, 'PUT', request)
         : (await timerFetch<{ schedule: ScheduleInfo }>(requestPath, 'POST', request)).schedule;
-      if (!schedule && kind === 'prompt' && saved.agentId && saved.modelId) {
-        rememberAgentSelection({ agentId: saved.agentId, modelId: saved.modelId });
+      if (!schedule && kind === 'prompt' && saved.aiProviderId && saved.modelId) {
+        rememberAIProviderSelection({ aiProviderId: saved.aiProviderId, modelId: saved.modelId });
       }
       onSave(saved);
     } catch (err) {
@@ -246,13 +249,13 @@ export function ScheduleEditModal({ schedule, options, optionsError, permissions
               {kind === 'prompt' && (
                 <div className="timer-picker-fields timer-field-wide">
                   <div className="timer-picker-field">
-                    <span>{t('timers.agent')}</span>
-                    <AgentPicker
-                      label={t('sidebar.selectAgent')}
-                      value={agentId}
-                      agents={agents}
+                    <span>{t('timers.aiProvider')}</span>
+                    <AIProviderPicker
+                      label={t('sidebar.selectAIProvider')}
+                      value={aiProviderId}
+                      aiProviders={aiProviders}
                       disabled={busy}
-                      onChange={selectAgent}
+                      onChange={selectAIProvider}
                     />
                   </div>
                   <div className="timer-picker-field">
@@ -262,7 +265,7 @@ export function ScheduleEditModal({ schedule, options, optionsError, permissions
                       value={modelId}
                       models={models}
                       disabled={busy}
-                      onChange={id => updateSelection({ agentId, modelId: id })}
+                      onChange={id => updateSelection({ aiProviderId, modelId: id })}
                     />
                   </div>
                 </div>

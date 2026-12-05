@@ -3,7 +3,6 @@ package skills
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -20,8 +19,8 @@ import (
 // Scope identifies which skills-CLI scope a call targets.
 //
 // Global skills live under the user's home directory and are shared by every
-// agent run. Project skills live under one directory — and the only directory
-// that matters is the workspace an agent actually runs in, because ACP agents
+// AI Provider run. Project skills live under one directory — and the only directory
+// that matters is the workspace an AI Provider actually runs in, because ACP AI Providers
 // are spawned with the workspace workdir as their cwd. Dir must therefore be a
 // workspace workdir for project scope; the backend process cwd is never used
 // as an implicit fallback.
@@ -85,7 +84,7 @@ type Service struct {
 	caches   map[string]*scopeCache
 
 	// mutate serializes every writing skills-CLI command (add / remove /
-	// update / project-tools install). The CLI rewrites shared agent skill
+	// update / project-tools install). The CLI rewrites shared AI Provider skill
 	// directories and skills-lock.json, so concurrent writers clobber
 	// each other.
 	mutate sync.Mutex
@@ -170,9 +169,9 @@ func (s *Service) Add(ctx context.Context, req model.SkillAddRequest, scope Scop
 	if scope.Global {
 		args = append(args, "-g")
 	}
-	for _, agent := range req.Agents {
-		if agent = strings.TrimSpace(agent); agent != "" {
-			args = append(args, "-a", agent)
+	for _, aiProvider := range req.AIProviders {
+		if aiProvider = strings.TrimSpace(aiProvider); aiProvider != "" {
+			args = append(args, "-a", aiProvider)
 		}
 	}
 	for _, skill := range req.Skills {
@@ -254,7 +253,7 @@ func (s *Service) runMutation(ctx context.Context, scope Scope, timeout time.Dur
 }
 
 // InstallProjectTools builds and installs quartet-cli, then installs every
-// skill shipped by this Quartet checkout for all agents supported by the
+// skill shipped by this Quartet checkout for all AI Providers supported by the
 // skills CLI. Only the repository-owned Make target can be executed; callers
 // cannot supply commands or paths.
 func (s *Service) InstallProjectTools(ctx context.Context) (*model.ProjectToolsInstallResult, error) {
@@ -416,7 +415,7 @@ func (s *Service) listInto(ctx context.Context, scope Scope, sc *scopeCache) err
 	stdout, stderr, err := s.runCLI(ctx, scope.dir(), listTimeout, args...)
 	if err == nil {
 		var items []model.SkillInfo
-		if err = json.Unmarshal([]byte(jsonPayload(stdout)), &items); err == nil {
+		if err = model.UnmarshalProviderJSON([]byte(jsonPayload(stdout)), &items); err == nil {
 			sc.mu.Lock()
 			sc.skills = items
 			sc.updatedAt = time.Now()

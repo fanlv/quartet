@@ -6,11 +6,11 @@ import (
 	"strings"
 )
 
-// Prompt output variable protocol (§1 输出变量契约). Unlike Shell, Agent nodes
+// Prompt output variable protocol (§1 输出变量契约). Unlike Shell, AI 提供商 nodes
 // have no control file, so declared output variables are carried in the model's
 // raw output. The primary protocol uses named BEGIN/END blocks so values can
 // contain newlines verbatim. The legacy single-line marker remains readable for
-// persisted workflows and Agent replies produced before multiline blocks.
+// persisted workflows and AI Provider replies produced before multiline blocks.
 
 const (
 	quartetOutputMarker      = "QUARTET_OUTPUT:"

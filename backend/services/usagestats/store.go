@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/fanlv/quartet/backend/types/model"
 	"os"
 	"path/filepath"
 	"slices"
@@ -175,7 +176,7 @@ func (s *store) readMonthFile(ctx context.Context, key string) (*MonthFile, erro
 		return emptyMonthFile(), nil
 	}
 	mf := &MonthFile{}
-	if err := json.Unmarshal(bs, mf); err != nil {
+	if err := model.UnmarshalProviderJSON(bs, mf); err != nil {
 		logger.Warnf(ctx, "[usagestats] parse month file %s failed: %v (treating as empty)", path, err)
 		return emptyMonthFile(), err
 	}

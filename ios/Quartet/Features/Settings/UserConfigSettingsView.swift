@@ -13,7 +13,7 @@ struct UserConfigSettingsView: View {
     @State private var loadError = ""
     @State private var isSaving = false
     @State private var isDirty = false
-    @State private var message: AgentSettingsMessage?
+    @State private var message: AIProviderSettingsMessage?
     @State private var showsLanguagePicker = false
     @State private var editRevision: UInt64 = 0
     @State private var loadRevision: UInt64 = 0
@@ -24,9 +24,9 @@ struct UserConfigSettingsView: View {
     var body: some View {
         Group {
             if canRead && isLoading && !hasLoaded {
-                AgentSettingsLoadingView(title: "正在加载用户配置…")
+                AIProviderSettingsLoadingView(title: "正在加载用户配置…")
             } else if canRead && !hasLoaded && !loadError.isEmpty {
-                AgentSettingsLoadFailure(detail: loadError) { Task { await load() } }
+                AIProviderSettingsLoadFailure(detail: loadError) { Task { await load() } }
             } else {
                 editor
             }
@@ -52,7 +52,7 @@ struct UserConfigSettingsView: View {
             LazyVStack(spacing: 12) {
                 userConfigCard
                 if !loadError.isEmpty {
-                    AgentSettingsMessageView(kind: .failure, text: loadError)
+                    AIProviderSettingsMessageView(kind: .failure, text: loadError)
                 }
                 if canRead {
                     avatarCard
@@ -65,7 +65,7 @@ struct UserConfigSettingsView: View {
         .scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if canRead && canWrite {
-                AgentSettingsSaveBar(
+                AIProviderSettingsSaveBar(
                     title: "保存用户配置",
                     savingTitle: "正在保存…",
                     isSaving: isSaving,
@@ -75,7 +75,7 @@ struct UserConfigSettingsView: View {
                     action: { save() }
                 )
             } else if let message {
-                AgentSettingsMessageView(message)
+                AIProviderSettingsMessageView(message)
                     .padding(.horizontal, 18)
                     .padding(.vertical, 10)
                     .background(.ultraThinMaterial)
@@ -85,24 +85,24 @@ struct UserConfigSettingsView: View {
     }
 
     private var userConfigCard: some View {
-        AgentSettingsCard("用户配置", systemImage: "person.crop.circle") {
-            agentSettingsHint("与 Web 端设置的“用户配置”是同一份配置。显示语言只作用于本机，头像和 Hook 脚本对所有客户端生效。")
-            AgentSettingsSelectionRow(
+        AIProviderSettingsCard("用户配置", systemImage: "person.crop.circle") {
+            aiProviderSettingsHint("与 Web 端设置的“用户配置”是同一份配置。显示语言只作用于本机，头像和 Hook 脚本对所有客户端生效。")
+            AIProviderSettingsSelectionRow(
                 title: "显示语言",
                 value: model.appLanguage.localizationKey,
                 identifier: "user-config-language"
             ) { showsLanguagePicker = true }
             if !canRead {
-                agentSettingsHint("当前账号没有 config.read 权限，无法查看头像和任务结束 Hook 配置。")
+                aiProviderSettingsHint("当前账号没有 config.read 权限，无法查看头像和任务结束 Hook 配置。")
             } else if !canWrite {
-                agentSettingsHint("当前账号没有 config.write 权限，只能查看头像和任务结束 Hook 配置。")
+                aiProviderSettingsHint("当前账号没有 config.write 权限，只能查看头像和任务结束 Hook 配置。")
             }
         }
     }
 
     private var avatarCard: some View {
-        AgentSettingsCard("头像", systemImage: "person.crop.square") {
-            AgentSettingsTextField(
+        AIProviderSettingsCard("头像", systemImage: "person.crop.square") {
+            AIProviderSettingsTextField(
                 title: "头像链接",
                 text: binding(\.avatarURL),
                 identifier: "user-config-avatar-url",
@@ -110,20 +110,20 @@ struct UserConfigSettingsView: View {
                 monospaced: true
             )
             .disabled(!canWrite)
-            agentSettingsHint("用户头像的图片链接，留空则使用默认头像。")
+            aiProviderSettingsHint("用户头像的图片链接，留空则使用默认头像。")
         }
     }
 
     private var endHookCard: some View {
-        AgentSettingsCard("结束 Hook", systemImage: "bell.badge") {
-            AgentSettingsTextEditor(
+        AIProviderSettingsCard("结束 Hook", systemImage: "bell.badge") {
+            AIProviderSettingsTextEditor(
                 title: "任务结束默认 Hook（Shell）",
                 text: binding(\.endHookScript),
                 identifier: "user-config-end-hook",
                 hint: "任务结束时执行的默认副作用脚本，一般用来发通知。输出会被忽略，失败只打日志，不影响任务本身。"
             )
             .disabled(!canWrite)
-            agentSettingsDivider()
+            aiProviderSettingsDivider()
             VStack(alignment: .leading, spacing: 6) {
                 Toggle("仅在无人实时查看该任务时执行（对话）".localizedForApp, isOn: binding(\.endHookSkipWhenWatched))
                     .font(.quartet(.control, weight: .medium))
@@ -131,29 +131,29 @@ struct UserConfigSettingsView: View {
                     .toggleStyle(QuartetCheckmarkToggleStyle())
                     .disabled(!canWrite)
                     .accessibilityIdentifier("user-config-end-hook-skip-watched")
-                agentSettingsHint("对话轮次结束时，如果有页面正在实时看这个任务的输出（Web 前台标签页、iOS 前台对话页、图运行页），就不执行脚本；已跳过的通知不会延迟补发，之后在无人查看时结束的轮次才会通知。图工作流终点 Hook 不受影响。")
+                aiProviderSettingsHint("对话轮次结束时，如果有页面正在实时看这个任务的输出（Web 前台标签页、iOS 前台对话页、图运行页），就不执行脚本；已跳过的通知不会延迟补发，之后在无人查看时结束的轮次才会通知。图工作流终点 Hook 不受影响。")
             }
-            agentSettingsDivider()
+            aiProviderSettingsDivider()
             VStack(alignment: .leading, spacing: 6) {
-                agentSettingsFieldLabel("触发点")
-                agentSettingsHint("· 图工作流走到“使用全局默认脚本”的终点结点")
-                agentSettingsHint("· 对话每一轮结束——完成 / 失败 / 停止都会触发")
+                aiProviderSettingsFieldLabel("触发点")
+                aiProviderSettingsHint("· 图工作流走到“使用全局默认脚本”的终点结点")
+                aiProviderSettingsHint("· 对话每一轮结束——完成 / 失败 / 停止都会触发")
             }
             VStack(alignment: .leading, spacing: 8) {
-                agentSettingsFieldLabel("Hook 环境变量")
-                AgentSettingsMonoRow(
+                aiProviderSettingsFieldLabel("Hook 环境变量")
+                AIProviderSettingsMonoRow(
                     label: "公共",
                     value: "$QUARTET_HOOK_SOURCE\n$QUARTET_JOB_TITLE\n$QUARTET_JOB_ID\n$QUARTET_LAST_ASSISTANT"
                 )
-                AgentSettingsMonoRow(
+                AIProviderSettingsMonoRow(
                     label: "仅图工作流",
                     value: "$QUARTET_RUN_ID\n$QUARTET_NODE_ID\n$QUARTET_NODE_TITLE\n$QUARTET_NODE_TYPE"
                 )
-                AgentSettingsMonoRow(
+                AIProviderSettingsMonoRow(
                     label: "仅对话",
                     value: "$QUARTET_SESSION_ID\n$QUARTET_JOB_MODE\n$QUARTET_JOB_STATUS\n$QUARTET_RUN_OUTCOME\n$QUARTET_ERROR_MESSAGE\n$QUARTET_JOB_WATCHED"
                 )
-                agentSettingsHint("$QUARTET_HOOK_SOURCE 取值：end（工作流终点）/ prompt（结点 Hook）/ interactive（对话轮次）；图工作流还会注入结点可见的业务变量。$QUARTET_JOB_WATCHED 为 1 表示本轮结束时有人正在实时查看。")
+                aiProviderSettingsHint("$QUARTET_HOOK_SOURCE 取值：end（工作流终点）/ prompt（结点 Hook）/ interactive（对话轮次）；图工作流还会注入结点可见的业务变量。$QUARTET_JOB_WATCHED 为 1 表示本轮结束时有人正在实时查看。")
             }
         }
     }
@@ -219,7 +219,7 @@ struct UserConfigSettingsView: View {
             hasLoaded = true
         } catch {
             guard requestRevision == loadRevision else { return }
-            loadError = agentSettingsErrorDetail(error)
+            loadError = aiProviderSettingsErrorDetail(error)
         }
         if requestRevision == loadRevision {
             isLoading = false
@@ -259,7 +259,7 @@ struct UserConfigSettingsView: View {
                 }
                 loadError = ""
             } catch {
-                message = .failure(agentSettingsErrorDetail(error))
+                message = .failure(aiProviderSettingsErrorDetail(error))
             }
             isSaving = false
         }

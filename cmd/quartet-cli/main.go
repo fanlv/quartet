@@ -5,23 +5,23 @@
 //		quartet-cli schedule <create|list|get|update|delete|toggle|run> [flags]
 //		quartet-cli workspace <list> [flags]
 //		quartet-cli job <list|get|stop> [flags]
-//		quartet-cli agent <list> [flags]
+//		quartet-cli ai-provider <list> [flags]
 //		quartet-cli wechat <send|accounts> [flags]
 //		quartet-cli apns send [flags]
 //
-//	  - workflow manages graph workflows in the "agent" library.
+//	  - workflow manages the CLI workflow library.
 //	  - schedule manages cron-scheduled graph-workflow runs.
 //	  - workspace lists workspaces (read-only; IDs feed workflow/schedule flags).
 //	  - job inspects and stops jobs (read-only list/get plus stop).
-//	  - agent lists the installed ACP agents (read-only).
+//	  - ai-provider lists the installed ACP AI providers (read-only).
 //	  - wechat send pushes a proactive WeChat message through the backend
 //	    (POST /api/v1/wechat/send), used by scheduled-job prompts and scripts;
 //	    wechat accounts lists the logged-in iLink accounts.
 //
 // Library boundary for the workflow group (enforced client-side, see
 // workflow.go):
-//   - create always tags the workflow as type=agent.
-//   - update / delete first GET the target and refuse unless its type is agent,
+//   - create always tags the workflow as type=cli.
+//   - update / delete first GET the target and require the CLI library tag,
 //     so a model can never modify or remove a user-authored ("user") workflow.
 //   - get / list / run work across both libraries (run does not modify the
 //     workflow; it creates a job).
@@ -51,11 +51,11 @@ Usage:
   quartet-cli <group> <command> [flags]
 
 Groups:
-  workflow   Manage graph workflows in the agent library
+  workflow   Manage graph workflows in the CLI-managed library
   schedule   Manage cron-scheduled graph-workflow runs
   workspace  List workspaces (read-only)
   job        Inspect and stop jobs
-  agent      List installed ACP agents (read-only)
+  ai-provider  List installed ACP AI providers (read-only)
   wechat     WeChat helpers (send proactive messages via the backend)
   apns       Send a message to your registered iOS devices
   auth       Login, inspect, or clear the current user session
@@ -86,8 +86,8 @@ func main() {
 		err = runWorkspaceGroup(args)
 	case "job":
 		err = runJobGroup(args)
-	case "agent":
-		err = runAgentGroup(args)
+	case "ai-provider":
+		err = runAIProviderGroup(args)
 	case "wechat", "wx":
 		err = runWeChatGroup(args)
 	case "apns":
@@ -118,17 +118,17 @@ func main() {
 	}
 }
 
-const workflowUsage = `quartet-cli workflow — manage Quartet graph workflows (agent library)
+const workflowUsage = `quartet-cli workflow — manage Quartet graph workflows (CLI-managed library)
 
 Usage:
   quartet-cli workflow <command> [flags]
 
 Commands:
-  create     Create a new workflow (always tagged type=agent)
-  list       List workflows (default: agent library only)
+  create     Create a new workflow (always tagged type=cli)
+  list       List workflows (default: CLI-managed library only)
   get        Print one workflow as full JSON
-  update     Update an agent-library workflow
-  delete     Delete an agent-library workflow
+  update     Update a CLI-managed workflow
+  delete     Delete a CLI-managed workflow
   validate   Statically validate a workflow config (no persistence)
   run        Start a graph run of a saved workflow
 

@@ -52,15 +52,15 @@ IOS_DERIVED_DATA ?= /tmp/quartet-ios-derived
 # Skill install (see install-skill target). The quartet-workflow skill drives
 # the quartet-cli binary, which its SKILL.md (requires.bins) expects on PATH, so
 # installing the skill is two steps: build+install the CLI into INSTALL_BIN_DIR,
-# then register the skill directory with the `skills` CLI for each agent.
+# then register the skill directory with the `skills` CLI for each AI Provider.
 QUARTET_CLI_BIN := $(CURDIR)/bin/quartet-cli
 INSTALL_BIN_DIR ?= $(HOME)/.local/bin
 SKILL_NAME ?= quartet-workflow
 SKILL_SOURCE ?= $(CURDIR)/skill
 SKILLS_CLI ?= npx --yes skills
-SKILL_AGENTS ?= claude-code codex opencode trae trae-cn
+SKILL_AI_PROVIDERS ?= claude-code codex opencode trae trae-cn
 PROJECT_SKILL_NAMES := quartet-workflow quartet-schedule quartet-wechat
-SKILL_AGENT_FLAGS = $(foreach agent,$(SKILL_AGENTS),--agent "$(agent)")
+SKILL_AI_PROVIDER_FLAGS = $(foreach aiProvider,$(SKILL_AI_PROVIDERS),--agent "$(aiProvider)")
 SKILL_COPY_FLAG ?=
 
 help:
@@ -159,7 +159,7 @@ build-web:
 	@bash "$(CURDIR)/scripts/codesign-darwin.sh" bin/quartet-web
 
 # Build only the frontend SPA into static/ (no backend build, no restart). Safe
-# to run from inside an agent shell — it never touches the running backend.
+# to run from inside an AI Provider shell — it never touches the running backend.
 # Syncs frontend deps first when node_modules is missing or package(-lock).json
 # changed, then runs the vite production build (outputs to ../static per
 # web/vite.config.ts).
@@ -409,13 +409,13 @@ clean:
 
 # install-skill installs the quartet-workflow skill: first build+install its CLI
 # onto PATH, then register the skill directory with the `skills` CLI. Override
-# SKILL_AGENTS / INSTALL_BIN_DIR / SKILLS_CLI / SKILL_SOURCE as needed.
+# SKILL_AI_PROVIDERS / INSTALL_BIN_DIR / SKILLS_CLI / SKILL_SOURCE as needed.
 install-skill: install-skill-cli
 	@$(MAKE) --no-print-directory install-skill-run
 
 # install-project-tools is the one-click setup used by the Web skill settings
 # page. It builds/installs quartet-cli, installs every skill currently shipped
-# under SKILL_SOURCE for every supported agent, then verifies the known Quartet
+# under SKILL_SOURCE for every supported AI Provider, then verifies the known Quartet
 # skills are visible in the global skill list.
 install-project-tools: install-skill-cli
 	@printf '==> Installing all Quartet project skills\n'
@@ -458,12 +458,12 @@ install-skill-cli:
 	fi
 
 # install-skill-run registers the skill directory with the `skills` CLI for each
-# agent in SKILL_AGENTS. On failure the full skills-add log is printed; on
+# AI Provider in SKILL_AI_PROVIDERS. On failure the full skills-add log is printed; on
 # success it verifies the skill is listed by `skills ls -g`.
 install-skill-run:
-	@printf '==> Installing skill %s for agents: %s\n' "$(SKILL_NAME)" "$(SKILL_AGENTS)"
+	@printf '==> Installing skill %s for AI Providers: %s\n' "$(SKILL_NAME)" "$(SKILL_AI_PROVIDERS)"
 	@log="$$(mktemp "$${TMPDIR:-/tmp}/quartet-skills-add.XXXXXX")"; \
-	if $(SKILLS_CLI) add "$(SKILL_SOURCE)" -g --skill "$(SKILL_NAME)" $(SKILL_AGENT_FLAGS) -y --full-depth $(SKILL_COPY_FLAG) >"$$log" 2>&1; then \
+	if $(SKILLS_CLI) add "$(SKILL_SOURCE)" -g --skill "$(SKILL_NAME)" $(SKILL_AI_PROVIDER_FLAGS) -y --full-depth $(SKILL_COPY_FLAG) >"$$log" 2>&1; then \
 		rm -f "$$log"; \
 	else \
 		status=$$?; \
@@ -474,7 +474,7 @@ install-skill-run:
 	fi
 	@$(SKILLS_CLI) ls -g --json | python3 -c "import json, sys; name = sys.argv[1]; items = json.load(sys.stdin); matches = [item for item in items if item.get('name') == name]; \
 sys.exit('error: {} is not listed by skills ls -g'.format(name)) if not matches else None; \
-item = matches[0]; print('[ok] Skill installed: {}'.format(item.get('path', '(unknown)'))); agents = ', '.join(item.get('agents') or []); print('  Agents: {}'.format(agents or '(none)'))" "$(SKILL_NAME)"
+item = matches[0]; print('[ok] Skill installed: {}'.format(item.get('path', '(unknown)'))); aiProviders = ', '.join(item.get('aiProviders') or []); print('  AI Providers: {}'.format(aiProviders or '(none)'))" "$(SKILL_NAME)"
 
 # install-skill-list lists the skills discoverable under SKILL_SOURCE without
 # installing anything (useful to confirm the skill is detected).

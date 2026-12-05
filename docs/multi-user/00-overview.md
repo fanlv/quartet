@@ -10,7 +10,7 @@ Quartet 是纯单用户架构：
 
 | 维度 | 现状 |
 |---|---|
-| 认证 | 环境变量 `X_AGENT_AUTH` 存储 shared secret，请求头 `X-AGENT-AUTH` 传递 token，不关联任何用户身份 |
+| 认证 | 环境变量存储共享密钥，请求头传递密钥，不关联任何用户身份 |
 | 用户模型 | 无。settings.json 里的 username/avatar 仅用于展示 |
 | 数据隔离 | 所有数据共享 `$LOCAL_MEMORY`，无按用户分目录/分库 |
 | 前端 | token 存 localStorage，AuthGate 通过 `/api/v1/health` 探测是否需要认证，有 token 时用受保护接口验证有效性，但 token 不关联用户身份 |

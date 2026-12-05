@@ -10,14 +10,14 @@ struct StatsView: View {
     @State private var mode: StatsDisplayMode = .cost
     @State private var workspaceMetric: StatsDisplayMode = .turns
     @State private var workspaceId = ""
-    @State private var agentId = ""
+    @State private var aiProviderId = ""
     @State private var customFrom = Calendar.current.date(byAdding: .day, value: -29, to: Date()) ?? Date()
     @State private var customTo = Date()
     @State private var controlsPosition = ScrollPosition(idType: String.self)
     let onOpenWorkspace: (String) -> Void
 
     @State private var availableWorkspaces: [UsageDashboardWorkspace] = []
-    @State private var knownAgents: [String: UsageDashboardAgent] = [:]
+    @State private var knownAIProviders: [String: UsageDashboardAIProvider] = [:]
     @State private var loadedReport: UsageStatsReport?
     @State private var loadedSelection: String?
     @State private var isLoading = false
@@ -35,9 +35,9 @@ struct StatsView: View {
             : availableWorkspaces
     }
 
-    private var agentOptions: [String] {
-        let values = report?.agentIds ?? report?.dashboard?.agents.keys.map { $0 } ?? []
-        return Set(values.filter { !$0.isEmpty } + (agentId.isEmpty ? [] : [agentId])).sorted()
+    private var aiProviderOptions: [String] {
+        let values = report?.aiProviderIds ?? report?.dashboard?.aiProviders.keys.map { $0 } ?? []
+        return Set(values.filter { !$0.isEmpty } + (aiProviderId.isEmpty ? [] : [aiProviderId])).sorted()
     }
 
     var body: some View {
@@ -51,14 +51,14 @@ struct StatsView: View {
                     }
 
                     if let report {
-                        if let agentError = report.agentError { errorCard(agentError) }
+                        if let aiProviderError = report.aiProviderError { errorCard(aiProviderError) }
                         if let comparisonError = report.comparisonError { errorCard(comparisonError) }
 
                         if let dashboard = report.dashboard, mode == .cost {
                             StatsUsageOverview(
-                                report: dashboard, agentId: agentId,
-                                agents: report.agents ?? [:],
-                                showIcons: model.can("agent.read")
+                                report: dashboard, aiProviderId: aiProviderId,
+                                aiProviders: report.aiProviders ?? [:],
+                                showIcons: model.can("ai-provider.read")
                             )
                         } else if let activity = report.activity {
                             if report.byWorkspace.isEmpty, activity.partial != true {
@@ -67,7 +67,7 @@ struct StatsView: View {
                                 StatsActivityDashboard(
                                     report: report, activity: activity, mode: mode,
                                     workspaceMetric: $workspaceMetric,
-                                    showIcons: model.can("agent.read"), onOpenWorkspace: onOpenWorkspace
+                                    showIcons: model.can("ai-provider.read"), onOpenWorkspace: onOpenWorkspace
                                 )
                                 .id(mode)
                             }
@@ -107,9 +107,9 @@ struct StatsView: View {
         .toolbarBackground(.visible, for: .navigationBar)
         .onChange(of: model.connectionRevision) { _, _ in
             workspaceId = ""
-            agentId = ""
+            aiProviderId = ""
             availableWorkspaces = []
-            knownAgents = [:]
+            knownAIProviders = [:]
             errorDetail = nil
         }
         .task(id: loadKey) {
@@ -190,18 +190,18 @@ struct StatsView: View {
             }
             .accessibilityIdentifier("stats-workspace")
 
-            if !agentOptions.isEmpty {
+            if !aiProviderOptions.isEmpty {
                 Menu {
-                    Picker("Agent", selection: $agentId) {
-                        Text("所有 Agent").tag("")
-                        ForEach(agentOptions, id: \.self) { id in
-                            Text(knownAgents[id]?.displayName ?? id).tag(id)
+                    Picker("提供商", selection: $aiProviderId) {
+                        Text("所有 AI 提供商").tag("")
+                        ForEach(aiProviderOptions, id: \.self) { id in
+                            Text(knownAIProviders[id]?.displayName ?? id).tag(id)
                         }
                     }
                 } label: {
-                    scopeLabel(agentId.isEmpty ? "所有 Agent".localized(in: locale) : (knownAgents[agentId]?.displayName ?? agentId))
+                    scopeLabel(aiProviderId.isEmpty ? "所有 AI 提供商".localized(in: locale) : (knownAIProviders[aiProviderId]?.displayName ?? aiProviderId))
                 }
-                .accessibilityIdentifier("stats-agent")
+                .accessibilityIdentifier("stats-ai-provider")
             }
         }
         .font(.quartet(.control, weight: .semibold))
@@ -297,7 +297,7 @@ struct StatsView: View {
             Label("所选范围暂无数据", systemImage: "chart.xyaxis.line")
                 .font(.quartet(.headline, weight: .semibold))
         } description: {
-            Text("完成一次 Agent 运行后，这里会显示耗时、Token、工具调用和趋势。")
+            Text("完成一次 AI 提供商运行后，这里会显示耗时、Token、工具调用和趋势。")
                 .font(.quartet(.control))
         } actions: {
             Button("刷新") { refreshRevision &+= 1 }
@@ -311,7 +311,7 @@ struct StatsView: View {
     private var selectionKey: String {
         let from = preset == .custom ? StatsFormat.dateKey(customFrom) : ""
         let to = preset == .custom ? StatsFormat.dateKey(customTo) : ""
-        let scope = mode == .cost ? "cost" : "activity|\(agentId)"
+        let scope = mode == .cost ? "cost" : "activity|\(aiProviderId)"
         return "\(scope)|\(preset.rawValue)|\(from)|\(to)|\(workspaceId)|\(model.connectionRevision)"
     }
 
@@ -334,7 +334,7 @@ struct StatsView: View {
                 allTime: preset == .allTime,
                 compareWithPrevious: mode != .cost && preset != .allTime,
                 dashboard: mode == .cost,
-                workspaceId: workspaceId, agentId: agentId,
+                workspaceId: workspaceId, aiProviderId: aiProviderId,
                 pastDay: preset == .pastDay
             )
             guard !Task.isCancelled, sequence == requestSequence, selection == selectionKey else { return }
@@ -343,7 +343,7 @@ struct StatsView: View {
             if let workspaces = loaded.workspaces {
                 availableWorkspaces = workspaces
             }
-            knownAgents.merge(loaded.agents ?? [:]) { _, current in current }
+            knownAIProviders.merge(loaded.aiProviders ?? [:]) { _, current in current }
         } catch is CancellationError {
             return
         } catch {
@@ -498,7 +498,7 @@ private struct StatsActivityDashboard: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var group: StatsActivityGroup?
-    @State private var trendByAgent = true
+    @State private var trendByAIProvider = true
     @State private var hiddenSeries: Set<String> = []
     @State private var selectedStartAt: Int64?
     @State private var periodOnly = false
@@ -529,7 +529,7 @@ private struct StatsActivityDashboard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
             if activity.partial == true {
-                Text("部分历史记录缺少所需的时段、Agent 或测量明细。此处汇总可用记录。")
+                Text("部分历史记录缺少所需的时段、AI 提供商或测量明细。此处汇总可用记录。")
                     .font(.quartet(.detail))
                     .foregroundStyle(QuartetTheme.secondaryText)
             }
@@ -577,17 +577,17 @@ private struct StatsActivityDashboard: View {
                         .font(.quartet(.detail))
                         .foregroundStyle(QuartetTheme.secondaryText)
                 }
-                ForEach(activity.agentTokens.keys.sorted {
-                    let lhs = activity.agentTokens[$0, default: 0]
-                    let rhs = activity.agentTokens[$1, default: 0]
+                ForEach(activity.aiProviderTokens.keys.sorted {
+                    let lhs = activity.aiProviderTokens[$0, default: 0]
+                    let rhs = activity.aiProviderTokens[$1, default: 0]
                     return lhs == rhs ? $0 < $1 : lhs > rhs
-                }.filter { activity.agentTokens[$0, default: 0] > 0 }, id: \.self) { id in
-                    let amount = activity.agentTokens[id, default: 0]
+                }.filter { activity.aiProviderTokens[$0, default: 0] > 0 }, id: \.self) { id in
+                    let amount = activity.aiProviderTokens[id, default: 0]
                     HStack {
-                        if showIcons, let icon = report.agents?[id]?.iconUrl, icon.hasPrefix("/api/v1/icon?") {
-                            AgentIdentityIcon(iconUrl: icon)
+                        if showIcons, let icon = report.aiProviders?[id]?.iconUrl, icon.hasPrefix("/api/v1/icon?") {
+                            AIProviderIdentityIcon(iconUrl: icon)
                         }
-                        Text(agentName(id))
+                        Text(aiProviderName(id))
                         Spacer()
                         Text(StatsFormat.count(amount)).monospacedDigit()
                         if let share = share(Double(amount), of: total) {
@@ -619,8 +619,8 @@ private struct StatsActivityDashboard: View {
         return String(format: title.localized(in: locale), change)
     }
 
-    private func agentName(_ id: String) -> String {
-        id.isEmpty ? "未记录 Agent".localized(in: locale) : report.agents?[id]?.displayName ?? id
+    private func aiProviderName(_ id: String) -> String {
+        id.isEmpty ? "未记录 AI 提供商".localized(in: locale) : report.aiProviders?[id]?.displayName ?? id
     }
 
     private func modelName(_ id: String) -> String { StatsFormat.modelName(id, locale: locale) }
@@ -655,17 +655,17 @@ private struct StatsActivityDashboard: View {
         ))
         guard mode == .tokens else { return [total] }
 
-        let byAgent = trendByAgent
-        let ids = byAgent ? activity.agentTokens.keys.sorted() : periodModelIds
+        let byAIProvider = trendByAIProvider
+        let ids = byAIProvider ? activity.aiProviderTokens.keys.sorted() : periodModelIds
         let palette = Self.tokenColors
         let groups = ids.enumerated().map { index, id in
             let values = activity.periods.map { period -> Double? in
                 if period.partial == true, period.workspaces?.isEmpty != false { return nil }
-                if byAgent { return Double(period.agentTokens?[id] ?? 0) }
+                if byAIProvider { return Double(period.aiProviderTokens?[id] ?? 0) }
                 return Double(period.models?[id]?.tokens.total ?? 0)
             }
-            return StatsActivitySeries(title: byAgent ? agentName(id) : modelName(id), plot: StatsTrendPlotSeries(
-                id: "\(byAgent ? "agent" : "model"):\(id)", color: palette[index % palette.count], values: values
+            return StatsActivitySeries(title: byAIProvider ? aiProviderName(id) : modelName(id), plot: StatsTrendPlotSeries(
+                id: "\(byAIProvider ? "aiProvider" : "model"):\(id)", color: palette[index % palette.count], values: values
             ))
         }
         return [total] + groups
@@ -744,12 +744,12 @@ private struct StatsActivityDashboard: View {
         return VStack(alignment: .leading, spacing: 8) {
             heading(title)
             if mode == .tokens {
-                Picker("趋势分组", selection: $trendByAgent) {
-                    Text("Agent").tag(true)
+                Picker("趋势分组", selection: $trendByAIProvider) {
+                    Text("提供商").tag(true)
                     Text("模型").tag(false)
                 }
                 .quartetAdaptiveSegmentedPicker()
-                .onChange(of: trendByAgent) { _, _ in hiddenSeries = [] }
+                .onChange(of: trendByAIProvider) { _, _ in hiddenSeries = [] }
             }
             if mode == .workspaces {
                 Picker("趋势指标", selection: $workspaceMetric) {

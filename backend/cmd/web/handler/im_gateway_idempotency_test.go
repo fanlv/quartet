@@ -28,7 +28,7 @@ func (r *imIdempotencyRunner) RunIteration(context.Context, string, []*chatmessa
 
 func (*imIdempotencyRunner) SessionModelID(string) string { return "" }
 
-func TestIMFirstMessageRedeliveryReusesJobAndRunsAgentOnce(t *testing.T) {
+func TestIMFirstMessageRedeliveryReusesJobAndRunsAIProviderOnce(t *testing.T) {
 	t.Setenv("LOCAL_MEMORY", t.TempDir())
 	ws := &model.Workspace{ID: "ws-im", Workdir: t.TempDir()}
 	workspaces := &createJobWorkspaceService{workspace: ws}
@@ -44,7 +44,7 @@ func TestIMFirstMessageRedeliveryReusesJobAndRunsAgentOnce(t *testing.T) {
 	}}
 	msg := &messaging.Message{Platform: messaging.PlatformLark, ChatID: "chat-1", MessageID: "msg-1", Content: "hello"}
 	mappingWithoutJob := &model.IMJobMapping{Platform: "lark", ChatID: "chat-1", WorkspaceID: ws.ID}
-	config := &model.IMSessionAgentConfig{ModelID: "model-1"}
+	config := &model.IMSessionAIProviderConfig{ModelID: "model-1"}
 
 	first, _, err := gateway.resolveJob(context.Background(), msg, nil, config, "codex")
 	if err != nil {
@@ -71,7 +71,7 @@ func TestIMFirstMessageRedeliveryReusesJobAndRunsAgentOnce(t *testing.T) {
 		SessionID:       "session-im",
 		ClientMessageID: imClientMessageID(msg),
 		Messages:        []*chatmessage.Message{chatmessage.UserMessage(msg.Content)},
-		AgentType:       "codex",
+		AIProviderType:  "codex",
 		ModelID:         config.ModelID,
 	}
 	runner := &imIdempotencyRunner{}
@@ -98,6 +98,6 @@ func TestIMFirstMessageRedeliveryReusesJobAndRunsAgentOnce(t *testing.T) {
 		t.Fatalf("redelivery SendMessage=(%#v,%v), want duplicate", duplicate, err)
 	}
 	if got := runner.calls.Load(); got != 1 {
-		t.Fatalf("Agent executions=%d, want 1", got)
+		t.Fatalf("AI Provider executions=%d, want 1", got)
 	}
 }

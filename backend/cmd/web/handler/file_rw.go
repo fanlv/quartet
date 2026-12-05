@@ -558,7 +558,7 @@ func (h *Handler) UploadFile(ctx context.Context, c *app.RequestContext) {
 	})
 }
 
-// isPathAllowedForServe checks that the file path is inside the agent's
+// isPathAllowedForServe checks that the file path is inside the AI Provider's
 // allowed filesystem region.
 //
 // Allowed roots include LOCAL_MEMORY, the uploads dir, every active workspace

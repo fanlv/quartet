@@ -29,11 +29,11 @@
   box-sizing: border-box;
 }
 
-.home-agent-loading {
+.home-ai-provider-loading {
   cursor: wait;
 }
 
-.model-tag.home-agent-empty-trigger {
+.model-tag.home-ai-provider-empty-trigger {
   max-width: none;
   appearance: none;
   border: 1px solid #fed7aa;
@@ -44,27 +44,27 @@
   line-height: 1.2;
 }
 
-.model-tag.home-agent-empty-trigger:hover {
+.model-tag.home-ai-provider-empty-trigger:hover {
   border-color: #fdba74;
   background: #ffedd5;
   color: #7c2d12;
   transform: translateY(-1px);
 }
 
-.model-tag.home-agent-empty-trigger:active {
+.model-tag.home-ai-provider-empty-trigger:active {
   transform: translateY(0);
 }
 
-.model-tag.home-agent-empty-trigger:focus-visible {
+.model-tag.home-ai-provider-empty-trigger:focus-visible {
   outline: 2px solid #f97316;
   outline-offset: 2px;
 }
 
-.home-agent-empty-icon {
+.home-ai-provider-empty-icon {
   flex: 0 0 auto;
 }
 
-.home-agent-empty-action {
+.home-ai-provider-empty-action {
   display: inline-flex;
   align-items: center;
   gap: 1px;
@@ -643,7 +643,7 @@
     margin-bottom: 20px;
   }
 
-  .model-tag.home-agent-empty-trigger {
+  .model-tag.home-ai-provider-empty-trigger {
     max-width: 100%;
   }
 

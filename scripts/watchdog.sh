@@ -11,7 +11,7 @@
 #
 #   1. It only ever *starts* the backend when the port is empty. It never sends
 #      a signal to a live process — so it can never kill the backend (nor the
-#      ACP agent / shell running underneath it) the way a restart-by-kill would.
+#      ACP AI Provider / shell running underneath it) the way a restart-by-kill would.
 #
 #   2. It requires N consecutive down-checks before acting (default 3), so the
 #      few-second port gap of a normal `make web` restart does not trip a false

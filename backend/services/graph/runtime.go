@@ -86,27 +86,27 @@ func (s *serviceImpl) StartRun(ctx context.Context, req *model.StartGraphRunRequ
 		return nil, fmt.Errorf("jobId is required")
 	}
 	now := time.Now()
-	models, agents, releaseAgentLeases, err := buildSnapshotContent(ctx, cfg, runner, nil)
+	models, aiProviders, releaseAIProviderLeases, err := buildSnapshotContent(ctx, cfg, runner, nil)
 	if err != nil {
 		return nil, err
 	}
-	defer releaseAgentLeases()
+	defer releaseAIProviderLeases()
 	run := &model.GraphRun{
 		ID:          model.NewGraphRunID(),
 		WorkflowID:  "",
 		JobID:       jobID,
 		WorkspaceID: firstNonEmpty(req.WorkspaceID, cfg.WorkspaceID, consts.DefaultWorkspaceID),
 		Status:      model.GraphRunStatusPending,
-		// BaseSnapshot keeps only the run-level metadata (model/agent content
+		// BaseSnapshot keeps only the run-level metadata (model/AI Provider content
 		// snapshots, capture time, workflow identity). Its Config is left empty:
 		// the executed config lives in Versions[0] (the "baseline" version) and
 		// is read via effectiveConfig, so storing it here too just duplicated the
 		// workflow nodes/edges/layout in run.json. Legacy runs that still carry
 		// BaseSnapshot.Config keep working through the effectiveConfig fallback.
 		BaseSnapshot: model.GraphRunSnapshot{
-			ModelSnapshots: models,
-			AgentSnapshots: agents,
-			CapturedAt:     now.UnixMilli(),
+			ModelSnapshots:      models,
+			AIProviderSnapshots: aiProviders,
+			CapturedAt:          now.UnixMilli(),
 		},
 		CurrentVersion: 1,
 		CreatedAt:      now,
@@ -120,12 +120,12 @@ func (s *serviceImpl) StartRun(ctx context.Context, req *model.StartGraphRunRequ
 		run.BaseSnapshot.WorkflowName = wf.Name
 	}
 	run.Versions = []model.GraphRunVersion{{
-		Version:        1,
-		Config:         cloneGraphConfig(cfg),
-		ModelSnapshots: models,
-		AgentSnapshots: agents,
-		Reason:         "baseline",
-		CreatedAt:      now.UnixMilli(),
+		Version:             1,
+		Config:              cloneGraphConfig(cfg),
+		ModelSnapshots:      models,
+		AIProviderSnapshots: aiProviders,
+		Reason:              "baseline",
+		CreatedAt:           now.UnixMilli(),
 	}}
 	run.Progress = initialGraphProgress(cfg)
 	run.Resume = &model.GraphResumeState{
@@ -219,7 +219,7 @@ func (s *serviceImpl) GetRunStatus(ctx context.Context, runID string) (*model.Gr
 	// Return only the event COUNT, not the events themselves. The full log used
 	// to be serialised here (hundreds of MB on a long loop) just for the client
 	// to read its length as an SSE resume cursor — the bodies were discarded.
-	// Live events arrive over the SSE stream; historical agent conversation
+	// Live events arrive over the SSE stream; historical AI Provider conversation
 	// loads per-node from session messages. A run that exists always has its
 	// runtime artifacts persisted (StartRun → persistRuntimeState), so a read or
 	// parse error here means a corrupt/truncated artifact — surface it in full
@@ -290,7 +290,7 @@ func (s *serviceImpl) ListReplayEvents(ctx context.Context, runID string, startL
 	if err != nil {
 		return nil, err
 	}
-	// Defence in depth: even though agent streaming deltas are never written to
+	// Defence in depth: even though AI Provider streaming deltas are never written to
 	// events.jsonl (isPersistableGraphEvent gates the write), a legacy log may
 	// still contain them. Drop them so replay carries only structural events.
 	filtered := resp.Events[:0]
@@ -314,7 +314,7 @@ func (s *serviceImpl) resolveStartConfig(ctx context.Context, req *model.StartGr
 	}
 	if req.Config != nil {
 		cfg := cloneGraphConfig(*req.Config)
-		if _, err := s.normalizeWorkflowAgentReferences(ctx, &cfg); err != nil {
+		if _, err := s.normalizeWorkflowAIProviderReferences(ctx, &cfg); err != nil {
 			return nil, model.GraphConfig{}, err
 		}
 		cfg.WorkspaceID = firstNonEmpty(req.WorkspaceID, cfg.WorkspaceID)
@@ -388,7 +388,7 @@ type nodeOutcome struct {
 	sessionID    string
 	usage        *usagestats.Accumulator
 	modelID      string
-	agentID      string
+	aiProviderID string
 
 	// Shell display-session fields (§ Graph Shell 默认新开 session): the captured
 	// stderr and start/finish timing used to complete the shell display session's
@@ -403,8 +403,8 @@ type nodeOutcome struct {
 
 // executeNode runs one business node against its visible variable snapshot.
 // inflowSession is the session flowing in along the node's in-edges (§3 会话血缘):
-// an Agent node with the `inherit` strategy reuses it verbatim (appending its
-// turn to the same session's message list); a `new`/unset Agent creates a fresh
+// an AI Provider node with the `inherit` strategy reuses it verbatim (appending its
+// turn to the same session's message list); a `new`/unset AI Provider creates a fresh
 // session; Shell nodes ignore it (the scheduler passes the inflow through as the
 // Shell's outflow).
 //
@@ -413,23 +413,23 @@ type nodeOutcome struct {
 // substitution for Prompt and onto both the substitution and the
 // environment for Shell, without being persisted into the node's snapshot.
 //
-// notify is called once with the opened session id as soon as an Agent node has
-// created/forked its session and BEFORE the agent runs. The scheduler uses it
+// notify is called once with the opened session id as soon as an AI Provider node has
+// created/forked its session and BEFORE the AI Provider runs. The scheduler uses it
 // to surface the node's session in the UI the instant work starts (eager
-// session visibility) instead of only after the agent replies. It is nil-safe
+// session visibility) instead of only after the AI Provider replies. It is nil-safe
 // and unused by Shell nodes (their display session is minted at enqueue time).
 func (s *serviceImpl) executeNode(ctx context.Context, run *model.GraphRun, node model.GraphNode, key model.GraphInstanceKey, vars map[string]string, disabled map[string]struct{}, runner Runner, inflowSession string, loopVars map[string]string, notify func(sessionID string)) (nodeOutcome, error) {
-	agentBinding := agentBindingForVersion(run, key, node.ID)
-	if agentBinding == nil && isAgent(node.Type) &&
+	aiProviderBinding := aiProviderBindingForVersion(run, key, node.ID)
+	if aiProviderBinding == nil && isAIProvider(node.Type) &&
 		node.Config.SessionStrategy != model.GraphSessionStrategyInherit {
-		if resolver, ok := runner.(LegacyAgentBindingResolver); ok {
+		if resolver, ok := runner.(LegacyAIProviderBindingResolver); ok {
 			var err error
-			agentBinding, err = resolver.ResolveLegacyAgentBinding(ctx, node.Config.AgentType)
+			aiProviderBinding, err = resolver.ResolveLegacyAIProviderBinding(ctx, node.Config.AIProviderType)
 			if err != nil {
 				return nodeOutcome{}, fmt.Errorf(
-					"Graph node %q cannot restore Agent %q: %w",
+					"Graph node %q cannot restore AI Provider %q: %w",
 					node.ID,
-					node.Config.AgentType,
+					node.Config.AIProviderType,
 					err,
 				)
 			}
@@ -443,11 +443,11 @@ func (s *serviceImpl) executeNode(ctx context.Context, run *model.GraphRun, node
 		prompt += buildOutputProtocolSuffix(node.Config.OutputVariables)
 		prompt = substituteVariables(prompt, mergeLoopVars(vars, loopVars), disabled)
 		overrides := &model.SessionOverrides{
-			AgentType:       node.Config.AgentType,
-			AgentBinding:    agentBinding,
-			ModelID:         node.Config.ModelID,
-			ACPMode:         node.Config.ACPMode,
-			ACPThoughtLevel: node.Config.ACPThoughtLevel,
+			AIProviderType:    node.Config.AIProviderType,
+			AIProviderBinding: aiProviderBinding,
+			ModelID:           node.Config.ModelID,
+			ACPMode:           node.Config.ACPMode,
+			ACPThoughtLevel:   node.Config.ACPThoughtLevel,
 		}
 		// Hard-stop resume (§5 硬停续跑复用会话): reuse the interrupted node's own
 		// session and re-run it with a bare "继续" turn — the user's mid-run edits
@@ -470,17 +470,17 @@ func (s *serviceImpl) executeNode(ctx context.Context, run *model.GraphRun, node
 			},
 		}
 		// Persist the rendered prompt as the session's user message NOW — before
-		// the agent subprocess spawns and starts replying — so the Chat sidebar
+		// the AI Provider subprocess spawns and starts replying — so the Chat sidebar
 		// shows the auto-sent prompt the instant the node starts instead of
-		// sitting blank through agent warmup. Only for `new`/unset strategy: an
+		// sitting blank through AI Provider warmup. Only for `new`/unset strategy: an
 		// `inherit` session is a continuation whose extra up-front write would
 		// drift the ACP fingerprint and force a needless subprocess reset every
 		// turn. Skip an empty prompt (a degenerate node) so we never leave an
 		// orphan blank user bubble on disk. On success, tag the in-memory copy
-		// handed to the agent with KeyPrePersisted so its BeginRun skips the
+		// handed to the AI Provider with KeyPrePersisted so its BeginRun skips the
 		// re-append (chatctx.BeginRun); the tag rides only the in-memory copy and
 		// never reaches disk. Best-effort: a record failure logs and falls back
-		// to the agent's own in-Run persistence (message just shows a bit later).
+		// to the AI Provider's own in-Run persistence (message just shows a bit later).
 		if carrySession == "" && node.Config.SessionStrategy != model.GraphSessionStrategyInherit && strings.TrimSpace(prompt) != "" {
 			if recorder, ok := runner.(PromptUserMessageRecorder); ok {
 				if err := recorder.RecordPromptUserMessage(ctx, run.JobID, sessionID, prompt, startedAt); err != nil {
@@ -491,7 +491,7 @@ func (s *serviceImpl) executeNode(ctx context.Context, run *model.GraphRun, node
 			}
 		}
 		// Announce the session the instant it exists so the UI lists it (and its
-		// just-persisted user message) while the agent is still replying, rather
+		// just-persisted user message) while the AI Provider is still replying, rather
 		// than only after the node completes. Non-blocking on the scheduler side;
 		// see scheduler.handleSessionOpened.
 		if notify != nil {
@@ -500,8 +500,8 @@ func (s *serviceImpl) executeNode(ctx context.Context, run *model.GraphRun, node
 		result := s.runPromptWithRetries(ctx, run.ID, run.JobID, sessionID, node.ID, key, runner, []*chatmessage.Message{userMsg})
 		outcome := nodeOutcome{
 			output: result.handler.AccumulatedContent(), sessionID: sessionID, usage: result.usage,
-			modelID: firstNonEmpty(runner.SessionModelID(sessionID), node.Config.ModelID),
-			agentID: usagestats.SessionAgentID(runner, sessionID),
+			modelID:      firstNonEmpty(runner.SessionModelID(sessionID), node.Config.ModelID),
+			aiProviderID: usagestats.SessionAIProviderID(runner, sessionID),
 		}
 		if result.err != nil {
 			return outcome, withGraphRetryCount(result.err, result.retryCount)
@@ -528,11 +528,11 @@ func (s *serviceImpl) executeNode(ctx context.Context, run *model.GraphRun, node
 // opened session so the scheduler can park the run waiting for human input.
 func (s *serviceImpl) executeClarifyNode(ctx context.Context, run *model.GraphRun, node model.GraphNode, key model.GraphInstanceKey, vars map[string]string, disabled map[string]struct{}, runner Runner, inflowSession string, loopVars map[string]string, notify func(sessionID string)) (nodeOutcome, error) {
 	overrides := &model.SessionOverrides{
-		AgentType:       node.Config.AgentType,
-		AgentBinding:    agentBindingForVersion(run, key, node.ID),
-		ModelID:         node.Config.ModelID,
-		ACPMode:         node.Config.ACPMode,
-		ACPThoughtLevel: node.Config.ACPThoughtLevel,
+		AIProviderType:    node.Config.AIProviderType,
+		AIProviderBinding: aiProviderBindingForVersion(run, key, node.ID),
+		ModelID:           node.Config.ModelID,
+		ACPMode:           node.Config.ACPMode,
+		ACPThoughtLevel:   node.Config.ACPThoughtLevel,
 	}
 	sessionID, err := openNodeSession(ctx, runner, run.JobID, node, inflowSession, overrides, "")
 	if err != nil {
@@ -573,8 +573,8 @@ func (s *serviceImpl) executeClarifyNode(ctx context.Context, run *model.GraphRu
 	result := s.runPromptWithRetries(ctx, run.ID, run.JobID, sessionID, node.ID, key, runner, []*chatmessage.Message{userMsg})
 	outcome := nodeOutcome{
 		output: result.handler.AccumulatedContent(), sessionID: sessionID, usage: result.usage,
-		modelID: firstNonEmpty(runner.SessionModelID(sessionID), node.Config.ModelID),
-		agentID: usagestats.SessionAgentID(runner, sessionID),
+		modelID:      firstNonEmpty(runner.SessionModelID(sessionID), node.Config.ModelID),
+		aiProviderID: usagestats.SessionAIProviderID(runner, sessionID),
 	}
 	if result.err != nil {
 		return outcome, withGraphRetryCount(result.err, result.retryCount)
@@ -589,7 +589,7 @@ func (s *serviceImpl) executeClarifyNode(ctx context.Context, run *model.GraphRu
 	return outcome, nil
 }
 
-func agentBindingForVersion(run *model.GraphRun, key model.GraphInstanceKey, nodeID string) *model.AgentRuntimeBinding {
+func aiProviderBindingForVersion(run *model.GraphRun, key model.GraphInstanceKey, nodeID string) *model.AIProviderRuntimeBinding {
 	if run == nil {
 		return nil
 	}
@@ -598,28 +598,28 @@ func agentBindingForVersion(run *model.GraphRun, key model.GraphInstanceKey, nod
 		if candidate.Version != version {
 			continue
 		}
-		snapshot, ok := candidate.AgentSnapshots[nodeID]
-		if !ok || snapshot.AgentID == "" || snapshot.Revision == "" ||
+		snapshot, ok := candidate.AIProviderSnapshots[nodeID]
+		if !ok || snapshot.AIProviderID == "" || snapshot.Revision == "" ||
 			snapshot.RuntimeKey == "" || snapshot.Definition.ACPProgram == "" {
 			return nil
 		}
-		return &model.AgentRuntimeBinding{
-			AgentID:    snapshot.AgentID,
-			Revision:   snapshot.Revision,
-			RuntimeKey: snapshot.RuntimeKey,
-			Definition: snapshot.Definition,
+		return &model.AIProviderRuntimeBinding{
+			AIProviderID: snapshot.AIProviderID,
+			Revision:     snapshot.Revision,
+			RuntimeKey:   snapshot.RuntimeKey,
+			Definition:   snapshot.Definition,
 		}
 	}
-	snapshot, ok := run.BaseSnapshot.AgentSnapshots[nodeID]
-	if !ok || snapshot.AgentID == "" || snapshot.Revision == "" ||
+	snapshot, ok := run.BaseSnapshot.AIProviderSnapshots[nodeID]
+	if !ok || snapshot.AIProviderID == "" || snapshot.Revision == "" ||
 		snapshot.RuntimeKey == "" || snapshot.Definition.ACPProgram == "" {
 		return nil
 	}
-	return &model.AgentRuntimeBinding{
-		AgentID:    snapshot.AgentID,
-		Revision:   snapshot.Revision,
-		RuntimeKey: snapshot.RuntimeKey,
-		Definition: snapshot.Definition,
+	return &model.AIProviderRuntimeBinding{
+		AIProviderID: snapshot.AIProviderID,
+		Revision:     snapshot.Revision,
+		RuntimeKey:   snapshot.RuntimeKey,
+		Definition:   snapshot.Definition,
 	}
 }
 
@@ -658,16 +658,16 @@ func resumeCarrySession(run *model.GraphRun, key model.GraphInstanceKey, node mo
 	return firstNonEmpty(archived.DisplaySessionID, archived.SessionID)
 }
 
-// openNodeSession opens the session an Agent-class node executes against per its
+// openNodeSession opens the session an AI Provider-class node executes against per its
 // declared strategy (§3 会话血缘). `inherit` REUSES the inflow session verbatim:
 // the node appends its turn to the SAME session's message list, continuing one
 // continuous conversation (no fork, no history copy). `new` (or unset) mints a
 // fresh session. An `inherit` declaration with no inflow session is a node
-// failure — it means an upstream Agent was expected but none ran (the validator
-// forbids this statically for the first Agent on a start chain, so at runtime it
+// failure — it means an upstream AI Provider was expected but none ran (the validator
+// forbids this statically for the first AI Provider on a start chain, so at runtime it
 // can only arise from a reset/pruned upstream).
 //
-// 循环跨轮语义（§3 不轮间隔离 / B 跨轮连续）: a loop body whose first Agent is
+// 循环跨轮语义（§3 不轮间隔离 / B 跨轮连续）: a loop body whose first AI 提供商 is
 // `inherit` reuses the session flowing into the container; because finishIteration
 // carries the round-end session forward as the next round's inflow, every
 // iteration appends to the SAME session — one continuous conversation spanning all
@@ -957,7 +957,7 @@ func (s *serviceImpl) persistRuntimeState(ctx context.Context, run *model.GraphR
 // It is double-path: structural events are persisted to events.jsonl (so
 // resume, audit, and post-restart SSE replay can rebuild the run) AND published
 // to the live in-memory buffer (so connected SSE readers get it in real time).
-// Agent streaming deltas are published only (never persisted — the authoritative
+// AI Provider streaming deltas are published only (never persisted — the authoritative
 // conversation lives in each node's session messages.jsonl); isPersistableGraphEvent
 // gates the disk write. The same event object — identical ID and CreatedAt —
 // flows to both paths, so a client that sees the live copy and a client that
@@ -1109,7 +1109,7 @@ func hookResultFromEvent(ev model.GraphEvent) model.GraphHookResult {
 }
 
 // isPersistableGraphEvent reports whether an event should be written to
-// events.jsonl. Agent streaming deltas are never persisted — the authoritative
+// events.jsonl. AI Provider streaming deltas are never persisted — the authoritative
 // conversation already lives in each node's session messages.jsonl, and
 // persisting per-token deltas would let events.jsonl grow without bound on long
 // loops. Everything else (structural lifecycle / edge / loop / progress / log /
@@ -1118,12 +1118,12 @@ func hookResultFromEvent(ev model.GraphEvent) model.GraphHookResult {
 // types) means a newly added structural event type defaults to persisted.
 func isPersistableGraphEvent(typ model.GraphEventType) bool {
 	switch typ {
-	case model.GraphEventTypeAgentMessageStart, model.GraphEventTypeAgentMessageDelta,
-		model.GraphEventTypeAgentMessageEnd, model.GraphEventTypeAgentThoughtStart,
-		model.GraphEventTypeAgentThoughtDelta, model.GraphEventTypeAgentThoughtEnd,
-		model.GraphEventTypeAgentToolStart, model.GraphEventTypeAgentToolArgs,
-		model.GraphEventTypeAgentToolResult, model.GraphEventTypeAgentToolEnd,
-		model.GraphEventTypeAgentTokenUsage:
+	case model.GraphEventTypeAIProviderMessageStart, model.GraphEventTypeAIProviderMessageDelta,
+		model.GraphEventTypeAIProviderMessageEnd, model.GraphEventTypeAIProviderThoughtStart,
+		model.GraphEventTypeAIProviderThoughtDelta, model.GraphEventTypeAIProviderThoughtEnd,
+		model.GraphEventTypeAIProviderToolStart, model.GraphEventTypeAIProviderToolArgs,
+		model.GraphEventTypeAIProviderToolResult, model.GraphEventTypeAIProviderToolEnd,
+		model.GraphEventTypeAIProviderTokenUsage:
 		return false
 	default:
 		return true
@@ -1146,7 +1146,7 @@ func (s *serviceImpl) recordUsageSnapshot(run *model.GraphRun, key model.GraphIn
 	}
 	eventID := fmt.Sprintf("graph:%s:%s:started:%d", run.ID, instanceKeyString(key), startedAt)
 	snap := outcome.usage.SnapshotWithEventID(eventID, workspaceID, outcome.modelID, finishedAtMs, durationMs)
-	snap.AgentID = outcome.agentID
+	snap.AIProviderID = outcome.aiProviderID
 	snap.SessionID = outcome.sessionID
 	recorder.Record(snap)
 }
@@ -1262,10 +1262,10 @@ func cloneGraphRun(in *model.GraphRun) *model.GraphRun {
 			out.BaseSnapshot.ModelSnapshots[k] = v
 		}
 	}
-	if in.BaseSnapshot.AgentSnapshots != nil {
-		out.BaseSnapshot.AgentSnapshots = make(map[string]model.GraphAgentSnapshot, len(in.BaseSnapshot.AgentSnapshots))
-		for k, v := range in.BaseSnapshot.AgentSnapshots {
-			out.BaseSnapshot.AgentSnapshots[k] = v
+	if in.BaseSnapshot.AIProviderSnapshots != nil {
+		out.BaseSnapshot.AIProviderSnapshots = make(map[string]model.GraphAIProviderSnapshot, len(in.BaseSnapshot.AIProviderSnapshots))
+		for k, v := range in.BaseSnapshot.AIProviderSnapshots {
+			out.BaseSnapshot.AIProviderSnapshots[k] = v
 		}
 	}
 	if in.Versions != nil {
@@ -1311,7 +1311,7 @@ type graphEventHandler struct {
 	// content bubble instead of emitting it as its own ordered entry, and the
 	// frontend's mergeMessages then appends every live thought bubble to the
 	// END of the conversation on reload. Tracking the last-started id (matching
-	// backend/services/job agentEventHandler's single-id semantics) keeps thought and
+	// backend/services/job aiProviderEventHandler's single-id semantics) keeps thought and
 	// content correlatable across live SSE and history reload.
 	lastStartedID     string
 	currentMessageBuf strings.Builder
@@ -1365,9 +1365,9 @@ func (h *graphEventHandler) timestampLocked() int64 {
 	return ts
 }
 
-// appendEventLocked publishes a streaming agent event (message/thought/tool
+// appendEventLocked publishes a streaming AI Provider event (message/thought/tool
 // deltas) to the run's in-memory event buffer for real-time SSE delivery. These
-// events are NEVER persisted: the authoritative agent conversation already
+// events are NEVER persisted: the authoritative AI Provider conversation already
 // lives in each node's session messages.jsonl, so persisting the per-token
 // deltas here would duplicate it and let events.jsonl grow without bound on
 // long loops. A missing buffer (run not active in this process) drops the
@@ -1399,7 +1399,7 @@ func (h *graphEventHandler) OnMessageStart() error {
 	h.msgID = uuid.NewString()
 	h.lastStartedID = h.msgID
 	h.currentMessageBuf.Reset()
-	h.appendEventLocked(model.GraphEventTypeAgentMessageStart, "agent message started", map[string]string{"messageId": h.msgID}, h.timestampLocked())
+	h.appendEventLocked(model.GraphEventTypeAIProviderMessageStart, "AI Provider message started", map[string]string{"messageId": h.msgID}, h.timestampLocked())
 	return nil
 }
 
@@ -1408,7 +1408,7 @@ func (h *graphEventHandler) OnMessageDelta(content string) error {
 	defer h.mu.Unlock()
 	h.content.WriteString(content)
 	h.currentMessageBuf.WriteString(content)
-	h.appendEventLocked(model.GraphEventTypeAgentMessageDelta, content, map[string]string{"messageId": h.msgID, "delta": content}, time.Now().UnixMilli())
+	h.appendEventLocked(model.GraphEventTypeAIProviderMessageDelta, content, map[string]string{"messageId": h.msgID, "delta": content}, time.Now().UnixMilli())
 	return nil
 }
 
@@ -1419,7 +1419,7 @@ func (h *graphEventHandler) OnMessageEnd() error {
 		h.usage.OnAssistantText(h.ctx, h.currentMessageBuf.String())
 	}
 	h.currentMessageBuf.Reset()
-	h.appendEventLocked(model.GraphEventTypeAgentMessageEnd, "agent message ended", map[string]string{"messageId": h.msgID}, h.timestampLocked())
+	h.appendEventLocked(model.GraphEventTypeAIProviderMessageEnd, "AI Provider message ended", map[string]string{"messageId": h.msgID}, h.timestampLocked())
 	return nil
 }
 func (h *graphEventHandler) LastMessageID() string {
@@ -1433,14 +1433,14 @@ func (h *graphEventHandler) OnThoughtStart() error {
 	h.thoughtID = uuid.NewString()
 	h.lastStartedID = h.thoughtID
 	h.currentMessageBuf.Reset()
-	h.appendEventLocked(model.GraphEventTypeAgentThoughtStart, "agent thought started", map[string]string{"messageId": h.thoughtID}, h.timestampLocked())
+	h.appendEventLocked(model.GraphEventTypeAIProviderThoughtStart, "AI Provider thought started", map[string]string{"messageId": h.thoughtID}, h.timestampLocked())
 	return nil
 }
 func (h *graphEventHandler) OnThoughtDelta(content string) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.currentMessageBuf.WriteString(content)
-	h.appendEventLocked(model.GraphEventTypeAgentThoughtDelta, content, map[string]string{"messageId": h.thoughtID, "delta": content}, time.Now().UnixMilli())
+	h.appendEventLocked(model.GraphEventTypeAIProviderThoughtDelta, content, map[string]string{"messageId": h.thoughtID, "delta": content}, time.Now().UnixMilli())
 	return nil
 }
 func (h *graphEventHandler) OnThoughtEnd() error {
@@ -1450,7 +1450,7 @@ func (h *graphEventHandler) OnThoughtEnd() error {
 		h.usage.OnThoughtText(h.ctx, h.currentMessageBuf.String())
 	}
 	h.currentMessageBuf.Reset()
-	h.appendEventLocked(model.GraphEventTypeAgentThoughtEnd, "agent thought ended", map[string]string{"messageId": h.thoughtID}, h.timestampLocked())
+	h.appendEventLocked(model.GraphEventTypeAIProviderThoughtEnd, "AI Provider thought ended", map[string]string{"messageId": h.thoughtID}, h.timestampLocked())
 	return nil
 }
 func (h *graphEventHandler) OnToolCallStart(id, name string) error {
@@ -1460,7 +1460,7 @@ func (h *graphEventHandler) OnToolCallStart(id, name string) error {
 	if h.usage != nil {
 		h.usage.OnToolCallStart(id, name, now)
 	}
-	h.appendEventLocked(model.GraphEventTypeAgentToolStart, "tool call started", map[string]string{
+	h.appendEventLocked(model.GraphEventTypeAIProviderToolStart, "tool call started", map[string]string{
 		"toolCallId": id,
 		"toolName":   name,
 		"status":     string(model.ToolCallStatusProcessing),
@@ -1477,7 +1477,7 @@ func (h *graphEventHandler) OnToolCallArgs(id, args string, replace bool) error 
 			h.usage.OnToolCallArgsDelta(id, args)
 		}
 	}
-	h.appendEventLocked(model.GraphEventTypeAgentToolArgs, args, map[string]string{
+	h.appendEventLocked(model.GraphEventTypeAIProviderToolArgs, args, map[string]string{
 		"toolCallId": id,
 		"delta":      args,
 		"replace":    strconv.FormatBool(replace),
@@ -1492,7 +1492,7 @@ func (h *graphEventHandler) OnToolCallResult(id, content string, success bool) e
 	if !success {
 		status = model.ToolCallStatusError
 	}
-	h.appendEventLocked(model.GraphEventTypeAgentToolResult, content, map[string]string{
+	h.appendEventLocked(model.GraphEventTypeAIProviderToolResult, content, map[string]string{
 		"toolCallId": id,
 		"delta":      content,
 		"status":     string(status),
@@ -1510,7 +1510,7 @@ func (h *graphEventHandler) OnToolCallEnd(id string, success bool) error {
 	if !success {
 		status = model.ToolCallStatusError
 	}
-	h.appendEventLocked(model.GraphEventTypeAgentToolEnd, "tool call ended", map[string]string{
+	h.appendEventLocked(model.GraphEventTypeAIProviderToolEnd, "tool call ended", map[string]string{
 		"toolCallId": id,
 		"status":     string(status),
 	}, now)
@@ -1519,7 +1519,7 @@ func (h *graphEventHandler) OnToolCallEnd(id string, success bool) error {
 func (h *graphEventHandler) OnToolCallInterrupted(id string, reason string) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	h.appendEventLocked(model.GraphEventTypeAgentToolEnd, "tool call interrupted", map[string]string{
+	h.appendEventLocked(model.GraphEventTypeAIProviderToolEnd, "tool call interrupted", map[string]string{
 		"toolCallId":        id,
 		"status":            string(model.ToolCallStatusPlaceholder),
 		"placeholderReason": reason,
@@ -1537,7 +1537,7 @@ func (h *graphEventHandler) OnToolCallStitched(id string, content string, succes
 	if !success {
 		status = model.ToolCallStatusError
 	}
-	h.appendEventLocked(model.GraphEventTypeAgentToolResult, content, map[string]string{
+	h.appendEventLocked(model.GraphEventTypeAIProviderToolResult, content, map[string]string{
 		"toolCallId":      id,
 		"delta":           content,
 		"status":          string(status),
@@ -1553,7 +1553,7 @@ func (h *graphEventHandler) OnTokenUsage(totalTokens int, estimated bool) error 
 	if h.usage != nil {
 		h.usage.SetEstimatedUsage(totalTokens)
 	}
-	h.appendEventLocked(model.GraphEventTypeAgentTokenUsage, "token usage updated", map[string]string{
+	h.appendEventLocked(model.GraphEventTypeAIProviderTokenUsage, "token usage updated", map[string]string{
 		"totalTokens": fmt.Sprintf("%d", totalTokens),
 		"estimated":   strconv.FormatBool(estimated),
 	}, time.Now().UnixMilli())
@@ -1574,14 +1574,14 @@ func (h *graphEventHandler) OnError(err error) {
 		return
 	}
 	if ctxErr := h.ctx.Err(); ctxErr != nil {
-		logger.Debugf(h.ctx, "[graphEventHandler] context done, suppressing agent error event: runId=%s nodeId=%s ctxErr=%v err=%v",
+		logger.Debugf(h.ctx, "[graphEventHandler] context done, suppressing AI Provider error event: runId=%s nodeId=%s ctxErr=%v err=%v",
 			h.runID, h.nodeID, ctxErr, err)
 		return
 	}
-	logger.Errorf(h.ctx, "[graphEventHandler] agent error: runId=%s nodeId=%s err=%v", h.runID, h.nodeID, err)
+	logger.Errorf(h.ctx, "[graphEventHandler] AI Provider error: runId=%s nodeId=%s err=%v", h.runID, h.nodeID, err)
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	h.appendEventLocked(model.GraphEventTypeError, err.Error(), map[string]string{"agentError": "true"}, time.Now().UnixMilli())
+	h.appendEventLocked(model.GraphEventTypeError, err.Error(), map[string]string{"aiProviderError": "true"}, time.Now().UnixMilli())
 }
 
 func (h *graphEventHandler) AccumulatedContent() string {

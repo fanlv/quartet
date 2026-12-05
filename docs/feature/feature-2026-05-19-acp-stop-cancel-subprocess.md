@@ -8,14 +8,14 @@ Interactive 模式下：用户发消息 → 点 Stop → 再发新消息 → 新
 
 ```
 21:30:46 [job.lifecycle] run starting: jobId=... action=send_message
-21:30:49 [acp] agent ready: acpSession=ef5bd284...
+21:30:49 [acp] aiProvider ready: acpSession=ef5bd284...
 21:31:00 [acp] run context cancelled, notifying subprocess
 21:31:01 [job.lifecycle] run stopped: jobId=... runOutcome=stopped
 21:31:14 [job.lifecycle] run starting: jobId=... action=send_message
 21:31:14 [job.lifecycle] run finished: jobId=... runOutcome=completed  ← 0秒完成，无输出
 ```
 
-第二轮 run 复用了缓存的 ACPAgent，cancel 通知也发了，但子进程的 Prompt 秒回空内容。
+第二轮 run 复用了缓存的 ACPAIProvider，cancel 通知也发了，但子进程的 Prompt 秒回空内容。
 
 ## 根因分析
 
@@ -87,7 +87,7 @@ Run() 在 `reconnectIfNeeded` 之后、`snapshotTransport` 之前检查 `needSes
 
 ## 影响范围
 
-- 文件：`services/agent/acp/agent.go`
+- 文件：`services/ai-provider/acp/ai_provider.go`
 - 新增字段：`needSessionReset atomic.Bool`
 - 仅影响 context 被取消（用户 Stop / 超时）后的下一次 Run 路径
 - 不改变 executor / JobRunner 接口抽象

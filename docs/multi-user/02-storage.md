@@ -6,7 +6,7 @@
 
 ```text
 $LOCAL_MEMORY/
-├── agent/           ← 全局：settings, models, prompts, templates, scripts, schedules, usage_stats
+├── aiProvider/           ← 全局：settings, models, prompts, templates, scripts, schedules, usage_stats
 ├── workspaces/      ← 全局：所有 workspace/job/session 数据
 ├── user_input/      ← 全局：用户输入日志
 ├── im/              ← 全局：IM 消息映射与数据
@@ -31,7 +31,7 @@ $LOCAL_MEMORY/
 ├── users/                           ← 用户数据根目录
 │   ├── users.db                     ← SQLite：users 表、refresh_tokens 表、job_shares 表、public_shares 表、im_bindings 表（见 06-sharing.md）
 │   └── {userID}/                    ← 每用户独立目录
-│       ├── agent/
+│       ├── aiProvider/
 │       │   ├── settings.json        ← 用户个人设置
 │       │   ├── models.json          ← 用户私有模型（叠加全局）
 │       │   ├── recent_dirs.json
@@ -50,7 +50,7 @@ $LOCAL_MEMORY/
 │       ├── uploads/                 ← 上传文件
 │       └── wechat/                  ← 微信账号
 │
-├── agent/                           ← 单用户模式保留（兼容）
+├── aiProvider/                           ← 单用户模式保留（兼容）
 ├── workspaces/                      ← 单用户模式保留（兼容）
 ├── user_input/                      ← 单用户模式保留（兼容）
 ├── im/                              ← 单用户模式保留（兼容）
@@ -68,16 +68,16 @@ $LOCAL_MEMORY/
 
 | 函数 | 单用户路径 | 多用户路径 |
 |---|---|---|
-| `AgentDir` | `$LOCAL_MEMORY/agent/` | `$LOCAL_MEMORY/users/{userID}/agent/` |
-| `ModelsConfigFile` | `$LOCAL_MEMORY/agent/models.json` | `$LOCAL_MEMORY/users/{userID}/agent/models.json` |
-| `SettingsConfigFile` | `$LOCAL_MEMORY/agent/settings.json` | `$LOCAL_MEMORY/users/{userID}/agent/settings.json` |
-| `RecentDirsFile` | `$LOCAL_MEMORY/agent/recent_dirs.json` | `$LOCAL_MEMORY/users/{userID}/agent/recent_dirs.json` |
-| `PromptsDir` | `$LOCAL_MEMORY/agent/prompts/` | `$LOCAL_MEMORY/users/{userID}/agent/prompts/` |
-| `TemplatesDir` | `$LOCAL_MEMORY/agent/templates/` | `$LOCAL_MEMORY/users/{userID}/agent/templates/` |
-| `ScriptsDir` | `$LOCAL_MEMORY/agent/scripts/` | `$LOCAL_MEMORY/users/{userID}/agent/scripts/` |
-| `ShellTempDir` | `$LOCAL_MEMORY/agent/tmp/shell/` | `$LOCAL_MEMORY/users/{userID}/agent/tmp/shell/` |
-| `SchedulesDir` | `$LOCAL_MEMORY/agent/schedules/` | `$LOCAL_MEMORY/users/{userID}/agent/schedules/` |
-| `UsageStatsDir` | `$LOCAL_MEMORY/agent/usage_stats/` | `$LOCAL_MEMORY/users/{userID}/agent/usage_stats/` |
+| `AIProviderDir` | `$LOCAL_MEMORY/ai-provider/` | `$LOCAL_MEMORY/users/{userID}/ai-provider/` |
+| `ModelsConfigFile` | `$LOCAL_MEMORY/ai-provider/models.json` | `$LOCAL_MEMORY/users/{userID}/ai-provider/models.json` |
+| `SettingsConfigFile` | `$LOCAL_MEMORY/ai-provider/settings.json` | `$LOCAL_MEMORY/users/{userID}/ai-provider/settings.json` |
+| `RecentDirsFile` | `$LOCAL_MEMORY/ai-provider/recent_dirs.json` | `$LOCAL_MEMORY/users/{userID}/ai-provider/recent_dirs.json` |
+| `PromptsDir` | `$LOCAL_MEMORY/ai-provider/prompts/` | `$LOCAL_MEMORY/users/{userID}/ai-provider/prompts/` |
+| `TemplatesDir` | `$LOCAL_MEMORY/ai-provider/templates/` | `$LOCAL_MEMORY/users/{userID}/ai-provider/templates/` |
+| `ScriptsDir` | `$LOCAL_MEMORY/ai-provider/scripts/` | `$LOCAL_MEMORY/users/{userID}/ai-provider/scripts/` |
+| `ShellTempDir` | `$LOCAL_MEMORY/ai-provider/tmp/shell/` | `$LOCAL_MEMORY/users/{userID}/ai-provider/tmp/shell/` |
+| `SchedulesDir` | `$LOCAL_MEMORY/ai-provider/schedules/` | `$LOCAL_MEMORY/users/{userID}/ai-provider/schedules/` |
+| `UsageStatsDir` | `$LOCAL_MEMORY/ai-provider/usage_stats/` | `$LOCAL_MEMORY/users/{userID}/ai-provider/usage_stats/` |
 | `LocalWorkspacesDir` | `$LOCAL_MEMORY/workspaces/` | `$LOCAL_MEMORY/users/{userID}/workspaces/` |
 | `UserInputDir` | `$LOCAL_MEMORY/user_input/` | `$LOCAL_MEMORY/users/{userID}/user_input/` |
 | `IMJobMappingDir` | `$LOCAL_MEMORY/im/mappings/` | `$LOCAL_MEMORY/users/{userID}/im/mappings/` |
@@ -182,7 +182,7 @@ SQLite 选型理由：
 
 1. **初始化 SQLite**：创建 `$LOCAL_MEMORY/users/users.db`，执行表结构初始化
 2. **检测旧数据**：检查以下任一旧单用户目录是否存在（任一存在即判定为有旧数据需要迁移）：
-   - `$LOCAL_MEMORY/agent/`
+   - `$LOCAL_MEMORY/ai-provider/`
    - `$LOCAL_MEMORY/workspaces/`
    - `$LOCAL_MEMORY/user_input/`
    - `$LOCAL_MEMORY/im/`
@@ -199,11 +199,11 @@ SQLite 选型理由：
 6. **执行迁移**（在备份完成后自动触发，每完成一步更新 `.migration_pending` 中的 `stage` 字段；启动时若发现 `.migration_pending` 存在则基于 `stage` 继续未完成的步骤）：
    - `stage: "backup_done"` — 备份完成
    - 创建 `$LOCAL_MEMORY/users/{adminUserID}/` 目录
-   - **先复制** `$LOCAL_MEMORY/agent/models.json` 到 `$LOCAL_MEMORY/global/models.json`（须在移动 agent/ 之前完成）
+   - **先复制** `$LOCAL_MEMORY/ai-provider/models.json` 到 `$LOCAL_MEMORY/global/models.json`（须在移动 AI 提供商/ 之前完成）
    - `stage: "models_copied"` — 全局模型已复制
-   - 移动 `$LOCAL_MEMORY/agent/` → `$LOCAL_MEMORY/users/{adminUserID}/agent/`
-   - **删除** `$LOCAL_MEMORY/users/{adminUserID}/agent/models.json`（旧模型只保留在 global，避免 admin 私有模型覆盖全局，详见 05-settings.md 模型合并策略）
-   - `stage: "agent_moved"` — agent 目录已迁移
+   - 移动 `$LOCAL_MEMORY/ai-provider/` → `$LOCAL_MEMORY/users/{adminUserID}/ai-provider/`
+   - **删除** `$LOCAL_MEMORY/users/{adminUserID}/ai-provider/models.json`（旧模型只保留在 global，避免 admin 私有模型覆盖全局，详见 05-settings.md 模型合并策略）
+   - `stage: "ai_provider_moved"` — AI 提供商目录已迁移
    - 移动 `$LOCAL_MEMORY/workspaces/` → `$LOCAL_MEMORY/users/{adminUserID}/workspaces/`
    - `stage: "workspaces_moved"` — workspaces 已迁移
    - 移动 `$LOCAL_MEMORY/user_input/` → `$LOCAL_MEMORY/users/{adminUserID}/user_input/`

@@ -39,15 +39,15 @@ const categoryDefs = [
     ],
   },
   {
-    key: 'agents',
-    labelKey: 'settings.categories.agents',
+    key: 'aiProviders',
+    labelKey: 'settings.categories.aiProviders',
     icon: '📦',
     tabs: [
-      { key: 'agents', labelKey: 'settings.agentManagement.tabs.catalog', anyPermissions: ['agent.manage'] },
-      { key: 'codex', labelKey: 'settings.codexAccounts.title', anyPermissions: ['agent.manage'] },
-      { key: 'agent-env', labelKey: 'settings.agentManagement.tabs.env', anyPermissions: ['agent.manage'] },
-      { key: 'agent-defaults', labelKey: 'settings.agentManagement.tabs.defaults', anyPermissions: ['agent.manage'] },
-      { key: 'agent-roles', labelKey: 'settings.agentManagement.tabs.roles', anyPermissions: ['agent.manage'] },
+      { key: 'aiProviders', labelKey: 'settings.aiProviderManagement.tabs.catalog', anyPermissions: ['ai-provider.manage'] },
+      { key: 'codex', labelKey: 'settings.codexAccounts.title', anyPermissions: ['ai-provider.manage'] },
+      { key: 'ai-provider-env', labelKey: 'settings.aiProviderManagement.tabs.env', anyPermissions: ['ai-provider.manage'] },
+      { key: 'ai-provider-defaults', labelKey: 'settings.aiProviderManagement.tabs.defaults', anyPermissions: ['ai-provider.manage'] },
+      { key: 'ai-provider-roles', labelKey: 'settings.aiProviderManagement.tabs.roles', anyPermissions: ['ai-provider.manage'] },
     ],
   },
   {
@@ -80,7 +80,7 @@ interface SettingsProps {
   onSettingsChanged?: () => void;
   initialTab?: SettingsTab;
   /** Active workspace, used by the Skill tab to scope project-level skills to
-   *  the directory agents actually run in. */
+   *  the directory aiProviders actually run in. */
   workspaceId?: string;
 }
 

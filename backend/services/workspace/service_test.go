@@ -158,12 +158,12 @@ func TestServiceCreate_ValidatesWorkdir(t *testing.T) {
 	}
 }
 
-func TestServiceCreate_PersistsDefaultAgentAndModel(t *testing.T) {
+func TestServiceCreate_PersistsDefaultAIProviderAndModel(t *testing.T) {
 	root := t.TempDir()
 	repo := &fakeWorkspaceRepo{}
 	svc := &serviceImpl{workspaces: make(map[string]*model.Workspace), repo: repo}
 	ws := model.NewWorkspace("t", "d", filepath.Join(root, "workspaces", "ws-prefs"))
-	ws.DefaultAgent = "agent-a"
+	ws.DefaultAIProvider = "ai-provider-a"
 	ws.DefaultModel = "model-a"
 
 	if err := svc.Create(ws); err != nil {
@@ -174,15 +174,15 @@ func TestServiceCreate_PersistsDefaultAgentAndModel(t *testing.T) {
 	if !ok {
 		t.Fatalf("created workspace not found")
 	}
-	if got.DefaultAgent != "agent-a" || got.DefaultModel != "model-a" {
-		t.Fatalf("Get() prefs = (%q, %q), want (agent-a, model-a)", got.DefaultAgent, got.DefaultModel)
+	if got.DefaultAIProvider != "ai-provider-a" || got.DefaultModel != "model-a" {
+		t.Fatalf("Get() prefs = (%q, %q), want (ai-provider-a, model-a)", got.DefaultAIProvider, got.DefaultModel)
 	}
 	stored := repo.stored[ws.ID]
 	if stored == nil {
 		t.Fatalf("workspace not saved")
 	}
-	if stored.DefaultAgent != "agent-a" || stored.DefaultModel != "model-a" {
-		t.Fatalf("stored prefs = (%q, %q), want (agent-a, model-a)", stored.DefaultAgent, stored.DefaultModel)
+	if stored.DefaultAIProvider != "ai-provider-a" || stored.DefaultModel != "model-a" {
+		t.Fatalf("stored prefs = (%q, %q), want (ai-provider-a, model-a)", stored.DefaultAIProvider, stored.DefaultModel)
 	}
 }
 
@@ -215,21 +215,21 @@ func TestServiceUpdate_ValidatesWorkdir(t *testing.T) {
 	}
 }
 
-func TestServiceUpdate_PersistsDefaultAgentAndModel(t *testing.T) {
+func TestServiceUpdate_PersistsDefaultAIProviderAndModel(t *testing.T) {
 	root := t.TempDir()
 	now := time.Now()
 	repo := &fakeWorkspaceRepo{}
 	svc := &serviceImpl{
 		workspaces: map[string]*model.Workspace{
 			"ws-test": {
-				ID:           "ws-test",
-				Version:      1,
-				Title:        "test",
-				Workdir:      filepath.Join(root, "workspaces", "ws-test"),
-				DefaultAgent: "old-agent",
-				DefaultModel: "old-model",
-				CreatedAt:    now,
-				UpdatedAt:    now,
+				ID:                "ws-test",
+				Version:           1,
+				Title:             "test",
+				Workdir:           filepath.Join(root, "workspaces", "ws-test"),
+				DefaultAIProvider: "old-ai-provider",
+				DefaultModel:      "old-model",
+				CreatedAt:         now,
+				UpdatedAt:         now,
 			},
 		},
 		repo: repo,
@@ -237,68 +237,68 @@ func TestServiceUpdate_PersistsDefaultAgentAndModel(t *testing.T) {
 
 	title, description := "t2", "d2"
 	workdir := filepath.Join(root, "workspaces", "ws-test")
-	agent, modelID := "agent-b", "model-b"
+	aiProvider, modelID := "ai-provider-b", "model-b"
 	got, err := svc.Patch("ws-test", 1, Patch{
 		Title: &title, Description: &description, Workdir: &workdir,
-		DefaultAgent: &agent, DefaultModel: &modelID,
+		DefaultAIProvider: &aiProvider, DefaultModel: &modelID,
 	})
 	if err != nil {
 		t.Fatalf("Update() error = %v", err)
 	}
-	if got.DefaultAgent != "agent-b" || got.DefaultModel != "model-b" {
-		t.Fatalf("Update() prefs = (%q, %q), want (agent-b, model-b)", got.DefaultAgent, got.DefaultModel)
+	if got.DefaultAIProvider != "ai-provider-b" || got.DefaultModel != "model-b" {
+		t.Fatalf("Update() prefs = (%q, %q), want (ai-provider-b, model-b)", got.DefaultAIProvider, got.DefaultModel)
 	}
 	inMemory := svc.workspaces["ws-test"]
-	if inMemory.DefaultAgent != "agent-b" || inMemory.DefaultModel != "model-b" {
-		t.Fatalf("in-memory prefs = (%q, %q), want (agent-b, model-b)", inMemory.DefaultAgent, inMemory.DefaultModel)
+	if inMemory.DefaultAIProvider != "ai-provider-b" || inMemory.DefaultModel != "model-b" {
+		t.Fatalf("in-memory prefs = (%q, %q), want (ai-provider-b, model-b)", inMemory.DefaultAIProvider, inMemory.DefaultModel)
 	}
 	stored := repo.stored["ws-test"]
 	if stored == nil {
 		t.Fatalf("workspace not saved")
 	}
-	if stored.DefaultAgent != "agent-b" || stored.DefaultModel != "model-b" {
-		t.Fatalf("stored prefs = (%q, %q), want (agent-b, model-b)", stored.DefaultAgent, stored.DefaultModel)
+	if stored.DefaultAIProvider != "ai-provider-b" || stored.DefaultModel != "model-b" {
+		t.Fatalf("stored prefs = (%q, %q), want (ai-provider-b, model-b)", stored.DefaultAIProvider, stored.DefaultModel)
 	}
 }
 
-func TestServiceUpdate_ClearsDefaultAgentAndModel(t *testing.T) {
+func TestServiceUpdate_ClearsDefaultAIProviderAndModel(t *testing.T) {
 	root := t.TempDir()
 	now := time.Now()
 	repo := &fakeWorkspaceRepo{}
 	svc := &serviceImpl{
 		workspaces: map[string]*model.Workspace{
 			"ws-test": {
-				ID:           "ws-test",
-				Version:      1,
-				Title:        "test",
-				Workdir:      filepath.Join(root, "workspaces", "ws-test"),
-				DefaultAgent: "old-agent",
-				DefaultModel: "old-model",
-				CreatedAt:    now,
-				UpdatedAt:    now,
+				ID:                "ws-test",
+				Version:           1,
+				Title:             "test",
+				Workdir:           filepath.Join(root, "workspaces", "ws-test"),
+				DefaultAIProvider: "old-ai-provider",
+				DefaultModel:      "old-model",
+				CreatedAt:         now,
+				UpdatedAt:         now,
 			},
 		},
 		repo: repo,
 	}
 
 	empty := ""
-	got, err := svc.Patch("ws-test", 1, Patch{DefaultAgent: &empty, DefaultModel: &empty})
+	got, err := svc.Patch("ws-test", 1, Patch{DefaultAIProvider: &empty, DefaultModel: &empty})
 	if err != nil {
 		t.Fatalf("Update(clear) error = %v", err)
 	}
-	if got.DefaultAgent != "" || got.DefaultModel != "" {
-		t.Fatalf("Update(clear) prefs = (%q, %q), want empty", got.DefaultAgent, got.DefaultModel)
+	if got.DefaultAIProvider != "" || got.DefaultModel != "" {
+		t.Fatalf("Update(clear) prefs = (%q, %q), want empty", got.DefaultAIProvider, got.DefaultModel)
 	}
 	inMemory := svc.workspaces["ws-test"]
-	if inMemory.DefaultAgent != "" || inMemory.DefaultModel != "" {
-		t.Fatalf("in-memory prefs = (%q, %q), want empty", inMemory.DefaultAgent, inMemory.DefaultModel)
+	if inMemory.DefaultAIProvider != "" || inMemory.DefaultModel != "" {
+		t.Fatalf("in-memory prefs = (%q, %q), want empty", inMemory.DefaultAIProvider, inMemory.DefaultModel)
 	}
 	stored := repo.stored["ws-test"]
 	if stored == nil {
 		t.Fatalf("workspace not saved")
 	}
-	if stored.DefaultAgent != "" || stored.DefaultModel != "" {
-		t.Fatalf("stored prefs = (%q, %q), want empty", stored.DefaultAgent, stored.DefaultModel)
+	if stored.DefaultAIProvider != "" || stored.DefaultModel != "" {
+		t.Fatalf("stored prefs = (%q, %q), want empty", stored.DefaultAIProvider, stored.DefaultModel)
 	}
 }
 
@@ -324,8 +324,8 @@ func TestServiceDefaultsUpdateDoesNotOverwriteConcurrentMetadata(t *testing.T) {
 	if _, err := svc.Patch("ws-test", 1, Patch{Title: &concurrentTitle}); err != nil {
 		t.Fatalf("concurrent metadata update: %v", err)
 	}
-	agent, modelID := "agent-new", "model-new"
-	if _, err := svc.Patch("ws-test", 2, Patch{DefaultAgent: &agent, DefaultModel: &modelID}); err != nil {
+	aiProvider, modelID := "ai-provider-new", "model-new"
+	if _, err := svc.Patch("ws-test", 2, Patch{DefaultAIProvider: &aiProvider, DefaultModel: &modelID}); err != nil {
 		t.Fatalf("defaults update: %v", err)
 	}
 
@@ -345,57 +345,57 @@ func TestServicePatchRejectsStaleVersion(t *testing.T) {
 		},
 		repo: repo,
 	}
-	agent := "agent-new"
-	if _, err := svc.Patch("ws-test", 2, Patch{DefaultAgent: &agent}); !errors.Is(err, ErrVersionConflict) {
+	aiProvider := "ai-provider-new"
+	if _, err := svc.Patch("ws-test", 2, Patch{DefaultAIProvider: &aiProvider}); !errors.Is(err, ErrVersionConflict) {
 		t.Fatalf("Patch(stale) error = %v, want ErrVersionConflict", err)
 	}
-	if got, _ := svc.Get("ws-test"); got.DefaultAgent != "" || got.Version != 3 {
+	if got, _ := svc.Get("ws-test"); got.DefaultAIProvider != "" || got.Version != 3 {
 		t.Fatalf("stale patch mutated workspace: %+v", got)
 	}
 }
 
-func TestClearAgentDefaults_PersistsAndKeepsUnrelatedDefaults(t *testing.T) {
+func TestClearAIProviderDefaults_PersistsAndKeepsUnrelatedDefaults(t *testing.T) {
 	root := t.TempDir()
 	now := time.Now()
 	repo := &fakeWorkspaceRepo{}
 	svc := &serviceImpl{
 		workspaces: map[string]*model.Workspace{
 			"match": {
-				ID:           "match",
-				Workdir:      filepath.Join(root, "workspaces", "match"),
-				DefaultAgent: "agent-deleted",
-				DefaultModel: "model-deleted",
-				CreatedAt:    now,
-				UpdatedAt:    now,
+				ID:                "match",
+				Workdir:           filepath.Join(root, "workspaces", "match"),
+				DefaultAIProvider: "ai-provider-deleted",
+				DefaultModel:      "model-deleted",
+				CreatedAt:         now,
+				UpdatedAt:         now,
 			},
 			"other": {
-				ID:           "other",
-				Workdir:      filepath.Join(root, "workspaces", "other"),
-				DefaultAgent: "agent-kept",
-				DefaultModel: "model-kept",
-				CreatedAt:    now,
-				UpdatedAt:    now,
+				ID:                "other",
+				Workdir:           filepath.Join(root, "workspaces", "other"),
+				DefaultAIProvider: "ai-provider-kept",
+				DefaultModel:      "model-kept",
+				CreatedAt:         now,
+				UpdatedAt:         now,
 			},
 		},
 		repo: repo,
 	}
 
-	if err := svc.ClearAgentDefaults("agent-deleted"); err != nil {
-		t.Fatalf("ClearAgentDefaults() error = %v", err)
+	if err := svc.ClearAIProviderDefaults("ai-provider-deleted"); err != nil {
+		t.Fatalf("ClearAIProviderDefaults() error = %v", err)
 	}
 
-	if got := svc.workspaces["match"]; got.DefaultAgent != "" || got.DefaultModel != "" {
-		t.Fatalf("matched prefs = (%q, %q), want empty", got.DefaultAgent, got.DefaultModel)
+	if got := svc.workspaces["match"]; got.DefaultAIProvider != "" || got.DefaultModel != "" {
+		t.Fatalf("matched prefs = (%q, %q), want empty", got.DefaultAIProvider, got.DefaultModel)
 	}
-	if got := svc.workspaces["other"]; got.DefaultAgent != "agent-kept" || got.DefaultModel != "model-kept" {
-		t.Fatalf("unrelated prefs = (%q, %q), want kept", got.DefaultAgent, got.DefaultModel)
+	if got := svc.workspaces["other"]; got.DefaultAIProvider != "ai-provider-kept" || got.DefaultModel != "model-kept" {
+		t.Fatalf("unrelated prefs = (%q, %q), want kept", got.DefaultAIProvider, got.DefaultModel)
 	}
 	stored := repo.stored["match"]
 	if stored == nil {
 		t.Fatalf("matched workspace not saved")
 	}
-	if stored.DefaultAgent != "" || stored.DefaultModel != "" {
-		t.Fatalf("stored matched prefs = (%q, %q), want empty", stored.DefaultAgent, stored.DefaultModel)
+	if stored.DefaultAIProvider != "" || stored.DefaultModel != "" {
+		t.Fatalf("stored matched prefs = (%q, %q), want empty", stored.DefaultAIProvider, stored.DefaultModel)
 	}
 	if _, saved := repo.stored["other"]; saved {
 		t.Fatalf("unrelated workspace was unexpectedly saved")

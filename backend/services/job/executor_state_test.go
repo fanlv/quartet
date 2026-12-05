@@ -250,7 +250,7 @@ func TestClosePanicRoundIfOpen_ClosesAndAllowsReclaim(t *testing.T) {
 	}
 	defer reader.Close()
 
-	// Open a round and emit one in-flight chunk (mirrors executeAgentTurn
+	// Open a round and emit one in-flight chunk (mirrors executeAIProviderTurn
 	// publishing RUN_STARTED + a streaming text delta).
 	svc.Publish(job.ID, &model.RunStartedEvent{
 		BaseEvent: model.BaseEvent{

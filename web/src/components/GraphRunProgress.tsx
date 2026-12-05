@@ -22,7 +22,7 @@ import type {
   GraphRunStatus,
   GraphRunStatusResponse,
   GraphValidationError,
-  AgentInfo,
+  AIProviderInfo,
 } from '../types';
 import { GraphCanvas, type GraphCanvasFocus } from './graph/GraphCanvas';
 import { GraphInspector } from './graph/GraphInspector';
@@ -43,11 +43,11 @@ import { createEditorNode, filterNodeRemoveChanges, markEditableNodes } from './
 import { useIsMobile } from '../hooks/useIsMobile';
 import { locateGraphSessionProgress } from '../utils/graphSessionProgress';
 import {
-  ensureAgentDisplays,
-  peekAgentDisplay,
-  primeAgentDisplays,
-  useAgentDisplayVersion,
-} from '../utils/agentDisplay';
+  ensureAIProviderDisplays,
+  peekAIProviderDisplay,
+  primeAIProviderDisplays,
+  useAIProviderDisplayVersion,
+} from '../utils/aiProviderDisplay';
 import './GraphRunProgress.css';
 
 // The embedded mini canvas visualizes run state. Outside edit mode structural
@@ -100,16 +100,16 @@ interface GraphRunProgressProps {
   // /api/v1/* route. Action/version routes are never reachable here (all gated
   // by !readOnly), so they keep using the auth-only path.
   shareToken?: string;
-  // Agent list for the inline inspector's Agent/model selectors.
-  agents?: AgentInfo[];
+  // AI Provider list for the inline inspector's AI Provider/model selectors.
+  aiProviders?: AIProviderInfo[];
   // When true the "Edit" button enters in-place run-version editing on this same
   // canvas (config-only; no navigation to the full Graph Workflows page).
   canEdit?: boolean;
-  // Set when the active session's Agent was deleted or no longer resolves:
+  // Set when the active session's AI Provider was deleted or no longer resolves:
   // execution entries (resume / continue) are disabled with this hint.
   executionBlocked?: boolean;
   executionBlockedHint?: string;
-  getSessionAgentReference?: (sessionId: string) => string | null;
+  getSessionAIProviderReference?: (sessionId: string) => string | null;
 }
 
 // Statuses in which a run accepts a mid-run version edit (in-flight or
@@ -208,7 +208,7 @@ function statusLabel(t: TFunction, status?: GraphRunStatus): string {
   }
 }
 
-export function GraphRunProgress({ jobId, runId, snapshot, streamError, onSnapshot, readOnly, shareToken, agents = [], canEdit, executionBlocked, executionBlockedHint, getSessionAgentReference }: GraphRunProgressProps) {
+export function GraphRunProgress({ jobId, runId, snapshot, streamError, onSnapshot, readOnly, shareToken, aiProviders = [], canEdit, executionBlocked, executionBlockedHint, getSessionAIProviderReference }: GraphRunProgressProps) {
   const { t } = useTranslation();
   const isMobile = useIsMobile();
   // On phones the control panel (expand / edit / step-stop / stop / resume)
@@ -245,9 +245,9 @@ export function GraphRunProgress({ jobId, runId, snapshot, streamError, onSnapsh
   // canvas can auto-reveal it.
   const [inspectorDrawerOpen, setInspectorDrawerOpen] = useState(() => !isMobile);
   const bindingRef = useRef(`${jobId || ''}:${runId || ''}`);
-  useAgentDisplayVersion();
+  useAIProviderDisplayVersion();
 
-  const graphAgentReferences = useMemo(() => {
+  const graphAIProviderReferences = useMemo(() => {
     if (!run) return [];
     const config = runConfigSnapshot(run);
     const nodesById = new Map(config.nodes.map((node) => [node.id, node]));
@@ -284,10 +284,10 @@ export function GraphRunProgress({ jobId, runId, snapshot, streamError, onSnapsh
         continue;
       }
       if (node.config?.sessionStrategy === 'inherit') continue;
-      const ref = node.config?.agentType?.trim();
+      const ref = node.config?.aiProviderType?.trim();
       if (ref) refs.add(ref);
     }
-    if (getSessionAgentReference) {
+    if (getSessionAIProviderReference) {
       const reverse = new Map<string, string[]>();
       for (const edge of config.edges) {
         const sources = reverse.get(edge.targetNodeId) || [];
@@ -321,27 +321,27 @@ export function GraphRunProgress({ jobId, runId, snapshot, streamError, onSnapsh
           state.nodeType === 'prompt' && state.status === 'interrupted';
         if (!inheritedSources.has(state.nodeId) && !reusedInterruptedPrompt) continue;
         const sessionId = state.sessionId || state.displaySessionId;
-        const ref = sessionId ? getSessionAgentReference(sessionId)?.trim() : '';
+        const ref = sessionId ? getSessionAIProviderReference(sessionId)?.trim() : '';
         if (ref) refs.add(ref);
       }
     }
     return [...refs];
-  }, [getSessionAgentReference, instances, run]);
+  }, [getSessionAIProviderReference, instances, run]);
   useEffect(() => {
-    if (!readOnly) ensureAgentDisplays(graphAgentReferences);
-  }, [graphAgentReferences, readOnly]);
-  const graphAgentBlock = (() => {
-    const listed = new Set(agents.map((agent) => agent.type));
-    for (const ref of graphAgentReferences) {
+    if (!readOnly) ensureAIProviderDisplays(graphAIProviderReferences);
+  }, [graphAIProviderReferences, readOnly]);
+  const graphAIProviderBlock = (() => {
+    const listed = new Set(aiProviders.map((aiProvider) => aiProvider.type));
+    for (const ref of graphAIProviderReferences) {
       if (listed.has(ref)) continue;
-      const info = peekAgentDisplay(ref);
-      if (info === null) return t('chat.agentUnknownHint');
-      if (info?.deleted) return t('chat.agentDeletedHint');
+      const info = peekAIProviderDisplay(ref);
+      if (info === null) return t('chat.aiProviderUnknownHint');
+      if (info?.deleted) return t('chat.aiProviderDeletedHint');
     }
     return '';
   })();
-  const effectiveExecutionBlocked = Boolean(executionBlocked || graphAgentBlock);
-  const effectiveExecutionBlockedHint = executionBlockedHint || graphAgentBlock;
+  const effectiveExecutionBlocked = Boolean(executionBlocked || graphAIProviderBlock);
+  const effectiveExecutionBlockedHint = executionBlockedHint || graphAIProviderBlock;
 
   const canStepStop = !readOnly && (run?.status === 'running' || run?.status === 'sessionStopping');
   const canSessionStop = !readOnly && (run?.status === 'running' || run?.status === 'stepStopping');
@@ -349,7 +349,7 @@ export function GraphRunProgress({ jobId, runId, snapshot, streamError, onSnapsh
   // the held dispatch frontier back to running.
   const canCancelStop = !readOnly && (run?.status === 'stepStopping' || run?.status === 'sessionStopping');
   const canStop = !readOnly && !!run?.status && LIVE_STATUSES.has(run.status);
-  // Resume / continue are execution entries: a session whose Agent was deleted
+  // Resume / continue are execution entries: a session whose AI Provider was deleted
   // or no longer resolves cannot run, so they stay greyed out with the hint.
   const canResume = !readOnly && !effectiveExecutionBlocked && !!run?.status && RESUMABLE_STATUSES.has(run.status);
   // A run parked at「等待人工」(§ 交互澄清结点) shows a dedicated「讨论完成」continue
@@ -386,10 +386,10 @@ export function GraphRunProgress({ jobId, runId, snapshot, streamError, onSnapsh
   }, [toggleExpanded]);
 
   const applySnapshot = useCallback((data: GraphRunStatusResponse) => {
-    // In share mode the public payload's agents map is the only display
-    // source for historical agent references; prime the shared cache here so
+    // In share mode the public payload's AI Providers map is the only display
+    // source for historical AI Provider references; prime the shared cache here so
     // every consumer (chat header, node inspector) sees it.
-    if (shareToken) primeAgentDisplays(data.agents);
+    if (shareToken) primeAIProviderDisplays(data.aiProviders);
     setRun(data.run || null);
     setProgress(data.progress || data.run?.progress || null);
     setInstances(data.instances || []);
@@ -788,7 +788,7 @@ export function GraphRunProgress({ jobId, runId, snapshot, streamError, onSnapsh
     }
   }, [discardEdit, editEdges, editNodes, editSnapshot, refresh, jobId, t]);
 
-  const updateSelectedAgentRevision = useCallback(async () => {
+  const updateSelectedAIProviderRevision = useCallback(async () => {
     if (!jobId || !editSnapshot || !selectedGraphNode) return;
     const config = flowToConfig(editNodes, editEdges, editSnapshot);
     setSaving(true);
@@ -799,8 +799,8 @@ export function GraphRunProgress({ jobId, runId, snapshot, streamError, onSnapsh
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           config,
-          updateAgentRevisionNodeIds: [selectedGraphNode.id],
-          reason: 'update Agent runtime revision',
+          updateAIProviderRevisionNodeIds: [selectedGraphNode.id],
+          reason: 'update AI Provider runtime revision',
         }),
       });
       if (!res.ok) {
@@ -903,12 +903,12 @@ export function GraphRunProgress({ jobId, runId, snapshot, streamError, onSnapsh
                 <button
                   type="button"
                   className="graph-run-action"
-                  onClick={() => void updateSelectedAgentRevision()}
+                  onClick={() => void updateSelectedAIProviderRevision()}
                   disabled={saving}
-                  title={t('graph.runPanel.updateAgentRevisionTitle')}
+                  title={t('graph.runPanel.updateAIProviderRevisionTitle')}
                 >
                   <GraphActionIcon type="refresh" />
-                  <span>{t('graph.runPanel.updateAgentRevision')}</span>
+                  <span>{t('graph.runPanel.updateAIProviderRevision')}</span>
                 </button>
               )}
               <button
@@ -1035,7 +1035,7 @@ export function GraphRunProgress({ jobId, runId, snapshot, streamError, onSnapsh
               <GraphInspector
                 node={selectedGraphNode}
                 config={inspectorConfig}
-                agents={agents}
+                aiProviders={aiProviders}
                 frozenNodeIds={frozenNodeIds}
                 lockRunConfig
                 drawerOpen={!isMobile || inspectorDrawerOpen}

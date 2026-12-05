@@ -1,10 +1,10 @@
 // Chat loading phase — a fine-grained status for the "AI 正在思考..."
 // loading indicator. Two sources feed it:
 //
-//   - Backend "agent_phase" custom events cover the silent preparation
+//   - Backend "ai_provider_phase" custom events cover the silent preparation
 //     window before any content streams (subprocess launch / reconnect /
 //     history replay / waiting for the first token). See
-//     backend/types/model/event.go AgentPhase*.
+//     backend/types/model/event.go AIProviderPhase*.
 //   - The frontend derives the streaming phases (reasoning / replying /
 //     tool) directly from the message/tool events it already receives, so
 //     no extra backend event is needed for those.
@@ -13,7 +13,7 @@
 // loading label.
 
 export type ChatPhaseKind =
-  // Backend preparation phases (from agent_phase custom events)
+  // Backend preparation phases (from ai_provider_phase custom events)
   | 'starting'
   | 'reconnecting'
   | 'loading_history'
@@ -29,7 +29,7 @@ export interface ChatPhase {
   detail?: string;
 }
 
-// Backend agent_phase strings map 1:1 onto the matching kinds. Unknown
+// Backend ai_provider_phase strings map 1:1 onto the matching kinds. Unknown
 // strings return null so a future backend phase never renders as a raw
 // token.
 const BACKEND_PHASES: Record<string, ChatPhaseKind> = {
@@ -45,8 +45,8 @@ export function backendPhaseKind(phase: string | undefined): ChatPhaseKind | nul
 }
 
 const LABELS: Record<ChatPhaseKind, string> = {
-  starting: '正在启动 Agent…',
-  reconnecting: 'Agent 重连中…',
+  starting: '正在启动 AI 提供商…',
+  reconnecting: 'AI 提供商重连中…',
   loading_history: '载入会话历史…',
   thinking: 'AI 正在思考…',
   reasoning: '深度思考中…',

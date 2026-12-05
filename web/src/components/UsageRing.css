@@ -73,12 +73,12 @@
   font-variant-numeric: tabular-nums;
 }
 
-.agent-usage-inline[data-provider='codex'] .usage-ring {
+.ai-provider-usage-inline[data-provider='codex'] .usage-ring {
   flex-direction: row;
   text-align: start;
 }
 
-.agent-usage-inline[data-provider='codex'] .usage-ring-caption {
+.ai-provider-usage-inline[data-provider='codex'] .usage-ring-caption {
   overflow-wrap: anywhere;
 }
 
@@ -161,7 +161,7 @@
     min-height: 44px;
   }
 
-  .agent-usage-inline[data-provider='codex'] .usage-tip-anchor:has(.usage-ring) {
+  .ai-provider-usage-inline[data-provider='codex'] .usage-tip-anchor:has(.usage-ring) {
     min-width: 0;
   }
 }

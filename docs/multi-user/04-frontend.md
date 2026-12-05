@@ -47,7 +47,7 @@
 ### fetch 拦截器改造
 
 现有 `main.tsx` 的 fetch monkey-patch：
-- 单用户模式：在 header 中添加 `X-AGENT-AUTH` token
+- 单用户模式：在 header 中添加 旧共享密钥请求头 token
 - 多用户模式：在 header 中添加 `Authorization: Bearer <accessToken>`
 
 增加 401 自动刷新逻辑：
@@ -81,7 +81,7 @@
 | `workspacePrefs_${wsId}` | `quartet:${userID}:workspacePrefs:${wsId}` |
 | `home_hide_scheduled` | `quartet:${userID}:home_hide_scheduled` |
 | `home_filter_workspace_id` | `quartet:${userID}:home_filter_workspace_id` |
-| `last_agent_type` | `quartet:${userID}:last_agent_type` |
+| `last_ai_provider_type` | `quartet:${userID}:last_ai_provider_type` |
 | `quartet-language` | `quartet:${userID}:language`（登录后）；未登录时保留 `quartet-language` 作为匿名阶段语言偏好，登录后若用户级 key 不存在则从匿名 key 继承 |
 
 - 登出（logout）时清除当前用户的所有 `quartet:${userID}:*` 缓存

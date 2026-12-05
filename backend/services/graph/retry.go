@@ -41,7 +41,7 @@ type graphRetryPolicy struct {
 	exhaustedLog func(error)
 }
 
-// runPromptWithRetries runs one Prompt/评估 Agent iteration through the shared
+// runPromptWithRetries runs one Prompt/评估 AI 提供商 iteration through the shared
 // transient/rate-limit retry driver. The event handler is recreated on every
 // attempt so accumulated content reflects only the final (successful or last
 // failed) iteration.

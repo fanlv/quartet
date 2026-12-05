@@ -45,7 +45,7 @@ func TestDashboardCacheNeverPersistsShareToken(t *testing.T) {
 		t.Fatal("CachedJobSummary must not copy shareToken from an API response")
 	}
 	requireSourceMatch(t, cachedType, `shareToken:\s*nil`, "rehydrated cached jobs must not expose a share token")
-	requireSourceMatch(t, cachedType, `agentId = job\.agentId[\s\S]*acpMode = job\.acpMode[\s\S]*acpThoughtLevel = job\.acpThoughtLevel`, "non-sensitive persisted job configuration must survive dashboard caching")
+	requireSourceMatch(t, cachedType, `aiProviderId = job\.aiProviderId[\s\S]*acpMode = job\.acpMode[\s\S]*acpThoughtLevel = job\.acpThoughtLevel`, "non-sensitive persisted job configuration must survive dashboard caching")
 	requireSourceMatch(t, source, `removeItem\(at: cacheURL\)[\s\S]*write\(snapshot\)`, "legacy cache files must be removed before a sanitized snapshot is rewritten")
 	requireSourceMatch(t, source, `decodedSnapshot\.jobs\.filter \{ \$0\.workspaceId == selectedWorkspaceID \}`, "legacy cache rows must be reconciled with their selected workspace")
 	requireSourceMatch(t, source, `advanceGeneration\(to generation: UInt64`, "cache writes need a generation barrier")
@@ -104,8 +104,12 @@ func TestUserLoginUsesCookiesWithoutPersistingPassword(t *testing.T) {
 	requireSourceMatch(t, source, `csrfToken = principal\.csrfToken[\s\S]*password = ""`, "a successful login must retain CSRF state and discard the password")
 	requireSourceMatch(t, source, `private var connectionGeneration: UInt64`, "superseded connection attempts must be invalidated")
 	requireSourceMatch(t, source, `guard isCurrentConnectionRequest\([\s\S]*requestedUsername: requestedUsername`, "an old login response must not commit state for a new address or username")
-	if strings.Contains(source, "KeychainStore.write") { t.Fatal("password or session must not be written to Keychain by AppModel") }
-	if strings.Contains(client, "X-AGENT-AUTH") { t.Fatal("iOS client must not send the removed shared-token header") }
+	if strings.Contains(source, "KeychainStore.write") {
+		t.Fatal("password or session must not be written to Keychain by AppModel")
+	}
+	if strings.Contains(client, "X-AI_PROVIDER-AUTH") {
+		t.Fatal("iOS client must not send the removed shared-token header")
+	}
 	requireSourceMatch(t, client, `X-CSRF-Token`, "mutating requests must carry the session CSRF token")
 }
 

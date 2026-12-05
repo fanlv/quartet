@@ -91,7 +91,7 @@ func (r *sessionRepo) Load(sessionID string) (*model.Session, error) {
 	}
 
 	var meta model.Session
-	if err := json.Unmarshal([]byte(result.Content), &meta); err != nil {
+	if err := model.UnmarshalProviderJSON([]byte(result.Content), &meta); err != nil {
 		return nil, fmt.Errorf("unmarshal meta failed: %w", err)
 	}
 

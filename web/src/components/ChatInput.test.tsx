@@ -122,7 +122,7 @@ describe('ChatInput keyboard behavior', () => {
         return {
           json: async () => ({
             code: 0,
-            skills: [{ name: 'pptx', path: '/root/.agents/skills/pptx', scope: 'global', agents: [] }],
+            skills: [{ name: 'pptx', path: '/root/.agents/skills/pptx', scope: 'global', aiProviders: [] }],
           }),
         } as Response
       }

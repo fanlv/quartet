@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { AgentInfo } from '../../types';
+import type { AIProviderInfo } from '../../types';
 import { useACPThoughtLevels } from '../../hooks/useACPThoughtLevels';
 import type {
   GraphConfig,
@@ -12,7 +12,7 @@ import type {
   GraphSessionStrategy,
 } from '../../types/graph';
 import { kindOf, labelOf } from './nodes/kinds';
-import { useAgentDisplay } from '../../utils/agentDisplay';
+import { useAIProviderDisplay } from '../../utils/aiProviderDisplay';
 import { ConditionBuilder } from './ConditionBuilder';
 import { DirPicker } from '../DirPicker';
 import './GraphInspector.css';
@@ -94,7 +94,7 @@ function collectAvailableVars(config: GraphConfig, nodeId: string): string[] {
 interface GraphInspectorProps {
   node: GraphNode | null;
   config: GraphConfig;
-  agents: AgentInfo[];
+  aiProviders: AIProviderInfo[];
   readOnly?: boolean;
   drawerOpen?: boolean;
   // Node IDs whose execution config is frozen for run-time version editing
@@ -148,7 +148,7 @@ function updateInteger(value: string, update: (value: number | undefined) => voi
 export function GraphInspector({
   node,
   config,
-  agents,
+  aiProviders,
   readOnly,
   drawerOpen = true,
   frozenNodeIds,
@@ -188,30 +188,30 @@ export function GraphInspector({
   // and ignores this state.
   const [drawerFull, setDrawerFull] = useState(false);
 
-  const selectedAgent = node?.config?.agentType
-    ? agents.find((a) => a.type === node.config?.agentType)
+  const selectedAIProvider = node?.config?.aiProviderType
+    ? aiProviders.find((a) => a.type === node.config?.aiProviderType)
     : undefined;
-  // A node referencing an Agent that left the current list (deleted custom
-  // Agent, renamed/legacy identifier) resolves its display info from the
+  // A node referencing an AI Provider that left the current list (deleted custom
+  // AI Provider, renamed/legacy identifier) resolves its display info from the
   // retained catalog records so the selector still shows a meaningful name
   // instead of a blank value. GraphInspector only renders in private pages,
   // so the resolve endpoint is always reachable here.
-  const unresolvedAgentType = node?.config?.agentType && !selectedAgent ? node.config.agentType : null;
-  const unresolvedAgentDisplay = useAgentDisplay(unresolvedAgentType, true);
-  const unresolvedAgentLabel = unresolvedAgentDisplay
-    ? unresolvedAgentDisplay.deleted
-      ? t('chat.agentDeletedName', { name: unresolvedAgentDisplay.displayName })
-      : unresolvedAgentDisplay.displayName
-    : unresolvedAgentDisplay === null
-      ? t('chat.unknownAgent')
-      : unresolvedAgentType || '';
-  const availableModels = selectedAgent?.models?.availableModels || [];
-  const availableModes = selectedAgent?.modes?.availableModes || [];
+  const unresolvedAIProviderType = node?.config?.aiProviderType && !selectedAIProvider ? node.config.aiProviderType : null;
+  const unresolvedAIProviderDisplay = useAIProviderDisplay(unresolvedAIProviderType, true);
+  const unresolvedAIProviderLabel = unresolvedAIProviderDisplay
+    ? unresolvedAIProviderDisplay.deleted
+      ? t('chat.aiProviderDeletedName', { name: unresolvedAIProviderDisplay.displayName })
+      : unresolvedAIProviderDisplay.displayName
+    : unresolvedAIProviderDisplay === null
+      ? t('chat.unknownAIProvider')
+      : unresolvedAIProviderType || '';
+  const availableModels = selectedAIProvider?.models?.availableModels || [];
+  const availableModes = selectedAIProvider?.modes?.availableModes || [];
 
-  const isAgentNodeType = node?.type === 'prompt' || node?.type === 'clarify';
-  const linkAgentType = node?.config?.agentType || '';
-  const staticModels = selectedAgent?.models;
-  // Effective model of the node: explicit override, else the agent's default.
+  const isAIProviderNodeType = node?.type === 'prompt' || node?.type === 'clarify';
+  const linkAIProviderType = node?.config?.aiProviderType || '';
+  const staticModels = selectedAIProvider?.models;
+  // Effective model of the node: explicit override, else the AI Provider's default.
   const linkModelId = node?.config?.modelId || staticModels?.currentModelId || '';
   const inheritsUpstreamSession = node?.config?.sessionStrategy === 'inherit';
   const {
@@ -219,10 +219,10 @@ export function GraphInspector({
     loading: thoughtLevelLinking,
     error: thoughtLevelLinkError,
   } = useACPThoughtLevels(
-    linkAgentType,
+    linkAIProviderType,
     linkModelId,
-    isAgentNodeType && !inheritsUpstreamSession && Boolean(staticModels),
-    linkModelId === staticModels?.currentModelId ? selectedAgent?.thoughtLevels || null : null,
+    isAIProviderNodeType && !inheritsUpstreamSession && Boolean(staticModels),
+    linkModelId === staticModels?.currentModelId ? selectedAIProvider?.thoughtLevels || null : null,
   );
   const availableThoughtLevels = linkedLevels?.availableThoughtLevels || [];
 
@@ -243,7 +243,7 @@ export function GraphInspector({
   // visible height (--gi-vv-height) as CSS custom properties the stylesheet uses
   // to lift the drawer above the keyboard and clamp its height, and we scroll
   // the focused field into view. Mirrors the pattern in ScheduleEditModal /
-  // AgentsLocalEditor. No-op on desktop (inset stays 0).
+  // WorkspaceInstructionsEditor. No-op on desktop (inset stays 0).
   const asideRef = useRef<HTMLElement>(null);
   useEffect(() => {
     const vv = window.visualViewport;
@@ -620,8 +620,8 @@ export function GraphInspector({
   // in-flight instance cannot change its execution config (backend enforces).
   const frozen = !!frozenNodeIds?.has(node.id);
 
-  const isAgentNode = node.type === 'prompt' || node.type === 'clarify';
-  const canHaveOutput = node.type === 'shell' || isAgentNode;
+  const isAIProviderNode = node.type === 'prompt' || node.type === 'clarify';
+  const canHaveOutput = node.type === 'shell' || isAIProviderNode;
 
   const TitleField = (
     <div className="gi-field">
@@ -646,7 +646,7 @@ export function GraphInspector({
         <div className="gi-desc">
           {node.type === 'shell'
             ? t('graph.inspector.outputVarsShellDesc')
-            : t('graph.inspector.outputVarsAgentDesc')}
+            : t('graph.inspector.outputVarsAIProviderDesc')}
         </div>
       </div>
       <div className="gi-field">
@@ -663,7 +663,7 @@ export function GraphInspector({
     </>
   );
 
-  const TimeoutField = (node.type === 'shell' || isAgentNode) && (
+  const TimeoutField = (node.type === 'shell' || isAIProviderNode) && (
     <div className="gi-field">
       <label>{t('graph.inspector.nodeTimeout')}</label>
       <input
@@ -716,45 +716,45 @@ export function GraphInspector({
     </>
   );
 
-  // An `inherit` node forks the upstream Agent's session and reuses its
-  // Agent/model/thought_level, so those fields are irrelevant (and the backend
-  // validator exempts them). Hide Agent type / model / thought_level then,
+  // An `inherit` node forks the upstream AI Provider's session and reuses its
+  // AI Provider/model/thought_level, so those fields are irrelevant (and the backend
+  // validator exempts them). Hide AI Provider type / model / thought_level then,
   // leaving only the session-strategy selector so the user can switch back.
   const inheritsSession = cfg.sessionStrategy === 'inherit';
-  const AgentFields = isAgentNode && (
+  const AIProviderFields = isAIProviderNode && (
     <>
       {!inheritsSession && (
         <>
           <div className="gi-field">
-            <label>{t('graph.inspector.agent')}</label>
+            <label>{t('graph.inspector.aiProvider')}</label>
             <select
-              aria-label={t('graph.inspector.agent')}
-              value={cfg.agentType || ''}
+              aria-label={t('graph.inspector.aiProvider')}
+              value={cfg.aiProviderType || ''}
               disabled={readOnly}
               onChange={(e) => {
-                const agent = agents.find((a) => a.type === e.target.value);
+                const aiProvider = aiProviders.find((a) => a.type === e.target.value);
                 setCfg({
-                  agentType: e.target.value,
-                  modelId: agent?.models?.currentModelId || agent?.model_id || '',
-                  // 切换 Agent type 后清空 acpMode / thought_level：不同 Agent 的 mode /
+                  aiProviderType: e.target.value,
+                  modelId: aiProvider?.models?.currentModelId || aiProvider?.model_id || '',
+                  // 切换 AI 提供商 type 后清空 acpMode / thought_level：不同 AI 提供商的 mode /
                   // thought_level 取值集合互不相同，残留旧值（如从 trae 的 "default"
-                  // 切到只认 read-only/agent/agent-full-access 的 codex）会在运行时触发
-                  // "set mode failed: Invalid params" 或 "agent does not advertise a
+                  // 切到只认 read-only/ai-provider/ai-provider-full-access 的 codex）会在运行时触发
+                  // "set mode failed: Invalid params" 或 "AI 提供商 does not advertise a
                   // thought_level config option" 报错。清空后由后端 applyPersistedConfig
-                  // 跳过设置、直接走该 Agent 的默认 mode / thought_level。
+                  // 跳过设置、直接走该 AI 提供商的默认 mode / thought_level。
                   acpMode: undefined,
                   acpThoughtLevel: undefined,
                 });
               }}
             >
-              <option value="">{t('graph.inspector.selectAgent')}</option>
-              {agents.map((a) => (
+              <option value="">{t('graph.inspector.selectAIProvider')}</option>
+              {aiProviders.map((a) => (
                 <option key={`${a.type}-${a.model_id}`} value={a.type}>
                   {a.display_name}
                 </option>
               ))}
-              {unresolvedAgentType && (
-                <option value={unresolvedAgentType}>{unresolvedAgentLabel}</option>
+              {unresolvedAIProviderType && (
+                <option value={unresolvedAIProviderType}>{unresolvedAIProviderLabel}</option>
               )}
             </select>
           </div>
@@ -883,7 +883,7 @@ export function GraphInspector({
 
       {node.type === 'prompt' && (
         <>
-          {AgentFields}
+          {AIProviderFields}
           <div className="gi-field">
             <label>{t('graph.inspector.prompt')}</label>
             <textarea
@@ -903,7 +903,7 @@ export function GraphInspector({
 
       {node.type === 'clarify' && (
         <>
-          {AgentFields}
+          {AIProviderFields}
           <div className="gi-field">
             <label>{t('graph.inspector.clarifyPrompt')}</label>
             <textarea

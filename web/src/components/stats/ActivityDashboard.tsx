@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatStatsCount as count, formatStatsDuration as duration, usagePeriodFormatter } from '../../utils/statsFormat';
 import { workspaceColor } from '../../utils/workspace';
-import { UsageAgentIcon, type UsageAgent } from './UsageDashboard';
+import { UsageAIProviderIcon, type UsageAIProvider } from './UsageDashboard';
 import { UsageTrendChart } from './UsageTrendChart';
 
 export type ActivityMode = 'tokens' | 'duration' | 'turns' | 'tools' | 'cache' | 'workspaces';
@@ -56,7 +56,7 @@ interface ActivityPeriod {
   date: string;
   totals: Totals;
   models?: Record<string, Totals>;
-  agentTokens?: Record<string, number>;
+  aiProviderTokens?: Record<string, number>;
   workspaces?: Workspace[];
   tools?: Tool[];
   partial?: boolean;
@@ -67,7 +67,7 @@ export interface Activity {
   hourly: boolean;
   totals: Totals;
   periods: ActivityPeriod[];
-  agentTokens: Record<string, number>;
+  aiProviderTokens: Record<string, number>;
   sessions?: number;
   partial?: boolean;
   detailedTurns: number;
@@ -244,20 +244,20 @@ interface DetailRow {
   workspaceEntries?: Workspace[];
 }
 
-export function ActivityDashboard({ activity, rows, mode, workspaceMetric, onWorkspaceMetricChange, agents, showIcons, currentWorkspaceId, onOpenWorkspace }: {
+export function ActivityDashboard({ activity, rows, mode, workspaceMetric, onWorkspaceMetricChange, aiProviders, showIcons, currentWorkspaceId, onOpenWorkspace }: {
   activity: Activity;
   rows: ActivityRows;
   mode: ActivityMode;
   workspaceMetric: WorkspaceMetric;
   onWorkspaceMetricChange: (metric: WorkspaceMetric) => void;
-  agents?: Record<string, UsageAgent>;
+  aiProviders?: Record<string, UsageAIProvider>;
   showIcons: boolean;
   currentWorkspaceId?: string;
   onOpenWorkspace?: (id: string) => void;
 }) {
   const { t, i18n } = useTranslation();
   const [group, setGroup] = useState<Group>(GROUPS[mode][0]);
-  const [tokenTrend, setTokenTrend] = useState<'agents' | 'models'>('agents');
+  const [tokenTrend, setTokenTrend] = useState<'aiProviders' | 'models'>('aiProviders');
   const [hidden, setHidden] = useState<Set<string>>(() => new Set());
   const [startAt, setStartAt] = useState<number>();
   const [periodOnly, setPeriodOnly] = useState(false);
@@ -293,7 +293,7 @@ export function ActivityDashboard({ activity, rows, mode, workspaceMetric, onWor
     ? mode === 'cache' ? t('stats.activity.points', { value: deltaPoints.format((total - previous) * 100) })
       : previous > 0 ? deltaPercent.format((total - previous) / previous) : t('stats.activity.zeroBaseline')
     : undefined;
-  const agentName = (id: string) => id ? agents?.[id]?.displayName || id : t('stats.dashboard.unattributed');
+  const aiProviderName = (id: string) => id ? aiProviders?.[id]?.displayName || id : t('stats.dashboard.unattributed');
   const nameForModel = (id: string) => modelName(id, t('stats.unknownModel'));
   const modelNames = new Map(rows.byModel.map((row) => [row.modelId, row.modelName || row.modelId]));
   const trendSeries = (): ActivitySeries[] => {
@@ -314,14 +314,14 @@ export function ActivityDashboard({ activity, rows, mode, workspaceMetric, onWor
 
     const total = { id: 'total', title: t('stats.chart.totalLabel'), color: 'var(--accent)', values: periods.map((period) => periodValue(period, mode)) };
     if (!tokensMode) return [total];
-    const byAgent = tokenTrend === 'agents';
-    const ids = byAgent ? Object.keys(activity.agentTokens).sort() : periodModelIds(periods);
+    const byAIProvider = tokenTrend === 'aiProviders';
+    const ids = byAIProvider ? Object.keys(activity.aiProviderTokens).sort() : periodModelIds(periods);
     return [total, ...ids.map((id, index) => ({
-      id: `${byAgent ? 'agent' : 'model'}:${id}`, title: byAgent ? agentName(id) : nameForModel(id),
+      id: `${byAIProvider ? 'aiProvider' : 'model'}:${id}`, title: byAIProvider ? aiProviderName(id) : nameForModel(id),
       color: COLORS[index % COLORS.length],
       values: periods.map((period) => {
         if (period.partial && !period.workspaces?.length) return null;
-        if (byAgent) return period.agentTokens?.[id] ?? 0;
+        if (byAIProvider) return period.aiProviderTokens?.[id] ?? 0;
         return period.models?.[id]?.tokens.total ?? 0;
       }),
     }))];
@@ -404,10 +404,10 @@ export function ActivityDashboard({ activity, rows, mode, workspaceMetric, onWor
           <summary>{t('stats.activity.calculation')}</summary>
           <p className="usage-muted usage-note">{t('stats.tokens.cacheHitRateHint')}</p>
         </details>}
-        {mode === 'tokens' && <ul className="usage-agents">
-          {Object.entries(activity.agentTokens).filter(([, value]) => value > 0).sort((a, b) => b[1] - a[1]).map(([id, value]) => (
-            <li key={id} className="usage-agent-row">
-              <span className="usage-agent-name"><UsageAgentIcon icon={showIcons ? agents?.[id]?.iconUrl : undefined} />{agentName(id)}</span>
+        {mode === 'tokens' && <ul className="usage-ai-providers">
+          {Object.entries(activity.aiProviderTokens).filter(([, value]) => value > 0).sort((a, b) => b[1] - a[1]).map(([id, value]) => (
+            <li key={id} className="usage-ai-provider-row">
+              <span className="usage-ai-provider-name"><UsageAIProviderIcon icon={showIcons ? aiProviders?.[id]?.iconUrl : undefined} />{aiProviderName(id)}</span>
               <strong>{count(value)} <small className="usage-muted">{share(value, total)}</small></strong>
             </li>
           ))}
@@ -417,7 +417,7 @@ export function ActivityDashboard({ activity, rows, mode, workspaceMetric, onWor
         <div className="usage-details-head">
           <h2>{chartTitle}</h2>
           {mode === 'tokens' && <div className="stats-segmented usage-segmented" role="group" aria-label={t('stats.activity.series')}>
-            {(['agents', 'models'] as const).map((key) => <button key={key} type="button"
+            {(['aiProviders', 'models'] as const).map((key) => <button key={key} type="button"
               className={`stats-segmented-btn ${tokenTrend === key ? 'active' : ''}`} aria-pressed={tokenTrend === key}
               onClick={() => { setTokenTrend(key); setHidden(new Set()); }}>{t(`stats.activity.group.${key}`)}</button>)}
           </div>}

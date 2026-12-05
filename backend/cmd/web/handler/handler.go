@@ -14,14 +14,14 @@ import (
 	wechatlisten "github.com/fanlv/quartet/backend/pkg/messaging/wechat"
 	"github.com/fanlv/quartet/backend/pkg/messaging/wechat/ilink"
 	"github.com/fanlv/quartet/backend/repository"
-	"github.com/fanlv/quartet/backend/services/agent/acp"
-	"github.com/fanlv/quartet/backend/services/agent/authentication"
-	"github.com/fanlv/quartet/backend/services/agent/catalog"
-	"github.com/fanlv/quartet/backend/services/agent/codexaccounts"
-	"github.com/fanlv/quartet/backend/services/agent/probe"
-	"github.com/fanlv/quartet/backend/services/agent/usage"
-	agentversion "github.com/fanlv/quartet/backend/services/agent/versioncheck"
-	"github.com/fanlv/quartet/backend/services/agentproxy"
+	"github.com/fanlv/quartet/backend/services/aiprovider/acp"
+	"github.com/fanlv/quartet/backend/services/aiprovider/authentication"
+	"github.com/fanlv/quartet/backend/services/aiprovider/catalog"
+	"github.com/fanlv/quartet/backend/services/aiprovider/codexaccounts"
+	"github.com/fanlv/quartet/backend/services/aiprovider/probe"
+	"github.com/fanlv/quartet/backend/services/aiprovider/usage"
+	aiProviderversion "github.com/fanlv/quartet/backend/services/aiprovider/versioncheck"
+	"github.com/fanlv/quartet/backend/services/aiproviderproxy"
 	"github.com/fanlv/quartet/backend/services/auth"
 	"github.com/fanlv/quartet/backend/services/config"
 	"github.com/fanlv/quartet/backend/services/fileshare"
@@ -106,46 +106,46 @@ type Handler struct {
 	// handlers. It must NOT be the per-request ctx (which is cancelled when
 	// the response is sent) nor context.Background (which is never cancelled
 	// and leaks long-running retries past shutdown).
-	rootCtx              context.Context
-	sessionServices      map[string]*sessionEntry // jobID -> sessionEntry
-	sessionMu            sync.RWMutex
-	titleInFlight        sync.Map     // jobID -> struct{}, prevents concurrent title generation
-	titleFailCount       atomic.Int32 // consecutive title-generation failures across all jobs (circuit breaker)
-	titleOpenSince       atomic.Int64 // unix seconds when circuit opened; 0 means closed
-	titleProbing         atomic.Bool  // CAS guard: only one goroutine may probe during half-open state
-	graphStartMu         sync.Mutex
-	graphStartLocks      map[string]*graphStartLock
-	jobDeleteLocks       [64]sync.Mutex
-	acpAgentService      acp.ACPService
-	agentCatalog         *catalog.Service
-	agentExecutions      *agentExecutionGate
-	agentAuthentication  *authentication.Service
-	codexAccounts        *codexaccounts.Service
-	settingsService      config.SettingsService
-	agentProxy           *agentproxy.Service
-	promptService        prompt.Service
-	graphService         graph.Service
-	jobService           job.Service
-	messagePresetService messagepreset.Service
-	fileShareService     fileshare.Service
-	recentDirsService    workspace.RecentDirsService
-	userInputService     userinput.Service
-	transcriptStore      session.TranscriptStore
-	workspaceService     workspace.Service
-	scheduleDefinitions  repository.ScheduleRepo
-	timers               *schedule.TimerManager
-	usageStats           usagestats.Service
-	systemStats          *systemstats.Service
-	storage              storage.Service
-	storageTLSFiles      []model.StorageItem
-	usageService         usage.Service
-	agentVersions        *agentversion.Service
-	acpProbeCache        *probe.CacheService
-	skillsService        *skills.Service
-	wechatOutbox         *wechatoutbox.Service
-	taskPush             *taskpush.Service
-	authService          *auth.Service
-	terminalService      terminal.Service
+	rootCtx                  context.Context
+	sessionServices          map[string]*sessionEntry // jobID -> sessionEntry
+	sessionMu                sync.RWMutex
+	titleInFlight            sync.Map     // jobID -> struct{}, prevents concurrent title generation
+	titleFailCount           atomic.Int32 // consecutive title-generation failures across all jobs (circuit breaker)
+	titleOpenSince           atomic.Int64 // unix seconds when circuit opened; 0 means closed
+	titleProbing             atomic.Bool  // CAS guard: only one goroutine may probe during half-open state
+	graphStartMu             sync.Mutex
+	graphStartLocks          map[string]*graphStartLock
+	jobDeleteLocks           [64]sync.Mutex
+	acpAIProviderService     acp.ACPService
+	aiProviderCatalog        *catalog.Service
+	aiProviderExecutions     *aiProviderExecutionGate
+	aiProviderAuthentication *authentication.Service
+	codexAccounts            *codexaccounts.Service
+	settingsService          config.SettingsService
+	aiProviderProxy          *aiproviderproxy.Service
+	promptService            prompt.Service
+	graphService             graph.Service
+	jobService               job.Service
+	messagePresetService     messagepreset.Service
+	fileShareService         fileshare.Service
+	recentDirsService        workspace.RecentDirsService
+	userInputService         userinput.Service
+	transcriptStore          session.TranscriptStore
+	workspaceService         workspace.Service
+	scheduleDefinitions      repository.ScheduleRepo
+	timers                   *schedule.TimerManager
+	usageStats               usagestats.Service
+	systemStats              *systemstats.Service
+	storage                  storage.Service
+	storageTLSFiles          []model.StorageItem
+	usageService             usage.Service
+	aiProviderVersions       *aiProviderversion.Service
+	acpProbeCache            *probe.CacheService
+	skillsService            *skills.Service
+	wechatOutbox             *wechatoutbox.Service
+	taskPush                 *taskpush.Service
+	authService              *auth.Service
+	terminalService          terminal.Service
 
 	// imGateway is shared across all IM platforms. It is initialized lazily
 	// by ensureIMGateway so each StartLarkListener / StartWeiXinListener can
@@ -260,7 +260,7 @@ func newHandler(ctx context.Context, startupCheck bool) (*Handler, error) {
 		return nil, err
 	}
 
-	proxySvc := agentproxy.New(ctx, !startupCheck)
+	proxySvc := aiproviderproxy.New(ctx, !startupCheck)
 	ss, err := config.NewSettingsService(proxySvc.EnvAddress)
 	if err != nil {
 		return nil, err
@@ -282,15 +282,15 @@ func newHandler(ctx context.Context, startupCheck bool) (*Handler, error) {
 		return nil, fmt.Errorf("init schedule repo failed: %w", err)
 	}
 
-	// Install flows run with the Agent's configured ACP environment, so an
-	// Agent that needs a proxy to reach its own vendor can be installed,
+	// Install flows run with the AI Provider's configured ACP environment, so an
+	// AI Provider that needs a proxy to reach its own vendor can be installed,
 	// upgraded and removed with the same settings its runtime uses.
 	acpProbeCache, err := probe.NewCacheService(ss.GetACPEnvVars)
 	if err != nil {
 		return nil, err
 	}
 
-	agentCatalog, err := catalog.NewService()
+	aiProviderCatalog, err := catalog.NewService()
 	if err != nil {
 		return nil, err
 	}
@@ -316,11 +316,11 @@ func newHandler(ctx context.Context, startupCheck bool) (*Handler, error) {
 	h := &Handler{
 		rootCtx:              ctx,
 		sessionServices:      make(map[string]*sessionEntry),
-		acpAgentService:      acp.NewACPService(),
-		agentCatalog:         agentCatalog,
-		agentExecutions:      newAgentExecutionGate(),
+		acpAIProviderService: acp.NewACPService(),
+		aiProviderCatalog:    aiProviderCatalog,
+		aiProviderExecutions: newAIProviderExecutionGate(),
 		settingsService:      ss,
-		agentProxy:           proxySvc,
+		aiProviderProxy:      proxySvc,
 		promptService:        ps,
 		graphService:         gs,
 		jobService:           js,
@@ -333,13 +333,13 @@ func newHandler(ctx context.Context, startupCheck bool) (*Handler, error) {
 		scheduleDefinitions:  scheduleDefinitions,
 		usageStats:           usageStats,
 		systemStats:          systemstats.NewService(ctx),
-		usageService:         usage.NewService(ss, agentCatalog),
-		agentVersions:        agentversion.NewService(agentCatalog, ss.GetACPEnvVars),
+		usageService:         usage.NewService(ss, aiProviderCatalog),
+		aiProviderVersions:   aiProviderversion.NewService(aiProviderCatalog, ss.GetACPEnvVars),
 		acpProbeCache:        acpProbeCache,
 		skillsService:        skillsSvc,
 		authService:          authSvc,
 	}
-	h.agentAuthentication = authentication.NewService(ctx, agentCatalog, ss, acpProbeCache, h.agentExecutions.acquireExecution)
+	h.aiProviderAuthentication = authentication.NewService(ctx, aiProviderCatalog, ss, acpProbeCache, h.aiProviderExecutions.acquireExecution)
 	h.codexAccounts, err = codexaccounts.NewService(codexaccounts.Options{
 		Root:        ctx,
 		Environment: func() map[string]string { return ss.GetACPEnvVars("codex") },
@@ -440,18 +440,18 @@ func newHandler(ctx context.Context, startupCheck bool) (*Handler, error) {
 	// path scans jobService.List() / job.SessionIDs to locate the owner job
 	// and reloads the service from disk on first access.
 	if !startupCheck {
-		if err := h.reconcileOrphanedAgentSettings(ctx); err != nil {
+		if err := h.reconcileOrphanedAIProviderSettings(ctx); err != nil {
 			return nil, err
 		}
 
 		if err := h.acpProbeCache.Warmup(ctx); err != nil {
 			return nil, err
 		}
-		h.reconcileDeletingAgents(ctx)
-		if err := h.pruneUnreferencedAgentRevisions(ctx); err != nil {
-			logger.Warnf(ctx, "[agent.catalog] skip custom revision pruning: %v", err)
+		h.reconcileDeletingAIProviders(ctx)
+		if err := h.pruneUnreferencedAIProviderRevisions(ctx); err != nil {
+			logger.Warnf(ctx, "[AI Provider.catalog] skip custom revision pruning: %v", err)
 		}
-		h.refreshCustomAgentValidations(ctx)
+		h.refreshCustomAIProviderValidations(ctx)
 	}
 	if queueService, ok := js.(job.MessageQueueService); ok {
 		queueService.SetMessageQueueDispatcher(h.prepareQueuedJobDispatch)
@@ -459,9 +459,9 @@ func newHandler(ctx context.Context, startupCheck bool) (*Handler, error) {
 
 	// Register job completion callback to update schedule status and release resources.
 	js.SetOnJobDone(func(j *model.Job) {
-		// Release agent resources for finished/stopped/failed jobs
+		// Release AI Provider resources for finished/stopped/failed jobs
 		// to prevent unbounded memory growth from accumulated sessions.
-		h.releaseJobAgents(j)
+		h.releaseJobAIProviders(j)
 	})
 
 	// Start periodic eviction of idle session service entries. The goroutine
@@ -633,8 +633,8 @@ func (h *Handler) getOrCreateSessionService(wsID, jobID string) (session.Service
 	return ss, nil
 }
 
-// cleanupSessions cancels and deletes all agents/sessions for the given job.
-// Cache keys for agent services are (wsID, jobID, sessionID), so we must
+// cleanupSessions cancels and deletes all AI Providers/sessions for the given job.
+// Cache keys for AI Provider services are (wsID, jobID, sessionID), so we must
 // pass the job dimensions through; using sessionID alone would silently
 // no-op if a different job happened to mint the same sessionID.
 func (h *Handler) cleanupSessions(wsID, jobID string, sessionIDs []string) error {
@@ -653,7 +653,7 @@ func (h *Handler) cleanupSessions(wsID, jobID string, sessionIDs []string) error
 		return fmt.Errorf("load session service for cleanup: %w", err)
 	}
 	for _, sid := range sessionIDs {
-		if lease, ok := h.acpAgentService.Get(wsID, jobID, sid); ok {
+		if lease, ok := h.acpAIProviderService.Get(wsID, jobID, sid); ok {
 			lease.Value.StopAndFlush()
 			lease.Release()
 		}
@@ -662,7 +662,7 @@ func (h *Handler) cleanupSessions(wsID, jobID string, sessionIDs []string) error
 				return fmt.Errorf("delete session %s: %w", sid, err)
 			}
 		}
-		h.acpAgentService.Delete(wsID, jobID, sid)
+		h.acpAIProviderService.Delete(wsID, jobID, sid)
 	}
 	return nil
 }
@@ -693,15 +693,15 @@ func jobAllSessionIDs(j *model.Job) []string {
 	return all
 }
 
-// releaseJobAgents releases agent resources (ACP in-memory objects) for a
+// releaseJobAIProviders releases AI Provider resources (ACP in-memory objects) for a
 // finished job. Unlike cleanupSessions, this does NOT delete session
-// metadata — it only frees the in-memory agent instances that hold model
+// metadata — it only frees the in-memory AI Provider instances that hold model
 // connections and runtime references, so they can be garbage collected.
 // The session service entry is kept: finished jobs can still receive
 // interactive messages; the idle eviction will clean it up later.
-func (h *Handler) releaseJobAgents(j *model.Job) {
+func (h *Handler) releaseJobAIProviders(j *model.Job) {
 	for _, sid := range j.SessionIDs {
-		h.acpAgentService.Delete(j.WorkspaceID, j.ID, sid)
+		h.acpAIProviderService.Delete(j.WorkspaceID, j.ID, sid)
 	}
 }
 

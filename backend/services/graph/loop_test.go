@@ -740,7 +740,7 @@ func loopFixedChild(id, parent string, count, maxIters int) model.GraphNode {
 	return n
 }
 
-// childPrompt builds a Prompt (Agent) node inside a loop container. Its prompt
+// childPrompt builds a Prompt (AI Provider) node inside a loop container. Its prompt
 // text is "do <id>" so countingRunner can count per-node executions across
 // rounds and resumes.
 func childPrompt(id, parent string) model.GraphNode {
@@ -753,7 +753,7 @@ func childPrompt(id, parent string) model.GraphNode {
 // regression: a loop body A→B where B fails on its first attempt. On resume the
 // loop scope is rebuilt at its current round and ONLY the failed step (and its
 // downstream) re-runs — the already-succeeded sibling step A is NOT re-run (no
-// new Agent session, no duplicate side effect). Pre-change this whole loop was
+// new AI Provider session, no duplicate side effect). Pre-change this whole loop was
 // reset wholesale and A re-ran.
 func TestResumeFixedLoopPreservesCompletedSteps(t *testing.T) {
 	uniqueMemoryRoot(t)

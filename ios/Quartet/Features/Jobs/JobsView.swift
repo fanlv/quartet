@@ -413,7 +413,7 @@ struct JobsView: View {
         .refreshable { await model.refreshDashboard() }
         .task(id: model.connectionState.isConnected) {
             guard model.connectionState.isConnected else { return }
-            await model.refreshAgentCatalog()
+            await model.refreshAIProviderCatalog()
         }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -520,11 +520,11 @@ struct JobsView: View {
                         workspace: workspace(for: job),
                         displayedStatus: model.displayedStatus(for: job),
                         statusLabel: model.displayedStatusLabel(for: job),
-                        agentName: agentName(for: job.agentId),
-                        modelName: AgentConfigurationDisplay.modelName(
+                        aiProviderName: aiProviderName(for: job.aiProviderId),
+                        modelName: AIProviderConfigurationDisplay.modelName(
                             job.modelId,
-                            agentReference: job.agentId,
-                            agents: model.agentCatalogSnapshot
+                            aiProviderReference: job.aiProviderId,
+                            aiProviders: model.aiProviderCatalogSnapshot
                         ),
                         onOpen: { openJob(job) },
                         onShowActions: { presentActions(for: job) }
@@ -683,17 +683,17 @@ struct JobsView: View {
     private func chatRoute(for job: JobSummary) -> ChatRoute {
         ChatRoute(
             summary: job,
-            agentType: job.agentId,
+            aiProviderType: job.aiProviderId,
             modelID: job.modelId,
             modeID: job.acpMode,
             thoughtLevelID: job.acpThoughtLevel
         )
     }
 
-    private func agentName(for reference: String?) -> String? {
+    private func aiProviderName(for reference: String?) -> String? {
         guard let reference = displayValue(reference) else { return nil }
-        if let agent = model.agentCatalogSnapshot.first(where: { $0.agentId == reference || $0.type == reference }) {
-            return displayValue(agent.displayName) ?? displayValue(agent.type) ?? agent.agentId
+        if let aiProvider = model.aiProviderCatalogSnapshot.first(where: { $0.aiProviderId == reference || $0.type == reference }) {
+            return displayValue(aiProvider.displayName) ?? displayValue(aiProvider.type) ?? aiProvider.aiProviderId
         }
         return reference
     }
@@ -1153,7 +1153,7 @@ private struct JobRow: View {
     let workspace: WorkspaceSummary?
     let displayedStatus: String
     let statusLabel: String
-    let agentName: String?
+    let aiProviderName: String?
     let modelName: String?
     let onOpen: () -> Void
     let onShowActions: () -> Void
@@ -1223,13 +1223,13 @@ private struct JobRow: View {
             if dynamicTypeSize.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: 4) {
                     workspaceMetadata
-                    agentMetadata(showSeparator: false)
+                    aiProviderMetadata(showSeparator: false)
                     metadataBottomLine
                 }
             } else {
                 HStack(spacing: 6) {
                     workspaceMetadata
-                    agentMetadata(showSeparator: true)
+                    aiProviderMetadata(showSeparator: true)
                     metadataSeparator
                     metadataBottomLine
                 }
@@ -1277,14 +1277,14 @@ private struct JobRow: View {
     }
 
     @ViewBuilder
-    private func agentMetadata(showSeparator: Bool) -> some View {
-        if let agentDisplayName {
+    private func aiProviderMetadata(showSeparator: Bool) -> some View {
+        if let aiProviderDisplayName {
             if showSeparator { metadataSeparator }
             JobMetadataLabel(
-                text: agentDisplayName,
+                text: aiProviderDisplayName,
                 systemImage: "command",
                 color: QuartetTheme.secondaryText,
-                accessibilityLabel: "Agent，\(agentDisplayName)"
+                accessibilityLabel: "AIProvider，\(aiProviderDisplayName)"
             )
         }
     }
@@ -1336,21 +1336,21 @@ private struct JobRow: View {
            !modelID.isEmpty {
             return modelID
         }
-        if let agentID = job.agentId?.trimmingCharacters(in: .whitespacesAndNewlines),
-           !agentID.isEmpty {
-            return agentID
+        if let aiProviderID = job.aiProviderId?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !aiProviderID.isEmpty {
+            return aiProviderID
         }
         return job.mode == "graph" ? "按节点配置" : "未记录模型"
     }
 
-    private var agentDisplayName: String? {
-        if let agentName = agentName?.trimmingCharacters(in: .whitespacesAndNewlines),
-           !agentName.isEmpty {
-            return agentName
+    private var aiProviderDisplayName: String? {
+        if let aiProviderName = aiProviderName?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !aiProviderName.isEmpty {
+            return aiProviderName
         }
-        if let agentID = job.agentId?.trimmingCharacters(in: .whitespacesAndNewlines),
-           !agentID.isEmpty {
-            return agentID
+        if let aiProviderID = job.aiProviderId?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !aiProviderID.isEmpty {
+            return aiProviderID
         }
         return nil
     }

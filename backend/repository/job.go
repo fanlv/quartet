@@ -166,7 +166,7 @@ func marshalPersistedJob(job *model.Job) ([]byte, error) {
 
 func unmarshalPersistedJob(data []byte) (*model.Job, error) {
 	stored := persistedJob{Job: &model.Job{}}
-	if err := json.Unmarshal(data, &stored); err != nil {
+	if err := model.UnmarshalProviderJSON(data, &stored); err != nil {
 		return nil, err
 	}
 	if stored.Job.Mode != model.JobModeInteractive && stored.Job.Mode != model.JobModeGraph {

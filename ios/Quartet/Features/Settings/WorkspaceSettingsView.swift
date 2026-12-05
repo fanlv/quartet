@@ -4,7 +4,7 @@ private let defaultWorkspaceID = "ws-1"
 
 private enum WorkspaceEditorPicker: String, Identifiable {
     case directory
-    case agent
+    case aiProvider
     case model
 
     var id: String { rawValue }
@@ -15,7 +15,7 @@ private enum WorkspacePendingAction {
     case delete(WorkspaceSummary)
 }
 
-/// 与 Web 设置页共用同一套工作空间 API：维护工作空间资料、默认 Agent / 模型、
+/// 与 Web 设置页共用同一套工作空间 API：维护工作空间资料、默认 AI 提供商 / 模型、
 /// 收藏顺序与展示颜色。
 @MainActor
 struct WorkspaceSettingsView: View {
@@ -23,13 +23,13 @@ struct WorkspaceSettingsView: View {
     @Environment(\.scenePhase) private var scenePhase
 
     @State private var workspaces: [WorkspaceSummary] = []
-    @State private var agents: [AgentSummary] = []
+    @State private var aiProviders: [AIProviderSummary] = []
     @State private var defaultWorkdir = ""
     @State private var isLoading = true
     @State private var isWorking = false
     @State private var loadError = ""
     @State private var supportError = ""
-    @State private var message: AgentSettingsMessage?
+    @State private var message: AIProviderSettingsMessage?
     @State private var isCreating = false
     @State private var editingWorkspace: WorkspaceSummary?
     @State private var actionWorkspace: WorkspaceSummary?
@@ -41,9 +41,9 @@ struct WorkspaceSettingsView: View {
     var body: some View {
         Group {
             if isLoading && workspaces.isEmpty {
-                AgentSettingsLoadingView(title: "正在加载工作空间…")
+                AIProviderSettingsLoadingView(title: "正在加载工作空间…")
             } else if workspaces.isEmpty && !loadError.isEmpty {
-                AgentSettingsLoadFailure(detail: loadError) { Task { await load() } }
+                AIProviderSettingsLoadFailure(detail: loadError) { Task { await load() } }
             } else {
                 content
             }
@@ -70,7 +70,7 @@ struct WorkspaceSettingsView: View {
         .sheet(isPresented: $isCreating) {
             WorkspaceEditorView(
                 workspace: nil,
-                agents: agents,
+                aiProviders: aiProviders,
                 suggestedWorkdir: defaultWorkdir,
                 onSaved: applySavedWorkspace
             )
@@ -80,7 +80,7 @@ struct WorkspaceSettingsView: View {
         .sheet(item: $editingWorkspace) { workspace in
             WorkspaceEditorView(
                 workspace: workspace,
-                agents: agents,
+                aiProviders: aiProviders,
                 suggestedWorkdir: defaultWorkdir,
                 onSaved: applySavedWorkspace
             )
@@ -121,13 +121,13 @@ struct WorkspaceSettingsView: View {
                 overviewCard
 
                 if !loadError.isEmpty {
-                    AgentSettingsMessageView(kind: .failure, text: loadError)
+                    AIProviderSettingsMessageView(kind: .failure, text: loadError)
                 }
                 if !supportError.isEmpty {
-                    AgentSettingsMessageView(kind: .failure, text: supportError)
+                    AIProviderSettingsMessageView(kind: .failure, text: supportError)
                 }
                 if let message {
-                    AgentSettingsMessageView(message)
+                    AIProviderSettingsMessageView(message)
                         .accessibilityIdentifier("workspace-settings-feedback")
                 }
 
@@ -146,8 +146,8 @@ struct WorkspaceSettingsView: View {
     }
 
     private var overviewCard: some View {
-        AgentSettingsCard("工作空间", systemImage: "folder.badge.gearshape") {
-            agentSettingsHint("配置 Agent 的工作目录和默认模型。这里的修改会与 Web 端设置同步。")
+        AIProviderSettingsCard("工作空间", systemImage: "folder.badge.gearshape") {
+            aiProviderSettingsHint("配置 AI 提供商的工作目录和默认模型。这里的修改会与 Web 端设置同步。")
             if canWrite {
                 Button { regenerateColors() } label: {
                     HStack(spacing: 8) {
@@ -165,13 +165,13 @@ struct WorkspaceSettingsView: View {
                 .opacity(isWorking || workspaces.isEmpty ? 0.45 : 1)
                 .accessibilityIdentifier("workspace-settings-regenerate-colors")
             } else {
-                agentSettingsHint("当前账号没有 workspace.write 权限，只能查看工作空间。")
+                aiProviderSettingsHint("当前账号没有 workspace.write 权限，只能查看工作空间。")
             }
         }
     }
 
     private var emptyCard: some View {
-        AgentSettingsCard {
+        AIProviderSettingsCard {
             ContentUnavailableView {
                 Label("暂无工作空间", systemImage: "folder")
                     .font(.quartet(.control, weight: .semibold))
@@ -189,7 +189,7 @@ struct WorkspaceSettingsView: View {
     }
 
     private func workspaceCard(_ workspace: WorkspaceSummary, index: Int) -> some View {
-        AgentSettingsCard {
+        AIProviderSettingsCard {
             Button {
                 guard canWrite, !isWorking else { return }
                 editingWorkspace = workspace
@@ -256,7 +256,7 @@ struct WorkspaceSettingsView: View {
             .accessibilityIdentifier("workspace-settings-row-\(workspace.id)")
 
             if canWrite {
-                agentSettingsDivider()
+                aiProviderSettingsDivider()
                 HStack(spacing: 8) {
                     workspaceActionButton(
                         title: workspace.favorite ? "取消收藏" : "收藏",
@@ -362,21 +362,21 @@ struct WorkspaceSettingsView: View {
                 let response = try await client.defaultWorkspaceWorkdir()
                 defaultWorkdir = response.workdir
             } catch {
-                supportFailures.append(agentSettingsErrorDetail(error))
+                supportFailures.append(aiProviderSettingsErrorDetail(error))
             }
-            if model.can("agent.read") {
+            if model.can("ai-provider.read") {
                 do {
-                    agents = try await client.agents().agentList.filter(\.available)
+                    aiProviders = try await client.aiProviders().aiProviderList.filter(\.available)
                 } catch {
-                    agents = []
-                    supportFailures.append(agentSettingsErrorDetail(error))
+                    aiProviders = []
+                    supportFailures.append(aiProviderSettingsErrorDetail(error))
                 }
             }
             supportError = supportFailures.joined(separator: "\n\n")
         } catch is CancellationError {
             return
         } catch {
-            loadError = agentSettingsErrorDetail(error)
+            loadError = aiProviderSettingsErrorDetail(error)
             isLoading = false
         }
     }
@@ -459,19 +459,19 @@ struct WorkspaceSettingsView: View {
             } catch is CancellationError {
                 return
             } catch {
-                message = .failure(agentSettingsErrorDetail(error))
+                message = .failure(aiProviderSettingsErrorDetail(error))
             }
         }
     }
 
     private func workspaceDefaultSummary(_ workspace: WorkspaceSummary) -> String {
-        let agent = workspace.defaultAgent?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let aiProvider = workspace.defaultAIProvider?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let model = workspace.defaultModel?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        guard !agent.isEmpty || !model.isEmpty else { return "" }
-        let agentName = agents.first { $0.agentId == agent || $0.type == agent }?.displayName
+        guard !aiProvider.isEmpty || !model.isEmpty else { return "" }
+        let aiProviderName = aiProviders.first { $0.aiProviderId == aiProvider || $0.type == aiProvider }?.displayName
         return AppLanguage.localizedFormat(
             "默认：%@ / %@",
-            agentName?.isEmpty == false ? agentName! : (agent.isEmpty ? "—" : agent),
+            aiProviderName?.isEmpty == false ? aiProviderName! : (aiProvider.isEmpty ? "—" : aiProvider),
             model.isEmpty ? "—" : model
         )
     }
@@ -492,45 +492,45 @@ private struct WorkspaceEditorView: View {
     @Environment(\.dismiss) private var dismiss
 
     let workspace: WorkspaceSummary?
-    let agents: [AgentSummary]
+    let aiProviders: [AIProviderSummary]
     let suggestedWorkdir: String
     let onSaved: (WorkspaceSummary) -> Void
 
     @State private var title: String
     @State private var workspaceDescription: String
     @State private var workdir: String
-    @State private var defaultAgentID: String
+    @State private var defaultAIProviderID: String
     @State private var defaultModelID: String
     @State private var picker: WorkspaceEditorPicker?
     @State private var isSaving = false
-    @State private var message: AgentSettingsMessage?
+    @State private var message: AIProviderSettingsMessage?
 
     init(
         workspace: WorkspaceSummary?,
-        agents: [AgentSummary],
+        aiProviders: [AIProviderSummary],
         suggestedWorkdir: String,
         onSaved: @escaping (WorkspaceSummary) -> Void
     ) {
         self.workspace = workspace
-        self.agents = agents
+        self.aiProviders = aiProviders
         self.suggestedWorkdir = suggestedWorkdir
         self.onSaved = onSaved
         _title = State(initialValue: workspace?.title ?? "")
         _workspaceDescription = State(initialValue: workspace?.description ?? "")
         _workdir = State(initialValue: workspace?.workdir ?? suggestedWorkdir)
-        let savedAgent = workspace?.defaultAgent ?? ""
-        let canonicalAgent = agents.first { $0.agentId == savedAgent || $0.type == savedAgent }?.agentId ?? savedAgent
-        _defaultAgentID = State(initialValue: canonicalAgent)
+        let savedAIProvider = workspace?.defaultAIProvider ?? ""
+        let canonicalAIProvider = aiProviders.first { $0.aiProviderId == savedAIProvider || $0.type == savedAIProvider }?.aiProviderId ?? savedAIProvider
+        _defaultAIProviderID = State(initialValue: canonicalAIProvider)
         _defaultModelID = State(initialValue: workspace?.defaultModel ?? "")
     }
 
     private var isEditing: Bool { workspace != nil }
     private var canBrowseDirectories: Bool { model.can("file.read") }
-    private var selectedAgent: AgentSummary? {
-        agents.first { $0.agentId == defaultAgentID || $0.type == defaultAgentID }
+    private var selectedAIProvider: AIProviderSummary? {
+        aiProviders.first { $0.aiProviderId == defaultAIProviderID || $0.type == defaultAIProviderID }
     }
-    private var canSelectAgentDefaults: Bool { model.can("agent.read") && !agents.isEmpty }
-    private var availableModels: [AgentModel] { selectedAgent?.models?.availableModels ?? [] }
+    private var canSelectAIProviderDefaults: Bool { model.can("ai-provider.read") && !aiProviders.isEmpty }
+    private var availableModels: [AIProviderModel] { selectedAIProvider?.models?.availableModels ?? [] }
     private var canSave: Bool {
         !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             && !workdir.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -561,7 +561,7 @@ private struct WorkspaceEditorView: View {
             .background(QuartetTheme.canvas)
             .quartetNavigationTitle(isEditing ? "编辑工作空间" : "新建工作空间")
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                AgentSettingsSaveBar(
+                AIProviderSettingsSaveBar(
                     title: isEditing ? "保存工作空间" : "创建工作空间",
                     savingTitle: "正在保存…",
                     isSaving: isSaving,
@@ -580,12 +580,12 @@ private struct WorkspaceEditorView: View {
     }
 
     private var detailsCard: some View {
-        AgentSettingsCard("基本信息", systemImage: "folder") {
+        AIProviderSettingsCard("基本信息", systemImage: "folder") {
             if workspace?.id == defaultWorkspaceID {
-                agentSettingsHint("默认工作空间 ID 为 ws-1，可以改名和修改路径，但不能删除。")
+                aiProviderSettingsHint("默认工作空间 ID 为 ws-1，可以改名和修改路径，但不能删除。")
             }
 
-            AgentSettingsTextField(
+            AIProviderSettingsTextField(
                 title: "名称",
                 text: $title,
                 identifier: "workspace-editor-title",
@@ -593,7 +593,7 @@ private struct WorkspaceEditorView: View {
             )
 
             VStack(alignment: .leading, spacing: 6) {
-                agentSettingsFieldLabel("描述")
+                aiProviderSettingsFieldLabel("描述")
                 TextField("可选描述".localizedForApp, text: $workspaceDescription, axis: .vertical)
                     .font(.quartet(.control))
                     .lineLimit(2...5)
@@ -604,7 +604,7 @@ private struct WorkspaceEditorView: View {
             }
 
             VStack(alignment: .leading, spacing: 6) {
-                agentSettingsFieldLabel("工作目录")
+                aiProviderSettingsFieldLabel("工作目录")
                 HStack(spacing: 8) {
                     TextField("/path/to/workdir", text: $workdir)
                         .font(.quartet(.control, design: .monospaced))
@@ -630,7 +630,7 @@ private struct WorkspaceEditorView: View {
                     .accessibilityLabel("浏览目录")
                     .accessibilityIdentifier("workspace-editor-browse")
                 }
-                agentSettingsHint(
+                aiProviderSettingsHint(
                     canBrowseDirectories
                         ? "目录选择器浏览的是 Quartet 服务所在设备，而不是当前 iPhone。"
                         : "当前账号缺少 file.read 权限，请手动输入 Quartet 服务所在设备上的绝对目录。"
@@ -640,33 +640,33 @@ private struct WorkspaceEditorView: View {
     }
 
     private var defaultsCard: some View {
-        AgentSettingsCard("默认运行参数", systemImage: "slider.horizontal.3") {
-            agentSettingsHint("新建对话选择这个工作空间时，默认使用这里的 Agent 和模型。Web 与 iOS 共用此配置。")
+        AIProviderSettingsCard("默认运行参数", systemImage: "slider.horizontal.3") {
+            aiProviderSettingsHint("新建对话选择这个工作空间时，默认使用这里的 AI 提供商和模型。Web 与 iOS 共用此配置。")
 
-            AgentSettingsSelectionRow(
-                title: "默认 Agent",
-                value: selectedAgent.map(agentName) ?? (defaultAgentID.isEmpty ? "使用系统默认" : defaultAgentID),
-                placeholder: defaultAgentID.isEmpty,
-                identifier: "workspace-editor-agent"
-            ) { picker = .agent }
-            .disabled(!canSelectAgentDefaults)
-            .opacity(canSelectAgentDefaults ? 1 : 0.55)
+            AIProviderSettingsSelectionRow(
+                title: "默认 AI 提供商",
+                value: selectedAIProvider.map(aiProviderName) ?? (defaultAIProviderID.isEmpty ? "使用系统默认" : defaultAIProviderID),
+                placeholder: defaultAIProviderID.isEmpty,
+                identifier: "workspace-editor-ai-provider"
+            ) { picker = .aiProvider }
+            .disabled(!canSelectAIProviderDefaults)
+            .opacity(canSelectAIProviderDefaults ? 1 : 0.55)
 
-            if !defaultAgentID.isEmpty, !availableModels.isEmpty || selectedAgent == nil {
-                AgentSettingsSelectionRow(
+            if !defaultAIProviderID.isEmpty, !availableModels.isEmpty || selectedAIProvider == nil {
+                AIProviderSettingsSelectionRow(
                     title: "默认模型",
                     value: modelName(defaultModelID),
                     placeholder: defaultModelID.isEmpty,
                     identifier: "workspace-editor-model"
                 ) { picker = .model }
-                .disabled(!canSelectAgentDefaults)
-                .opacity(canSelectAgentDefaults ? 1 : 0.55)
+                .disabled(!canSelectAIProviderDefaults)
+                .opacity(canSelectAIProviderDefaults ? 1 : 0.55)
             }
 
-            if !model.can("agent.read") {
-                agentSettingsHint("当前账号缺少 agent.read 权限，无法选择默认 Agent；已有值会保持不变。")
-            } else if agents.isEmpty {
-                agentSettingsHint("当前没有可用的 Agent，仍可保存工作空间并使用系统默认值。")
+            if !model.can("ai-provider.read") {
+                aiProviderSettingsHint("当前账号缺少 ai-provider.read 权限，无法选择默认 AI 提供商；已有值会保持不变。")
+            } else if aiProviders.isEmpty {
+                aiProviderSettingsHint("当前没有可用的 AI 提供商，仍可保存工作空间并使用系统默认值。")
             }
         }
     }
@@ -688,26 +688,26 @@ private struct WorkspaceEditorView: View {
             }
             .presentationDetents([.large])
             .quartetSheetStyle()
-        case .agent:
+        case .aiProvider:
             QuartetChoiceSheet(
-                title: "选择默认 Agent",
+                title: "选择默认 AI 提供商",
                 choices: [QuartetChoice(id: "", title: "使用系统默认")]
-                    + agents.map { QuartetChoice(id: $0.agentId, title: agentName($0), detail: $0.agentId) },
+                    + aiProviders.map { QuartetChoice(id: $0.aiProviderId, title: aiProviderName($0), detail: $0.aiProviderId) },
                 selection: Binding(
-                    get: { defaultAgentID },
+                    get: { defaultAIProviderID },
                     set: { selection in
-                        if selection != defaultAgentID { defaultModelID = "" }
-                        defaultAgentID = selection
+                        if selection != defaultAIProviderID { defaultModelID = "" }
+                        defaultAIProviderID = selection
                     }
                 ),
-                accessibilityPrefix: "workspace-editor-agent-choice"
+                accessibilityPrefix: "workspace-editor-ai-provider-choice"
             )
             .presentationDetents([.medium, .large])
             .quartetSheetStyle()
         case .model:
             QuartetChoiceSheet(
                 title: "选择默认模型",
-                choices: [QuartetChoice(id: "", title: "使用 Agent 默认")]
+                choices: [QuartetChoice(id: "", title: "使用 AI 提供商默认")]
                     + availableModels.map { QuartetChoice(id: $0.modelId, title: $0.name, detail: $0.description) },
                 selection: $defaultModelID,
                 accessibilityPrefix: "workspace-editor-model-choice"
@@ -724,12 +724,12 @@ private struct WorkspaceEditorView: View {
         let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanDescription = workspaceDescription.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanWorkdir = workdir.trimmingCharacters(in: .whitespacesAndNewlines)
-        let cleanAgent = selectedAgent?.agentId
-            ?? defaultAgentID.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanAIProvider = selectedAIProvider?.aiProviderId
+            ?? defaultAIProviderID.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanModel: String
-        if cleanAgent.isEmpty || defaultModelID.isEmpty {
+        if cleanAIProvider.isEmpty || defaultModelID.isEmpty {
             cleanModel = ""
-        } else if selectedAgent == nil {
+        } else if selectedAIProvider == nil {
             cleanModel = defaultModelID
         } else {
             cleanModel = availableModels.contains(where: { $0.modelId == defaultModelID })
@@ -749,7 +749,7 @@ private struct WorkspaceEditorView: View {
                             title: cleanTitle,
                             description: cleanDescription,
                             workdir: cleanWorkdir,
-                            defaultAgent: cleanAgent,
+                            defaultAIProvider: cleanAIProvider,
                             defaultModel: cleanModel
                         )
                     )
@@ -758,7 +758,7 @@ private struct WorkspaceEditorView: View {
                         title: cleanTitle,
                         description: cleanDescription,
                         workdir: cleanWorkdir,
-                        defaultAgent: cleanAgent,
+                        defaultAIProvider: cleanAIProvider,
                         defaultModel: cleanModel
                     ))
                 }
@@ -767,7 +767,7 @@ private struct WorkspaceEditorView: View {
             } catch is CancellationError {
                 return
             } catch {
-                message = .failure(agentSettingsErrorDetail(error))
+                message = .failure(aiProviderSettingsErrorDetail(error))
                 isSaving = false
             }
         }
@@ -782,16 +782,16 @@ private struct WorkspaceEditorView: View {
         } catch is CancellationError {
             return
         } catch {
-            message = .failure(agentSettingsErrorDetail(error))
+            message = .failure(aiProviderSettingsErrorDetail(error))
         }
     }
 
-    private func agentName(_ agent: AgentSummary) -> String {
-        agent.displayName.isEmpty ? agent.agentId : agent.displayName
+    private func aiProviderName(_ aiProvider: AIProviderSummary) -> String {
+        aiProvider.displayName.isEmpty ? aiProvider.aiProviderId : aiProvider.displayName
     }
 
     private func modelName(_ id: String) -> String {
-        guard !id.isEmpty else { return "使用 Agent 默认" }
+        guard !id.isEmpty else { return "使用 AI 提供商默认" }
         return availableModels.first { $0.modelId == id }?.name ?? id
     }
 }

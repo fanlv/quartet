@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { readAPIResponse } from '../../api/response';
 import { useAuthPrincipal } from '../../auth';
-import { AgentProxyBindingControl } from './AgentProxySettings';
+import { AIProviderProxyBindingControl } from './AIProviderProxySettings';
 import './ACPSettings.css';
 
 interface EnvVar {
@@ -11,8 +11,8 @@ interface EnvVar {
   enabled: boolean;
 }
 
-interface AgentOption {
-  agent_id: string;
+interface AIProviderOption {
+  ai_provider_id: string;
   type: string;
   env_key: string;
   display_name: string;
@@ -21,8 +21,8 @@ interface AgentOption {
   cli_executable?: string;
 }
 
-interface AgentCatalogOption {
-  agent_id: string;
+interface AIProviderCatalogOption {
+  ai_provider_id: string;
   display_name: string;
   installed: boolean;
   cli_executable_env?: string;
@@ -40,23 +40,23 @@ const BASE_DEFAULT_ENV_VARS: EnvVar[] = [
   { key: 'https_proxy', value: 'http://127.0.0.1:8890', enabled: false },
 ];
 
-function cliSourceFor(agent?: AgentOption) {
-  if (!agent?.cli_executable_env) return undefined;
-  return { envKey: agent.cli_executable_env, executable: agent.cli_executable || agent.agent_id };
+function cliSourceFor(aiProvider?: AIProviderOption) {
+  if (!aiProvider?.cli_executable_env) return undefined;
+  return { envKey: aiProvider.cli_executable_env, executable: aiProvider.cli_executable || aiProvider.ai_provider_id };
 }
 
-function defaultEnvVars(agent: AgentOption): EnvVar[] {
+function defaultEnvVars(aiProvider: AIProviderOption): EnvVar[] {
   const defaults = BASE_DEFAULT_ENV_VARS.map((env) => ({ ...env }));
-  const cliSource = cliSourceFor(agent);
+  const cliSource = cliSourceFor(aiProvider);
   if (cliSource) {
     defaults.unshift({ key: cliSource.envKey, value: '', enabled: false });
   }
   return defaults;
 }
 
-function mergeDefaultEnvVars(agent: AgentOption, saved: EnvVar[]): EnvVar[] {
+function mergeDefaultEnvVars(aiProvider: AIProviderOption, saved: EnvVar[]): EnvVar[] {
   const merged = saved.map((env) => ({ ...env }));
-  const cliSource = cliSourceFor(agent);
+  const cliSource = cliSourceFor(aiProvider);
   if (cliSource && !merged.some((env) => env.key.trim() === cliSource.envKey)) {
     merged.unshift({ key: cliSource.envKey, value: '', enabled: false });
   }
@@ -66,8 +66,8 @@ function mergeDefaultEnvVars(agent: AgentOption, saved: EnvVar[]): EnvVar[] {
 export function ACPSettings() {
   const { t } = useTranslation();
   const principal = useAuthPrincipal();
-  const [agents, setAgents] = useState<AgentOption[]>([]);
-  const [activeAgent, setActiveAgent] = useState('');
+  const [aiProviders, setAIProviders] = useState<AIProviderOption[]>([]);
+  const [activeAIProvider, setActiveAIProvider] = useState('');
   const [envMap, setEnvMap] = useState<Record<string, EnvVar[]>>({});
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -83,47 +83,47 @@ export function ACPSettings() {
     setLoadError('');
     setMessage(null);
     try {
-      const [agentRes, catalogRes, settingsRes] = await Promise.all([
-        fetch('/api/v1/agent/list'),
-        fetch('/api/v1/agent/catalog'),
+      const [aiProviderRes, catalogRes, settingsRes] = await Promise.all([
+        fetch('/api/v1/ai-provider/list'),
+        fetch('/api/v1/ai-provider/catalog'),
         fetch('/api/v1/config/settings/get'),
       ]);
-      const [agentData, catalogData, settingsData] = await Promise.all([
-        readAPIResponse(agentRes),
+      const [aiProviderData, catalogData, settingsData] = await Promise.all([
+        readAPIResponse(aiProviderRes),
         readAPIResponse(catalogRes),
         readAPIResponse(settingsRes),
       ]);
 
-      if (!Array.isArray(agentData.agent_list)) {
-        throw new Error('agent list response is missing agent_list');
+      if (!Array.isArray(aiProviderData.ai_provider_list)) {
+        throw new Error('AI Provider list response is missing ai_provider_list');
       }
       if (!settingsData.settings || typeof settingsData.settings !== 'object') {
         throw new Error('settings response is missing settings');
       }
-      if (!Array.isArray(catalogData.agents)) {
-        throw new Error('agent catalog response is missing agents');
+      if (!Array.isArray(catalogData.aiProviders)) {
+        throw new Error('AI Provider catalog response is missing AI Providers');
       }
-      const agentList = agentData.agent_list as Array<{ agent_id: string; type: string; env_key?: string; display_name: string }>;
-      const catalog = catalogData.agents as AgentCatalogOption[];
-      const catalogByIdentifier = new Map<string, AgentCatalogOption>();
-      for (const agent of catalog) {
-        catalogByIdentifier.set(agent.agent_id, agent);
-        for (const identifier of agent.historical_identifiers || []) {
-          if (identifier.value) catalogByIdentifier.set(identifier.value, agent);
+      const aiProviderList = aiProviderData.ai_provider_list as Array<{ ai_provider_id: string; type: string; env_key?: string; display_name: string }>;
+      const catalog = catalogData.aiProviders as AIProviderCatalogOption[];
+      const catalogByIdentifier = new Map<string, AIProviderCatalogOption>();
+      for (const aiProvider of catalog) {
+        catalogByIdentifier.set(aiProvider.ai_provider_id, aiProvider);
+        for (const identifier of aiProvider.historical_identifiers || []) {
+          if (identifier.value) catalogByIdentifier.set(identifier.value, aiProvider);
         }
       }
-      const acpAgents: AgentOption[] = agentList.map((a) => ({
-        ...(catalogByIdentifier.get(a.agent_id)?.cli_executable_env
-          ? { cli_executable_env: catalogByIdentifier.get(a.agent_id)?.cli_executable_env }
+      const acpAIProviders: AIProviderOption[] = aiProviderList.map((a) => ({
+        ...(catalogByIdentifier.get(a.ai_provider_id)?.cli_executable_env
+          ? { cli_executable_env: catalogByIdentifier.get(a.ai_provider_id)?.cli_executable_env }
           : {}),
-        ...(catalogByIdentifier.get(a.agent_id)?.definition?.bin
-          ? { cli_executable: catalogByIdentifier.get(a.agent_id)?.definition?.bin }
+        ...(catalogByIdentifier.get(a.ai_provider_id)?.definition?.bin
+          ? { cli_executable: catalogByIdentifier.get(a.ai_provider_id)?.definition?.bin }
           : {}),
-        agent_id: a.agent_id,
+        ai_provider_id: a.ai_provider_id,
         type: a.type,
         env_key: a.env_key || a.type,
-        display_name: a.display_name || catalogByIdentifier.get(a.agent_id)?.display_name || a.agent_id,
-        installed: catalogByIdentifier.get(a.agent_id)?.installed ?? true,
+        display_name: a.display_name || catalogByIdentifier.get(a.ai_provider_id)?.display_name || a.ai_provider_id,
+        installed: catalogByIdentifier.get(a.ai_provider_id)?.installed ?? true,
       }));
 
       const settings = settingsData.settings as { acp_env_vars?: Record<string, EnvVar[]> };
@@ -133,17 +133,17 @@ export function ACPSettings() {
           : {};
 
       const newEnvMap: Record<string, EnvVar[]> = {};
-      for (const agent of acpAgents) {
-        const envKey = agent.env_key || agent.type;
-        const vars = savedVars[envKey] || savedVars[agent.type];
+      for (const aiProvider of acpAIProviders) {
+        const envKey = aiProvider.env_key || aiProvider.type;
+        const vars = savedVars[envKey] || savedVars[aiProvider.type];
         if (vars && vars.length > 0) {
-          newEnvMap[envKey] = mergeDefaultEnvVars(agent, vars.map((v) => ({
+          newEnvMap[envKey] = mergeDefaultEnvVars(aiProvider, vars.map((v) => ({
             key: v.key,
             value: v.value,
             enabled: v.enabled,
           })));
         } else {
-          newEnvMap[envKey] = defaultEnvVars(agent);
+          newEnvMap[envKey] = defaultEnvVars(aiProvider);
         }
       }
 
@@ -154,25 +154,25 @@ export function ACPSettings() {
             value: v.value,
             enabled: v.enabled,
           }));
-          const catalogAgent = catalogByIdentifier.get(envKey);
-          acpAgents.push({
-            agent_id: catalogAgent?.agent_id || envKey,
-            type: catalogAgent?.agent_id || envKey,
+          const catalogAIProvider = catalogByIdentifier.get(envKey);
+          acpAIProviders.push({
+            ai_provider_id: catalogAIProvider?.ai_provider_id || envKey,
+            type: catalogAIProvider?.ai_provider_id || envKey,
             env_key: envKey,
-            display_name: catalogAgent?.display_name || envKey,
-            installed: catalogAgent?.installed ?? false,
+            display_name: catalogAIProvider?.display_name || envKey,
+            installed: catalogAIProvider?.installed ?? false,
           });
         }
       }
 
-      setAgents(acpAgents);
+      setAIProviders(acpAIProviders);
       setEnvMap(newEnvMap);
-      if (acpAgents.length > 0) {
-        setActiveAgent(acpAgents[0].env_key);
+      if (acpAIProviders.length > 0) {
+        setActiveAIProvider(acpAIProviders[0].env_key);
       }
     } catch (err) {
-      setAgents([]);
-      setActiveAgent('');
+      setAIProviders([]);
+      setActiveAIProvider('');
       setEnvMap({});
       setLoadError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -180,10 +180,10 @@ export function ACPSettings() {
     }
   };
 
-  const getEnvVars = (): EnvVar[] => envMap[activeAgent] || [{ key: '', value: '', enabled: true }];
+  const getEnvVars = (): EnvVar[] => envMap[activeAIProvider] || [{ key: '', value: '', enabled: true }];
 
   const updateEnvVars = (vars: EnvVar[]) => {
-    setEnvMap((prev) => ({ ...prev, [activeAgent]: vars }));
+    setEnvMap((prev) => ({ ...prev, [activeAIProvider]: vars }));
   };
 
   const handleAdd = () => {
@@ -209,7 +209,7 @@ export function ACPSettings() {
   };
 
   const handleCLISourceChange = (source: CLISource) => {
-    const active = agents.find((agent) => agent.env_key === activeAgent);
+    const active = aiProviders.find((aiProvider) => aiProvider.env_key === activeAIProvider);
     const cliSource = cliSourceFor(active);
     if (!cliSource) return;
     const updated = [...getEnvVars()];
@@ -234,12 +234,12 @@ export function ACPSettings() {
     setMessage(null);
 
     try {
-      const active = agents.find((agent) => agent.env_key === activeAgent);
-      if (!active) throw new Error(`Agent ${activeAgent} is not available`);
+      const active = aiProviders.find((aiProvider) => aiProvider.env_key === activeAIProvider);
+      if (!active) throw new Error(`AI Provider ${activeAIProvider} is not available`);
       const entries = getEnvVars()
         .filter((env) => env.key.trim())
         .map((env) => ({ key: env.key.trim(), value: env.value, enabled: env.enabled }));
-      const res = await fetch(`/api/v1/config/settings/agent/${encodeURIComponent(active.agent_id)}/env`, {
+      const res = await fetch(`/api/v1/config/settings/ai-provider/${encodeURIComponent(active.ai_provider_id)}/env`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ entries }),
@@ -278,13 +278,13 @@ export function ACPSettings() {
     );
   }
 
-  if (agents.length === 0) {
+  if (aiProviders.length === 0) {
     return (
       <div className="account-settings">
         <section className="settings-section">
           <h3 className="settings-section-title">{t('settings.acp.sectionTitle')}</h3>
           <p className="settings-section-desc">
-            {t('settings.acp.noAgents')}
+            {t('settings.acp.noAIProviders')}
           </p>
         </section>
       </div>
@@ -292,9 +292,9 @@ export function ACPSettings() {
   }
 
   const currentVars = getEnvVars();
-  const currentAgent = agents.find((agent) => agent.env_key === activeAgent);
-  const cliSource = cliSourceFor(currentAgent);
-  const cliSourceRadioName = `cli-source-${currentAgent?.agent_id || activeAgent}`;
+  const currentAIProvider = aiProviders.find((aiProvider) => aiProvider.env_key === activeAIProvider);
+  const cliSource = cliSourceFor(currentAIProvider);
+  const cliSourceRadioName = `cli-source-${currentAIProvider?.ai_provider_id || activeAIProvider}`;
   const cliOverride = cliSource
     ? currentVars.find((env) => env.key.trim() === cliSource.envKey)
     : undefined;
@@ -312,25 +312,25 @@ export function ACPSettings() {
           {t('settings.acp.sectionDesc')}
         </p>
 
-        <div className="acp-agent-tabs">
-          {agents.map((agent) => (
+        <div className="acp-ai-provider-tabs">
+          {aiProviders.map((aiProvider) => (
             <button
               type="button"
-              key={agent.env_key}
-              className={`acp-agent-tab ${activeAgent === agent.env_key ? 'active' : ''}`}
-              onClick={() => setActiveAgent(agent.env_key)}
-              aria-pressed={activeAgent === agent.env_key}
+              key={aiProvider.env_key}
+              className={`acp-ai-provider-tab ${activeAIProvider === aiProvider.env_key ? 'active' : ''}`}
+              onClick={() => setActiveAIProvider(aiProvider.env_key)}
+              aria-pressed={activeAIProvider === aiProvider.env_key}
             >
-              <span>{agent.display_name}</span>
-              {!agent.installed && (
-                <span className="acp-agent-status">{t('settings.acp.uninstalled')}</span>
+              <span>{aiProvider.display_name}</span>
+              {!aiProvider.installed && (
+                <span className="acp-ai-provider-status">{t('settings.acp.uninstalled')}</span>
               )}
             </button>
           ))}
         </div>
 
-        {currentAgent && principal?.permissions.includes('config.read') && (
-          <AgentProxyBindingControl key={currentAgent.agent_id} agentID={currentAgent.agent_id}
+        {currentAIProvider && principal?.permissions.includes('config.read') && (
+          <AIProviderProxyBindingControl key={currentAIProvider.ai_provider_id} aiProviderID={currentAIProvider.ai_provider_id}
             canWrite={principal.permissions.includes('config.write')} />
         )}
 

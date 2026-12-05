@@ -17,10 +17,10 @@ export interface ACPConfigState {
 
 export interface SetACPConfigParams {
   target: ACPConfigTarget;
-  // sessionId switches on a live session; agentType updates the Home cache.
+  // sessionId switches on a live session; aiProviderType updates the Home cache.
   // Pass exactly one.
   sessionId?: string;
-  agentType?: string;
+  aiProviderType?: string;
   // Current selection used to address the cached model-linked lists. For the
   // session path only the target's value is applied.
   model?: string;
@@ -34,7 +34,7 @@ const thoughtLevelRelinkInflight = new Map<string, Promise<SessionThoughtLevelSt
 // selector lists. Throws on a non-OK response so callers can roll back the
 // optimistic UI selection.
 export async function setACPConfig(params: SetACPConfigParams): Promise<ACPConfigState> {
-  const res = await fetch('/api/v1/agent/config', {
+  const res = await fetch('/api/v1/ai-provider/config', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(params),
@@ -52,22 +52,22 @@ export async function setACPConfig(params: SetACPConfigParams): Promise<ACPConfi
 }
 
 // relinkACPThoughtLevels resolves the thought-level options for one concrete
-// ACP agent/model pair. The agent list is backed by an asynchronous probe
+// ACP AI Provider/model pair. The AI Provider list is backed by an asynchronous probe
 // cache, so its thoughtLevels may belong to a different model by the time a UI
-// picks its initial agent. Always re-select the concrete model before using the
+// picks its initial AI Provider. Always re-select the concrete model before using the
 // list. Concurrent callers share only the in-flight request; completed results
 // are deliberately not cached so every fresh selector load performs a refresh.
 export function relinkACPThoughtLevels(
-  agentType: string,
+  aiProviderType: string,
   modelId: string,
 ): Promise<SessionThoughtLevelState> {
-  const key = `${agentType}::${modelId}`;
+  const key = `${aiProviderType}::${modelId}`;
   const existing = thoughtLevelRelinkInflight.get(key);
   if (existing) return existing;
 
   const request = setACPConfig({
     target: 'model',
-    agentType,
+    aiProviderType,
     model: modelId,
   }).then((state) => state.thoughtLevels || {
     availableThoughtLevels: [],

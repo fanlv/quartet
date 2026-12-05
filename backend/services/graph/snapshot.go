@@ -28,8 +28,8 @@ type UpstreamSnapshot struct {
 	// (_last_assistant_msg). Empty string is a valid value.
 	LastAssistantMsg string
 	// SessionID is the upstream instance's outflow session (§3 会话血缘): the
-	// session an inheriting downstream Agent forks from. Empty when the upstream
-	// chain has not yet created any session (e.g. before the first Agent node).
+	// session an inheriting downstream AI Provider forks from. Empty when the upstream
+	// chain has not yet created any session (e.g. before the first AI Provider node).
 	SessionID string
 }
 
@@ -70,15 +70,15 @@ func MergeVisibleSnapshotsWithWriters(upstreams []UpstreamSnapshot) (map[string]
 	return merged, writers
 }
 
-// pickInflowSession resolves the session an inheriting downstream Agent forks
+// pickInflowSession resolves the session an inheriting downstream AI Provider forks
 // from when it has multiple activated in-edges (a join) — the same deterministic
 // rule as _last_assistant_msg: the activated upstream with the greatest node ID
 // (ascending sort, last wins), independent of arrival order, so the choice is
 // stable across reruns and crash recovery. Upstreams without a session (empty
-// SessionID) are skipped so an Agent join inherits from the nearest upstream
-// that actually established a session. A multi-in-edge Agent MAY declare
-// `inherit` (it forks this greatest-node-ID upstream session); the first-Agent
-// save-time rule still guarantees every in-edge path carries an upstream Agent
+// SessionID) are skipped so an AI Provider join inherits from the nearest upstream
+// that actually established a session. A multi-in-edge AI Provider MAY declare
+// `inherit` (it forks this greatest-node-ID upstream session); the first-AI Provider
+// save-time rule still guarantees every in-edge path carries an upstream AI Provider
 // session. A single upstream degenerates to "inherit upstream session".
 func pickInflowSession(upstreams []UpstreamSnapshot) string {
 	chosen := ""

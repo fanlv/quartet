@@ -10,46 +10,46 @@ import (
 
 // Daily queries include both dates. Hourly queries use [From, To).
 type ActivityQuery struct {
-	From, To             time.Time
-	WorkspaceID, AgentID string
-	Hourly               bool
+	From, To                  time.Time
+	WorkspaceID, AIProviderID string
+	Hourly                    bool
 }
 
 type ActivityReport struct {
 	UsageReport      `json:"-"`
 	Hourly           bool                `json:"hourly"`
 	Totals           SectionTotals       `json:"totals"`
-	AgentTokens      map[string]int      `json:"agentTokens"`
+	AIProviderTokens map[string]int      `json:"aiProviderTokens"`
 	Sessions         int                 `json:"sessions,omitempty"`
 	Periods          []ActivityPeriod    `json:"periods"`
 	Partial          bool                `json:"partial,omitempty"`
 	DetailedTurns    int                 `json:"detailedTurns"`
 	Workspaces       map[string]string   `json:"-"`
-	AgentIDs         map[string]struct{} `json:"-"`
+	AIProviderIDs    map[string]struct{} `json:"-"`
 	AttributionError string              `json:"-"`
 }
 
 type ActivityPeriod struct {
-	StartAt       int64                    `json:"startAt"`
-	Date          string                   `json:"date"`
-	Totals        SectionTotals            `json:"totals"`
-	Models        map[string]SectionTotals `json:"models,omitempty"`
-	AgentTokens   map[string]int           `json:"agentTokens,omitempty"`
-	Workspaces    []WorkspaceAggregate     `json:"workspaces,omitempty"`
-	Tools         []ToolAggregate          `json:"tools,omitempty"`
-	Partial       bool                     `json:"partial,omitempty"`
-	DetailedTurns int                      `json:"detailedTurns"`
+	StartAt          int64                    `json:"startAt"`
+	Date             string                   `json:"date"`
+	Totals           SectionTotals            `json:"totals"`
+	Models           map[string]SectionTotals `json:"models,omitempty"`
+	AIProviderTokens map[string]int           `json:"aiProviderTokens,omitempty"`
+	Workspaces       []WorkspaceAggregate     `json:"workspaces,omitempty"`
+	Tools            []ToolAggregate          `json:"tools,omitempty"`
+	Partial          bool                     `json:"partial,omitempty"`
+	DetailedTurns    int                      `json:"detailedTurns"`
 }
 
 type activityBucket struct {
-	totals      SectionTotals
-	workspaces  map[string]*activityWorkspace
-	models      map[string]*SectionTotals
-	tools       map[string]*ToolAggregate
-	agentTokens map[string]int
-	sessions    map[string]struct{}
-	detailed    int
-	partial     bool
+	totals           SectionTotals
+	workspaces       map[string]*activityWorkspace
+	models           map[string]*SectionTotals
+	tools            map[string]*ToolAggregate
+	aiProviderTokens map[string]int
+	sessions         map[string]struct{}
+	detailed         int
+	partial          bool
 }
 
 type activityWorkspace struct {
@@ -62,11 +62,11 @@ func newActivityBucket() *activityBucket {
 	return &activityBucket{
 		workspaces: make(map[string]*activityWorkspace),
 		models:     make(map[string]*SectionTotals), tools: make(map[string]*ToolAggregate),
-		agentTokens: make(map[string]int), sessions: make(map[string]struct{}),
+		aiProviderTokens: make(map[string]int), sessions: make(map[string]struct{}),
 	}
 }
 
-func (b *activityBucket) addDay(id, name, date string, day *DayBucket, attributedAgent string, attributed map[string]int, detailed int, partial bool) {
+func (b *activityBucket) addDay(id, name, date string, day *DayBucket, attributedAIProvider string, attributed map[string]int, detailed int, partial bool) {
 	addSection(&b.totals, &day.SectionTotals)
 	workspace := b.workspaces[id]
 	if workspace == nil {
@@ -87,17 +87,17 @@ func (b *activityBucket) addDay(id, name, date string, day *DayBucket, attribute
 		if entry.SessionID != "" {
 			b.sessions[entry.SessionID] = struct{}{}
 		}
-		if entry.AgentID != "" {
-			b.agentTokens[entry.AgentID] += entry.Tokens
+		if entry.AIProviderID != "" {
+			b.aiProviderTokens[entry.AIProviderID] += entry.Tokens
 			assigned += entry.Tokens
 		}
 	}
 	for _, tokens := range attributed {
-		b.agentTokens[attributedAgent] += tokens
+		b.aiProviderTokens[attributedAIProvider] += tokens
 		assigned += tokens
 	}
 	if remainder := day.Tokens.Total - assigned; remainder > 0 {
-		b.agentTokens[""] += remainder
+		b.aiProviderTokens[""] += remainder
 	}
 }
 
@@ -118,14 +118,14 @@ func (b *activityBucket) period(at time.Time, partial bool) ActivityPeriod {
 	}
 	return ActivityPeriod{
 		StartAt: at.UnixMilli(), Date: dayKey(at), Totals: b.totals, Models: models,
-		AgentTokens: b.agentTokens, Workspaces: b.workspaceRows(),
+		AIProviderTokens: b.aiProviderTokens, Workspaces: b.workspaceRows(),
 		Tools: sortedToolAggregates(b.tools), Partial: partial || b.partial, DetailedTurns: b.detailed,
 	}
 }
 
 func (s *service) GetActivity(ctx context.Context, query ActivityQuery) (ActivityReport, error) {
 	out := ActivityReport{
-		Hourly: query.Hourly, Workspaces: make(map[string]string), AgentIDs: make(map[string]struct{}),
+		Hourly: query.Hourly, Workspaces: make(map[string]string), AIProviderIDs: make(map[string]struct{}),
 		Periods: []ActivityPeriod{},
 	}
 	last := query.To
@@ -187,11 +187,11 @@ func (s *service) GetActivity(ctx context.Context, query ActivityQuery) (Activit
 				}
 				attributed := legacy.dailyTokens(id, date, day)
 				if len(attributed) > 0 {
-					out.AgentIDs[legacy.AgentID] = struct{}{}
+					out.AIProviderIDs[legacy.AIProviderID] = struct{}{}
 				}
 				for _, entry := range day.Usage {
-					if entry.AgentID != "" && query.includes(entry) {
-						out.AgentIDs[entry.AgentID] = struct{}{}
+					if entry.AIProviderID != "" && query.includes(entry) {
+						out.AIProviderIDs[entry.AIProviderID] = struct{}{}
 					}
 				}
 				add := func(at int64, selected *DayBucket, attributed map[string]int, detailed int, partial bool) {
@@ -200,10 +200,10 @@ func (s *service) GetActivity(ctx context.Context, query ActivityQuery) (Activit
 						bucket = newActivityBucket()
 						periods[at] = bucket
 					}
-					bucket.addDay(id, name, date, selected, legacy.AgentID, attributed, detailed, partial)
-					total.addDay(id, name, date, selected, legacy.AgentID, attributed, detailed, partial)
+					bucket.addDay(id, name, date, selected, legacy.AIProviderID, attributed, detailed, partial)
+					total.addDay(id, name, date, selected, legacy.AIProviderID, attributed, detailed, partial)
 				}
-				if !query.Hourly && query.AgentID == "" {
+				if !query.Hourly && query.AIProviderID == "" {
 					add(start.UnixMilli(), day, attributed, day.TurnCount, false)
 					continue
 				}
@@ -217,7 +217,7 @@ func (s *service) GetActivity(ctx context.Context, query ActivityQuery) (Activit
 		}
 	}
 
-	out.Totals, out.AgentTokens, out.Sessions = total.totals, total.agentTokens, len(total.sessions)
+	out.Totals, out.AIProviderTokens, out.Sessions = total.totals, total.aiProviderTokens, len(total.sessions)
 	out.ByWorkspace = total.workspaceRows()
 	out.ByModel = sortedModelAggregates(total.models)
 	out.ByTool = sortedToolAggregates(total.tools)
@@ -261,7 +261,7 @@ func selectActivity(day *DayBucket, start int64, query ActivityQuery, legacy leg
 		return result[at]
 	}
 	for _, entry := range day.Usage {
-		if !query.includes(entry) || query.AgentID != "" && entry.AgentID != query.AgentID {
+		if !query.includes(entry) || query.AIProviderID != "" && entry.AIProviderID != query.AIProviderID {
 			continue
 		}
 		at := start
@@ -270,10 +270,10 @@ func selectActivity(day *DayBucket, start int64, query ActivityQuery, legacy leg
 		}
 		bucketFor(at).add(entry)
 	}
-	if !query.Hourly && query.AgentID == legacy.AgentID {
+	if !query.Hourly && query.AIProviderID == legacy.AIProviderID {
 		for model, tokens := range attributed {
 			bucketFor(start).add(turnUsage{
-				AgentID: legacy.AgentID, ModelID: model, Tokens: tokens,
+				AIProviderID: legacy.AIProviderID, ModelID: model, Tokens: tokens,
 				Breakdown: legacyModelBreakdown(day.Models[model], tokens),
 			})
 		}

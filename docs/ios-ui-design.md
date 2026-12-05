@@ -52,7 +52,7 @@
 | `.display` | 28 | 25.5 | 连接页大标题 |
 | `.large` | 20 | 17.5 | 卡片和弹窗标题、聊天 Markdown H1–H2 |
 | `.headline` | 18 | 15.5 | 段落标题、统计指标值、Graph 进度数值、聊天 Markdown H3 |
-| `.reading` | 16.5 | 14 | 用户和 Agent 的聊天正文、聊天 Markdown H4–H6 |
+| `.reading` | 16.5 | 14 | 用户和 AI 提供商的聊天正文、聊天 Markdown H4–H6 |
 | `.regular` | 15 | 12.5 | 常规正文、导航标题、列表主标题、定时器执行详情标题 |
 | `.control` | 15 | 12.5 | 控件、次级标题 |
 | `.detail` | 13 | 10.5 | 辅助说明、聊天代码块正文 |

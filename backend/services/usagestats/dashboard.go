@@ -66,15 +66,15 @@ type UsageTotals struct {
 }
 
 type UsageModel struct {
-	AgentID string `json:"agentId"`
-	ModelID string `json:"modelId"`
+	AIProviderID string `json:"aiProviderId"`
+	ModelID      string `json:"modelId"`
 	UsageTotals
 }
 
 type UsagePeriod struct {
-	StartAt int64                  `json:"startAt"`
-	Date    string                 `json:"date"`
-	Agents  map[string]UsageTotals `json:"agents,omitempty"`
+	StartAt     int64                  `json:"startAt"`
+	Date        string                 `json:"date"`
+	AIProviders map[string]UsageTotals `json:"aiProviders,omitempty"`
 	UsageTotals
 }
 
@@ -83,7 +83,7 @@ type UsageDashboard struct {
 	To           string                 `json:"-"`
 	Hourly       bool                   `json:"hourly"`
 	Totals       UsageTotals            `json:"totals"`
-	Agents       map[string]UsageTotals `json:"agents"`
+	AIProviders  map[string]UsageTotals `json:"aiProviders"`
 	Models       []UsageModel           `json:"models"`
 	Periods      []UsagePeriod          `json:"periods"`
 	PricingError string                 `json:"pricingError,omitempty"`
@@ -131,12 +131,12 @@ func (b *usageBucket) add(entry turnUsage, cost *UsageCost) {
 
 type usagePeriodBucket struct {
 	usageBucket
-	agents map[string]*usageBucket
+	aiProviders map[string]*usageBucket
 }
 
 type usageModelKey struct {
-	agent string
-	model string
+	aiProvider string
+	model      string
 }
 
 func bucketFor[K comparable](buckets map[K]*usageBucket, key K) *usageBucket {
@@ -155,7 +155,7 @@ func (s *service) GetDashboard(ctx context.Context, from, to time.Time, workspac
 	from, to, err := s.normalizeRange(from, to)
 	out := UsageDashboard{
 		From: dayKeyOrEmpty(from), To: dayKeyOrEmpty(to), Hourly: pastDay,
-		Agents: make(map[string]UsageTotals), Models: []UsageModel{}, Periods: []UsagePeriod{},
+		AIProviders: make(map[string]UsageTotals), Models: []UsageModel{}, Periods: []UsagePeriod{},
 		Workspaces: make(map[string]string),
 	}
 	if err != nil {
@@ -163,7 +163,7 @@ func (s *service) GetDashboard(ctx context.Context, from, to time.Time, workspac
 	}
 
 	var total usageBucket
-	agents := make(map[string]*usageBucket)
+	aiProviders := make(map[string]*usageBucket)
 	models := make(map[usageModelKey]*usageBucket)
 	periods := make(map[int64]*usagePeriodBucket)
 	var rates modelRates
@@ -184,18 +184,18 @@ func (s *service) GetDashboard(ctx context.Context, from, to time.Time, workspac
 					out.PricingError = pricingErr.Error()
 				}
 			}
-			cost = rates.price(entry.AgentID, entry.ModelID, *entry.Breakdown, reportedUSD)
+			cost = rates.price(entry.AIProviderID, entry.ModelID, *entry.Breakdown, reportedUSD)
 		}
 		total.add(entry, cost)
-		bucketFor(agents, entry.AgentID).add(entry, cost)
-		bucketFor(models, usageModelKey{entry.AgentID, entry.ModelID}).add(entry, cost)
+		bucketFor(aiProviders, entry.AIProviderID).add(entry, cost)
+		bucketFor(models, usageModelKey{entry.AIProviderID, entry.ModelID}).add(entry, cost)
 		p := periods[at]
 		if p == nil {
-			p = &usagePeriodBucket{agents: make(map[string]*usageBucket)}
+			p = &usagePeriodBucket{aiProviders: make(map[string]*usageBucket)}
 			periods[at] = p
 		}
 		p.add(entry, cost)
-		bucketFor(p.agents, entry.AgentID).add(entry, cost)
+		bucketFor(p.aiProviders, entry.AIProviderID).add(entry, cost)
 	}
 	collect := func(at int64, entry turnUsage) {
 		if len(entry.Models) == 0 {
@@ -206,7 +206,7 @@ func (s *service) GetDashboard(ctx context.Context, from, to time.Time, workspac
 		for _, model := range entry.Models {
 			tokens := model.Breakdown.total()
 			part := turnUsage{
-				SessionID: entry.SessionID, AgentID: entry.AgentID, ModelID: model.ModelID,
+				SessionID: entry.SessionID, AIProviderID: entry.AIProviderID, ModelID: model.ModelID,
 				Tokens: tokens, Breakdown: &model.Breakdown,
 			}
 			remaining -= tokens
@@ -249,7 +249,7 @@ func (s *service) GetDashboard(ctx context.Context, from, to time.Time, workspac
 				}
 				dayStart := start.UnixMilli()
 				for _, entry := range day.Usage {
-					if entry.AgentID == "" || entry.SessionID == "" {
+					if entry.AIProviderID == "" || entry.SessionID == "" {
 						continue
 					}
 					at := dayStart
@@ -264,7 +264,7 @@ func (s *service) GetDashboard(ctx context.Context, from, to time.Time, workspac
 				}
 				for modelID, tokens := range legacy.dailyTokens(id, date, day) {
 					add(dayStart, turnUsage{
-						AgentID: legacy.AgentID, ModelID: modelID, Tokens: tokens,
+						AIProviderID: legacy.AIProviderID, ModelID: modelID, Tokens: tokens,
 						Breakdown: legacyModelBreakdown(day.Models[modelID], tokens),
 					}, 0)
 				}
@@ -272,11 +272,11 @@ func (s *service) GetDashboard(ctx context.Context, from, to time.Time, workspac
 		}
 	}
 	out.Totals = total.UsageTotals
-	for key, bucket := range agents {
-		out.Agents[key] = bucket.UsageTotals
+	for key, bucket := range aiProviders {
+		out.AIProviders[key] = bucket.UsageTotals
 	}
 	for key, bucket := range models {
-		out.Models = append(out.Models, UsageModel{AgentID: key.agent, ModelID: key.model, UsageTotals: bucket.UsageTotals})
+		out.Models = append(out.Models, UsageModel{AIProviderID: key.aiProvider, ModelID: key.model, UsageTotals: bucket.UsageTotals})
 	}
 	sort.Slice(out.Models, func(i, j int) bool {
 		a, b := out.Models[i], out.Models[j]
@@ -286,7 +286,7 @@ func (s *service) GetDashboard(ctx context.Context, from, to time.Time, workspac
 		if a.ModelID != b.ModelID {
 			return a.ModelID < b.ModelID
 		}
-		return a.AgentID < b.AgentID
+		return a.AIProviderID < b.AIProviderID
 	})
 	if pastDay {
 		from, to = cutoff.Truncate(time.Hour), now.Truncate(time.Hour)
@@ -295,9 +295,9 @@ func (s *service) GetDashboard(ctx context.Context, from, to time.Time, workspac
 		period := UsagePeriod{StartAt: at.UnixMilli(), Date: dayKey(at)}
 		if bucket := periods[period.StartAt]; bucket != nil {
 			period.UsageTotals = bucket.UsageTotals
-			period.Agents = make(map[string]UsageTotals, len(bucket.agents))
-			for key, agent := range bucket.agents {
-				period.Agents[key] = agent.UsageTotals
+			period.AIProviders = make(map[string]UsageTotals, len(bucket.aiProviders))
+			for key, aiProvider := range bucket.aiProviders {
+				period.AIProviders[key] = aiProvider.UsageTotals
 			}
 		}
 		out.Periods = append(out.Periods, period)

@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/fanlv/quartet/backend/services/agent/probe"
+	"github.com/fanlv/quartet/backend/services/aiprovider/probe"
 	"github.com/fanlv/quartet/backend/services/job"
 	"github.com/fanlv/quartet/backend/services/schedule"
 	"github.com/fanlv/quartet/backend/types/consts"
@@ -55,26 +55,26 @@ func (h *Handler) resolveTimerTarget(ctx context.Context, task *model.ScheduledT
 		target.Workflow = workflow
 		return target, nil
 	}
-	if t.AgentID == "" {
-		t.AgentID = ws.DefaultAgent
+	if t.AIProviderID == "" {
+		t.AIProviderID = ws.DefaultAIProvider
 	}
-	if t.ModelID == "" && t.AgentID == ws.DefaultAgent {
+	if t.ModelID == "" && t.AIProviderID == ws.DefaultAIProvider {
 		t.ModelID = ws.DefaultModel
 	}
-	if t.AgentID == "" || t.ModelID == "" {
-		return nil, fmt.Errorf("timer requires an Agent and model or usable workspace defaults")
+	if t.AIProviderID == "" || t.ModelID == "" {
+		return nil, fmt.Errorf("timer requires an AI Provider and model or usable workspace defaults")
 	}
-	binding, found, err := h.agentCatalog.ResolveBinding(ctx, t.AgentID, "")
+	binding, found, err := h.aiProviderCatalog.ResolveBinding(ctx, t.AIProviderID, "")
 	if err != nil {
 		return nil, err
 	}
 	if !found {
-		return nil, fmt.Errorf("Agent %s not found", t.AgentID)
+		return nil, fmt.Errorf("AI Provider %s not found", t.AIProviderID)
 	}
-	if err := h.validateInteractiveExecutionAgent(ctx, binding.AgentID, binding.Revision); err != nil {
+	if err := h.validateInteractiveExecutionAIProvider(ctx, binding.AIProviderID, binding.Revision); err != nil {
 		return nil, err
 	}
-	t.AgentID, target.AgentRevision = binding.AgentID, binding.Revision
+	t.AIProviderID, target.AIProviderRevision = binding.AIProviderID, binding.Revision
 	return target, nil
 }
 
@@ -88,15 +88,15 @@ func (h *Handler) validateTimerTarget(ctx context.Context, target *model.TimerTa
 		return nil
 	}
 	t := target.Task
-	envVersion := h.settingsService.GetACPEnvVersion(t.AgentID)
-	if validation, ok := probe.CachedAgentValidation(t.AgentID, target.AgentRevision, envVersion); ok && validation.Models != nil {
+	envVersion := h.settingsService.GetACPEnvVersion(t.AIProviderID)
+	if validation, ok := probe.CachedAIProviderValidation(t.AIProviderID, target.AIProviderRevision, envVersion); ok && validation.Models != nil {
 		for _, model := range validation.Models.AvailableModels {
 			if model.ModelId == t.ModelID {
 				return nil
 			}
 		}
 		if len(validation.Models.AvailableModels) > 0 {
-			return fmt.Errorf("model %s is unavailable for Agent %s", t.ModelID, t.AgentID)
+			return fmt.Errorf("model %s is unavailable for AI Provider %s", t.ModelID, t.AIProviderID)
 		}
 	}
 	return nil
@@ -127,7 +127,7 @@ func (h *Handler) prepareTimerJob(ctx context.Context, entry *model.TimerEntry) 
 	j := model.NewJob(t.Workdir, t.WorkspaceID)
 	j.ID, j.ScheduleID, j.CreationClientMessageID, j.CreationPayloadHash = id, entry.ScheduleID, entry.ID, entry.ID
 	j.Title = consts.ScheduleJobTitlePrefix + t.Name
-	j.InitialAgentID, j.FirstModelID = t.AgentID, t.ModelID
+	j.InitialAIProviderID, j.FirstModelID = t.AIProviderID, t.ModelID
 	if t.Kind == model.TimerGraph {
 		j.Mode = model.JobModeGraph
 	}
@@ -151,31 +151,31 @@ func (h *Handler) launchTimerJob(ctx context.Context, entry *model.TimerEntry, j
 		}
 		return err
 	}
-	binding, found, err := h.agentCatalog.ResolveBinding(ctx, t.AgentID, entry.Target.AgentRevision)
+	binding, found, err := h.aiProviderCatalog.ResolveBinding(ctx, t.AIProviderID, entry.Target.AIProviderRevision)
 	if err != nil {
 		return err
 	}
 	if !found {
-		return fmt.Errorf("Agent %s revision %s not found", t.AgentID, entry.Target.AgentRevision)
+		return fmt.Errorf("AI Provider %s revision %s not found", t.AIProviderID, entry.Target.AIProviderRevision)
 	}
-	if err := h.validateInteractiveExecutionAgent(ctx, binding.AgentID, binding.Revision); err != nil {
+	if err := h.validateInteractiveExecutionAIProvider(ctx, binding.AIProviderID, binding.Revision); err != nil {
 		return err
 	}
-	release, acquired := h.agentExecutions.acquireExecution(binding.AgentID)
+	release, acquired := h.aiProviderExecutions.acquireExecution(binding.AIProviderID)
 	if !acquired {
-		return fmt.Errorf("Agent %s is being deleted", binding.AgentID)
+		return fmt.Errorf("AI Provider %s is being deleted", binding.AIProviderID)
 	}
 	runner := newJobRunner(h, j)
 	runner.holdPreparedExecution(release)
 	opts, err := h.prepareJobMessage(j, &model.JobMessageRequest{
-		Messages:  []model.RequestMessage{{Type: "text", Role: "user", Content: t.Prompt}},
-		AgentType: binding.AgentID, ModelID: t.ModelID, ClientMessageID: entry.ID, BypassCommand: true,
+		Messages:       []model.RequestMessage{{Type: "text", Role: "user", Content: t.Prompt}},
+		AIProviderType: binding.AIProviderID, ModelID: t.ModelID, ClientMessageID: entry.ID, BypassCommand: true,
 	})
 	if err != nil {
 		runner.ReleasePreparedExecution()
 		return err
 	}
-	opts.AgentBinding = &binding
+	opts.AIProviderBinding = &binding
 	opts.TimeoutMinutes = t.Timeout
 	opts.ActorID = entry.ActorID
 	_, err = h.jobService.SendMessage(ctx, j.ID, runner, opts)

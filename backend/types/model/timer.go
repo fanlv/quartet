@@ -21,21 +21,21 @@ const (
 
 // TimerSpec augments the persisted schedule definition. An empty Kind denotes a legacy schedule.
 type TimerSpec struct {
-	Kind     string `json:"kind,omitempty"`
-	Prompt   string `json:"prompt,omitempty"`
-	AgentID  string `json:"agentId,omitempty"`
-	ModelID  string `json:"modelId,omitempty"`
-	RunAt    string `json:"runAt,omitempty"`
-	TimeZone string `json:"timeZone,omitempty"`
-	EndDate  string `json:"endDate,omitempty"`
-	MaxRuns  int    `json:"maxRuns,omitempty"`
+	Kind         string `json:"kind,omitempty"`
+	Prompt       string `json:"prompt,omitempty"`
+	AIProviderID string `json:"aiProviderId,omitempty"`
+	ModelID      string `json:"modelId,omitempty"`
+	RunAt        string `json:"runAt,omitempty"`
+	TimeZone     string `json:"timeZone,omitempty"`
+	EndDate      string `json:"endDate,omitempty"`
+	MaxRuns      int    `json:"maxRuns,omitempty"`
 }
 
 // TimerTarget contains the effective parameters captured at admission.
 type TimerTarget struct {
-	Task          ScheduledTask  `json:"task"`
-	Workflow      *GraphWorkflow `json:"workflow,omitempty"`
-	AgentRevision string         `json:"agentRevision,omitempty"`
+	Task               ScheduledTask  `json:"task"`
+	Workflow           *GraphWorkflow `json:"workflow,omitempty"`
+	AIProviderRevision string         `json:"aiProviderRevision,omitempty"`
 }
 
 type TimerJobReference struct {
@@ -90,7 +90,7 @@ type TimerSession struct {
 	ExecutionID  string               `json:"executionId"`
 	JobID        string               `json:"jobId"`
 	WorkspaceID  string               `json:"workspaceId"`
-	AgentID      string               `json:"agentId,omitempty"`
+	AIProviderID string               `json:"aiProviderId,omitempty"`
 	ModelID      string               `json:"modelId,omitempty"`
 	Title        string               `json:"title"`
 	CreatedAt    time.Time            `json:"createdAt"`

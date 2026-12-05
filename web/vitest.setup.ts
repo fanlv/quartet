@@ -31,7 +31,7 @@ beforeEach(async () => {
     permissions: [
       'workspace.read', 'workspace.write', 'job.read', 'job.execute', 'job.manage', 'job.share',
       'workflow.read', 'workflow.write', 'workflow.execute', 'schedule.read', 'schedule.write', 'schedule.execute',
-      'file.read', 'file.write', 'file.share', 'agent.read', 'agent.manage', 'config.read', 'config.write',
+      'file.read', 'file.write', 'file.share', 'ai-provider.read', 'ai-provider.manage', 'config.read', 'config.write',
       'im.read', 'im.manage', 'im.send', 'stats.read', 'logs.read', 'logs.manage', 'logs.report',
       'skills.read', 'skills.manage', 'system.manage', 'users.read', 'users.manage', 'roles.read', 'roles.manage',
     ],

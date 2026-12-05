@@ -112,7 +112,7 @@ type MonthFile struct {
 
 // Snapshot is the unit the Recorder consumes — one step's worth of usage.
 // WorkspaceName may be left empty when the Recorder has a name resolver; all
-// other fields are filled by the caller (typically the agent event handler
+// other fields are filled by the caller (typically the AI Provider event handler
 // Accumulator).
 type Snapshot struct {
 	// EventID is a stable, globally unique completion identifier. Re-recording
@@ -122,7 +122,7 @@ type Snapshot struct {
 	WorkspaceID    string
 	WorkspaceName  string
 	ModelID        string
-	AgentID        string
+	AIProviderID   string
 	SessionID      string
 	FinishedAtMs   int64
 	DurationMs     int64
@@ -140,7 +140,7 @@ type Snapshot struct {
 type turnUsage struct {
 	FinishedAtMs int64            `json:"at"`
 	SessionID    string           `json:"sessionId,omitempty"`
-	AgentID      string           `json:"agentId,omitempty"`
+	AIProviderID string           `json:"aiProviderId,omitempty"`
 	ModelID      string           `json:"modelId,omitempty"`
 	Tokens       int              `json:"tokens"`
 	Breakdown    *UsageBreakdown  `json:"breakdown,omitempty"`
@@ -161,11 +161,11 @@ type turnModelUsage struct {
 	CostUSD   float64        `json:"costUsd,omitempty"`
 }
 
-// SessionAgentID reads usage attribution when a runner exposes the session
+// SessionAIProviderID reads usage attribution when a runner exposes the session
 // binding. Synthetic runners can still record unattributed usage.
-func SessionAgentID(runner any, sessionID string) string {
-	if resolver, ok := runner.(interface{ SessionAgentID(string) string }); ok && sessionID != "" {
-		return resolver.SessionAgentID(sessionID)
+func SessionAIProviderID(runner any, sessionID string) string {
+	if resolver, ok := runner.(interface{ SessionAIProviderID(string) string }); ok && sessionID != "" {
+		return resolver.SessionAIProviderID(sessionID)
 	}
 	return ""
 }

@@ -36,8 +36,8 @@ func (sc *scheduler) seedFresh(ctx context.Context) {
 }
 
 // canDispatch reports whether a ready item may be dispatched now given the
-// current control state. Session stops gate real Agent session creation; Shell
-// display sessions do not participate in Agent conversation lineage.
+// current control state. Session stops gate real AI Provider session creation; Shell
+// display sessions do not participate in AI Provider conversation lineage.
 func (sc *scheduler) canDispatch(item readyItem) bool {
 	if sc.stepStop {
 		if sc.curBatch == nil {
@@ -46,7 +46,7 @@ func (sc *scheduler) canDispatch(item readyItem) bool {
 		_, ok := sc.curBatch.Members[instanceKeyString(item.key)]
 		return ok
 	}
-	if sc.sessionStop && isAgent(item.node.Type) {
+	if sc.sessionStop && isAIProvider(item.node.Type) {
 		return item.node.Config.SessionStrategy == model.GraphSessionStrategyInherit ||
 			resumeCarrySession(item.run, item.key, item.node) != ""
 	}

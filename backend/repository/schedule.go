@@ -180,7 +180,7 @@ func (r *fileScheduleRepo) readDefinition(id string) (*model.ScheduleDefinition,
 		return nil, fmt.Errorf("read schedule definition %s failed: %w", filePath, err)
 	}
 	var definition model.ScheduleDefinition
-	if err := json.Unmarshal([]byte(result.Content), &definition); err != nil {
+	if err := model.UnmarshalProviderJSON([]byte(result.Content), &definition); err != nil {
 		return nil, fmt.Errorf("parse schedule definition %s failed: %w", filePath, err)
 	}
 	if definition.ID != id {
@@ -199,7 +199,7 @@ func (r *fileScheduleRepo) readState(id string) (*model.ScheduleState, error) {
 		return nil, fmt.Errorf("read schedule state %s failed: %w", filePath, err)
 	}
 	var state model.ScheduleState
-	if err := json.Unmarshal([]byte(result.Content), &state); err != nil {
+	if err := model.UnmarshalProviderJSON([]byte(result.Content), &state); err != nil {
 		return nil, fmt.Errorf("parse schedule state %s failed: %w", filePath, err)
 	}
 	if state.ID != id {

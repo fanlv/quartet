@@ -1,5 +1,9 @@
 import SwiftUI
 
+private func workflowLibraryLabel(_ source: String?) -> String {
+    (source == "cli" ? "CLI 管理" : "用户库").localizedForApp
+}
+
 private struct GraphRunIntentPayload: Equatable {
     let workflowID: String
     let workflowUpdatedAt: String
@@ -24,8 +28,8 @@ struct GraphWorkflowLaunchView: View {
     @State private var config: GraphConfig?
     @State private var savedConfig: GraphConfig?
     @State private var workspaceID = ""
-    @State private var agents: [AgentSummary] = []
-    @State private var agentPreferences: [String: AgentPreferences] = [:]
+    @State private var aiProviders: [AIProviderSummary] = []
+    @State private var aiProviderPreferences: [String: AIProviderPreferences] = [:]
     @State private var loading = true
     @State private var loadingWorkflow = false
     @State private var starting = false
@@ -143,8 +147,8 @@ struct GraphWorkflowLaunchView: View {
             if let nodeID = editingNodeID, let nodeBinding = binding(forNodeID: nodeID) {
                 GraphNodeConfigurationView(
                     node: nodeBinding,
-                    agents: agents,
-                    agentPreferences: agentPreferences
+                    aiProviders: aiProviders,
+                    aiProviderPreferences: aiProviderPreferences
                 )
                     .quartetSheetStyle()
             }
@@ -159,7 +163,7 @@ struct GraphWorkflowLaunchView: View {
             ProgressView().controlSize(.large).tint(QuartetTheme.accent)
             Text("正在加载工作流")
                 .font(.quartet(.control, weight: .semibold))
-            Text("正在读取工作流库与 Agent 配置…")
+            Text("正在读取工作流库与 AI 提供商配置…")
                 .font(.quartet(.detail))
                 .foregroundStyle(QuartetTheme.secondaryText)
         }
@@ -197,7 +201,7 @@ struct GraphWorkflowLaunchView: View {
                             .foregroundStyle(QuartetTheme.primaryText)
                             .lineLimit(2)
                         if let summary = selectedSummary {
-                            Text("\(summary.nodeCount) 个节点 · \(summary.edgeCount) 条连线 · \((summary.type ?? "user").uppercased())")
+                            Text("\(summary.nodeCount) 个节点 · \(summary.edgeCount) 条连线 · \(workflowLibraryLabel(summary.type))")
                                 .font(.quartet(.detail))
                                 .foregroundStyle(QuartetTheme.secondaryText)
                             if let description = summary.description?.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -453,18 +457,18 @@ struct GraphWorkflowLaunchView: View {
         loading = true
         defer { loading = false }
         do {
-            agentPreferences = try await appModel.agentPreferences()
+            aiProviderPreferences = try await appModel.aiProviderPreferences()
         } catch is CancellationError {
             return
         } catch {
-            agentPreferences = [:]
+            aiProviderPreferences = [:]
             present(error)
         }
         do {
             let client = try appModel.apiClient()
             async let workflowResponse = client.graphWorkflows()
-            async let agentResponse = appModel.agentCatalog()
-            let (loadedWorkflows, loadedAgents) = try await (workflowResponse, agentResponse)
+            async let aiProviderResponse = appModel.aiProviderCatalog()
+            let (loadedWorkflows, loadedAIProviders) = try await (workflowResponse, aiProviderResponse)
             workflows = loadedWorkflows.workflows.sorted { lhs, rhs in
                 lhs.name.compare(
                     rhs.name,
@@ -473,7 +477,7 @@ struct GraphWorkflowLaunchView: View {
                 ) == .orderedAscending
             }
             warnings = loadedWorkflows.warnings ?? []
-            agents = loadedAgents
+            aiProviders = loadedAIProviders
             guard let targetID = selectedWorkflowID.isEmpty || !workflows.contains(where: { $0.id == selectedWorkflowID })
                 ? preferredWorkflowID(in: workflows)
                 : selectedWorkflowID else {
@@ -685,9 +689,9 @@ struct GraphWorkflowLaunchView: View {
         case "shell":
             return shortText(cfg.script, fallback: "未配置 Shell 脚本")
         case "prompt":
-            return [agentDisplayName(cfg.agentType), shortText(cfg.prompt, fallback: "未配置 Prompt")].compactMap { $0 }.joined(separator: " · ")
+            return [aiProviderDisplayName(cfg.aiProviderType), shortText(cfg.prompt, fallback: "未配置 Prompt")].compactMap { $0 }.joined(separator: " · ")
         case "clarify":
-            return [agentDisplayName(cfg.agentType), shortText(cfg.prompt, fallback: "等待用户讨论")].compactMap { $0 }.joined(separator: " · ")
+            return [aiProviderDisplayName(cfg.aiProviderType), shortText(cfg.prompt, fallback: "等待用户讨论")].compactMap { $0 }.joined(separator: " · ")
         case "ifElse":
             return shortText(cfg.condition, fallback: "未配置条件")
         case "loop":
@@ -698,9 +702,9 @@ struct GraphWorkflowLaunchView: View {
         }
     }
 
-    private func agentDisplayName(_ reference: String?) -> String? {
+    private func aiProviderDisplayName(_ reference: String?) -> String? {
         guard let reference, !reference.isEmpty else { return nil }
-        let match = agents.first { $0.type == reference || $0.agentId == reference }
+        let match = aiProviders.first { $0.type == reference || $0.aiProviderId == reference }
         return match.map { $0.displayName.isEmpty ? $0.type : $0.displayName } ?? reference
     }
 
@@ -806,7 +810,7 @@ private struct GraphWorkflowTemplatePicker: View {
 
     private func workflowRow(_ workflow: GraphWorkflowSummary) -> some View {
         let selected = workflow.id == selectedWorkflowID
-        let detail = "\(workflow.nodeCount) 个节点 · \(workflow.edgeCount) 条连线 · \((workflow.type ?? "user").uppercased())"
+        let detail = "\(workflow.nodeCount) 个节点 · \(workflow.edgeCount) 条连线 · \(workflowLibraryLabel(workflow.type))"
         return Button {
             onSelect(workflow.id)
             dismiss()
@@ -1575,9 +1579,9 @@ private struct GraphVariableDraft: Identifiable {
     }
 }
 
-private struct GraphAgentModelSelection: Hashable {
-    let agentID: String
-    let agentType: String
+private struct GraphAIProviderModelSelection: Hashable {
+    let aiProviderID: String
+    let aiProviderType: String
     let modelID: String
 }
 
@@ -1590,7 +1594,7 @@ enum GraphNodeEditingRestriction: Equatable {
 /// 节点编辑弹窗里的“选一个”入口，统一走 `QuartetChoiceSheet`。
 private enum GraphNodePicker: String, Identifiable {
     case sessionStrategy
-    case agent
+    case aiProvider
     case model
     case mode
     case thoughtLevel
@@ -1601,7 +1605,7 @@ private enum GraphNodePicker: String, Identifiable {
     var title: String {
         switch self {
         case .sessionStrategy: "会话策略".localizedForApp
-        case .agent: "选择 Agent".localizedForApp
+        case .aiProvider: "选择 AI 提供商".localizedForApp
         case .model: "选择模型".localizedForApp
         case .mode: "选择模式".localizedForApp
         case .thoughtLevel: "选择思考等级".localizedForApp
@@ -1614,12 +1618,12 @@ struct GraphNodeConfigurationView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var appModel: AppModel
     @Binding var node: GraphNode
-    let agents: [AgentSummary]
-    let agentPreferences: [String: AgentPreferences]
+    let aiProviders: [AIProviderSummary]
+    let aiProviderPreferences: [String: AIProviderPreferences]
     let editingRestriction: GraphNodeEditingRestriction
 
-    /// “选择 Agent”弹窗副标题要显示的版本号与用量。全局单例，跨弹窗复用缓存与节流。
-    @ObservedObject private var agentUsageSummaries = AgentUsageSummaryStore.shared
+    /// “选择 AI 提供商”弹窗副标题要显示的版本号与用量。全局单例，跨弹窗复用缓存与节流。
+    @ObservedObject private var aiProviderUsageSummaries = AIProviderUsageSummaryStore.shared
 
     @State private var draft: GraphNode
     @State private var timeoutSeconds: String
@@ -1628,20 +1632,20 @@ struct GraphNodeConfigurationView: View {
     @State private var outputVariables: String
     @State private var validationMessage: String?
     @State private var picker: GraphNodePicker?
-    @State private var linkedThoughtLevels: AgentThoughtLevelState?
-    @State private var linkedThoughtLevelSelection: GraphAgentModelSelection?
+    @State private var linkedThoughtLevels: AIProviderThoughtLevelState?
+    @State private var linkedThoughtLevelSelection: GraphAIProviderModelSelection?
     @State private var thoughtLevelRequestID: UUID?
     @State private var thoughtLevelLinkError: String?
 
     init(
         node: Binding<GraphNode>,
-        agents: [AgentSummary],
-        agentPreferences: [String: AgentPreferences],
+        aiProviders: [AIProviderSummary],
+        aiProviderPreferences: [String: AIProviderPreferences],
         editingRestriction: GraphNodeEditingRestriction = .none
     ) {
         _node = node
-        self.agents = agents
-        self.agentPreferences = agentPreferences
+        self.aiProviders = aiProviders
+        self.aiProviderPreferences = aiProviderPreferences
         self.editingRestriction = editingRestriction
         let value = node.wrappedValue
         _draft = State(initialValue: value)
@@ -1657,12 +1661,12 @@ struct GraphNodeConfigurationView: View {
         nonmutating set { draft.config = newValue }
     }
 
-    private var isAgentNode: Bool { draft.type == "prompt" || draft.type == "clarify" }
+    private var isAIProviderNode: Bool { draft.type == "prompt" || draft.type == "clarify" }
     private var inheritsSession: Bool { config.sessionStrategy == "inherit" }
-    private var thoughtLevelSelection: GraphAgentModelSelection? {
-        guard editingRestriction != .frozen, isAgentNode, !inheritsSession, let agent = selectedAgent, agent.available,
-              agent.models != nil, let modelID = config.modelId, !modelID.isEmpty else { return nil }
-        return GraphAgentModelSelection(agentID: agent.agentId, agentType: agent.type, modelID: modelID)
+    private var thoughtLevelSelection: GraphAIProviderModelSelection? {
+        guard editingRestriction != .frozen, isAIProviderNode, !inheritsSession, let aiProvider = selectedAIProvider, aiProvider.available,
+              aiProvider.models != nil, let modelID = config.modelId, !modelID.isEmpty else { return nil }
+        return GraphAIProviderModelSelection(aiProviderID: aiProvider.aiProviderId, aiProviderType: aiProvider.type, modelID: modelID)
     }
     private var isLinkingThoughtLevels: Bool {
         guard let selection = thoughtLevelSelection else { return false }
@@ -1696,9 +1700,9 @@ struct GraphNodeConfigurationView: View {
             .task(id: thoughtLevelSelection) {
                 await refreshThoughtLevels(for: thoughtLevelSelection)
             }
-            .onChange(of: config.agentType) { _, reference in
+            .onChange(of: config.aiProviderType) { _, reference in
                 guard editingRestriction != .frozen else { return }
-                selectAgent(reference ?? "")
+                selectAIProvider(reference ?? "")
             }
             .onChange(of: config.modelId) { _, _ in
                 guard editingRestriction != .frozen else { return }
@@ -1724,8 +1728,8 @@ struct GraphNodeConfigurationView: View {
                 .presentationDetents([.medium, .large])
                 .quartetSheetStyle()
                 .task {
-                    guard picker == .agent else { return }
-                    await loadAgentUsageSummaries()
+                    guard picker == .aiProvider else { return }
+                    await loadAIProviderUsageSummaries()
                 }
             }
         }
@@ -1786,7 +1790,7 @@ struct GraphNodeConfigurationView: View {
                 timeoutField
             }
         case "prompt":
-            agentCard
+            aiProviderCard
             GraphEditorCard("Prompt", systemImage: "text.bubble") {
                 graphMultilineField("提示词", text: configBinding(\.prompt), prompt: "输入节点提示词")
                 graphFieldDivider
@@ -1797,7 +1801,7 @@ struct GraphNodeConfigurationView: View {
                 graphMultilineField("完成后 Hook", text: configBinding(\.hookScript), prompt: "可选 Shell 脚本", monospaced: true)
             }
         case "clarify":
-            agentCard
+            aiProviderCard
             GraphEditorCard("澄清", systemImage: "questionmark.bubble") {
                 graphMultilineField("提示词", text: configBinding(\.prompt), prompt: "可选，描述需要用户确认的内容")
                 graphFieldDivider
@@ -1848,8 +1852,8 @@ struct GraphNodeConfigurationView: View {
         }
     }
 
-    private var agentCard: some View {
-        GraphEditorCard("Agent 会话", systemImage: "person.crop.square") {
+    private var aiProviderCard: some View {
+        GraphEditorCard("AI 提供商会话", systemImage: "person.crop.square") {
             graphSelectionField(
                 "会话策略",
                 value: displayTitle(for: .sessionStrategy),
@@ -1861,15 +1865,15 @@ struct GraphNodeConfigurationView: View {
             if !inheritsSession {
                 graphFieldDivider
                 graphSelectionField(
-                    "Agent",
-                    value: displayTitle(for: .agent),
-                    placeholder: (config.agentType ?? "").isEmpty,
-                    identifier: "graph-node-agent"
+                    "提供商",
+                    value: displayTitle(for: .aiProvider),
+                    placeholder: (config.aiProviderType ?? "").isEmpty,
+                    identifier: "graph-node-ai-provider"
                 ) {
-                    picker = .agent
+                    picker = .aiProvider
                 }
 
-                if let agent = selectedAgent {
+                if let aiProvider = selectedAIProvider {
                     graphFieldDivider
                     graphSelectionField(
                         "模型",
@@ -1880,7 +1884,7 @@ struct GraphNodeConfigurationView: View {
                         picker = .model
                     }
 
-                    if !(agent.modes?.availableModes ?? []).isEmpty {
+                    if !(aiProvider.modes?.availableModes ?? []).isEmpty {
                         graphFieldDivider
                         graphSelectionField(
                             "模式",
@@ -2014,7 +2018,7 @@ struct GraphNodeConfigurationView: View {
     private func selectionBinding(for picker: GraphNodePicker) -> Binding<String> {
         switch picker {
         case .sessionStrategy: configBinding(\.sessionStrategy, default: "new")
-        case .agent: configBinding(\.agentType, default: "")
+        case .aiProvider: configBinding(\.aiProviderType, default: "")
         case .model: configBinding(\.modelId, default: "")
         case .mode: configBinding(\.acpMode, default: "")
         case .thoughtLevel: configBinding(\.acpThoughtLevel, default: "")
@@ -2022,57 +2026,57 @@ struct GraphNodeConfigurationView: View {
         }
     }
 
-    /// 打开“选择 Agent”弹窗时读取每个 Agent 的版本号与用量：先出缓存，再后台刷新。
+    /// 打开“选择 AI 提供商”弹窗时读取每个 AI 提供商的版本号与用量：先出缓存，再后台刷新。
     /// 失败不占用节流窗口，所以行内“重试”按钮直接再调一次。
-    private func loadAgentUsageSummaries() async {
-        await agentUsageSummaries.load(agents: agents, model: appModel)
+    private func loadAIProviderUsageSummaries() async {
+        await aiProviderUsageSummaries.load(aiProviders: aiProviders, model: appModel)
     }
 
     private func choices(for picker: GraphNodePicker) -> [QuartetChoice] {
         switch picker {
         case .sessionStrategy:
             return [
-                QuartetChoice(id: "new", title: "新建会话", detail: "为该节点单独创建 Agent 会话"),
-                QuartetChoice(id: "inherit", title: "继承上游", detail: "复用上游节点的 Agent 会话与上下文")
+                QuartetChoice(id: "new", title: "新建会话", detail: "为该节点单独创建 AI 提供商会话"),
+                QuartetChoice(id: "inherit", title: "继承上游", detail: "复用上游节点的 AI 提供商会话与上下文")
             ]
-        case .agent:
-            var items = agents.map { agent in
-                QuartetChoice.agent(
-                    id: agent.type,
-                    title: agent.displayName.isEmpty ? agent.type : agent.displayName,
-                    command: agent.type,
-                    note: agent.available ? nil : "未安装".localizedForApp,
-                    disabled: !agent.available && agent.type != config.agentType && agent.agentId != config.agentType,
-                    usage: agentUsageSummaries.summary(agent: agent),
-                    retry: { Task { await loadAgentUsageSummaries() } }
+        case .aiProvider:
+            var items = aiProviders.map { aiProvider in
+                QuartetChoice.aiProvider(
+                    id: aiProvider.type,
+                    title: aiProvider.displayName.isEmpty ? aiProvider.type : aiProvider.displayName,
+                    command: aiProvider.type,
+                    note: aiProvider.available ? nil : "未安装".localizedForApp,
+                    disabled: !aiProvider.available && aiProvider.type != config.aiProviderType && aiProvider.aiProviderId != config.aiProviderType,
+                    usage: aiProviderUsageSummaries.summary(aiProvider: aiProvider),
+                    retry: { Task { await loadAIProviderUsageSummaries() } }
                 )
             }
-            if let reference = config.agentType, !reference.isEmpty,
-               !agents.contains(where: { $0.type == reference || $0.agentId == reference }) {
+            if let reference = config.aiProviderType, !reference.isEmpty,
+               !aiProviders.contains(where: { $0.type == reference || $0.aiProviderId == reference }) {
                 items.append(QuartetChoice(id: reference, title: reference, detail: "未解析"))
             }
             return items
         case .model:
-            guard let agent = selectedAgent else { return [] }
-            var items = orderedModels(for: agent).map { model in
+            guard let aiProvider = selectedAIProvider else { return [] }
+            var items = orderedModels(for: aiProvider).map { model in
                 QuartetChoice(id: model.modelId, title: model.name.isEmpty ? model.modelId : model.name, detail: model.modelId)
             }
             if let modelID = config.modelId, !modelID.isEmpty,
-               agent.models?.availableModels.contains(where: { $0.modelId == modelID }) != true {
+               aiProvider.models?.availableModels.contains(where: { $0.modelId == modelID }) != true {
                 items.append(QuartetChoice(id: modelID, title: modelID, detail: "当前"))
             }
             return items
         case .mode:
-            guard let agent = selectedAgent else { return [] }
-            var items = [QuartetChoice(id: "", title: "跟随 Agent", detail: "使用 Agent 自身的默认模式")]
-            items += (agent.modes?.availableModes ?? []).map { QuartetChoice(id: $0.id, title: $0.name) }
+            guard let aiProvider = selectedAIProvider else { return [] }
+            var items = [QuartetChoice(id: "", title: "跟随 AI 提供商", detail: "使用 AI 提供商自身的默认模式")]
+            items += (aiProvider.modes?.availableModes ?? []).map { QuartetChoice(id: $0.id, title: $0.name) }
             if let mode = config.acpMode, !mode.isEmpty,
-               agent.modes?.availableModes.contains(where: { $0.id == mode }) != true {
+               aiProvider.modes?.availableModes.contains(where: { $0.id == mode }) != true {
                 items.append(QuartetChoice(id: mode, title: mode, detail: "当前"))
             }
             return items
         case .thoughtLevel:
-            var items = [QuartetChoice(id: "", title: "跟随 Agent", detail: "使用 Agent 自身的默认思考等级")]
+            var items = [QuartetChoice(id: "", title: "跟随 AI 提供商", detail: "使用 AI 提供商自身的默认思考等级")]
             items += (linkedThoughtLevels?.availableThoughtLevels ?? []).map { QuartetChoice(id: $0.id, title: $0.name) }
             if let level = config.acpThoughtLevel, !level.isEmpty,
                linkedThoughtLevels?.availableThoughtLevels.contains(where: { $0.id == level }) != true {
@@ -2096,23 +2100,23 @@ struct GraphNodeConfigurationView: View {
         return current.isEmpty ? "请选择" : current
     }
 
-    private var selectedAgent: AgentSummary? {
-        guard let reference = config.agentType else { return nil }
-        return agents.first { $0.type == reference || $0.agentId == reference }
+    private var selectedAIProvider: AIProviderSummary? {
+        guard let reference = config.aiProviderType else { return nil }
+        return aiProviders.first { $0.type == reference || $0.aiProviderId == reference }
     }
 
-    private var selectedAgentPreferences: AgentPreferences? {
-        guard let selectedAgent else { return nil }
-        return agentPreferences[selectedAgent.agentId] ?? agentPreferences[selectedAgent.type]
+    private var selectedAIProviderPreferences: AIProviderPreferences? {
+        guard let selectedAIProvider else { return nil }
+        return aiProviderPreferences[selectedAIProvider.aiProviderId] ?? aiProviderPreferences[selectedAIProvider.type]
     }
 
     private var favoriteModelIDs: Set<String> {
-        Set(selectedAgentPreferences?.favoriteModelIDs ?? [])
+        Set(selectedAIProviderPreferences?.favoriteModelIDs ?? [])
     }
 
-    private func orderedModels(for agent: AgentSummary) -> [AgentModel] {
-        let availableModels = agent.models?.availableModels ?? []
-        let favoriteOrder = selectedAgentPreferences?.favoriteModelIDs ?? []
+    private func orderedModels(for aiProvider: AIProviderSummary) -> [AIProviderModel] {
+        let availableModels = aiProvider.models?.availableModels ?? []
+        let favoriteOrder = selectedAIProviderPreferences?.favoriteModelIDs ?? []
         guard !favoriteOrder.isEmpty else { return availableModels }
 
         let modelsByID = Dictionary(
@@ -2120,18 +2124,18 @@ struct GraphNodeConfigurationView: View {
             uniquingKeysWith: { first, _ in first }
         )
         var appended = Set<String>()
-        let favorites = favoriteOrder.compactMap { modelID -> AgentModel? in
+        let favorites = favoriteOrder.compactMap { modelID -> AIProviderModel? in
             guard appended.insert(modelID).inserted else { return nil }
             return modelsByID[modelID]
         }
         return favorites + availableModels.filter { !appended.contains($0.modelId) }
     }
 
-    private func selectAgent(_ reference: String) {
-        guard let agent = agents.first(where: { $0.type == reference || $0.agentId == reference }) else { return }
+    private func selectAIProvider(_ reference: String) {
+        guard let aiProvider = aiProviders.first(where: { $0.type == reference || $0.aiProviderId == reference }) else { return }
         var next = config
-        next.agentType = agent.type
-        next.modelId = agent.models?.currentModelId ?? agent.models?.availableModels.first?.modelId ?? agent.modelId
+        next.aiProviderType = aiProvider.type
+        next.modelId = aiProvider.models?.currentModelId ?? aiProvider.models?.availableModels.first?.modelId ?? aiProvider.modelId
         next.acpMode = nil
         next.acpThoughtLevel = nil
         config = next
@@ -2152,7 +2156,7 @@ struct GraphNodeConfigurationView: View {
         thoughtLevelLinkError = nil
     }
 
-    private func refreshThoughtLevels(for selection: GraphAgentModelSelection?) async {
+    private func refreshThoughtLevels(for selection: GraphAIProviderModelSelection?) async {
         guard let selection else {
             linkedThoughtLevels = nil
             linkedThoughtLevelSelection = nil
@@ -2165,7 +2169,7 @@ struct GraphNodeConfigurationView: View {
         thoughtLevelRequestID = requestID
         do {
             let state = try await appModel.relinkACPThoughtLevels(
-                agentType: selection.agentType,
+                aiProviderType: selection.aiProviderType,
                 modelID: selection.modelID
             )
             try Task.checkCancellation()
@@ -2184,7 +2188,7 @@ struct GraphNodeConfigurationView: View {
             return
         } catch {
             guard thoughtLevelSelection == selection, thoughtLevelRequestID == requestID else { return }
-            linkedThoughtLevels = AgentThoughtLevelState(
+            linkedThoughtLevels = AIProviderThoughtLevelState(
                 availableThoughtLevels: [],
                 currentThoughtLevelId: ""
             )
@@ -2223,8 +2227,8 @@ struct GraphNodeConfigurationView: View {
                     next.fixedCount = try parseInt(fixedCount, field: "固定次数", minimum: 0)
                 }
             }
-            if isAgentNode, next.sessionStrategy != "inherit", (next.agentType ?? "").isEmpty {
-                validationMessage = "新建会话的 Agent 节点必须选择 Agent。"
+            if isAIProviderNode, next.sessionStrategy != "inherit", (next.aiProviderType ?? "").isEmpty {
+                validationMessage = "新建会话的 AI 提供商节点必须选择 AI 提供商。"
                 return
             }
             draft.config = next

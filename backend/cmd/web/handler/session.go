@@ -319,14 +319,14 @@ func (h *Handler) GetSessionMessages(ctx context.Context, c *app.RequestContext)
 		Page:            pageInfo,
 	}
 	// Public share responses carry the minimal display projection of the
-	// Agent this session references so the read-only share page can render
-	// renamed / deleted Agents without any catalog access of its own.
+	// AI Provider this session references so the read-only share page can render
+	// renamed / deleted AI Providers without any catalog access of its own.
 	if publicJob, isPublic := getPublicJob(c); isPublic {
 		c.JSON(http.StatusOK, model.PublicGetMessagesResponse{
-			Type:     s.Type,
-			Messages: messages,
-			Agents:   h.resolvePublicAgents(ctx, []string{s.Type}, publicJob.ID),
-			Page:     pageInfo,
+			Type:        s.Type,
+			Messages:    messages,
+			AIProviders: h.resolvePublicAIProviders(ctx, []string{s.Type}, publicJob.ID),
+			Page:        pageInfo,
 		})
 		return
 	}

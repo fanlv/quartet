@@ -3,7 +3,7 @@ import path from 'node:path'
 
 import { expect, test, type APIRequestContext, type Page } from '../fixtures/test'
 import {
-  e2eAgentType,
+  e2eAIProviderType,
   e2eAuthHeaders,
   e2eInterruptedRunningJobID,
   e2eLegacyFirstModelID,
@@ -15,7 +15,7 @@ import {
 } from '../fixtures/e2e-environment'
 
 // These tests exercise Quartet's regular APIs with jobs in an isolated backend.
-// Chat streaming uses an installed ACP agent discovered by that backend.
+// Chat streaming uses an installed ACP AI Provider discovered by that backend.
 
 const MODEL_ID = e2eModelID
 
@@ -68,7 +68,7 @@ async function createInteractiveJob(request: APIRequestContext, workspaceId = 'w
   const headers = e2eAuthHeaders()
   const res = await request.post('/api/v1/job/create', {
     headers,
-    data: { agentType: e2eAgentType, modelId: MODEL_ID, workspaceId, mode: 'interactive' },
+    data: { aiProviderType: e2eAIProviderType, modelId: MODEL_ID, workspaceId, mode: 'interactive' },
   })
   expect(res.ok(), `job create failed: ${res.status()} ${await res.text()}`).toBeTruthy()
   const created = await res.json()
@@ -176,7 +176,7 @@ test('private APIs require the session cookie and CSRF token', async ({ request 
   expect(await missingCSRF.text()).toContain('invalid CSRF token')
 
   const legacyHeader = await request.get('/api/v1/auth/me', {
-    headers: { Cookie: '', 'X-CSRF-Token': '', 'X-AGENT-AUTH': 'legacy-token-must-not-work' },
+    headers: { Cookie: '', 'X-CSRF-Token': '', 'X-AI_PROVIDER-AUTH': 'legacy-token-must-not-work' },
   })
   expect(legacyHeader.status()).toBe(401)
 })
@@ -185,7 +185,7 @@ test('legacy Loop job creation and control routes stay removed', async ({ reques
   const headers = e2eAuthHeaders()
   const create = await request.post('/api/v1/job/create', {
     headers,
-    data: { agentType: e2eAgentType, modelId: MODEL_ID, workspaceId: 'ws-1', mode: 'loop' },
+    data: { aiProviderType: e2eAIProviderType, modelId: MODEL_ID, workspaceId: 'ws-1', mode: 'loop' },
   })
   expect(create.status()).toBe(400)
   expect(await create.text()).toContain('mode must be interactive')
@@ -451,12 +451,14 @@ test('switches language from settings in real browser', async ({ page }) => {
 
   await page.getByTestId('settings-open-button').click()
   await expect(page.getByTestId('settings-modal')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'AI Providers', exact: true })).toBeVisible()
   await expect(page.getByTestId('settings-content')).toHaveAttribute('data-active-tab', 'general')
   await expect(page.getByTestId('settings-language-select')).toHaveValue('en')
 
   await page.getByTestId('settings-language-select').selectOption('zh')
 
   await expect(page.getByTestId('settings-modal')).toContainText('设置')
+  await expect(page.getByRole('button', { name: 'AI 提供商', exact: true })).toBeVisible()
   await expect(page.getByTestId('settings-content')).toContainText('用户配置')
   await expect(page.getByTestId('settings-language-select')).toHaveValue('zh')
   await expect(page.locator('html')).toHaveAttribute('lang', 'zh')

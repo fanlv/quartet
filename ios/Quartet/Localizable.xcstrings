@@ -353,18 +353,18 @@
         }
       }
     },
-    "Agent · %@" : {
+    "AI Provider · %@" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Agent · %@"
+            "value" : "AI Provider · %@"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Agent · %@"
+            "value" : "AI Provider · %@"
           }
         }
       }
@@ -945,18 +945,18 @@
         }
       }
     },
-    "部分历史记录缺少所需的时段、Agent 或测量明细。此处汇总可用记录。" : {
+    "部分历史记录缺少所需的时段、AI 提供商或测量明细。此处汇总可用记录。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Some historical records lack time, Agent, or measurement details for this selection. Totals include available records."
+            "value" : "Some historical records lack time, AI Provider, or measurement details for this selection. Totals include available records."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "部分历史记录缺少所需的时段、Agent 或测量明细。此处汇总可用记录。"
+            "value" : "部分历史记录缺少所需的时段、AI 提供商或测量明细。此处汇总可用记录。"
           }
         }
       }
@@ -967,17 +967,17 @@
     "Token" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Token"}}}},
     "活动" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Activity"}}}},
     "所有工作区" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "All workspaces"}}}},
-    "所有 Agent" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "All agents"}}}},
+    "所有 AI 提供商" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "All AI Providers"}}}},
     "过去 24 小时" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Past 24 hours"}}}},
     "API 估算" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "API estimate"}}}},
-    "按 Agent 提供的金额或公开 API 标准费率估算。" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Based on the agent's API estimate or standard public API rates."}}}},
+    "按 AI 提供商提供的金额或公开 API 标准费率估算。" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Based on the AI Provider's API estimate or standard public API rates."}}}},
     "处理的 Token" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Tokens processed"}}}},
     "模型价格表刷新失败" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Model price list refresh failed"}}}},
-    "Agent 信息加载失败" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Agent details could not be loaded"}}}},
+    "AI 提供商信息加载失败" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "AI Provider details could not be loaded"}}}},
     "所选范围暂无可计价用量。" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "No priced usage in this range."}}}},
     "未计价" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Unpriced"}}}},
     "%@ 个 Token 未计价" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "%@ tokens without a price"}}}},
-    "未记录 Agent" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Agent unrecorded"}}}},
+    "未记录 AI 提供商" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "AI Provider unrecorded"}}}},
     "占比 %@" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "%@ of total"}}}},
     "占比" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Share"}}}},
     "每小时费用" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Hourly cost"}}}},
@@ -1022,11 +1022,11 @@
     "Cloudflare 配置指南": {
       "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Cloudflare setup guide" } } }
     },
-    "先连接本地代理，再测试连接或设为 Agent 代理出口。": {
-      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Connect the local proxy before testing it or making it the Agent proxy." } } }
+    "先连接本地代理，再测试连接或设为 AI 提供商代理出口。": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Connect the local proxy before testing it or making it the AI Provider proxy." } } }
     },
-    "设为出口后，在所需 Agent 的环境变量设置中开启「使用 Quartet 代理」。": {
-      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "After setting the proxy, enable Use Quartet proxy in the environment settings for each Agent that needs it." } } }
+    "设为出口后，在所需 AI 提供商的环境变量设置中开启「使用 Quartet 代理」。": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "After setting the proxy, enable Use Quartet proxy in the environment settings for each AI Provider that needs it." } } }
     },
     "安装 WARP": {
       "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Install WARP" } } }
@@ -1100,8 +1100,8 @@
     "测试连接": {
       "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Test connection" } } }
     },
-    "设为 Agent 代理出口": {
-      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Set as Agent proxy" } } }
+    "设为 AI 提供商代理出口": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Set as AI Provider proxy" } } }
     },
     "这会卸载后端主机上的 WARP，并影响使用它的其他应用。": {
       "localizations": { "en": { "stringUnit": { "state": "translated", "value": "This removes WARP from the backend host and affects other applications using it." } } }
@@ -1139,8 +1139,8 @@
     "当前节点 · %@": {
       "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Current node · %@" } } }
     },
-    "订阅和 Agent 绑定会保留。": {
-      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Subscriptions and Agent bindings will be kept." } } }
+    "订阅和 AI 提供商绑定会保留。": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Subscriptions and AI Provider bindings will be kept." } } }
     },
     "正在加载代理设置…": {
       "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Loading proxy settings…" } } }
@@ -1860,10 +1860,10 @@
         }
       }
     },
-    "账号与权限、Prompt、工作流、定时任务、预置消息和 Agent 配置。": {
+    "账号与权限、Prompt、工作流、定时任务、预置消息和 AI 提供商配置。": {
       "localizations": {
         "en": {
-          "stringUnit": { "state": "translated", "value": "Accounts, permissions, prompts, workflows, timers, message presets, and agent configuration." }
+          "stringUnit": { "state": "translated", "value": "Accounts, permissions, prompts, workflows, timers, message presets, and AI Provider configuration." }
         }
       }
     },
@@ -1937,10 +1937,10 @@
         }
       }
     },
-    "服务设置、Agent 目录及文件分享记录。": {
+    "服务设置、AI 提供商目录及文件分享记录。": {
       "localizations": {
         "en": {
-          "stringUnit": { "state": "translated", "value": "Server settings, agent catalog, and file-sharing records." }
+          "stringUnit": { "state": "translated", "value": "Server settings, AI Provider catalog, and file-sharing records." }
         }
       }
     },
@@ -1972,10 +1972,10 @@
         }
       }
     },
-    "Agent 能力探测、图标和即时通讯处理缓存。": {
+    "AI 提供商能力探测、图标和即时通讯处理缓存。": {
       "localizations": {
         "en": {
-          "stringUnit": { "state": "translated", "value": "Agent capability probes, icons, and instant messaging processing." }
+          "stringUnit": { "state": "translated", "value": "AI Provider capability probes, icons, and instant messaging processing." }
         }
       }
     },
@@ -2418,12 +2418,12 @@
         }
       }
     },
-    "Agent ID（可用工作区默认值）" : {
+    "AI 提供商 ID（可用工作区默认值）" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Agent ID (workspace default available)"
+            "value" : "AI Provider ID (workspace default available)"
           }
         }
       }
@@ -2773,18 +2773,18 @@
         }
       }
     },
-    "继续当前 Session 的后续步骤，在需要新建 Agent Session 前停止。": {
+    "继续当前 Session 的后续步骤，在需要新建 AI 提供商 Session 前停止。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Continue the current session's steps and stop before opening a new Agent session."
+            "value": "Continue the current session's steps and stop before opening a new AI Provider session."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "继续当前 Session 的后续步骤，在需要新建 Agent Session 前停止。"
+            "value": "继续当前 Session 的后续步骤，在需要新建 AI 提供商 Session 前停止。"
           }
         }
       }
@@ -3136,13 +3136,13 @@
         }
       }
     },
-    "此 Agent 仅提供版本信息。" : {
+    "此 AI 提供商仅提供版本信息。" : {
       "localizations" : {
         "en" : {
-          "stringUnit" : { "state" : "translated", "value" : "Only version information is available for this Agent." }
+          "stringUnit" : { "state" : "translated", "value" : "Only version information is available for this AI Provider." }
         },
         "zh-Hans" : {
-          "stringUnit" : { "state" : "translated", "value" : "此 Agent 仅提供版本信息。" }
+          "stringUnit" : { "state" : "translated", "value" : "此 AI 提供商仅提供版本信息。" }
         }
       }
     },
@@ -3598,19 +3598,19 @@
         }
       }
     },
-    "%@ Agent 失败" : {
+    "%@ AI 提供商失败" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Failed to %@ the agent"
+            "value" : "Failed to %@ the AI Provider"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ Agent 失败"
+            "value" : "%@ AI 提供商失败"
           }
         }
       }
@@ -3717,19 +3717,19 @@
         }
       }
     },
-    "%@ 的 Agent 操作" : {
+    "%@ 的 AI 提供商操作" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Agent actions for %@"
+            "value" : "AI Provider actions for %@"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ 的 Agent 操作"
+            "value" : "%@ 的 AI 提供商操作"
           }
         }
       }
@@ -4237,68 +4237,68 @@
         }
       }
     },
-    "Agent %@，正在自动重试" : {
+    "AI 提供商 %@，正在自动重试" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Agent %@; retrying automatically"
+            "value" : "AI Provider %@; retrying automatically"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Agent %@，正在自动重试"
+            "value" : "AI 提供商 %@，正在自动重试"
           }
         }
       }
     },
-    "Agent 会话" : {
+    "AI 提供商会话" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Agent Session"
+            "value" : "AI Provider Session"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Agent 会话"
+            "value" : "AI 提供商会话"
           }
         }
       }
     },
-    "Agent 可用，ACP 会话已成功建立。" : {
+    "AI 提供商可用，ACP 会话已成功建立。" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Agent is available; the ACP session was established."
+            "value" : "AI Provider is available; the ACP session was established."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Agent 可用，ACP 会话已成功建立。"
+            "value" : "AI 提供商可用，ACP 会话已成功建立。"
           }
         }
       }
     },
-    "Agent 当前不可用" : {
+    "AI 提供商当前不可用" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Agent is currently unavailable"
+            "value" : "AI Provider is currently unavailable"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Agent 当前不可用"
+            "value" : "AI 提供商当前不可用"
           }
         }
       }
@@ -4319,135 +4319,156 @@
         }
       }
     },
-    "Agent 版本 %@" : {
+    "AI 提供商版本 %@" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Agent Version %@"
+            "value" : "AI Provider Version %@"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Agent 版本 %@"
+            "value" : "AI 提供商版本 %@"
           }
         }
       }
     },
-    "Agent 用量加载失败" : {
+    "AI 提供商用量加载失败" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Failed to Load Agent Usage"
+            "value" : "Failed to Load AI Provider Usage"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Agent 用量加载失败"
+            "value" : "AI 提供商用量加载失败"
           }
         }
       }
     },
-    "Agent 目录" : {
+    "AI 提供商目录" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Agent catalog"
+            "value" : "AI Provider catalog"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Agent 目录"
+            "value" : "AI 提供商目录"
           }
         }
       }
     },
-    "Agent 目录为空。安装内置 Agent 或新增一个自定义 Agent 后会出现在这里。" : {
+    "AI 提供商目录为空。安装内置 AI 提供商或新增一个自定义 AI 提供商后会出现在这里。" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The agent catalog is empty. Install a built-in agent or add a custom one and it will show up here."
+            "value" : "The AI Provider catalog is empty. Install a built-in AI Provider or add a custom one and it will show up here."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Agent 目录为空。安装内置 Agent 或新增一个自定义 Agent 后会出现在这里。"
+            "value" : "AI 提供商目录为空。安装内置 AI 提供商或新增一个自定义 AI 提供商后会出现在这里。"
           }
         }
       }
     },
-    "Agent 管理" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Agent management"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Agent 管理"
-          }
-        }
-      }
-    },
-    "Agent 角色" : {
+    "AI 提供商角色" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Agent roles"
+            "value" : "AI Provider roles"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Agent 角色"
+            "value" : "AI 提供商角色"
           }
         }
       }
     },
-    "Agent 验证尚未完成" : {
+    "AI 提供商验证尚未完成" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Agent validation is not complete"
+            "value" : "AI Provider validation is not complete"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Agent 验证尚未完成"
+            "value" : "AI 提供商验证尚未完成"
           }
         }
       }
     },
-    "Agent 默认参数" : {
+    "AI 提供商默认参数" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Agent defaults"
+            "value" : "AI Provider defaults"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Agent 默认参数"
+            "value" : "AI 提供商默认参数"
+          }
+        }
+      }
+    },
+    "提供商" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "AI Provider" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "提供商" } }
+      }
+    },
+    "CLI 管理" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "CLI-managed" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "CLI 管理" } }
+      }
+    },
+    "用户库" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "User Library" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "用户库" } }
+      }
+    },
+    "AI 提供商" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI Providers"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI 提供商"
           }
         }
       }
@@ -4642,19 +4663,19 @@
     "https://devbox.fanlv.fun/" : {
 
     },
-    "IM 会话 Agent" : {
+    "IM 会话 AI 提供商" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "IM session agent"
+            "value" : "IM session AI Provider"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "IM 会话 Agent"
+            "value" : "IM 会话 AI 提供商"
           }
         }
       }
@@ -5314,19 +5335,19 @@
         }
       }
     },
-    "为该节点单独创建 Agent 会话" : {
+    "为该节点单独创建 AI 提供商会话" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Create a separate agent session for this node"
+            "value" : "Create a separate AI Provider session for this node"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "为该节点单独创建 Agent 会话"
+            "value" : "为该节点单独创建 AI 提供商会话"
           }
         }
       }
@@ -5619,53 +5640,53 @@
         }
       }
     },
-    "使用 Agent 自身的默认思考等级" : {
+    "使用 AI 提供商自身的默认思考等级" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Use the agent's default thinking level"
+            "value" : "Use the AI Provider's default thinking level"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "使用 Agent 自身的默认思考等级"
+            "value" : "使用 AI 提供商自身的默认思考等级"
           }
         }
       }
     },
-    "使用 Agent 自身的默认模式" : {
+    "使用 AI 提供商自身的默认模式" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Use the agent's default mode"
+            "value" : "Use the AI Provider's default mode"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "使用 Agent 自身的默认模式"
+            "value" : "使用 AI 提供商自身的默认模式"
           }
         }
       }
     },
-    "使用 Agent 默认" : {
+    "使用 AI 提供商默认" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Use Agent default"
+            "value" : "Use AI Provider default"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "使用 Agent 默认"
+            "value" : "使用 AI 提供商默认"
           }
         }
       }
@@ -5848,19 +5869,19 @@
         }
       }
     },
-    "例如：vercel-labs/agent-skills" : {
+    "例如：vercel-labs/ai-provider-skills" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "e.g. vercel-labs/agent-skills"
+            "value" : "e.g. vercel-labs/ai-provider-skills"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "例如：vercel-labs/agent-skills"
+            "value" : "例如：vercel-labs/ai-provider-skills"
           }
         }
       }
@@ -5881,19 +5902,19 @@
         }
       }
     },
-    "保存 Agent" : {
+    "保存 AI 提供商" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Save agent"
+            "value" : "Save AI Provider"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "保存 Agent"
+            "value" : "保存 AI 提供商"
           }
         }
       }
@@ -6038,19 +6059,19 @@
         }
       }
     },
-    "保存自定义 Agent 失败" : {
+    "保存自定义 AI 提供商失败" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Failed to save the custom agent"
+            "value" : "Failed to save the custom AI Provider"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "保存自定义 Agent 失败"
+            "value" : "保存自定义 AI 提供商失败"
           }
         }
       }
@@ -6123,19 +6144,19 @@
         }
       }
     },
-    "保留 Agent" : {
+    "保留 AI 提供商" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Keep agent"
+            "value" : "Keep AI Provider"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "保留 Agent"
+            "value" : "保留 AI 提供商"
           }
         }
       }
@@ -6764,19 +6785,19 @@
         }
       }
     },
-    "内置 Agent 只能按目录预置的流程安装、升级和卸载；自定义 Agent 由本机手动登记的启动命令组成。" : {
+    "内置 AI 提供商只能按目录预置的流程安装、升级和卸载；自定义 AI 提供商由本机手动登记的启动命令组成。" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Built-in agents can only be installed, upgraded and uninstalled through the preset catalog flows; custom agents are launch commands you register on this machine."
+            "value" : "Built-in AI Providers can only be installed, upgraded and uninstalled through the preset catalog flows; custom AI Providers are launch commands you register on this machine."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "内置 Agent 只能按目录预置的流程安装、升级和卸载；自定义 Agent 由本机手动登记的启动命令组成。"
+            "value" : "内置 AI 提供商只能按目录预置的流程安装、升级和卸载；自定义 AI 提供商由本机手动登记的启动命令组成。"
           }
         }
       }
@@ -7106,18 +7127,18 @@
         }
       }
     },
-    "创建成功时保存当前 Agent 与模型" : {
+    "创建成功时保存当前 AI 提供商与模型" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Save the current agent and model after creation"
+            "value" : "Save the current AI Provider and model after creation"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "创建成功时保存当前 Agent 与模型"
+            "value" : "创建成功时保存当前 AI 提供商与模型"
           }
         }
       }
@@ -7171,36 +7192,36 @@
         }
       }
     },
-    "删除 Agent" : {
+    "删除 AI 提供商" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Delete agent"
+            "value" : "Delete AI Provider"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "删除 Agent"
+            "value" : "删除 AI 提供商"
           }
         }
       }
     },
-    "删除 Agent 失败" : {
+    "删除 AI 提供商失败" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Failed to delete the agent"
+            "value" : "Failed to delete the AI Provider"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "删除 Agent 失败"
+            "value" : "删除 AI 提供商失败"
           }
         }
       }
@@ -7336,19 +7357,19 @@
         }
       }
     },
-    "删除这个 Agent？" : {
+    "删除这个 AI 提供商？" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Delete this agent?"
+            "value" : "Delete this AI Provider?"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "删除这个 Agent？"
+            "value" : "删除这个 AI 提供商？"
           }
         }
       }
@@ -7402,18 +7423,18 @@
         }
       }
     },
-    "刷新 Agent 用量" : {
+    "刷新 AI 提供商用量" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Refresh Agent Usage"
+            "value" : "Refresh AI Provider Usage"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "刷新 Agent 用量"
+            "value" : "刷新 AI 提供商用量"
           }
         }
       }
@@ -7499,19 +7520,19 @@
         }
       }
     },
-    "升级 Agent" : {
+    "升级 AI 提供商" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Upgrade agent"
+            "value" : "Upgrade AI Provider"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "升级 Agent"
+            "value" : "升级 AI 提供商"
           }
         }
       }
@@ -7567,19 +7588,19 @@
         }
       }
     },
-    "升级这个 Agent？" : {
+    "升级这个 AI 提供商？" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Upgrade this agent?"
+            "value" : "Upgrade this AI Provider?"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "升级这个 Agent？"
+            "value" : "升级这个 AI 提供商？"
           }
         }
       }
@@ -7651,19 +7672,19 @@
         }
       }
     },
-    "卸载 Agent" : {
+    "卸载 AI 提供商" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Uninstall agent"
+            "value" : "Uninstall AI Provider"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "卸载 Agent"
+            "value" : "卸载 AI 提供商"
           }
         }
       }
@@ -7736,19 +7757,19 @@
         }
       }
     },
-    "卸载这个 Agent？" : {
+    "卸载这个 AI 提供商？" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Uninstall this agent?"
+            "value" : "Uninstall this AI Provider?"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "卸载这个 Agent？"
+            "value" : "卸载这个 AI 提供商？"
           }
         }
       }
@@ -8356,19 +8377,19 @@
         }
       }
     },
-    "后端用它判断这个 Agent 是否已安装。" : {
+    "后端用它判断这个 AI 提供商是否已安装。" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The backend uses this to decide whether the agent is installed."
+            "value" : "The backend uses this to decide whether the AI Provider is installed."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "后端用它判断这个 Agent 是否已安装。"
+            "value" : "后端用它判断这个 AI 提供商是否已安装。"
           }
         }
       }
@@ -9095,19 +9116,19 @@
         }
       }
     },
-    "复用上游节点的 Agent 会话与上下文" : {
+    "复用上游节点的 AI 提供商会话与上下文" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Reuse the upstream node's agent session and context"
+            "value" : "Reuse the upstream node's AI Provider session and context"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "复用上游节点的 Agent 会话与上下文"
+            "value" : "复用上游节点的 AI 提供商会话与上下文"
           }
         }
       }
@@ -9229,19 +9250,19 @@
         }
       }
     },
-    "安装 Agent" : {
+    "安装 AI 提供商" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Install agent"
+            "value" : "Install AI Provider"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "安装 Agent"
+            "value" : "安装 AI 提供商"
           }
         }
       }
@@ -9330,19 +9351,19 @@
         }
       }
     },
-    "安装到以下 Agent" : {
+    "安装到以下 AI 提供商" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Install to these agents"
+            "value" : "Install to these AI Providers"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "安装到以下 Agent"
+            "value" : "安装到以下 AI 提供商"
           }
         }
       }
@@ -9483,18 +9504,18 @@
         }
       }
     },
-    "完成一次 Agent 运行后，这里会显示耗时、Token、工具调用和趋势。" : {
+    "完成一次 AI 提供商运行后，这里会显示耗时、Token、工具调用和趋势。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "After an agent run completes, duration, tokens, tool calls, and trends will appear here."
+            "value" : "After an AI Provider run completes, duration, tokens, tool calls, and trends will appear here."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "完成一次 Agent 运行后，这里会显示耗时、Token、工具调用和趋势。"
+            "value" : "完成一次 AI 提供商运行后，这里会显示耗时、Token、工具调用和趋势。"
           }
         }
       }
@@ -9667,18 +9688,18 @@
         }
       }
     },
-    "密码不会保存在设备上；登录状态由系统 Cookie 管理。应用不会在 iPhone 上运行 Agent。" : {
+    "密码不会保存在设备上；登录状态由系统 Cookie 管理。应用不会在 iPhone 上运行 AI 提供商。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your password is not saved on this device. The system cookie store manages your session. Agents do not run on your iPhone."
+            "value" : "Your password is not saved on this device. The system cookie store manages your session. AI Providers do not run on your iPhone."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "密码不会保存在设备上；登录状态由系统 Cookie 管理。应用不会在 iPhone 上运行 Agent。"
+            "value" : "密码不会保存在设备上；登录状态由系统 Cookie 管理。应用不会在 iPhone 上运行 AI 提供商。"
           }
         }
       }
@@ -9733,19 +9754,19 @@
         }
       }
     },
-    "将从「%@」作用域移除 %@，技能文件与各 Agent 的链接都会被删除。" : {
+    "将从「%@」作用域移除 %@，技能文件与各 AI 提供商的链接都会被删除。" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This removes %2$@ from the %1$@ scope, deleting the skill files and every agent link."
+            "value" : "This removes %2$@ from the %1$@ scope, deleting the skill files and every AI Provider link."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "将从「%@」作用域移除 %@，技能文件与各 Agent 的链接都会被删除。"
+            "value" : "将从「%@」作用域移除 %@，技能文件与各 AI 提供商的链接都会被删除。"
           }
         }
       }
@@ -9851,36 +9872,36 @@
         }
       }
     },
-    "将按目录预置流程卸载“%@”：\n%@\n\n只移除程序文件；Agent 的凭据、配置、会话、Job 和工作流记录会保留，但在重新安装前无法再运行。" : {
+    "将按目录预置流程卸载“%@”：\n%@\n\n只移除程序文件；AI 提供商的凭据、配置、会话、Job 和工作流记录会保留，但在重新安装前无法再运行。" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This uninstalls “%@” through the preset catalog flow:\n%@\n\nOnly program files are removed. Agent credentials, settings, sessions, jobs, and workflow records are preserved, but the agent cannot run again until it is reinstalled."
+            "value" : "This uninstalls “%@” through the preset catalog flow:\n%@\n\nOnly program files are removed. AI Provider credentials, settings, sessions, jobs, and workflow records are preserved, but the AI Provider cannot run again until it is reinstalled."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "将按目录预置流程卸载“%@”：\n%@\n\n只移除程序文件；Agent 的凭据、配置、会话、Job 和工作流记录会保留，但在重新安装前无法再运行。"
+            "value" : "将按目录预置流程卸载“%@”：\n%@\n\n只移除程序文件；AI 提供商的凭据、配置、会话、Job 和工作流记录会保留，但在重新安装前无法再运行。"
           }
         }
       }
     },
-    "将按顺序更新以下 %d 个 Agent；单个 Agent 失败时会保留完整结果并继续更新其余项目：\n\n%@" : {
+    "将按顺序更新以下 %d 个 AI 提供商；单个 AI 提供商失败时会保留完整结果并继续更新其余项目：\n\n%@" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The following %d Agents will be updated in order. Complete failure details will be retained and remaining Agents will continue:\n\n%@"
+            "value" : "The following %d AI Providers will be updated in order. Complete failure details will be retained and remaining AI Providers will continue:\n\n%@"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "将按顺序更新以下 %d 个 Agent；单个 Agent 失败时会保留完整结果并继续更新其余项目：\n\n%@"
+            "value" : "将按顺序更新以下 %d 个 AI 提供商；单个 AI 提供商失败时会保留完整结果并继续更新其余项目：\n\n%@"
           }
         }
       }
@@ -10436,19 +10457,19 @@
         }
       }
     },
-    "已删除 Agent" : {
+    "已删除 AI 提供商" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Agent deleted"
+            "value" : "AI Provider deleted"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已删除 Agent"
+            "value" : "已删除 AI 提供商"
           }
         }
       }
@@ -10570,19 +10591,19 @@
         }
       }
     },
-    "已安装到的 Agent" : {
+    "已安装到的 AI 提供商" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Installed agents"
+            "value" : "Installed AI Providers"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已安装到的 Agent"
+            "value" : "已安装到的 AI 提供商"
           }
         }
       }
@@ -10908,36 +10929,36 @@
         }
       }
     },
-    "强制删除 Agent" : {
+    "强制删除 AI 提供商" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Force delete agent"
+            "value" : "Force delete AI Provider"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "强制删除 Agent"
+            "value" : "强制删除 AI 提供商"
           }
         }
       }
     },
-    "强制删除这个 Agent？" : {
+    "强制删除这个 AI 提供商？" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Force delete this agent?"
+            "value" : "Force delete this AI Provider?"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "强制删除这个 Agent？"
+            "value" : "强制删除这个 AI 提供商？"
           }
         }
       }
@@ -11078,53 +11099,53 @@
         }
       }
     },
-    "当前没有可用的 Agent，仍可保存工作空间并使用系统默认值。" : {
+    "当前没有可用的 AI 提供商，仍可保存工作空间并使用系统默认值。" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No Agent is currently available. You can still save the workspace and use the system default."
+            "value" : "No AI Provider is currently available. You can still save the workspace and use the system default."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "当前没有可用的 Agent，仍可保存工作空间并使用系统默认值。"
+            "value" : "当前没有可用的 AI 提供商，仍可保存工作空间并使用系统默认值。"
           }
         }
       }
     },
-    "当前没有可用的 Agent。" : {
+    "当前没有可用的 AI 提供商。" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No agent is available."
+            "value" : "No AI Provider is available."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "当前没有可用的 Agent。"
+            "value" : "当前没有可用的 AI 提供商。"
           }
         }
       }
     },
-    "当前没有可用的 Agent。先在“Agent 目录”里安装并通过可用性检查。" : {
-      "extractionState" : "stale",
+    "当前没有可用的 AI 提供商。请在「设置 → AI 提供商 → 安装与升级」中完成安装和可用性检查。" : {
+      "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No agent is available yet. Install one on the Agent catalog tab and let it pass the availability check."
+            "value" : "No AI Provider is available. Go to Settings → AI Providers → Install & Upgrade to install one and run the availability check."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "当前没有可用的 Agent。先在“Agent 目录”里安装并通过可用性检查。"
+            "value" : "当前没有可用的 AI 提供商。请在「设置 → AI 提供商 → 安装与升级」中完成安装和可用性检查。"
           }
         }
       }
@@ -11146,36 +11167,36 @@
         }
       }
     },
-    "当前没有可配置的 Agent。先在“Agent 目录”里安装或新增一个 Agent。" : {
-      "extractionState" : "stale",
+    "当前没有可配置的 AI 提供商。请在「设置 → AI 提供商 → 安装与升级」中安装或新增。" : {
+      "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "There is no configurable agent yet. Install or add one on the Agent catalog tab first."
+            "value" : "No AI Provider is available to configure. Go to Settings → AI Providers → Install & Upgrade to install or add one."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "当前没有可配置的 Agent。先在“Agent 目录”里安装或新增一个 Agent。"
+            "value" : "当前没有可配置的 AI 提供商。请在「设置 → AI 提供商 → 安装与升级」中安装或新增。"
           }
         }
       }
     },
-    "当前没有支持单次文本生成的可用 Agent。" : {
+    "当前没有支持单次文本生成的可用 AI 提供商。" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No available agent supports one-shot text generation."
+            "value" : "No available AI Provider supports one-shot text generation."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "当前没有支持单次文本生成的可用 Agent。"
+            "value" : "当前没有支持单次文本生成的可用 AI 提供商。"
           }
         }
       }
@@ -11359,19 +11380,19 @@
         }
       }
     },
-    "当前账号没有 agent.manage 权限，只能查看 Agent 目录。" : {
+    "当前账号没有 ai-provider.manage 权限，只能查看 AI 提供商目录。" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This account lacks the agent.manage permission and can only view the catalog."
+            "value" : "This account lacks the ai-provider.manage permission and can only view the catalog."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "当前账号没有 agent.manage 权限，只能查看 Agent 目录。"
+            "value" : "当前账号没有 ai-provider.manage 权限，只能查看 AI 提供商目录。"
           }
         }
       }
@@ -11563,19 +11584,19 @@
         }
       }
     },
-    "当前账号缺少 agent.read 权限，无法选择默认 Agent；已有值会保持不变。" : {
+    "当前账号缺少 ai-provider.read 权限，无法选择默认 AI 提供商；已有值会保持不变。" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The current account does not have agent.read permission, so a default Agent cannot be selected. Existing values remain unchanged."
+            "value" : "The current account does not have ai-provider.read permission, so a default AI Provider cannot be selected. Existing values remain unchanged."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "当前账号缺少 agent.read 权限，无法选择默认 Agent；已有值会保持不变。"
+            "value" : "当前账号缺少 ai-provider.read 权限，无法选择默认 AI 提供商；已有值会保持不变。"
           }
         }
       }
@@ -11901,19 +11922,19 @@
         }
       }
     },
-    "恢复自定义 Agent" : {
+    "恢复自定义 AI 提供商" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Restore custom agent"
+            "value" : "Restore custom AI Provider"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "恢复自定义 Agent"
+            "value" : "恢复自定义 AI 提供商"
           }
         }
       }
@@ -12086,19 +12107,19 @@
         }
       }
     },
-    "打开后这个 Agent 才能被标题生成和群回复这类无会话角色选用。" : {
+    "打开后这个 AI 提供商才能被标题生成和群回复这类无会话角色选用。" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Only agents with this enabled can serve session-less roles such as title generation and group replies."
+            "value" : "Only AI Providers with this enabled can serve session-less roles such as title generation and group replies."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "打开后这个 Agent 才能被标题生成和群回复这类无会话角色选用。"
+            "value" : "打开后这个 AI 提供商才能被标题生成和群回复这类无会话角色选用。"
           }
         }
       }
@@ -12291,19 +12312,19 @@
         }
       }
     },
-    "技能是 Agent 可以按名字调用的能力包。全局技能对所有运行生效；项目技能装在工作区目录下，只有在该工作区运行的 Agent 才加载得到。" : {
+    "技能是 AI 提供商可以按名字调用的能力包。全局技能对所有运行生效；项目技能装在工作区目录下，只有在该工作区运行的 AI 提供商才加载得到。" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Skills are capability packs an agent can invoke by name. Global skills apply to every run; project skills live in a workspace directory and are only loadable by agents running in that workspace."
+            "value" : "Skills are capability packs an AI Provider can invoke by name. Global skills apply to every run; project skills live in a workspace directory and are only loadable by AI Providers running in that workspace."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "技能是 Agent 可以按名字调用的能力包。全局技能对所有运行生效；项目技能装在工作区目录下，只有在该工作区运行的 Agent 才加载得到。"
+            "value" : "技能是 AI 提供商可以按名字调用的能力包。全局技能对所有运行生效；项目技能装在工作区目录下，只有在该工作区运行的 AI 提供商才加载得到。"
           }
         }
       }
@@ -13062,18 +13083,18 @@
         }
       }
     },
-    "新增自定义 Agent" : {
+    "新增自定义 AI 提供商" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Add custom agent"
+            "value" : "Add custom AI Provider"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "新增自定义 Agent"
+            "value" : "新增自定义 AI 提供商"
           }
         }
       }
@@ -13111,36 +13132,36 @@
         }
       }
     },
-    "新建对话选中这个 Agent 时会套用这里的默认值；保存的值如果已经不在实时列表里，运行时会自动回退。" : {
+    "新建对话选中这个 AI 提供商时会套用这里的默认值；保存的值如果已经不在实时列表里，运行时会自动回退。" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "These defaults apply when a new conversation selects this agent; if a saved value is no longer in the live list, the runtime falls back automatically."
+            "value" : "These defaults apply when a new conversation selects this AI Provider; if a saved value is no longer in the live list, the runtime falls back automatically."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "新建对话选中这个 Agent 时会套用这里的默认值；保存的值如果已经不在实时列表里，运行时会自动回退。"
+            "value" : "新建对话选中这个 AI 提供商时会套用这里的默认值；保存的值如果已经不在实时列表里，运行时会自动回退。"
           }
         }
       }
     },
-    "新建对话选择这个工作空间时，默认使用这里的 Agent 和模型。Web 与 iOS 共用此配置。" : {
+    "新建对话选择这个工作空间时，默认使用这里的 AI 提供商和模型。Web 与 iOS 共用此配置。" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "New conversations in this workspace use this Agent and model by default. Web and iOS share this configuration."
+            "value" : "New conversations in this workspace use this AI Provider and model by default. Web and iOS share this configuration."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "新建对话选择这个工作空间时，默认使用这里的 Agent 和模型。Web 与 iOS 共用此配置。"
+            "value" : "新建对话选择这个工作空间时，默认使用这里的 AI 提供商和模型。Web 与 iOS 共用此配置。"
           }
         }
       }
@@ -13628,19 +13649,19 @@
         }
       }
     },
-    "更新全部 Agent？" : {
+    "更新全部 AI 提供商？" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Update all Agents?"
+            "value" : "Update all AI Providers?"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "更新全部 Agent？"
+            "value" : "更新全部 AI 提供商？"
           }
         }
       }
@@ -13709,19 +13730,19 @@
         }
       }
     },
-    "有 %d 个 Agent 的改动尚未保存。" : {
+    "有 %d 个 AI 提供商的改动尚未保存。" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%d agents have unsaved changes."
+            "value" : "%d AI Providers have unsaved changes."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "有 %d 个 Agent 的改动尚未保存。"
+            "value" : "有 %d 个 AI 提供商的改动尚未保存。"
           }
         }
       }
@@ -14091,19 +14112,19 @@
         }
       }
     },
-    "未指定 Agent" : {
+    "未指定 AI 提供商" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Unspecified Agent"
+            "value" : "Unspecified AI Provider"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "未指定 Agent"
+            "value" : "未指定 AI 提供商"
           }
         }
       }
@@ -14554,18 +14575,18 @@
         }
       }
     },
-    "查看 Agent 用量错误" : {
+    "查看 AI 提供商用量错误" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "View Agent Usage Error"
+            "value" : "View AI Provider Usage Error"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "查看 Agent 用量错误"
+            "value" : "查看 AI 提供商用量错误"
           }
         }
       }
@@ -14753,19 +14774,19 @@
         }
       }
     },
-    "标题生成 Agent" : {
+    "标题生成 AI 提供商" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Title generation agent"
+            "value" : "Title generation AI Provider"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "标题生成 Agent"
+            "value" : "标题生成 AI 提供商"
           }
         }
       }
@@ -15053,19 +15074,19 @@
         }
       }
     },
-    "正在删除 Agent…" : {
+    "正在删除 AI 提供商…" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Deleting agent…"
+            "value" : "Deleting AI Provider…"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正在删除 Agent…"
+            "value" : "正在删除 AI 提供商…"
           }
         }
       }
@@ -15119,53 +15140,53 @@
         }
       }
     },
-    "正在加载 Agent 目录…" : {
+    "正在加载 AI 提供商目录…" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Loading agent catalog…"
+            "value" : "Loading AI Provider catalog…"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正在加载 Agent 目录…"
+            "value" : "正在加载 AI 提供商目录…"
           }
         }
       }
     },
-    "正在加载 Agent 角色…" : {
+    "正在加载 AI 提供商角色…" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Loading agent roles…"
+            "value" : "Loading AI Provider roles…"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正在加载 Agent 角色…"
+            "value" : "正在加载 AI 提供商角色…"
           }
         }
       }
     },
-    "正在加载 Agent 默认参数…" : {
+    "正在加载 AI 提供商默认参数…" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Loading agent defaults…"
+            "value" : "Loading AI Provider defaults…"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正在加载 Agent 默认参数…"
+            "value" : "正在加载 AI 提供商默认参数…"
           }
         }
       }
@@ -15303,36 +15324,36 @@
         }
       }
     },
-    "正在升级 Agent…" : {
+    "正在升级 AI 提供商…" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Upgrading agent…"
+            "value" : "Upgrading AI Provider…"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正在升级 Agent…"
+            "value" : "正在升级 AI 提供商…"
           }
         }
       }
     },
-    "正在卸载 Agent…" : {
+    "正在卸载 AI 提供商…" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Uninstalling agent…"
+            "value" : "Uninstalling AI Provider…"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正在卸载 Agent…"
+            "value" : "正在卸载 AI 提供商…"
           }
         }
       }
@@ -15418,19 +15439,19 @@
         }
       }
     },
-    "正在安装 Agent…" : {
+    "正在安装 AI 提供商…" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Installing agent…"
+            "value" : "Installing AI Provider…"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正在安装 Agent…"
+            "value" : "正在安装 AI 提供商…"
           }
         }
       }
@@ -15486,52 +15507,52 @@
         }
       }
     },
-    "正在执行的 Agent 将收到停止请求，后续排队消息会保留并暂停，需手动继续。" : {
+    "正在执行的 AI 提供商将收到停止请求，后续排队消息会保留并暂停，需手动继续。" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The running agent will receive a stop request. Later queued messages will be kept and paused until you resume them manually."
+            "value" : "The running AI Provider will receive a stop request. Later queued messages will be kept and paused until you resume them manually."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正在执行的 Agent 将收到停止请求，后续排队消息会保留并暂停，需手动继续。"
+            "value" : "正在执行的 AI 提供商将收到停止请求，后续排队消息会保留并暂停，需手动继续。"
           }
         }
       }
     },
-    "正在执行的 Agent 将收到停止请求。" : {
+    "正在执行的 AI 提供商将收到停止请求。" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The running agent will receive a stop request."
+            "value" : "The running AI Provider will receive a stop request."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正在执行的 Agent 将收到停止请求。"
+            "value" : "正在执行的 AI 提供商将收到停止请求。"
           }
         }
       }
     },
-    "正在执行的 Agent 或工作流将收到停止请求。" : {
+    "正在执行的 AI 提供商或工作流将收到停止请求。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The running agent or workflow will receive a stop request."
+            "value" : "The running AI Provider or workflow will receive a stop request."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正在执行的 Agent 或工作流将收到停止请求。"
+            "value" : "正在执行的 AI 提供商或工作流将收到停止请求。"
           }
         }
       }
@@ -15643,18 +15664,18 @@
     "正在生成分享链接" : {
 
     },
-    "正在获取 Agent 用量" : {
+    "正在获取 AI 提供商用量" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Loading Agent Usage"
+            "value" : "Loading AI Provider Usage"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正在获取 Agent 用量"
+            "value" : "正在获取 AI 提供商用量"
           }
         }
       }
@@ -15676,18 +15697,18 @@
         }
       }
     },
-    "正在读取工作流库与 Agent 配置…" : {
+    "正在读取工作流库与 AI 提供商配置…" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Loading workflows and agent configuration…"
+            "value" : "Loading workflows and AI Provider configuration…"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正在读取工作流库与 Agent 配置…"
+            "value" : "正在读取工作流库与 AI 提供商配置…"
           }
         }
       }
@@ -15742,18 +15763,18 @@
         }
       }
     },
-    "正在读取空间与 Agent 配置…" : {
+    "正在读取空间与 AI 提供商配置…" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Loading workspaces and agent configuration…"
+            "value" : "Loading workspaces and AI Provider configuration…"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正在读取空间与 Agent 配置…"
+            "value" : "正在读取空间与 AI 提供商配置…"
           }
         }
       }
@@ -16037,19 +16058,19 @@
         }
       }
     },
-    "没有勾选任何 Agent 时，skills CLI 会按自己的默认规则决定装到哪里。" : {
+    "没有勾选任何 AI 提供商时，skills CLI 会按自己的默认规则决定装到哪里。" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "With no agent selected, the skills CLI falls back to its own default targets."
+            "value" : "With no AI Provider selected, the skills CLI falls back to its own default targets."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "没有勾选任何 Agent 时，skills CLI 会按自己的默认规则决定装到哪里。"
+            "value" : "没有勾选任何 AI 提供商时，skills CLI 会按自己的默认规则决定装到哪里。"
           }
         }
       }
@@ -16071,19 +16092,19 @@
         }
       }
     },
-    "没有可用的 Agent" : {
+    "没有可用的 AI 提供商" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No Agents Available"
+            "value" : "No AI Providers Available"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "没有可用的 Agent"
+            "value" : "没有可用的 AI 提供商"
           }
         }
       }
@@ -16138,19 +16159,19 @@
         }
       }
     },
-    "沿用原 AgentID 重新登记" : {
+    "沿用原 AIProviderID 重新登记" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Re-register under the original AgentID"
+            "value" : "Re-register under the original AIProviderID"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "沿用原 AgentID 重新登记"
+            "value" : "沿用原 AIProviderID 重新登记"
           }
         }
       }
@@ -18215,36 +18236,36 @@
         }
       }
     },
-    "编辑已有 Agent 时不改动环境变量，请到“环境变量”标签里维护。" : {
+    "编辑已有 AI 提供商时不改动环境变量，请到“环境变量”标签里维护。" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Editing an existing agent leaves its environment variables untouched — manage them on the Environment variables tab."
+            "value" : "Editing an existing AI Provider leaves its environment variables untouched — manage them on the Environment variables tab."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "编辑已有 Agent 时不改动环境变量，请到“环境变量”标签里维护。"
+            "value" : "编辑已有 AI 提供商时不改动环境变量，请到“环境变量”标签里维护。"
           }
         }
       }
     },
-    "编辑自定义 Agent" : {
+    "编辑自定义 AI 提供商" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Edit custom agent"
+            "value" : "Edit custom AI Provider"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "编辑自定义 Agent"
+            "value" : "编辑自定义 AI 提供商"
           }
         }
       }
@@ -18336,19 +18357,19 @@
         }
       }
     },
-    "群聊回复 Agent" : {
+    "群聊回复 AI 提供商" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Group reply agent"
+            "value" : "Group reply AI Provider"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "群聊回复 Agent"
+            "value" : "群聊回复 AI 提供商"
           }
         }
       }
@@ -19141,19 +19162,19 @@
         }
       }
     },
-    "跟随 Agent" : {
+    "跟随 AI 提供商" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Follow Agent"
+            "value" : "Follow AI Provider"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "跟随 Agent"
+            "value" : "跟随 AI 提供商"
           }
         }
       }
@@ -19827,53 +19848,53 @@
         }
       }
     },
-    "这个 Agent 当前没有可执行的管理操作。" : {
+    "这个 AI 提供商当前没有可执行的管理操作。" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No management actions are available for this agent right now."
+            "value" : "No management actions are available for this AI Provider right now."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "这个 Agent 当前没有可执行的管理操作。"
+            "value" : "这个 AI 提供商当前没有可执行的管理操作。"
           }
         }
       }
     },
-    "这个 Agent 没有上报可用模型。" : {
+    "这个 AI 提供商没有上报可用模型。" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This agent does not report any available model."
+            "value" : "This AI Provider does not report any available model."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "这个 Agent 没有上报可用模型。"
+            "value" : "这个 AI 提供商没有上报可用模型。"
           }
         }
       }
     },
-    "这个 Agent 没有可设置的默认项。" : {
+    "这个 AI 提供商没有可设置的默认项。" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This agent has nothing to configure."
+            "value" : "This AI Provider has nothing to configure."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "这个 Agent 没有可设置的默认项。"
+            "value" : "这个 AI 提供商没有可设置的默认项。"
           }
         }
       }
@@ -19935,19 +19956,19 @@
     "这个节点已执行或正在执行，运行配置已经冻结；仍可修改仅用于显示的节点名称。" : {
 
     },
-    "这些变量只在启动对应 Agent 的 ACP 进程时注入；关闭的条目会被保留但不生效。" : {
+    "这些变量只在启动对应 AI 提供商的 ACP 进程时注入；关闭的条目会被保留但不生效。" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "These variables are injected only when the agent’s ACP process starts; disabled entries are kept but not applied."
+            "value" : "These variables are injected only when the AI Provider’s ACP process starts; disabled entries are kept but not applied."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "这些变量只在启动对应 Agent 的 ACP 进程时注入；关闭的条目会被保留但不生效。"
+            "value" : "这些变量只在启动对应 AI 提供商的 ACP 进程时注入；关闭的条目会被保留但不生效。"
           }
         }
       }
@@ -20201,19 +20222,19 @@
         }
       }
     },
-    "选择 Agent" : {
+    "选择 AI 提供商" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Choose Agent"
+            "value" : "Choose AI Provider"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "选择 Agent"
+            "value" : "选择 AI 提供商"
           }
         }
       }
@@ -20517,19 +20538,19 @@
         }
       }
     },
-    "选择默认 Agent" : {
+    "选择默认 AI 提供商" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Select Default Agent"
+            "value" : "Select Default AI Provider"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "选择默认 Agent"
+            "value" : "选择默认 AI 提供商"
           }
         }
       }
@@ -20601,19 +20622,19 @@
         }
       }
     },
-    "配置 Agent 的工作目录和默认模型。这里的修改会与 Web 端设置同步。" : {
+    "配置 AI 提供商的工作目录和默认模型。这里的修改会与 Web 端设置同步。" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Configure Agent work directories and default models. Changes are shared with Web settings."
+            "value" : "Configure AI Provider work directories and default models. Changes are shared with Web settings."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "配置 Agent 的工作目录和默认模型。这里的修改会与 Web 端设置同步。"
+            "value" : "配置 AI 提供商的工作目录和默认模型。这里的修改会与 Web 端设置同步。"
           }
         }
       }
@@ -21258,19 +21279,19 @@
         }
       }
     },
-    "默认 Agent" : {
+    "默认 AI 提供商" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Default Agent"
+            "value" : "Default AI Provider"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "默认 Agent"
+            "value" : "默认 AI 提供商"
           }
         }
       }
@@ -22549,18 +22570,18 @@
         }
       }
     },
-    "Agent 可用性" : {
+    "AI 提供商可用性" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Agent availability"
+            "value" : "AI Provider availability"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Agent 可用性"
+            "value" : "AI 提供商可用性"
           }
         }
       }
@@ -22981,18 +23002,18 @@
         }
       }
     },
-    "文件已应用，Agent 可用性将重新检查。" : {
+    "文件已应用，AI 提供商可用性将重新检查。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Files applied. Agent availability will be checked again."
+            "value" : "Files applied. AI Provider availability will be checked again."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "文件已应用，Agent 可用性将重新检查。"
+            "value" : "文件已应用，AI 提供商可用性将重新检查。"
           }
         }
       }
@@ -24591,34 +24612,34 @@
         }
       }
     },
-    "筛选 Agent": {
+    "筛选 AI 提供商": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Filter agents"
+            "value": "Filter AI Providers"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "筛选 Agent"
+            "value": "筛选 AI 提供商"
           }
         }
       }
     },
-    "没有符合当前筛选条件的 Agent。": {
+    "没有符合当前筛选条件的 AI 提供商。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No agents match the current filters."
+            "value": "No AI Providers match the current filters."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "没有符合当前筛选条件的 Agent。"
+            "value": "没有符合当前筛选条件的 AI 提供商。"
           }
         }
       }

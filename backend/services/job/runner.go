@@ -8,16 +8,16 @@ import (
 	"github.com/fanlv/quartet/backend/types/model"
 )
 
-// JobRunner encapsulates the logic to create sessions and run Agent turns.
+// JobRunner encapsulates the logic to create sessions and run AI Provider turns.
 // It is implemented by the handler layer which has access to all services.
-// Used for interactive messages; Graph agent nodes use the same runner adapter.
+// Used for interactive messages; Graph AI Provider nodes use the same runner adapter.
 type JobRunner interface {
 	// InitSession creates a new session for the given job, returns session ID.
 	// overrides may be nil, in which case job-level defaults are used.
 	InitSession(ctx context.Context, jobID string, overrides *model.SessionOverrides) (sessionID string, err error)
 
-	// RunIteration executes one Agent turn on the given session with the messages.
-	// Agent events are delivered via the handler callback.
+	// RunIteration executes one AI Provider turn on the given session with the messages.
+	// AI Provider events are delivered via the handler callback.
 	RunIteration(ctx context.Context, sessionID string, messages []*chatmessage.Message, handler agui.EventHandler) error
 
 	// SessionModelID returns the canonical usage-attribution model currently
@@ -37,7 +37,7 @@ type PreparedExecutionReleaser interface {
 
 // AcceptedMessagePreparer performs handler-owned metadata updates in the run
 // goroutine, only after SendMessage has durably won the idempotency claim and
-// before the Agent is invoked.
+// before the AI Provider is invoked.
 type AcceptedMessagePreparer interface {
 	PrepareAcceptedMessage(ctx context.Context, jobID string) error
 }

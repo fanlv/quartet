@@ -131,8 +131,8 @@
   margin-bottom: 16px;
 }
 
-/* Project-scope workspace picker. Project skills only reach an agent when they
-   live in the workspace directory the agent runs in, so the scope has to name
+/* Project-scope workspace picker. Project skills only reach an AI Provider when they
+   live in the workspace directory the aiProvider runs in, so the scope has to name
    one workspace explicitly. */
 .skill-workspace-picker {
   display: flex;
@@ -418,8 +418,8 @@
   color: #15803d;
 }
 
-/* Agents row */
-.skill-card-agents {
+/* AI Providers row */
+.skill-card-ai-providers {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -429,12 +429,12 @@
   flex-wrap: wrap;
 }
 
-.skill-agents-label {
+.skill-ai-providers-label {
   font-size: var(--text-caption);
   color: #6c757d;
 }
 
-.skill-agent-tag {
+.skill-ai-provider-tag {
   font-size: 11px;
   padding: 2px 8px;
   background: #f1f3f5;
@@ -442,25 +442,25 @@
   border-radius: 4px;
 }
 
-.skill-agent-tag-toggle {
+.skill-ai-provider-tag-toggle {
   border: 1px dashed #ced4da;
   cursor: pointer;
   font-family: inherit;
   line-height: inherit;
 }
 
-.skill-agent-tag-toggle:hover {
+.skill-ai-provider-tag-toggle:hover {
   background: #e9ecef;
 }
 
-/* Agent select in add modal */
-.skill-agents-select {
+/* AI Provider select in add modal */
+.skill-ai-providers-select {
   display: flex;
   flex-wrap: wrap;
   gap: 8px 16px;
 }
 
-.skill-agent-checkbox {
+.skill-ai-provider-checkbox {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -470,7 +470,7 @@
   user-select: none;
 }
 
-.skill-agent-checkbox input[type="checkbox"] {
+.skill-ai-provider-checkbox input[type="checkbox"] {
   margin: 0;
   cursor: pointer;
 }

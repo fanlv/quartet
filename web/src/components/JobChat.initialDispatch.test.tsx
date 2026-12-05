@@ -5,7 +5,7 @@ import { JobChat } from './JobChat'
 
 const jobID = 'job-1'
 const jobPath = `/api/v1/job/${jobID}`
-const agentListPath = '/api/v1/agent/list'
+const aiProviderListPath = '/api/v1/ai-provider/list'
 const eventsPath = `${jobPath}/events`
 
 function jsonResponse(body: unknown) {
@@ -17,18 +17,18 @@ function jsonResponse(body: unknown) {
 describe('JobChat initial message dispatch failure', () => {
   it.each([
     {
-      scenario: 'the Agent list request fails',
-      path: agentListPath,
-      respond: () => { throw new Error('agent list boom') },
-      banner: 'agent-list-error',
-      message: 'agent list boom',
+      scenario: 'the AI Provider list request fails',
+      path: aiProviderListPath,
+      respond: () => { throw new Error('AI Provider list boom') },
+      banner: 'ai-provider-list-error',
+      message: 'AI Provider list boom',
     },
     {
-      scenario: 'the Agent list is empty',
-      path: agentListPath,
-      respond: () => jsonResponse({ code: 0, agent_list: [], job_enable: true }),
-      banner: 'agent-list-error',
-      message: 'No agents are available, so the first message was not sent.',
+      scenario: 'the AI Provider list is empty',
+      path: aiProviderListPath,
+      respond: () => jsonResponse({ code: 0, ai_provider_list: [], job_enable: true }),
+      banner: 'ai-provider-list-error',
+      message: 'No AI Providers are available, so the first message was not sent.',
     },
     {
       scenario: 'the event stream fails to connect',
@@ -40,9 +40,9 @@ describe('JobChat initial message dispatch failure', () => {
   ])('surfaces the error and re-enables the composer when $scenario', async ({ path, respond, banner, message }) => {
     const postMessage = vi.fn(() => jsonResponse({ code: 0 }))
     const routes: Record<string, () => Response> = {
-      [agentListPath]: () => jsonResponse({
+      [aiProviderListPath]: () => jsonResponse({
         code: 0,
-        agent_list: [{ type: 'codex', model_id: 'default', display_name: 'Codex', icon_url: '' }],
+        ai_provider_list: [{ type: 'codex', model_id: 'default', display_name: 'Codex', icon_url: '' }],
         job_enable: true,
       }),
       [jobPath]: () => jsonResponse({ id: jobID, title: 'Test job', status: 'completed', sessionIds: [] }),

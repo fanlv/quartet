@@ -40,17 +40,17 @@ type statsResponse struct {
 	// frontend can render period-over-period deltas on the overview cards.
 	// Only populated when the caller passes compare=1 and the range is not
 	// All Time (which has no meaningful "previous period").
-	Previous        *statsKPITotals                   `json:"previous,omitempty"`
-	Note            string                            `json:"note"`
-	Failed          bool                              `json:"failed,omitempty"`
-	Error           string                            `json:"error,omitempty"`
-	Dashboard       *usagestats.UsageDashboard        `json:"dashboard,omitempty"`
-	Activity        *usagestats.ActivityReport        `json:"activity,omitempty"`
-	Workspaces      []statsWorkspaceOption            `json:"workspaces,omitempty"`
-	AgentIDs        []string                          `json:"agentIds,omitempty"`
-	Agents          map[string]model.AgentDisplayInfo `json:"agents,omitempty"`
-	AgentError      string                            `json:"agentError,omitempty"`
-	ComparisonError string                            `json:"comparisonError,omitempty"`
+	Previous        *statsKPITotals                        `json:"previous,omitempty"`
+	Note            string                                 `json:"note"`
+	Failed          bool                                   `json:"failed,omitempty"`
+	Error           string                                 `json:"error,omitempty"`
+	Dashboard       *usagestats.UsageDashboard             `json:"dashboard,omitempty"`
+	Activity        *usagestats.ActivityReport             `json:"activity,omitempty"`
+	Workspaces      []statsWorkspaceOption                 `json:"workspaces,omitempty"`
+	AIProviderIDs   []string                               `json:"aiProviderIds,omitempty"`
+	AIProviders     map[string]model.AIProviderDisplayInfo `json:"aiProviders,omitempty"`
+	AIProviderError string                                 `json:"aiProviderError,omitempty"`
+	ComparisonError string                                 `json:"comparisonError,omitempty"`
 }
 
 type statsWorkspaceOption struct {
@@ -169,7 +169,7 @@ func (h *Handler) StatsUsage(ctx context.Context, c *app.RequestContext) {
 	if string(c.Query("activity")) == "1" {
 		query := usagestats.ActivityQuery{
 			From: from, To: to, WorkspaceID: workspaceID,
-			AgentID: strings.TrimSpace(string(c.Query("agentId"))), Hourly: pastDay,
+			AIProviderID: strings.TrimSpace(string(c.Query("aiProviderId"))), Hourly: pastDay,
 		}
 		if pastDay {
 			query.To = now.Truncate(time.Millisecond)
@@ -235,7 +235,7 @@ func (h *Handler) statsUsageActivity(ctx context.Context, c *app.RequestContext,
 		Range: statsRange{From: report.From, To: report.To}, Activity: &report,
 		ByWorkspace: h.enrichWorkspaceRows(report.ByWorkspace), ByModel: h.enrichModelRows(report.ByModel),
 		ByTool: ensureToolRows(report.ByTool), Daily: []statsDailyRow{}, Note: noteText,
-		AgentError: report.AttributionError,
+		AIProviderError: report.AttributionError,
 	}
 	if err != nil {
 		resp.Failed, resp.Error = true, err.Error()
@@ -253,8 +253,8 @@ func (h *Handler) statsUsageActivity(ctx context.Context, c *app.RequestContext,
 			resp.ComparisonError = err.Error()
 		}
 	}
-	for id := range report.AgentIDs {
-		resp.AgentIDs = append(resp.AgentIDs, id)
+	for id := range report.AIProviderIDs {
+		resp.AIProviderIDs = append(resp.AIProviderIDs, id)
 	}
 	h.enrichStatsScopes(ctx, &resp, report.Workspaces)
 	c.Header("Cache-Control", "no-store")
@@ -271,9 +271,9 @@ func (h *Handler) statsUsageDashboard(ctx context.Context, c *app.RequestContext
 	if err != nil {
 		resp.Failed, resp.Error = true, err.Error()
 	}
-	for id := range dashboard.Agents {
+	for id := range dashboard.AIProviders {
 		if id != "" {
-			resp.AgentIDs = append(resp.AgentIDs, id)
+			resp.AIProviderIDs = append(resp.AIProviderIDs, id)
 		}
 	}
 	h.enrichStatsScopes(ctx, &resp, dashboard.Workspaces)
@@ -302,17 +302,17 @@ func (h *Handler) enrichStatsScopes(ctx context.Context, resp *statsResponse, wo
 		}
 		return a.ID < b.ID
 	})
-	sort.Strings(resp.AgentIDs)
-	if h.agentCatalog != nil && len(resp.AgentIDs) > 0 {
-		agents, err := h.agentCatalog.ResolveDisplayInfos(ctx, resp.AgentIDs)
+	sort.Strings(resp.AIProviderIDs)
+	if h.aiProviderCatalog != nil && len(resp.AIProviderIDs) > 0 {
+		aiProviders, err := h.aiProviderCatalog.ResolveDisplayInfos(ctx, resp.AIProviderIDs)
 		if err != nil {
-			resp.AgentError = strings.TrimSpace(resp.AgentError + "\n" + err.Error())
+			resp.AIProviderError = strings.TrimSpace(resp.AIProviderError + "\n" + err.Error())
 		}
-		for id, info := range agents {
+		for id, info := range aiProviders {
 			info.IconURL = IconCacheURL(info.IconURL)
-			agents[id] = info
+			aiProviders[id] = info
 		}
-		resp.Agents = agents
+		resp.AIProviders = aiProviders
 	}
 }
 

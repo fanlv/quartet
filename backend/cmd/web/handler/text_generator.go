@@ -5,47 +5,47 @@ import (
 	"fmt"
 
 	pkgacp "github.com/fanlv/quartet/backend/pkg/acp"
-	"github.com/fanlv/quartet/backend/services/agent/probe"
-	"github.com/fanlv/quartet/backend/services/agent/textgen"
+	"github.com/fanlv/quartet/backend/services/aiprovider/probe"
+	"github.com/fanlv/quartet/backend/services/aiprovider/textgen"
 	"github.com/fanlv/quartet/backend/types/model"
 )
 
-func (h *Handler) generateText(ctx context.Context, role model.AgentRoleConfig, prompt, content string) (string, error) {
-	resolved, found, err := h.agentCatalog.Resolve(ctx, role.AgentID)
+func (h *Handler) generateText(ctx context.Context, role model.AIProviderRoleConfig, prompt, content string) (string, error) {
+	resolved, found, err := h.aiProviderCatalog.Resolve(ctx, role.AIProviderID)
 	if err != nil {
-		return "", fmt.Errorf("resolve one-shot AgentID %q failed: %w", role.AgentID, err)
+		return "", fmt.Errorf("resolve one-shot AIProviderID %q failed: %w", role.AIProviderID, err)
 	}
 	if !found {
-		return "", fmt.Errorf("resolve one-shot AgentID %q failed: Agent does not exist", role.AgentID)
+		return "", fmt.Errorf("resolve one-shot AIProviderID %q failed: AI Provider does not exist", role.AIProviderID)
 	}
 	if resolved.Deprecated {
-		return "", fmt.Errorf("one-shot AgentID %q is deprecated", resolved.AgentID)
+		return "", fmt.Errorf("one-shot AIProviderID %q is deprecated", resolved.AIProviderID)
 	}
-	if resolved.Lifecycle != model.AgentLifecycleActive {
-		return "", fmt.Errorf("one-shot AgentID %q lifecycle is %q, want %q", resolved.AgentID, resolved.Lifecycle, model.AgentLifecycleActive)
+	if resolved.Lifecycle != model.AIProviderLifecycleActive {
+		return "", fmt.Errorf("one-shot AIProviderID %q lifecycle is %q, want %q", resolved.AIProviderID, resolved.Lifecycle, model.AIProviderLifecycleActive)
 	}
 	if !resolved.SupportsHeadlessPrint {
-		return "", fmt.Errorf("one-shot AgentID %q does not support one-shot text generation", resolved.AgentID)
+		return "", fmt.Errorf("one-shot AIProviderID %q does not support one-shot text generation", resolved.AIProviderID)
 	}
-	binding := model.AgentRuntimeBinding{
-		AgentID:    resolved.AgentID,
-		Revision:   resolved.Revision,
-		RuntimeKey: resolved.RuntimeKey,
-		Definition: resolved.Definition,
+	binding := model.AIProviderRuntimeBinding{
+		AIProviderID: resolved.AIProviderID,
+		Revision:     resolved.Revision,
+		RuntimeKey:   resolved.RuntimeKey,
+		Definition:   resolved.Definition,
 	}
-	releaseExecution, ok := h.agentExecutions.acquireExecution(binding.AgentID)
+	releaseExecution, ok := h.aiProviderExecutions.acquireExecution(binding.AIProviderID)
 	if !ok {
-		return "", fmt.Errorf("one-shot AgentID %q cannot execute: Agent deletion or credential update is in progress", binding.AgentID)
+		return "", fmt.Errorf("one-shot AIProviderID %q cannot execute: AI Provider deletion or credential update is in progress", binding.AIProviderID)
 	}
 	defer releaseExecution()
 	if err := h.ensureBindingAvailable(ctx, binding); err != nil {
 		return "", err
 	}
 
-	role.AgentID = binding.AgentID
-	switch role.AgentID {
+	role.AIProviderID = binding.AIProviderID
+	switch role.AIProviderID {
 	case "codex":
-		trackedCtx, release, err := pkgacp.TrackRuntimeOperation(ctx, role.AgentID)
+		trackedCtx, release, err := pkgacp.TrackRuntimeOperation(ctx, role.AIProviderID)
 		if err != nil {
 			return "", err
 		}
@@ -57,8 +57,8 @@ func (h *Handler) generateText(ctx context.Context, role model.AgentRoleConfig, 
 	case "opencode":
 		// OpenCode 2 identifies a reasoning variant together with its model.
 		if role.ModelID == "" && role.ACPThoughtLevel != "" && role.ACPThoughtLevel != "default" {
-			envVersion := h.settingsService.GetACPEnvVersion(binding.AgentID)
-			if entry, ok := probe.CachedAgentValidation(binding.AgentID, binding.Revision, envVersion); ok && entry.Models != nil {
+			envVersion := h.settingsService.GetACPEnvVersion(binding.AIProviderID)
+			if entry, ok := probe.CachedAIProviderValidation(binding.AIProviderID, binding.Revision, envVersion); ok && entry.Models != nil {
 				role.ModelID = entry.Models.CurrentModelId
 			}
 		}
@@ -69,5 +69,5 @@ func (h *Handler) generateText(ctx context.Context, role model.AgentRoleConfig, 
 	} else if content != "" {
 		prompt += "\n\n" + content
 	}
-	return (textgen.Generator{}).Generate(ctx, role, resolved.Bin, prompt, h.settingsService.GetACPEnvVars(role.AgentID))
+	return (textgen.Generator{}).Generate(ctx, role, resolved.Bin, prompt, h.settingsService.GetACPEnvVars(role.AIProviderID))
 }

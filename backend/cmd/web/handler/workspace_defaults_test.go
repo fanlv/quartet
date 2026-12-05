@@ -11,19 +11,19 @@ import (
 	"github.com/cloudwego/hertz/pkg/common/config"
 	"github.com/cloudwego/hertz/pkg/common/ut"
 	"github.com/cloudwego/hertz/pkg/route"
-	"github.com/fanlv/quartet/backend/services/agent/catalog"
+	"github.com/fanlv/quartet/backend/services/aiprovider/catalog"
 	"github.com/fanlv/quartet/backend/services/workspace"
 	"github.com/fanlv/quartet/backend/types/model"
 )
 
-func TestWorkspaceCreateRejectsUnknownAndNonActiveDefaultAgents(t *testing.T) {
-	for _, lifecycle := range []model.AgentLifecycle{
-		model.AgentLifecycleDeleting,
-		model.AgentLifecycleDeleted,
+func TestWorkspaceCreateRejectsUnknownAndNonActiveDefaultAIProviders(t *testing.T) {
+	for _, lifecycle := range []model.AIProviderLifecycle{
+		model.AIProviderLifecycleDeleting,
+		model.AIProviderLifecycleDeleted,
 	} {
 		t.Run(string(lifecycle), func(t *testing.T) {
-			h, root := workspaceDefaultsTestHandler(t, []model.CustomAgent{
-				workspaceDefaultsTestAgent("custom-not-active", lifecycle),
+			h, root := workspaceDefaultsTestHandler(t, []model.CustomAIProvider{
+				workspaceDefaultsTestAIProvider("custom-not-active", lifecycle),
 			})
 			status := performWorkspaceCreate(t, h, "custom-not-active", "", filepath.Join(root, "workdir"))
 			if status != http.StatusBadRequest {
@@ -35,11 +35,11 @@ func TestWorkspaceCreateRejectsUnknownAndNonActiveDefaultAgents(t *testing.T) {
 	h, root := workspaceDefaultsTestHandler(t, nil)
 	status := performWorkspaceCreate(t, h, "custom-unknown", "", filepath.Join(root, "unknown"))
 	if status != http.StatusBadRequest {
-		t.Fatalf("unknown Agent status = %d, want %d", status, http.StatusBadRequest)
+		t.Fatalf("unknown AI Provider status = %d, want %d", status, http.StatusBadRequest)
 	}
 }
 
-func TestWorkspaceCreateRejectsDefaultModelWithoutAgent(t *testing.T) {
+func TestWorkspaceCreateRejectsDefaultModelWithoutAIProvider(t *testing.T) {
 	h, root := workspaceDefaultsTestHandler(t, nil)
 	status := performWorkspaceCreate(t, h, "", "orphan-model", filepath.Join(root, "workdir"))
 	if status != http.StatusBadRequest {
@@ -56,9 +56,9 @@ func TestWorkspacePatchRejectsStaleVersionWithConflict(t *testing.T) {
 	engine := route.NewEngine(config.NewOptions(nil))
 	engine.PATCH("/api/v1/workspace/:id", h.WorkspaceUpdate)
 	body, err := json.Marshal(model.UpdateWorkspaceRequest{
-		ExpectedVersion: current.Version + 1,
-		DefaultAgent:    stringPointerForReconcileTest(""),
-		DefaultModel:    stringPointerForReconcileTest(""),
+		ExpectedVersion:   current.Version + 1,
+		DefaultAIProvider: stringPointerForReconcileTest(""),
+		DefaultModel:      stringPointerForReconcileTest(""),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -75,7 +75,7 @@ func TestWorkspacePatchRejectsStaleVersionWithConflict(t *testing.T) {
 	}
 }
 
-func workspaceDefaultsTestHandler(t *testing.T, agents []model.CustomAgent) (*Handler, string) {
+func workspaceDefaultsTestHandler(t *testing.T, aiProviders []model.CustomAIProvider) (*Handler, string) {
 	t.Helper()
 	root := t.TempDir()
 	t.Setenv("LOCAL_MEMORY", root)
@@ -86,39 +86,39 @@ func workspaceDefaultsTestHandler(t *testing.T, agents []model.CustomAgent) (*Ha
 	if err != nil {
 		t.Fatalf("create workspace service: %v", err)
 	}
-	agentCatalog, err := catalog.NewService()
+	aiProviderCatalog, err := catalog.NewService()
 	if err != nil {
-		t.Fatalf("create Agent catalog: %v", err)
+		t.Fatalf("create AI Provider catalog: %v", err)
 	}
-	if err := agentCatalog.SaveCustom(ctx, agents); err != nil {
-		t.Fatalf("persist custom Agents: %v", err)
+	if err := aiProviderCatalog.SaveCustom(ctx, aiProviders); err != nil {
+		t.Fatalf("persist custom AI Providers: %v", err)
 	}
 	return &Handler{
-		workspaceService: wss,
-		agentCatalog:     agentCatalog,
-		settingsService:  &reconcileSettingsService{},
+		workspaceService:  wss,
+		aiProviderCatalog: aiProviderCatalog,
+		settingsService:   &reconcileSettingsService{},
 	}, root
 }
 
-func workspaceDefaultsTestAgent(
-	agentID string,
-	lifecycle model.AgentLifecycle,
-) model.CustomAgent {
-	agent := deletingAgentForReconcileTest(agentID)
-	agent.Lifecycle = lifecycle
-	agent.DeleteCleanupStarted = lifecycle != model.AgentLifecycleActive
-	return agent
+func workspaceDefaultsTestAIProvider(
+	aiProviderID string,
+	lifecycle model.AIProviderLifecycle,
+) model.CustomAIProvider {
+	aiProvider := deletingAIProviderForReconcileTest(aiProviderID)
+	aiProvider.Lifecycle = lifecycle
+	aiProvider.DeleteCleanupStarted = lifecycle != model.AIProviderLifecycleActive
+	return aiProvider
 }
 
-func performWorkspaceCreate(t *testing.T, h *Handler, agentID, modelID, workdir string) int {
+func performWorkspaceCreate(t *testing.T, h *Handler, aiProviderID, modelID, workdir string) int {
 	t.Helper()
 	engine := route.NewEngine(config.NewOptions(nil))
 	engine.POST("/api/v1/workspace/create", h.WorkspaceCreate)
 	body, err := json.Marshal(model.CreateWorkspaceRequest{
-		Title:        "Workspace",
-		Workdir:      workdir,
-		DefaultAgent: agentID,
-		DefaultModel: modelID,
+		Title:             "Workspace",
+		Workdir:           workdir,
+		DefaultAIProvider: aiProviderID,
+		DefaultModel:      modelID,
 	})
 	if err != nil {
 		t.Fatal(err)

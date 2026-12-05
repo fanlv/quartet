@@ -30,20 +30,20 @@ func (h *Handler) WorkspaceCreate(ctx context.Context, c *app.RequestContext) {
 		httputil.BadRequest(c, "workdir is required")
 		return
 	}
-	defaultAgent := strings.TrimSpace(req.DefaultAgent)
+	defaultAIProvider := strings.TrimSpace(req.DefaultAIProvider)
 	defaultModel := strings.TrimSpace(req.DefaultModel)
-	releaseAgent, acquired := h.acquireAgentSettingWrite(c, defaultAgent)
+	releaseAIProvider, acquired := h.acquireAIProviderSettingWrite(c, defaultAIProvider)
 	if !acquired {
 		return
 	}
-	defer releaseAgent()
-	if err := h.validateWorkspaceDefaults(ctx, defaultAgent, defaultModel); err != nil {
+	defer releaseAIProvider()
+	if err := h.validateWorkspaceDefaults(ctx, defaultAIProvider, defaultModel); err != nil {
 		httputil.BadRequest(c, err.Error())
 		return
 	}
 
 	ws := model.NewWorkspace(req.Title, req.Description, req.Workdir)
-	ws.DefaultAgent = defaultAgent
+	ws.DefaultAIProvider = defaultAIProvider
 	ws.DefaultModel = defaultModel
 	if err := h.workspaceService.Create(ws); err != nil {
 		logger.Errorf(ctx, "[WorkspaceCreate] Failed: %v", err)
@@ -122,29 +122,29 @@ func (h *Handler) WorkspaceUpdate(ctx context.Context, c *app.RequestContext) {
 		httputil.BadRequest(c, "workdir is required")
 		return
 	}
-	if (req.DefaultAgent == nil) != (req.DefaultModel == nil) {
-		httputil.BadRequest(c, "defaultAgent and defaultModel must be updated together")
+	if (req.DefaultAIProvider == nil) != (req.DefaultModel == nil) {
+		httputil.BadRequest(c, "defaultAIProvider and defaultModel must be updated together")
 		return
 	}
-	if req.DefaultAgent != nil {
-		agentID := strings.TrimSpace(*req.DefaultAgent)
+	if req.DefaultAIProvider != nil {
+		aiProviderID := strings.TrimSpace(*req.DefaultAIProvider)
 		modelID := strings.TrimSpace(*req.DefaultModel)
-		releaseAgent, acquired := h.acquireAgentSettingWrite(c, agentID)
+		releaseAIProvider, acquired := h.acquireAIProviderSettingWrite(c, aiProviderID)
 		if !acquired {
 			return
 		}
-		defer releaseAgent()
-		if err := h.validateWorkspaceDefaults(ctx, agentID, modelID); err != nil {
+		defer releaseAIProvider()
+		if err := h.validateWorkspaceDefaults(ctx, aiProviderID, modelID); err != nil {
 			httputil.BadRequest(c, err.Error())
 			return
 		}
-		req.DefaultAgent = &agentID
+		req.DefaultAIProvider = &aiProviderID
 		req.DefaultModel = &modelID
 	}
 
 	ws, err := h.workspaceService.Patch(id, req.ExpectedVersion, workspace.Patch{
 		Title: req.Title, Description: req.Description, Workdir: req.Workdir,
-		DefaultAgent: req.DefaultAgent, DefaultModel: req.DefaultModel,
+		DefaultAIProvider: req.DefaultAIProvider, DefaultModel: req.DefaultModel,
 	})
 	if err != nil {
 		logger.Errorf(ctx, "[WorkspaceUpdate] Failed: %v", err)
@@ -163,31 +163,31 @@ func (h *Handler) WorkspaceUpdate(ctx context.Context, c *app.RequestContext) {
 	c.JSON(http.StatusOK, toWorkspaceInfo(ws))
 }
 
-func (h *Handler) validateWorkspaceDefaults(ctx context.Context, agentID, modelID string) error {
-	if agentID == "" {
+func (h *Handler) validateWorkspaceDefaults(ctx context.Context, aiProviderID, modelID string) error {
+	if aiProviderID == "" {
 		if modelID != "" {
-			return fmt.Errorf("defaultModel requires defaultAgent")
+			return fmt.Errorf("defaultModel requires defaultAIProvider")
 		}
 		return nil
 	}
-	entry, found, err := h.agentCatalog.Find(ctx, agentID)
+	entry, found, err := h.aiProviderCatalog.Find(ctx, aiProviderID)
 	if err != nil {
-		return fmt.Errorf("resolve default AgentID %q failed: %w", agentID, err)
+		return fmt.Errorf("resolve default AIProviderID %q failed: %w", aiProviderID, err)
 	}
 	if !found {
-		return fmt.Errorf("default AgentID %q does not exist", agentID)
+		return fmt.Errorf("default AIProviderID %q does not exist", aiProviderID)
 	}
 	switch entry.Source {
-	case model.AgentCatalogSourceBuiltin:
+	case model.AIProviderCatalogSourceBuiltin:
 		if entry.Builtin == nil || entry.Builtin.Deprecated {
-			return fmt.Errorf("default AgentID %q is not active", agentID)
+			return fmt.Errorf("default AIProviderID %q is not active", aiProviderID)
 		}
-	case model.AgentCatalogSourceCustom:
-		if entry.Custom == nil || entry.Custom.Lifecycle != model.AgentLifecycleActive {
-			return fmt.Errorf("default AgentID %q is not active", agentID)
+	case model.AIProviderCatalogSourceCustom:
+		if entry.Custom == nil || entry.Custom.Lifecycle != model.AIProviderLifecycleActive {
+			return fmt.Errorf("default AIProviderID %q is not active", aiProviderID)
 		}
 	default:
-		return fmt.Errorf("default AgentID %q is not active", agentID)
+		return fmt.Errorf("default AIProviderID %q is not active", aiProviderID)
 	}
 	return nil
 }
@@ -201,18 +201,18 @@ func isInvalidWorkdirErr(err error) bool {
 
 func toWorkspaceInfo(ws *model.Workspace) model.WorkspaceInfo {
 	return model.WorkspaceInfo{
-		ID:           ws.ID,
-		Version:      ws.Version,
-		Title:        ws.Title,
-		Description:  ws.Description,
-		Workdir:      ws.Workdir,
-		DefaultAgent: ws.DefaultAgent,
-		DefaultModel: ws.DefaultModel,
-		Color:        ws.Color,
-		Favorite:     ws.Favorite,
-		SortOrder:    ws.SortOrder,
-		CreatedAt:    ws.CreatedAt.UnixMilli(),
-		UpdatedAt:    ws.UpdatedAt.UnixMilli(),
+		ID:                ws.ID,
+		Version:           ws.Version,
+		Title:             ws.Title,
+		Description:       ws.Description,
+		Workdir:           ws.Workdir,
+		DefaultAIProvider: ws.DefaultAIProvider,
+		DefaultModel:      ws.DefaultModel,
+		Color:             ws.Color,
+		Favorite:          ws.Favorite,
+		SortOrder:         ws.SortOrder,
+		CreatedAt:         ws.CreatedAt.UnixMilli(),
+		UpdatedAt:         ws.UpdatedAt.UnixMilli(),
 	}
 }
 

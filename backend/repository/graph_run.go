@@ -275,7 +275,7 @@ func (r *fileGraphRunRepo) ListEvents(_ context.Context, runID string, startLine
 	events := make([]model.GraphEvent, 0, len(result.Lines))
 	for i, line := range result.Lines {
 		var event model.GraphEvent
-		if err := json.Unmarshal([]byte(line), &event); err != nil {
+		if err := model.UnmarshalProviderJSON([]byte(line), &event); err != nil {
 			return nil, fmt.Errorf("unmarshal graph event run=%s line=%d: %w", runID, startLine+i, err)
 		}
 		events = append(events, event)
@@ -359,7 +359,7 @@ func (r *fileGraphRunRepo) readJSON(pathFn func(string, string) string, runID st
 	if err != nil {
 		return err
 	}
-	if err := json.Unmarshal([]byte(result.Content), v); err != nil {
+	if err := model.UnmarshalProviderJSON([]byte(result.Content), v); err != nil {
 		return err
 	}
 	return nil

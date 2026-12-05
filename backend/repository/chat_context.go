@@ -64,7 +64,7 @@ type ChatContextRepo interface {
 	WithLock(ctx context.Context, fn func(tx LockedRepo) error) error
 }
 
-// PagedChatContextRepo adds UI-oriented reverse paging without forcing Agent
+// PagedChatContextRepo adds UI-oriented reverse paging without forcing AI Provider
 // context test doubles, which only need the full-history contract, to implement
 // presentation-specific reads.
 type PagedChatContextRepo interface {
@@ -421,7 +421,7 @@ func (r *chatContextRepo) loadAllMessagesLocked() ([]*chatmessage.Message, error
 // "Well-formed" means a JSONL line that successfully parses as
 // chatmessage.Message. Empty lines and lines that fail to parse are skipped,
 // matching the semantics of LoadAllMessages so that drift detection in
-// backend/services/agent/acp (which compares CountMessage against the count
+// backend/services/aiprovider/acp (which compares CountMessage against the count
 // returned by a previous Run) and replay-by-LoadAllMessages stay in
 // agreement. Using a raw line count would diverge from LoadAllMessages
 // the moment a single corrupt line existed, which used to manifest as

@@ -31,7 +31,7 @@ func (c *Conn) terminate() {
 		return
 	}
 
-	// Try graceful shutdown first so the agent can persist state.
+	// Try graceful shutdown first so the AI Provider can persist state.
 	_ = syscall.Kill(-pgid, syscall.SIGTERM)
 
 	select {
@@ -44,7 +44,7 @@ func (c *Conn) terminate() {
 	}
 }
 
-// CleanupOrphanedConns finds ACP agent subprocesses orphaned by a previous
+// CleanupOrphanedConns finds ACP AI Provider subprocesses orphaned by a previous
 // parent crash and kills their process groups. This should be called once
 // at server startup before any new connections are created.
 //
@@ -69,12 +69,12 @@ func (c *Conn) terminate() {
 //  3. System-root blacklist — even if a future bug or env propagation
 //     issue lets the marker leak into something it should not, we refuse
 //     to kill anything whose root cmdline basename matches a known system
-//     service (sshd, systemd, init, mongoose*-agent, ...). Belt-and-
+//     service (sshd, systemd, init, mongoose*, ...). Belt-and-
 //     suspenders: the marker check is the contract, this is the safety
 //     net for when the contract is violated.
 //
 // Earlier revisions only did stage 1 and then kill(-pgid) on the root,
-// which produced real system-level kills of sshd and sysop agents on
+// which produced real system-level kills of sshd and sysop processes on
 // machines where unrelated processes happened to share a keyword.
 func CleanupOrphanedConns() {
 	keywords := orphanCleanupKeywords()
@@ -147,7 +147,7 @@ func CleanupOrphanedConns() {
 
 		// System-root blacklist: even when the marker is present, refuse
 		// to send SIGKILL to a process group whose root looks like a host
-		// service (sshd, systemd, init, mongoose*-agent, ...). The marker
+		// service (sshd, systemd, init, mongoose*-AI Provider, ...). The marker
 		// check should already have caught this; this is the safety net.
 		if name, blocked := matchedSystemRootBasename(rootInfo.cmdline); blocked {
 			skippedSystemRoot++
@@ -214,7 +214,7 @@ var systemRootBasenames = []string{
 // dozens of plugin/* binaries it spawns. Match by HasPrefix on the
 // basename so future versions (mongoosev4-agent, ...) stay covered.
 var systemRootPrefixes = []string{
-	"mongoose", // sysop agents: mongoosev3-agent, mongoosev4-agent, ...
+	"mongoose", // sysop services: mongoosev3-agent, mongoosev4-agent, ...
 	"openclaw", // openclaw-collector and friends running under sysop
 	"sysop",    // anything under /etc/sysop/...
 }

@@ -275,7 +275,7 @@ func TestJobMessage_RetrySameClientMessageIDAcknowledgesDuplicate(t *testing.T) 
 	fjs.mu.Lock()
 	defer fjs.mu.Unlock()
 	if fjs.startCalls != 1 {
-		t.Fatalf("Agent starts=%d, want 1", fjs.startCalls)
+		t.Fatalf("AI Provider starts=%d, want 1", fjs.startCalls)
 	}
 	if fjs.sendCalls != 1 {
 		t.Fatalf("SendMessage calls=%d, want 1; retry should use durable lookup fast path", fjs.sendCalls)

@@ -21,7 +21,7 @@ func (c *Conn) terminate() {
 
 	// There is no portable Windows equivalent of POSIX SIGTERM here.
 	// Conn.Close closes the ACP transport before calling terminate; give
-	// cooperative agents a chance to exit after stdio shutdown, then force-kill
+	// cooperative AI Providers a chance to exit after stdio shutdown, then force-kill
 	// the whole process tree if they are still alive.
 	if c.waitForProcessExit(gracefulShutdownTimeout) {
 		return

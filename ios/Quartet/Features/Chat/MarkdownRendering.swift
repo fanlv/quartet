@@ -296,7 +296,7 @@ enum MarkdownTone: Equatable {
     case tool
 
     var contentFontSize: QuartetFontSize {
-        // 四种气泡共用一个正文档：此前 Agent 回复用 `.control`、用户气泡用 `.regular`，
+        // 四种气泡共用一个正文档：此前 AI 提供商回复用 `.control`、用户气泡用 `.regular`，
         // 同一屏里中文一大一小，混排的字号节奏先垮在这一步。
         .reading
     }

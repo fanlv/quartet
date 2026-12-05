@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 
 /// 技能作用域。全局技能对所有运行生效；项目技能装在某个工作区目录下，
-/// 只有以该目录为 cwd 启动的 Agent 才加载得到，所以项目作用域必须绑定工作区。
+/// 只有以该目录为 cwd 启动的 AI 提供商才加载得到，所以项目作用域必须绑定工作区。
 private enum SkillScope: Equatable {
     case global
     case workspace(String)
@@ -35,9 +35,9 @@ private enum SkillScope: Equatable {
     }
 }
 
-/// 安装弹窗里可选的 Agent 目标。`slug` 是 `skills add -a` 接受的值，`label` 与
+/// 安装弹窗里可选的 AI 提供商目标。`slug` 是 `skills add -a` 接受的值，`label` 与
 /// 技能列表里回报的展示名一致；`preselected` 是本项目默认安装的那几个。
-private struct SkillAgentTarget {
+private struct SkillAIProviderTarget {
     let slug: String
     let label: String
     let preselected: Bool
@@ -62,21 +62,21 @@ private enum SkillSheet: String, Identifiable {
 /// 以及一键安装 quartet-cli 与项目自带技能。
 @MainActor
 struct SkillSettingsView: View {
-    private static let agentTargets: [SkillAgentTarget] = [
-        SkillAgentTarget("codex", "Codex", preselected: true),
-        SkillAgentTarget("claude-code", "Claude Code", preselected: true),
-        SkillAgentTarget("trae-cn", "Trae CN", preselected: true),
-        SkillAgentTarget("opencode", "OpenCode", preselected: true),
-        SkillAgentTarget("cursor", "Cursor"),
-        SkillAgentTarget("gemini-cli", "Gemini CLI"),
-        SkillAgentTarget("kimi-code-cli", "Kimi Code CLI"),
-        SkillAgentTarget("antigravity-cli", "Antigravity CLI"),
-        SkillAgentTarget("trae", "Trae")
+    private static let aiProviderTargets: [SkillAIProviderTarget] = [
+        SkillAIProviderTarget("codex", "Codex", preselected: true),
+        SkillAIProviderTarget("claude-code", "Claude Code", preselected: true),
+        SkillAIProviderTarget("trae-cn", "Trae CN", preselected: true),
+        SkillAIProviderTarget("opencode", "OpenCode", preselected: true),
+        SkillAIProviderTarget("cursor", "Cursor"),
+        SkillAIProviderTarget("gemini-cli", "Gemini CLI"),
+        SkillAIProviderTarget("kimi-code-cli", "Kimi Code CLI"),
+        SkillAIProviderTarget("antigravity-cli", "Antigravity CLI"),
+        SkillAIProviderTarget("trae", "Trae")
     ]
 
-    /// `skills add --all` 会装到 CLI 认识的全部 Agent（50+），标签全铺开会把卡片
+    /// `skills add --all` 会装到 CLI 认识的全部 AI 提供商（50+），标签全铺开会把卡片
     /// 撑爆，默认只展示前几个。
-    private static let agentTagPreview = 6
+    private static let aiProviderTagPreview = 6
     /// 后端首次 `skills ls` 还没跑完时会回 ready=false，这里的轮询上限比后端自身
     /// 的命令超时更长，只作为兜底。
     private static let readyPollAttempts = 180
@@ -89,7 +89,7 @@ struct SkillSettingsView: View {
     @State private var isLoading = true
     @State private var loadError = ""
     @State private var filterText = ""
-    @State private var message: AgentSettingsMessage?
+    @State private var message: AIProviderSettingsMessage?
     @State private var sheet: SkillSheet?
     @State private var loadSequence = 0
 
@@ -102,7 +102,7 @@ struct SkillSettingsView: View {
     @State private var commandOutputTitle = ""
 
     @State private var installPackage = ""
-    @State private var installAgents: [String] = Self.agentTargets.filter(\.preselected).map(\.slug)
+    @State private var installAIProviders: [String] = Self.aiProviderTargets.filter(\.preselected).map(\.slug)
     @State private var searchQuery = ""
     @State private var searchResults: [SkillFindResult] = []
     @State private var isSearching = false
@@ -116,8 +116,8 @@ struct SkillSettingsView: View {
                 scopeCard
                 actionsCard
                 if !loadError.isEmpty {
-                    AgentSettingsCard("读取失败", systemImage: "exclamationmark.triangle") {
-                        AgentSettingsMessageView(kind: .failure, text: loadError)
+                    AIProviderSettingsCard("读取失败", systemImage: "exclamationmark.triangle") {
+                        AIProviderSettingsMessageView(kind: .failure, text: loadError)
                         HStack(spacing: 10) {
                             secondaryButton("复制错误", systemImage: "doc.on.doc", identifier: "skill-copy-error") {
                                 UIPasteboard.general.string = loadError
@@ -129,8 +129,8 @@ struct SkillSettingsView: View {
                     }
                 }
                 if isLoading {
-                    AgentSettingsCard {
-                        agentSettingsHint("正在读取技能列表…")
+                    AIProviderSettingsCard {
+                        aiProviderSettingsHint("正在读取技能列表…")
                     }
                 } else {
                     skillList
@@ -154,7 +154,7 @@ struct SkillSettingsView: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if let message {
-                AgentSettingsMessageView(message)
+                AIProviderSettingsMessageView(message)
                     .padding(.horizontal, 18)
                     .padding(.vertical, 10)
                     .background(.ultraThinMaterial)
@@ -194,24 +194,24 @@ struct SkillSettingsView: View {
     // MARK: - 卡片
 
     private var scopeCard: some View {
-        AgentSettingsCard("技能列表", systemImage: "puzzlepiece.extension") {
-            agentSettingsHint("技能是 Agent 可以按名字调用的能力包。全局技能对所有运行生效；项目技能装在工作区目录下，只有在该工作区运行的 Agent 才加载得到。")
-            AgentSettingsSelectionRow(
+        AIProviderSettingsCard("技能列表", systemImage: "puzzlepiece.extension") {
+            aiProviderSettingsHint("技能是 AI 提供商可以按名字调用的能力包。全局技能对所有运行生效；项目技能装在工作区目录下，只有在该工作区运行的 AI 提供商才加载得到。")
+            AIProviderSettingsSelectionRow(
                 title: "作用域",
                 value: activeScopeTitle,
                 identifier: "skill-scope-picker"
             ) { sheet = .scope }
             if !activeScopeWorkdir.isEmpty {
-                AgentSettingsMonoRow(label: "工作目录", value: activeScopeWorkdir)
+                AIProviderSettingsMonoRow(label: "工作目录", value: activeScopeWorkdir)
             }
             if !canManage {
-                agentSettingsHint("当前账号没有 skills.manage 权限，只能查看技能列表。")
+                aiProviderSettingsHint("当前账号没有 skills.manage 权限，只能查看技能列表。")
             }
         }
     }
 
     private var actionsCard: some View {
-        AgentSettingsCard {
+        AIProviderSettingsCard {
             if canManage {
                 primaryButton("安装技能", systemImage: "plus", identifier: "skill-open-install") {
                     message = nil
@@ -222,11 +222,11 @@ struct SkillSettingsView: View {
                 secondaryButton("更新全部技能", systemImage: "arrow.up.circle", identifier: "skill-update-all") {
                     confirmsUpdateAll = true
                 }
-                agentSettingsHint("skills CLI 没有只读的“检查更新”命令，点击后会直接把当前作用域下的技能更新到最新版本。")
+                aiProviderSettingsHint("skills CLI 没有只读的“检查更新”命令，点击后会直接把当前作用域下的技能更新到最新版本。")
                 secondaryButton("安装 CLI + 项目技能", systemImage: "shippingbox", identifier: "skill-install-project-tools") {
                     confirmsProjectTools = true
                 }
-                agentSettingsHint("构建并安装当前项目的 quartet-cli，同时把项目自带技能装到全局作用域。")
+                aiProviderSettingsHint("构建并安装当前项目的 quartet-cli，同时把项目自带技能装到全局作用域。")
             }
             if !commandOutput.isEmpty {
                 secondaryButton("查看上次命令输出", systemImage: "text.alignleft", identifier: "skill-show-output") {
@@ -270,13 +270,13 @@ struct SkillSettingsView: View {
     @ViewBuilder
     private var skillList: some View {
         if filteredSkills.isEmpty {
-            AgentSettingsCard {
+            AIProviderSettingsCard {
                 if !filterText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    agentSettingsHint("没有匹配的技能")
+                    aiProviderSettingsHint("没有匹配的技能")
                 } else {
-                    agentSettingsHint("当前作用域暂无已安装的技能")
+                    aiProviderSettingsHint("当前作用域暂无已安装的技能")
                     if canManage {
-                        agentSettingsHint("点“安装技能”可以按包名安装，或先搜索再安装。")
+                        aiProviderSettingsHint("点“安装技能”可以按包名安装，或先搜索再安装。")
                     }
                 }
             }
@@ -284,14 +284,14 @@ struct SkillSettingsView: View {
             ForEach(filteredSkills) { skill in
                 skillCard(skill)
             }
-            AgentSettingsCard {
-                agentSettingsHint(AppLanguage.localizedFormat("共 %d 个技能", filteredSkills.count))
+            AIProviderSettingsCard {
+                aiProviderSettingsHint(AppLanguage.localizedFormat("共 %d 个技能", filteredSkills.count))
             }
         }
     }
 
     private func skillCard(_ skill: SkillInfo) -> some View {
-        AgentSettingsCard {
+        AIProviderSettingsCard {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(skill.name)
                     .font(.quartet(.control, weight: .semibold))
@@ -309,12 +309,12 @@ struct SkillSettingsView: View {
                         in: Capsule()
                     )
             }
-            AgentSettingsMonoRow(label: "安装路径", value: skill.path)
+            AIProviderSettingsMonoRow(label: "安装路径", value: skill.path)
             if let source = skill.source, !source.isEmpty {
                 skillSourceRow(source: source, url: skill.sourceUrl)
             }
-            if let agents = skill.agents, !agents.isEmpty {
-                SkillAgentTagRow(agents: agents, previewCount: Self.agentTagPreview)
+            if let aiProviders = skill.aiProviders, !aiProviders.isEmpty {
+                SkillAIProviderTagRow(aiProviders: aiProviders, previewCount: Self.aiProviderTagPreview)
             }
             if canManage {
                 destructiveButton("卸载", systemImage: "trash", identifier: "skill-remove") {
@@ -328,7 +328,7 @@ struct SkillSettingsView: View {
     @ViewBuilder
     private func skillSourceRow(source: String, url: String?) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            agentSettingsFieldLabel("来源")
+            aiProviderSettingsFieldLabel("来源")
             if let url, let sourceURL = URL(string: url) {
                 Link(destination: sourceURL) {
                     Text(source)
@@ -443,8 +443,8 @@ struct SkillSettingsView: View {
         case .install:
             SkillInstallSheet(
                 scopeTitle: activeScopeTitle,
-                agentTargets: Self.agentTargets,
-                selectedAgents: $installAgents,
+                aiProviderTargets: Self.aiProviderTargets,
+                selectedAIProviders: $installAIProviders,
                 package: $installPackage,
                 searchQuery: $searchQuery,
                 searchResults: $searchResults,
@@ -472,7 +472,7 @@ struct SkillSettingsView: View {
     private var removalAlertMessage: String {
         guard let skill = pendingRemoval else { return "" }
         return AppLanguage.localizedFormat(
-            "将从「%@」作用域移除 %@，技能文件与各 Agent 的链接都会被删除。",
+            "将从「%@」作用域移除 %@，技能文件与各 AI 提供商的链接都会被删除。",
             skill.isGlobal ? "全局级".localizedForApp : "项目级".localizedForApp,
             skill.name
         )
@@ -516,19 +516,19 @@ struct SkillSettingsView: View {
     private var filteredSkills: [SkillInfo] {
         let keyword = filterText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard !keyword.isEmpty else { return skills }
-        let agentKeyword = Self.normalizeAgent(keyword)
+        let aiProviderKeyword = Self.normalizeAIProvider(keyword)
         return skills.filter { skill in
             if skill.name.lowercased().contains(keyword) { return true }
             if skill.path.lowercased().contains(keyword) { return true }
             if (skill.source ?? "").lowercased().contains(keyword) { return true }
-            guard !agentKeyword.isEmpty else { return false }
-            return (skill.agents ?? []).contains { Self.normalizeAgent($0).contains(agentKeyword) }
+            guard !aiProviderKeyword.isEmpty else { return false }
+            return (skill.aiProviders ?? []).contains { Self.normalizeAIProvider($0).contains(aiProviderKeyword) }
         }
     }
 
-    /// Agent 标识安装时是 slug（`claude-code`），列表里回报的是展示名
+    /// AI 提供商标识安装时是 slug（`claude-code`），列表里回报的是展示名
     /// （`Claude Code`），折成同一种形式后两种写法都能搜到。
-    private static func normalizeAgent(_ value: String) -> String {
+    private static func normalizeAIProvider(_ value: String) -> String {
         value.lowercased().filter { $0.isLetter || $0.isNumber }
     }
 
@@ -563,7 +563,7 @@ struct SkillSettingsView: View {
             } catch {
                 guard sequence == loadSequence else { return }
                 skills = []
-                loadError = agentSettingsErrorDetail(error)
+                loadError = aiProviderSettingsErrorDetail(error)
             }
             isLoading = false
             return
@@ -579,7 +579,7 @@ struct SkillSettingsView: View {
         let trimmed = package.trimmingCharacters(in: .whitespacesAndNewlines)
         guard canManage, !trimmed.isEmpty, !isMutating else { return }
         let scope = activeScope
-        let agents = installAgents
+        let aiProviders = installAIProviders
         run(
             title: AppLanguage.localizedFormat("安装 %@", trimmed),
             success: AppLanguage.localizedFormat("已安装 %@", trimmed),
@@ -588,7 +588,7 @@ struct SkillSettingsView: View {
                     package: trimmed,
                     global: scope.isGlobal,
                     workspaceID: scope.workspaceID,
-                    agents: agents
+                    aiProviders: aiProviders
                 )
             },
             onSuccess: {
@@ -660,8 +660,8 @@ struct SkillSettingsView: View {
                 return
             } catch {
                 commandOutputTitle = title.localizedForApp
-                commandOutput = agentSettingsErrorDetail(error)
-                message = .failure(agentSettingsErrorDetail(error))
+                commandOutput = aiProviderSettingsErrorDetail(error)
+                message = .failure(aiProviderSettingsErrorDetail(error))
             }
             isMutating = false
         }
@@ -683,29 +683,29 @@ struct SkillSettingsView: View {
                 isSearching = false
                 return
             } catch {
-                message = .failure(agentSettingsErrorDetail(error))
+                message = .failure(aiProviderSettingsErrorDetail(error))
             }
             isSearching = false
         }
     }
 }
 
-// MARK: - Agent 标签行
+// MARK: - AI 提供商标签行
 
-/// 默认只显示前几个 Agent 标签，其余折叠。
-private struct SkillAgentTagRow: View {
-    let agents: [String]
+/// 默认只显示前几个 AI 提供商标签，其余折叠。
+private struct SkillAIProviderTagRow: View {
+    let aiProviders: [String]
     let previewCount: Int
 
     @State private var isExpanded = false
 
     var body: some View {
-        let hidden = agents.count - previewCount
-        let shown = isExpanded ? agents : Array(agents.prefix(previewCount))
+        let hidden = aiProviders.count - previewCount
+        let shown = isExpanded ? aiProviders : Array(aiProviders.prefix(previewCount))
         return VStack(alignment: .leading, spacing: 6) {
-            agentSettingsFieldLabel("已安装到的 Agent")
-            WrappingHStack(spacing: 6) {                ForEach(shown, id: \.self) { agent in
-                    Text(agent)
+            aiProviderSettingsFieldLabel("已安装到的 AI 提供商")
+            WrappingHStack(spacing: 6) {                ForEach(shown, id: \.self) { aiProvider in
+                    Text(aiProvider)
                         .font(.quartet(.compact))
                         .foregroundStyle(QuartetTheme.primaryText)
                         .padding(.horizontal, 8)
@@ -729,7 +729,7 @@ private struct SkillAgentTagRow: View {
                             )
                     }
                     .buttonStyle(.plain)
-                    .accessibilityIdentifier("skill-agents-toggle")
+                    .accessibilityIdentifier("skill-ai-providers-toggle")
                 }
             }
         }
@@ -740,8 +740,8 @@ private struct SkillAgentTagRow: View {
 
 private struct SkillInstallSheet: View {
     let scopeTitle: String
-    let agentTargets: [SkillAgentTarget]
-    @Binding var selectedAgents: [String]
+    let aiProviderTargets: [SkillAIProviderTarget]
+    @Binding var selectedAIProviders: [String]
     @Binding var package: String
     @Binding var searchQuery: String
     @Binding var searchResults: [SkillFindResult]
@@ -754,33 +754,33 @@ private struct SkillInstallSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 12) {
-                    AgentSettingsCard("安装到", systemImage: "scope") {
-                        AgentSettingsMonoRow(label: "作用域", value: scopeTitle)
-                        agentSettingsHint("安装作用域跟随列表页当前选中的作用域，返回后可在那里切换。")
+                    AIProviderSettingsCard("安装到", systemImage: "scope") {
+                        AIProviderSettingsMonoRow(label: "作用域", value: scopeTitle)
+                        aiProviderSettingsHint("安装作用域跟随列表页当前选中的作用域，返回后可在那里切换。")
                     }
 
-                    AgentSettingsCard("包名或仓库地址", systemImage: "shippingbox") {
-                        AgentSettingsTextField(
+                    AIProviderSettingsCard("包名或仓库地址", systemImage: "shippingbox") {
+                        AIProviderSettingsTextField(
                             title: "包名或仓库地址",
                             text: $package,
                             identifier: "skill-install-package-field",
-                            placeholder: "例如：vercel-labs/agent-skills",
+                            placeholder: "例如：vercel-labs/ai-provider-skills",
                             monospaced: true
                         )
                         installButton(package, identifier: "skill-install-submit")
                     }
 
-                    AgentSettingsCard("安装到以下 Agent", systemImage: "person.2") {
-                        ForEach(agentTargets, id: \.slug) { target in
-                            agentToggle(target)
+                    AIProviderSettingsCard("安装到以下 AI 提供商", systemImage: "person.2") {
+                        ForEach(aiProviderTargets, id: \.slug) { target in
+                            aiProviderToggle(target)
                         }
-                        if selectedAgents.isEmpty {
-                            agentSettingsHint("没有勾选任何 Agent 时，skills CLI 会按自己的默认规则决定装到哪里。")
+                        if selectedAIProviders.isEmpty {
+                            aiProviderSettingsHint("没有勾选任何 AI 提供商时，skills CLI 会按自己的默认规则决定装到哪里。")
                         }
                     }
 
-                    AgentSettingsCard("搜索技能", systemImage: "magnifyingglass") {
-                        AgentSettingsTextField(
+                    AIProviderSettingsCard("搜索技能", systemImage: "magnifyingglass") {
+                        AIProviderSettingsTextField(
                             title: "关键词",
                             text: $searchQuery,
                             identifier: "skill-search-field",
@@ -822,14 +822,14 @@ private struct SkillInstallSheet: View {
         }
     }
 
-    private func agentToggle(_ target: SkillAgentTarget) -> some View {
-        let isOn = selectedAgents.contains(target.slug)
+    private func aiProviderToggle(_ target: SkillAIProviderTarget) -> some View {
+        let isOn = selectedAIProviders.contains(target.slug)
         return Button {
             quartetDismissKeyboard()
             if isOn {
-                selectedAgents.removeAll { $0 == target.slug }
+                selectedAIProviders.removeAll { $0 == target.slug }
             } else {
-                selectedAgents.append(target.slug)
+                selectedAIProviders.append(target.slug)
             }
         } label: {
             HStack(spacing: 12) {
@@ -849,11 +849,11 @@ private struct SkillInstallSheet: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isOn ? .isSelected : [])
-        .accessibilityIdentifier("skill-agent-\(target.slug)")
+        .accessibilityIdentifier("skill-ai-provider-\(target.slug)")
     }
 
     private func searchResultCard(_ result: SkillFindResult) -> some View {
-        AgentSettingsCard {
+        AIProviderSettingsCard {
             Text(result.name)
                 .font(.quartet(.detail, design: .monospaced))
                 .foregroundStyle(QuartetTheme.primaryText)

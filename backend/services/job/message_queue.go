@@ -599,7 +599,7 @@ func (s *serviceImpl) completeClaimedQueueItem(ctx context.Context, jobID, clien
 func queuedMessageOptions(message model.QueuedJobMessage) *SendMessageOptions {
 	messages := make([]*chatmessage.Message, 0, len(message.Messages))
 	for _, input := range message.Messages {
-		msg := chatmessage.UserMessage(input.AgentContent())
+		msg := chatmessage.UserMessage(input.AIProviderContent())
 		if len(input.FileAttachments) > 0 {
 			msg.Extra = map[string]any{
 				msgextra.KeyFileAttachments:     input.FileAttachments,
@@ -608,13 +608,13 @@ func queuedMessageOptions(message model.QueuedJobMessage) *SendMessageOptions {
 		}
 		messages = append(messages, msg)
 	}
-	var binding *model.AgentRuntimeBinding
-	if message.AgentID != "" && message.AgentRevision != "" {
-		binding = &model.AgentRuntimeBinding{AgentID: message.AgentID, Revision: message.AgentRevision}
+	var binding *model.AIProviderRuntimeBinding
+	if message.AIProviderID != "" && message.AIProviderRevision != "" {
+		binding = &model.AIProviderRuntimeBinding{AIProviderID: message.AIProviderID, Revision: message.AIProviderRevision}
 	}
 	return &SendMessageOptions{
 		SessionID: message.SessionID, IdempotencySessionID: message.SessionID, ClientMessageID: message.ID,
-		Messages: messages, AgentType: message.AgentType, AgentBinding: binding, ModelID: message.ModelID,
+		Messages: messages, AIProviderType: message.AIProviderType, AIProviderBinding: binding, ModelID: message.ModelID,
 		ACPMode: message.ACPMode, ACPThoughtLevel: message.ACPThoughtLevel, FromMessageQueue: true,
 	}
 }

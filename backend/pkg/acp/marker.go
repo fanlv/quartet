@@ -1,7 +1,7 @@
 package acp
 
 // ACPChildMarkerEnv / ACPChildMarkerValue identify subprocesses that the
-// quartet process itself spawned as ACP agent children. The pair is
+// quartet process itself spawned as ACP AI Provider children. The pair is
 // injected into cmd.Env by NewConn (backend/pkg/acp/conn.go) and inherited across
 // fork/exec, so the whole subprocess tree (including sh/node wrappers that
 // npx creates) carries it.

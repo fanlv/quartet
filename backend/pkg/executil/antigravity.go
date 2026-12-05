@@ -22,11 +22,11 @@ const (
 	AntigravityACPRegistryID = "antigravity-acp"
 	AntigravityACPProgram    = "agy_acp_server"
 
-	AntigravityACPUnixRootRel     = ".local/share/quartet/agents/antigravity-acp"
+	AntigravityACPUnixRootRel     = ".local/share/quartet/ai-providers/antigravity-acp"
 	AntigravityACPUnixLauncherRel = ".local/bin/agy_acp_server"
 	AntigravityACPUnixCLIRel      = ".local/bin/agy"
 
-	AntigravityACPWindowsRootRel = "AppData/Local/quartet/agents/antigravity-acp"
+	AntigravityACPWindowsRootRel = "AppData/Local/quartet/ai-providers/antigravity-acp"
 	AntigravityACPWindowsCLIRel  = "AppData/Local/agy/bin"
 
 	AntigravityACPVersionFile   = "VERSION"

@@ -136,7 +136,7 @@ func (m *TimerManager) Create(ctx context.Context, req *model.CreateScheduleRequ
 	}
 	ledger := &model.TimerLedger{ID: task.ID, CheckedThrough: now.Truncate(time.Minute)}
 	task.WorkspaceID, task.Workdir = target.Task.WorkspaceID, target.Task.Workdir
-	task.AgentID, task.ModelID = target.Task.AgentID, target.Task.ModelID
+	task.AIProviderID, task.ModelID = target.Task.AIProviderID, target.Task.ModelID
 	if err := m.validateTarget(ctx, target); err != nil {
 		return nil, err
 	}
@@ -232,7 +232,7 @@ func (m *TimerManager) Update(ctx context.Context, id string, req *model.UpdateS
 			return nil, err
 		}
 		task.WorkspaceID, task.Workdir = target.Task.WorkspaceID, target.Task.Workdir
-		task.AgentID, task.ModelID = target.Task.AgentID, target.Task.ModelID
+		task.AIProviderID, task.ModelID = target.Task.AIProviderID, target.Task.ModelID
 		if enable || ledger.Enabled && ledger.PendingReason == "" && changed && req.Enabled == nil {
 			if err := m.checkApproval(preview, ledger, req.ExpectedApproval, now); err != nil {
 				return nil, err
@@ -457,7 +457,7 @@ func (m *TimerManager) inspect(ctx context.Context, task *model.ScheduledTask, l
 
 func useApprovedDefaults(task *model.ScheduledTask, approval model.ScheduledTask) {
 	task.WorkspaceID, task.Workdir = approval.WorkspaceID, approval.Workdir
-	task.AgentID, task.ModelID = approval.AgentID, approval.ModelID
+	task.AIProviderID, task.ModelID = approval.AIProviderID, approval.ModelID
 }
 
 func (m *TimerManager) present(task *model.ScheduledTask, ledger *model.TimerLedger, preview *model.ScheduledTask, now time.Time) *model.ScheduledTask {
@@ -467,13 +467,13 @@ func (m *TimerManager) present(task *model.ScheduledTask, ledger *model.TimerLed
 	}
 	if preview != nil {
 		out.ApprovalPreview, out.WorkflowVersion = preview.ApprovalPreview, preview.WorkflowVersion
-		out.WorkspaceID, out.Workdir, out.AgentID, out.ModelID = preview.WorkspaceID, preview.Workdir, preview.AgentID, preview.ModelID
+		out.WorkspaceID, out.Workdir, out.AIProviderID, out.ModelID = preview.WorkspaceID, preview.Workdir, preview.AIProviderID, preview.ModelID
 	} else if ledger.ApprovedTarget != nil && ledger.ApprovedTarget.Workflow != nil {
 		out.WorkflowVersion = ledger.ApprovedTarget.Workflow.UpdatedAt.UTC().Format(time.RFC3339Nano)
 	}
 	if ledger.ApprovedTarget != nil && ledger.Enabled && ledger.PendingReason == "" {
 		approved := ledger.ApprovedTarget.Task
-		out.WorkspaceID, out.Workdir, out.AgentID, out.ModelID = approved.WorkspaceID, approved.Workdir, approved.AgentID, approved.ModelID
+		out.WorkspaceID, out.Workdir, out.AIProviderID, out.ModelID = approved.WorkspaceID, approved.Workdir, approved.AIProviderID, approved.ModelID
 	}
 	out.Enabled, out.NextRunAt, out.PlanState = false, nil, model.TimerDisabled
 	out.RunCount = timerRunCount(ledger)

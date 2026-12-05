@@ -68,7 +68,7 @@ func (l *Listener) decodeMessageContent(ctx context.Context, messageID, messageT
 		logger.Warn("[lark] decode image content failed: msg=%s err=%v", messageID, err)
 	default:
 		// Unsupported types (file/audio/video/sticker/interactive/merge_forward…)
-		// fall through to a human-readable placeholder so the Agent doesn't
+		// fall through to a human-readable placeholder so the AI Provider doesn't
 		// receive raw JSON like {"file_key":"xxx"} as the user's message.
 		// This is an expected fallback, not a link-level error — debug-level
 		// on purpose so it doesn't dilute real failure logs.

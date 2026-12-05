@@ -16,9 +16,9 @@ private enum ChatConfigurationPicker: String, Identifiable {
     }
 }
 
-private struct ChatAgentModelSelection: Hashable {
+private struct ChatAIProviderModelSelection: Hashable {
     let jobID: String
-    let agentType: String
+    let aiProviderType: String
     let modelID: String
 }
 
@@ -95,11 +95,11 @@ struct JobChatView: View {
     @State private var followBottomRequests = 0
     /// 时间线内容区的实际宽度（已扣掉列表的水平内边距），气泡按它算宽度上限。
     @State private var timelineContentWidth: CGFloat = 0
-    @State private var configuredModels: AgentModelState?
-    @State private var configuredThoughtLevels: AgentThoughtLevelState?
-    @State private var configuredThoughtLevelSelection: ChatAgentModelSelection?
+    @State private var configuredModels: AIProviderModelState?
+    @State private var configuredThoughtLevels: AIProviderThoughtLevelState?
+    @State private var configuredThoughtLevelSelection: ChatAIProviderModelSelection?
     @State private var thoughtLevelRequestID: UUID?
-    @State private var agentPreferences: [String: AgentPreferences] = [:]
+    @State private var aiProviderPreferences: [String: AIProviderPreferences] = [:]
     @State private var changingACPConfiguration = false
     @State private var configurationPicker: ChatConfigurationPicker?
     @State private var gitBranch = ""
@@ -169,8 +169,8 @@ struct JobChatView: View {
             }
         }
         .task(id: route.summary.id) {
-            if appModel.agentCatalogSnapshot.isEmpty {
-                await appModel.refreshAgentCatalog()
+            if appModel.aiProviderCatalogSnapshot.isEmpty {
+                await appModel.refreshAIProviderCatalog()
             }
         }
         .task(id: thoughtLevelSelection) {
@@ -178,12 +178,12 @@ struct JobChatView: View {
         }
         .task(id: route.summary.id) {
             do {
-                agentPreferences = try await appModel.agentPreferences()
+                aiProviderPreferences = try await appModel.aiProviderPreferences()
             } catch is CancellationError {
                 return
             } catch {
                 guard !Task.isCancelled else { return }
-                agentPreferences = [:]
+                aiProviderPreferences = [:]
                 appModel.present(error)
             }
         }
@@ -250,8 +250,8 @@ struct JobChatView: View {
             }
         } message: {
             Text((chat.serverQueue.items.isEmpty
-                ? "正在执行的 Agent 将收到停止请求。"
-                : "正在执行的 Agent 将收到停止请求，后续排队消息会保留并暂停，需手动继续。").localizedForApp)
+                ? "正在执行的 AI 提供商将收到停止请求。"
+                : "正在执行的 AI 提供商将收到停止请求，后续排队消息会保留并暂停，需手动继续。").localizedForApp)
         }
         .sheet(isPresented: $showsCameraPicker) {
             CameraImagePicker(
@@ -568,8 +568,8 @@ struct JobChatView: View {
                         ForEach(timelineMessages, id: \.id) { message in
                             ChatBubble(
                                 message: message,
-                                fallbackAgentName: chat.agentDisplayLabel,
-                                fallbackAgentIconUrl: chat.agentDisplayIconUrl,
+                                fallbackAIProviderName: chat.aiProviderDisplayLabel,
+                                fallbackAIProviderIconUrl: chat.aiProviderDisplayIconUrl,
                                 contentWidth: timelineContentWidth
                             )
                                 .equatable()
@@ -822,7 +822,7 @@ struct JobChatView: View {
                         tokenUsageEstimated: chat.tokenUsageEstimated
                     )
 
-                    composerAgentUsage
+                    composerAIProviderUsage
 
                     if appModel.can("stats.read") {
                         SystemResourcesCard(placement: .composer)
@@ -910,9 +910,9 @@ struct JobChatView: View {
     private var composerContext: some View {
         Group {
             ComposerMetadataChip(
-                agentIconUrl: chat.agentDisplayIconUrl,
-                text: chat.agentDisplayLabel,
-                accessibilityLabel: "Agent，\(chat.agentDisplayLabel)"
+                aiProviderIconUrl: chat.aiProviderDisplayIconUrl,
+                text: chat.aiProviderDisplayLabel,
+                accessibilityLabel: "AIProvider，\(chat.aiProviderDisplayLabel)"
             )
             Button {
                 composerFocused = false
@@ -959,12 +959,12 @@ struct JobChatView: View {
         }
     }
 
-    private var composerAgentUsage: some View {
+    private var composerAIProviderUsage: some View {
         Group {
-            if let agentType = agentRuntimeType {
-                AgentUsageStrip(
-                    command: agentType,
-                    displayName: chat.agentDisplayLabel
+            if let aiProviderType = aiProviderRuntimeType {
+                AIProviderUsageStrip(
+                    command: aiProviderType,
+                    displayName: chat.aiProviderDisplayLabel
                 )
             }
         }
@@ -982,17 +982,17 @@ struct JobChatView: View {
            !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return name
         }
-        return AgentConfigurationDisplay.modelName(
+        return AIProviderConfigurationDisplay.modelName(
             chat.modelIDForDisplay,
-            agentReference: chat.agentReferenceForDisplay,
-            agents: appModel.agentCatalogSnapshot
+            aiProviderReference: chat.aiProviderReferenceForDisplay,
+            aiProviders: appModel.aiProviderCatalogSnapshot
         ) ?? "未指定 Model".localizedForApp
     }
 
-    private var agentRuntimeType: String? {
-        guard let reference = chat.agentRuntimeType else { return nil }
-        return appModel.agentCatalogSnapshot.first {
-            $0.agentId == reference || $0.type == reference
+    private var aiProviderRuntimeType: String? {
+        guard let reference = chat.aiProviderRuntimeType else { return nil }
+        return appModel.aiProviderCatalogSnapshot.first {
+            $0.aiProviderId == reference || $0.type == reference
         }?.type ?? reference
     }
 
@@ -1005,45 +1005,45 @@ struct JobChatView: View {
             return name
         }
         if catalogThoughtLevelsMatchCurrentModel {
-            return AgentConfigurationDisplay.thoughtLevelName(
+            return AIProviderConfigurationDisplay.thoughtLevelName(
                 chat.thoughtLevelIDForDisplay,
-                agentReference: chat.agentReferenceForDisplay,
-                agents: appModel.agentCatalogSnapshot
+                aiProviderReference: chat.aiProviderReferenceForDisplay,
+                aiProviders: appModel.aiProviderCatalogSnapshot
             )
         }
         return chat.thoughtLevelIDForDisplay
     }
 
-    private var thoughtLevelSelection: ChatAgentModelSelection? {
+    private var thoughtLevelSelection: ChatAIProviderModelSelection? {
         guard !chat.loading,
-              let agent = selectedAgent,
+              let aiProvider = selectedAIProvider,
               let modelID = chat.modelIDForDisplay,
-              agent.models != nil else {
+              aiProvider.models != nil else {
             return nil
         }
-        return ChatAgentModelSelection(
+        return ChatAIProviderModelSelection(
             jobID: route.summary.id,
-            agentType: agent.type,
+            aiProviderType: aiProvider.type,
             modelID: modelID
         )
     }
 
     private var catalogThoughtLevelsMatchCurrentModel: Bool {
         guard !chat.loading, let modelID = chat.modelIDForDisplay else { return false }
-        return selectedAgent?.models?.currentModelId == modelID
+        return selectedAIProvider?.models?.currentModelId == modelID
     }
 
-    private var currentConfiguredThoughtLevels: AgentThoughtLevelState? {
+    private var currentConfiguredThoughtLevels: AIProviderThoughtLevelState? {
         guard configuredThoughtLevelSelection == thoughtLevelSelection else { return nil }
         return configuredThoughtLevels
     }
 
-    private var fallbackThoughtLevels: AgentThoughtLevelState? {
+    private var fallbackThoughtLevels: AIProviderThoughtLevelState? {
         guard catalogThoughtLevelsMatchCurrentModel else { return nil }
-        return selectedAgent?.thoughtLevels
+        return selectedAIProvider?.thoughtLevels
     }
 
-    private var displayedThoughtLevels: AgentThoughtLevelState? {
+    private var displayedThoughtLevels: AIProviderThoughtLevelState? {
         currentConfiguredThoughtLevels ?? fallbackThoughtLevels
     }
 
@@ -1066,31 +1066,31 @@ struct JobChatView: View {
         return thoughtLevelDisplayLabel.map { "思考等级，\($0)" } ?? "思考等级"
     }
 
-    private var selectedAgent: AgentSummary? {
-        guard let reference = chat.agentReferenceForDisplay else { return nil }
-        return appModel.agentCatalogSnapshot.first { agent in
-            agent.agentId == reference || agent.type == reference
+    private var selectedAIProvider: AIProviderSummary? {
+        guard let reference = chat.aiProviderReferenceForDisplay else { return nil }
+        return appModel.aiProviderCatalogSnapshot.first { aiProvider in
+            aiProvider.aiProviderId == reference || aiProvider.type == reference
         }
     }
 
-    private var availableModels: [AgentModel] {
-        configuredModels?.availableModels ?? selectedAgent?.models?.availableModels ?? []
+    private var availableModels: [AIProviderModel] {
+        configuredModels?.availableModels ?? selectedAIProvider?.models?.availableModels ?? []
     }
 
-    private var selectedAgentPreferences: AgentPreferences? {
-        if let selectedAgent {
-            return agentPreferences[selectedAgent.agentId] ?? agentPreferences[selectedAgent.type]
+    private var selectedAIProviderPreferences: AIProviderPreferences? {
+        if let selectedAIProvider {
+            return aiProviderPreferences[selectedAIProvider.aiProviderId] ?? aiProviderPreferences[selectedAIProvider.type]
         }
-        guard let reference = chat.agentReferenceForDisplay else { return nil }
-        return agentPreferences[reference]
+        guard let reference = chat.aiProviderReferenceForDisplay else { return nil }
+        return aiProviderPreferences[reference]
     }
 
     private var favoriteModelIDs: Set<String> {
-        Set(selectedAgentPreferences?.favoriteModelIDs ?? [])
+        Set(selectedAIProviderPreferences?.favoriteModelIDs ?? [])
     }
 
-    private var orderedModels: [AgentModel] {
-        let favoriteOrder = selectedAgentPreferences?.favoriteModelIDs ?? []
+    private var orderedModels: [AIProviderModel] {
+        let favoriteOrder = selectedAIProviderPreferences?.favoriteModelIDs ?? []
         guard !favoriteOrder.isEmpty else { return availableModels }
 
         let modelsByID = Dictionary(
@@ -1098,14 +1098,14 @@ struct JobChatView: View {
             uniquingKeysWith: { first, _ in first }
         )
         var appended = Set<String>()
-        let favorites = favoriteOrder.compactMap { modelID -> AgentModel? in
+        let favorites = favoriteOrder.compactMap { modelID -> AIProviderModel? in
             guard appended.insert(modelID).inserted else { return nil }
             return modelsByID[modelID]
         }
         return favorites + availableModels.filter { !appended.contains($0.modelId) }
     }
 
-    private var availableThoughtLevels: [AgentOption] {
+    private var availableThoughtLevels: [AIProviderOption] {
         displayedThoughtLevels?.availableThoughtLevels ?? []
     }
 
@@ -1175,7 +1175,7 @@ struct JobChatView: View {
         )
     }
 
-    private func refreshThoughtLevels(for selection: ChatAgentModelSelection?) async {
+    private func refreshThoughtLevels(for selection: ChatAIProviderModelSelection?) async {
         guard let selection else {
             configuredThoughtLevels = nil
             configuredThoughtLevelSelection = nil
@@ -1189,10 +1189,10 @@ struct JobChatView: View {
         let requestID = UUID()
         thoughtLevelRequestID = requestID
         do {
-            // Agent 目录只保存最近一次探测的模型联动结果；用无 session 的预览链路
-            // 按当前聊天恢复出的 Agent + 模型重新关联，避免改动正在使用的 ACP 会话。
+            // AI 提供商目录只保存最近一次探测的模型联动结果；用无 session 的预览链路
+            // 按当前聊天恢复出的 AI 提供商 + 模型重新关联，避免改动正在使用的 ACP 会话。
             let state = try await appModel.relinkACPThoughtLevels(
-                agentType: selection.agentType,
+                aiProviderType: selection.aiProviderType,
                 modelID: selection.modelID
             )
             try Task.checkCancellation()
@@ -1203,7 +1203,7 @@ struct JobChatView: View {
             let currentThoughtLevelID = persistedThoughtLevelID.flatMap {
                 availableIDs.contains($0) ? $0 : nil
             } ?? state.currentThoughtLevelId
-            let refreshed = AgentThoughtLevelState(
+            let refreshed = AIProviderThoughtLevelState(
                 availableThoughtLevels: state.availableThoughtLevels,
                 currentThoughtLevelId: currentThoughtLevelID
             )
@@ -1215,7 +1215,7 @@ struct JobChatView: View {
             return
         } catch {
             guard thoughtLevelSelection == selection, thoughtLevelRequestID == requestID else { return }
-            configuredThoughtLevels = AgentThoughtLevelState(
+            configuredThoughtLevels = AIProviderThoughtLevelState(
                 availableThoughtLevels: [],
                 currentThoughtLevelId: ""
             )
@@ -1232,10 +1232,10 @@ struct JobChatView: View {
     ) async {
         guard !changingACPConfiguration else { return }
         let sessionID = chat.configurationSessionID
-        guard sessionID != nil || selectedAgent != nil else {
+        guard sessionID != nil || selectedAIProvider != nil else {
             appModel.present(APIError(
-                summary: "无法切换 Agent 配置",
-                detail: "当前会话没有可用的 sessionId，也无法从 Agent 列表解析 \(chat.agentReferenceForDisplay ?? "<empty>")。"
+                summary: "无法切换 AI 提供商配置",
+                detail: "当前会话没有可用的 sessionId，也无法从 AI 提供商列表解析 \(chat.aiProviderReferenceForDisplay ?? "<empty>")。"
             ))
             return
         }
@@ -1246,7 +1246,7 @@ struct JobChatView: View {
             let response = try await appModel.setACPConfig(SetACPConfigRequest(
                 target: target,
                 sessionId: sessionID,
-                agentType: sessionID == nil ? selectedAgent?.type : nil,
+                aiProviderType: sessionID == nil ? selectedAIProvider?.type : nil,
                 model: modelID,
                 mode: target == .model ? nil : chat.modeIDForDisplay,
                 thoughtLevel: target == .model ? nil : thoughtLevelID
@@ -1259,7 +1259,7 @@ struct JobChatView: View {
                 selectedThoughtLevelID: thoughtLevelID
             )
             if target == .model {
-                configuredThoughtLevels = response.thoughtLevels ?? AgentThoughtLevelState(
+                configuredThoughtLevels = response.thoughtLevels ?? AIProviderThoughtLevelState(
                     availableThoughtLevels: [],
                     currentThoughtLevelId: ""
                 )

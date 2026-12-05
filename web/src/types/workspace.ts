@@ -3,7 +3,7 @@ export interface WorkspaceInfo {
   title: string;
   description: string;
   workdir: string;
-  defaultAgent?: string;
+  defaultAIProvider?: string;
   defaultModel?: string;
   color?: string;
   favorite?: boolean;

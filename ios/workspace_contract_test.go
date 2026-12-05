@@ -13,7 +13,7 @@ func TestWorkspaceDefaultsUseVersionedPatchWithoutPreflightGet(t *testing.T) {
 	for _, contract := range []string{
 		"var version: UInt64",
 		"let expectedVersion: UInt64",
-		"let defaultAgent: String",
+		"let defaultAIProvider: String",
 		"let defaultModel: String",
 	} {
 		if !strings.Contains(models, contract) {
@@ -21,7 +21,7 @@ func TestWorkspaceDefaultsUseVersionedPatchWithoutPreflightGet(t *testing.T) {
 		}
 	}
 	requestStart := strings.Index(models, "struct UpdateWorkspaceRequest")
-	requestEnd := strings.Index(models[requestStart:], "struct AgentSummary")
+	requestEnd := strings.Index(models[requestStart:], "struct AIProviderSummary")
 	if requestStart < 0 || requestEnd < 0 {
 		t.Fatal("cannot locate UpdateWorkspaceRequest source")
 	}
@@ -32,7 +32,7 @@ func TestWorkspaceDefaultsUseVersionedPatchWithoutPreflightGet(t *testing.T) {
 		}
 	}
 	updateStart := strings.Index(client, "func updateWorkspaceDefaults")
-	updateEnd := strings.Index(client[updateStart:], "func agents()")
+	updateEnd := strings.Index(client[updateStart:], "func aiProviders()")
 	if updateStart < 0 || updateEnd < 0 {
 		t.Fatal("cannot locate updateWorkspaceDefaults implementation")
 	}
@@ -54,7 +54,7 @@ func TestWorkspaceDefaultsUseVersionedPatchWithoutPreflightGet(t *testing.T) {
 	for _, contract := range []string{
 		"candidate.available",
 		"available.models?.availableModels.contains",
-		"defaultAgent: canonicalAgent",
+		"defaultAIProvider: canonicalAIProvider",
 		"defaultModel: validModel",
 	} {
 		if !strings.Contains(appModel, contract) {

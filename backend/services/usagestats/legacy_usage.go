@@ -1,9 +1,9 @@
 package usagestats
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/fanlv/quartet/backend/types/model"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,8 +12,8 @@ import (
 )
 
 type legacyUsageAttribution struct {
-	AgentID    string                               `json:"agentId"`
-	Workspaces map[string]map[string]map[string]int `json:"workspaces"` // workspace, date, model
+	AIProviderID string                               `json:"aiProviderId"`
+	Workspaces   map[string]map[string]map[string]int `json:"workspaces"` // workspace, date, model
 }
 
 func readLegacyUsageAttribution() (legacyUsageAttribution, error) {
@@ -22,7 +22,7 @@ func readLegacyUsageAttribution() (legacyUsageAttribution, error) {
 	if err != nil {
 		return attribution, err
 	}
-	path := filepath.Join(dir, "legacy-agent-attribution.json")
+	path := filepath.Join(dir, "legacy-ai-provider-attribution.json")
 	data, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return attribution, nil
@@ -30,11 +30,11 @@ func readLegacyUsageAttribution() (legacyUsageAttribution, error) {
 	if err != nil {
 		return attribution, err
 	}
-	if err := json.Unmarshal(data, &attribution); err != nil {
+	if err := model.UnmarshalProviderJSON(data, &attribution); err != nil {
 		return legacyUsageAttribution{}, fmt.Errorf("decode %s: %w", path, err)
 	}
-	if strings.TrimSpace(attribution.AgentID) == "" {
-		return legacyUsageAttribution{}, fmt.Errorf("%s: missing agentId", path)
+	if strings.TrimSpace(attribution.AIProviderID) == "" {
+		return legacyUsageAttribution{}, fmt.Errorf("%s: missing aiProviderId", path)
 	}
 	return attribution, nil
 }

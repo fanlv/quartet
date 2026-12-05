@@ -1,5 +1,5 @@
 import { getCSRFToken } from '../auth';
-import type { CodexUsage } from '../utils/agentUsage';
+import type { CodexUsage } from '../utils/aiProviderUsage';
 
 export interface CodexAccount {
   id: string;
@@ -70,7 +70,7 @@ interface CodexAccountResetResponse {
   windows_reset: number;
 }
 
-const base = '/api/v1/agent/codex/accounts';
+const base = '/api/v1/ai-provider/codex/accounts';
 
 // randomUUID is unavailable on plain HTTP LAN addresses. getRandomValues is
 // available there too, so keep the same UUID contract for local deployments.

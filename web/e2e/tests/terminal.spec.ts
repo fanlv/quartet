@@ -3,7 +3,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { devices, type Locator } from '@playwright/test'
 import { expect, test, type APIRequestContext, type Page } from '../fixtures/test'
-import { e2eAgentType, e2eFrontendURL, installE2EAuthCookie } from '../fixtures/e2e-environment'
+import { e2eAIProviderType, e2eFrontendURL, installE2EAuthCookie } from '../fixtures/e2e-environment'
 
 const terminalAPI = '/api/v1/terminal'
 const openTerminal = /^(Open terminal|打开终端)$/
@@ -27,7 +27,7 @@ async function workspace(request: APIRequestContext) {
 
 async function createJob(request: APIRequestContext, workspaceId: string, workdir: string) {
   const response = await request.post('/api/v1/job/create', {
-    data: { workspaceId, workdir, agentType: e2eAgentType },
+    data: { workspaceId, workdir, aiProviderType: e2eAIProviderType },
   })
   expect(response.status(), await response.text()).toBe(200)
   return (await response.json()).jobId as string

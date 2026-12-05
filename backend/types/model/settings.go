@@ -3,7 +3,7 @@ package model
 import "encoding/json"
 
 // ACPEnvVarEntry is one persisted environment-variable setting for an ACP
-// Agent. It lives in the shared model layer because both the HTTP API and the
+// AI Provider. It lives in the shared model layer because both the HTTP API and the
 // settings service exchange this value; repository only owns its persistence.
 type ACPEnvVarEntry struct {
 	Key     string `json:"key"`
@@ -11,8 +11,8 @@ type ACPEnvVarEntry struct {
 	Enabled bool   `json:"enabled"`
 }
 
-// AgentPrefs holds per-Agent UI defaults edited in Settings.
-type AgentPrefs struct {
+// AIProviderPrefs holds per-AI Provider UI defaults edited in Settings.
+type AIProviderPrefs struct {
 	FavoriteModelIDs    []string `json:"favorite_model_ids,omitempty"`
 	DefaultModelID      string   `json:"default_model_id,omitempty"`
 	DefaultMode         string   `json:"default_mode,omitempty"`
@@ -30,21 +30,21 @@ type Settings struct {
 	// instead of each browser origin keeping its own.
 	Language string `json:"language,omitempty"`
 
-	TitleGenerationAgent   *AgentRoleConfig            `json:"title_generation_agent,omitempty"`
-	GroupReplyAgent        *AgentRoleConfig            `json:"group_reply_agent,omitempty"`
-	IMSessionAgent         *IMSessionAgentConfig       `json:"im_session_agent,omitempty"`
-	ACPEnvVars             map[string][]ACPEnvVarEntry `json:"acp_env_vars,omitempty"`
-	ACPEnvVersions         map[string]int64            `json:"acp_env_versions,omitempty"`
-	ACPProxyBindings       map[string]bool             `json:"acp_proxy_bindings,omitempty"`
-	AgentPrefs             map[string]AgentPrefs       `json:"agent_prefs,omitempty"`
-	LarkAppID              string                      `json:"lark_app_id,omitempty"`
-	LarkAppSecret          string                      `json:"lark_app_secret,omitempty"`
-	LarkIMAdminSenderID    string                      `json:"lark_im_admin_sender_id,omitempty"`
-	LarkIMSophiaSenderID   string                      `json:"lark_im_sophia_sender_id,omitempty"`
-	IMWorkspaceID          string                      `json:"im_workspace_id,omitempty"`
-	WeChatAdminIDs         []string                    `json:"wechat_admin_ids,omitempty"`
-	EndHookScript          string                      `json:"end_hook_script,omitempty"`
-	EndHookSkipWhenWatched *bool                       `json:"end_hook_skip_when_watched,omitempty"`
+	TitleGenerationAIProvider *AIProviderRoleConfig       `json:"title_generation_ai_provider,omitempty"`
+	GroupReplyAIProvider      *AIProviderRoleConfig       `json:"group_reply_ai_provider,omitempty"`
+	IMSessionAIProvider       *IMSessionAIProviderConfig  `json:"im_session_ai_provider,omitempty"`
+	ACPEnvVars                map[string][]ACPEnvVarEntry `json:"acp_env_vars,omitempty"`
+	ACPEnvVersions            map[string]int64            `json:"acp_env_versions,omitempty"`
+	ACPProxyBindings          map[string]bool             `json:"acp_proxy_bindings,omitempty"`
+	AIProviderPrefs           map[string]AIProviderPrefs  `json:"ai_provider_prefs,omitempty"`
+	LarkAppID                 string                      `json:"lark_app_id,omitempty"`
+	LarkAppSecret             string                      `json:"lark_app_secret,omitempty"`
+	LarkIMAdminSenderID       string                      `json:"lark_im_admin_sender_id,omitempty"`
+	LarkIMSophiaSenderID      string                      `json:"lark_im_sophia_sender_id,omitempty"`
+	IMWorkspaceID             string                      `json:"im_workspace_id,omitempty"`
+	WeChatAdminIDs            []string                    `json:"wechat_admin_ids,omitempty"`
+	EndHookScript             string                      `json:"end_hook_script,omitempty"`
+	EndHookSkipWhenWatched    *bool                       `json:"end_hook_skip_when_watched,omitempty"`
 }
 
 // EndHookSkipsWatchedJob reports whether an interactive end hook should stay

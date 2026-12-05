@@ -8,19 +8,19 @@ import { ChatInput } from './ChatInput';
 import { GraphSessionSidebar } from './GraphSessionSidebar';
 import { StepOutline } from './StepOutline';
 import { FileBrowser } from './FileBrowser';
-import { AgentsLocalEditor } from './AgentsLocalEditor';
-import { AgentIdentityIcon } from './AgentIdentityIcon';
+import { WorkspaceInstructionsEditor } from './WorkspaceInstructionsEditor';
+import { AIProviderIdentityIcon } from './AIProviderIdentityIcon';
 import { BackButton } from './BackButton';
 import { TerminalDialog } from './TerminalDialog';
 import { TerminalIcon } from './TerminalIcon';
-import { MessageRoleEnum, MessageStatusEnum, type AgentInfo, type UserMessage, type FileAttachment, type WorkspaceInfo } from '../types';
+import { MessageRoleEnum, MessageStatusEnum, type AIProviderInfo, type UserMessage, type FileAttachment, type WorkspaceInfo } from '../types';
 import { ServerClockProvider } from '../contexts/ServerClock';
 import { registerWorkspaceColors } from '../utils/workspace';
-import { ensureAgentDisplays, invalidateAgentDisplays, peekAgentDisplay, useAgentDisplayVersion } from '../utils/agentDisplay';
-import { fetchAgentPrefs, prefsForAgent, type AgentPrefsMap } from '../utils/agentPrefs';
+import { ensureAIProviderDisplays, invalidateAIProviderDisplays, peekAIProviderDisplay, useAIProviderDisplayVersion } from '../utils/aiProviderDisplay';
+import { fetchAIProviderPrefs, prefsForAIProvider, type AIProviderPrefsMap } from '../utils/aiProviderPrefs';
 import { relinkACPThoughtLevels, setACPConfig, type ACPConfigState, type ACPConfigTarget } from '../utils/acpConfig';
 import { useAuthPrincipal } from '../auth';
-import { fetchAvailableAgentList } from '../api/agents';
+import { fetchAvailableAIProviderList } from '../api/aiProviders';
 import './JobChat.css';
 
 const GraphRunProgress = lazy(() =>
@@ -30,13 +30,13 @@ const GraphRunProgress = lazy(() =>
 // Must match the backend limit in backend/cmd/web/handler/job.go (jobTitleMaxLen).
 const JOB_TITLE_MAX_LEN = 200;
 
-async function fetchAgentList(): Promise<{ agents: AgentInfo[]; workdir: string; jobEnable: boolean; error?: string }> {
+async function fetchAIProviderList(): Promise<{ aiProviders: AIProviderInfo[]; workdir: string; jobEnable: boolean; error?: string }> {
   try {
-    return await fetchAvailableAgentList();
+    return await fetchAvailableAIProviderList();
   } catch (err) {
-    console.error('Failed to fetch agent list:', err);
+    console.error('Failed to fetch AI Provider list:', err);
     return {
-      agents: [],
+      aiProviders: [],
       workdir: '',
       jobEnable: true,
       error: err instanceof Error ? err.message : String(err),
@@ -53,7 +53,7 @@ interface JobChatProps {
   initialWorkdir?: string;
   initialSessionId?: string;
   initialModelId?: string;
-  initialAgentType?: string;
+  initialAIProviderType?: string;
   initialAcpMode?: string;
   initialAcpThoughtLevel?: string;
   workspaceId?: string;
@@ -67,7 +67,7 @@ interface JobChatProps {
   /** Open the Graph Workflows page. Mirrors the home page's button so both
    *  toolbars expose the same shared actions. */
   onOpenGraph?: () => void;
-  onStartNewChat?: (modelId: string, agentType: string, workdir?: string) => void;
+  onStartNewChat?: (modelId: string, aiProviderType: string, workdir?: string) => void;
   /** Switch to another workspace from within the chat page: the callback
    *  reuses / creates an empty Job in the target workspace and navigates to
    *  it. When omitted, the footer Workspace tag stays informational. */
@@ -79,13 +79,13 @@ interface JobChatProps {
 }
 
 export function JobChat(props: JobChatProps) {
-  const { existingJobId, initialMessage, initialMessageClientId, initialImageUrls, initialFileAttachments, initialWorkdir, initialSessionId, initialModelId, initialAgentType, initialAcpMode, initialAcpThoughtLevel, workspaceId, shareToken, isReadonly, onBack, onJobCreated, onInitialMessageAccepted, onOpenSettings, onOpenStats, onOpenGraph, onStartNewChat, onSwitchWorkspaceChat, onJobNotFound } = props;
+  const { existingJobId, initialMessage, initialMessageClientId, initialImageUrls, initialFileAttachments, initialWorkdir, initialSessionId, initialModelId, initialAIProviderType, initialAcpMode, initialAcpThoughtLevel, workspaceId, shareToken, isReadonly, onBack, onJobCreated, onInitialMessageAccepted, onOpenSettings, onOpenStats, onOpenGraph, onStartNewChat, onSwitchWorkspaceChat, onJobNotFound } = props;
   const { t } = useTranslation();
   const principal = useAuthPrincipal();
   const canExecuteJobs = !isReadonly && (principal?.permissions.includes('job.execute') ?? false);
   const canManageJobs = !isReadonly && (principal?.permissions.includes('job.manage') ?? false);
   const canShareJobs = !isReadonly && (principal?.permissions.includes('job.share') ?? false);
-  const canReadAgents = !isReadonly && (principal?.permissions.includes('agent.read') ?? false);
+  const canReadAIProviders = !isReadonly && (principal?.permissions.includes('ai-provider.read') ?? false);
   const canReadConfig = !isReadonly && (principal?.permissions.includes('config.read') ?? false);
   const canReadFiles = !isReadonly && (principal?.permissions.includes('file.read') ?? false);
   const canWriteFiles = !isReadonly && (principal?.permissions.includes('file.write') ?? false);
@@ -131,7 +131,7 @@ export function JobChat(props: JobChatProps) {
 
   // The home page already has the complete user message before this page
   // mounts. Seed it into chat state immediately instead of making the bubble
-  // wait for job hydration, agent refresh and SSE readiness.
+  // wait for job hydration, AI Provider refresh and SSE readiness.
   const [initialUserMessage] = useState<UserMessage | undefined>(() => {
     if (!initialMessage) return undefined;
     const id = initialMessageClientId
@@ -206,10 +206,10 @@ export function JobChat(props: JobChatProps) {
     getServerNow,
   } = useJobChat({ existingJobId, initialSessionId, shareToken, initialUserMessage, onJobNotFound });
 
-  const [agents, setAgents] = useState<AgentInfo[]>([]);
-  const [agentPrefs, setAgentPrefs] = useState<AgentPrefsMap>({});
+  const [aiProviders, setAIProviders] = useState<AIProviderInfo[]>([]);
+  const [aiProviderPrefs, setAIProviderPrefs] = useState<AIProviderPrefsMap>({});
   const [workdir, setWorkdir] = useState(initialWorkdir || '');
-  const [selectedAgentIndex, setSelectedAgentIndex] = useState<number>(0);
+  const [selectedAIProviderIndex, setSelectedAIProviderIndex] = useState<number>(0);
   const [hasUserSelected, setHasUserSelected] = useState(false);
   // Per-dimension manual-control flags. Once the user picks a mode /
   // thought_level, the session-reported value (sessionACPMode /
@@ -220,11 +220,11 @@ export function JobChat(props: JobChatProps) {
   const [hasUserSelectedMode, setHasUserSelectedMode] = useState(false);
   const [hasUserSelectedThoughtLevel, setHasUserSelectedThoughtLevel] = useState(false);
   const [acpConfigError, setAcpConfigError] = useState<string | null>(null);
-  const [initialAgentRefreshPending, setInitialAgentRefreshPending] = useState(false);
+  const [initialAIProviderRefreshPending, setInitialAIProviderRefreshPending] = useState(false);
   const [jobEnable, setJobEnable] = useState(false);
   const [graphSessionSidebarOpen, setGraphSessionSidebarOpen] = useState(false);
   const [fileBrowserOpen, setFileBrowserOpen] = useState(false);
-  const [agentsEditorOpen, setAgentsEditorOpen] = useState(false);
+  const [instructionsEditorOpen, setInstructionsEditorOpen] = useState(false);
   const [headerMoreOpen, setHeaderMoreOpen] = useState(false);
   // Step outline panel (right side): lists thinking / tool-call / assistant
   // steps with per-step duration; clicking a row scrolls the bubble into view.
@@ -291,13 +291,13 @@ export function JobChat(props: JobChatProps) {
   const titleInputRef = useRef<HTMLInputElement | null>(null);
   const initialMessageSent = useRef(false);
   const [initialDispatchPending, setInitialDispatchPending] = useState(!!initialMessage);
-  // Failure exit for the home-page first-message handoff: when the agent list
-  // can never yield a selected agent (fetch failed / no agents configured) the
+  // Failure exit for the home-page first-message handoff: when the AI Provider list
+  // can never yield a selected AI Provider (fetch failed / no AI Providers configured) the
   // dispatch effect below can never run, so surface the cause and release the
   // composer instead of leaving it disabled forever. Stored as an i18n key +
   // params so the banner re-translates on language switch.
-  const [agentListError, setAgentListError] = useState<{ key: string; params?: Record<string, string> } | null>(null);
-  const refreshedAgentModelsRef = useRef<Set<string>>(new Set());
+  const [aiProviderListError, setAIProviderListError] = useState<{ key: string; params?: Record<string, string> } | null>(null);
+  const refreshedAIProviderModelsRef = useRef<Set<string>>(new Set());
   const headerMoreRef = useRef<HTMLDivElement | null>(null);
 
   // Sync share token from loaded job data
@@ -343,51 +343,51 @@ export function JobChat(props: JobChatProps) {
       .catch(() => {});
   }, [canReadConfig]);
 
-  // Per-agent favorites for the model dropdown grouping. Skip in readonly/
+  // Per-ai-provider favorites for the model dropdown grouping. Skip in readonly/
   // shared views (no settings access). Defaults are not applied here — they
   // were resolved on ChatPage before this Job existed.
   useEffect(() => {
     if (!canReadConfig) return;
-    fetchAgentPrefs().then(setAgentPrefs).catch(() => {});
+    fetchAIProviderPrefs().then(setAIProviderPrefs).catch(() => {});
   }, [canReadConfig]);
 
   useEffect(() => {
-    if (!canReadAgents) {
-      setAgents([]);
+    if (!canReadAIProviders) {
+      setAIProviders([]);
       setJobEnable(false);
-      setInitialAgentRefreshPending(false);
+      setInitialAIProviderRefreshPending(false);
       return;
     }
     let cancelled = false;
-    void fetchAgentList().then(({ agents: list, jobEnable: je, error: listError }) => {
+    void fetchAIProviderList().then(({ aiProviders: list, jobEnable: je, error: listError }) => {
       if (cancelled) return;
-      setInitialAgentRefreshPending(false);
+      setInitialAIProviderRefreshPending(false);
       // A pending first message from the home page can only be dispatched once
-      // an agent is selected. An empty list means the dispatch can never run —
+      // an AI Provider is selected. An empty list means the dispatch can never run —
       // release the composer and surface the cause instead of spinning forever.
       if (initialMessage && list.length === 0 && !initialMessageSent.current) {
         setInitialDispatchPending(false);
-        setAgentListError(
+        setAIProviderListError(
           listError
-            ? { key: 'chat.loadAgentsFailed', params: { error: listError } }
-            : { key: 'chat.noAgentsAvailable' }
+            ? { key: 'chat.loadAIProvidersFailed', params: { error: listError } }
+            : { key: 'chat.noAIProvidersAvailable' }
         );
       }
-      // Apply initial modelId/acpMode to the matching agent so the initial
+      // Apply initial modelId/acpMode to the matching AI Provider so the initial
       // message uses the model the user selected on the ChatPage.
       let finalList = list;
       if (initialModelId || initialAcpMode || initialAcpThoughtLevel) {
-        finalList = list.map((agent) => {
-          // Identify the target agent by type when a specific ACP agent is
-          // known (model id can collide across ACP agents); otherwise fall back
+        finalList = list.map((aiProvider) => {
+          // Identify the target AI Provider by type when a specific ACP AI Provider is
+          // known (model id can collide across ACP AI Providers); otherwise fall back
           // to model id.
-          const isTarget = initialAgentType
-            ? agent.type === initialAgentType
+          const isTarget = initialAIProviderType
+            ? aiProvider.type === initialAIProviderType
             : (initialModelId
-              ? agent.model_id === initialModelId || agent.models?.availableModels.some((m) => m.modelId === initialModelId)
+              ? aiProvider.model_id === initialModelId || aiProvider.models?.availableModels.some((m) => m.modelId === initialModelId)
               : false);
-          if (!isTarget) return agent;
-          let updated = agent;
+          if (!isTarget) return aiProvider;
+          let updated = aiProvider;
           if (initialModelId && updated.models && updated.models.availableModels.some((m) => m.modelId === initialModelId) && updated.models.currentModelId !== initialModelId) {
             updated = { ...updated, models: { ...updated.models, currentModelId: initialModelId } };
           }
@@ -403,36 +403,36 @@ export function JobChat(props: JobChatProps) {
 
       let selectedIdx = 0;
       if (finalList.length > 0) {
-        // Match by type first for ACP agents (unique identifier); model id may
-        // collide across ACP agents. Fall back to model id when no type.
-        if (initialAgentType) {
-          const idx = finalList.findIndex((a) => a.type === initialAgentType);
+        // Match by type first for ACP AI Providers (unique identifier); model id may
+        // collide across ACP AI Providers. Fall back to model id when no type.
+        if (initialAIProviderType) {
+          const idx = finalList.findIndex((a) => a.type === initialAIProviderType);
           if (idx >= 0) selectedIdx = idx;
         }
-        if (!initialAgentType && initialModelId) {
+        if (!initialAIProviderType && initialModelId) {
           const idx = finalList.findIndex((a) => a.model_id === initialModelId || a.models?.availableModels.some((m) => m.modelId === initialModelId));
           if (idx >= 0) selectedIdx = idx;
         }
 
         const selected = finalList[selectedIdx];
         const selectedModelId = selected.models?.currentModelId;
-        setAgents(finalList);
+        setAIProviders(finalList);
         setJobEnable(je);
-        setSelectedAgentIndex(selectedIdx);
+        setSelectedAIProviderIndex(selectedIdx);
         if (!isReadonly && selectedModelId) {
           const refreshKey = `${selected.type}::${selectedModelId}`;
-          refreshedAgentModelsRef.current.add(refreshKey);
-          setInitialAgentRefreshPending(true);
+          refreshedAIProviderModelsRef.current.add(refreshKey);
+          setInitialAIProviderRefreshPending(true);
           void relinkACPThoughtLevels(selected.type, selectedModelId).then((state) => {
             if (cancelled) return;
             let thoughtLevels = state;
             if (initialAcpThoughtLevel && thoughtLevels.availableThoughtLevels.some((level) => level.id === initialAcpThoughtLevel)) {
               thoughtLevels = { ...thoughtLevels, currentThoughtLevelId: initialAcpThoughtLevel };
             }
-            setAgents((prev) => prev.map((agent, agentIndex) =>
-              agentIndex === selectedIdx && agent.type === selected.type && agent.models?.currentModelId === selectedModelId
-                ? { ...agent, thoughtLevels }
-                : agent
+            setAIProviders((prev) => prev.map((aiProvider, aiProviderIndex) =>
+              aiProviderIndex === selectedIdx && aiProvider.type === selected.type && aiProvider.models?.currentModelId === selectedModelId
+                ? { ...aiProvider, thoughtLevels }
+                : aiProvider
             ));
           }).catch((err) => {
             if (cancelled) return;
@@ -440,19 +440,19 @@ export function JobChat(props: JobChatProps) {
             setAcpConfigError(msg);
             console.error('[JobChat] refresh initial ACP thought levels failed:', err);
           }).finally(() => {
-            if (!cancelled) setInitialAgentRefreshPending(false);
+            if (!cancelled) setInitialAIProviderRefreshPending(false);
           });
         }
       } else {
-        setAgents(finalList);
+        setAIProviders(finalList);
         setJobEnable(je);
-        setSelectedAgentIndex(0);
+        setSelectedAIProviderIndex(0);
       }
     });
     return () => {
       cancelled = true;
     };
-  }, [canReadAgents, existingJobId, initialMessage, initialAgentType, initialModelId, initialAcpMode, initialAcpThoughtLevel, isReadonly]);
+  }, [canReadAIProviders, existingJobId, initialMessage, initialAIProviderType, initialModelId, initialAcpMode, initialAcpThoughtLevel, isReadonly]);
 
   useEffect(() => {
     if (sessionWorkdir) setWorkdir(sessionWorkdir);
@@ -460,15 +460,15 @@ export function JobChat(props: JobChatProps) {
 
   useEffect(() => {
     if (!sessionModelId && !sessionACPMode && !sessionACPThoughtLevel) return;
-    if (agents.length === 0) return;
+    if (aiProviders.length === 0) return;
 
-    setAgents((prev) => prev.map((agent, idx) => {
+    setAIProviders((prev) => prev.map((aiProvider, idx) => {
       const shouldApplySessionACP = sessionType
-        ? agent.type === sessionType
-        : idx === selectedAgentIndex;
-      if (!shouldApplySessionACP) return agent;
+        ? aiProvider.type === sessionType
+        : idx === selectedAIProviderIndex;
+      if (!shouldApplySessionACP) return aiProvider;
 
-      let updated = agent;
+      let updated = aiProvider;
       if (!hasUserSelected && sessionModelId && updated.models && updated.models.availableModels.some((m) => m.modelId === sessionModelId) && updated.models.currentModelId !== sessionModelId) {
         updated = { ...updated, models: { ...updated.models, currentModelId: sessionModelId } };
       }
@@ -480,7 +480,7 @@ export function JobChat(props: JobChatProps) {
       }
       return updated;
     }));
-  }, [sessionModelId, sessionACPMode, sessionACPThoughtLevel, sessionType, agents.length, selectedAgentIndex, hasUserSelected, hasUserSelectedMode, hasUserSelectedThoughtLevel]);
+  }, [sessionModelId, sessionACPMode, sessionACPThoughtLevel, sessionType, aiProviders.length, selectedAIProviderIndex, hasUserSelected, hasUserSelectedMode, hasUserSelectedThoughtLevel]);
 
   useEffect(() => {
     if (!headerMoreOpen) return;
@@ -504,27 +504,27 @@ export function JobChat(props: JobChatProps) {
 
   useEffect(() => {
     if (hasUserSelected && !isGraph) return;
-    if (agents.length === 0) return;
+    if (aiProviders.length === 0) return;
 
     let matched = false;
 
-    // For ACP agents, `type` (the serve command) is the unique, precise
-    // identifier — and multiple ACP agents can expose the SAME model id
+    // For ACP AI Providers, `type` (the serve command) is the unique, precise
+    // identifier — and multiple ACP AI Providers can expose the SAME model id
     // (e.g. both codex and traex advertise `gpt-5.5`), so a model-id match
     // first would pick whichever happens to be listed earlier. Match by type
     // first.
     if (sessionType) {
-      const idx = agents.findIndex((a) => a.type === sessionType);
-      if (idx >= 0) { setSelectedAgentIndex(idx); matched = true; }
+      const idx = aiProviders.findIndex((a) => a.type === sessionType);
+      if (idx >= 0) { setSelectedAIProviderIndex(idx); matched = true; }
     }
 
-    // When type is unavailable, fall back to model id, the stable per-agent
+    // When type is unavailable, fall back to model id, the stable per-ai-provider
     // identifier.
     if (!matched && sessionModelId) {
-      const idx = agents.findIndex((a) => a.model_id === sessionModelId || a.models?.availableModels.some((m) => m.modelId === sessionModelId));
-      if (idx >= 0) setSelectedAgentIndex(idx);
+      const idx = aiProviders.findIndex((a) => a.model_id === sessionModelId || a.models?.availableModels.some((m) => m.modelId === sessionModelId));
+      if (idx >= 0) setSelectedAIProviderIndex(idx);
     }
-  }, [existingJobId, hasUserSelected, sessionModelId, sessionType, agents, isGraph]);
+  }, [existingJobId, hasUserSelected, sessionModelId, sessionType, aiProviders, isGraph]);
 
   const headerTitle = (() => {
     if (jobTitle) {
@@ -538,46 +538,46 @@ export function JobChat(props: JobChatProps) {
     return 'Quartet';
   })();
 
-  const selectedAgent = agents[selectedAgentIndex] ?? null;
-  const usageAgentType = canReadAgents && sessionType !== 'shell'
-    ? sessionType || initialAgentType || selectedAgent?.type
+  const selectedAIProvider = aiProviders[selectedAIProviderIndex] ?? null;
+  const usageAIProviderType = canReadAIProviders && sessionType !== 'shell'
+    ? sessionType || initialAIProviderType || selectedAIProvider?.type
     : undefined;
 
-  // Existing jobs learn their real agent/model from session history after the
-  // agent list has already loaded. Refresh that concrete pair once as soon as
+  // Existing jobs learn their real AI Provider/model from session history after the
+  // AI Provider list has already loaded. Refresh that concrete pair once as soon as
   // it becomes selected so ChatInput never combines a restored model with the
   // probe cache's thought-level list from another model.
   useEffect(() => {
-    if (!canExecuteJobs || !selectedAgent) return;
-    if (sessionType && selectedAgent.type !== sessionType) return;
+    if (!canExecuteJobs || !selectedAIProvider) return;
+    if (sessionType && selectedAIProvider.type !== sessionType) return;
 
     const modelId = !hasUserSelected && sessionModelId
       ? sessionModelId
-      : selectedAgent.models?.currentModelId;
-    if (!modelId || !selectedAgent.models?.availableModels.some((model) => model.modelId === modelId)) return;
+      : selectedAIProvider.models?.currentModelId;
+    if (!modelId || !selectedAIProvider.models?.availableModels.some((model) => model.modelId === modelId)) return;
 
-    const refreshKey = `${selectedAgent.type}::${modelId}`;
-    if (refreshedAgentModelsRef.current.has(refreshKey)) return;
-    refreshedAgentModelsRef.current.add(refreshKey);
+    const refreshKey = `${selectedAIProvider.type}::${modelId}`;
+    if (refreshedAIProviderModelsRef.current.has(refreshKey)) return;
+    refreshedAIProviderModelsRef.current.add(refreshKey);
 
     let cancelled = false;
     setAcpConfigError(null);
-    void relinkACPThoughtLevels(selectedAgent.type, modelId).then((state) => {
+    void relinkACPThoughtLevels(selectedAIProvider.type, modelId).then((state) => {
       if (cancelled) return;
       const preferred = hasUserSelectedThoughtLevel
-        ? selectedAgent.thoughtLevels?.currentThoughtLevelId
+        ? selectedAIProvider.thoughtLevels?.currentThoughtLevelId
         : sessionACPThoughtLevel || initialAcpThoughtLevel;
       const thoughtLevels = preferred && state.availableThoughtLevels.some((level) => level.id === preferred)
         ? { ...state, currentThoughtLevelId: preferred }
         : state;
-      setAgents((prev) => prev.map((agent) =>
-        agent.type === selectedAgent.type
+      setAIProviders((prev) => prev.map((aiProvider) =>
+        aiProvider.type === selectedAIProvider.type
           ? {
-              ...agent,
-              models: agent.models ? { ...agent.models, currentModelId: modelId } : agent.models,
+              ...aiProvider,
+              models: aiProvider.models ? { ...aiProvider.models, currentModelId: modelId } : aiProvider.models,
               thoughtLevels,
             }
-          : agent
+          : aiProvider
       ));
     }).catch((err) => {
       if (cancelled) return;
@@ -593,76 +593,76 @@ export function JobChat(props: JobChatProps) {
     hasUserSelectedThoughtLevel,
     initialAcpThoughtLevel,
     canExecuteJobs,
-    selectedAgent,
+    selectedAIProvider,
     sessionACPThoughtLevel,
     sessionModelId,
     sessionType,
   ]);
 
-  // Resolve agent icon/name for a specific session. Falls back to selectedAgent.
+  // Resolve AI Provider icon/name for a specific session. Falls back to selectedAIProvider.
   //
-  // History must keep rendering after an Agent is renamed or deleted, so when
-  // the current agent list cannot resolve the session's reference (type /
+  // History must keep rendering after an AI Provider is renamed or deleted, so when
+  // the current AI Provider list cannot resolve the session's reference (type /
   // legacy serve command) we consult the retained catalog records through the
-  // agentDisplay cache: deleted custom Agents render with a「（已删除）」
-  // suffix and unresolvable references render as「未知 Agent」. In share mode
-  // the cache is primed by the public responses' agents maps; privately the
+  // aiProviderDisplay cache: deleted custom AI 提供商 render with a「（已删除）」
+  // suffix and unresolvable references render as「未知 AI 提供商」. In share mode
+  // the cache is primed by the public responses' AI Providers maps; privately the
   // batch resolve endpoint fills it (see the effect below).
-  const resolveAgentForSession = useCallback((sessionId?: string): { iconUrl?: string; displayName?: string; deleted?: boolean; unknown?: boolean } => {
+  const resolveAIProviderForSession = useCallback((sessionId?: string): { iconUrl?: string; displayName?: string; deleted?: boolean; unknown?: boolean } => {
     const meta = sessionId ? getSessionMeta(sessionId) : null;
     // The main session's messages carry no sessionId; its reference is the
     // active session type reported by the history response.
     const ref = meta?.type || (!sessionId ? sessionType : null);
     if (ref) {
-      const matched = agents.find((a) => a.type === ref);
+      const matched = aiProviders.find((a) => a.type === ref);
       if (matched) {
         return { iconUrl: matched.icon_url, displayName: matched.display_name };
       }
-      const info = peekAgentDisplay(ref);
+      const info = peekAIProviderDisplay(ref);
       if (info) {
         return {
           iconUrl: info.iconUrl || undefined,
-          displayName: info.deleted ? t('chat.agentDeletedName', { name: info.displayName }) : info.displayName,
+          displayName: info.deleted ? t('chat.aiProviderDeletedName', { name: info.displayName }) : info.displayName,
           deleted: info.deleted,
         };
       }
       if (info === null) {
-        return { displayName: t('chat.unknownAgent'), unknown: true };
+        return { displayName: t('chat.unknownAIProvider'), unknown: true };
       }
-      // Resolution still in flight: fall through to the selectedAgent
+      // Resolution still in flight: fall through to the selectedAIProvider
       // fallback until the cache notifies.
-      return { iconUrl: selectedAgent?.icon_url, displayName: selectedAgent?.display_name };
+      return { iconUrl: selectedAIProvider?.icon_url, displayName: selectedAIProvider?.display_name };
     }
     // No type recorded (very old sessions): keep the historical model-id
-    // matching, then the selectedAgent fallback.
+    // matching, then the selectedAIProvider fallback.
     if (meta?.modelId) {
-      const matched = agents.find((a) => a.model_id === meta.modelId || a.models?.availableModels.some((m) => m.modelId === meta.modelId));
+      const matched = aiProviders.find((a) => a.model_id === meta.modelId || a.models?.availableModels.some((m) => m.modelId === meta.modelId));
       if (matched) {
         return { iconUrl: matched.icon_url, displayName: matched.display_name };
       }
     }
-    return { iconUrl: selectedAgent?.icon_url, displayName: selectedAgent?.display_name };
-  }, [agents, selectedAgent, getSessionMeta, sessionType, t]);
-  const publicAgentIdentity = isReadonly ? resolveAgentForSession(activeSessionId || undefined) : null;
+    return { iconUrl: selectedAIProvider?.icon_url, displayName: selectedAIProvider?.display_name };
+  }, [aiProviders, selectedAIProvider, getSessionMeta, sessionType, t]);
+  const publicAIProviderIdentity = isReadonly ? resolveAIProviderForSession(activeSessionId || undefined) : null;
 
-  // Re-render when an async agent display resolution lands so the callbacks
+  // Re-render when an async AI Provider display resolution lands so the callbacks
   // above pick up the fresh cache.
-  useAgentDisplayVersion();
+  useAIProviderDisplayVersion();
 
   useEffect(() => {
     const refresh = (event: Event) => {
-      const agentID = (event as CustomEvent<{ agentId?: string }>).detail?.agentId;
-      invalidateAgentDisplays(agentID ? [agentID] : undefined);
+      const aiProviderID = (event as CustomEvent<{ aiProviderId?: string }>).detail?.aiProviderId;
+      invalidateAIProviderDisplays(aiProviderID ? [aiProviderID] : undefined);
       const refs: Array<string | null> = [sessionType];
       if (activeSessionId) refs.push(getSessionMeta(activeSessionId)?.type || null);
-      ensureAgentDisplays(refs, true);
+      ensureAIProviderDisplays(refs, true);
     };
-    window.addEventListener('quartet:agent-catalog-changed', refresh);
-    return () => window.removeEventListener('quartet:agent-catalog-changed', refresh);
+    window.addEventListener('quartet:ai-provider-catalog-changed', refresh);
+    return () => window.removeEventListener('quartet:ai-provider-catalog-changed', refresh);
   }, [activeSessionId, getSessionMeta, sessionType]);
 
-  // Schedule resolution for every historical Agent reference visible on this
-  // page that the current agent list cannot resolve. Share mode never calls
+  // Schedule resolution for every historical AI Provider reference visible on this
+  // page that the current AI Provider list cannot resolve. Share mode never calls
   // the private endpoint — its cache is primed by the public payloads.
   //
   // Not forced: this effect re-runs on every `messages` change (i.e. every SSE
@@ -672,7 +672,7 @@ export function JobChat(props: JobChatProps) {
   // it already invalidates the affected ids before asking.
   useEffect(() => {
     if (shareToken) return;
-    const listed = new Set(agents.map((a) => a.type));
+    const listed = new Set(aiProviders.map((a) => a.type));
     const refs: Array<string | null> = [];
     if (sessionType && !listed.has(sessionType)) refs.push(sessionType);
     for (const message of messages) {
@@ -684,33 +684,33 @@ export function JobChat(props: JobChatProps) {
       const type = getSessionMeta(activeSessionId)?.type;
       if (type && !listed.has(type)) refs.push(type);
     }
-    ensureAgentDisplays(refs);
-  }, [shareToken, agents, sessionType, messages, activeSessionId, getSessionMeta]);
+    ensureAIProviderDisplays(refs);
+  }, [shareToken, aiProviders, sessionType, messages, activeSessionId, getSessionMeta]);
 
-  // Execution entries for a session whose Agent was deleted — or can no
+  // Execution entries for a session whose AI Provider was deleted — or can no
   // longer be resolved at all — are disabled up front: such a run can only
   // fail with the full error, so the composer and the graph resume/continue
   // actions are greyed out with an explanatory hint instead. Share pages are
   // read-only already.
-  const activeAgentBlock: 'deleted' | 'unknown' | null = (() => {
+  const activeAIProviderBlock: 'deleted' | 'unknown' | null = (() => {
     if (shareToken) return null;
     const meta = activeSessionId ? getSessionMeta(activeSessionId) : null;
     const ref = meta?.type || sessionType;
-    if (!ref || agents.some((a) => a.type === ref)) return null;
-    const info = peekAgentDisplay(ref);
+    if (!ref || aiProviders.some((a) => a.type === ref)) return null;
+    const info = peekAIProviderDisplay(ref);
     if (info === undefined) return null; // resolution in flight — do not block yet
     if (info === null) return 'unknown';
     return info.deleted ? 'deleted' : null;
   })();
-  const activeAgentBlockHint = activeAgentBlock
-    ? t(activeAgentBlock === 'deleted' ? 'chat.agentDeletedHint' : 'chat.agentUnknownHint')
+  const activeAIProviderBlockHint = activeAIProviderBlock
+    ? t(activeAIProviderBlock === 'deleted' ? 'chat.aiProviderDeletedHint' : 'chat.aiProviderUnknownHint')
     : undefined;
 
   // applyACPConfig pushes a live-config switch to the backend and merges the
-  // refreshed selector lists back into the selected agent. When a session is
+  // refreshed selector lists back into the selected AI Provider. When a session is
   // active it switches on that session (and the backend persists it); before a
   // session exists (interactive job not yet sent) it falls back to a Home
-  // preview against agentType so the lists still refresh. Rolls back the
+  // preview against aiProviderType so the lists still refresh. Rolls back the
   // optimistic pick on failure.
   const applyACPConfig = useCallback(
     async (
@@ -718,20 +718,20 @@ export function JobChat(props: JobChatProps) {
       change: { model?: string; mode?: string; thoughtLevel?: string },
       rollback: () => void,
     ) => {
-      const agent = agents[selectedAgentIndex];
-      if (!agent) return;
+      const aiProvider = aiProviders[selectedAIProviderIndex];
+      if (!aiProvider) return;
       setAcpConfigError(null);
       try {
         const state: ACPConfigState = await setACPConfig({
           target,
           sessionId: activeSessionId || undefined,
-          agentType: activeSessionId ? undefined : agent.type,
-          model: change.model ?? agent.models?.currentModelId,
-          mode: target === 'model' ? undefined : change.mode ?? agent.modes?.currentModeId,
-          thoughtLevel: target === 'model' ? undefined : change.thoughtLevel ?? agent.thoughtLevels?.currentThoughtLevelId,
+          aiProviderType: activeSessionId ? undefined : aiProvider.type,
+          model: change.model ?? aiProvider.models?.currentModelId,
+          mode: target === 'model' ? undefined : change.mode ?? aiProvider.modes?.currentModeId,
+          thoughtLevel: target === 'model' ? undefined : change.thoughtLevel ?? aiProvider.thoughtLevels?.currentThoughtLevelId,
         });
-        setAgents((prev) => prev.map((a, i) =>
-          i === selectedAgentIndex
+        setAIProviders((prev) => prev.map((a, i) =>
+          i === selectedAIProviderIndex
             ? {
                 ...a,
                 models: state.models ?? a.models,
@@ -747,69 +747,69 @@ export function JobChat(props: JobChatProps) {
         console.error(`[JobChat] set ACP ${target} failed:`, err);
       }
     },
-    [agents, selectedAgentIndex, activeSessionId],
+    [aiProviders, selectedAIProviderIndex, activeSessionId],
   );
 
   const handleSelectModel = useCallback((modelId: string) => {
     // Mark manual control so the session-reported model (sessionModelId) stops
     // pinning the selector. Without this, once a session reports its model the
     // tag/dropdown freeze on it and both display and send ignore new picks.
-    const agent = agents[selectedAgentIndex];
-    const prevModelId = agent?.models?.currentModelId;
-    if (!agent?.models || modelId === prevModelId) return;
-    refreshedAgentModelsRef.current.add(`${agent.type}::${modelId}`);
+    const aiProvider = aiProviders[selectedAIProviderIndex];
+    const prevModelId = aiProvider?.models?.currentModelId;
+    if (!aiProvider?.models || modelId === prevModelId) return;
+    refreshedAIProviderModelsRef.current.add(`${aiProvider.type}::${modelId}`);
     setHasUserSelected(true);
-    setAgents((prev) => prev.map((a, idx) =>
-      idx === selectedAgentIndex && a.models
+    setAIProviders((prev) => prev.map((a, idx) =>
+      idx === selectedAIProviderIndex && a.models
         ? { ...a, models: { ...a.models, currentModelId: modelId } }
         : a
     ));
     void applyACPConfig('model', { model: modelId }, () => {
-      setAgents((prev) => prev.map((a, idx) =>
-        idx === selectedAgentIndex && a.models
+      setAIProviders((prev) => prev.map((a, idx) =>
+        idx === selectedAIProviderIndex && a.models
           ? { ...a, models: { ...a.models, currentModelId: prevModelId ?? '' } }
           : a
       ));
     });
-  }, [agents, selectedAgentIndex, applyACPConfig]);
+  }, [aiProviders, selectedAIProviderIndex, applyACPConfig]);
 
   const handleSelectMode = useCallback((modeId: string) => {
-    const agent = agents[selectedAgentIndex];
-    const prevModeId = agent?.modes?.currentModeId;
-    if (!agent?.modes || modeId === prevModeId) return;
+    const aiProvider = aiProviders[selectedAIProviderIndex];
+    const prevModeId = aiProvider?.modes?.currentModeId;
+    if (!aiProvider?.modes || modeId === prevModeId) return;
     setHasUserSelectedMode(true);
-    setAgents((prev) => prev.map((a, idx) =>
-      idx === selectedAgentIndex && a.modes
+    setAIProviders((prev) => prev.map((a, idx) =>
+      idx === selectedAIProviderIndex && a.modes
         ? { ...a, modes: { ...a.modes, currentModeId: modeId } }
         : a
     ));
     void applyACPConfig('mode', { mode: modeId }, () => {
-      setAgents((prev) => prev.map((a, idx) =>
-        idx === selectedAgentIndex && a.modes
+      setAIProviders((prev) => prev.map((a, idx) =>
+        idx === selectedAIProviderIndex && a.modes
           ? { ...a, modes: { ...a.modes, currentModeId: prevModeId ?? '' } }
           : a
       ));
     });
-  }, [agents, selectedAgentIndex, applyACPConfig]);
+  }, [aiProviders, selectedAIProviderIndex, applyACPConfig]);
 
   const handleSelectThoughtLevel = useCallback((thoughtLevelId: string) => {
-    const agent = agents[selectedAgentIndex];
-    const prevLevelId = agent?.thoughtLevels?.currentThoughtLevelId;
-    if (!agent?.thoughtLevels || thoughtLevelId === prevLevelId) return;
+    const aiProvider = aiProviders[selectedAIProviderIndex];
+    const prevLevelId = aiProvider?.thoughtLevels?.currentThoughtLevelId;
+    if (!aiProvider?.thoughtLevels || thoughtLevelId === prevLevelId) return;
     setHasUserSelectedThoughtLevel(true);
-    setAgents((prev) => prev.map((a, idx) =>
-      idx === selectedAgentIndex && a.thoughtLevels
+    setAIProviders((prev) => prev.map((a, idx) =>
+      idx === selectedAIProviderIndex && a.thoughtLevels
         ? { ...a, thoughtLevels: { ...a.thoughtLevels, currentThoughtLevelId: thoughtLevelId } }
         : a
     ));
     void applyACPConfig('thoughtLevel', { thoughtLevel: thoughtLevelId }, () => {
-      setAgents((prev) => prev.map((a, idx) =>
-        idx === selectedAgentIndex && a.thoughtLevels
+      setAIProviders((prev) => prev.map((a, idx) =>
+        idx === selectedAIProviderIndex && a.thoughtLevels
           ? { ...a, thoughtLevels: { ...a.thoughtLevels, currentThoughtLevelId: prevLevelId ?? '' } }
           : a
       ));
     });
-  }, [agents, selectedAgentIndex, applyACPConfig]);
+  }, [aiProviders, selectedAIProviderIndex, applyACPConfig]);
 
   const latestGraphSessionId = graphSessions.length > 0 ? graphSessions[graphSessions.length - 1].sessionId : null;
   const shouldFollowMessageListBottom = !isGraph || !activeSessionId || activeSessionId === latestGraphSessionId;
@@ -839,10 +839,10 @@ export function JobChat(props: JobChatProps) {
     return { baseMs, runningStartedAts };
   }, [isGraph, graphSessions]);
 
-  const agentEffectiveModelId = selectedAgent ? (selectedAgent.models?.currentModelId || selectedAgent.model_id) : null;
+  const aiProviderEffectiveModelId = selectedAIProvider ? (selectedAIProvider.models?.currentModelId || selectedAIProvider.model_id) : null;
   const effectiveModelId = hasUserSelected
-    ? agentEffectiveModelId
-    : sessionModelId ?? agentEffectiveModelId;
+    ? aiProviderEffectiveModelId
+    : sessionModelId ?? aiProviderEffectiveModelId;
 
   // Commands for the timeline (snap to bottom, leave browsing); the mode
   // itself is not read through this ref. Scrolling only re-renders
@@ -875,15 +875,15 @@ export function JobChat(props: JobChatProps) {
           imageUrls,
           fileAttachments,
           modelId: effectiveModelId,
-          acpMode: selectedAgent?.modes?.currentModeId,
-          agentType: selectedAgent?.type,
-          acpThoughtLevel: selectedAgent?.thoughtLevels?.currentThoughtLevelId,
+          acpMode: selectedAIProvider?.modes?.currentModeId,
+          aiProviderType: selectedAIProvider?.type,
+          acpThoughtLevel: selectedAIProvider?.thoughtLevels?.currentThoughtLevelId,
         });
         return;
       }
-      sendMessage(content, effectiveModelId, targetSessionId, imageUrls, fileAttachments, selectedAgent?.modes?.currentModeId, selectedAgent?.type, selectedAgent?.thoughtLevels?.currentThoughtLevelId);
+      sendMessage(content, effectiveModelId, targetSessionId, imageUrls, fileAttachments, selectedAIProvider?.modes?.currentModeId, selectedAIProvider?.type, selectedAIProvider?.thoughtLevels?.currentThoughtLevelId);
     },
-    [sendMessage, queueMessage, isLoading, effectiveModelId, isGraph, activeSessionId, selectedAgent]
+    [sendMessage, queueMessage, isLoading, effectiveModelId, isGraph, activeSessionId, selectedAIProvider]
   );
 
   // Send initial message — only after SSE connection is ready
@@ -899,17 +899,17 @@ export function JobChat(props: JobChatProps) {
       return;
     }
     if (!eventsReady) return;
-    if (initialAgentRefreshPending) return;
+    if (initialAIProviderRefreshPending) return;
     if (isLoadingHistory) return;
 
-    // Interactive mode: send first message (wait for agents to load so agentType is available).
+    // Interactive mode: send first message (wait for AI Providers to load so aiProviderType is available).
     // bypassCommand=true: the home page builds a Job then hands off to us —
     // if the user typed `/help` on the home page, it must become a normal
     // first message here, not a command dispatch. Commands only apply to
     // messages the user types INSIDE an existing chat.
-    if (canExecuteJobs && initialMessage && selectedAgent) {
+    if (canExecuteJobs && initialMessage && selectedAIProvider) {
       initialMessageSent.current = true;
-      sendMessage(initialMessage, effectiveModelId, null, initialImageUrls, initialFileAttachments, selectedAgent?.modes?.currentModeId, selectedAgent?.type, selectedAgent?.thoughtLevels?.currentThoughtLevelId, {
+      sendMessage(initialMessage, effectiveModelId, null, initialImageUrls, initialFileAttachments, selectedAIProvider?.modes?.currentModeId, selectedAIProvider?.type, selectedAIProvider?.thoughtLevels?.currentThoughtLevelId, {
         bypassCommand: true,
         optimisticMessageId: initialUserMessage?.id,
         onAccepted: onInitialMessageAccepted,
@@ -917,7 +917,7 @@ export function JobChat(props: JobChatProps) {
         console.error('Failed to send initial message:', err);
       }).finally(() => setInitialDispatchPending(false));
     }
-  }, [canExecuteJobs, effectiveModelId, error, eventsReady, initialAgentRefreshPending, initialMessage, initialImageUrls, initialFileAttachments, initialUserMessage, isLoadingHistory, onInitialMessageAccepted, sendMessage, selectedAgent]);
+  }, [canExecuteJobs, effectiveModelId, error, eventsReady, initialAIProviderRefreshPending, initialMessage, initialImageUrls, initialFileAttachments, initialUserMessage, isLoadingHistory, onInitialMessageAccepted, sendMessage, selectedAIProvider]);
 
   const handleNewChat = () => {
     clearMessages();
@@ -925,8 +925,8 @@ export function JobChat(props: JobChatProps) {
   };
 
   const handleNewJob = () => {
-    if (!onStartNewChat || !selectedAgent) return;
-    onStartNewChat(selectedAgent.models?.currentModelId || selectedAgent.model_id, selectedAgent.type, workdir || undefined);
+    if (!onStartNewChat || !selectedAIProvider) return;
+    onStartNewChat(selectedAIProvider.models?.currentModelId || selectedAIProvider.model_id, selectedAIProvider.type, workdir || undefined);
   };
 
   const handleShare = useCallback(() => {
@@ -1321,9 +1321,9 @@ export function JobChat(props: JobChatProps) {
                 </button>
               )}
               {canWriteFiles && <button
-                className={`header-filebrowser-btn header-action-overflow ${agentsEditorOpen ? 'active' : ''}`}
-                onClick={() => setAgentsEditorOpen(!agentsEditorOpen)}
-                title="AGENTS.md"
+                className={`header-filebrowser-btn header-action-overflow ${instructionsEditorOpen ? 'active' : ''}`}
+                onClick={() => setInstructionsEditorOpen(!instructionsEditorOpen)}
+                title={t('chat.headerActions.instructions')}
               >
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                   <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
@@ -1530,11 +1530,11 @@ export function JobChat(props: JobChatProps) {
                     )}
                     <button
                       type="button"
-                      className={`header-more-item ${agentsEditorOpen ? 'active' : ''}`}
+                      className={`header-more-item ${instructionsEditorOpen ? 'active' : ''}`}
                       role="menuitem"
                       onClick={() => {
                         setHeaderMoreOpen(false);
-                        setAgentsEditorOpen((open) => !open);
+                        setInstructionsEditorOpen((open) => !open);
                       }}
                     >
                       <span className="header-more-icon">
@@ -1546,7 +1546,7 @@ export function JobChat(props: JobChatProps) {
                           <polyline points="10 9 9 9 8 9" />
                         </svg>
                       </span>
-                      <span>{t('chat.headerActions.agents')}</span>
+                      <span>{t('chat.headerActions.instructions')}</span>
                     </button>
                     <button
                       type="button"
@@ -1630,11 +1630,11 @@ export function JobChat(props: JobChatProps) {
             onSnapshot={applyGraphRunStatusSnapshot}
             readOnly={!canExecuteJobs}
             shareToken={shareToken}
-            agents={agents}
+            aiProviders={aiProviders}
             canEdit={canExecuteJobs}
-            executionBlocked={!!activeAgentBlock}
-            executionBlockedHint={activeAgentBlockHint}
-            getSessionAgentReference={(sessionId) => getSessionMeta(sessionId)?.type || null}
+            executionBlocked={!!activeAIProviderBlock}
+            executionBlockedHint={activeAIProviderBlockHint}
+            getSessionAIProviderReference={(sessionId) => getSessionMeta(sessionId)?.type || null}
           />
         </Suspense>
       )}
@@ -1696,9 +1696,9 @@ export function JobChat(props: JobChatProps) {
             isLoading={isLoading || initialDispatchPending}
             loadingLabel={phaseLabel(activePhase)}
             onSendMessage={canExecuteJobs ? handleSendMessage : undefined}
-            agentIconUrl={selectedAgent?.icon_url}
-            agentDisplayName={selectedAgent?.display_name}
-            resolveAgentForSession={resolveAgentForSession}
+            aiProviderIconUrl={selectedAIProvider?.icon_url}
+            aiProviderDisplayName={selectedAIProvider?.display_name}
+            resolveAIProviderForSession={resolveAIProviderForSession}
             jobId={jobId || undefined}
             workdir={workdir || undefined}
             shareToken={shareToken}
@@ -1735,22 +1735,22 @@ export function JobChat(props: JobChatProps) {
               <button type="button" onClick={() => setAcpConfigError(null)} aria-label="dismiss">×</button>
             </div>
           )}
-          {agentListError && (
-            <div className="acp-config-error" data-testid="agent-list-error" role="alert">
-              <span>{t(agentListError.key, agentListError.params)}</span>
-              <button type="button" onClick={() => setAgentListError(null)} aria-label="dismiss">×</button>
+          {aiProviderListError && (
+            <div className="acp-config-error" data-testid="ai-provider-list-error" role="alert">
+              <span>{t(aiProviderListError.key, aiProviderListError.params)}</span>
+              <button type="button" onClick={() => setAIProviderListError(null)} aria-label="dismiss">×</button>
             </div>
           )}
           {isReadonly ? (
             <div className="public-share-footer" data-testid="public-share-footer">
-              <span className="public-share-agent">
-                <AgentIdentityIcon
-                  iconUrl={publicAgentIdentity?.iconUrl}
-                  displayName={publicAgentIdentity?.displayName}
+              <span className="public-share-ai-provider">
+                <AIProviderIdentityIcon
+                  iconUrl={publicAIProviderIdentity?.iconUrl}
+                  displayName={publicAIProviderIdentity?.displayName}
                   shareInfo={shareToken ? { shareToken } : null}
-                  className="public-share-agent-icon"
+                  className="public-share-ai-provider-icon"
                 />
-                <span>{publicAgentIdentity?.displayName || t('chat.unknownAgent')}</span>
+                <span>{publicAIProviderIdentity?.displayName || t('chat.unknownAIProvider')}</span>
               </span>
               <span className="public-share-divider" aria-hidden />
               <span className="public-share-status">
@@ -1779,16 +1779,16 @@ export function JobChat(props: JobChatProps) {
             // stream (ensureEventStreamReady, 15s timeout) and surfaces errors,
             // so the composer stays editable and only the run is gated.
             //
-            // activeAgentBlock DOES disable the composer: a session whose Agent
+            // activeAIProviderBlock DOES disable the composer: a session whose AI Provider
             // was deleted (or no longer resolves) cannot execute anymore.
-            disabled={initialDispatchPending || !!activeAgentBlock || (isGraph && !(activeSessionId && endedSessionIds.has(activeSessionId)))}
+            disabled={initialDispatchPending || !!activeAIProviderBlock || (isGraph && !(activeSessionId && endedSessionIds.has(activeSessionId)))}
             readOnly={!canExecuteJobs}
-            placeholder={activeAgentBlockHint ?? (isGraph && !(activeSessionId && endedSessionIds.has(activeSessionId)) ? 'Graph workflow run' : !canExecuteJobs ? 'Read-only mode' : undefined)}
+            placeholder={activeAIProviderBlockHint ?? (isGraph && !(activeSessionId && endedSessionIds.has(activeSessionId)) ? 'Graph workflow run' : !canExecuteJobs ? 'Read-only mode' : undefined)}
             localHistoryKey={`${workspaceId || 'default'}`}
             localDraftKey={principal ? `user:${encodeURIComponent(principal.user.id)}:job:${encodeURIComponent(jobId || existingJobId)}` : undefined}
             totalTokens={totalTokens}
             tokenUsageEstimated={tokenUsageEstimated}
-            usageAgentType={usageAgentType}
+            usageAIProviderType={usageAIProviderType}
             usageRefreshKey={lastJobFinishedAt}
             canReadStats={canReadStats}
             roundStartedAt={interactiveAccumulatedMs > 0 ? undefined : roundStartedAt}
@@ -1803,8 +1803,8 @@ export function JobChat(props: JobChatProps) {
               graphAggregateDuration?.runningStartedAts ??
               (interactiveAccumulatedMs > 0 && isLoading && roundStartedAt ? [roundStartedAt] : undefined)
             }
-            agents={agents}
-            selectedAgentIndex={selectedAgentIndex}
+            aiProviders={aiProviders}
+            selectedAIProviderIndex={selectedAIProviderIndex}
             workdir={workdir}
             canReadFiles={canReadFiles}
             workspaceTitle={workspaceTitle}
@@ -1824,10 +1824,10 @@ export function JobChat(props: JobChatProps) {
               });
             } : undefined}
             canQueueWhileRunning={!isGraph && canExecuteJobs}
-            onSelectModel={selectedAgent?.models ? handleSelectModel : undefined}
-            onSelectMode={selectedAgent?.modes ? handleSelectMode : undefined}
-            onSelectThoughtLevel={selectedAgent?.thoughtLevels ? handleSelectThoughtLevel : undefined}
-            favoriteModelIds={prefsForAgent(agentPrefs, selectedAgent)?.favorite_model_ids}
+            onSelectModel={selectedAIProvider?.models ? handleSelectModel : undefined}
+            onSelectMode={selectedAIProvider?.modes ? handleSelectMode : undefined}
+            onSelectThoughtLevel={selectedAIProvider?.thoughtLevels ? handleSelectThoughtLevel : undefined}
+            favoriteModelIds={prefsForAIProvider(aiProviderPrefs, selectedAIProvider)?.favorite_model_ids}
             overrideModelId={hasUserSelected ? undefined : sessionModelId}
             overrideModeId={hasUserSelectedMode ? undefined : sessionACPMode}
             overrideThoughtLevelId={hasUserSelectedThoughtLevel ? undefined : sessionACPThoughtLevel}
@@ -1857,11 +1857,11 @@ export function JobChat(props: JobChatProps) {
           document.body
         )}
 
-        {canWriteFiles && agentsEditorOpen && workdir && createPortal(
-          <AgentsLocalEditor
+        {canWriteFiles && instructionsEditorOpen && workdir && createPortal(
+          <WorkspaceInstructionsEditor
             workdir={workdir}
             jobId={jobId || undefined}
-            onClose={() => setAgentsEditorOpen(false)}
+            onClose={() => setInstructionsEditorOpen(false)}
           />,
           document.body
         )}

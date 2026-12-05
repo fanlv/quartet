@@ -28,9 +28,9 @@ func IsBenignCloseErr(err error) bool {
 		errors.Is(err, os.ErrClosed) || errors.Is(err, io.ErrClosedPipe)
 }
 
-// IsSessionAlreadyLoaded reports whether err is an ACP agent's rejection of a
+// IsSessionAlreadyLoaded reports whether err is an ACP AI Provider's rejection of a
 // session/resume|load issued for a session that is still loaded in the live
-// subprocess. Some agents implement resume/load as a cold-restore-only
+// subprocess. Some AI Providers implement resume/load as a cold-restore-only
 // operation (valid on a fresh connection / after a process restart) and answer
 // with a JSON-RPC error whose payload says the session is "already loaded" when
 // the target is still resident in memory. On a live connection that rejection
@@ -73,7 +73,7 @@ type sessionConfigOption struct {
 	Options      stdjson.RawMessage `json:"options"`
 }
 
-// PromptStopReason is the terminal state returned by an ACP agent for one
+// PromptStopReason is the terminal state returned by an ACP AI Provider for one
 // prompt turn. Keep the SDK value behind this package boundary so service
 // layers do not need to import the protocol SDK directly.
 type PromptStopReason string
@@ -107,7 +107,7 @@ type PromptResult struct {
 // avoiding SDK types leaking into higher service layers.
 type SessionConfigSelect struct {
 	// ConfigID is the ACP config option id (e.g. "reasoning_effort") used to
-	// set this value through SetSessionConfigOption. May be empty for agents
+	// set this value through SetSessionConfigOption. May be empty for AI Providers
 	// that omit it.
 	ConfigID     string
 	CurrentValue string
@@ -121,7 +121,7 @@ type SessionConfigSelectItem struct {
 }
 
 // ModelConfigSelect returns the model selector carried in ConfigOptions.
-// Some ACP agents expose model choices there instead of filling Models.
+// Some ACP AI Providers expose model choices there instead of filling Models.
 func (r *SessionResponse) ModelConfigSelect() *SessionConfigSelect {
 	if sel := r.configSelect("model"); sel != nil {
 		return sel
@@ -132,7 +132,7 @@ func (r *SessionResponse) ModelConfigSelect() *SessionConfigSelect {
 }
 
 // ModeConfigSelect returns the mode selector carried in ConfigOptions.
-// Some ACP agents expose mode choices there instead of filling Modes.
+// Some ACP AI Providers expose mode choices there instead of filling Modes.
 func (r *SessionResponse) ModeConfigSelect() *SessionConfigSelect {
 	return r.configSelect("mode")
 }
@@ -158,7 +158,7 @@ func (r *SessionResponse) configSelect(category string) *SessionConfigSelect {
 	return nil
 }
 
-// configSelectAt handles agents that omit the category.
+// configSelectAt handles AI Providers that omit the category.
 func (r *SessionResponse) configSelectAt(index int) *SessionConfigSelect {
 	if r == nil || index < 0 || index >= len(r.ConfigOptions) {
 		return nil
@@ -230,7 +230,7 @@ func (c *Conn) LoadSession(ctx context.Context, sessionID, workdir string) (*Ses
 	return &resp, nil
 }
 
-// SupportsResume reports whether the agent advertised the
+// SupportsResume reports whether the AI Provider advertised the
 // sessionCapabilities.resume capability during initialize. When true, the
 // reconnect path can use ResumeSession instead of LoadSession to restore the
 // session without replaying conversation history.
@@ -271,7 +271,7 @@ func (c *Conn) ResumeSession(ctx context.Context, sessionID, workdir string) (*S
 // safely recorded as the connection's active prompt session. Callers install
 // a stream handler AFTER acquiring the slot so that residue updates from the
 // previous (cancelled) prompt cannot reach the new handler — see the race
-// discussion in backend/services/agent/acp/agent.go.Run.
+// discussion in backend/services/aiprovider/acp/ai_provider.go.Run.
 type PromptSlot struct {
 	conn     *Conn
 	sid      SessionID
@@ -285,13 +285,13 @@ type PromptSlot struct {
 //
 // cancelActivePromptTimeout only bounds the SessionCancel RPC itself; waiting
 // for the previous prompt to release promptSem is governed by ctx. In the
-// service path, ACPAgent.runSem ensures the previous Run has already unwound
+// service path, ACPAIProvider.runSem ensures the previous Run has already unwound
 // its handler cleanup before the next Run reaches this method.
 //
 // Splitting slot acquisition from prompt send lets callers install a stream
 // handler in the interval between "old prompt released the slot" and
 // "subprocess receives new prompt text", closing the residue-delivery race
-// described in ACPAgent.Run.
+// described in ACPAIProvider.Run.
 func (c *Conn) AcquirePromptSlot(ctx context.Context, sessionID SessionID) (*PromptSlot, error) {
 	// Cancel the previous prompt under a bounded timeout decoupled from the
 	// caller's ctx — using context.Background() here used to let a stuck
@@ -323,7 +323,7 @@ func (s *PromptSlot) Release() {
 }
 
 // SendPrompt sends the prompt text on the held slot and blocks until the
-// agent finishes the turn. The terminal response is returned to the caller:
+// AI Provider finishes the turn. The terminal response is returned to the caller:
 // a successful JSON-RPC exchange can still represent an incomplete turn
 // (cancelled, max_tokens, refusal, and so on). Must be called after
 // AcquirePromptSlot and before Release.

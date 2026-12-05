@@ -7,7 +7,7 @@
 | 维度 | 单用户（现状） | 多用户 |
 |---|---|---|
 | 监听地址 | `0.0.0.0:8090` | `127.0.0.1:8090`（反代后端绑定本地；由 Nginx/Caddy 监听 HTTPS 对外） |
-| 认证 | 环境变量 `X_AGENT_AUTH` + 请求头 `X-AGENT-AUTH` | JWT（`QUARTET_JWT_SECRET`） |
+| 认证 | 共享密钥环境变量与请求头 | JWT（`QUARTET_JWT_SECRET`） |
 | 存储 | 纯文件 | 文件 + SQLite |
 | 进程数 | 1 | 1（同一进程服务所有用户） |
 | 反向代理 | 不需要 | 建议 Nginx/Caddy 前置（HTTPS、限流） |

@@ -24,7 +24,7 @@ type Service interface {
 	Get(id string) (*model.Workspace, bool)
 	List() []*model.Workspace
 	Patch(id string, expectedVersion uint64, patch Patch) (*model.Workspace, error)
-	ClearAgentDefaults(agentID string) error
+	ClearAIProviderDefaults(aiProviderID string) error
 	SetFavorite(id string, favorite bool) (*model.Workspace, error)
 	Reorder(ids []string) error
 	Revision() uint64
@@ -63,11 +63,11 @@ var ErrVersionConflict = errors.New("workspace has been modified")
 // Patch contains only fields the caller explicitly owns. Nil leaves a field
 // unchanged; a non-nil empty string clears an optional field.
 type Patch struct {
-	Title        *string
-	Description  *string
-	Workdir      *string
-	DefaultAgent *string
-	DefaultModel *string
+	Title             *string
+	Description       *string
+	Workdir           *string
+	DefaultAIProvider *string
+	DefaultModel      *string
 }
 
 type serviceImpl struct {
@@ -272,8 +272,8 @@ func (s *serviceImpl) Patch(id string, expectedVersion uint64, patch Patch) (*mo
 		}
 		updated.Workdir = *patch.Workdir
 	}
-	if patch.DefaultAgent != nil {
-		updated.DefaultAgent = strings.TrimSpace(*patch.DefaultAgent)
+	if patch.DefaultAIProvider != nil {
+		updated.DefaultAIProvider = strings.TrimSpace(*patch.DefaultAIProvider)
 	}
 	if patch.DefaultModel != nil {
 		updated.DefaultModel = strings.TrimSpace(*patch.DefaultModel)
@@ -304,8 +304,8 @@ func (s *serviceImpl) Patch(id string, expectedVersion uint64, patch Patch) (*mo
 	if patch.Workdir != nil {
 		cur.Workdir = updated.Workdir
 	}
-	if patch.DefaultAgent != nil {
-		cur.DefaultAgent = updated.DefaultAgent
+	if patch.DefaultAIProvider != nil {
+		cur.DefaultAIProvider = updated.DefaultAIProvider
 	}
 	if patch.DefaultModel != nil {
 		cur.DefaultModel = updated.DefaultModel
@@ -317,16 +317,16 @@ func (s *serviceImpl) Patch(id string, expectedVersion uint64, patch Patch) (*mo
 	return cloneWorkspace(updated), nil
 }
 
-// ClearAgentDefaults removes a deleted Agent from every workspace preference.
+// ClearAIProviderDefaults removes a deleted AI Provider from every workspace preference.
 // It only owns the two preference fields, so an unrelated stale/missing
-// workdir cannot block Agent deletion.
-func (s *serviceImpl) ClearAgentDefaults(agentID string) error {
-	agentID = strings.TrimSpace(agentID)
-	if agentID == "" {
+// workdir cannot block AI Provider deletion.
+func (s *serviceImpl) ClearAIProviderDefaults(aiProviderID string) error {
+	aiProviderID = strings.TrimSpace(aiProviderID)
+	if aiProviderID == "" {
 		return nil
 	}
 	for _, listed := range s.List() {
-		if listed.DefaultAgent != agentID {
+		if listed.DefaultAIProvider != aiProviderID {
 			continue
 		}
 		mu := s.lockFor(listed.ID)
@@ -334,26 +334,26 @@ func (s *serviceImpl) ClearAgentDefaults(agentID string) error {
 
 		s.mu.RLock()
 		current, ok := s.workspaces[listed.ID]
-		if !ok || current == nil || current.Deleted || current.DefaultAgent != agentID {
+		if !ok || current == nil || current.Deleted || current.DefaultAIProvider != aiProviderID {
 			s.mu.RUnlock()
 			mu.Unlock()
 			continue
 		}
 		updated := cloneWorkspace(current)
 		s.mu.RUnlock()
-		updated.DefaultAgent = ""
+		updated.DefaultAIProvider = ""
 		updated.DefaultModel = ""
 		updated.Version++
 		updated.UpdatedAt = time.Now()
 		if err := s.repo.Save(updated.ID, updated); err != nil {
 			mu.Unlock()
-			return fmt.Errorf("clear deleted Agent %s from workspace %s defaults: %w", agentID, listed.ID, err)
+			return fmt.Errorf("clear deleted AI Provider %s from workspace %s defaults: %w", aiProviderID, listed.ID, err)
 		}
 
 		s.mu.Lock()
 		current, ok = s.workspaces[listed.ID]
-		if ok && current != nil && !current.Deleted && current.DefaultAgent == agentID {
-			current.DefaultAgent = ""
+		if ok && current != nil && !current.Deleted && current.DefaultAIProvider == aiProviderID {
+			current.DefaultAIProvider = ""
 			current.DefaultModel = ""
 			current.Version = updated.Version
 			current.UpdatedAt = updated.UpdatedAt

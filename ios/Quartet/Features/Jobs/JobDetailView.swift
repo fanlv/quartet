@@ -46,8 +46,8 @@ struct JobDetailView: View {
             }
         }
         .task {
-            if model.agentCatalogSnapshot.isEmpty {
-                await model.refreshAgentCatalog()
+            if model.aiProviderCatalogSnapshot.isEmpty {
+                await model.refreshAIProviderCatalog()
             }
         }
         .task { await load() }
@@ -78,7 +78,7 @@ struct JobDetailView: View {
             Button("关闭", role: .cancel) {}
             Button("停止 \(summary.displayTitle)", role: .destructive) { Task { await stop() } }
         } message: {
-            Text("正在执行的 Agent 或工作流将收到停止请求。")
+            Text("正在执行的 AI 提供商或工作流将收到停止请求。")
         }
     }
 
@@ -137,10 +137,10 @@ struct JobDetailView: View {
             DetailRow(label: "JOB ID", value: detail.id)
             DetailRow(label: "WORKSPACE", value: detail.workspaceId)
             DetailRow(label: "SCHEDULE", value: detail.scheduleId ?? summary.scheduleId ?? "—")
-            DetailRow(label: "MODEL", value: AgentConfigurationDisplay.modelName(
+            DetailRow(label: "MODEL", value: AIProviderConfigurationDisplay.modelName(
                 detail.firstModelId ?? summary.modelId,
-                agentReference: detail.initialAgentId ?? summary.agentId,
-                agents: model.agentCatalogSnapshot
+                aiProviderReference: detail.initialAIProviderId ?? summary.aiProviderId,
+                aiProviders: model.aiProviderCatalogSnapshot
             ) ?? "—")
             DetailRow(label: "STATUS", value: statusLabel(graphState?.status ?? detail.status))
             DetailRow(label: "WORKDIR", value: detail.workdir ?? "—")

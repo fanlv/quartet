@@ -266,7 +266,7 @@ func (s *serviceImpl) StepStopRun(ctx context.Context, runID, reason string) (*m
 	return s.signalAndSnapshot(ctx, runID, controlSignal{kind: ctrlStepStop, reason: orDefault(reason, "step-stopped by user")})
 }
 
-// SessionStopRun stops before the next Agent node that needs a new session.
+// SessionStopRun stops before the next AI Provider node that needs a new session.
 func (s *serviceImpl) SessionStopRun(ctx context.Context, runID, reason string) (*model.GraphRun, error) {
 	return s.signalAndSnapshot(ctx, runID, controlSignal{kind: ctrlSessionStop, reason: orDefault(reason, "session-stopped by user")})
 }
@@ -464,7 +464,7 @@ func (s *serviceImpl) relaunchResumableRunLocked(ctx context.Context, lifecycle 
 	}
 	rb := newResumeBuilder(cfg, instances, edges, vars, loopState)
 	rb.resetResettable()
-	releaseAgentLeases, err := validateResumableAgentBindings(
+	releaseAIProviderLeases, err := validateResumableAIProviderBindings(
 		ctx,
 		run,
 		rb.instances,
@@ -478,7 +478,7 @@ func (s *serviceImpl) relaunchResumableRunLocked(ctx context.Context, lifecycle 
 	leasesReleased := false
 	defer func() {
 		if !leasesReleased {
-			releaseAgentLeases()
+			releaseAIProviderLeases()
 		}
 	}()
 
@@ -528,14 +528,14 @@ func (s *serviceImpl) relaunchResumableRunLocked(ctx context.Context, lifecycle 
 		}
 	}
 
-	releaseAgentLeases()
+	releaseAIProviderLeases()
 	leasesReleased = true
 	launched = true
 	go s.runGraph(runCtx, runID, runner, jobs, true, handle)
 	return run, nil
 }
 
-func validateResumableAgentBindings(
+func validateResumableAIProviderBindings(
 	ctx context.Context,
 	run *model.GraphRun,
 	surviving map[string]model.GraphInstanceState,
@@ -544,9 +544,9 @@ func validateResumableAgentBindings(
 	runner Runner,
 ) (func(), error) {
 	releaseAll := func() {}
-	bindingResolver, hasBindingResolver := runner.(AgentBindingLeaseResolver)
-	sessionResolver, hasSessionResolver := runner.(AgentSessionLeaseResolver)
-	legacyResolver, hasLegacyResolver := runner.(LegacyAgentBindingResolver)
+	bindingResolver, hasBindingResolver := runner.(AIProviderBindingLeaseResolver)
+	sessionResolver, hasSessionResolver := runner.(AIProviderSessionLeaseResolver)
+	legacyResolver, hasLegacyResolver := runner.(LegacyAIProviderBindingResolver)
 	if !hasBindingResolver && !hasSessionResolver {
 		return releaseAll, nil
 	}
@@ -562,16 +562,16 @@ func validateResumableAgentBindings(
 	}
 	validatedBindings := make(map[string]bool)
 	validatedSessions := make(map[string]bool)
-	validateBinding := func(binding *model.AgentRuntimeBinding, nodeID string) error {
+	validateBinding := func(binding *model.AIProviderRuntimeBinding, nodeID string) error {
 		if binding == nil || validatedBindings[binding.RuntimeKey] || !hasBindingResolver {
 			return nil
 		}
-		release, err := bindingResolver.ValidateAgentBindingWithLease(ctx, *binding)
+		release, err := bindingResolver.ValidateAIProviderBindingWithLease(ctx, *binding)
 		if err != nil {
 			return fmt.Errorf(
-				"Graph node %q AgentID %q revision %q cannot resume: %w",
+				"Graph node %q AIProviderID %q revision %q cannot resume: %w",
 				nodeID,
-				binding.AgentID,
+				binding.AIProviderID,
 				binding.Revision,
 				err,
 			)
@@ -584,7 +584,7 @@ func validateResumableAgentBindings(
 		if sessionID == "" || validatedSessions[sessionID] || !hasSessionResolver {
 			return nil
 		}
-		release, err := sessionResolver.ValidateSessionAgentWithLease(ctx, sessionID)
+		release, err := sessionResolver.ValidateSessionAIProviderWithLease(ctx, sessionID)
 		if err != nil {
 			return fmt.Errorf("Graph node %q session %q cannot resume: %w", nodeID, sessionID, err)
 		}
@@ -614,7 +614,7 @@ func validateResumableAgentBindings(
 		}
 	}
 	for _, node := range cfg.Nodes {
-		if !isAgent(node.Type) || node.Config.SessionStrategy == model.GraphSessionStrategyInherit {
+		if !isAIProvider(node.Type) || node.Config.SessionStrategy == model.GraphSessionStrategyInherit {
 			continue
 		}
 		versions := map[int]bool{}
@@ -627,15 +627,15 @@ func validateResumableAgentBindings(
 			versions[run.CurrentVersion] = true
 		}
 		for version := range versions {
-			binding := agentBindingForNodeVersion(run, node.ID, version)
+			binding := aiProviderBindingForNodeVersion(run, node.ID, version)
 			if binding == nil && hasLegacyResolver {
-				legacy, err := legacyResolver.ResolveLegacyAgentBinding(ctx, node.Config.AgentType)
+				legacy, err := legacyResolver.ResolveLegacyAIProviderBinding(ctx, node.Config.AIProviderType)
 				if err != nil {
 					releaseAll()
 					return func() {}, fmt.Errorf(
-						"Graph node %q Agent %q cannot resume version %d: %w",
+						"Graph node %q AI Provider %q cannot resume version %d: %w",
 						node.ID,
-						node.Config.AgentType,
+						node.Config.AIProviderType,
 						version,
 						err,
 					)
@@ -645,9 +645,9 @@ func validateResumableAgentBindings(
 			if binding == nil {
 				releaseAll()
 				return func() {}, fmt.Errorf(
-					"Graph node %q Agent %q cannot resume version %d: runtime binding is missing",
+					"Graph node %q AI Provider %q cannot resume version %d: runtime binding is missing",
 					node.ID,
-					node.Config.AgentType,
+					node.Config.AIProviderType,
 					version,
 				)
 			}
@@ -670,7 +670,7 @@ func possibleInheritedSessionSources(
 	var pending []string
 	for _, node := range cfg.Nodes {
 		nodes[node.ID] = node
-		if isAgent(node.Type) &&
+		if isAIProvider(node.Type) &&
 			node.Config.SessionStrategy == model.GraphSessionStrategyInherit &&
 			nodeMayExecuteOnResume(node, cfg, surviving, retryVersions) {
 			pending = append(pending, node.ID)
@@ -767,7 +767,7 @@ func retryInstanceNodeID(key string) string {
 	return key
 }
 
-func agentBindingForNodeVersion(run *model.GraphRun, nodeID string, targetVersion int) *model.AgentRuntimeBinding {
+func aiProviderBindingForNodeVersion(run *model.GraphRun, nodeID string, targetVersion int) *model.AIProviderRuntimeBinding {
 	if run == nil {
 		return nil
 	}
@@ -775,23 +775,23 @@ func agentBindingForNodeVersion(run *model.GraphRun, nodeID string, targetVersio
 		if candidate.Version != targetVersion {
 			continue
 		}
-		if binding := bindingFromGraphSnapshot(candidate.AgentSnapshots[nodeID]); binding != nil {
+		if binding := bindingFromGraphSnapshot(candidate.AIProviderSnapshots[nodeID]); binding != nil {
 			return binding
 		}
 	}
-	return bindingFromGraphSnapshot(run.BaseSnapshot.AgentSnapshots[nodeID])
+	return bindingFromGraphSnapshot(run.BaseSnapshot.AIProviderSnapshots[nodeID])
 }
 
-func bindingFromGraphSnapshot(snapshot model.GraphAgentSnapshot) *model.AgentRuntimeBinding {
-	if snapshot.AgentID == "" || snapshot.Revision == "" ||
+func bindingFromGraphSnapshot(snapshot model.GraphAIProviderSnapshot) *model.AIProviderRuntimeBinding {
+	if snapshot.AIProviderID == "" || snapshot.Revision == "" ||
 		snapshot.RuntimeKey == "" || snapshot.Definition.ACPProgram == "" {
 		return nil
 	}
-	return &model.AgentRuntimeBinding{
-		AgentID:    snapshot.AgentID,
-		Revision:   snapshot.Revision,
-		RuntimeKey: snapshot.RuntimeKey,
-		Definition: snapshot.Definition,
+	return &model.AIProviderRuntimeBinding{
+		AIProviderID: snapshot.AIProviderID,
+		Revision:     snapshot.Revision,
+		RuntimeKey:   snapshot.RuntimeKey,
+		Definition:   snapshot.Definition,
 	}
 }
 

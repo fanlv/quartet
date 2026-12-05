@@ -10,9 +10,9 @@ import (
 	"github.com/fanlv/quartet/backend/types/model"
 )
 
-// agentType is the library tag this CLI manages. create forces it; update and
+// cliWorkflowType is the library tag this CLI manages. create forces it; update and
 // delete refuse to touch anything else.
-const agentType = model.GraphWorkflowTypeAgent
+const cliWorkflowType = model.GraphWorkflowTypeCLI
 
 // libTypeOrDefault normalizes a workflow's library type: workflows written
 // before the type tag existed carry an empty type and count as user-authored.
@@ -23,7 +23,7 @@ func libTypeOrDefault(t model.GraphWorkflowType) model.GraphWorkflowType {
 	return t
 }
 
-// cmdCreate creates a new workflow, always tagged type=agent.
+// cmdCreate creates a new workflow, always tagged type=cli.
 func cmdCreate(args []string) error {
 	fs := flag.NewFlagSet("create", flag.ContinueOnError)
 	name := fs.String("name", "", "workflow name (required)")
@@ -31,7 +31,7 @@ func cmdCreate(args []string) error {
 	workspace := fs.String("workspace", "", "workspace ID to bind (optional)")
 	configFile := fs.String("config-file", "", "path to GraphConfig JSON; reads stdin when omitted or '-'")
 	fs.Usage = usageFor("workflow", fs, "create --name <name> [--description <d>] [--workspace <id>] [--config-file <path>]",
-		"Create a workflow in the agent library. The config JSON may be a bare GraphConfig or a {\"config\": {...}} wrapper.")
+		"Create a workflow in the CLI-managed library. The config JSON may be a bare GraphConfig or a {\"config\": {...}} wrapper.")
 	if err := parseFlagsNoArgs(fs, args); err != nil {
 		return err
 	}
@@ -48,7 +48,7 @@ func cmdCreate(args []string) error {
 	resp, err := newClient().createWorkflow(ctx, &model.CreateGraphWorkflowRequest{
 		Name:        *name,
 		Description: *desc,
-		Type:        agentType,
+		Type:        cliWorkflowType,
 		WorkspaceID: *workspace,
 		Config:      *cfg,
 	})
@@ -62,20 +62,20 @@ func cmdCreate(args []string) error {
 	return printJSON(resp.Workflow)
 }
 
-// cmdList lists workflows, filtered by library type (default agent).
+// cmdList lists workflows, filtered by library type (default AI Provider).
 func cmdList(args []string) error {
 	fs := flag.NewFlagSet("list", flag.ContinueOnError)
-	typeFilter := fs.String("type", string(agentType), "library filter: user | agent | all")
+	typeFilter := fs.String("type", string(cliWorkflowType), "library filter: user | cli | all")
 	asJSON := fs.Bool("json", false, "print the raw summary list as JSON")
-	fs.Usage = usageFor("workflow", fs, "list [--type user|agent|all] [--json]",
-		"List workflow summaries. Defaults to the agent library.")
+	fs.Usage = usageFor("workflow", fs, "list [--type user|cli|all] [--json]",
+		"List workflow summaries. Defaults to the CLI-managed library.")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	switch *typeFilter {
-	case "user", "agent", "all":
+	case "user", "cli", "all":
 	default:
-		return fmt.Errorf("--type must be one of: user, agent, all (got %q)", *typeFilter)
+		return fmt.Errorf("--type must be one of: user, cli, all (got %q)", *typeFilter)
 	}
 
 	ctx := context.Background()
@@ -127,7 +127,7 @@ func cmdGet(args []string) error {
 	return printJSON(resp.Workflow)
 }
 
-// cmdUpdate updates an agent-library workflow. It first fetches the target to
+// cmdUpdate updates a CLI-managed workflow. It first fetches the target to
 // (a) enforce the library boundary and (b) read updatedAt for the optimistic
 // lock the backend requires.
 func cmdUpdate(args []string) error {
@@ -136,7 +136,7 @@ func cmdUpdate(args []string) error {
 	desc := fs.String("description", "", "new description")
 	configFile := fs.String("config-file", "", "path to new GraphConfig JSON; reads stdin when '-'")
 	fs.Usage = usageFor("workflow", fs, "update <workflowId> [--name <n>] [--description <d>] [--config-file <path>]",
-		"Update an agent-library workflow. Only the flags you pass are changed. Refuses non-agent workflows.")
+		"Update a CLI-managed workflow. Only the flags you pass are changed. Requires a CLI-managed workflow.")
 	id, err := parseIDAndFlags(fs, args, "workflowId")
 	if err != nil {
 		return err
@@ -155,7 +155,7 @@ func cmdUpdate(args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := ensureAgentOwned(current.Workflow); err != nil {
+	if err := ensureCLIManaged(current.Workflow); err != nil {
 		return err
 	}
 
@@ -185,10 +185,10 @@ func cmdUpdate(args []string) error {
 	return printJSON(resp.Workflow)
 }
 
-// cmdDelete deletes an agent-library workflow after the same boundary check.
+// cmdDelete deletes a CLI-managed workflow after the same boundary check.
 func cmdDelete(args []string) error {
 	fs := flag.NewFlagSet("delete", flag.ContinueOnError)
-	fs.Usage = usageFor("workflow", fs, "delete <workflowId>", "Delete an agent-library workflow. Refuses non-agent workflows.")
+	fs.Usage = usageFor("workflow", fs, "delete <workflowId>", "Delete a CLI-managed workflow. Requires a CLI-managed workflow.")
 	id, err := parseIDAndFlags(fs, args, "workflowId")
 	if err != nil {
 		return err
@@ -200,7 +200,7 @@ func cmdDelete(args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := ensureAgentOwned(current.Workflow); err != nil {
+	if err := ensureCLIManaged(current.Workflow); err != nil {
 		return err
 	}
 
@@ -238,8 +238,8 @@ func cmdValidate(args []string) error {
 }
 
 // cmdRun launches a graph run for a saved workflow. Running is read-only with
-// respect to the workflow itself (it creates a new job), so the agent-library
-// boundary does not apply: both user and agent workflows may be launched.
+// respect to the workflow itself (it creates a new job), so the CLI-managed library
+// boundary does not apply: both user and AI Provider workflows may be launched.
 // Workspace and workdir default to whatever the workflow config binds, then
 // the backend's default workspace.
 func cmdRun(args []string) error {
@@ -273,14 +273,14 @@ func cmdRun(args []string) error {
 	})
 }
 
-// ensureAgentOwned enforces the library boundary: the CLI may only modify or
-// delete workflows in the agent library.
-func ensureAgentOwned(wf *model.GraphWorkflow) error {
+// ensureCLIManaged enforces the library boundary: the CLI may only modify or
+// delete workflows in the CLI-managed library.
+func ensureCLIManaged(wf *model.GraphWorkflow) error {
 	if wf == nil {
 		return fmt.Errorf("workflow not found")
 	}
-	if wf.Type != agentType {
-		return fmt.Errorf("refusing to modify workflow %s: it belongs to the %q library, not %q. The CLI may only change agent-library workflows", wf.ID, libTypeOrDefault(wf.Type), agentType)
+	if wf.Type != cliWorkflowType {
+		return fmt.Errorf("refusing to modify workflow %s: it belongs to the %q library, not %q. The CLI may only change CLI-managed library workflows", wf.ID, libTypeOrDefault(wf.Type), cliWorkflowType)
 	}
 	return nil
 }
