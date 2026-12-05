@@ -62,8 +62,11 @@ struct JobChatView: View {
 
     @EnvironmentObject private var appModel: AppModel
     @Environment(\.scenePhase) private var scenePhase
-    @StateObject private var chat = ChatViewModel()
+    @Environment(\.mainTabBarInset) private var mainTabBarInset
+    @StateObject private var chat: ChatViewModel
     let route: ChatRoute
+    private let openHomeJobDetails: ((JobSummary) -> Void)?
+    private let onJobUnavailable: ((APIError) -> Void)?
     @State private var initialDetail: JobDetail?
 
     @State private var draft = ""
@@ -76,7 +79,6 @@ struct JobChatView: View {
     @State private var editingAttachmentIndex: Int?
     @State private var deferredImageEditError: APIError?
     @State private var confirmsStop = false
-    @State private var showsAttachmentMenu = false
     @State private var showsCameraPicker = false
     @State private var showsDocumentPicker = false
     @State private var showsMessageLibrary = false
@@ -112,8 +114,17 @@ struct JobChatView: View {
     @State private var webDestination: ChatWebDestination?
     @FocusState private var composerFocused: Bool
 
-    init(route: ChatRoute, initialDetail: JobDetail? = nil) {
+    init(
+        route: ChatRoute,
+        initialDetail: JobDetail? = nil,
+        chat: ChatViewModel? = nil,
+        openHomeJobDetails: ((JobSummary) -> Void)? = nil,
+        onJobUnavailable: ((APIError) -> Void)? = nil
+    ) {
         self.route = route
+        self.openHomeJobDetails = openHomeJobDetails
+        self.onJobUnavailable = onJobUnavailable
+        _chat = StateObject(wrappedValue: chat ?? ChatViewModel())
         _initialDetail = State(initialValue: initialDetail)
     }
 
@@ -121,45 +132,21 @@ struct JobChatView: View {
         let streamRequest = scenePhase == .active && appModel.phase == .connected
             ? StreamRequest(jobID: route.summary.id, connectionRevision: appModel.connectionRevision)
             : nil
-        VStack(spacing: 0) {
-            messageList
-            composer
-        }
-        .ignoresSafeArea(.container, edges: .bottom)
-        .background(QuartetTheme.canvas)
-        .font(.chat(.regular))
-        .quartetNavigationTitle(chat.title.isEmpty ? route.summary.displayTitle : chat.title)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                // 两颗按钮都走 plain style：工具栏默认按钮样式会在每个标签外再补一圈内边距，两颗挨在
-                // 一起时中间被撑出很大的空隙，同时把居中标题的可用宽度挤掉。plain 之后横向尺寸完全由
-                // 下面的 frame 决定，44pt 高的触摸区域照旧保留。图标字号取全局刻度而不是聊天页那档
-                // 缩小刻度，否则会比同一条导航栏上的返回箭头和标题小一圈。
-                HStack(spacing: 0) {
-                    TerminalToolbarButton(target: .job(id: route.summary.id), identifier: "chat-terminal")
-
-                    WorkspaceDirectoryToolbarButton(
-                        workspaceTitle: workspaceName ?? route.summary.workspaceId ?? "工作空间".localizedForApp,
-                        workspaceRoot: workspaceWorkdir,
-                        identifier: "chat-workspace-files"
-                    )
-
-                    NavigationLink {
-                        JobDetailView(summary: currentJobSummary)
-                    } label: {
-                        Image(systemName: "info.circle")
-                            .font(.quartet(.regular, weight: .semibold))
-                            .foregroundStyle(QuartetTheme.accent)
-                            .frame(width: 30, height: 44)
-                            .contentShape(Rectangle())
+        Group {
+            if openHomeJobDetails != nil {
+                chatContent
+                    .mainTabBarBottomInset(mainTabBarInset)
+            } else {
+                chatContent
+                    .ignoresSafeArea(.container, edges: .bottom)
+                    .quartetNavigationTitle(chatTitle)
+                    .toolbar {
+                        ToolbarItem(placement: .topBarTrailing) { jobActions }
+                            .sharedBackgroundVisibility(.hidden)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Job 详情")
-                }
+                    .quartetPlainNavigationBackButton()
             }
-            .sharedBackgroundVisibility(.hidden)
         }
-        .quartetPlainNavigationBackButton()
         .onAppear {
             restorePersistentDraft()
         }
@@ -183,7 +170,7 @@ struct JobChatView: View {
                 let client = try appModel.apiClient()
                 let detail = initialDetail
                 initialDetail = nil
-                await chat.start(route: route, client: client, initialDetail: detail)
+                await chat.start(route: route, client: client, initialDetail: detail, onJobUnavailable: onJobUnavailable)
             } catch {
                 appModel.present(error)
             }
@@ -343,6 +330,60 @@ struct JobChatView: View {
             }
             .quartetSheetStyle()
         }
+    }
+
+    private var chatTitle: String {
+        chat.title.isEmpty ? route.summary.displayTitle : chat.title
+    }
+
+    private var chatContent: some View {
+        VStack(spacing: 0) {
+            if openHomeJobDetails != nil {
+                HStack(spacing: 8) {
+                    Text(chatTitle)
+                        .font(.quartet(.regular, weight: .semibold))
+                        .lineLimit(1)
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("home-conversation-title")
+                    Spacer(minLength: 0)
+                    jobActions
+                }
+                .padding(.horizontal, 16)
+            }
+            messageList
+            composer
+        }
+        .background(QuartetTheme.canvas)
+        .font(.chat(.regular))
+    }
+
+    private var jobActions: some View {
+        HStack(spacing: 0) {
+            TerminalToolbarButton(target: .job(id: route.summary.id), identifier: "chat-terminal")
+            WorkspaceDirectoryToolbarButton(
+                workspaceTitle: workspaceName ?? route.summary.workspaceId ?? "工作空间".localizedForApp,
+                workspaceRoot: workspaceWorkdir,
+                identifier: "chat-workspace-files"
+            )
+            Group {
+                if let openHomeJobDetails {
+                    Button { openHomeJobDetails(currentJobSummary) } label: { jobDetailsIcon }
+                        .accessibilityIdentifier("home-job-details")
+                } else {
+                    NavigationLink { JobDetailView(summary: currentJobSummary) } label: { jobDetailsIcon }
+                }
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Job 详情")
+        }
+    }
+
+    private var jobDetailsIcon: some View {
+        Image(systemName: "info.circle")
+            .font(.quartet(.regular, weight: .semibold))
+            .foregroundStyle(QuartetTheme.accent)
+            .frame(width: openHomeJobDetails == nil ? 30 : 44, height: 44)
+            .contentShape(Rectangle())
     }
 
     private var currentJobSummary: JobSummary {
@@ -750,7 +791,7 @@ struct JobChatView: View {
                 )
             }
 
-            VStack(spacing: 0) {
+            ChatComposerCard {
                 if !pendingAttachments.isEmpty {
                     ChatPendingAttachmentStrip(
                         uploads: pendingAttachments,
@@ -775,18 +816,7 @@ struct JobChatView: View {
                     .accessibilityElement(children: .combine)
                 }
 
-                TextField(
-                    "继续对话…", text: $draft,
-                    prompt: Text("继续对话…").foregroundColor(QuartetTheme.secondaryText),
-                    axis: .vertical
-                )
-                    .font(.chat(.reading))
-                    .lineLimit(1...6)
-                    .focused($composerFocused)
-                    .padding(.horizontal, 15)
-                    .padding(.vertical, 14)
-                    .frame(minHeight: 54, alignment: .topLeading)
-                    .accessibilityIdentifier("chat-composer")
+                ChatComposerInput(placeholder: "继续对话…", text: $draft, focus: $composerFocused)
 
                 Divider()
                     .overlay(QuartetTheme.divider.opacity(0.7))
@@ -805,59 +835,20 @@ struct JobChatView: View {
                         loadSentMessageHistory()
                         showsMessageLibrary = true
                     } label: {
-                        Image(systemName: "clock.arrow.circlepath")
-                            .font(.chat(.compact, weight: .semibold))
-                            .foregroundStyle(QuartetTheme.secondaryText)
-                            .frame(width: 30, height: 30)
-                            .background(QuartetTheme.elevated, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        ChatComposerActionIcon(icon: "clock.arrow.circlepath")
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("预置消息与历史")
                     .accessibilityHint("打开后可从分组列表中选择")
                     .accessibilityIdentifier("chat-message-history")
 
-                    Button {
-                        composerFocused = false
-                        showsAttachmentMenu = true
-                    } label: {
-                        Image(systemName: "plus")
-                            .font(.chat(.compact, weight: .bold))
-                            .foregroundStyle(hasPendingAttachment ? QuartetTheme.accent : QuartetTheme.secondaryText)
-                            .frame(width: 30, height: 30)
-                            .background(QuartetTheme.elevated, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("更多附件来源")
-                    .accessibilityIdentifier("chat-attachment-menu")
-                    .popover(
-                        isPresented: $showsAttachmentMenu,
-                        attachmentAnchor: .rect(.bounds),
-                        arrowEdge: .bottom
-                    ) {
-                        AttachmentSourcePopover(
-                            onPhotoLibrary: {
-                                showsAttachmentMenu = false
-                                Task { @MainActor in
-                                    await Task.yield()
-                                    showsPhotoPicker = true
-                                }
-                            },
-                            onCamera: {
-                                showsAttachmentMenu = false
-                                Task { @MainActor in
-                                    await Task.yield()
-                                    requestCameraAccess()
-                                }
-                            },
-                            onFile: {
-                                showsAttachmentMenu = false
-                                Task { @MainActor in
-                                    await Task.yield()
-                                    showsDocumentPicker = true
-                                }
-                            }
-                        )
-                    }
+                    ChatComposerAttachmentButton(
+                        hasAttachments: hasPendingAttachment,
+                        dismissKeyboard: { composerFocused = false },
+                        onPhotoLibrary: { showsPhotoPicker = true },
+                        onCamera: requestCameraAccess,
+                        onFile: { showsDocumentPicker = true }
+                    )
 
                     if chat.isRunning {
                         Button(role: .destructive) {
@@ -882,14 +873,12 @@ struct JobChatView: View {
                         composerFocused = false
                         enqueueDraft()
                     } label: {
-                        Image(systemName: "arrow.up")
-                            .font(.chat(.compact, weight: .bold))
-                            .foregroundStyle(sendDisabled ? QuartetTheme.secondaryText : QuartetTheme.onAccent)
-                            .frame(width: 30, height: 30)
-                            .background(
-                                sendDisabled ? QuartetTheme.elevated : QuartetTheme.accent,
-                                in: RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            )
+                        ChatComposerActionIcon(
+                            icon: "arrow.up",
+                            foreground: sendDisabled ? QuartetTheme.secondaryText : QuartetTheme.onAccent,
+                            background: sendDisabled ? QuartetTheme.elevated : QuartetTheme.accent,
+                            weight: .bold
+                        )
                     }
                     .buttonStyle(.plain)
                     .disabled(sendDisabled)
@@ -910,12 +899,6 @@ struct JobChatView: View {
                     workspaceFooter
                 }
             }
-            .background(QuartetTheme.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .stroke(QuartetTheme.divider, lineWidth: 1)
-            )
-            .shadow(color: Color.black.opacity(0.05), radius: 16, y: 7)
 
             if !chat.isRunning && (!chat.serverQueue.items.isEmpty || chat.hasQueuedMessages) {
                 Text(chat.serverQueue.paused ? "服务端队列已暂停，继续后会按顺序发送。" : "队列中的消息会由服务端依次发送，可在执行前删除。")
@@ -1669,15 +1652,7 @@ private struct ChatConfigurationSelectionSheet: View {
                 .padding(.bottom, 24)
             }
             .background(QuartetTheme.canvas)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .principal) {
-                    Text(title)
-                        .font(.quartet(.regular, weight: .semibold))
-                        .foregroundStyle(QuartetTheme.primaryText)
-                        .accessibilityAddTraits(.isHeader)
-                }
-            }
+            .quartetNavigationTitle(title)
         }
     }
 

@@ -1,6 +1,99 @@
 import SwiftUI
 import UIKit
 
+struct ChatComposerCard<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(spacing: 0) { content }
+            .background(QuartetTheme.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .stroke(QuartetTheme.divider, lineWidth: 1)
+                    .allowsHitTesting(false)
+            }
+            .shadow(color: Color.black.opacity(0.05), radius: 16, y: 7)
+    }
+}
+
+struct ChatComposerInput: View {
+    let placeholder: LocalizedStringKey
+    @Binding var text: String
+    let focus: FocusState<Bool>.Binding
+    var identifier = "chat-composer"
+
+    var body: some View {
+        TextField(placeholder, text: $text, prompt: Text(placeholder).foregroundColor(QuartetTheme.secondaryText), axis: .vertical)
+            .font(.chat(.reading))
+            .lineLimit(1...6)
+            .focused(focus)
+            .padding(.horizontal, 15)
+            .padding(.vertical, 14)
+            .frame(minHeight: 54, alignment: .topLeading)
+            .accessibilityIdentifier(identifier)
+    }
+}
+
+struct ChatComposerActionIcon: View {
+    let icon: String
+    var foreground = QuartetTheme.secondaryText
+    var background = QuartetTheme.elevated
+    var weight: UIFont.Weight = .semibold
+
+    var body: some View {
+        Image(systemName: icon)
+            .font(.chat(.compact, weight: weight))
+            .foregroundStyle(foreground)
+            .frame(width: 30, height: 30)
+            .background(background, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+    }
+}
+
+struct ChatComposerAttachmentButton: View {
+    let hasAttachments: Bool
+    let dismissKeyboard: () -> Void
+    let onPhotoLibrary: () -> Void
+    let onCamera: () -> Void
+    let onFile: () -> Void
+    var identifier = "chat-attachment-menu"
+    var tapSize: CGFloat = 30
+
+    @State private var isPresented = false
+
+    var body: some View {
+        Button {
+            dismissKeyboard()
+            isPresented = true
+        } label: {
+            ChatComposerActionIcon(
+                icon: "plus",
+                foreground: hasAttachments ? QuartetTheme.accent : QuartetTheme.secondaryText,
+                weight: .bold
+            )
+            .frame(minWidth: tapSize, minHeight: tapSize)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("更多附件来源")
+        .accessibilityIdentifier(identifier)
+        .popover(isPresented: $isPresented, attachmentAnchor: .rect(.bounds), arrowEdge: .bottom) {
+            AttachmentSourcePopover(
+                onPhotoLibrary: { select(onPhotoLibrary) },
+                onCamera: { select(onCamera) },
+                onFile: { select(onFile) }
+            )
+        }
+    }
+
+    private func select(_ action: @escaping () -> Void) {
+        isPresented = false
+        Task { @MainActor in
+            await Task.yield()
+            action()
+        }
+    }
+}
+
 struct ComposerMetadataChip: View {
     let icon: String?
     let agentIconUrl: String?

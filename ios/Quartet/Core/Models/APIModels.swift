@@ -1864,6 +1864,21 @@ struct JobDetail: Decodable, Identifiable, Sendable {
 
     var sessionCount: Int { (sessionIds?.count ?? 0) + (graphSessionIds?.count ?? 0) }
 
+    var summary: JobSummary {
+        func milliseconds(_ timestamp: String) -> Int64 {
+            let format = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
+            let date = (try? format.parse(timestamp)) ?? (try? Date.ISO8601FormatStyle().parse(timestamp))
+            return Int64((date?.timeIntervalSince1970 ?? 0) * 1_000)
+        }
+        return JobSummary(
+            id: id, title: title, modelId: firstModelId, status: status, mode: mode,
+            workspaceId: workspaceId, workdir: workdir, createdAt: milliseconds(createdAt),
+            updatedAt: milliseconds(updatedAt), pinnedAt: nil, sessionCount: sessionCount,
+            scheduleId: scheduleId, shareToken: nil, agentId: initialAgentId,
+            acpMode: initialAcpMode, acpThoughtLevel: initialAcpThoughtLevel
+        )
+    }
+
     var latestRunLastError: String? {
         progress?.lastError
     }

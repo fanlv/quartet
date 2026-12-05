@@ -133,8 +133,7 @@ private struct MainView: View {
     @Binding var selectedTab: Int
     let taskPushDestination: TaskPushDestination?
     @State private var jobsPath: [JobsView.Destination]
-    // Park the route until the new-conversation sheet finishes dismissing.
-    @State private var pendingJobRoute: ChatRoute?
+    @State private var homeSelection: JobsView.HomeSelection?
     @State private var scheduledTasksPath = NavigationPath()
     @State private var bottomWithoutKeyboard: CGFloat = 0
     @ScaledMetric(relativeTo: .caption2) private var tabBarContentHeight = MainTabBar.standardContentHeight
@@ -149,7 +148,7 @@ private struct MainView: View {
         switch selectedTab {
         case 1: scheduledTasksPath.isEmpty
         case 2, 3, 4: true
-        default: jobsPath.isEmpty && pendingJobRoute == nil
+        default: jobsPath.isEmpty || jobsPath == [.list]
         }
     }
 
@@ -169,15 +168,14 @@ private struct MainView: View {
                         WorkspaceFilesView()
                     case 3:
                         StatsView { workspaceID in
-                            jobsPath = []
-                            pendingJobRoute = nil
+                            jobsPath = [.list]
                             selectedTab = 0
                             Task { await model.selectWorkspace(workspaceID) }
                         }
                     case 4:
                         SettingsView()
                     default:
-                        JobsView(path: $jobsPath, pendingRoute: $pendingJobRoute)
+                        JobsView(path: $jobsPath, homeSelection: $homeSelection)
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -193,7 +191,8 @@ private struct MainView: View {
                         MainTabBar(
                             selection: $selectedTab,
                             contentHeight: tabBarContentHeight,
-                            bottomSafeAreaHeight: bottomSafeAreaHeight
+                            bottomSafeAreaHeight: bottomSafeAreaHeight,
+                            onReselect: { if selectedTab == 0, jobsPath == [.list] { jobsPath = [] } }
                         )
                         .transition(.identity)
                     }
@@ -211,7 +210,6 @@ private struct MainView: View {
         }
         .onChange(of: taskPushDestination, initial: true) { _, destination in
             if let destination {
-                pendingJobRoute = nil
                 jobsPath = [.taskPush(destination)]
                 selectedTab = 0
             } else if case .taskPush = jobsPath.first {
@@ -220,6 +218,7 @@ private struct MainView: View {
         }
         .onChange(of: selectedTab) { previous, _ in
             if previous == 1 { scheduledTasksPath = NavigationPath() }
+            if previous == 0, jobsPath == [.list] { jobsPath = [] }
         }
     }
 }
@@ -229,9 +228,10 @@ private struct MainTabBar: View {
     @Binding var selection: Int
     let contentHeight: CGFloat
     let bottomSafeAreaHeight: CGFloat
+    let onReselect: () -> Void
 
     private let items = [
-        TabItem(id: 0, title: "最近任务", systemImage: "clock.arrow.circlepath"),
+        TabItem(id: 0, title: "首页", systemImage: "bubble.left.and.bubble.right"),
         TabItem(id: 1, title: "定时任务", systemImage: "calendar.badge.clock"),
         TabItem(id: 2, title: "文件", systemImage: "folder"),
         TabItem(id: 3, title: "统计", systemImage: "chart.xyaxis.line"),
@@ -276,7 +276,13 @@ private struct MainTabBar: View {
     private var tabRow: some View {
         HStack(spacing: 0) {
             ForEach(items) { item in
-                Button { selection = item.id } label: {
+                Button {
+                    if selection == item.id {
+                        onReselect()
+                    } else {
+                        selection = item.id
+                    }
+                } label: {
                     VStack(spacing: 1) {
                         Image(systemName: item.systemImage)
                             .font(.quartet(.large, weight: selection == item.id ? .semibold : .regular))

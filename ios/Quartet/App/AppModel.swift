@@ -72,6 +72,11 @@ final class AppModel: ObservableObject {
         fileprivate var refreshAfter: ContinuousClock.Instant?
     }
 
+    struct ConversationHomeAccount: Hashable {
+        let serverAddress: String
+        let userID: String
+    }
+
     static let messagePresetsRefreshInterval: Duration = .seconds(60)
     static let defaultServerAddress = "https://devbox.fanlv.fun/"
 
@@ -200,7 +205,9 @@ final class AppModel: ObservableObject {
         let effectiveDefaults: UserDefaults
         if detectedUITestScenario != nil,
            let testDefaults = UserDefaults(suiteName: "fun.fanlv.quartet.ios.ui-tests") {
-            testDefaults.removePersistentDomain(forName: "fun.fanlv.quartet.ios.ui-tests")
+            if !processArguments.contains("--preserve-ui-test-defaults") {
+                testDefaults.removePersistentDomain(forName: "fun.fanlv.quartet.ios.ui-tests")
+            }
             effectiveDefaults = testDefaults
         } else {
             effectiveDefaults = defaults
@@ -1715,6 +1722,36 @@ final class AppModel: ObservableObject {
         return response.jobId
     }
 
+    var conversationHomeAccount: ConversationHomeAccount? {
+        guard let userID = signedInUserID, let server = resolvedServerAddress else { return nil }
+        return ConversationHomeAccount(serverAddress: server, userID: userID)
+    }
+
+    var lastConversationHomeWorkspaceID: String? {
+        guard let account = conversationHomeAccount else { return nil }
+        return defaults.string(forKey: StorageKey.conversationHome(for: account))
+    }
+
+    func rememberConversationHomeWorkspace(_ workspaceID: String) {
+        guard let account = conversationHomeAccount else { return }
+        defaults.set(workspaceID, forKey: StorageKey.conversationHome(for: account))
+    }
+
+    func lastConversationHomeJobID(in workspaceID: String) -> String? {
+        guard let account = conversationHomeAccount else { return nil }
+        return defaults.string(forKey: StorageKey.conversationHome(for: account, workspaceID: workspaceID))
+    }
+
+    func rememberConversationHomeJob(_ jobID: String, in workspaceID: String) {
+        guard let account = conversationHomeAccount else { return }
+        defaults.set(jobID, forKey: StorageKey.conversationHome(for: account, workspaceID: workspaceID))
+    }
+
+    func forgetConversationHomeJob(_ jobID: String, in workspaceID: String) {
+        guard let account = conversationHomeAccount, lastConversationHomeJobID(in: workspaceID) == jobID else { return }
+        defaults.removeObject(forKey: StorageKey.conversationHome(for: account, workspaceID: workspaceID))
+    }
+
     func beginOptimisticJobExecution(id: String, fallback: JobSummary? = nil) {
         guard let current = jobs.first(where: { $0.id == id }) ?? fallback else { return }
         let now = Int64(Date().timeIntervalSince1970 * 1_000)
@@ -1785,25 +1822,23 @@ final class AppModel: ObservableObject {
         )
     }
 
-    var newConversationDraft: String {
-        defaults.string(
-            forKey: StorageKey.newConversationDraft(for: serverAddress, username: username)
-        ) ?? ""
+    func restoreNewConversationDraft(in workspaceID: String) -> String {
+        let key = StorageKey.newConversationDraft(for: serverAddress, username: username, workspaceID: workspaceID)
+        if let content = defaults.string(forKey: key) { return content }
+        let legacyKey = StorageKey.newConversationDraft(for: serverAddress, username: username)
+        guard let content = defaults.string(forKey: legacyKey) else { return "" }
+        defaults.set(content, forKey: key)
+        defaults.removeObject(forKey: legacyKey)
+        return content
     }
 
-    func saveNewConversationDraft(_ content: String) {
-        let key = StorageKey.newConversationDraft(for: serverAddress, username: username)
+    func saveNewConversationDraft(_ content: String, in workspaceID: String) {
+        let key = StorageKey.newConversationDraft(for: serverAddress, username: username, workspaceID: workspaceID)
         if content.isEmpty {
             defaults.removeObject(forKey: key)
         } else {
             defaults.set(content, forKey: key)
         }
-    }
-
-    func clearNewConversationDraft() {
-        defaults.removeObject(
-            forKey: StorageKey.newConversationDraft(for: serverAddress, username: username)
-        )
     }
 
     func jobConversationDraft(jobID: String) -> String {
@@ -2455,6 +2490,7 @@ final class AppModel: ObservableObject {
         resolvedServerAddress = serverAddress
         hasResolvedServerAddress = true
         username = "admin"
+        signedInUserID = "ui-test-user"
         password = ""
         serverBookmarks = [
             // ID 必须是 APIClient 归一化后的 base URL（无末尾斜杠），否则匹配不上 `currentServerBookmark`。
@@ -3106,17 +3142,7 @@ final class AppModel: ObservableObject {
            !(detail.sessionIds ?? []).contains(sessionID), !(detail.graphSessionIds ?? []).contains(sessionID) {
             throw APIError(summary: "任务会话已不可用", detail: "此提醒对应的会话已无法打开。".localizedForApp)
         }
-        let format = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
-        let created = (try? format.parse(detail.createdAt)) ?? (try? Date.ISO8601FormatStyle().parse(detail.createdAt))
-        let updated = (try? format.parse(detail.updatedAt)) ?? (try? Date.ISO8601FormatStyle().parse(detail.updatedAt))
-        let summary = JobSummary(
-            id: detail.id, title: detail.title, modelId: detail.firstModelId, status: detail.status,
-            mode: detail.mode, workspaceId: detail.workspaceId, workdir: detail.workdir,
-            createdAt: Int64((created?.timeIntervalSince1970 ?? 0) * 1_000),
-            updatedAt: Int64((updated?.timeIntervalSince1970 ?? 0) * 1_000), pinnedAt: nil,
-            sessionCount: detail.sessionCount, scheduleId: detail.scheduleId, shareToken: nil,
-            agentId: detail.initialAgentId, acpMode: detail.initialAcpMode, acpThoughtLevel: detail.initialAcpThoughtLevel
-        )
+        let summary = detail.summary
         return (ChatRoute(
             summary: summary, agentType: summary.agentId, modelID: summary.modelId, modeID: summary.acpMode,
             thoughtLevelID: summary.acpThoughtLevel, targetSessionID: destination.sessionID
@@ -3470,17 +3496,26 @@ final class AppModel: ObservableObject {
         static let messagePresetCacheUserID = "quartet.messagePresetCache.userID"
         static let legacyTokenAccount = "agent-auth-token"
 
+        static func conversationHome(for account: ConversationHomeAccount, workspaceID: String? = nil) -> String {
+            let scope = "\(account.serverAddress)|\(account.userID)"
+            let key = "quartet.conversationHome.\(Data(scope.utf8).base64EncodedString())"
+            guard let workspaceID else { return key }
+            return "\(key).\(Data(workspaceID.utf8).base64EncodedString())"
+        }
+
         static func lastSentMessageWorkspaceID(for serverAddress: String) -> String {
             let server = connectionIdentity(for: serverAddress) ?? serverAddress
             let encodedServer = Data(server.utf8).base64EncodedString()
             return "quartet.lastSentMessageWorkspaceID.\(encodedServer)"
         }
 
-        static func newConversationDraft(for serverAddress: String, username: String) -> String {
+        static func newConversationDraft(for serverAddress: String, username: String, workspaceID: String? = nil) -> String {
             let server = connectionIdentity(for: serverAddress) ?? serverAddress
             let scope = "\(server)|\(username)"
             let encodedScope = Data(scope.utf8).base64EncodedString()
-            return "quartet.newConversationDraft.\(encodedScope)"
+            let key = "quartet.newConversationDraft.\(encodedScope)"
+            guard let workspaceID else { return key }
+            return "\(key).\(Data(workspaceID.utf8).base64EncodedString())"
         }
 
         static func lastNewConversationConfiguration(for serverAddress: String, username: String) -> String {

@@ -46,7 +46,7 @@ struct ChatRoute: Hashable {
     }
 }
 
-private struct CreateJobIntentPayload: Equatable {
+struct CreateJobIntentPayload: Equatable {
     let workspaceID: String
     let agentType: String
     let modelID: String
@@ -55,7 +55,7 @@ private struct CreateJobIntentPayload: Equatable {
     let workdir: String
 }
 
-private struct CreateJobIntent {
+struct CreateJobIntent {
     let id: String
     let payload: CreateJobIntentPayload
 }
@@ -84,41 +84,13 @@ private enum NewConversationPicker: String, Identifiable {
         case .thoughtLevel: "选择思考等级"
         }
     }
-
-    var rowTitle: String {
-        switch self {
-        case .agent: "Agent"
-        case .model: "模型"
-        case .mode: "模式"
-        case .thoughtLevel: "思考等级"
-        }
-    }
-
-    var icon: String {
-        switch self {
-        case .agent: "command"
-        case .model: "cpu"
-        case .mode: "point.3.connected.trianglepath.dotted"
-        case .thoughtLevel: "brain"
-        }
-    }
 }
-
-private enum NewConversationMode: String, CaseIterable, Identifiable {
-    case chat
-    case graph
-
-    var id: String { rawValue }
-    var title: String { (self == .chat ? "对话" : "Graph Workflow").localizedForApp }
-    var icon: String { self == .chat ? "bubble.left.and.bubble.right" : "point.3.connected.trianglepath.dotted" }
-}
-
-/// 表单自身的坐标空间：用它把“输入框以外的点击”和输入框内的点击区分开。
-/// 空间锚在滚动内容上，滚动时输入框在该空间里的位置不变，不会每帧写 State。
-private let newConversationFormSpace = "new-conversation-form"
 
 struct NewConversationView: View {
     @EnvironmentObject private var model: AppModel
+    let workspaceID: String
+    @Binding var creating: Bool
+    @Binding var createIntent: CreateJobIntent?
     let onCreated: (ChatRoute) -> Void
 
     /// “选择 Agent”弹窗副标题要显示的版本号与用量。全局单例，跨弹窗复用缓存与节流。
@@ -126,8 +98,6 @@ struct NewConversationView: View {
 
     @State private var agents: [AgentSummary] = []
     @State private var agentPreferences: [String: AgentPreferences] = [:]
-    @State private var creationMode: NewConversationMode = .chat
-    @State private var workspaceID = ""
     @State private var agentID = ""
     @State private var modelID = ""
     @State private var modeID = ""
@@ -150,18 +120,13 @@ struct NewConversationView: View {
     @State private var showsCameraPicker = false
     @State private var showsDocumentPicker = false
     @State private var showsMessageLibrary = false
-    @State private var showsWorkspacePicker = false
+    @State private var showsTerminal = false
     @State private var picker: NewConversationPicker?
-    @State private var showsAdvancedOptions = false
     @State private var loading = true
-    @State private var creating = false
     @State private var waitingForValidation = false
-    @State private var validationAttempt = 0
     @State private var validationTimedOut = false
     @State private var savesDefaults = false
     @State private var localError: PresentedError?
-    @State private var createIntent: CreateJobIntent?
-    @State private var messageEditorFrame: CGRect = .zero
     @FocusState private var composerFocused: Bool
 
     private var workspace: WorkspaceSummary? { model.workspaces.first { $0.id == workspaceID } }
@@ -183,11 +148,6 @@ struct NewConversationView: View {
         return linkedThoughtLevels?.availableThoughtLevels.first(where: { $0.id == thoughtLevelID })?.name
             ?? (thoughtLevelID.isEmpty ? "跟随 Agent" : thoughtLevelID)
     }
-    private var hasAdvancedOptions: Bool {
-        agent?.modes?.availableModes.isEmpty == false
-            || linkedThoughtLevels?.availableThoughtLevels.isEmpty == false
-            || isLinkingThoughtLevels
-    }
     private var thoughtLevelSelection: NewConversationAgentModelSelection? {
         guard let agent, agent.available, !modelID.isEmpty, agent.models != nil else { return nil }
         return NewConversationAgentModelSelection(agentID: agent.agentId, agentType: agent.type, modelID: modelID)
@@ -198,6 +158,7 @@ struct NewConversationView: View {
     }
     private var cannotCreate: Bool {
         creating
+            || !model.connectionState.isConnected
             || isLinkingThoughtLevels
             || attachmentImportCount > 0
             || workspaceID.isEmpty
@@ -217,263 +178,114 @@ struct NewConversationView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            VStack(spacing: 0) {
-                modeSelector
-
-                if creationMode == .chat {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 20) {
-                            if loading {
-                                loadingState
-                            } else {
-                                composer
-                                configurationSection
-                                agentStatusNotice
-                            }
-                        }
-                        .padding(.horizontal, 18)
-                        .padding(.top, 12)
-                        .padding(.bottom, 24)
-                        // 让空隙和留白也参与命中测试，点在卡片之间同样能收起键盘。
-                        .contentShape(Rectangle())
-                        .coordinateSpace(.named(newConversationFormSpace))
-                        .simultaneousGesture(
-                            SpatialTapGesture(coordinateSpace: .named(newConversationFormSpace))
-                                .onEnded { value in
-                                    // 落在输入框里的点击交给 TextEditor 自己处理，否则会先收起再弹出、出现闪烁。
-                                    guard !messageEditorFrame.contains(value.location) else { return }
-                                    composerFocused = false
-                                }
-                        )
-                    }
-                    .scrollDismissesKeyboard(.interactively)
-                } else {
-                    GraphWorkflowLaunchView(onCreated: onCreated)
-                }
-            }
-            .background(QuartetTheme.canvas)
-            .quartetNavigationTitle("新任务")
-            .toolbar {
-                if creationMode == .chat, let workspace {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        TerminalToolbarButton(target: .workspace(id: workspace.id), identifier: "new-task-terminal")
-                    }
-                    .sharedBackgroundVisibility(.hidden)
-                }
-            }
-            .task(id: creationMode) {
-                if creationMode == .chat, agents.isEmpty {
-                    await load()
-                }
-            }
-            .task(id: workspaceID) {
-                guard creationMode == .chat, !workspaceID.isEmpty else { return }
-                loadSentMessageHistory()
-                model.refreshMessagePresets(workspaceID: workspaceID)
-            }
-            .task(id: thoughtLevelSelection) {
-                guard creationMode == .chat else { return }
-                await refreshThoughtLevels(for: thoughtLevelSelection)
-            }
-            .onChange(of: currentCreatePayload) { _, payload in
-                if createIntent?.payload != payload {
-                    createIntent = nil
-                }
-            }
-            .onAppear {
-                seedImageEditorUITestAttachmentIfNeeded()
-                guard !restoredMessageDraft else { return }
-                restoredMessageDraft = true
-                message = model.newConversationDraft
-            }
-            .onChange(of: message) { _, content in
-                guard restoredMessageDraft else { return }
-                model.saveNewConversationDraft(content)
-            }
-            .onChange(of: selectedPhotos) { _, items in
-                guard !items.isEmpty else { return }
-                Task { await loadPhotos(items) }
-            }
-            .photosPicker(
-                isPresented: $showsPhotoPicker,
-                selection: $selectedPhotos,
-                maxSelectionCount: nil,
-                matching: .images
+        VStack(spacing: 0) {
+            Spacer()
+                .contentShape(Rectangle())
+                .onTapGesture { composerFocused = false }
+            agentStatusNotice
+                .padding(.horizontal, 12)
+            composer
+        }
+        .task(id: model.connectionRevision) {
+            guard model.connectionState.isConnected else { return }
+            await load(preserveSelection: true)
+        }
+        .task(id: workspaceID) {
+            loadSentMessageHistory()
+            model.refreshMessagePresets(workspaceID: workspaceID)
+        }
+        .task(id: thoughtLevelSelection) {
+            await refreshThoughtLevels(for: thoughtLevelSelection)
+        }
+        .onAppear {
+            guard !restoredMessageDraft else { return }
+            restoredMessageDraft = true
+            message = model.restoreNewConversationDraft(in: workspaceID)
+            seedImageEditorUITestAttachmentIfNeeded()
+        }
+        .onChange(of: message) { _, content in
+            guard restoredMessageDraft else { return }
+            model.saveNewConversationDraft(content, in: workspaceID)
+        }
+        .onChange(of: selectedPhotos) { _, items in
+            guard !items.isEmpty else { return }
+            Task { await loadPhotos(items) }
+        }
+        .photosPicker(
+            isPresented: $showsPhotoPicker,
+            selection: $selectedPhotos,
+            maxSelectionCount: nil,
+            matching: .images
+        )
+        .sheet(item: $localError) { ErrorDetailView(error: $0) }
+        .sheet(item: $picker) { picker in
+            QuartetChoiceSheet(
+                title: picker.title,
+                choices: choices(for: picker),
+                selection: selectionBinding(for: picker),
+                accessibilityPrefix: "new-task-\(picker.rawValue)-option",
+                favoriteIDs: picker == .model ? favoriteModelIDs : []
             )
-            .sheet(item: $localError) {
-                ErrorDetailView(error: $0)
-            }
-            .sheet(isPresented: $showsWorkspacePicker) {
-                WorkspaceLaunchPicker(
-                    workspaces: model.workspaces,
-                    selectedWorkspaceID: workspaceID,
-                    accessibilityIdentifierPrefix: "new-task-workspace-",
-                    onSelect: { id in
-                        guard let id else { return }
-                        workspaceID = id
-                    }
-                )
-                .presentationDetents([.medium, .large])
-                .quartetSheetStyle()
-            }
-            .sheet(item: $picker) { picker in
-                QuartetChoiceSheet(
-                    title: picker.title,
-                    choices: choices(for: picker),
-                    selection: selectionBinding(for: picker),
-                    accessibilityPrefix: "new-task-\(picker.rawValue)-option",
-                    favoriteIDs: picker == .model ? favoriteModelIDs : []
-                )
-                .presentationDetents([.medium, .large])
-                .quartetSheetStyle()
-                .task {
-                    guard picker == .agent else { return }
-                    await loadAgentUsageSummaries()
-                }
-            }
-            .sheet(isPresented: $showsCameraPicker) {
-                CameraImagePicker(
-                    onImagePicked: { image in
-                        showsCameraPicker = false
-                        addCameraImage(image)
-                    },
-                    onCancel: { showsCameraPicker = false }
-                )
-                .quartetSheetStyle()
-            }
-            .fullScreenCover(item: $activeImageEdit, onDismiss: imageEditorDidDismiss) { request in
-                ImageAttachmentEditor(
-                    request: request,
-                    onCancel: cancelImageEditing,
-                    onComplete: completeImageEditing
-                )
-            }
-            .sheet(isPresented: $showsDocumentPicker) {
-                DocumentAttachmentPicker(
-                    onDocumentsPicked: { urls in
-                        showsDocumentPicker = false
-                        Task { await loadDocuments(urls) }
-                    },
-                    onCancel: { showsDocumentPicker = false }
-                )
-                .quartetSheetStyle()
-            }
-            .sheet(isPresented: $showsMessageLibrary) {
-                MessagePresetHistorySheet(
-                    currentMessage: $message,
-                    workspaceID: workspaceID,
-                    history: sentMessageHistory,
-                    onApplyHistory: applyHistory
-                )
-                .presentationDetents([.medium, .large])
-                .quartetSheetStyle()
-            }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                if creationMode == .chat, !loading { actionBar }
+            .presentationDetents([.medium, .large])
+            .quartetSheetStyle()
+            .task {
+                guard picker == .agent else { return }
+                await loadAgentUsageSummaries()
             }
         }
-    }
-
-    private var modeSelector: some View {
-        HStack(spacing: 8) {
-            ForEach(NewConversationMode.allCases) { item in
-                let selected = creationMode == item
-                Button {
-                    composerFocused = false
-                    withAnimation(.easeInOut(duration: 0.2)) { creationMode = item }
-                } label: {
-                    Label(item.title.localizedForApp, systemImage: item.icon)
-                        .font(.quartet(.control, weight: .semibold))
-                        .foregroundStyle(selected ? QuartetTheme.primaryText : QuartetTheme.secondaryText)
-                        .frame(maxWidth: .infinity)
-                        .frame(minHeight: 42)
-                        .background(selected ? QuartetTheme.surface : Color.clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .shadow(color: selected ? Color.black.opacity(0.08) : .clear, radius: 8, y: 3)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(item == .chat ? "创建普通任务" : "创建 Graph Workflow 任务")
-                .accessibilityAddTraits(selected ? .isSelected : [])
-            }
+        .sheet(isPresented: $showsCameraPicker) {
+            CameraImagePicker(
+                onImagePicked: { image in
+                    showsCameraPicker = false
+                    addCameraImage(image)
+                },
+                onCancel: { showsCameraPicker = false }
+            )
+            .quartetSheetStyle()
         }
-        .padding(4)
-        .background(QuartetTheme.elevated, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .padding(.horizontal, 18)
-        .padding(.top, 10)
-        .padding(.bottom, 2)
-        .contentShape(Rectangle())
-        .simultaneousGesture(TapGesture().onEnded { composerFocused = false })
-    }
-
-    private var loadingState: some View {
-        VStack(spacing: 16) {
-            ZStack {
-                Circle()
-                    .fill(QuartetTheme.accent.opacity(0.12))
-                    .frame(width: 64, height: 64)
-                ProgressView()
-                    .tint(QuartetTheme.accent)
-                    .controlSize(.large)
-            }
-            Text("正在准备任务")
-                .font(.quartet(.regular, weight: .semibold))
-                .foregroundStyle(QuartetTheme.primaryText)
-            Text("正在读取空间与 Agent 配置…")
-                .font(.quartet(.control))
-                .foregroundStyle(QuartetTheme.secondaryText)
+        .fullScreenCover(item: $activeImageEdit, onDismiss: imageEditorDidDismiss) { request in
+            ImageAttachmentEditor(
+                request: request,
+                onCancel: cancelImageEditing,
+                onComplete: completeImageEditing
+            )
         }
-        .frame(maxWidth: .infinity)
-        .padding(.top, 90)
+        .fullScreenCover(isPresented: $showsTerminal) {
+            TerminalView(target: .workspace(id: workspaceID))
+                .quartetSheetStyle()
+        }
+        .sheet(isPresented: $showsDocumentPicker) {
+            DocumentAttachmentPicker(
+                onDocumentsPicked: { urls in
+                    showsDocumentPicker = false
+                    Task { await loadDocuments(urls) }
+                },
+                onCancel: { showsDocumentPicker = false }
+            )
+            .quartetSheetStyle()
+        }
+        .sheet(isPresented: $showsMessageLibrary) {
+            MessagePresetHistorySheet(
+                currentMessage: $message,
+                workspaceID: workspaceID,
+                history: sentMessageHistory,
+                onApplyHistory: applyHistory
+            )
+            .presentationDetents([.medium, .large])
+            .quartetSheetStyle()
+        }
     }
 
     private var composer: some View {
-        let hasPendingImage = pendingAttachments.contains { $0.isImage }
-        return VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 12) {
-                Text("第一条消息")
-                    .font(.quartet(.regular, weight: .semibold))
-                    .foregroundStyle(QuartetTheme.primaryText)
-                Spacer()
-                Text(message.isEmpty ? "支持文字、图片与文件" : "\(message.count) 字")
-                    .font(.quartet(.detail))
-                    .foregroundStyle(QuartetTheme.secondaryText)
-            }
-
-            ZStack(alignment: .topLeading) {
-                if message.isEmpty {
-                    Text("描述你想完成的事情…")
-                        .font(.quartet(.regular))
-                        .foregroundStyle(QuartetTheme.secondaryText)
-                        .padding(.horizontal, 5)
-                        .padding(.vertical, 8)
-                        .allowsHitTesting(false)
-                }
-                TextEditor(text: $message)
-                    .font(.quartet(.regular))
-                    .scrollContentBackground(.hidden)
-                    .focused($composerFocused)
-                    .simultaneousGesture(TapGesture().onEnded {
-                        Task { @MainActor in
-                            await Task.yield()
-                            composerFocused = true
-                        }
-                    })
-                    .frame(minHeight: 148)
-                    .onGeometryChange(for: CGRect.self) { proxy in
-                        proxy.frame(in: .named(newConversationFormSpace))
-                    } action: { frame in
-                        messageEditorFrame = frame
-                    }
-                    .accessibilityIdentifier("new-conversation-message")
-            }
-
+        ChatComposerCard {
             if !pendingAttachments.isEmpty {
                 ChatPendingAttachmentStrip(
                     uploads: pendingAttachments,
-                    onEdit: { index in editImageAttachment(at: index) }
-                ) { index in
-                    pendingAttachments.remove(at: index)
-                }
+                    onEdit: { index in editImageAttachment(at: index) },
+                    onRemove: { index in pendingAttachments.remove(at: index) }
+                )
+                .padding(.horizontal, 12)
+                .padding(.top, 12)
             }
 
             if attachmentImportCount > 0 {
@@ -481,350 +293,144 @@ struct NewConversationView: View {
                     ProgressView()
                     Text("正在处理附件…")
                 }
-                .font(.quartet(.detail))
+                .font(.chat(.detail))
                 .foregroundStyle(QuartetTheme.secondaryText)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 15)
+                .padding(.top, 10)
                 .accessibilityElement(children: .combine)
             }
 
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    Button { showsPhotoPicker = true } label: {
-                        Label("照片".localizedForApp, systemImage: hasPendingImage ? "photo.fill" : "photo")
-                            .font(.quartet(.control, weight: .semibold))
-                            .foregroundStyle(QuartetTheme.accent)
-                            .padding(.horizontal, 12)
-                            .frame(height: 36)
-                            .background(QuartetTheme.elevated, in: Capsule())
-                    }
-                    Button { requestCameraAccess() } label: {
-                        attachmentActionLabel("相机", icon: "camera")
-                    }
-                    Button { showsDocumentPicker = true } label: {
-                        attachmentActionLabel("文件", icon: "folder")
-                    }
+            ChatComposerInput(
+                placeholder: "描述你想完成的事情…",
+                text: $message,
+                focus: $composerFocused,
+                identifier: "new-conversation-message"
+            )
+
+            Divider().overlay(QuartetTheme.divider.opacity(0.7))
+
+            HStack(alignment: .bottom, spacing: 7) {
+                WrappingHStack(spacing: 4, rowAlignment: .center) {
+                    configurationControls
+
                     Button {
                         composerFocused = false
                         loadSentMessageHistory()
                         showsMessageLibrary = true
                     } label: {
-                        attachmentActionLabel("预置", icon: "clock.arrow.circlepath")
+                        ChatComposerActionIcon(icon: "clock.arrow.circlepath")
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("预置消息与历史")
                     .accessibilityHint("打开后可从分组列表中选择")
                     .accessibilityIdentifier("new-task-message-history")
+
+                    ChatComposerAttachmentButton(
+                        hasAttachments: !pendingAttachments.isEmpty,
+                        dismissKeyboard: { composerFocused = false },
+                        onPhotoLibrary: { showsPhotoPicker = true },
+                        onCamera: requestCameraAccess,
+                        onFile: { showsDocumentPicker = true },
+                        identifier: "new-task-attachment-menu",
+                        tapSize: 44
+                    )
                 }
-            }
-        }
-        .padding(16)
-        .background(QuartetTheme.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .stroke(composerFocused ? QuartetTheme.accent.opacity(0.75) : QuartetTheme.divider, lineWidth: composerFocused ? 1.5 : 1)
-        )
-        .shadow(color: Color.black.opacity(composerFocused ? 0.08 : 0.03), radius: 18, y: 8)
-        .animation(.easeOut(duration: 0.18), value: composerFocused)
-    }
+                .frame(maxWidth: .infinity, alignment: .leading)
 
-    private func attachmentActionLabel(_ title: String, icon: String) -> some View {
-        Label(title.localizedForApp, systemImage: icon)
-            .font(.quartet(.control, weight: .semibold))
-            .foregroundStyle(QuartetTheme.accent)
-            .padding(.horizontal, 12)
-            .frame(height: 36)
-            .background(QuartetTheme.elevated, in: Capsule())
-    }
-
-    private var configurationSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("运行配置")
-                    .font(.quartet(.regular, weight: .semibold))
-                    .foregroundStyle(QuartetTheme.primaryText)
-                Spacer()
-                Text("按空间记忆")
-                    .font(.quartet(.detail))
-                    .foregroundStyle(QuartetTheme.secondaryText)
-            }
-
-            workspacePicker
-
-            VStack(spacing: 0) {
-                agentPicker
-                rowDivider
-                modelPicker
-
-                if hasAdvancedOptions {
-                    rowDivider
-                    Button {
-                        withAnimation(.easeInOut(duration: 0.2)) {
-                            showsAdvancedOptions.toggle()
-                        }
-                    } label: {
-                        HStack(spacing: 12) {
-                            configurationIcon("slider.horizontal.3")
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("高级选项")
-                                    .font(.quartet(.control, weight: .semibold))
-                                    .foregroundStyle(QuartetTheme.primaryText)
-                                Text("\(modeName) · \(thoughtLevelName)")
-                                    .font(.quartet(.detail))
-                                    .foregroundStyle(QuartetTheme.secondaryText)
-                                    .lineLimit(1)
-                            }
-                            Spacer()
-                            Image(systemName: "chevron.down")
-                                .font(.quartet(.detail, weight: .bold))
-                                .foregroundStyle(QuartetTheme.secondaryText)
-                                .rotationEffect(.degrees(showsAdvancedOptions ? 180 : 0))
-                        }
-                        .padding(.horizontal, 14)
-                        .frame(minHeight: 60)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-
-                    if showsAdvancedOptions {
-                        if agent?.modes?.availableModes.isEmpty == false {
-                            rowDivider.padding(.leading, 58)
-                            modePicker
-                        }
-                        if isLinkingThoughtLevels {
-                            rowDivider.padding(.leading, 58)
-                            configurationRow(title: "思考等级", value: "正在读取可用等级…", icon: "brain")
-                        } else if linkedThoughtLevels?.availableThoughtLevels.isEmpty == false {
-                            rowDivider.padding(.leading, 58)
-                            thoughtLevelPicker
+                Button {
+                    composerFocused = false
+                    Task { await create() }
+                } label: {
+                    Group {
+                        if creating {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            ChatComposerActionIcon(
+                                icon: "arrow.up",
+                                foreground: cannotCreate ? QuartetTheme.secondaryText : QuartetTheme.onAccent,
+                                background: cannotCreate ? QuartetTheme.elevated : QuartetTheme.accent,
+                                weight: .bold
+                            )
                         }
                     }
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
                 }
-
-                rowDivider
-                Toggle(isOn: $savesDefaults) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("设为空间默认")
-                            .font(.quartet(.control, weight: .semibold))
-                            .foregroundStyle(QuartetTheme.primaryText)
-                        Text("创建成功时保存当前 Agent 与模型")
-                            .font(.quartet(.detail))
-                            .foregroundStyle(QuartetTheme.secondaryText)
-                    }
-                }
-                .toggleStyle(QuartetCheckmarkToggleStyle())
-                .padding(.horizontal, 14)
-                .frame(minHeight: 64)
+                .buttonStyle(.plain)
+                .disabled(cannotCreate)
+                .accessibilityLabel(creating ? Text("正在创建…") : Text("发送消息"))
+                .accessibilityIdentifier("new-conversation-create")
             }
-            .background(QuartetTheme.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(QuartetTheme.divider))
-        }
-    }
-
-    private var workspacePicker: some View {
-        Button {
-            presentAfterDismissingKeyboard { showsWorkspacePicker = true }
-        } label: {
-            HStack(spacing: 12) {
-                configurationIcon("square.stack.3d.up")
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("工作空间")
-                        .font(.quartet(.detail))
-                        .foregroundStyle(QuartetTheme.secondaryText)
-                    Text(workspace?.displayName ?? "未选择工作空间")
-                        .font(.quartet(.control, weight: .semibold))
-                        .foregroundStyle(QuartetTheme.primaryText)
-                        .lineLimit(1)
-                    if let workspace {
-                        Text(workspace.workdir)
-                            .font(.quartet(.compact))
-                            .foregroundStyle(QuartetTheme.secondaryText)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                    }
-                }
-                Spacer(minLength: 8)
-                Image(systemName: "chevron.right")
-                    .font(.quartet(.detail, weight: .bold))
-                    .foregroundStyle(QuartetTheme.secondaryText)
-            }
-            .padding(.horizontal, 14)
-            .frame(minHeight: 68)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .background(QuartetTheme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(QuartetTheme.divider))
-        .accessibilityLabel("工作空间，当前为\(workspace?.displayName ?? "未选择")")
-        .accessibilityHint("点按弹出工作空间列表")
-        .accessibilityIdentifier("new-task-workspace-picker")
-        .onChange(of: workspaceID) { _, _ in
-            hasExplicitConfigurationSelection = false
-            applyWorkspaceDefaults()
-        }
-    }
-
-    private var agentPicker: some View {
-        pickerRow(.agent, value: agentName)
-            .disabled(agents.isEmpty)
-    }
-
-    private var modelPicker: some View {
-        pickerRow(.model, value: modelName)
-            .disabled(orderedModels.isEmpty)
-    }
-
-    private var modePicker: some View {
-        pickerRow(.mode, value: modeName)
-    }
-
-    private var thoughtLevelPicker: some View {
-        pickerRow(.thoughtLevel, value: thoughtLevelName)
-    }
-
-    private func pickerRow(_ target: NewConversationPicker, value: String) -> some View {
-        Button {
-            presentAfterDismissingKeyboard { picker = target }
-        } label: {
-            configurationRow(title: target.rowTitle, value: value, icon: target.icon)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("\(target.rowTitle)，当前为\(value)")
-        .accessibilityHint("点按弹出可选项列表")
-        .accessibilityIdentifier("new-task-\(target.rawValue)-picker")
-    }
-
-    private func configurationRow(title: String, value: String, icon: String) -> some View {
-        HStack(spacing: 12) {
-            configurationIcon(icon)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title.localizedForApp)
-                    .font(.quartet(.detail))
-                    .foregroundStyle(QuartetTheme.secondaryText)
-                Text(value.localizedForApp)
-                    .font(.quartet(.control, weight: .semibold))
-                    .foregroundStyle(QuartetTheme.primaryText)
-                    .lineLimit(1)
-            }
-            Spacer()
-            Image(systemName: "chevron.up.chevron.down")
-                .font(.quartet(.compact, weight: .bold))
-                .foregroundStyle(QuartetTheme.secondaryText)
-        }
-        .padding(.horizontal, 14)
-        .frame(minHeight: 60)
-        .contentShape(Rectangle())
-    }
-
-    private func configurationIcon(_ name: String) -> some View {
-        Image(systemName: name)
-            .font(.quartet(.control, weight: .semibold))
-            .foregroundStyle(QuartetTheme.accent)
-            .frame(width: 32, height: 32)
-            .background(QuartetTheme.accent.opacity(0.11), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-    }
-
-    private var actionBar: some View {
-        // 摘要胶囊行的命中区域高于胶囊本身，外层间距相应收紧，底部条整体高度不变。
-        VStack(spacing: 4) {
-            HStack(spacing: 8) {
-                contextPill(
-                    workspace?.displayName ?? "未选择空间".localizedForApp,
-                    icon: "square.stack.3d.up",
-                    accessibilityLabel: "工作空间，当前为\(workspace?.displayName ?? "未选择")",
-                    identifier: "new-task-summary-workspace"
-                ) { showsWorkspacePicker = true }
-                contextPill(
-                    agentName.localizedForApp,
-                    icon: "command",
-                    accessibilityLabel: "Agent，当前为\(agentName.localizedForApp)",
-                    identifier: "new-task-summary-agent",
-                    disabled: agents.isEmpty
-                ) { picker = .agent }
-                contextPill(
-                    modelName.localizedForApp,
-                    icon: "cpu",
-                    accessibilityLabel: "模型，当前为\(modelName.localizedForApp)",
-                    identifier: "new-task-summary-model",
-                    disabled: orderedModels.isEmpty
-                ) { picker = .model }
-            }
-
-            Button { Task { await create() } } label: {
-                HStack(spacing: 10) {
-                    if creating {
-                        ProgressView().tint(QuartetTheme.onAccent)
-                    } else {
-                        Image(systemName: "arrow.up.circle.fill")
-                    }
-                    Text(creating ? "正在创建…" : "创建并发送")
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(.quartet(.detail, weight: .bold))
-                }
-                .font(.quartet(.regular, weight: .semibold))
-                .foregroundStyle(QuartetTheme.onAccent)
-                .padding(.horizontal, 18)
-                .frame(height: 54)
-                .background(QuartetTheme.accent, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            }
-            .disabled(cannotCreate)
-            .opacity(cannotCreate ? 0.45 : 1)
-            .accessibilityIdentifier("new-conversation-create")
-        }
-        .padding(.horizontal, 18)
-        .padding(.top, 2)
-        .padding(.bottom, 8)
-        .background(.ultraThinMaterial)
-        .overlay(alignment: .top) { Rectangle().fill(QuartetTheme.divider).frame(height: 0.5) }
-        .contentShape(Rectangle())
-        .simultaneousGesture(TapGesture().onEnded { composerFocused = false })
-    }
-
-    /// 底部摘要胶囊：和“运行配置”里的行共用同一批弹窗，点按前先收键盘。
-    private func contextPill(
-        _ value: String,
-        icon: String,
-        accessibilityLabel: String,
-        identifier: String,
-        disabled: Bool = false,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button {
-            presentAfterDismissingKeyboard(action)
-        } label: {
-            HStack(spacing: 5) {
-                Image(systemName: icon)
-                    .font(.quartet(.detail, weight: .semibold))
-                Text(value)
-                    .lineLimit(1)
-                Image(systemName: "chevron.up.chevron.down")
-                    .font(.quartet(.compact, weight: .bold))
-                    .foregroundStyle(QuartetTheme.secondaryText.opacity(0.7))
-            }
-            .font(.quartet(.detail, weight: .medium))
-            .foregroundStyle(QuartetTheme.secondaryText)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 10)
-            .frame(height: 30)
-            .background(QuartetTheme.elevated, in: Capsule())
+            .padding(.vertical, 2)
         }
-        // 视觉仍是聊天页那档 30 高的胶囊，命中区域补到 44：这一行紧贴键盘上沿，
-        // 只有胶囊本身可点时很容易点空。
-        .frame(height: 44)
-        .contentShape(Rectangle())
-        .buttonStyle(.plain)
-        .disabled(disabled)
-        .opacity(disabled ? 0.5 : 1)
-        .accessibilityLabel(accessibilityLabel)
-        .accessibilityHint("点按弹出可选项列表")
-        .accessibilityIdentifier(identifier)
+        .disabled(creating)
+        .padding(.horizontal, 12)
+        .padding(.top, 10)
+        .padding(.bottom, 20)
+        .background(.thinMaterial)
     }
 
-    /// 弹窗前先收键盘。收键盘和弹窗写在同一次状态更新里，和聊天页工具栏胶囊、Graph 变量行的
-    /// 目录选择保持一致：把弹窗推迟到下一帧，呈现请求会撞上键盘收起带来的安全区变化，底部条上的
-    /// 胶囊点下去只收键盘、弹窗不出现。
-    private func presentAfterDismissingKeyboard(_ present: () -> Void) {
-        composerFocused = false
-        quartetDismissKeyboard()
-        present()
+    private var configurationControls: some View {
+        Group {
+            if loading, agents.isEmpty {
+                ProgressView()
+                    .controlSize(.small)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .accessibilityLabel("正在准备任务")
+            } else if agents.isEmpty {
+                Button("重新检查") { Task { await load() } }
+                    .font(.chat(.detail, weight: .semibold))
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("new-task-reload-agents")
+            } else {
+                Menu {
+                    Button { picker = .agent } label: {
+                        Label("Agent · \(agentName.localizedForApp)", systemImage: "command")
+                    }
+                    Button { picker = .model } label: {
+                        Label("模型 · \(modelName.localizedForApp)", systemImage: "cpu")
+                    }
+                    .disabled(orderedModels.isEmpty)
+
+                    if agent?.modes?.availableModes.isEmpty == false {
+                        Button { picker = .mode } label: {
+                            Label("模式 · \(modeName)", systemImage: "point.3.connected.trianglepath.dotted")
+                        }
+                    }
+
+                    if linkedThoughtLevels?.availableThoughtLevels.isEmpty == false {
+                        Button { picker = .thoughtLevel } label: {
+                            Label("思考等级 · \(thoughtLevelName)", systemImage: "brain")
+                        }
+                    }
+
+                    Toggle("设为空间默认", isOn: $savesDefaults)
+                    if model.can("terminal.open") {
+                        Button { showsTerminal = true } label: {
+                            Label("打开终端", systemImage: "terminal")
+                        }
+                        .accessibilityIdentifier("new-task-terminal")
+                    }
+                } label: {
+                    ComposerMetadataChip(
+                        icon: "slider.horizontal.3",
+                        text: modelID.isEmpty ? agentName : "\(agentName) · \(modelName)",
+                        accessibilityLabel: "\(agentName)，\(modelName.localizedForApp)"
+                    )
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .simultaneousGesture(TapGesture().onEnded { composerFocused = false })
+                .accessibilityHint("运行配置")
+                .accessibilityIdentifier("new-task-configuration")
+            }
+        }
     }
 
     @ViewBuilder
@@ -865,11 +471,13 @@ struct NewConversationView: View {
         loading = true
         waitingForValidation = false
         validationTimedOut = false
-        if workspaceID.isEmpty { workspaceID = initialWorkspaceID }
         defer { loading = false }
         do {
             agentPreferences = try await model.agentPreferences()
+        } catch is CancellationError {
+            return
         } catch {
+            guard !Task.isCancelled else { return }
             present(error)
             agentPreferences = [:]
         }
@@ -879,6 +487,7 @@ struct NewConversationView: View {
             for attempt in 1...15 {
                 try Task.checkCancellation()
                 let snapshot = try await model.agentCatalog()
+                try Task.checkCancellation()
                 receivedSnapshot = true
                 guard !snapshot.isEmpty else {
                     throw APIError(summary: "没有可用的 Agent", detail: "GET /api/v1/agent/list 返回空列表。")
@@ -886,7 +495,6 @@ struct NewConversationView: View {
                 let selectedWasAvailable = agent?.available == true
                 agents = snapshot
                 if !didInitializeSelection || !snapshot.contains(where: { $0.id == agentID }) {
-                    workspaceID = initialWorkspaceID
                     applyWorkspaceDefaults()
                     didInitializeSelection = true
                 } else if !hasExplicitConfigurationSelection {
@@ -903,8 +511,7 @@ struct NewConversationView: View {
                     return
                 }
                 waitingForValidation = true
-                validationAttempt = attempt
-                try await Task.sleep(for: .seconds(2))
+                if attempt < 15 { try await Task.sleep(for: .seconds(2)) }
             }
             waitingForValidation = false
             validationTimedOut = receivedSnapshot
@@ -914,13 +521,6 @@ struct NewConversationView: View {
             waitingForValidation = false
             present(error)
         }
-    }
-
-    private var initialWorkspaceID: String {
-        let candidates = [model.lastSentMessageWorkspaceID, model.selectedWorkspaceID]
-        return candidates.compactMap { $0 }.first(where: { candidate in
-            model.workspaces.contains { $0.id == candidate }
-        }) ?? model.workspaces.first?.id ?? ""
     }
 
     private func applyWorkspaceDefaults() {
@@ -1138,8 +738,10 @@ struct NewConversationView: View {
     }
 
     private func create() async {
-        guard !isLinkingThoughtLevels,
-              let workspace, let agent, agent.available, let payload = currentCreatePayload else { return }
+        guard !cannotCreate, let workspace, let agent, let payload = currentCreatePayload else { return }
+        let generation = model.currentConnectionGeneration
+        let submittedMessage = message
+        let submittedAttachments = pendingAttachments
         creating = true
         defer { creating = false }
         do {
@@ -1150,6 +752,7 @@ struct NewConversationView: View {
                     model: modelID
                 )
             }
+            guard generation == model.currentConnectionGeneration else { return }
             if createIntent?.payload != payload {
                 createIntent = CreateJobIntent(
                     id: UUID().uuidString.lowercased(),
@@ -1167,6 +770,7 @@ struct NewConversationView: View {
                 clientMessageId: createIntent.id
             )
             let jobID = try await model.createJob(request: request)
+            guard generation == model.currentConnectionGeneration else { return }
             self.createIntent = nil
             model.recordNewConversationConfiguration(NewConversationConfiguration(
                 agentID: agent.agentId,
@@ -1174,9 +778,7 @@ struct NewConversationView: View {
                 modeID: payload.modeID ?? "",
                 thoughtLevelID: payload.thoughtLevelID ?? ""
             ))
-            let submittedMessage = message
-            let submittedAttachments = pendingAttachments
-            model.clearNewConversationDraft()
+            model.saveNewConversationDraft("", in: workspaceID)
             do {
                 sentMessageHistory = try model.recordSentMessage(
                     submittedMessage,
@@ -1206,7 +808,6 @@ struct NewConversationView: View {
                 acpThoughtLevel: payload.thoughtLevelID
             )
             model.beginOptimisticJobExecution(id: jobID, fallback: summary)
-            await model.reloadJobs()
             onCreated(ChatRoute(
                 summary: summary,
                 initialMessage: submittedMessage.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -1220,7 +821,9 @@ struct NewConversationView: View {
                 initialFileAttachments: nil,
                 targetSessionID: nil
             ))
+            await model.reloadJobs()
         } catch {
+            guard generation == model.currentConnectionGeneration else { return }
             if isDefinitelyRejected(error) {
                 createIntent = nil
             }
@@ -1439,7 +1042,7 @@ struct NewConversationView: View {
     }
 }
 
-/// 首页筛选与新任务两个 tab 共用的工作空间弹窗，样式与首页“任务操作”弹窗保持一致。
+/// 首页、任务列表和启动页共用的工作空间弹窗。
 struct WorkspaceLaunchPicker: View {
     @Environment(\.dismiss) private var dismiss
 
