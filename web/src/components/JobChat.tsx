@@ -13,7 +13,6 @@ import { AgentIdentityIcon } from './AgentIdentityIcon';
 import { BackButton } from './BackButton';
 import { TerminalDialog } from './TerminalDialog';
 import { TerminalIcon } from './TerminalIcon';
-import { SystemStatsRings } from './stats/SystemStatsRings';
 import { MessageRoleEnum, MessageStatusEnum, type AgentInfo, type UserMessage, type FileAttachment, type WorkspaceInfo } from '../types';
 import { ServerClockProvider } from '../contexts/ServerClock';
 import { registerWorkspaceColors } from '../utils/workspace';
@@ -1176,7 +1175,6 @@ export function JobChat(props: JobChatProps) {
           </span>
         </div>
         <nav className="header-nav">
-          {canReadStats && <SystemStatsRings />}
           {!isReadonly && (
             <>
               {/* Page-specific buttons (left), kept in their existing relative order. */}
@@ -1792,6 +1790,7 @@ export function JobChat(props: JobChatProps) {
             tokenUsageEstimated={tokenUsageEstimated}
             usageAgentType={usageAgentType}
             usageRefreshKey={lastJobFinishedAt}
+            canReadStats={canReadStats}
             roundStartedAt={interactiveAccumulatedMs > 0 ? undefined : roundStartedAt}
             roundFinishedAt={interactiveAccumulatedMs > 0 ? undefined : roundFinishedAt}
             totalDurationBaseMs={

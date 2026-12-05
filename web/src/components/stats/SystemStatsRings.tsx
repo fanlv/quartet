@@ -62,7 +62,6 @@ export function SystemStatsRings() {
             icon={icon}
             percent={usage}
             tone={used >= 90 ? 'pct-hi' : used >= 75 ? 'pct-mid' : 'pct-lo'}
-            placement="bottom"
             ariaLabel={[label, status, detail].filter(Boolean).join(' · ')}
             title={<>
               <span className="usage-tip-line usage-tip-head">{label} · {status}</span>
@@ -75,7 +74,7 @@ export function SystemStatsRings() {
           />
         );
       })}
-      {errors.length > 0 && <UsageErrorTip message={errors.join('\n\n')} label={t('stats.system.fetchError')} placement="bottom" />}
+      {errors.length > 0 && <UsageErrorTip message={errors.join('\n\n')} label={t('stats.system.fetchError')} />}
     </div>
   );
 }

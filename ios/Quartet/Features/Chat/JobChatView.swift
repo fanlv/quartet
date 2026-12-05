@@ -824,6 +824,10 @@ struct JobChatView: View {
 
                     composerAgentUsage
 
+                    if appModel.can("stats.read") {
+                        SystemResourcesCard(placement: .composer)
+                    }
+
                     Button {
                         composerFocused = false
                         loadSentMessageHistory()

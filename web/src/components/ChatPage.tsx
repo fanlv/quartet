@@ -20,6 +20,7 @@ import { slashCompletionKeyDown, useSlashCompletion } from '../utils/slashComple
 import { DurationBadge } from './DurationBadge';
 import { TokenUsageBadge } from './TokenUsageBadge';
 import { AgentUsageCard } from './AgentUsageCard';
+import { SystemStatsRings } from './stats/SystemStatsRings';
 import { AgentPicker, ModelPicker } from './AgentModelPicker';
 import { ClockIcon, ConfigurationIcon, SendIcon } from './ComposerIcons';
 import { HomeNavigation } from './HomeNavigation';
@@ -436,6 +437,7 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
   const canManageJobs = principal?.permissions.includes('job.manage') ?? false;
   const canReadFiles = principal?.permissions.includes('file.read') ?? false;
   const canWriteFiles = principal?.permissions.includes('file.write') ?? false;
+  const canReadStats = principal?.permissions.includes('stats.read') ?? false;
   const { connected } = useConnectionStatus();
   const { t, i18n } = useTranslation();
   const localDraftStorageKey = principal
@@ -1583,6 +1585,7 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
                   displayName={selectedAgent.display_name}
                 />
               )}
+              {canReadStats && <SystemStatsRings />}
             </div>
             <div className="chat-input-actions">
               <MessagePresetHistoryMenu

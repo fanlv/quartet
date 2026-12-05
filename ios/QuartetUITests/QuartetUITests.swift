@@ -1150,16 +1150,20 @@ final class QuartetUITests: XCTestCase {
     private func checkComposerLayout(historyID: String, sendID: String, screenshot: String) {
         let refresh = app.buttons["刷新 Agent 用量"]
         XCTAssertTrue(refresh.waitForExistence(timeout: 3))
+        let resources = app.buttons["stats-system-summary"]
+        XCTAssertTrue(resources.exists)
         let history = app.buttons[historyID]
         let voice = app.buttons["chat-voice-input"]
         let send = app.buttons[sendID]
 
-        if abs(refresh.frame.midY - history.frame.midY) < 2 {
-            XCTAssertGreaterThan(history.frame.midX, refresh.frame.midX)
-            XCTAssertLessThanOrEqual(history.frame.minX - refresh.frame.maxX, 8)
-        } else {
-            XCTAssertGreaterThan(history.frame.midY, refresh.frame.midY)
-            XCTAssertLessThanOrEqual(history.frame.minX, app.textFields.firstMatch.frame.minX)
+        for (previous, next) in [(refresh, resources), (resources, history)] {
+            if abs(previous.frame.midY - next.frame.midY) < 2 {
+                XCTAssertGreaterThan(next.frame.midX, previous.frame.midX)
+                XCTAssertLessThanOrEqual(next.frame.minX - previous.frame.maxX, 8)
+            } else {
+                XCTAssertGreaterThan(next.frame.midY, previous.frame.midY)
+                XCTAssertLessThanOrEqual(next.frame.minX, app.textFields.firstMatch.frame.minX)
+            }
         }
         XCTAssertEqual(send.frame.midY, voice.frame.midY, accuracy: 1)
         XCTAssertGreaterThan(send.frame.midX, voice.frame.midX)
