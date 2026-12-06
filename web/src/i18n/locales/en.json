@@ -294,6 +294,9 @@
     "aiProviderDeletedName": "{{name}} (Deleted)",
     "aiProviderDeletedHint": "The AI Provider used by this session has been deleted and can no longer run.",
     "aiProviderUnknownHint": "The AI Provider used by this session could not be resolved and can no longer run.",
+    "aiProviderUnavailable": "AI Provider is currently unavailable",
+    "aiProviderUnavailableName": "{{name}} (Unavailable)",
+    "loadAIProviderStatusFailed": "Could not check AI Provider status: {{error}}",
     "publicShare": {
       "readOnly": "Public share · Read only",
       "sharedConversation": "Shared conversation",

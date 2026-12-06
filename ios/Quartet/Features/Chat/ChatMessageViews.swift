@@ -749,6 +749,7 @@ struct OutboxBubble: View {
 
 struct OutboxRow: View {
     let item: LocalOutboxItem
+    let retryDisabled: Bool
     let onCancel: () -> Void
     let onRetry: () -> Void
     let onRestore: () -> Void
@@ -781,6 +782,7 @@ struct OutboxRow: View {
                 if item.isFailed {
                     Button("恢复到输入框", action: onRestore)
                     Button("重试发送", action: onRetry)
+                        .disabled(retryDisabled)
                 }
                 Spacer()
             }

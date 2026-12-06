@@ -20,7 +20,7 @@ import { ensureAIProviderDisplays, invalidateAIProviderDisplays, peekAIProviderD
 import { fetchAIProviderPrefs, prefsForAIProvider, type AIProviderPrefsMap } from '../utils/aiProviderPrefs';
 import { relinkACPThoughtLevels, setACPConfig, type ACPConfigState, type ACPConfigTarget } from '../utils/acpConfig';
 import { useAuthPrincipal } from '../auth';
-import { fetchAvailableAIProviderList } from '../api/aiProviders';
+import { fetchAIProviderList } from '../api/aiProviders';
 import './JobChat.css';
 
 const GraphRunProgress = lazy(() =>
@@ -30,9 +30,9 @@ const GraphRunProgress = lazy(() =>
 // Must match the backend limit in backend/cmd/web/handler/job.go (jobTitleMaxLen).
 const JOB_TITLE_MAX_LEN = 200;
 
-async function fetchAIProviderList(): Promise<{ aiProviders: AIProviderInfo[]; workdir: string; jobEnable: boolean; error?: string }> {
+async function loadAIProviderList(): Promise<{ aiProviders: AIProviderInfo[]; workdir: string; jobEnable: boolean; error?: string }> {
   try {
-    return await fetchAvailableAIProviderList();
+    return await fetchAIProviderList();
   } catch (err) {
     console.error('Failed to fetch AI Provider list:', err);
     return {
@@ -42,6 +42,16 @@ async function fetchAIProviderList(): Promise<{ aiProviders: AIProviderInfo[]; w
       error: err instanceof Error ? err.message : String(err),
     };
   }
+}
+
+function matchesAIProviderReference(aiProvider: AIProviderInfo, reference: string): boolean {
+  const resolvedId = peekAIProviderDisplay(reference)?.aiProviderId;
+  return aiProvider.type === reference || aiProvider.ai_provider_id === reference
+    || (!!resolvedId && aiProvider.ai_provider_id === resolvedId);
+}
+
+function matchesAIProviderModel(aiProvider: AIProviderInfo, modelId: string): boolean {
+  return aiProvider.model_id === modelId || !!aiProvider.models?.availableModels.some((model) => model.modelId === modelId);
 }
 
 interface JobChatProps {
@@ -165,10 +175,11 @@ export function JobChat(props: JobChatProps) {
     error,
     titleGenerationError,
     clearTitleGenerationError,
-    sessionModelId,
+    sessionModelId: latestSessionModelId,
     sessionType,
-    sessionACPMode,
-    sessionACPThoughtLevel,
+    jobInitialAIProviderId,
+    sessionACPMode: latestSessionACPMode,
+    sessionACPThoughtLevel: latestSessionACPThoughtLevel,
     totalTokens,
     tokenUsageEstimated,
     roundStartedAt,
@@ -205,9 +216,9 @@ export function JobChat(props: JobChatProps) {
   } = useJobChat({ existingJobId, initialSessionId, shareToken, initialUserMessage, onJobLoaded, onJobNotFound });
 
   const [aiProviders, setAIProviders] = useState<AIProviderInfo[]>([]);
+  const [aiProviderListLoaded, setAIProviderListLoaded] = useState(false);
   const [aiProviderPrefs, setAIProviderPrefs] = useState<AIProviderPrefsMap>({});
   const [workdir, setWorkdir] = useState(initialWorkdir || '');
-  const [selectedAIProviderIndex, setSelectedAIProviderIndex] = useState<number>(0);
   const [hasUserSelected, setHasUserSelected] = useState(false);
   // Per-dimension manual-control flags. Once the user picks a mode /
   // thought_level, the session-reported value (sessionACPMode /
@@ -220,6 +231,30 @@ export function JobChat(props: JobChatProps) {
   const [acpConfigError, setAcpConfigError] = useState<string | null>(null);
   const [initialAIProviderRefreshPending, setInitialAIProviderRefreshPending] = useState(false);
   const [jobEnable, setJobEnable] = useState(false);
+
+  useAIProviderDisplayVersion();
+  const availableAIProviders = useMemo(() => aiProviders.filter((a) => a.available !== false), [aiProviders]);
+  const activeGraphSessionMeta = isGraph && activeSessionId ? getSessionMeta(activeSessionId) : null;
+  const sessionModelId = isGraph ? activeGraphSessionMeta?.modelId ?? null : latestSessionModelId;
+  const sessionACPMode = isGraph ? activeGraphSessionMeta?.acpMode ?? null : latestSessionACPMode;
+  const sessionACPThoughtLevel = isGraph ? activeGraphSessionMeta?.acpThoughtLevel ?? null : latestSessionACPThoughtLevel;
+  // A recorded provider takes precedence because model IDs may be shared across providers.
+  const activeAIProviderReference = isGraph
+    ? activeGraphSessionMeta?.type
+    : sessionType || jobInitialAIProviderId || initialAIProviderType;
+  const selectedAIProviderIndex = (() => {
+    if (activeAIProviderReference) {
+      return aiProviders.findIndex((a) => matchesAIProviderReference(a, activeAIProviderReference));
+    }
+    const legacyModelId = sessionModelId || initialModelId;
+    const legacyAIProvider = (legacyModelId && availableAIProviders.find((a) => matchesAIProviderModel(a, legacyModelId)))
+      || (isGraph ? undefined : availableAIProviders[0]);
+    return legacyAIProvider ? aiProviders.indexOf(legacyAIProvider) : -1;
+  })();
+  const selectedAIProvider = aiProviders[selectedAIProviderIndex] ?? null;
+  const aiProviderSendDisabled = !selectedAIProvider || selectedAIProvider.available === false;
+  const usageAIProviderType = canReadAIProviders && !aiProviderSendDisabled ? selectedAIProvider?.type : undefined;
+
   const [graphSessionSidebarOpen, setGraphSessionSidebarOpen] = useState(false);
   const [fileBrowserOpen, setFileBrowserOpen] = useState(false);
   const [instructionsEditorOpen, setInstructionsEditorOpen] = useState(false);
@@ -346,24 +381,25 @@ export function JobChat(props: JobChatProps) {
   useEffect(() => {
     if (!canReadAIProviders) {
       setAIProviders([]);
+      setAIProviderListLoaded(false);
       setJobEnable(false);
       setInitialAIProviderRefreshPending(false);
       return;
     }
     let cancelled = false;
-    void fetchAIProviderList().then(({ aiProviders: list, jobEnable: je, error: listError }) => {
+    void loadAIProviderList().then(({ aiProviders: list, jobEnable: je, error: listError }) => {
       if (cancelled) return;
+      setAIProviderListLoaded(true);
       setInitialAIProviderRefreshPending(false);
-      // A pending first message from the home page can only be dispatched once
-      // an AI Provider is selected. An empty list means the dispatch can never run —
-      // release the composer and surface the cause instead of spinning forever.
-      if (initialMessage && list.length === 0 && !initialMessageSent.current) {
+      if (initialMessage && !list.some((a) => a.available !== false) && !initialMessageSent.current) {
         setInitialDispatchPending(false);
         setAIProviderListError(
           listError
             ? { key: 'chat.loadAIProvidersFailed', params: { error: listError } }
             : { key: 'chat.noAIProvidersAvailable' }
         );
+      } else if (listError) {
+        setAIProviderListError({ key: 'chat.loadAIProviderStatusFailed', params: { error: listError } });
       }
       // Apply initial modelId/acpMode to the matching AI Provider so the initial
       // message uses the model the user selected on the ChatPage.
@@ -374,10 +410,8 @@ export function JobChat(props: JobChatProps) {
           // known (model id can collide across ACP AI Providers); otherwise fall back
           // to model id.
           const isTarget = initialAIProviderType
-            ? aiProvider.type === initialAIProviderType
-            : (initialModelId
-              ? aiProvider.model_id === initialModelId || aiProvider.models?.availableModels.some((m) => m.modelId === initialModelId)
-              : false);
+            ? matchesAIProviderReference(aiProvider, initialAIProviderType)
+            : !!initialModelId && matchesAIProviderModel(aiProvider, initialModelId);
           if (!isTarget) return aiProvider;
           let updated = aiProvider;
           if (initialModelId && updated.models && updated.models.availableModels.some((m) => m.modelId === initialModelId) && updated.models.currentModelId !== initialModelId) {
@@ -393,58 +427,44 @@ export function JobChat(props: JobChatProps) {
         });
       }
 
-      let selectedIdx = 0;
-      if (finalList.length > 0) {
-        // Match by type first for ACP AI Providers (unique identifier); model id may
-        // collide across ACP AI Providers. Fall back to model id when no type.
-        if (initialAIProviderType) {
-          const idx = finalList.findIndex((a) => a.type === initialAIProviderType);
-          if (idx >= 0) selectedIdx = idx;
-        }
-        if (!initialAIProviderType && initialModelId) {
-          const idx = finalList.findIndex((a) => a.model_id === initialModelId || a.models?.availableModels.some((m) => m.modelId === initialModelId));
-          if (idx >= 0) selectedIdx = idx;
-        }
+      setAIProviders(finalList);
+      setJobEnable(je);
+      if (!initialMessage || initialMessageSent.current) return;
 
-        const selected = finalList[selectedIdx];
-        const selectedModelId = selected.models?.currentModelId;
-        setAIProviders(finalList);
-        setJobEnable(je);
-        setSelectedAIProviderIndex(selectedIdx);
-        if (!isReadonly && selectedModelId) {
-          const refreshKey = `${selected.type}::${selectedModelId}`;
-          refreshedAIProviderModelsRef.current.add(refreshKey);
-          setInitialAIProviderRefreshPending(true);
-          void relinkACPThoughtLevels(selected.type, selectedModelId).then((state) => {
-            if (cancelled) return;
-            let thoughtLevels = state;
-            if (initialAcpThoughtLevel && thoughtLevels.availableThoughtLevels.some((level) => level.id === initialAcpThoughtLevel)) {
-              thoughtLevels = { ...thoughtLevels, currentThoughtLevelId: initialAcpThoughtLevel };
-            }
-            setAIProviders((prev) => prev.map((aiProvider, aiProviderIndex) =>
-              aiProviderIndex === selectedIdx && aiProvider.type === selected.type && aiProvider.models?.currentModelId === selectedModelId
-                ? { ...aiProvider, thoughtLevels }
-                : aiProvider
-            ));
-          }).catch((err) => {
-            if (cancelled) return;
-            const msg = err instanceof Error ? err.message : String(err);
-            setAcpConfigError(msg);
-            console.error('[JobChat] refresh initial ACP thought levels failed:', err);
-          }).finally(() => {
-            if (!cancelled) setInitialAIProviderRefreshPending(false);
-          });
+      const selected = initialAIProviderType
+        ? finalList.find((a) => matchesAIProviderReference(a, initialAIProviderType))
+        : finalList.find((a) => a.available !== false && !!initialModelId && matchesAIProviderModel(a, initialModelId))
+          ?? finalList.find((a) => a.available !== false);
+      const selectedModelId = selected?.models?.currentModelId;
+      if (!selected || selected.available === false || !selectedModelId) return;
+
+      const refreshKey = `${selected.type}::${selectedModelId}`;
+      refreshedAIProviderModelsRef.current.add(refreshKey);
+      setInitialAIProviderRefreshPending(true);
+      void relinkACPThoughtLevels(selected.type, selectedModelId).then((state) => {
+        if (cancelled) return;
+        let thoughtLevels = state;
+        if (initialAcpThoughtLevel && thoughtLevels.availableThoughtLevels.some((level) => level.id === initialAcpThoughtLevel)) {
+          thoughtLevels = { ...thoughtLevels, currentThoughtLevelId: initialAcpThoughtLevel };
         }
-      } else {
-        setAIProviders(finalList);
-        setJobEnable(je);
-        setSelectedAIProviderIndex(0);
-      }
+        setAIProviders((prev) => prev.map((aiProvider) =>
+          aiProvider.type === selected.type && aiProvider.models?.currentModelId === selectedModelId
+            ? { ...aiProvider, thoughtLevels }
+            : aiProvider
+        ));
+      }).catch((err) => {
+        if (cancelled) return;
+        const msg = err instanceof Error ? err.message : String(err);
+        setAcpConfigError(msg);
+        console.error('[JobChat] refresh initial ACP thought levels failed:', err);
+      }).finally(() => {
+        if (!cancelled) setInitialAIProviderRefreshPending(false);
+      });
     });
     return () => {
       cancelled = true;
     };
-  }, [canReadAIProviders, existingJobId, initialMessage, initialAIProviderType, initialModelId, initialAcpMode, initialAcpThoughtLevel, isReadonly]);
+  }, [canReadAIProviders, existingJobId, initialMessage, initialAIProviderType, initialModelId, initialAcpMode, initialAcpThoughtLevel]);
 
   useEffect(() => {
     if (sessionWorkdir) setWorkdir(sessionWorkdir);
@@ -452,13 +472,10 @@ export function JobChat(props: JobChatProps) {
 
   useEffect(() => {
     if (!sessionModelId && !sessionACPMode && !sessionACPThoughtLevel) return;
-    if (aiProviders.length === 0) return;
+    if (aiProviderSendDisabled) return;
 
     setAIProviders((prev) => prev.map((aiProvider, idx) => {
-      const shouldApplySessionACP = sessionType
-        ? aiProvider.type === sessionType
-        : idx === selectedAIProviderIndex;
-      if (!shouldApplySessionACP) return aiProvider;
+      if (idx !== selectedAIProviderIndex) return aiProvider;
 
       let updated = aiProvider;
       if (!hasUserSelected && sessionModelId && updated.models && updated.models.availableModels.some((m) => m.modelId === sessionModelId) && updated.models.currentModelId !== sessionModelId) {
@@ -472,7 +489,7 @@ export function JobChat(props: JobChatProps) {
       }
       return updated;
     }));
-  }, [sessionModelId, sessionACPMode, sessionACPThoughtLevel, sessionType, aiProviders.length, selectedAIProviderIndex, hasUserSelected, hasUserSelectedMode, hasUserSelectedThoughtLevel]);
+  }, [sessionModelId, sessionACPMode, sessionACPThoughtLevel, activeAIProviderReference, aiProviderSendDisabled, selectedAIProviderIndex, hasUserSelected, hasUserSelectedMode, hasUserSelectedThoughtLevel]);
 
   useEffect(() => {
     if (!headerMoreOpen) return;
@@ -494,30 +511,6 @@ export function JobChat(props: JobChatProps) {
     };
   }, [headerMoreOpen]);
 
-  useEffect(() => {
-    if (hasUserSelected && !isGraph) return;
-    if (aiProviders.length === 0) return;
-
-    let matched = false;
-
-    // For ACP AI Providers, `type` (the serve command) is the unique, precise
-    // identifier — and multiple ACP AI Providers can expose the SAME model id
-    // (e.g. both codex and traex advertise `gpt-5.5`), so a model-id match
-    // first would pick whichever happens to be listed earlier. Match by type
-    // first.
-    if (sessionType) {
-      const idx = aiProviders.findIndex((a) => a.type === sessionType);
-      if (idx >= 0) { setSelectedAIProviderIndex(idx); matched = true; }
-    }
-
-    // When type is unavailable, fall back to model id, the stable per-ai-provider
-    // identifier.
-    if (!matched && sessionModelId) {
-      const idx = aiProviders.findIndex((a) => a.model_id === sessionModelId || a.models?.availableModels.some((m) => m.modelId === sessionModelId));
-      if (idx >= 0) setSelectedAIProviderIndex(idx);
-    }
-  }, [existingJobId, hasUserSelected, sessionModelId, sessionType, aiProviders, isGraph]);
-
   const headerTitle = (() => {
     if (jobTitle) {
       return jobTitle.length > 40 ? jobTitle.slice(0, 40) + '...' : jobTitle;
@@ -530,18 +523,12 @@ export function JobChat(props: JobChatProps) {
     return 'Quartet';
   })();
 
-  const selectedAIProvider = aiProviders[selectedAIProviderIndex] ?? null;
-  const usageAIProviderType = canReadAIProviders && sessionType !== 'shell'
-    ? sessionType || initialAIProviderType || selectedAIProvider?.type
-    : undefined;
-
   // Existing jobs learn their real AI Provider/model from session history after the
   // AI Provider list has already loaded. Refresh that concrete pair once as soon as
   // it becomes selected so ChatInput never combines a restored model with the
   // probe cache's thought-level list from another model.
   useEffect(() => {
-    if (!canExecuteJobs || !selectedAIProvider) return;
-    if (sessionType && selectedAIProvider.type !== sessionType) return;
+    if (!canExecuteJobs || !selectedAIProvider || selectedAIProvider.available === false || (isLoadingHistory && !initialMessage)) return;
 
     const modelId = !hasUserSelected && sessionModelId
       ? sessionModelId
@@ -584,15 +571,14 @@ export function JobChat(props: JobChatProps) {
     hasUserSelected,
     hasUserSelectedThoughtLevel,
     initialAcpThoughtLevel,
+    initialMessage,
+    isLoadingHistory,
     canExecuteJobs,
     selectedAIProvider,
     sessionACPThoughtLevel,
     sessionModelId,
-    sessionType,
   ]);
 
-  // Resolve AI Provider icon/name for a specific session. Falls back to selectedAIProvider.
-  //
   // History must keep rendering after an AI Provider is renamed or deleted, so when
   // the current AI Provider list cannot resolve the session's reference (type /
   // legacy serve command) we consult the retained catalog records through the
@@ -604,9 +590,9 @@ export function JobChat(props: JobChatProps) {
     const meta = sessionId ? getSessionMeta(sessionId) : null;
     // The main session's messages carry no sessionId; its reference is the
     // active session type reported by the history response.
-    const ref = meta?.type || (!sessionId ? sessionType : null);
+    const ref = meta?.type || (!sessionId ? activeAIProviderReference : null);
     if (ref) {
-      const matched = aiProviders.find((a) => a.type === ref);
+      const matched = aiProviders.find((a) => matchesAIProviderReference(a, ref));
       if (matched) {
         return { iconUrl: matched.icon_url, displayName: matched.display_name };
       }
@@ -621,37 +607,31 @@ export function JobChat(props: JobChatProps) {
       if (info === null) {
         return { displayName: t('chat.unknownAIProvider'), unknown: true };
       }
-      // Resolution still in flight: fall through to the selectedAIProvider
-      // fallback until the cache notifies.
-      return { iconUrl: selectedAIProvider?.icon_url, displayName: selectedAIProvider?.display_name };
+      return { displayName: ref };
     }
     // No type recorded (very old sessions): keep the historical model-id
     // matching, then the selectedAIProvider fallback.
-    if (meta?.modelId) {
-      const matched = aiProviders.find((a) => a.model_id === meta.modelId || a.models?.availableModels.some((m) => m.modelId === meta.modelId));
+    const modelId = meta?.modelId;
+    if (modelId) {
+      const matched = aiProviders.find((a) => matchesAIProviderModel(a, modelId));
       if (matched) {
         return { iconUrl: matched.icon_url, displayName: matched.display_name };
       }
     }
     return { iconUrl: selectedAIProvider?.icon_url, displayName: selectedAIProvider?.display_name };
-  }, [aiProviders, selectedAIProvider, getSessionMeta, sessionType, t]);
+  }, [aiProviders, selectedAIProvider, getSessionMeta, activeAIProviderReference, t]);
   const publicAIProviderIdentity = isReadonly ? resolveAIProviderForSession(activeSessionId || undefined) : null;
 
-  // Re-render when an async AI Provider display resolution lands so the callbacks
-  // above pick up the fresh cache.
-  useAIProviderDisplayVersion();
-
   useEffect(() => {
+    if (shareToken) return;
     const refresh = (event: Event) => {
       const aiProviderID = (event as CustomEvent<{ aiProviderId?: string }>).detail?.aiProviderId;
       invalidateAIProviderDisplays(aiProviderID ? [aiProviderID] : undefined);
-      const refs: Array<string | null> = [sessionType];
-      if (activeSessionId) refs.push(getSessionMeta(activeSessionId)?.type || null);
-      ensureAIProviderDisplays(refs, true);
+      ensureAIProviderDisplays([activeAIProviderReference], true);
     };
     window.addEventListener('quartet:ai-provider-catalog-changed', refresh);
     return () => window.removeEventListener('quartet:ai-provider-catalog-changed', refresh);
-  }, [activeSessionId, getSessionMeta, sessionType]);
+  }, [activeAIProviderReference, shareToken]);
 
   // Schedule resolution for every historical AI Provider reference visible on this
   // page that the current AI Provider list cannot resolve. Share mode never calls
@@ -664,39 +644,36 @@ export function JobChat(props: JobChatProps) {
   // it already invalidates the affected ids before asking.
   useEffect(() => {
     if (shareToken) return;
-    const listed = new Set(aiProviders.map((a) => a.type));
-    const refs: Array<string | null> = [];
-    if (sessionType && !listed.has(sessionType)) refs.push(sessionType);
+    const listed = new Set(aiProviders.flatMap((a) => [a.type, a.ai_provider_id]));
+    const refs: string[] = [];
+    if (activeAIProviderReference && !listed.has(activeAIProviderReference)) refs.push(activeAIProviderReference);
     for (const message of messages) {
       if (!message.sessionId) continue;
       const type = getSessionMeta(message.sessionId)?.type;
       if (type && !listed.has(type)) refs.push(type);
     }
-    if (activeSessionId) {
-      const type = getSessionMeta(activeSessionId)?.type;
-      if (type && !listed.has(type)) refs.push(type);
-    }
     ensureAIProviderDisplays(refs);
-  }, [shareToken, aiProviders, sessionType, messages, activeSessionId, getSessionMeta]);
+  }, [shareToken, aiProviders, activeAIProviderReference, messages, getSessionMeta]);
 
-  // Execution entries for a session whose AI Provider was deleted — or can no
-  // longer be resolved at all — are disabled up front: such a run can only
-  // fail with the full error, so the composer and the graph resume/continue
-  // actions are greyed out with an explanatory hint instead. Share pages are
-  // read-only already.
+  const activeAIProviderInfo = peekAIProviderDisplay(activeAIProviderReference);
   const activeAIProviderBlock: 'deleted' | 'unknown' | null = (() => {
-    if (shareToken) return null;
-    const meta = activeSessionId ? getSessionMeta(activeSessionId) : null;
-    const ref = meta?.type || sessionType;
-    if (!ref || aiProviders.some((a) => a.type === ref)) return null;
-    const info = peekAIProviderDisplay(ref);
-    if (info === undefined) return null; // resolution in flight — do not block yet
-    if (info === null) return 'unknown';
-    return info.deleted ? 'deleted' : null;
+    if (isReadonly || selectedAIProvider || !activeAIProviderReference || activeAIProviderReference === 'shell') return null;
+    if (activeAIProviderInfo?.deleted) return 'deleted';
+    return activeAIProviderInfo === null ? 'unknown' : null;
   })();
   const activeAIProviderBlockHint = activeAIProviderBlock
     ? t(activeAIProviderBlock === 'deleted' ? 'chat.aiProviderDeletedHint' : 'chat.aiProviderUnknownHint')
     : undefined;
+  const aiProviderUnavailable = aiProviderListLoaded && aiProviderSendDisabled
+    && (!isGraph || (!!activeAIProviderReference && activeAIProviderReference !== 'shell'));
+  const activeAIProviderName = selectedAIProvider?.display_name || activeAIProviderInfo?.displayName || activeAIProviderReference;
+  const aiProviderLabel = activeAIProviderBlock === 'deleted'
+    ? t('chat.aiProviderDeletedName', { name: activeAIProviderName })
+    : activeAIProviderBlock === 'unknown'
+      ? t('chat.unknownAIProvider')
+      : aiProviderUnavailable
+        ? (activeAIProviderName ? t('chat.aiProviderUnavailableName', { name: activeAIProviderName }) : t('chat.aiProviderUnavailable'))
+        : undefined;
 
   // applyACPConfig pushes a live-config switch to the backend and merges the
   // refreshed selector lists back into the selected AI Provider. When a session is
@@ -711,7 +688,7 @@ export function JobChat(props: JobChatProps) {
       rollback: () => void,
     ) => {
       const aiProvider = aiProviders[selectedAIProviderIndex];
-      if (!aiProvider) return;
+      if (!aiProvider || aiProvider.available === false) return;
       setAcpConfigError(null);
       try {
         const state: ACPConfigState = await setACPConfig({
@@ -854,6 +831,7 @@ export function JobChat(props: JobChatProps) {
 
   const handleSendMessage = useCallback(
     (content: string, imageUrls?: string[], fileAttachments?: FileAttachment[]) => {
+      if (!canExecuteJobs || !jobEnable || !selectedAIProvider || selectedAIProvider.available === false) return;
       const targetSessionId = isGraph ? activeSessionId : null;
       // Sending is an explicit "take me to the newest content" gesture: even
       // mid-stream queueing must snap the timeline back to the bottom and
@@ -867,26 +845,30 @@ export function JobChat(props: JobChatProps) {
           imageUrls,
           fileAttachments,
           modelId: effectiveModelId,
-          acpMode: selectedAIProvider?.modes?.currentModeId,
-          aiProviderType: selectedAIProvider?.type,
-          acpThoughtLevel: selectedAIProvider?.thoughtLevels?.currentThoughtLevelId,
+          acpMode: selectedAIProvider.modes?.currentModeId,
+          aiProviderType: selectedAIProvider.type,
+          acpThoughtLevel: selectedAIProvider.thoughtLevels?.currentThoughtLevelId,
         });
         return;
       }
-      sendMessage(content, effectiveModelId, targetSessionId, imageUrls, fileAttachments, selectedAIProvider?.modes?.currentModeId, selectedAIProvider?.type, selectedAIProvider?.thoughtLevels?.currentThoughtLevelId);
+      sendMessage(content, effectiveModelId, targetSessionId, imageUrls, fileAttachments, selectedAIProvider.modes?.currentModeId, selectedAIProvider.type, selectedAIProvider.thoughtLevels?.currentThoughtLevelId);
     },
-    [sendMessage, queueMessage, isLoading, effectiveModelId, isGraph, activeSessionId, selectedAIProvider]
+    [canExecuteJobs, jobEnable, sendMessage, queueMessage, isLoading, effectiveModelId, isGraph, activeSessionId, selectedAIProvider]
   );
 
   // Send initial message — only after SSE connection is ready
   useEffect(() => {
-    if (initialMessageSent.current) return;
+    if (!initialMessage || initialMessageSent.current) return;
     // A hook-level error (SSE connect failure, history load failure, …) blocks
     // the dispatch below and never clears itself. The error banner already
     // shows the cause, so release the composer here instead of leaving it
     // disabled forever; if the error later clears this effect re-runs and the
     // dispatch can still proceed.
     if (error) {
+      setInitialDispatchPending(false);
+      return;
+    }
+    if (aiProviderListLoaded && aiProviderSendDisabled) {
       setInitialDispatchPending(false);
       return;
     }
@@ -899,9 +881,9 @@ export function JobChat(props: JobChatProps) {
     // if the user typed `/help` on the home page, it must become a normal
     // first message here, not a command dispatch. Commands only apply to
     // messages the user types INSIDE an existing chat.
-    if (canExecuteJobs && initialMessage && selectedAIProvider) {
+    if (canExecuteJobs && jobEnable && selectedAIProvider && !aiProviderSendDisabled) {
       initialMessageSent.current = true;
-      sendMessage(initialMessage, effectiveModelId, null, initialImageUrls, initialFileAttachments, selectedAIProvider?.modes?.currentModeId, selectedAIProvider?.type, selectedAIProvider?.thoughtLevels?.currentThoughtLevelId, {
+      sendMessage(initialMessage, effectiveModelId, null, initialImageUrls, initialFileAttachments, selectedAIProvider.modes?.currentModeId, selectedAIProvider.type, selectedAIProvider.thoughtLevels?.currentThoughtLevelId, {
         bypassCommand: true,
         optimisticMessageId: initialUserMessage?.id,
         onAccepted: onInitialMessageAccepted,
@@ -909,7 +891,7 @@ export function JobChat(props: JobChatProps) {
         console.error('Failed to send initial message:', err);
       }).finally(() => setInitialDispatchPending(false));
     }
-  }, [canExecuteJobs, effectiveModelId, error, eventsReady, initialAIProviderRefreshPending, initialMessage, initialImageUrls, initialFileAttachments, initialUserMessage, isLoadingHistory, onInitialMessageAccepted, sendMessage, selectedAIProvider]);
+  }, [aiProviderListLoaded, aiProviderSendDisabled, canExecuteJobs, jobEnable, effectiveModelId, error, eventsReady, initialAIProviderRefreshPending, initialMessage, initialImageUrls, initialFileAttachments, initialUserMessage, isLoadingHistory, onInitialMessageAccepted, sendMessage, selectedAIProvider]);
 
   const handleNewChat = () => {
     clearMessages();
@@ -917,7 +899,7 @@ export function JobChat(props: JobChatProps) {
   };
 
   const handleNewJob = () => {
-    if (!onStartNewChat || !selectedAIProvider) return;
+    if (!onStartNewChat || !selectedAIProvider || aiProviderSendDisabled) return;
     onStartNewChat(selectedAIProvider.models?.currentModelId || selectedAIProvider.model_id, selectedAIProvider.type, workdir || undefined);
   };
 
@@ -1181,6 +1163,7 @@ export function JobChat(props: JobChatProps) {
               {canExecuteJobs && <button
                 className="header-filebrowser-btn"
                 onClick={handleNewJob}
+                disabled={aiProviderSendDisabled}
                 title="New Chat"
               >
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -1622,7 +1605,7 @@ export function JobChat(props: JobChatProps) {
             onSnapshot={applyGraphRunStatusSnapshot}
             readOnly={!canExecuteJobs}
             shareToken={shareToken}
-            aiProviders={aiProviders}
+            aiProviders={availableAIProviders}
             canEdit={canExecuteJobs}
             executionBlocked={!!activeAIProviderBlock}
             executionBlockedHint={activeAIProviderBlockHint}
@@ -1687,9 +1670,7 @@ export function JobChat(props: JobChatProps) {
             messages={messages}
             isLoading={isLoading || initialDispatchPending}
             loadingLabel={phaseLabel(activePhase)}
-            onSendMessage={canExecuteJobs ? handleSendMessage : undefined}
-            aiProviderIconUrl={selectedAIProvider?.icon_url}
-            aiProviderDisplayName={selectedAIProvider?.display_name}
+            onSendMessage={canExecuteJobs && !aiProviderSendDisabled ? handleSendMessage : undefined}
             resolveAIProviderForSession={resolveAIProviderForSession}
             jobId={jobId || undefined}
             workdir={workdir || undefined}
@@ -1733,6 +1714,12 @@ export function JobChat(props: JobChatProps) {
               <button type="button" onClick={() => setAIProviderListError(null)} aria-label="dismiss">×</button>
             </div>
           )}
+          {aiProviderUnavailable && selectedAIProvider?.error && (
+            <details className="acp-config-error">
+              <summary>{t('settings.aiProviders.viewDiagnostics')}</summary>
+              <div style={{ whiteSpace: 'pre-wrap' }}>{selectedAIProvider.error}</div>
+            </details>
+          )}
           {isReadonly ? (
             <div className="public-share-footer" data-testid="public-share-footer">
               <span className="public-share-ai-provider">
@@ -1770,10 +1757,8 @@ export function JobChat(props: JobChatProps) {
             // "click does nothing". The send path already waits for the event
             // stream (ensureEventStreamReady, 15s timeout) and surfaces errors,
             // so the composer stays editable and only the run is gated.
-            //
-            // activeAIProviderBlock DOES disable the composer: a session whose AI Provider
-            // was deleted (or no longer resolves) cannot execute anymore.
             disabled={initialDispatchPending || !!activeAIProviderBlock || (isGraph && !(activeSessionId && endedSessionIds.has(activeSessionId)))}
+            sendDisabled={aiProviderSendDisabled}
             readOnly={!canExecuteJobs}
             placeholder={activeAIProviderBlockHint ?? (isGraph && !(activeSessionId && endedSessionIds.has(activeSessionId)) ? 'Graph workflow run' : !canExecuteJobs ? 'Read-only mode' : undefined)}
             localHistoryKey={`${workspaceId || 'default'}`}
@@ -1797,6 +1782,7 @@ export function JobChat(props: JobChatProps) {
             }
             aiProviders={aiProviders}
             selectedAIProviderIndex={selectedAIProviderIndex}
+            aiProviderLabel={aiProviderLabel}
             workdir={workdir}
             canReadFiles={canReadFiles}
             workspaceTitle={workspaceTitle}
@@ -1816,9 +1802,9 @@ export function JobChat(props: JobChatProps) {
               });
             } : undefined}
             canQueueWhileRunning={!isGraph && canExecuteJobs}
-            onSelectModel={selectedAIProvider?.models ? handleSelectModel : undefined}
-            onSelectMode={selectedAIProvider?.modes ? handleSelectMode : undefined}
-            onSelectThoughtLevel={selectedAIProvider?.thoughtLevels ? handleSelectThoughtLevel : undefined}
+            onSelectModel={!aiProviderSendDisabled && selectedAIProvider?.models ? handleSelectModel : undefined}
+            onSelectMode={!aiProviderSendDisabled && selectedAIProvider?.modes ? handleSelectMode : undefined}
+            onSelectThoughtLevel={!aiProviderSendDisabled && selectedAIProvider?.thoughtLevels ? handleSelectThoughtLevel : undefined}
             favoriteModelIds={prefsForAIProvider(aiProviderPrefs, selectedAIProvider)?.favorite_model_ids}
             overrideModelId={hasUserSelected ? undefined : sessionModelId}
             overrideModeId={hasUserSelectedMode ? undefined : sessionACPMode}

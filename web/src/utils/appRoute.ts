@@ -25,6 +25,11 @@ export function getWorkspaceViewFromUrl(): WorkspaceView | undefined {
   if (view === 'stats' || view === 'timers' || view === 'graph' || view === 'pushMessages') return view;
 }
 
+export function isWorkspaceHomeUrl(): boolean {
+  const params = query();
+  return !params.get('jobId') && !params.get('shareToken') && params.get('view') !== 'newConversation' && !getWorkspaceViewFromUrl();
+}
+
 export function updateUrlWithJobId(jobId: string, { homeWorkspaceId }: { homeWorkspaceId?: string } = {}): void {
   const url = new URL(window.location.href);
   url.searchParams.delete('sessionId');

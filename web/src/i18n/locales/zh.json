@@ -292,6 +292,9 @@
     "aiProviderDeletedName": "{{name}}（已删除）",
     "aiProviderDeletedHint": "该会话使用的 AI 提供商已被删除，无法继续执行。",
     "aiProviderUnknownHint": "无法解析该会话使用的 AI 提供商，无法继续执行。",
+    "aiProviderUnavailable": "AI 提供商当前不可用",
+    "aiProviderUnavailableName": "{{name}}（不可用）",
+    "loadAIProviderStatusFailed": "无法检查 AI 提供商状态：{{error}}",
     "publicShare": {
       "readOnly": "公开分享 · 只读",
       "sharedConversation": "共享对话",

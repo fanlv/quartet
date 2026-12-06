@@ -26,6 +26,7 @@ import {
   getShareTokenFromUrl,
   getWorkspaceIdFromUrl,
   getWorkspaceViewFromUrl,
+  isWorkspaceHomeUrl,
   updateUrlWithJobId,
   updateUrlWithWorkspaceId,
   updateUrlWithWorkspaceView,
@@ -209,7 +210,8 @@ function WorkspaceApp() {
       }
       cancelHomeJobLookup();
       const jobId = getJobIdFromUrl();
-      const wsId = getWorkspaceIdFromUrl();
+      const isHome = isWorkspaceHomeUrl();
+      const wsId = getWorkspaceIdFromUrl() || (isHome ? getLastUsedWorkspaceId() || DEFAULT_WORKSPACE_ID : undefined);
       const sid = getSessionIdFromUrl();
       if (!jobId || jobId !== currentJobId) resetInitialChat();
       setMissingJobNotice(null);
@@ -232,10 +234,11 @@ function WorkspaceApp() {
         }
         setCurrentWorkspace(ws);
       }
+      if (isHome) showWorkspaceHome(wsId);
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
-  }, [cancelHomeJobLookup, canLeaveWorkspaceView, currentJobId, currentWorkspace, resetInitialChat, workspaceView]);
+  }, [cancelHomeJobLookup, canLeaveWorkspaceView, currentJobId, currentWorkspace, resetInitialChat, showWorkspaceHome, workspaceView]);
 
   const handleSelectWorkspace = useCallback((ws: WorkspaceInfo) => {
     setCurrentWorkspace(ws);
@@ -267,7 +270,7 @@ function WorkspaceApp() {
       return;
     }
     let cancelled = false;
-    const isHomeEntry = !getJobIdFromUrl() && !getWorkspaceViewFromUrl() && !window.history.state?.newConversation;
+    const isHomeEntry = isWorkspaceHomeUrl();
     markBootStage('workspace-initialization-start');
     (async () => {
       try {
@@ -313,7 +316,7 @@ function WorkspaceApp() {
         setCurrentWorkspace(found);
         localStorage.setItem(`workspace_${found.id}`, JSON.stringify(found));
         setLastUsedWorkspaceId(found.id);
-        if (isHomeEntry && !getJobIdFromUrl() && !getWorkspaceViewFromUrl() && !window.history.state?.newConversation) {
+        if (isHomeEntry && isWorkspaceHomeUrl()) {
           showWorkspaceHome(found.id);
         }
       } catch (error) {
@@ -471,8 +474,10 @@ function WorkspaceApp() {
     if (url.searchParams.has('timerExecutionId')) {
       url.searchParams.set('view', 'timers');
       setWorkspaceView('timers');
+    } else {
+      url.searchParams.set('view', 'newConversation');
     }
-    window.history.pushState({ newConversation: !url.searchParams.has('view') }, '', url.toString());
+    window.history.pushState({}, '', url.toString());
     resetInitialChat();
     setCurrentJobId(undefined);
     setShowChat(false);
@@ -499,6 +504,7 @@ function WorkspaceApp() {
       const url = new URL(window.location.href);
       url.searchParams.set('workspaceId', jobWorkspaceId);
       url.searchParams.delete('sessionId');
+      url.searchParams.delete('view');
       url.searchParams.set('jobId', jobId);
       window.history.pushState({}, '', url.toString());
     } else {
@@ -879,6 +885,7 @@ function WorkspaceApp() {
         url.searchParams.set('workspaceId', ws.id);
         url.searchParams.delete('jobId');
         url.searchParams.delete('sessionId');
+        if (!getWorkspaceViewFromUrl()) url.searchParams.delete('view');
         window.history.replaceState({}, '', url.toString());
         if (getWorkspaceViewFromUrl()) {
           resetInitialChat();
@@ -1128,7 +1135,7 @@ function WorkspaceApp() {
             />
           </Suspense>
         </div>
-      ) : loadingHomeJob || (workspaceInitializing && canRestoreHomeConversation && !window.history.state?.newConversation) ? (
+      ) : loadingHomeJob || (workspaceInitializing && canRestoreHomeConversation && isWorkspaceHomeUrl()) ? (
         <div className="app-main"><LazyPageFallback /></div>
       ) : (
         <div className="app-main">

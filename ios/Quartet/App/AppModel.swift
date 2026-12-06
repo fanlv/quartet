@@ -1057,6 +1057,7 @@ final class AppModel: ObservableObject {
     }
 
     func aiProviderCatalog() async throws -> [AIProviderSummary] {
+        let generation = connectionGeneration
         let catalog: [AIProviderSummary]
         if isRunningUITests {
             catalog = [
@@ -1093,6 +1094,7 @@ final class AppModel: ObservableObject {
         } else {
             catalog = try await makeClient().aiProviders().aiProviderList
         }
+        guard generation == connectionGeneration, !Task.isCancelled else { throw CancellationError() }
         aiProviderCatalogSnapshot = catalog
         return catalog
     }

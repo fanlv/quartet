@@ -128,10 +128,12 @@ interface ChatInputProps {
   onStop?: () => void;
   isLoading: boolean;
   disabled?: boolean;
+  sendDisabled?: boolean;
   readOnly?: boolean;
   placeholder?: string;
   aiProviders?: AIProviderInfo[];
   selectedAIProviderIndex?: number;
+  aiProviderLabel?: string;
   onSelectAIProvider?: (index: number) => void;
   onSelectModel?: (modelId: string) => void;
   onSelectMode?: (modeId: string) => void;
@@ -200,10 +202,12 @@ export function ChatInput({
   onStop,
   isLoading,
   disabled = false,
+  sendDisabled = false,
   readOnly = false,
   placeholder = 'What can I help you?',
   aiProviders,
   selectedAIProviderIndex,
+  aiProviderLabel,
   onSelectAIProvider,
   onSelectModel,
   onSelectMode,
@@ -428,7 +432,7 @@ export function ChatInput({
   const handleSend = () => {
     const hasContent = input.trim() || pickedImageUrls.length > 0 || pendingAttachments.length > 0 || pickedFileAttachments.length > 0;
     const allUploaded = pendingAttachments.every((attachment) => attachment.uploaded && !attachment.uploading);
-    if (!hasContent || interactionDisabled) return;
+    if (!hasContent || interactionDisabled || sendDisabled) return;
     if (isLoading && !canQueue) return;
     if (isLoading && isKnownCommand(input) && !isReadOnlyCommand(input)) {
       showToast(t('chat.commandUnavailableWhileRunning'));
@@ -657,6 +661,7 @@ export function ChatInput({
             {messageQueuePaused && !queueBlocked && onContinueMessageQueue && (
               <button
                 type="button"
+                disabled={sendDisabled}
                 onClick={() => { void Promise.resolve(onContinueMessageQueue()).catch(() => {}); }}
               >{t('chat.continueQueue')}</button>
             )}
@@ -801,6 +806,7 @@ export function ChatInput({
               <AIProviderPicker
                 label={t('sidebar.selectAIProvider')}
                 value={selectedAIProvider?.ai_provider_id || selectedAIProvider?.type || ''}
+                valueLabel={aiProviderLabel}
                 aiProviders={aiProviders}
                 disabled={!onSelectAIProvider || interactionDisabled}
                 onChange={id => {
@@ -1037,7 +1043,7 @@ export function ChatInput({
               <button
                 className="chat-btn send-btn"
                 onClick={handleSend}
-                disabled={composerLocked || (!input.trim() && pendingAttachments.length === 0 && pickedImageUrls.length === 0 && pickedFileAttachments.length === 0) || pendingAttachments.some((attachment) => attachment.uploading)}
+                disabled={composerLocked || sendDisabled || (!input.trim() && pendingAttachments.length === 0 && pickedImageUrls.length === 0 && pickedFileAttachments.length === 0) || pendingAttachments.some((attachment) => attachment.uploading)}
                 title={isLoading && canQueue ? t('chat.queueSend') : t('chat.sendMessage')}
                 data-testid="chat-send-button"
               >

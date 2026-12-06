@@ -590,6 +590,7 @@ test('home resumes the last opened conversation in each workspace', async ({ pag
 
   await page.getByRole('button', { name: 'Back to home' }).click()
   await expectHomeReady(page)
+  await expect(page).toHaveURL(url => url.searchParams.get('view') === 'newConversation')
   await page.reload()
   await expectHomeReady(page)
 
@@ -625,6 +626,23 @@ test('workspace link loads a Session when the browser has no conversation histor
   const workspaceLink = '/?workspaceId=ws-1'
   const chat = page.getByTestId('job-chat')
   await openAppWithAuth(page, workspaceLink)
+  await expect(chat).toHaveAttribute('data-job-id', latest.id)
+  await expect(page.getByText(e2ePagedHistoryLastAnswer, { exact: true })).toBeVisible()
+
+  // Older clients used this same workspace URL for the empty composer.
+  await page.getByRole('button', { name: 'Back to home' }).click()
+  await expectHomeReady(page)
+  await page.evaluate(link => history.replaceState({ newConversation: true }, '', link), workspaceLink)
+  await page.reload()
+  await expect(page.getByText(e2ePagedHistoryLastAnswer, { exact: true })).toBeVisible()
+
+  await page.getByRole('button', { name: 'Back to home' }).click()
+  await expectHomeReady(page)
+  await page.evaluate(link => {
+    history.replaceState({ newConversation: true }, '', link)
+    history.pushState({}, '', link + '&view=newConversation')
+  }, workspaceLink)
+  await page.goBack()
   await expect(chat).toHaveAttribute('data-job-id', latest.id)
   await expect(page.getByText(e2ePagedHistoryLastAnswer, { exact: true })).toBeVisible()
 

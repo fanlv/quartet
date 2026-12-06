@@ -100,6 +100,7 @@ struct JobChatView: View {
     @State private var configuredThoughtLevelSelection: ChatAIProviderModelSelection?
     @State private var thoughtLevelRequestID: UUID?
     @State private var aiProviderPreferences: [String: AIProviderPreferences] = [:]
+    @State private var loadedAIProviderCatalog: StreamRequest?
     @State private var changingACPConfiguration = false
     @State private var configurationPicker: ChatConfigurationPicker?
     @State private var gitBranch = ""
@@ -171,9 +172,17 @@ struct JobChatView: View {
                 appModel.present(error)
             }
         }
-        .task(id: route.summary.id) {
-            if appModel.aiProviderCatalogSnapshot.isEmpty {
-                await appModel.refreshAIProviderCatalog()
+        .task(id: streamRequest) {
+            guard let streamRequest, appModel.can("ai-provider.read") else { return }
+            do {
+                _ = try await appModel.aiProviderCatalog()
+                try Task.checkCancellation()
+                loadedAIProviderCatalog = streamRequest
+            } catch is CancellationError {
+                return
+            } catch {
+                guard !Task.isCancelled else { return }
+                appModel.present(error)
             }
         }
         .task(id: thoughtLevelSelection) {
@@ -720,7 +729,7 @@ struct JobChatView: View {
         let uploads = draftAttachments.all
         let hasPendingAttachment = !uploads.isEmpty
         return VStack(spacing: 10) {
-            if let error = chat.errorDetail {
+            if let error = chat.errorDetail ?? aiProviderAvailabilityError {
                 Button {
                     appModel.present(APIError(summary: "对话错误", detail: error))
                 } label: {
@@ -740,6 +749,7 @@ struct JobChatView: View {
                     ForEach(chat.composerOutboxItems) { item in
                         OutboxRow(
                             item: item,
+                            retryDisabled: aiProviderSendDisabled,
                             onCancel: { chat.cancelOutboxItem(id: item.id) },
                             onRetry: { chat.retryOutboxItem(id: item.id) },
                             onRestore: { chat.restoreOutboxItem(id: item.id) }
@@ -759,6 +769,7 @@ struct JobChatView: View {
                             if chat.serverQueue.pauseReason != "blocked" {
                                 Button("继续队列") { Task { await chat.continueQueue() } }
                                     .font(.chat(.detail, weight: .semibold))
+                                    .disabled(aiProviderSendDisabled)
                             }
                         }
                         .padding(.horizontal, 12)
@@ -913,9 +924,9 @@ struct JobChatView: View {
     private var composerContext: some View {
         Group {
             ComposerMetadataChip(
-                aiProviderIconUrl: chat.aiProviderDisplayIconUrl,
-                text: chat.aiProviderDisplayLabel,
-                accessibilityLabel: "AIProvider，\(chat.aiProviderDisplayLabel)"
+                aiProviderIconUrl: selectedAIProvider?.iconUrl ?? chat.aiProviderDisplayIconUrl,
+                text: composerAIProviderLabel,
+                accessibilityLabel: "AIProvider，\(composerAIProviderLabel)"
             )
             Button {
                 composerFocused = false
@@ -929,7 +940,7 @@ struct JobChatView: View {
                 .chatComposerTapTarget()
             }
             .buttonStyle(.plain)
-            .disabled(availableModels.isEmpty || changingACPConfiguration)
+            .disabled(aiProviderSendDisabled || availableModels.isEmpty || changingACPConfiguration)
             .accessibilityIdentifier("chat-model-selector")
             if !availableThoughtLevels.isEmpty || thoughtLevelDisplayLabel != nil {
                 let thoughtLevel = isRefreshingThoughtLevels
@@ -964,7 +975,7 @@ struct JobChatView: View {
 
     private var composerAIProviderUsage: some View {
         Group {
-            if let aiProviderType = aiProviderRuntimeType {
+            if !aiProviderSendDisabled, let aiProviderType = aiProviderRuntimeType {
                 AIProviderUsageStrip(
                     command: aiProviderType,
                     displayName: chat.aiProviderDisplayLabel
@@ -975,6 +986,7 @@ struct JobChatView: View {
 
     private var sendDisabled: Bool {
         chat.loading
+            || aiProviderSendDisabled
             || isImportingAttachments
             || (draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && draftAttachments.all.isEmpty)
     }
@@ -993,10 +1005,7 @@ struct JobChatView: View {
     }
 
     private var aiProviderRuntimeType: String? {
-        guard let reference = chat.aiProviderRuntimeType else { return nil }
-        return appModel.aiProviderCatalogSnapshot.first {
-            $0.aiProviderId == reference || $0.type == reference
-        }?.type ?? reference
+        selectedAIProvider?.type ?? chat.aiProviderRuntimeType
     }
 
     private var thoughtLevelDisplayLabel: String? {
@@ -1019,6 +1028,7 @@ struct JobChatView: View {
 
     private var thoughtLevelSelection: ChatAIProviderModelSelection? {
         guard !chat.loading,
+              !aiProviderSendDisabled,
               let aiProvider = selectedAIProvider,
               let modelID = chat.modelIDForDisplay,
               aiProvider.models != nil else {
@@ -1059,7 +1069,7 @@ struct JobChatView: View {
     }
 
     private var canSelectThoughtLevel: Bool {
-        !availableThoughtLevels.isEmpty && !changingACPConfiguration && !isRefreshingThoughtLevels
+        !aiProviderSendDisabled && !availableThoughtLevels.isEmpty && !changingACPConfiguration && !isRefreshingThoughtLevels
     }
 
     private var thoughtLevelAccessibilityLabel: String {
@@ -1071,9 +1081,43 @@ struct JobChatView: View {
 
     private var selectedAIProvider: AIProviderSummary? {
         guard let reference = chat.aiProviderReferenceForDisplay else { return nil }
+        let catalogID = chat.aiProviderDisplayInfo?.aiProviderId ?? reference
         return appModel.aiProviderCatalogSnapshot.first { aiProvider in
-            aiProvider.aiProviderId == reference || aiProvider.type == reference
+            aiProvider.aiProviderId == catalogID || aiProvider.type == reference
         }
+    }
+
+    private var aiProviderCatalogLoaded: Bool {
+        loadedAIProviderCatalog == StreamRequest(
+            jobID: route.summary.id,
+            connectionRevision: appModel.connectionRevision
+        )
+    }
+
+    private var aiProviderUnavailable: Bool {
+        if let selectedAIProvider { return !selectedAIProvider.available }
+        if chat.aiProviderDisplayInfo?.deleted == true { return true }
+        return aiProviderCatalogLoaded && (
+            chat.aiProviderReferenceForDisplay != nil || !appModel.aiProviderCatalogSnapshot.contains(where: \.available)
+        )
+    }
+
+    private var aiProviderSendDisabled: Bool {
+        aiProviderUnavailable || (appModel.can("ai-provider.read") && !aiProviderCatalogLoaded)
+    }
+
+    private var composerAIProviderLabel: String {
+        let name = selectedAIProvider?.displayName ?? chat.aiProviderDisplayLabel
+        if aiProviderUnavailable && chat.aiProviderDisplayInfo?.deleted != true {
+            guard chat.aiProviderReferenceForDisplay != nil else { return "AI 提供商当前不可用".localizedForApp }
+            return AppLanguage.localizedFormat("%@（不可用）", name)
+        }
+        return name
+    }
+
+    private var aiProviderAvailabilityError: String? {
+        guard aiProviderUnavailable, let error = selectedAIProvider?.error, !error.isEmpty else { return nil }
+        return error
     }
 
     private var availableModels: [AIProviderModel] {
@@ -1233,7 +1277,7 @@ struct JobChatView: View {
         modelID: String?,
         thoughtLevelID: String?
     ) async {
-        guard !changingACPConfiguration else { return }
+        guard !aiProviderSendDisabled, !changingACPConfiguration else { return }
         let sessionID = chat.configurationSessionID
         guard sessionID != nil || selectedAIProvider != nil else {
             appModel.present(APIError(

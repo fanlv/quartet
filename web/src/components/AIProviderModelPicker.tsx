@@ -33,9 +33,10 @@ function PickerAIProviderIcon({ url, inMenu = false }: { url?: string; inMenu?: 
     : <span className={`${prefix}-emoji`} aria-hidden="true">{url}</span>;
 }
 
-function ConfigurationPicker({ label, value, onChange, disabled, kind, groups }: SelectionProps & {
+function ConfigurationPicker({ label, value, onChange, disabled, kind, groups, valueLabel }: SelectionProps & {
   kind: 'aiProvider' | 'model';
   groups: PickerGroup[];
+  valueLabel?: string;
 }) {
   const [open, setOpen] = useState(false);
   const options = groups.flatMap(group => group.options);
@@ -48,7 +49,7 @@ function ConfigurationPicker({ label, value, onChange, disabled, kind, groups }:
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const selected = options.find(item => item.value === value);
-  const displayValue = selected?.label || value || label;
+  const displayValue = valueLabel || selected?.label || value || label;
 
   const closeAndFocus = () => {
     setOpen(false);
@@ -166,7 +167,7 @@ function ConfigurationPicker({ label, value, onChange, disabled, kind, groups }:
   );
 }
 
-export function AIProviderPicker({ aiProviders, ...props }: SelectionProps & { aiProviders: AIProviderInfo[] }) {
+export function AIProviderPicker({ aiProviders, ...props }: SelectionProps & { aiProviders: AIProviderInfo[]; valueLabel?: string }) {
   const options = aiProviders.map(aiProvider => ({
     value: aiProvider.ai_provider_id || aiProvider.type,
     label: aiProvider.display_name || aiProvider.ai_provider_id || aiProvider.type,

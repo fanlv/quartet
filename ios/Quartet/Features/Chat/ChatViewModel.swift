@@ -227,6 +227,10 @@ final class ChatViewModel: ObservableObject {
     var configurationSessionID: String? { displayValue(preferredSessionID) ?? displayValue(sessionID) }
     var modelIDForDisplay: String? { displayValue(modelID) }
     var aiProviderReferenceForDisplay: String? { displayValue(aiProviderType) }
+    var aiProviderDisplayInfo: AIProviderDisplayInfo? {
+        guard let reference = aiProviderReferenceForDisplay else { return nil }
+        return aiProviderDisplayInfoByReference[reference]
+    }
     var modeIDForDisplay: String? { displayValue(modeID) }
     var thoughtLevelIDForDisplay: String? { displayValue(thoughtLevelID) }
     var showsDuration: Bool {
@@ -323,7 +327,7 @@ final class ChatViewModel: ObservableObject {
         status = route.summary.status
         preferredSessionID = route.targetSessionID
         modelID = route.modelID ?? route.summary.modelId
-        aiProviderType = route.aiProviderType
+        aiProviderType = route.aiProviderType ?? route.summary.aiProviderId
         modeID = route.modeID
         thoughtLevelID = route.thoughtLevelID
         loading = true
@@ -382,8 +386,10 @@ final class ChatViewModel: ObservableObject {
             let fallbackSession = interactiveSessions.last ?? detail.graphSessionIds?.last
             let requestedSession = preferredSessionID?.trimmingCharacters(in: .whitespacesAndNewlines)
             sessionID = (requestedSession?.isEmpty == false ? requestedSession : nil) ?? graphDefaultSessionID ?? fallbackSession
-            if interactiveSessions.isEmpty && requestedSession?.isEmpty != false {
+            if !isGraph {
                 aiProviderType = detail.initialAIProviderId ?? aiProviderType
+            }
+            if interactiveSessions.isEmpty && requestedSession?.isEmpty != false {
                 modelID = detail.firstModelId ?? modelID
                 modeID = detail.initialAcpMode ?? modeID
                 thoughtLevelID = detail.initialAcpThoughtLevel ?? thoughtLevelID
@@ -2230,13 +2236,18 @@ final class ChatViewModel: ObservableObject {
 
     private func applySessionMetadata(_ response: SessionMessagesResponse, aiProviderInfo: AIProviderDisplayInfo?) {
         modelID = response.modelId
-        aiProviderType = response.type
+        if let reference = displayValue(response.type) {
+            aiProviderType = reference
+        } else if isGraph {
+            aiProviderType = nil
+        }
         modeID = response.acpMode
         thoughtLevelID = response.acpThoughtLevel
         totalTokens = response.tokenUsage?.totalTokens ?? totalTokens
         tokenUsageEstimated = response.tokenUsage?.estimated ?? tokenUsageEstimated
-        aiProviderDisplayName = resolvedAIProviderName(aiProviderInfo)
-        aiProviderIconUrl = displayValue(aiProviderInfo?.iconUrl)
+        let displayInfo = aiProviderInfo ?? aiProviderDisplayInfo
+        aiProviderDisplayName = resolvedAIProviderName(displayInfo)
+        aiProviderIconUrl = displayValue(displayInfo?.iconUrl)
     }
 
     private func resolveAIProviderDisplayInfo(for response: SessionMessagesResponse) async -> AIProviderDisplayInfo? {

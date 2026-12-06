@@ -403,6 +403,7 @@ export function useJobChat(options: UseJobChatOptions = {}) {
   const [sessionWorkdir, setSessionWorkdir] = useState<string | null>(null);
   const [sessionModelId, setSessionModelId] = useState<string | null>(null);
   const [sessionType, setSessionType] = useState<string | null>(null);
+  const [jobInitialAIProviderId, setJobInitialAIProviderId] = useState<string | null>(null);
   const [sessionACPMode, setSessionACPMode] = useState<string | null>(null);
   const [sessionACPThoughtLevel, setSessionACPThoughtLevel] = useState<string | null>(null);
 
@@ -3043,6 +3044,7 @@ export function useJobChat(options: UseJobChatOptions = {}) {
             : '';
           setPublicWorkspaceName(sharedWorkspaceName || null);
         } else {
+          setJobInitialAIProviderId(job.initialAIProviderId || null);
           if (job.shareToken) setJobShareTokenState(job.shareToken);
           setJobShareShowWorkspaceName(job.shareShowWorkspaceName === true);
         }
@@ -3438,6 +3440,7 @@ export function useJobChat(options: UseJobChatOptions = {}) {
     sessionWorkdir,
     sessionModelId,
     sessionType,
+    jobInitialAIProviderId,
     sessionACPMode,
     sessionACPThoughtLevel,
     isGraph,
