@@ -950,7 +950,6 @@ struct AIProviderSummary: Decodable, Identifiable, Hashable, Sendable {
     let refreshing: Bool?
     let error: String?
     let models: AIProviderModelState?
-    let modes: AIProviderModeState?
     let thoughtLevels: AIProviderThoughtLevelState?
     /// ACP 环境变量的存储键。内置 AI 提供商用 serve 命令派生，自定义 AI 提供商就是 AIProviderID；
     /// 缺失时回退到 `type`，与 Web 端的读取顺序一致。
@@ -987,7 +986,6 @@ struct AIProviderSummary: Decodable, Identifiable, Hashable, Sendable {
         case refreshing
         case error
         case models
-        case modes
         case thoughtLevels
         case envKey = "env_key"
         case iconUrl = "icon_url"
@@ -1006,11 +1004,6 @@ struct AIProviderModel: Decodable, Identifiable, Hashable, Sendable {
     var id: String { modelId }
 }
 
-struct AIProviderModeState: Decodable, Hashable, Sendable {
-    let availableModes: [AIProviderOption]
-    let currentModeId: String
-}
-
 struct AIProviderThoughtLevelState: Decodable, Hashable, Sendable {
     let availableThoughtLevels: [AIProviderOption]
     let currentThoughtLevelId: String
@@ -1018,7 +1011,6 @@ struct AIProviderThoughtLevelState: Decodable, Hashable, Sendable {
 
 enum ACPConfigTarget: String, Encodable, Equatable, Sendable {
     case model
-    case mode
     case thoughtLevel
 }
 
@@ -1027,7 +1019,6 @@ struct SetACPConfigRequest: Encodable, Sendable {
     let sessionId: String?
     let aiProviderType: String?
     let model: String?
-    let mode: String?
     let thoughtLevel: String?
 
     init(
@@ -1035,14 +1026,12 @@ struct SetACPConfigRequest: Encodable, Sendable {
         sessionId: String? = nil,
         aiProviderType: String? = nil,
         model: String? = nil,
-        mode: String? = nil,
         thoughtLevel: String? = nil
     ) {
         self.target = target
         self.sessionId = sessionId
         self.aiProviderType = aiProviderType
         self.model = model
-        self.mode = mode
         self.thoughtLevel = thoughtLevel
     }
 }
@@ -1050,7 +1039,6 @@ struct SetACPConfigRequest: Encodable, Sendable {
 struct SetACPConfigResponse: Decodable, Sendable {
     let code: Int
     let models: AIProviderModelState?
-    let modes: AIProviderModeState?
     let thoughtLevels: AIProviderThoughtLevelState?
 }
 
@@ -2214,7 +2202,6 @@ struct CreateJobResponse: Decodable, Sendable {
 struct CreateJobRequest: Encodable, Sendable {
     let modelId: String
     let aiProviderType: String
-    let acpMode: String?
     let acpThoughtLevel: String?
     let mode = "interactive"
     let workdir: String?
@@ -2224,7 +2211,6 @@ struct CreateJobRequest: Encodable, Sendable {
     init(
         modelId: String,
         aiProviderType: String,
-        acpMode: String?,
         acpThoughtLevel: String?,
         workdir: String?,
         workspaceId: String,
@@ -2232,7 +2218,6 @@ struct CreateJobRequest: Encodable, Sendable {
     ) {
         self.modelId = modelId
         self.aiProviderType = aiProviderType
-        self.acpMode = acpMode
         self.acpThoughtLevel = acpThoughtLevel
         self.workdir = workdir
         self.workspaceId = workspaceId
@@ -2264,7 +2249,6 @@ struct SendMessageRequest: Encodable, Sendable {
     let aiProviderType: String?
     let sessionId: String?
     let clientMessageId: String
-    let acpMode: String?
     let acpThoughtLevel: String?
     let bypassCommand: Bool
 
@@ -2274,7 +2258,6 @@ struct SendMessageRequest: Encodable, Sendable {
         aiProviderType: String?,
         sessionId: String?,
         clientMessageId: String,
-        acpMode: String?,
         acpThoughtLevel: String?,
         bypassCommand: Bool = false
     ) {
@@ -2283,7 +2266,6 @@ struct SendMessageRequest: Encodable, Sendable {
         self.aiProviderType = aiProviderType
         self.sessionId = sessionId
         self.clientMessageId = clientMessageId
-        self.acpMode = acpMode
         self.acpThoughtLevel = acpThoughtLevel
         self.bypassCommand = bypassCommand
     }

@@ -10,7 +10,6 @@ struct OutboxRequestContext: Hashable, Sendable {
     let targetSessionID: String?
     let modelID: String?
     let aiProviderType: String?
-    let modeID: String?
     let thoughtLevelID: String?
     let bypassCommand: Bool
 }
@@ -141,7 +140,6 @@ final class ChatViewModel: ObservableObject {
     @Published private var aiProviderType: String?
     @Published private var aiProviderDisplayName: String?
     @Published private var aiProviderIconUrl: String?
-    @Published private var modeID: String?
     @Published private var thoughtLevelID: String?
     private var lastEventID: UInt64 = 0
     private var lastGraphEventID: UInt64 = 0
@@ -231,7 +229,6 @@ final class ChatViewModel: ObservableObject {
         guard let reference = aiProviderReferenceForDisplay else { return nil }
         return aiProviderDisplayInfoByReference[reference]
     }
-    var modeIDForDisplay: String? { displayValue(modeID) }
     var thoughtLevelIDForDisplay: String? { displayValue(thoughtLevelID) }
     var showsDuration: Bool {
         accumulatedDurationMs > 0 || !graphRunningStartedAts.isEmpty
@@ -328,7 +325,6 @@ final class ChatViewModel: ObservableObject {
         preferredSessionID = route.targetSessionID
         modelID = route.modelID ?? route.summary.modelId
         aiProviderType = route.aiProviderType ?? route.summary.aiProviderId
-        modeID = route.modeID
         thoughtLevelID = route.thoughtLevelID
         loading = true
         errorDetail = nil
@@ -391,7 +387,6 @@ final class ChatViewModel: ObservableObject {
             }
             if interactiveSessions.isEmpty && requestedSession?.isEmpty != false {
                 modelID = detail.firstModelId ?? modelID
-                modeID = detail.initialAcpMode ?? modeID
                 thoughtLevelID = detail.initialAcpThoughtLevel ?? thoughtLevelID
             }
             if let reference = displayValue(aiProviderType),
@@ -442,7 +437,6 @@ final class ChatViewModel: ObservableObject {
         sessionID = "session-preview"
         modelID = route.modelID ?? route.summary.modelId
         aiProviderType = route.aiProviderType ?? route.summary.aiProviderId
-        modeID = route.modeID ?? route.summary.acpMode
         thoughtLevelID = route.thoughtLevelID ?? route.summary.acpThoughtLevel
         aiProviderDisplayName = "TraeCode"
         aiProviderIconUrl = "✨"
@@ -584,7 +578,6 @@ final class ChatViewModel: ObservableObject {
             targetSessionID: preferredSessionID ?? sessionID,
             modelID: modelID,
             aiProviderType: aiProviderType,
-            modeID: modeID,
             thoughtLevelID: thoughtLevelID,
             bypassCommand: bypassCommand
         )
@@ -1184,7 +1177,6 @@ final class ChatViewModel: ObservableObject {
                     aiProviderType: item.requestContext.aiProviderType,
                     sessionId: item.requestContext.targetSessionID,
                     clientMessageId: item.id,
-                    acpMode: item.requestContext.modeID,
                     acpThoughtLevel: item.requestContext.thoughtLevelID,
                     bypassCommand: item.requestContext.bypassCommand
                 )
@@ -1420,7 +1412,6 @@ final class ChatViewModel: ObservableObject {
         if interactiveSessions.isEmpty && preferredSessionID == nil {
             aiProviderType = snapshot.initialAIProviderId ?? aiProviderType
             modelID = snapshot.firstModelId ?? modelID
-            modeID = snapshot.initialAcpMode ?? modeID
             thoughtLevelID = snapshot.initialAcpThoughtLevel ?? thoughtLevelID
         }
         if preferredSessionID != nil, let sessionID {
@@ -2241,7 +2232,6 @@ final class ChatViewModel: ObservableObject {
         } else if isGraph {
             aiProviderType = nil
         }
-        modeID = response.acpMode
         thoughtLevelID = response.acpThoughtLevel
         totalTokens = response.tokenUsage?.totalTokens ?? totalTokens
         tokenUsageEstimated = response.tokenUsage?.estimated ?? tokenUsageEstimated

@@ -9,17 +9,6 @@ export interface SessionModelState {
   currentModelId: string;
 }
 
-export interface ACPSessionMode {
-  description?: string;
-  id: string;
-  name: string;
-}
-
-export interface SessionModeState {
-  availableModes: ACPSessionMode[];
-  currentModeId: string;
-}
-
 export interface ACPThoughtLevel {
   description?: string;
   id: string;
@@ -45,6 +34,5 @@ export interface AIProviderInfo {
   error?: string;
   capabilities?: string[];
   models?: SessionModelState;
-  modes?: SessionModeState;
   thoughtLevels?: SessionThoughtLevelState;
 }

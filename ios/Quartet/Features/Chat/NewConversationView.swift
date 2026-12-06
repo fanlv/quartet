@@ -13,7 +13,6 @@ struct ChatRoute: Hashable {
     var initialAttachments: [PendingUpload]?
     var aiProviderType: String?
     var modelID: String?
-    var modeID: String?
     var thoughtLevelID: String?
     var initialImagePaths: [String]?
     var initialFileAttachments: [FileAttachment]?
@@ -26,7 +25,6 @@ struct ChatRoute: Hashable {
         initialAttachments: [PendingUpload]? = nil,
         aiProviderType: String? = nil,
         modelID: String? = nil,
-        modeID: String? = nil,
         thoughtLevelID: String? = nil,
         initialImagePaths: [String]? = nil,
         initialFileAttachments: [FileAttachment]? = nil,
@@ -38,7 +36,6 @@ struct ChatRoute: Hashable {
         self.initialAttachments = initialAttachments
         self.aiProviderType = aiProviderType
         self.modelID = modelID
-        self.modeID = modeID
         self.thoughtLevelID = thoughtLevelID
         self.initialImagePaths = initialImagePaths
         self.initialFileAttachments = initialFileAttachments
@@ -50,7 +47,6 @@ struct CreateJobIntentPayload: Equatable {
     let workspaceID: String
     let aiProviderType: String
     let modelID: String
-    let modeID: String?
     let thoughtLevelID: String?
     let workdir: String
 }
@@ -70,7 +66,6 @@ private struct NewConversationAIProviderModelSelection: Hashable {
 private enum NewConversationPicker: String, Identifiable {
     case aiProvider
     case model
-    case mode
     case thoughtLevel
 
     var id: String { rawValue }
@@ -80,7 +75,6 @@ private enum NewConversationPicker: String, Identifiable {
         switch self {
         case .aiProvider: "选择 AI 提供商"
         case .model: "选择模型"
-        case .mode: "选择模式"
         case .thoughtLevel: "选择思考等级"
         }
     }
@@ -100,7 +94,6 @@ struct NewConversationView: View {
     @State private var aiProviderPreferences: [String: AIProviderPreferences] = [:]
     @State private var aiProviderID = ""
     @State private var modelID = ""
-    @State private var modeID = ""
     @State private var thoughtLevelID = ""
     @State private var preferredThoughtLevelID: String?
     @State private var hasExplicitConfigurationSelection = false
@@ -142,10 +135,6 @@ struct NewConversationView: View {
         aiProvider?.models?.availableModels.first(where: { $0.modelId == modelID })?.name
             ?? (modelID.isEmpty ? "选择模型" : modelID)
     }
-    private var modeName: String {
-        aiProvider?.modes?.availableModes.first(where: { $0.id == modeID })?.name
-            ?? (modeID.isEmpty ? "跟随 AI 提供商" : modeID)
-    }
     private var thoughtLevelName: String {
         if isLinkingThoughtLevels { return "正在刷新…" }
         return linkedThoughtLevels?.availableThoughtLevels.first(where: { $0.id == thoughtLevelID })?.name
@@ -174,7 +163,6 @@ struct NewConversationView: View {
             workspaceID: workspace.id,
             aiProviderType: aiProvider.type,
             modelID: modelID,
-            modeID: modeID.isEmpty ? nil : modeID,
             thoughtLevelID: thoughtLevelID.isEmpty ? nil : thoughtLevelID,
             workdir: workspace.workdir
         )
@@ -182,7 +170,7 @@ struct NewConversationView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if !aiProviders.isEmpty || canBrowseWorkspaceDirectory {
+            if canBrowseWorkspaceDirectory || model.can("terminal.open") {
                 configurationMenu
                     .disabled(creating)
                     .frame(maxWidth: .infinity, alignment: .trailing)
@@ -438,11 +426,6 @@ struct NewConversationView: View {
 
     private var configurationMenu: some View {
         Menu {
-            if aiProvider?.modes?.availableModes.isEmpty == false {
-                Button { picker = .mode } label: {
-                    Label("模式 · \(modeName)", systemImage: "point.3.connected.trianglepath.dotted")
-                }
-            }
             if canBrowseWorkspaceDirectory {
                 Button {
                     composerFocused = false
@@ -615,7 +598,6 @@ struct NewConversationView: View {
         model.recordNewConversationConfiguration(NewConversationConfiguration(
             aiProviderID: aiProvider.aiProviderId,
             modelID: modelID,
-            modeID: modeID,
             thoughtLevelID: thoughtLevelID
         ))
     }
@@ -634,15 +616,6 @@ struct NewConversationView: View {
             ?? validID(preferences?.defaultModelID, in: availableModels.map(\.modelId))
             ?? availableModels.first?.modelId
             ?? aiProvider.modelId
-
-        let availableModes = aiProvider.modes?.availableModes.map(\.id) ?? []
-        let rememberedMode = remembered.flatMap { selection in
-            selection.modeID.isEmpty ? "" : validID(selection.modeID, in: availableModes)
-        }
-        modeID = rememberedMode
-            ?? validID(preferences?.defaultMode, in: availableModes)
-            ?? validID(aiProvider.modes?.currentModeId, in: availableModes)
-            ?? ""
 
         preferredThoughtLevelID = modelID == remembered?.modelID ? remembered?.thoughtLevelID : nil
         invalidateThoughtLevelsIfNeeded()
@@ -737,9 +710,6 @@ struct NewConversationView: View {
             }
         case .model:
             return orderedModels.map(QuartetChoice.composerModel)
-        case .mode:
-            return [QuartetChoice(id: "", title: "跟随 AI 提供商", detail: "使用 AI 提供商自身的默认模式")]
-                + (aiProvider?.modes?.availableModes ?? []).map { QuartetChoice(id: $0.id, title: $0.name) }
         case .thoughtLevel:
             return [QuartetChoice(id: "", title: "跟随 AI 提供商", detail: "使用 AI 提供商自身的默认思考等级")]
                 + (linkedThoughtLevels?.availableThoughtLevels ?? []).map { QuartetChoice(id: $0.id, title: $0.name) }
@@ -758,12 +728,6 @@ struct NewConversationView: View {
             return Binding(get: { aiProviderID }, set: { selectAIProvider($0) })
         case .model:
             return Binding(get: { modelID }, set: { selectModel($0) })
-        case .mode:
-            return Binding(get: { modeID }, set: {
-                hasExplicitConfigurationSelection = true
-                modeID = $0
-                rememberCurrentConfiguration()
-            })
         case .thoughtLevel:
             return Binding(get: { thoughtLevelID }, set: {
                 hasExplicitConfigurationSelection = true
@@ -792,7 +756,6 @@ struct NewConversationView: View {
             let request = CreateJobRequest(
                 modelId: payload.modelID,
                 aiProviderType: payload.aiProviderType,
-                acpMode: payload.modeID,
                 acpThoughtLevel: payload.thoughtLevelID,
                 workdir: payload.workdir,
                 workspaceId: payload.workspaceID,
@@ -804,7 +767,6 @@ struct NewConversationView: View {
             model.recordNewConversationConfiguration(NewConversationConfiguration(
                 aiProviderID: aiProvider.aiProviderId,
                 modelID: payload.modelID,
-                modeID: payload.modeID ?? "",
                 thoughtLevelID: payload.thoughtLevelID ?? ""
             ))
             model.saveNewConversationDraft("", in: workspaceID)
@@ -834,7 +796,6 @@ struct NewConversationView: View {
                 scheduleId: nil,
                 shareToken: nil,
                 aiProviderId: payload.aiProviderType,
-                acpMode: payload.modeID,
                 acpThoughtLevel: payload.thoughtLevelID
             )
             model.beginOptimisticJobExecution(id: jobID, fallback: summary)
@@ -845,7 +806,6 @@ struct NewConversationView: View {
                 initialAttachments: submittedAttachments,
                 aiProviderType: payload.aiProviderType,
                 modelID: payload.modelID,
-                modeID: payload.modeID,
                 thoughtLevelID: payload.thoughtLevelID,
                 initialImagePaths: nil,
                 initialFileAttachments: nil,

@@ -5,7 +5,7 @@ import type { AIProviderInfo, ModelInfoACP } from '../types';
 export interface AIProviderPrefs {
   favorite_model_ids?: string[];
   default_model_id?: string;
-  default_mode?: string;
+  default_mode?: string; // Legacy preference preserved when saving other defaults.
   default_thought_level?: string;
 }
 
@@ -71,18 +71,11 @@ export function splitFavoriteModels(
 
 export interface ResolvedAIProviderDefaults {
   modelId?: string;
-  modeId?: string;
   thoughtLevelId?: string;
 }
 
-// resolveAIProviderDefaults is the single source of truth for "which model/mode/
-// thought_level should an AI Provider start on". It validates every saved default
-// against the AI Provider's live available list and falls back when stale.
-//
-//   model: workspaceDefaultModel (if valid) > pref.default_model_id (if valid)
-//          > availableModels[0]
-//   mode / thought_level: pref default (if valid) else undefined (leave the
-//          backend-seeded current value untouched — no list[0] forcing)
+// Resolve the default model in workspace, AI Provider, then model-list order.
+// Apply the saved thought level when it is available.
 export function resolveAIProviderDefaults(
   aiProvider: AIProviderInfo,
   pref?: AIProviderPrefs,
@@ -102,11 +95,6 @@ export function resolveAIProviderDefaults(
     }
   }
 
-  const modes = aiProvider.modes?.availableModes;
-  if (modes && pref?.default_mode && modes.some((m) => m.id === pref.default_mode)) {
-    out.modeId = pref.default_mode;
-  }
-
   const levels = aiProvider.thoughtLevels?.availableThoughtLevels;
   if (levels && pref?.default_thought_level && levels.some((m) => m.id === pref.default_thought_level)) {
     out.thoughtLevelId = pref.default_thought_level;
@@ -121,9 +109,6 @@ export function applyDefaultsToAIProvider(aiProvider: AIProviderInfo, resolved: 
   let next = aiProvider;
   if (resolved.modelId && next.models && next.models.currentModelId !== resolved.modelId) {
     next = { ...next, models: { ...next.models, currentModelId: resolved.modelId } };
-  }
-  if (resolved.modeId && next.modes && next.modes.currentModeId !== resolved.modeId) {
-    next = { ...next, modes: { ...next.modes, currentModeId: resolved.modeId } };
   }
   if (resolved.thoughtLevelId && next.thoughtLevels && next.thoughtLevels.currentThoughtLevelId !== resolved.thoughtLevelId) {
     next = { ...next, thoughtLevels: { ...next.thoughtLevels, currentThoughtLevelId: resolved.thoughtLevelId } };

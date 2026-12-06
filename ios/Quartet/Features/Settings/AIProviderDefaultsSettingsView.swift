@@ -4,15 +4,13 @@ import SwiftUI
 private struct AIProviderPrefsDraft: Equatable {
     var favoriteModelIDs: [String] = []
     var defaultModelID: String = ""
-    var defaultMode: String = ""
+    let legacyDefaultMode: String?
     var defaultThoughtLevel: String = ""
 
-    init() {}
-
-    init(_ preferences: AIProviderPreferences?) {
+    init(_ preferences: AIProviderPreferences? = nil) {
         favoriteModelIDs = preferences?.favoriteModelIDs ?? []
         defaultModelID = preferences?.defaultModelID ?? ""
-        defaultMode = preferences?.defaultMode ?? ""
+        legacyDefaultMode = preferences?.defaultMode
         defaultThoughtLevel = preferences?.defaultThoughtLevel ?? ""
     }
 
@@ -21,7 +19,7 @@ private struct AIProviderPrefsDraft: Equatable {
         AIProviderPreferences(
             favoriteModelIDs: favoriteModelIDs,
             defaultModelID: defaultModelID.isEmpty ? nil : defaultModelID,
-            defaultMode: defaultMode.isEmpty ? nil : defaultMode,
+            defaultMode: legacyDefaultMode,
             defaultThoughtLevel: defaultThoughtLevel.isEmpty ? nil : defaultThoughtLevel
         )
     }
@@ -29,7 +27,6 @@ private struct AIProviderPrefsDraft: Equatable {
 
 private enum AIProviderDefaultsPicker: String, Identifiable {
     case model
-    case mode
     case thoughtLevel
 
     var id: String { rawValue }
@@ -37,7 +34,6 @@ private enum AIProviderDefaultsPicker: String, Identifiable {
     var title: String {
         switch self {
         case .model: "选择默认模型"
-        case .mode: "选择默认模式"
         case .thoughtLevel: "选择默认思考等级"
         }
     }
@@ -67,7 +63,6 @@ struct AIProviderDefaultsSettingsView: View {
     private var activeAIProvider: AIProviderSummary? { aiProviders.first { $0.aiProviderId == activeAIProviderID } }
     private var draft: AIProviderPrefsDraft { drafts[activeAIProviderID] ?? AIProviderPrefsDraft() }
     private var availableModels: [AIProviderModel] { activeAIProvider?.models?.availableModels ?? [] }
-    private var availableModes: [AIProviderOption] { activeAIProvider?.modes?.availableModes ?? [] }
 
     /// 思考等级挂在具体的“AI 提供商 + 模型”上，所以先把当前实际生效的模型定下来：
     /// 用户选过就用它，否则用 AI 提供商当前模型，最后退到第一个可用模型。
@@ -172,19 +167,6 @@ struct AIProviderDefaultsSettingsView: View {
                 ),
                 accessibilityPrefix: "ai-provider-defaults-model",
                 favoriteIDs: Set(draft.favoriteModelIDs)
-            )
-            .presentationDetents([.medium, .large])
-            .quartetSheetStyle()
-        case .mode:
-            QuartetChoiceSheet(
-                title: target.title,
-                choices: [QuartetChoice(id: "", title: "未设置")]
-                    + availableModes.map { QuartetChoice(id: $0.id, title: $0.name, detail: $0.description) },
-                selection: Binding(
-                    get: { draft.defaultMode },
-                    set: { newValue in applyDraft { $0.defaultMode = newValue } }
-                ),
-                accessibilityPrefix: "ai-provider-defaults-mode"
             )
             .presentationDetents([.medium, .large])
             .quartetSheetStyle()
@@ -313,7 +295,7 @@ struct AIProviderDefaultsSettingsView: View {
 
     private var defaultsCard: some View {
         AIProviderSettingsCard("默认选择", systemImage: "checklist") {
-            if availableModels.isEmpty && availableModes.count <= 1 && availableThoughtLevels.count <= 1 {
+            if availableModels.isEmpty && availableThoughtLevels.count <= 1 {
                 aiProviderSettingsHint("这个 AI 提供商没有可设置的默认项。")
             }
             if !availableModels.isEmpty {
@@ -323,14 +305,6 @@ struct AIProviderDefaultsSettingsView: View {
                     placeholder: draft.defaultModelID.isEmpty,
                     identifier: "ai-provider-defaults-model-picker"
                 ) { picker = .model }
-            }
-            if availableModes.count > 1 {
-                AIProviderSettingsSelectionRow(
-                    title: "默认模式",
-                    value: draft.defaultMode.isEmpty ? "未设置" : optionName(draft.defaultMode, in: availableModes),
-                    placeholder: draft.defaultMode.isEmpty,
-                    identifier: "ai-provider-defaults-mode-picker"
-                ) { picker = .mode }
             }
             if availableThoughtLevels.count > 1 {
                 AIProviderSettingsSelectionRow(

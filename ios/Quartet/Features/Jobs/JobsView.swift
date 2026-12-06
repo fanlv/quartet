@@ -718,7 +718,6 @@ struct JobsView: View {
             summary: job,
             aiProviderType: job.aiProviderId,
             modelID: job.modelId,
-            modeID: job.acpMode,
             thoughtLevelID: job.acpThoughtLevel
         )
     }

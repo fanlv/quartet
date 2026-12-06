@@ -1295,7 +1295,6 @@ struct JobChatView: View {
                 sessionId: sessionID,
                 aiProviderType: sessionID == nil ? selectedAIProvider?.type : nil,
                 model: modelID,
-                mode: target == .model ? nil : chat.modeIDForDisplay,
                 thoughtLevel: target == .model ? nil : thoughtLevelID
             ))
             if let models = response.models { configuredModels = models }

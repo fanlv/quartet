@@ -513,22 +513,6 @@
         }
       }
     },
-    "模式 · %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mode · %@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "模式 · %@"
-          }
-        }
-      }
-    },
     "首页" : {
       "localizations" : {
         "en" : {
@@ -5734,23 +5718,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "使用 AI 提供商自身的默认思考等级"
-          }
-        }
-      }
-    },
-    "使用 AI 提供商自身的默认模式" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Use the AI Provider's default mode"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "使用 AI 提供商自身的默认模式"
           }
         }
       }
@@ -15057,23 +15024,6 @@
         }
       }
     },
-    "模式" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mode"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "模式"
-          }
-        }
-      }
-    },
     "橡皮擦" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -20521,23 +20471,6 @@
         }
       }
     },
-    "选择模式" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Choose Mode"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "选择模式"
-          }
-        }
-      }
-    },
     "选择此工作流模板并关闭弹窗" : {
       "localizations" : {
         "en" : {
@@ -20667,23 +20600,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "选择默认模型"
-          }
-        }
-      }
-    },
-    "选择默认模式" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Select default mode"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "选择默认模式"
           }
         }
       }
@@ -21492,23 +21408,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "默认模型"
-          }
-        }
-      }
-    },
-    "默认模式" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Default Mode"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "默认模式"
           }
         }
       }

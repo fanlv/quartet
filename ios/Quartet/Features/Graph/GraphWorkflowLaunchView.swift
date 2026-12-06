@@ -1596,7 +1596,6 @@ private enum GraphNodePicker: String, Identifiable {
     case sessionStrategy
     case aiProvider
     case model
-    case mode
     case thoughtLevel
     case endHook
 
@@ -1607,7 +1606,6 @@ private enum GraphNodePicker: String, Identifiable {
         case .sessionStrategy: "会话策略".localizedForApp
         case .aiProvider: "选择 AI 提供商".localizedForApp
         case .model: "选择模型".localizedForApp
-        case .mode: "选择模式".localizedForApp
         case .thoughtLevel: "选择思考等级".localizedForApp
         case .endHook: "结束 Hook".localizedForApp
         }
@@ -1873,7 +1871,7 @@ struct GraphNodeConfigurationView: View {
                     picker = .aiProvider
                 }
 
-                if let aiProvider = selectedAIProvider {
+                if selectedAIProvider != nil {
                     graphFieldDivider
                     graphSelectionField(
                         "模型",
@@ -1882,17 +1880,6 @@ struct GraphNodeConfigurationView: View {
                         identifier: "graph-node-model"
                     ) {
                         picker = .model
-                    }
-
-                    if !(aiProvider.modes?.availableModes ?? []).isEmpty {
-                        graphFieldDivider
-                        graphSelectionField(
-                            "模式",
-                            value: displayTitle(for: .mode),
-                            identifier: "graph-node-mode"
-                        ) {
-                            picker = .mode
-                        }
                     }
 
                     if isLinkingThoughtLevels {
@@ -2020,7 +2007,6 @@ struct GraphNodeConfigurationView: View {
         case .sessionStrategy: configBinding(\.sessionStrategy, default: "new")
         case .aiProvider: configBinding(\.aiProviderType, default: "")
         case .model: configBinding(\.modelId, default: "")
-        case .mode: configBinding(\.acpMode, default: "")
         case .thoughtLevel: configBinding(\.acpThoughtLevel, default: "")
         case .endHook: configBinding(\.endHookMode, default: "default")
         }
@@ -2064,15 +2050,6 @@ struct GraphNodeConfigurationView: View {
             if let modelID = config.modelId, !modelID.isEmpty,
                aiProvider.models?.availableModels.contains(where: { $0.modelId == modelID }) != true {
                 items.append(QuartetChoice(id: modelID, title: modelID, detail: "当前"))
-            }
-            return items
-        case .mode:
-            guard let aiProvider = selectedAIProvider else { return [] }
-            var items = [QuartetChoice(id: "", title: "跟随 AI 提供商", detail: "使用 AI 提供商自身的默认模式")]
-            items += (aiProvider.modes?.availableModes ?? []).map { QuartetChoice(id: $0.id, title: $0.name) }
-            if let mode = config.acpMode, !mode.isEmpty,
-               aiProvider.modes?.availableModes.contains(where: { $0.id == mode }) != true {
-                items.append(QuartetChoice(id: mode, title: mode, detail: "当前"))
             }
             return items
         case .thoughtLevel:

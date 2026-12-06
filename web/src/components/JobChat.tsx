@@ -64,7 +64,6 @@ interface JobChatProps {
   initialSessionId?: string;
   initialModelId?: string;
   initialAIProviderType?: string;
-  initialAcpMode?: string;
   initialAcpThoughtLevel?: string;
   workspaceId?: string;
   shareToken?: string;
@@ -87,7 +86,7 @@ interface JobChatProps {
 }
 
 export function JobChat(props: JobChatProps) {
-  const { existingJobId, initialMessage, initialMessageClientId, initialImageUrls, initialFileAttachments, initialWorkdir, initialSessionId, initialModelId, initialAIProviderType, initialAcpMode, initialAcpThoughtLevel, workspaceId, shareToken, isReadonly, onBack, onJobLoaded, onInitialMessageAccepted, onOpenSettings, onOpenStats, onOpenGraph, onStartNewChat, onSwitchWorkspaceChat, onJobNotFound } = props;
+  const { existingJobId, initialMessage, initialMessageClientId, initialImageUrls, initialFileAttachments, initialWorkdir, initialSessionId, initialModelId, initialAIProviderType, initialAcpThoughtLevel, workspaceId, shareToken, isReadonly, onBack, onJobLoaded, onInitialMessageAccepted, onOpenSettings, onOpenStats, onOpenGraph, onStartNewChat, onSwitchWorkspaceChat, onJobNotFound } = props;
   const { t } = useTranslation();
   const principal = useAuthPrincipal();
   const canExecuteJobs = !isReadonly && (principal?.permissions.includes('job.execute') ?? false);
@@ -178,7 +177,6 @@ export function JobChat(props: JobChatProps) {
     sessionModelId: latestSessionModelId,
     sessionType,
     jobInitialAIProviderId,
-    sessionACPMode: latestSessionACPMode,
     sessionACPThoughtLevel: latestSessionACPThoughtLevel,
     totalTokens,
     tokenUsageEstimated,
@@ -220,13 +218,6 @@ export function JobChat(props: JobChatProps) {
   const [aiProviderPrefs, setAIProviderPrefs] = useState<AIProviderPrefsMap>({});
   const [workdir, setWorkdir] = useState(initialWorkdir || '');
   const [hasUserSelected, setHasUserSelected] = useState(false);
-  // Per-dimension manual-control flags. Once the user picks a mode /
-  // thought_level, the session-reported value (sessionACPMode /
-  // sessionACPThoughtLevel) must stop pinning that selector — mirrors
-  // hasUserSelected for model. Tracked separately so switching mode does not
-  // freeze the model selector's session-follow (and vice versa). Reset on job
-  // switch via the component's key={jobId} remount.
-  const [hasUserSelectedMode, setHasUserSelectedMode] = useState(false);
   const [hasUserSelectedThoughtLevel, setHasUserSelectedThoughtLevel] = useState(false);
   const [acpConfigError, setAcpConfigError] = useState<string | null>(null);
   const [initialAIProviderRefreshPending, setInitialAIProviderRefreshPending] = useState(false);
@@ -236,7 +227,6 @@ export function JobChat(props: JobChatProps) {
   const availableAIProviders = useMemo(() => aiProviders.filter((a) => a.available !== false), [aiProviders]);
   const activeGraphSessionMeta = isGraph && activeSessionId ? getSessionMeta(activeSessionId) : null;
   const sessionModelId = isGraph ? activeGraphSessionMeta?.modelId ?? null : latestSessionModelId;
-  const sessionACPMode = isGraph ? activeGraphSessionMeta?.acpMode ?? null : latestSessionACPMode;
   const sessionACPThoughtLevel = isGraph ? activeGraphSessionMeta?.acpThoughtLevel ?? null : latestSessionACPThoughtLevel;
   // A recorded provider takes precedence because model IDs may be shared across providers.
   const activeAIProviderReference = isGraph
@@ -401,10 +391,9 @@ export function JobChat(props: JobChatProps) {
       } else if (listError) {
         setAIProviderListError({ key: 'chat.loadAIProviderStatusFailed', params: { error: listError } });
       }
-      // Apply initial modelId/acpMode to the matching AI Provider so the initial
-      // message uses the model the user selected on the ChatPage.
+      // Apply the model and thought level selected on the home page.
       let finalList = list;
-      if (initialModelId || initialAcpMode || initialAcpThoughtLevel) {
+      if (initialModelId || initialAcpThoughtLevel) {
         finalList = list.map((aiProvider) => {
           // Identify the target AI Provider by type when a specific ACP AI Provider is
           // known (model id can collide across ACP AI Providers); otherwise fall back
@@ -416,9 +405,6 @@ export function JobChat(props: JobChatProps) {
           let updated = aiProvider;
           if (initialModelId && updated.models && updated.models.availableModels.some((m) => m.modelId === initialModelId) && updated.models.currentModelId !== initialModelId) {
             updated = { ...updated, models: { ...updated.models, currentModelId: initialModelId } };
-          }
-          if (initialAcpMode && updated.modes && updated.modes.currentModeId !== initialAcpMode) {
-            updated = { ...updated, modes: { ...updated.modes, currentModeId: initialAcpMode } };
           }
           if (initialAcpThoughtLevel && updated.thoughtLevels && updated.thoughtLevels.currentThoughtLevelId !== initialAcpThoughtLevel) {
             updated = { ...updated, thoughtLevels: { ...updated.thoughtLevels, currentThoughtLevelId: initialAcpThoughtLevel } };
@@ -464,14 +450,14 @@ export function JobChat(props: JobChatProps) {
     return () => {
       cancelled = true;
     };
-  }, [canReadAIProviders, existingJobId, initialMessage, initialAIProviderType, initialModelId, initialAcpMode, initialAcpThoughtLevel]);
+  }, [canReadAIProviders, existingJobId, initialMessage, initialAIProviderType, initialModelId, initialAcpThoughtLevel]);
 
   useEffect(() => {
     if (sessionWorkdir) setWorkdir(sessionWorkdir);
   }, [sessionWorkdir]);
 
   useEffect(() => {
-    if (!sessionModelId && !sessionACPMode && !sessionACPThoughtLevel) return;
+    if (!sessionModelId && !sessionACPThoughtLevel) return;
     if (aiProviderSendDisabled) return;
 
     setAIProviders((prev) => prev.map((aiProvider, idx) => {
@@ -481,15 +467,12 @@ export function JobChat(props: JobChatProps) {
       if (!hasUserSelected && sessionModelId && updated.models && updated.models.availableModels.some((m) => m.modelId === sessionModelId) && updated.models.currentModelId !== sessionModelId) {
         updated = { ...updated, models: { ...updated.models, currentModelId: sessionModelId } };
       }
-      if (!hasUserSelectedMode && sessionACPMode && updated.modes && updated.modes.currentModeId !== sessionACPMode) {
-        updated = { ...updated, modes: { ...updated.modes, currentModeId: sessionACPMode } };
-      }
       if (!hasUserSelectedThoughtLevel && sessionACPThoughtLevel && updated.thoughtLevels && updated.thoughtLevels.currentThoughtLevelId !== sessionACPThoughtLevel) {
         updated = { ...updated, thoughtLevels: { ...updated.thoughtLevels, currentThoughtLevelId: sessionACPThoughtLevel } };
       }
       return updated;
     }));
-  }, [sessionModelId, sessionACPMode, sessionACPThoughtLevel, activeAIProviderReference, aiProviderSendDisabled, selectedAIProviderIndex, hasUserSelected, hasUserSelectedMode, hasUserSelectedThoughtLevel]);
+  }, [sessionModelId, sessionACPThoughtLevel, activeAIProviderReference, aiProviderSendDisabled, selectedAIProviderIndex, hasUserSelected, hasUserSelectedThoughtLevel]);
 
   useEffect(() => {
     if (!headerMoreOpen) return;
@@ -684,7 +667,7 @@ export function JobChat(props: JobChatProps) {
   const applyACPConfig = useCallback(
     async (
       target: ACPConfigTarget,
-      change: { model?: string; mode?: string; thoughtLevel?: string },
+      change: { model?: string; thoughtLevel?: string },
       rollback: () => void,
     ) => {
       const aiProvider = aiProviders[selectedAIProviderIndex];
@@ -696,7 +679,6 @@ export function JobChat(props: JobChatProps) {
           sessionId: activeSessionId || undefined,
           aiProviderType: activeSessionId ? undefined : aiProvider.type,
           model: change.model ?? aiProvider.models?.currentModelId,
-          mode: target === 'model' ? undefined : change.mode ?? aiProvider.modes?.currentModeId,
           thoughtLevel: target === 'model' ? undefined : change.thoughtLevel ?? aiProvider.thoughtLevels?.currentThoughtLevelId,
         });
         setAIProviders((prev) => prev.map((a, i) =>
@@ -704,7 +686,6 @@ export function JobChat(props: JobChatProps) {
             ? {
                 ...a,
                 models: state.models ?? a.models,
-                modes: state.modes ?? a.modes,
                 thoughtLevels: target === 'model' ? state.thoughtLevels : state.thoughtLevels ?? a.thoughtLevels,
               }
             : a
@@ -737,25 +718,6 @@ export function JobChat(props: JobChatProps) {
       setAIProviders((prev) => prev.map((a, idx) =>
         idx === selectedAIProviderIndex && a.models
           ? { ...a, models: { ...a.models, currentModelId: prevModelId ?? '' } }
-          : a
-      ));
-    });
-  }, [aiProviders, selectedAIProviderIndex, applyACPConfig]);
-
-  const handleSelectMode = useCallback((modeId: string) => {
-    const aiProvider = aiProviders[selectedAIProviderIndex];
-    const prevModeId = aiProvider?.modes?.currentModeId;
-    if (!aiProvider?.modes || modeId === prevModeId) return;
-    setHasUserSelectedMode(true);
-    setAIProviders((prev) => prev.map((a, idx) =>
-      idx === selectedAIProviderIndex && a.modes
-        ? { ...a, modes: { ...a.modes, currentModeId: modeId } }
-        : a
-    ));
-    void applyACPConfig('mode', { mode: modeId }, () => {
-      setAIProviders((prev) => prev.map((a, idx) =>
-        idx === selectedAIProviderIndex && a.modes
-          ? { ...a, modes: { ...a.modes, currentModeId: prevModeId ?? '' } }
           : a
       ));
     });
@@ -845,13 +807,12 @@ export function JobChat(props: JobChatProps) {
           imageUrls,
           fileAttachments,
           modelId: effectiveModelId,
-          acpMode: selectedAIProvider.modes?.currentModeId,
           aiProviderType: selectedAIProvider.type,
           acpThoughtLevel: selectedAIProvider.thoughtLevels?.currentThoughtLevelId,
         });
         return;
       }
-      sendMessage(content, effectiveModelId, targetSessionId, imageUrls, fileAttachments, selectedAIProvider.modes?.currentModeId, selectedAIProvider.type, selectedAIProvider.thoughtLevels?.currentThoughtLevelId);
+      sendMessage(content, effectiveModelId, targetSessionId, imageUrls, fileAttachments, selectedAIProvider.type, selectedAIProvider.thoughtLevels?.currentThoughtLevelId);
     },
     [canExecuteJobs, jobEnable, sendMessage, queueMessage, isLoading, effectiveModelId, isGraph, activeSessionId, selectedAIProvider]
   );
@@ -883,7 +844,7 @@ export function JobChat(props: JobChatProps) {
     // messages the user types INSIDE an existing chat.
     if (canExecuteJobs && jobEnable && selectedAIProvider && !aiProviderSendDisabled) {
       initialMessageSent.current = true;
-      sendMessage(initialMessage, effectiveModelId, null, initialImageUrls, initialFileAttachments, selectedAIProvider.modes?.currentModeId, selectedAIProvider.type, selectedAIProvider.thoughtLevels?.currentThoughtLevelId, {
+      sendMessage(initialMessage, effectiveModelId, null, initialImageUrls, initialFileAttachments, selectedAIProvider.type, selectedAIProvider.thoughtLevels?.currentThoughtLevelId, {
         bypassCommand: true,
         optimisticMessageId: initialUserMessage?.id,
         onAccepted: onInitialMessageAccepted,
@@ -1797,11 +1758,9 @@ export function JobChat(props: JobChatProps) {
             } : undefined}
             canQueueWhileRunning={!isGraph && canExecuteJobs}
             onSelectModel={!aiProviderSendDisabled && selectedAIProvider?.models ? handleSelectModel : undefined}
-            onSelectMode={!aiProviderSendDisabled && selectedAIProvider?.modes ? handleSelectMode : undefined}
             onSelectThoughtLevel={!aiProviderSendDisabled && selectedAIProvider?.thoughtLevels ? handleSelectThoughtLevel : undefined}
             favoriteModelIds={prefsForAIProvider(aiProviderPrefs, selectedAIProvider)?.favorite_model_ids}
             overrideModelId={hasUserSelected ? undefined : sessionModelId}
-            overrideModeId={hasUserSelectedMode ? undefined : sessionACPMode}
             overrideThoughtLevelId={hasUserSelectedThoughtLevel ? undefined : sessionACPThoughtLevel}
           />}
         </div>

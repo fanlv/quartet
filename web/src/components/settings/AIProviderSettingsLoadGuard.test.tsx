@@ -24,6 +24,14 @@ const aiProviderListResponse = {
   }],
 };
 
+const selectableModels = {
+  currentModelId: 'standard-model',
+  availableModels: [
+    { modelId: 'standard-model', name: 'Standard Model' },
+    { modelId: 'alternate-model', name: 'Alternate Model' },
+  ],
+};
+
 describe('AI Provider settings load guards', () => {
   it('keeps AI Provider defaults read-only when the settings snapshot fails to load', async () => {
     const user = userEvent.setup();
@@ -96,13 +104,7 @@ describe('AI Provider settings load guards', () => {
           ai_provider_list: [
             {
               ...aiProviderListResponse.ai_provider_list[0],
-              modes: {
-                currentModeId: 'manual',
-                availableModes: [
-                  { id: 'manual', name: 'Manual' },
-                  { id: 'auto', name: 'Auto' },
-                ],
-              },
+              models: selectableModels,
             },
             {
               ...aiProviderListResponse.ai_provider_list[0],
@@ -116,6 +118,7 @@ describe('AI Provider settings load guards', () => {
       if (url === '/api/v1/config/settings/get') {
         return jsonResponse({ code: 0, settings: { ai_provider_prefs: {} } });
       }
+      if (url === '/api/v1/ai-provider/config') return jsonResponse({ code: 0 });
       if (init?.method === 'PUT') {
         writes.push(url);
         return jsonResponse({ code: 0 });
@@ -127,7 +130,7 @@ describe('AI Provider settings load guards', () => {
 
     const save = await screen.findByTestId('ai-provider-defaults-save-button');
     expect(save).toBeDisabled();
-    await user.selectOptions(screen.getByRole('combobox'), 'auto');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Default Model' }), 'alternate-model');
     expect(save).toBeEnabled();
     await user.click(save);
 
@@ -148,26 +151,14 @@ describe('AI Provider settings load guards', () => {
           ai_provider_list: [
             {
               ...aiProviderListResponse.ai_provider_list[0],
-              modes: {
-                currentModeId: 'manual',
-                availableModes: [
-                  { id: 'manual', name: 'Manual' },
-                  { id: 'auto', name: 'Auto' },
-                ],
-              },
+              models: selectableModels,
             },
             {
               ...aiProviderListResponse.ai_provider_list[0],
               ai_provider_id: 'ai-provider-two',
               type: 'ai-provider-two',
               display_name: 'AI Provider Two',
-              modes: {
-                currentModeId: 'manual',
-                availableModes: [
-                  { id: 'manual', name: 'Manual' },
-                  { id: 'auto', name: 'Auto' },
-                ],
-              },
+              models: selectableModels,
             },
           ],
         });
@@ -175,6 +166,7 @@ describe('AI Provider settings load guards', () => {
       if (url === '/api/v1/config/settings/get') {
         return jsonResponse({ code: 0, settings: { ai_provider_prefs: {} } });
       }
+      if (url === '/api/v1/ai-provider/config') return jsonResponse({ code: 0 });
       if (init?.method === 'PUT') {
         writes.push(url);
         if (url.endsWith('/ai-provider-two/prefs') && failAIProviderTwo) {
@@ -188,9 +180,9 @@ describe('AI Provider settings load guards', () => {
     render(<AIProviderDefaultsSettings />);
 
     const save = await screen.findByTestId('ai-provider-defaults-save-button');
-    await user.selectOptions(screen.getByRole('combobox'), 'auto');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Default Model' }), 'alternate-model');
     await user.click(screen.getByText('AI Provider Two'));
-    await user.selectOptions(screen.getByRole('combobox'), 'auto');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Default Model' }), 'alternate-model');
     await user.click(save);
 
     expect(await screen.findByText(/AI Provider two save failed/)).toBeTruthy();

@@ -1,17 +1,13 @@
 import type {
   SessionModelState,
-  SessionModeState,
   SessionThoughtLevelState,
 } from '../types';
 
-export type ACPConfigTarget = 'model' | 'mode' | 'thoughtLevel';
+export type ACPConfigTarget = 'model' | 'thoughtLevel';
 
-// ACPConfigState mirrors the backend response: each list is present only when
-// the ACP switch returned a refreshed list for it. Switching model or
-// thoughtLevel re-links both; switching mode returns none of them.
+// Each list is present when the ACP switch returned a refreshed list for it.
 export interface ACPConfigState {
   models?: SessionModelState;
-  modes?: SessionModeState;
   thoughtLevels?: SessionThoughtLevelState;
 }
 
@@ -24,7 +20,6 @@ export interface SetACPConfigParams {
   // Current selection used to address the cached model-linked lists. For the
   // session path only the target's value is applied.
   model?: string;
-  mode?: string;
   thoughtLevel?: string;
 }
 
@@ -46,7 +41,6 @@ export async function setACPConfig(params: SetACPConfigParams): Promise<ACPConfi
   }
   return {
     models: data.models,
-    modes: data.modes,
     thoughtLevels: data.thoughtLevels,
   };
 }

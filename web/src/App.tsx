@@ -89,7 +89,6 @@ function WorkspaceApp() {
   const [initialWorkdir, setInitialWorkdir] = useState<string | undefined>();
   const [initialModelId, setInitialModelId] = useState<string | undefined>();
   const [initialAIProviderType, setInitialAIProviderType] = useState<string | undefined>();
-  const [initialAcpMode, setInitialAcpMode] = useState<string | undefined>();
   const [initialAcpThoughtLevel, setInitialAcpThoughtLevel] = useState<string | undefined>();
   const [showSettings, setShowSettings] = useState(false);
   const [settingsInitialTab, setSettingsInitialTab] = useState<SettingsTab>('general');
@@ -147,7 +146,6 @@ function WorkspaceApp() {
     setInitialWorkdir(undefined);
     setInitialModelId(undefined);
     setInitialAIProviderType(undefined);
-    setInitialAcpMode(undefined);
     setInitialAcpThoughtLevel(undefined);
     setInitialSessionId(undefined);
   }, []);
@@ -337,7 +335,7 @@ function WorkspaceApp() {
 
 
   // Normal chat: create job then navigate
-  const handleStartChat = useCallback(async (message: string, modelId: string, type: string, workdir?: string, imageUrls?: string[], fileAttachments?: FileAttachment[], acpMode?: string, acpThoughtLevel?: string) => {
+  const handleStartChat = useCallback(async (message: string, modelId: string, type: string, workdir?: string, imageUrls?: string[], fileAttachments?: FileAttachment[], acpThoughtLevel?: string) => {
     setMissingJobNotice(null);
     setIsInitializing(true);
     try {
@@ -360,7 +358,6 @@ function WorkspaceApp() {
       // fallback in the workspace-list effect, so job creation never fires
       // an empty workspaceId and trips the server's strict validation.
       body.workspaceId = currentWorkspace?.id ?? DEFAULT_WORKSPACE_ID;
-      if (acpMode) body.acpMode = acpMode;
       if (acpThoughtLevel) body.acpThoughtLevel = acpThoughtLevel;
       const createIntentID = claimJobCreateIntent('start-chat', body);
       body.clientMessageId = createIntentID;
@@ -391,7 +388,6 @@ function WorkspaceApp() {
       setInitialWorkdir(workdir);
       setInitialModelId(modelId);
       setInitialAIProviderType(type);
-      setInitialAcpMode(acpMode);
       setInitialAcpThoughtLevel(acpThoughtLevel);
       setShowChat(true);
     } catch (err) {
@@ -554,7 +550,6 @@ function WorkspaceApp() {
     // 2. No empty Job — create one from workspace-level preferences.
     let aiProviderType = '';
     let modelId = '';
-    const acpMode = '';
     const acpThoughtLevel = '';
     const prefs = loadWorkspacePrefs(ws.id);
     if (prefs.defaultAIProvider) aiProviderType = prefs.defaultAIProvider;
@@ -571,7 +566,6 @@ function WorkspaceApp() {
       workspaceId: ws.id,
     };
     if (ws.workdir) body.workdir = ws.workdir;
-    if (acpMode) body.acpMode = acpMode;
     if (acpThoughtLevel) body.acpThoughtLevel = acpThoughtLevel;
     const createIntentID = claimJobCreateIntent(`workspace:${ws.id}`, body);
     body.clientMessageId = createIntentID;
@@ -615,7 +609,6 @@ function WorkspaceApp() {
         setInitialFileAttachments(undefined);
         setInitialModelId(undefined);
         setInitialAIProviderType(undefined);
-        setInitialAcpMode(undefined);
         setInitialSessionId(undefined);
       } else {
         // Fallback: land on the workspace home (no Job).
@@ -719,7 +712,6 @@ function WorkspaceApp() {
           setInitialFileAttachments(undefined);
           setInitialModelId(undefined);
           setInitialAIProviderType(undefined);
-          setInitialAcpMode(undefined);
           setInitialSessionId(undefined);
         } else if (action.type === 'new_job') {
           // Immediately create a new Job in the current workspace, inheriting
@@ -756,7 +748,6 @@ function WorkspaceApp() {
             if (prefs.defaultAIProvider) inheritedAIProvider = prefs.defaultAIProvider;
             if (!inheritedModel && prefs.defaultModel) inheritedModel = prefs.defaultModel;
           }
-          const inheritedAcpMode = '';
           const inheritedAcpThoughtLevel = '';
           if (!inheritedAIProvider) {
             notifyError('创建新对话失败：未配置默认 AI 提供商（请在设置或工作空间偏好中选择默认 AI 提供商）。');
@@ -778,7 +769,6 @@ function WorkspaceApp() {
             workspaceId: targetWsId,
           };
           if (inheritedWorkdir) body.workdir = inheritedWorkdir;
-          if (inheritedAcpMode) body.acpMode = inheritedAcpMode;
           if (inheritedAcpThoughtLevel) body.acpThoughtLevel = inheritedAcpThoughtLevel;
           const commandCreateScope = `command-new:${currentJobId || targetWsId}`;
           const createIntentID = claimJobCreateIntent(commandCreateScope, body, action.clientMessageId);
@@ -808,7 +798,6 @@ function WorkspaceApp() {
             setInitialFileAttachments(undefined);
             setInitialModelId(undefined);
             setInitialAIProviderType(undefined);
-            setInitialAcpMode(undefined);
             setInitialSessionId(undefined);
           } catch (err) {
             notifyError('创建新对话失败：网络错误。', err);
@@ -1079,7 +1068,6 @@ function WorkspaceApp() {
               initialSessionId={initialSessionId}
               initialModelId={initialModelId}
               initialAIProviderType={initialAIProviderType}
-              initialAcpMode={initialAcpMode}
               initialAcpThoughtLevel={initialAcpThoughtLevel}
               workspaceId={currentWorkspace?.id}
               shareToken={shareToken}

@@ -116,7 +116,6 @@ interface LoadedHistoryPage {
   metadata: {
     modelId: string | null;
     type: string | null;
-    acpMode: string | null;
     acpThoughtLevel: string | null;
   };
 }
@@ -257,7 +256,6 @@ export interface QueuedMessage {
   imageUrls?: string[];
   fileAttachments?: FileAttachment[];
   modelId?: string | null;
-  acpMode?: string;
   acpThoughtLevel?: string;
   aiProviderType?: string;
   state?: 'queued' | 'blocked' | 'processing';
@@ -268,7 +266,6 @@ interface MessageQueueItem {
   id: string;
   messages?: Array<{ content?: string; imageUrls?: string[]; fileAttachments?: FileAttachment[] }>;
   modelId?: string;
-  acpMode?: string;
   acpThoughtLevel?: string;
   aiProviderType?: string;
   state?: 'queued' | 'blocked' | 'processing';
@@ -404,7 +401,6 @@ export function useJobChat(options: UseJobChatOptions = {}) {
   const [sessionModelId, setSessionModelId] = useState<string | null>(null);
   const [sessionType, setSessionType] = useState<string | null>(null);
   const [jobInitialAIProviderId, setJobInitialAIProviderId] = useState<string | null>(null);
-  const [sessionACPMode, setSessionACPMode] = useState<string | null>(null);
   const [sessionACPThoughtLevel, setSessionACPThoughtLevel] = useState<string | null>(null);
 
   // Slash-command fast path relies on a COMMAND_SYSTEM_MESSAGE event for
@@ -512,7 +508,6 @@ export function useJobChat(options: UseJobChatOptions = {}) {
       imageUrls: item.messages?.flatMap((message) => message.imageUrls || []),
       fileAttachments: item.messages?.flatMap((message) => message.fileAttachments || []),
       modelId: item.modelId,
-      acpMode: item.acpMode,
       acpThoughtLevel: item.acpThoughtLevel,
       aiProviderType: item.aiProviderType,
       state: item.state,
@@ -658,7 +653,7 @@ export function useJobChat(options: UseJobChatOptions = {}) {
   const [sessionLoadErrors, setSessionLoadErrors] = useState<Map<string, string>>(new Map());
 
   // Per-session AI Provider metadata (populated during loadHistory for Graph sessions)
-  const sessionMetaMapRef = useRef<Map<string, { modelId: string | null; type: string | null; acpMode: string | null; acpThoughtLevel: string | null }>>(new Map());
+  const sessionMetaMapRef = useRef<Map<string, { modelId: string | null; type: string | null; acpThoughtLevel: string | null }>>(new Map());
   // Stable identity on purpose: consumers put this in effect dependency lists
   // (JobChat resolves historical AI Provider references from it). A fresh closure per
   // render re-fires those effects on every render, and one of them fetches —
@@ -1564,7 +1559,7 @@ export function useJobChat(options: UseJobChatOptions = {}) {
       if (!response.ok) {
         if (response.status === 404) return {
           messages: [], page: { hasMoreBefore: false },
-          metadata: { modelId: null, type: null, acpMode: null, acpThoughtLevel: null },
+          metadata: { modelId: null, type: null, acpThoughtLevel: null },
         };
         throw new Error(await readHTTPError(response, `GET /sessions/${sid}/messages`));
       }
@@ -1584,7 +1579,6 @@ export function useJobChat(options: UseJobChatOptions = {}) {
       sessionMetaMapRef.current.set(metaKey, {
         modelId: data.modelId || null,
         type: data.type || null,
-        acpMode: data.acpMode || null,
         acpThoughtLevel: data.acpThoughtLevel || null,
       });
       // Keyed by the real session id (not metaKey) and recorded for EVERY
@@ -1604,7 +1598,6 @@ export function useJobChat(options: UseJobChatOptions = {}) {
       if (!tagSessionId && applyPrimaryMetadata) {
         setSessionModelId(data.modelId || null);
         if (data.type) setSessionType(data.type);
-        if (data.acpMode) setSessionACPMode(data.acpMode);
         if (data.acpThoughtLevel) setSessionACPThoughtLevel(data.acpThoughtLevel);
         if (data.workdir) setSessionWorkdir(data.workdir);
       }
@@ -1725,7 +1718,6 @@ export function useJobChat(options: UseJobChatOptions = {}) {
         metadata: {
           modelId: data.modelId || null,
           type: data.type || null,
-          acpMode: data.acpMode || null,
           acpThoughtLevel: data.acpThoughtLevel || null,
         },
       };
@@ -2639,7 +2631,7 @@ export function useJobChat(options: UseJobChatOptions = {}) {
   // server to skip its command-dispatch branch. Used by the home-page path
   // where the user typed `/help` as the very first message so the text becomes
   // the Job's first message, not a command.
-  const sendMessage = useCallback(async (content: string, modelId?: string | null, targetSessionId?: string | null, imageUrls?: string[], fileAttachments?: FileAttachment[], acpMode?: string, aiProviderType?: string, acpThoughtLevel?: string, options?: { bypassCommand?: boolean; optimisticMessageId?: string; presentAsQueued?: boolean; onAccepted?: (clientMessageId: string) => void }) => {
+  const sendMessage = useCallback(async (content: string, modelId?: string | null, targetSessionId?: string | null, imageUrls?: string[], fileAttachments?: FileAttachment[], aiProviderType?: string, acpThoughtLevel?: string, options?: { bypassCommand?: boolean; optimisticMessageId?: string; presentAsQueued?: boolean; onAccepted?: (clientMessageId: string) => void }) => {
     if (!jobId || isPublic) return;
     // We're about to flip the buffering flag so handleEvent will route
     // incoming SSE events straight to state. Any events that were buffered
@@ -2783,7 +2775,6 @@ export function useJobChat(options: UseJobChatOptions = {}) {
       if (modelId) payload.modelId = modelId;
       if (targetSessionId) payload.sessionId = targetSessionId;
       payload.clientMessageId = clientMessageId;
-      if (acpMode) payload.acpMode = acpMode;
       if (acpThoughtLevel) payload.acpThoughtLevel = acpThoughtLevel;
       if (aiProviderType) payload.aiProviderType = aiProviderType;
       if (effectiveBypassCommand) payload.bypassCommand = true;
@@ -2917,7 +2908,7 @@ export function useJobChat(options: UseJobChatOptions = {}) {
 
   const queueMessage = useCallback((msg: Omit<QueuedMessage, 'id'>) => {
     if (isGraph) return;
-    void sendMessage(msg.content, msg.modelId ?? null, null, msg.imageUrls, msg.fileAttachments, msg.acpMode, msg.aiProviderType, msg.acpThoughtLevel, { presentAsQueued: true });
+    void sendMessage(msg.content, msg.modelId ?? null, null, msg.imageUrls, msg.fileAttachments, msg.aiProviderType, msg.acpThoughtLevel, { presentAsQueued: true });
   }, [isGraph, sendMessage]);
 
   const cancelQueuedMessage = useCallback(async (id: string) => {
@@ -3050,7 +3041,7 @@ export function useJobChat(options: UseJobChatOptions = {}) {
         }
         // Hydrate base job metadata on refresh.
         if (job.workdir) setSessionWorkdir(job.workdir);
-        // modelId, aiProviderType, acpMode are now per-session; they will
+        // Model, AI Provider and thought level are per-session; they will
         // be hydrated from GetMessagesResponse when session history is loaded below.
 
         // Hydrate round timing from persisted job timestamps so the "total
@@ -3265,7 +3256,6 @@ export function useJobChat(options: UseJobChatOptions = {}) {
     if (!meta) return;
     if (meta.modelId != null) setSessionModelId(meta.modelId);
     if (meta.type != null) setSessionType(meta.type);
-    setSessionACPMode(meta.acpMode);
     setSessionACPThoughtLevel(meta.acpThoughtLevel);
   }, [isGraph, activeSessionId, loadedSessionIds, prefetchEarlierMessages]);
 
@@ -3441,7 +3431,6 @@ export function useJobChat(options: UseJobChatOptions = {}) {
     sessionModelId,
     sessionType,
     jobInitialAIProviderId,
-    sessionACPMode,
     sessionACPThoughtLevel,
     isGraph,
     graphRunId,
@@ -3456,7 +3445,7 @@ export function useJobChat(options: UseJobChatOptions = {}) {
     retryGraphSessionLoad,
     endedSessionIds,
     loadedSessionIds,
-    // Session metadata resolver (maps sessionId -> { modelId, type, acpMode })
+    // Session metadata resolver (maps sessionId -> { modelId, type, acpThoughtLevel })
     getSessionMeta,
     // Actions
     sendMessage,

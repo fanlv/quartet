@@ -7,11 +7,11 @@ import { isImageUrl, resolveIconSrc } from '../../utils/url';
 
 // RoleConfig is the shared shape for all three AI Provider roles. Title / group-reply
 // use the AI Provider's one-shot CLI, which honors model_id and acp_thought_level
-// when supported. The IM session AI Provider also uses acp_mode.
+// when supported.
 interface RoleConfig {
   ai_provider_id: string;
   model_id: string;
-  acp_mode: string;
+  acp_mode?: string; // Existing IM session configuration is preserved on save.
   acp_thought_level: string;
 }
 
@@ -23,7 +23,6 @@ interface AIProviderCatalogItem {
 const emptyConfig: RoleConfig = {
   ai_provider_id: '',
   model_id: '',
-  acp_mode: '',
   acp_thought_level: '',
 };
 
@@ -54,7 +53,7 @@ interface PillSelectProps {
   value: string;
   options: PillOption[];
   onSelect: (value: string) => void;
-  // withIcons renders the icon column (AI Provider picker); model/mode/level pickers
+  // withIcons renders the icon column (AI Provider picker); model and level pickers
   // are text-only.
   withIcons?: boolean;
 }
@@ -117,13 +116,12 @@ interface RoleAIProviderSelectorProps {
   aiProviderPool: AIProviderInfo[];
   config: RoleConfig;
   onChange: Dispatch<SetStateAction<RoleConfig>>;
-  showMode: boolean;
 }
 
-// RoleAIProviderSelector renders the AI Provider picker plus the model / (optional) mode /
+// RoleAIProviderSelector renders the AI Provider picker plus the model and
 // thought-level selectors for one role. It owns the model-linked thought-level
 // refresh so each role can select an AI Provider+model pair independently.
-function RoleAIProviderSelector({ label, aiProviderPool, config, onChange, showMode }: RoleAIProviderSelectorProps) {
+function RoleAIProviderSelector({ label, aiProviderPool, config, onChange }: RoleAIProviderSelectorProps) {
   const { t } = useTranslation();
   const selectedAIProvider = aiProviderPool.find((aiProvider) => aiProvider.ai_provider_id === config.ai_provider_id);
   const modelID = config.model_id || selectedAIProvider?.models?.currentModelId || '';
@@ -158,13 +156,11 @@ function RoleAIProviderSelector({ label, aiProviderPool, config, onChange, showM
     onChange(selected ? {
       ai_provider_id: aiProviderID,
       model_id: selected.models?.currentModelId || selected.model_id || '',
-      acp_mode: showMode ? (selected.modes?.currentModeId || '') : '',
       acp_thought_level: selected.thoughtLevels?.currentThoughtLevelId || '',
     } : { ...emptyConfig, ai_provider_id: aiProviderID });
   };
 
   const models = selectedAIProvider?.models?.availableModels || [];
-  const modes = selectedAIProvider?.modes?.availableModes || [];
   const thoughtLevels = thoughtLevelLink.state?.availableThoughtLevels || [];
 
   const aiProviderOptions: PillOption[] = [
@@ -203,17 +199,6 @@ function RoleAIProviderSelector({ label, aiProviderPool, config, onChange, showM
           />
         )}
 
-        {showMode && selectedAIProvider && modes.length > 0 && (
-          <PillSelect
-            value={config.acp_mode}
-            options={[
-              { value: '', label: t('common.default') },
-              ...modes.map((mode) => ({ value: mode.id, label: mode.name })),
-            ]}
-            onSelect={(value) => onChange((current) => ({ ...current, acp_mode: value }))}
-          />
-        )}
-
         {selectedAIProvider && thoughtLevels.length > 0 && (
           <PillSelect
             value={config.acp_thought_level}
@@ -240,7 +225,7 @@ function toRoleConfig(config: Partial<RoleConfig> | null | undefined): RoleConfi
   return {
     ai_provider_id: config?.ai_provider_id || '',
     model_id: config?.model_id || '',
-    acp_mode: config?.acp_mode || '',
+    acp_mode: config?.acp_mode || undefined,
     acp_thought_level: config?.acp_thought_level || '',
   };
 }
@@ -359,7 +344,6 @@ export function AIProviderRoleSettings() {
           aiProviderPool={oneShotAIProviders}
           config={titleConfig}
           onChange={setTitleConfig}
-          showMode={false}
         />
 
         <RoleAIProviderSelector
@@ -367,7 +351,6 @@ export function AIProviderRoleSettings() {
           aiProviderPool={oneShotAIProviders}
           config={groupConfig}
           onChange={setGroupConfig}
-          showMode={false}
         />
 
         <RoleAIProviderSelector
@@ -375,7 +358,6 @@ export function AIProviderRoleSettings() {
           aiProviderPool={aiProviders}
           config={imConfig}
           onChange={setIMConfig}
-          showMode
         />
 
         {message && (

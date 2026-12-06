@@ -136,7 +136,6 @@ interface ChatInputProps {
   aiProviderLabel?: string;
   onSelectAIProvider?: (index: number) => void;
   onSelectModel?: (modelId: string) => void;
-  onSelectMode?: (modeId: string) => void;
   onSelectThoughtLevel?: (thoughtLevelId: string) => void;
   /** Favorite model ids for the currently selected AI Provider. When non-empty the
    *  model dropdown renders a pinned "favorites" group on top, then the rest.
@@ -144,8 +143,6 @@ interface ChatInputProps {
   favoriteModelIds?: string[];
   /** Override model ID display (per-session, takes priority over AI Provider.models.currentModelId) */
   overrideModelId?: string | null;
-  /** Override mode ID display (per-session, takes priority over AI Provider.modes.currentModeId) */
-  overrideModeId?: string | null;
   /** Override thought-level ID display (per-session, takes priority over AI Provider.thoughtLevels.currentThoughtLevelId) */
   overrideThoughtLevelId?: string | null;
   totalTokens?: number;
@@ -210,11 +207,9 @@ export function ChatInput({
   aiProviderLabel,
   onSelectAIProvider,
   onSelectModel,
-  onSelectMode,
   onSelectThoughtLevel,
   favoriteModelIds,
   overrideModelId,
-  overrideModeId,
   overrideThoughtLevelId,
   totalTokens = 0,
   tokenUsageEstimated = true,
@@ -263,11 +258,9 @@ export function ChatInput({
       fileAttachments: typeof update === 'function' ? update(current.fileAttachments) : update,
     }));
   }, [setComposerDraft]);
-  const [showModeDropdown, setShowModeDropdown] = useState(false);
   const [showThoughtLevelDropdown, setShowThoughtLevelDropdown] = useState(false);
   const isMobile = useIsMobile();
   const isTabletLayout = useIsMobile(1024);
-  const modeDropdownRef = useRef<HTMLDivElement>(null);
   const thoughtLevelDropdownRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -354,9 +347,6 @@ export function ChatInput({
       // Don't close dropdowns when clicking inside mobile portal overlays
       if (target.closest?.('.mobile-dropdown-overlay')) return;
 
-      if (modeDropdownRef.current && !modeDropdownRef.current.contains(target)) {
-        setShowModeDropdown(false);
-      }
       if (thoughtLevelDropdownRef.current && !thoughtLevelDropdownRef.current.contains(target)) {
         setShowThoughtLevelDropdown(false);
       }
@@ -367,7 +357,6 @@ export function ChatInput({
 
   useEffect(() => {
     if (!interactionDisabled) return;
-    setShowModeDropdown(false);
     setShowThoughtLevelDropdown(false);
     closeSlash();
   }, [interactionDisabled, closeSlash]);
@@ -630,11 +619,9 @@ export function ChatInput({
   };
 
   const selectedAIProvider = aiProviders && selectedAIProviderIndex != null ? aiProviders[selectedAIProviderIndex] ?? null : null;
-  const canSelectMode = !!selectedAIProvider?.modes && (selectedAIProvider.modes.availableModes?.length ?? 0) > 1 && !!onSelectMode && !controlsDisabled;
   const canSelectThoughtLevel = !!selectedAIProvider?.thoughtLevels && (selectedAIProvider.thoughtLevels.availableThoughtLevels?.length ?? 0) > 1 && !!onSelectThoughtLevel && !controlsDisabled;
-  // Effective model/mode ID: prefer per-session override over ai-provider-level value
+  // Effective model and thought level IDs: prefer per-session override over ai-provider-level value
   const effectiveModelId = overrideModelId ?? selectedAIProvider?.models?.currentModelId;
-  const effectiveModeId = overrideModeId ?? selectedAIProvider?.modes?.currentModeId;
   const effectiveThoughtLevelId = overrideThoughtLevelId ?? selectedAIProvider?.thoughtLevels?.currentThoughtLevelId;
   const containerStyle = isTabletLayout
     ? ({ '--tablet-bottom-gap': `${tabletBottomGap}px` } as CSSProperties)
@@ -825,74 +812,6 @@ export function ChatInput({
                 onChange={onSelectModel}
               />
             ) : null}
-            {selectedAIProvider?.modes && (selectedAIProvider.modes.availableModes?.length ?? 0) > 1 && onSelectMode && (
-              <div className="chat-model-selector" ref={modeDropdownRef}>
-                <div
-                  className={`model-tag ${canSelectMode ? '' : 'disabled'}`}
-                  onClick={() => {
-                    if (canSelectMode) {
-                      setShowModeDropdown(!showModeDropdown);
-                    }
-                  }}
-                >
-                  <ConfigurationIcon kind="mode" />
-                  <span>{selectedAIProvider.modes.availableModes.find(m => m.id === effectiveModeId)?.name || effectiveModeId}</span>
-                  <span className="dropdown-chevron" data-open={showModeDropdown} aria-hidden="true" />
-                </div>
-                {showModeDropdown && (
-                  isMobile ? createPortal(
-                    <div className="mobile-dropdown-overlay" onClick={() => setShowModeDropdown(false)}>
-                      <div className="mobile-dropdown-sheet" onClick={e => e.stopPropagation()}>
-                        {selectedAIProvider.modes.availableModes.map((m) => (
-                          <div
-                            key={m.id}
-                            className={`model-dropdown-item ${m.id === effectiveModeId ? 'active' : ''}`}
-                            onClick={() => {
-                              onSelectMode(m.id);
-                              setShowModeDropdown(false);
-                            }}
-                          >
-                            <div className="model-dropdown-info">
-                              <span className="model-dropdown-name">{m.name}</span>
-                              {m.description && <span className="model-dropdown-provider">{m.description}</span>}
-                            </div>
-                            {m.id === effectiveModeId && (
-                              <svg className="model-dropdown-check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                                <path d="M20 6L9 17l-5-5" />
-                              </svg>
-                            )}
-                          </div>
-                        ))}
-                      </div>
-                    </div>,
-                    document.body
-                  ) : (
-                  <div className="model-dropdown">
-                    {selectedAIProvider.modes.availableModes.map((m) => (
-                      <div
-                        key={m.id}
-                        className={`model-dropdown-item ${m.id === effectiveModeId ? 'active' : ''}`}
-                        onClick={() => {
-                          onSelectMode(m.id);
-                          setShowModeDropdown(false);
-                        }}
-                      >
-                        <div className="model-dropdown-info">
-                          <span className="model-dropdown-name">{m.name}</span>
-                          {m.description && <span className="model-dropdown-provider">{m.description}</span>}
-                        </div>
-                        {m.id === effectiveModeId && (
-                          <svg className="model-dropdown-check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                            <path d="M20 6L9 17l-5-5" />
-                          </svg>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                  )
-                )}
-              </div>
-            )}
             {selectedAIProvider?.thoughtLevels && (selectedAIProvider.thoughtLevels.availableThoughtLevels?.length ?? 0) > 1 && onSelectThoughtLevel && (
               <div className="chat-model-selector" ref={thoughtLevelDropdownRef}>
                 <div

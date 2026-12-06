@@ -206,7 +206,6 @@ export function GraphInspector({
       ? t('chat.unknownAIProvider')
       : unresolvedAIProviderType || '';
   const availableModels = selectedAIProvider?.models?.availableModels || [];
-  const availableModes = selectedAIProvider?.modes?.availableModes || [];
 
   const isAIProviderNodeType = node?.type === 'prompt' || node?.type === 'clarify';
   const linkAIProviderType = node?.config?.aiProviderType || '';
@@ -736,12 +735,7 @@ export function GraphInspector({
                 setCfg({
                   aiProviderType: e.target.value,
                   modelId: aiProvider?.models?.currentModelId || aiProvider?.model_id || '',
-                  // 切换 AI 提供商 type 后清空 acpMode / thought_level：不同 AI 提供商的 mode /
-                  // thought_level 取值集合互不相同，残留旧值（如从 trae 的 "default"
-                  // 切到只认 read-only/ai-provider/ai-provider-full-access 的 codex）会在运行时触发
-                  // "set mode failed: Invalid params" 或 "AI 提供商 does not advertise a
-                  // thought_level config option" 报错。清空后由后端 applyPersistedConfig
-                  // 跳过设置、直接走该 AI 提供商的默认 mode / thought_level。
+                  // 切换提供商时，旧会话模式和思考级别可能不兼容。
                   acpMode: undefined,
                   acpThoughtLevel: undefined,
                 });
@@ -773,25 +767,6 @@ export function GraphInspector({
                   </option>
                 ))}
               </select>
-            </div>
-          )}
-          {availableModes.length > 1 && (
-            <div className="gi-field">
-              <label>{t('graph.inspector.mode')}</label>
-              <select
-                aria-label={t('graph.inspector.mode')}
-                value={cfg.acpMode || ''}
-                disabled={readOnly}
-                onChange={(e) => setCfg({ acpMode: e.target.value || undefined })}
-              >
-                <option value="">{t('graph.inspector.modeDefault')}</option>
-                {availableModes.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name || m.id}
-                  </option>
-                ))}
-              </select>
-              <div className="gi-desc">{t('graph.inspector.modeDesc')}</div>
             </div>
           )}
           {(availableThoughtLevels.length > 1 || thoughtLevelLinking || thoughtLevelLinkError) && (

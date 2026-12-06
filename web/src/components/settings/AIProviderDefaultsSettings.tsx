@@ -40,7 +40,6 @@ export function AIProviderDefaultsSettings() {
         readAPIResponse(settingsRes),
       ]);
 
-      // Only ACP AI Providers carry availableModels/modes/thoughtLevels.
       if (!Array.isArray(aiProviderData.ai_provider_list)) {
         throw new Error('AI Provider list response is missing ai_provider_list');
       }
@@ -83,7 +82,6 @@ export function AIProviderDefaultsSettings() {
   const currentAIProvider = aiProviders.find((a) => a.ai_provider_id === activeAIProvider);
   const currentPref = prefMap[activeAIProvider] || emptyPref;
   const availableModels = currentAIProvider?.models?.availableModels || [];
-  const availableModes = currentAIProvider?.modes?.availableModes || [];
   const aiProviderModelId = currentAIProvider?.models?.currentModelId || '';
   const hasModel = (modelId?: string) => !!modelId && availableModels.some((m) => m.modelId === modelId);
   const defaultModelId = hasModel(currentPref.default_model_id)
@@ -281,8 +279,9 @@ export function AIProviderDefaultsSettings() {
         {/* Default model */}
         {availableModels.length > 0 && (
           <div className="settings-form-group">
-            <label className="settings-label">{t('settings.aiProviderDefaults.defaultModelLabel')}</label>
+            <label className="settings-label" htmlFor="ai-provider-default-model">{t('settings.aiProviderDefaults.defaultModelLabel')}</label>
             <select
+              id="ai-provider-default-model"
               className="settings-input"
               value={currentPref.default_model_id || ''}
               onChange={(e) => updatePref({ default_model_id: e.target.value })}
@@ -290,23 +289,6 @@ export function AIProviderDefaultsSettings() {
               <option value="">{t('common.notSet')}</option>
               {availableModels.map((m) => (
                 <option key={m.modelId} value={m.modelId}>{m.name}</option>
-              ))}
-            </select>
-          </div>
-        )}
-
-        {/* Default mode */}
-        {availableModes.length > 1 && (
-          <div className="settings-form-group">
-            <label className="settings-label">{t('settings.aiProviderDefaults.defaultModeLabel')}</label>
-            <select
-              className="settings-input"
-              value={currentPref.default_mode || ''}
-              onChange={(e) => updatePref({ default_mode: e.target.value })}
-            >
-              <option value="">{t('common.notSet')}</option>
-              {availableModes.map((m) => (
-                <option key={m.id} value={m.id}>{m.name}</option>
               ))}
             </select>
           </div>

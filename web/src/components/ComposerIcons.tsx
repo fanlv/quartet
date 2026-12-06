@@ -5,23 +5,13 @@ interface IconProps {
 export function ConfigurationIcon({
   kind,
   className = 'model-tag-leading-icon',
-}: IconProps & { kind: 'model' | 'mode' | 'thought' }) {
+}: IconProps & { kind: 'model' | 'thought' }) {
   if (kind === 'model') {
     return (
       <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <rect x="6" y="6" width="12" height="12" rx="2" />
         <rect x="9" y="9" width="6" height="6" rx="1" />
         <path d="M9 2v2M15 2v2M9 20v2M15 20v2M2 9h2M2 15h2M20 9h2M20 15h2" />
-      </svg>
-    );
-  }
-  if (kind === 'mode') {
-    return (
-      <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <circle cx="12" cy="4" r="2" />
-        <circle cx="5" cy="18" r="2" />
-        <circle cx="19" cy="18" r="2" />
-        <path d="m10.8 5.8-4.6 10M13.2 5.8l4.6 10M7 18h10" strokeDasharray="2 2" />
       </svg>
     );
   }

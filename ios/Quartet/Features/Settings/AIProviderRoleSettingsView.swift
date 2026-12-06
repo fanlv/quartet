@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 标题生成与群回复使用支持单次文本生成的 AI 提供商。IM 会话角色还可选择会话模式。
+/// 标题生成与群回复使用支持单次文本生成的 AI 提供商。
 private enum AIProviderRole: String, CaseIterable, Identifiable {
     case title
     case groupReply
@@ -32,7 +32,6 @@ private enum AIProviderRole: String, CaseIterable, Identifiable {
         }
     }
 
-    var supportsMode: Bool { self == .imSession }
     /// 单次文本生成角色根据 AI 提供商声明的能力筛选。
     var requiresHeadlessPrint: Bool { self != .imSession }
 }
@@ -40,21 +39,19 @@ private enum AIProviderRole: String, CaseIterable, Identifiable {
 private enum AIProviderRolePickerTarget: Identifiable {
     case aiProvider(AIProviderRole)
     case model(AIProviderRole)
-    case mode(AIProviderRole)
     case thoughtLevel(AIProviderRole)
 
     var id: String {
         switch self {
         case .aiProvider(let role): "aiProvider-\(role.rawValue)"
         case .model(let role): "model-\(role.rawValue)"
-        case .mode(let role): "mode-\(role.rawValue)"
         case .thoughtLevel(let role): "thought-level-\(role.rawValue)"
         }
     }
 
     var role: AIProviderRole {
         switch self {
-        case .aiProvider(let role), .model(let role), .mode(let role), .thoughtLevel(let role): role
+        case .aiProvider(let role), .model(let role), .thoughtLevel(let role): role
         }
     }
 }
@@ -154,16 +151,6 @@ struct AIProviderRoleSettingsView: View {
                     identifier: "ai-provider-role-\(role.rawValue)-model"
                 ) { picker = .model(role) }
             }
-            if role.supportsMode, let selected, (selected.modes?.availableModes ?? []).count > 0 {
-                AIProviderSettingsSelectionRow(
-                    title: "模式",
-                    value: config.acpMode.isEmpty
-                        ? "跟随默认"
-                        : optionName(config.acpMode, in: selected.modes?.availableModes ?? []),
-                    placeholder: config.acpMode.isEmpty,
-                    identifier: "ai-provider-role-\(role.rawValue)-mode"
-                ) { picker = .mode(role) }
-            }
             if selected != nil, !thoughtLevelOptions(role).isEmpty {
                 AIProviderSettingsSelectionRow(
                     title: "思考等级",
@@ -235,21 +222,6 @@ struct AIProviderRoleSettingsView: View {
                     }
                 ),
                 accessibilityPrefix: "ai-provider-role-\(role.rawValue)-model-option"
-            )
-            .presentationDetents([.medium, .large])
-            .quartetSheetStyle()
-        case .mode:
-            QuartetChoiceSheet(
-                title: "选择模式",
-                choices: [QuartetChoice(id: "", title: "跟随默认")]
-                    + (selected?.modes?.availableModes ?? []).map {
-                        QuartetChoice(id: $0.id, title: $0.name, detail: $0.description)
-                    },
-                selection: Binding(
-                    get: { config.acpMode },
-                    set: { newValue in updateConfig(role) { $0.acpMode = newValue } }
-                ),
-                accessibilityPrefix: "ai-provider-role-\(role.rawValue)-mode-option"
             )
             .presentationDetents([.medium, .large])
             .quartetSheetStyle()
@@ -344,7 +316,7 @@ struct AIProviderRoleSettingsView: View {
         refreshThoughtLevels(role)
     }
 
-    /// 换 AI 提供商时按新 AI 提供商的当前值重置模型 / 模式 / 思考等级，避免留下不匹配的组合。
+    /// 切换提供商时使用它的模型和思考等级，清除旧提供商的会话模式。
     private func selectAIProvider(_ role: AIProviderRole, aiProviderId: String) {
         let pool = aiProviderPool(for: role)
         guard let aiProvider = pool.first(where: { $0.aiProviderId == aiProviderId }) else {
@@ -355,7 +327,6 @@ struct AIProviderRoleSettingsView: View {
         configs[role.rawValue] = AIProviderRoleConfig(
             aiProviderId: aiProviderId,
             modelId: aiProvider.models?.currentModelId ?? aiProvider.modelId,
-            acpMode: role.supportsMode ? (aiProvider.modes?.currentModeId ?? "") : "",
             acpThoughtLevel: aiProvider.thoughtLevels?.currentThoughtLevelId ?? ""
         )
         message = nil
@@ -396,7 +367,6 @@ struct AIProviderRoleSettingsView: View {
                 let fixture = AIProviderRoleConfig(
                     aiProviderId: aiProviders.first?.aiProviderId ?? "",
                     modelId: aiProviders.first?.models?.currentModelId ?? "",
-                    acpMode: "default",
                     acpThoughtLevel: "medium"
                 )
                 configs = Dictionary(uniqueKeysWithValues: AIProviderRole.allCases.map { ($0.rawValue, fixture) })

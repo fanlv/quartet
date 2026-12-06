@@ -23,8 +23,8 @@ release.
 ## Highlights
 
 - **One interface for multiple AI Providers** - maintains a catalog of built-in and
-  custom ACP AI Providers, probes their models and modes, and lets you switch AI Provider,
-  model, mode, and reasoning level from the conversation.
+  custom ACP AI Providers, probes their models and reasoning levels, and lets you
+  switch provider, model, and reasoning level from the conversation.
 - **Managed AI Provider lifecycle** - checks availability and versions and can run
   the catalog's explicit install, upgrade, and uninstall flows from Web or iOS.
 - **Interactive AI Provider sessions** - streams answers, thoughts, tool calls,
@@ -106,7 +106,7 @@ scheduled task.
 
 ### Compose multi-provider processes
 
-- **Prompt nodes** run an ACP AI Provider with a selected model, mode, and reasoning
+- **Prompt nodes** run an ACP AI Provider with a selected model and reasoning
   level. Each node can start a new session or inherit context from an upstream
   AI Provider session.
 - **Clarify nodes** deliberately pause the workflow for human discussion. You
@@ -225,7 +225,7 @@ shared set of workspaces, jobs, and sessions.
   schedule-generated runs. Workspace and job summaries are cached, so the list
   still opens when the backend is unreachable and marks itself as out of date.
 - **AI Provider conversations** - start a conversation by choosing workspace, AI Provider,
-  model, mode, and reasoning level, or continue an existing one. Answers,
+  model, and reasoning level, or continue an existing one. Answers,
   thoughts, tool calls, images, Markdown, tables, and individually copyable code
   blocks stream in over SSE, with token totals, elapsed time, and the active
   working directory and Git branch in the composer. Messages sent while an

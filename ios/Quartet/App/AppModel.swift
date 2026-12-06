@@ -8,7 +8,6 @@ import UserNotifications
 struct NewConversationConfiguration {
     let aiProviderID: String
     let modelID: String
-    let modeID: String
     let thoughtLevelID: String
 }
 
@@ -1077,10 +1076,6 @@ final class AppModel: ObservableObject {
                         ],
                         currentModelId: "gpt-5.6"
                     ),
-                    modes: AIProviderModeState(
-                        availableModes: [AIProviderOption(id: "default", name: "默认", description: nil)],
-                        currentModeId: "default"
-                    ),
                     thoughtLevels: AIProviderThoughtLevelState(
                         availableThoughtLevels: [
                             AIProviderOption(id: "low", name: "快速", description: nil),
@@ -1752,7 +1747,6 @@ final class AppModel: ObservableObject {
             return SetACPConfigResponse(
                 code: 0,
                 models: request.target == .model ? models : nil,
-                modes: nil,
                 thoughtLevels: thoughtLevels
             )
         }
@@ -1961,14 +1955,12 @@ final class AppModel: ObservableObject {
         ),
         let aiProviderID = values["aiProviderID"] as? String,
         let modelID = values["modelID"] as? String,
-        let modeID = values["modeID"] as? String,
         let thoughtLevelID = values["thoughtLevelID"] as? String else {
             return nil
         }
         return NewConversationConfiguration(
             aiProviderID: aiProviderID,
             modelID: modelID,
-            modeID: modeID,
             thoughtLevelID: thoughtLevelID
         )
     }
@@ -1978,7 +1970,6 @@ final class AppModel: ObservableObject {
             [
                 "aiProviderID": configuration.aiProviderID,
                 "modelID": configuration.modelID,
-                "modeID": configuration.modeID,
                 "thoughtLevelID": configuration.thoughtLevelID,
             ],
             forKey: StorageKey.lastNewConversationConfiguration(for: serverAddress, username: username)
@@ -3297,7 +3288,7 @@ final class AppModel: ObservableObject {
         }
         let summary = detail.summary
         return (ChatRoute(
-            summary: summary, aiProviderType: summary.aiProviderId, modelID: summary.modelId, modeID: summary.acpMode,
+            summary: summary, aiProviderType: summary.aiProviderId, modelID: summary.modelId,
             thoughtLevelID: summary.acpThoughtLevel, targetSessionID: destination.sessionID
         ), detail)
     }

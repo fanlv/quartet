@@ -993,14 +993,13 @@
     },
     "aiProviderDefaults": {
       "sectionTitle": "AI 提供商默认与收藏",
-      "sectionDesc": "为每个 ACP AI 提供商配置收藏的模型和默认的模型、模式、思考级别。收藏的模型会在模型列表中置顶显示；新建对话或切换到该 AI 提供商时优先使用默认项，若默认项已不在可用列表中则回退到列表第一个。",
+      "sectionDesc": "为每个 ACP AI 提供商配置收藏的模型和默认的模型和思考级别。收藏的模型会在模型列表中置顶显示；新建对话或切换到该 AI 提供商时优先使用默认项，若默认项已不在可用列表中则回退到列表第一个。",
       "noAIProviders": "当前没有可用的 AI 提供商。请在「设置 → AI 提供商 → 安装与升级」中完成安装和可用性检查。",
       "noModels": "该 AI 提供商未提供可选模型列表。",
       "favoritesLabel": "收藏的模型",
       "favoritesDesc": "从下拉列表中选择要收藏的模型，收藏的模型会在模型下拉列表中置顶显示。",
       "addFavoritePlaceholder": "选择要收藏的模型…",
       "defaultModelLabel": "默认模型",
-      "defaultModeLabel": "默认模式",
       "defaultThoughtLevelLabel": "默认思考级别"
     },
     "lark": {
@@ -1794,9 +1793,6 @@
       "aiProvider": "AI 提供商",
       "selectAIProvider": "（选择 AI 提供商）",
       "model": "模型",
-      "mode": "模式",
-      "modeDefault": "（AI 提供商默认）",
-      "modeDesc": "该结点新建会话时应用的 mode。",
       "thoughtLevel": "思考级别",
       "thoughtLevelDefault": "（AI 提供商默认）",
       "thoughtLevelDesc": "该结点新建会话时应用的思考级别。",

@@ -124,7 +124,7 @@ function appendLocalSentMessage(storageKey: string, item: Omit<LocalSentMessage,
 }
 
 interface ChatPageProps {
-  onStartChat: (message: string, modelId: string, type: string, workdir?: string, imageUrls?: string[], fileAttachments?: FileAttachment[], acpMode?: string, acpThoughtLevel?: string) => void;
+  onStartChat: (message: string, modelId: string, type: string, workdir?: string, imageUrls?: string[], fileAttachments?: FileAttachment[], acpThoughtLevel?: string) => void;
   isInitializing?: boolean;
   refreshKey?: number;
   workspaceWorkdir?: string;
@@ -474,9 +474,7 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
   const [showDirPicker, setShowDirPicker] = useState(false);
   const [jobEnable, setJobEnable] = useState(false);
   const [selectedIndex, setSelectedIndex] = useState<number>(0);
-  const [showModeDropdown, setShowModeDropdown] = useState(false);
   const [showThoughtLevelDropdown, setShowThoughtLevelDropdown] = useState(false);
-  const modeDropdownRef = useRef<HTMLDivElement>(null);
   const thoughtLevelDropdownRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -793,9 +791,6 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
       // Don't close dropdowns when clicking inside mobile portal overlays
       if (target.closest?.('.mobile-dropdown-overlay')) return;
 
-      if (modeDropdownRef.current && !modeDropdownRef.current.contains(target)) {
-        setShowModeDropdown(false);
-      }
       if (thoughtLevelDropdownRef.current && !thoughtLevelDropdownRef.current.contains(target)) {
         setShowThoughtLevelDropdown(false);
       }
@@ -934,16 +929,12 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
     }
   };
 
-  // applyACPConfig pushes a Home (session-less) config switch to the backend
-  // and merges the refreshed selector lists back into the AI Provider at idx. The
-  // For model switches, only the model is replayed: mode / thought_level may
-  // belong to the previous model and must not poison the relink request. On
-  // failure it clears the optimistic pick via rollback and surfaces the error.
+  // A model switch fetches its thought levels without carrying over the previous selection.
   const applyACPConfig = useCallback(
     async (
       target: ACPConfigTarget,
       idx: number,
-      change: { model?: string; mode?: string; thoughtLevel?: string },
+      change: { model?: string; thoughtLevel?: string },
       rollback: () => void,
     ) => {
       const aiProvider = aiProviders[idx];
@@ -954,17 +945,13 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
           target,
           aiProviderType: aiProvider.type,
           model: change.model ?? aiProvider.models?.currentModelId,
-          mode: target === 'model' ? undefined : change.mode ?? aiProvider.modes?.currentModeId,
           thoughtLevel: target === 'model' ? undefined : change.thoughtLevel ?? aiProvider.thoughtLevels?.currentThoughtLevelId,
         });
-        // Merge only the lists the backend refreshed; keep current ones for
-        // the nil lists (mode switches return none).
         setAIProviders((prev) => prev.map((a, i) =>
           i === idx
             ? {
                 ...a,
                 models: state.models ?? a.models,
-                modes: state.modes ?? a.modes,
                 thoughtLevels: target === 'model' ? state.thoughtLevels : state.thoughtLevels ?? a.thoughtLevels,
               }
             : a
@@ -996,25 +983,6 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
       setAIProviders((prev) => prev.map((a, idx) =>
         idx === selectedIndex && a.models
           ? { ...a, models: { ...a.models, currentModelId: prevModelId } }
-          : a
-      ));
-    });
-  }, [aiProviders, selectedIndex, applyACPConfig]);
-
-  const handleSelectMode = useCallback((modeId: string) => {
-    const aiProvider = aiProviders[selectedIndex];
-    if (!aiProvider?.modes) return;
-    const prevModeId = aiProvider.modes.currentModeId;
-    if (modeId === prevModeId) return;
-    setAIProviders((prev) => prev.map((a, idx) =>
-      idx === selectedIndex && a.modes
-        ? { ...a, modes: { ...a.modes, currentModeId: modeId } }
-        : a
-    ));
-    void applyACPConfig('mode', selectedIndex, { mode: modeId }, () => {
-      setAIProviders((prev) => prev.map((a, idx) =>
-        idx === selectedIndex && a.modes
-          ? { ...a, modes: { ...a.modes, currentModeId: prevModeId } }
           : a
       ));
     });
@@ -1082,7 +1050,6 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
       workdir || undefined,
       imageUrls.length > 0 ? imageUrls : undefined,
       fileAttachments.length > 0 ? fileAttachments : undefined,
-      selectedAIProvider.modes?.currentModeId,
       selectedAIProvider.thoughtLevels?.currentThoughtLevelId,
     );
     clearAttachments();
@@ -1449,70 +1416,6 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
                   onChange={handleSelectModel}
                 />
               ) : null}
-              {selectedAIProvider?.modes && (selectedAIProvider.modes.availableModes?.length ?? 0) > 1 && (
-                <div className="chat-model-selector" ref={modeDropdownRef}>
-                  <div
-                    className="model-tag"
-                    onClick={() => setShowModeDropdown(!showModeDropdown)}
-                  >
-                    <ConfigurationIcon kind="mode" />
-                    <span>{selectedAIProvider.modes.availableModes.find(m => m.id === selectedAIProvider.modes!.currentModeId)?.name || selectedAIProvider.modes.currentModeId}</span>
-                    <span className="dropdown-chevron" data-open={showModeDropdown} aria-hidden="true" />
-                  </div>
-                  {showModeDropdown && (
-                    isMobile ? createPortal(
-                      <div className="mobile-dropdown-overlay" onClick={() => setShowModeDropdown(false)}>
-                        <div className="mobile-dropdown-sheet" onClick={e => e.stopPropagation()}>
-                          {selectedAIProvider.modes.availableModes.map((m) => (
-                            <div
-                              key={m.id}
-                              className={`model-dropdown-item ${m.id === selectedAIProvider.modes!.currentModeId ? 'active' : ''}`}
-                              onClick={() => {
-                                handleSelectMode(m.id);
-                                setShowModeDropdown(false);
-                              }}
-                            >
-                              <div className="model-dropdown-info">
-                                <span className="model-dropdown-name">{m.name}</span>
-                                {m.description && <span className="model-dropdown-provider">{m.description}</span>}
-                              </div>
-                              {m.id === selectedAIProvider.modes!.currentModeId && (
-                                <svg className="model-dropdown-check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                                  <path d="M20 6L9 17l-5-5" />
-                                </svg>
-                              )}
-                            </div>
-                          ))}
-                        </div>
-                      </div>,
-                      document.body
-                    ) : (
-                    <div className="model-dropdown">
-                      {selectedAIProvider.modes.availableModes.map((m) => (
-                        <div
-                          key={m.id}
-                          className={`model-dropdown-item ${m.id === selectedAIProvider.modes!.currentModeId ? 'active' : ''}`}
-                          onClick={() => {
-                            handleSelectMode(m.id);
-                            setShowModeDropdown(false);
-                          }}
-                        >
-                          <div className="model-dropdown-info">
-                            <span className="model-dropdown-name">{m.name}</span>
-                            {m.description && <span className="model-dropdown-provider">{m.description}</span>}
-                          </div>
-                          {m.id === selectedAIProvider.modes!.currentModeId && (
-                            <svg className="model-dropdown-check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                              <path d="M20 6L9 17l-5-5" />
-                            </svg>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                    )
-                  )}
-                </div>
-              )}
               {selectedAIProvider?.thoughtLevels && (selectedAIProvider.thoughtLevels.availableThoughtLevels?.length ?? 0) > 1 && (
                 <div className="chat-model-selector" ref={thoughtLevelDropdownRef}>
                   <div
