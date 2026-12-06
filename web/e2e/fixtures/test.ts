@@ -281,5 +281,13 @@ export const test = base.extend<{ diagnostics: E2EDiagnostics }>({
   },
 })
 
+export async function showNewConversation(page: Page) {
+  const home = page.getByTestId('home-page')
+  const back = page.getByTestId('job-chat-header').locator('.back-button')
+  await expect(home.or(back)).toBeVisible()
+  if (await back.isVisible()) await back.click()
+  await expect(home).toBeVisible()
+}
+
 export { expect }
 export type { APIRequestContext, Page }

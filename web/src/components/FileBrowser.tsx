@@ -68,8 +68,9 @@ interface FileBrowserProps {
 }
 
 async function fetchDirContents(path: string, signal: AbortSignal): Promise<DirContents> {
-  const params = path ? `?path=${encodeURIComponent(path)}&showFiles=true` : '?showFiles=true';
-  const endpoint = `/api/v1/list-dir${params}`;
+  const params = new URLSearchParams({ showFiles: 'true', includeAncestors: 'true' });
+  if (path) params.set('path', path);
+  const endpoint = `/api/v1/list-dir?${params}`;
   const res = await fetch(endpoint, { cache: 'no-store', signal });
   const rawBody = await res.text();
   if (!res.ok) {
@@ -387,19 +388,22 @@ export function FileBrowser({ rootPath, jobId, onClose, onFileSelect, selectedPa
           {error && <pre className="fb-tree-error" role="alert">{error}</pre>}
           {!root && !error && <div className="fb-tree-loading">{t('common.loading')}</div>}
           {parentPath && parentPath !== directoryPath && (
-            <div className="fb-tree-item">
+            <div className="fb-tree-item fb-parent-item">
               <button
                 type="button"
                 className="fb-row-label"
                 aria-label={t('fileBrowser.goToParent')}
-                disabled={loadingTree}
+                aria-disabled={loadingTree}
                 onClick={() => {
+                  if (loadingTree) return;
                   setLocatingPath(undefined);
                   void loadTree(parentPath, null);
                 }}
               >
                 <span className="fb-arrow placeholder" aria-hidden="true" />
-                <span className="fb-icon" aria-hidden="true">↖</span>
+                <svg className="fb-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                  <path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2zM10 14h.01M14 14h.01" />
+                </svg>
                 <span className="fb-name" title={parentPath}>..</span>
               </button>
             </div>

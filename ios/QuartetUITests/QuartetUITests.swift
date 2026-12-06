@@ -33,6 +33,7 @@ final class QuartetUITests: XCTestCase {
     func testDashboardNavigationAndWorkspaceFilter() {
         launchDashboard()
 
+        app.buttons["new-conversation-button"].tap()
         XCTAssertTrue(app.textFields["new-conversation-message"].waitForExistence(timeout: 5))
         let tabBar = app.descendants(matching: .any)["main-tab-bar"]
         XCTAssertLessThanOrEqual(app.buttons["new-conversation-create"].frame.maxY, tabBar.frame.minY)
@@ -97,8 +98,8 @@ final class QuartetUITests: XCTestCase {
         launchDashboard()
 
         XCTAssertTrue(app.buttons["main-tab-0"].exists)
-        openRunningChat()
         XCTAssertTrue(app.staticTexts["home-conversation-title"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.staticTexts["home-conversation-title"].label, "优化 iOS 交互体验")
         XCTAssertTrue(app.descendants(matching: .any)["main-tab-bar"].exists)
         XCTAssertTrue(app.textFields["chat-composer"].exists)
         XCTAssertLessThanOrEqual(app.buttons["chat-send"].frame.maxY, app.descendants(matching: .any)["main-tab-bar"].frame.minY)
@@ -613,6 +614,9 @@ final class QuartetUITests: XCTestCase {
         app.launchArguments = ["--ui-testing-voice-input"]
         app.launch()
 
+        let newConversation = app.buttons["new-conversation-button"]
+        XCTAssertTrue(newConversation.waitForExistence(timeout: 5))
+        newConversation.tap()
         let newDraft = app.textFields["new-conversation-message"]
         XCTAssertTrue(newDraft.waitForExistence(timeout: 5))
         newDraft.tap()
@@ -656,6 +660,7 @@ final class QuartetUITests: XCTestCase {
     func testCreatesANewConversationFromPrimaryAction() {
         launchDashboard()
 
+        app.buttons["new-conversation-button"].tap()
         let message = app.textFields["new-conversation-message"]
         XCTAssertTrue(message.waitForExistence(timeout: 3))
         let aiProviderSelector = app.buttons["new-task-ai-provider-selector"]
@@ -700,6 +705,9 @@ final class QuartetUITests: XCTestCase {
         app.launchArguments = ["--ui-testing-delayed-create"]
         app.launch()
 
+        let newConversation = app.buttons["new-conversation-button"]
+        XCTAssertTrue(newConversation.waitForExistence(timeout: 5))
+        newConversation.tap()
         let message = app.textFields["new-conversation-message"]
         XCTAssertTrue(message.waitForExistence(timeout: 5))
         message.tap()
@@ -749,6 +757,7 @@ final class QuartetUITests: XCTestCase {
 
     func testNewConversationAppliesProjectAndGlobalPresets() {
         launchDashboard()
+        app.buttons["new-conversation-button"].tap()
         XCTAssertTrue(app.textFields["new-conversation-message"].waitForExistence(timeout: 5))
         app.buttons["new-task-message-history"].tap()
         XCTAssertTrue(app.navigationBars["预置消息与历史"].waitForExistence(timeout: 2))

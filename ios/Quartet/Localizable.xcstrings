@@ -14771,6 +14771,23 @@
         }
       }
     },
+    "查看目录" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Browse directory"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "查看目录"
+          }
+        }
+      }
+    },
     "查看当前工作空间目录" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -18807,22 +18824,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "讨论完成"
-          }
-        }
-      }
-    },
-    "设为空间默认" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Set as Workspace Default"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "设为空间默认"
           }
         }
       }

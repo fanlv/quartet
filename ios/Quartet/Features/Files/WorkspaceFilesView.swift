@@ -34,8 +34,8 @@ struct WorkspaceDirectoryToolbarButton: View {
     }
 }
 
-/// 从任务工具栏打开的工作空间目录。
-private struct WorkspaceDirectoryBrowserView: View {
+/// 工作空间目录浏览弹窗。
+struct WorkspaceDirectoryBrowserView: View {
     @EnvironmentObject private var model: AppModel
 
     let workspaceTitle: String
@@ -245,7 +245,7 @@ private struct WorkspaceDirectoryView: View {
             WorkspaceBrowserRow(
                 title: "..",
                 detail: parentPath,
-                systemImage: "arrow.up.left",
+                systemImage: "folder",
                 tint: QuartetTheme.secondaryText,
                 showsDivider: !isEmptyDirectory,
                 path: parentPath,
@@ -378,7 +378,7 @@ private struct WorkspaceDirectoryView: View {
         }
 
         do {
-            let listing = try await model.apiClient().listDirectory(path: directory)
+            let listing = try await model.apiClient().listDirectory(path: directory, includeAncestors: true)
             guard generation == requestGeneration,
                   connectionGeneration == model.currentConnectionGeneration,
                   !Task.isCancelled else { return }

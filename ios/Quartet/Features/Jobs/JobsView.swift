@@ -365,31 +365,60 @@ struct JobsView: View {
         homeRestoreFailure = nil
         let scope = request.scope
         model.rememberConversationHomeWorkspace(scope.workspaceID)
-        guard model.can("job.read"), let jobID = model.lastConversationHomeJobID(in: scope.workspaceID) else {
+        guard model.can("job.read") else {
             homeSelection = HomeSelection(scope: scope)
             return
         }
+
+        func isCurrentRequest() -> Bool {
+            !Task.isCancelled && request == homeRestoreRequest && activeHomeSelection == nil
+        }
+        func matchesConversation(_ detail: JobDetail, jobID: String) -> Bool {
+            detail.id == jobID && detail.workspaceId == scope.workspaceID
+                && detail.mode == "interactive" && detail.scheduleId?.isEmpty != false
+        }
+
+        let rememberedID = model.lastConversationHomeJobID(in: scope.workspaceID)
         do {
-            let detail = try await model.jobDetail(id: jobID)
-            guard !Task.isCancelled, request == homeRestoreRequest, activeHomeSelection == nil else { return }
-            guard detail.id == jobID, detail.workspaceId == scope.workspaceID, detail.mode == "interactive" else {
-                forgetHomeChat(jobID: jobID, in: scope)
+            if let rememberedID {
+                do {
+                    let detail = try await model.jobDetail(id: rememberedID)
+                    guard isCurrentRequest() else { return }
+                    if matchesConversation(detail, jobID: rememberedID) {
+                        let summary = model.jobSummary(id: rememberedID) ?? detail.summary
+                        showHomeChat(chatRoute(for: summary), in: scope, initialDetail: detail)
+                        return
+                    }
+                } catch let error as APIError where error.httpStatusCode == 404 {
+                    guard isCurrentRequest() else { return }
+                    model.present(error)
+                }
+                model.forgetConversationHomeJob(rememberedID, in: scope.workspaceID)
+            }
+
+            let latest = try await model.latestConversationJob(in: scope.workspaceID, excluding: rememberedID)
+            guard isCurrentRequest() else { return }
+            guard let latest else {
+                homeSelection = HomeSelection(scope: scope)
                 return
             }
-            showHomeChat(chatRoute(for: model.jobSummary(id: jobID) ?? detail.summary), in: scope, initialDetail: detail)
-        } catch {
-            guard !Task.isCancelled, request == homeRestoreRequest, activeHomeSelection == nil else { return }
-            if (error as? APIError)?.httpStatusCode == 404 {
-                forgetHomeChat(jobID: jobID, in: scope)
-                model.present(error)
+            let detail = try await model.jobDetail(id: latest.id)
+            guard isCurrentRequest() else { return }
+            if matchesConversation(detail, jobID: latest.id), detail.sessionIds?.isEmpty == false {
+                showHomeChat(chatRoute(for: latest), in: scope, initialDetail: detail)
             } else {
-                homeRestoreFailure = (request, error)
+                homeSelection = HomeSelection(scope: scope)
             }
+        } catch {
+            guard isCurrentRequest() else { return }
+            homeRestoreFailure = (request, error)
         }
     }
 
     private func showHomeChat(_ route: ChatRoute, in scope: HomeScope, initialDetail: JobDetail? = nil) {
-        model.rememberConversationHomeJob(route.summary.id, in: scope.workspaceID)
+        if route.summary.scheduleId?.isEmpty != false {
+            model.rememberConversationHomeJob(route.summary.id, in: scope.workspaceID)
+        }
         let chat = HomeChat(route: route, initialDetail: initialDetail, viewModel: ChatViewModel())
         homeSelection = HomeSelection(scope: scope, chat: chat)
     }
@@ -397,8 +426,9 @@ struct JobsView: View {
     private func forgetHomeChat(jobID: String, in scope: HomeScope) {
         guard scope.account == model.conversationHomeAccount else { return }
         model.forgetConversationHomeJob(jobID, in: scope.workspaceID)
-        guard scope == homeScope, activeHomeSelection?.chat?.route.summary.id == jobID || activeHomeSelection == nil else { return }
-        homeSelection = HomeSelection(scope: scope)
+        guard scope == homeScope, activeHomeSelection?.chat?.route.summary.id == jobID else { return }
+        homeSelection = nil
+        homeRestoreAttempt &+= 1
     }
 
     private var taskListPage: some View {

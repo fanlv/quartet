@@ -32,9 +32,34 @@ func defaultBrowseRoot() (string, error) {
 	return home, nil
 }
 
-// ListDir returns subdirectories under the given path for browser-based directory picking.
+// directoryBrowsePaths includes each allowed root and the directories that lead to it.
+func directoryBrowsePaths() map[string]bool {
+	paths := make(map[string]bool)
+	add := func(path string) {
+		for path = filepath.Clean(path); !paths[path]; path = filepath.Dir(path) {
+			paths[path] = true
+		}
+	}
+	sb := fileserver.GetFileManager()
+	for _, root := range allowedRoots() {
+		if !filepath.IsAbs(root) || isTaskPushPrivatePath(root) {
+			continue
+		}
+		add(root)
+		if resolved, err := sb.FileEvalSymlinks(&fsmodel.FileEvalSymlinksRequest{Path: root}); err == nil {
+			add(resolved.ResolvedPath)
+		}
+	}
+	return paths
+}
+
+// ListDir lists a directory for file browsing or path selection.
 func (h *Handler) ListDir(ctx context.Context, c *app.RequestContext) {
-	dirPath := strings.TrimSpace(string(c.Query("path")))
+	includeAncestors := strings.EqualFold(strings.TrimSpace(string(c.Query("includeAncestors"))), "true")
+	dirPath := string(c.Query("path"))
+	if !includeAncestors || !filepath.IsAbs(dirPath) {
+		dirPath = strings.TrimSpace(dirPath)
+	}
 
 	if dirPath == "" {
 		root, err := defaultBrowseRoot()
@@ -54,7 +79,17 @@ func (h *Handler) ListDir(ctx context.Context, c *app.RequestContext) {
 	// Clean the path to prevent traversal
 	dirPath = filepath.Clean(dirPath)
 
-	if !isPathInAllowedRegion(dirPath) {
+	parent := filepath.Dir(dirPath)
+	canReadContents := isPathInAllowedRegion(dirPath)
+	canReadParent := parent != dirPath && isPathInAllowedRegion(parent)
+	var browsePaths map[string]bool
+	if includeAncestors && (!canReadContents || (parent != dirPath && !canReadParent)) {
+		browsePaths = directoryBrowsePaths()
+	}
+	canBrowse := func(path string) bool {
+		return browsePaths[path] && !isTaskPushPrivatePath(path)
+	}
+	if !canReadContents && !canBrowse(dirPath) {
 		c.JSON(http.StatusForbidden, httputil.ErrResponse{Code: -1, Msg: "access denied: path is outside allowed directories"})
 		return
 	}
@@ -74,27 +109,35 @@ func (h *Handler) ListDir(ctx context.Context, c *app.RequestContext) {
 		Size    int64  `json:"size"`
 		ModTime string `json:"modTime"`
 	}
-	var files []fileInfo
+	files := make([]fileInfo, 0)
 
 	for _, f := range listResult.Files {
-		name := f.Name
+		if !canReadContents {
+			if !canBrowse(f.Path) {
+				continue
+			}
+			if !f.IsDir {
+				stat, err := sb.FileStat(&fsmodel.FileStatRequest{Path: f.Path})
+				if err != nil || !stat.IsDir {
+					continue
+				}
+			}
+			dirs = append(dirs, f.Name)
+			continue
+		}
 		if f.IsDir {
-			dirs = append(dirs, name)
+			dirs = append(dirs, f.Name)
 		} else if showFiles {
 			files = append(files, fileInfo{
-				Name:    name,
+				Name:    f.Name,
 				Size:    f.Size,
 				ModTime: time.Unix(f.ModTimeUnix, 0).Format("2006-01-02T15:04:05Z07:00"),
 			})
 		}
 	}
 	sort.Strings(dirs)
-	if files == nil {
-		files = []fileInfo{}
-	}
 
-	parent := filepath.Dir(dirPath)
-	if parent == dirPath || !isPathInAllowedRegion(parent) {
+	if parent == dirPath || (!canReadParent && !canBrowse(parent)) {
 		parent = ""
 	}
 

@@ -302,13 +302,17 @@ struct APIClient: @unchecked Sendable {
         let _: StatusResponse = try await request(path: "api/v1/workspace/\(id)", method: "DELETE")
     }
 
-    func listDirectory(path: String, showFiles: Bool = true) async throws -> DirectoryListingResponse {
-        try await request(
+    func listDirectory(path: String, showFiles: Bool = true, includeAncestors: Bool = false) async throws -> DirectoryListingResponse {
+        var query = [
+            URLQueryItem(name: "path", value: path),
+            URLQueryItem(name: "showFiles", value: showFiles ? "true" : "false")
+        ]
+        if includeAncestors {
+            query.append(URLQueryItem(name: "includeAncestors", value: "true"))
+        }
+        return try await request(
             path: "api/v1/list-dir",
-            query: [
-                URLQueryItem(name: "path", value: path),
-                URLQueryItem(name: "showFiles", value: showFiles ? "true" : "false")
-            ],
+            query: query,
             validate: { response in
                 response.code == 0 ? nil : "code must equal 0; received \(response.code)"
             }

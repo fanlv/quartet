@@ -16,7 +16,7 @@ export interface JobSummary {
   shareToken?: string;
 }
 
-interface ListJobsResponse {
+export interface ListJobsResponse {
   jobs: JobSummary[];
   nextCursor?: string;
   hasMore?: boolean;

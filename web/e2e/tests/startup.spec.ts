@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 
-import { expect, test, type APIRequestContext, type Page } from '../fixtures/test'
+import { expect, showNewConversation, test, type APIRequestContext, type Page } from '../fixtures/test'
 import {
   e2eAIProviderType,
   e2eAuthHeaders,
@@ -9,6 +9,8 @@ import {
   e2eLegacyFirstModelID,
   e2eLegacyFirstModelJobID,
   e2eModelID,
+  e2ePagedHistoryJobID,
+  e2ePagedHistoryLastAnswer,
   e2ePassword,
   e2eUsername,
   installE2EAuthCookie,
@@ -44,6 +46,10 @@ async function openAppWithAuth(page: Page, path = '/') {
 async function expectHomeReady(page: Page) {
   await expect(page.getByTestId('auth-gate')).toHaveCount(0)
   await expect(page.getByRole('textbox', { name: /ask anything/i })).toBeVisible()
+}
+
+async function expectWorkspaceReady(page: Page) {
+  await expect(page.getByTestId('home-page').or(page.getByTestId('job-chat'))).toBeVisible()
 }
 
 async function getE2ERunInfo(): Promise<E2ERunInfo> {
@@ -129,7 +135,7 @@ function waitForTimestampTick() {
 
 test('boots isolated backend and frontend with a user session', async ({ page }) => {
   await openAppWithAuth(page)
-  await expectHomeReady(page)
+  await expect(page.getByTestId('job-chat')).toBeVisible()
 })
 
 test('auth gate asks for credentials when the session cookie is absent', async ({ page }) => {
@@ -144,7 +150,7 @@ test('auth gate asks for credentials when the session cookie is absent', async (
   await expect(page.getByTestId('auth-gate-submit-button')).toBeEnabled()
   await page.getByTestId('auth-gate-submit-button').click()
 
-  await expectHomeReady(page)
+  await expectWorkspaceReady(page)
   await expect.poll(async () => (await page.context().cookies()).some((cookie) => cookie.name === 'quartet_session')).toBe(true)
 })
 
@@ -158,7 +164,7 @@ test('auth gate rejects a wrong password and recovers with valid credentials', a
   await expect(page.getByText(/invalid username or password/)).toBeVisible()
   await page.getByTestId('auth-gate-password').fill(e2ePassword)
   await page.getByTestId('auth-gate-submit-button').click()
-  await expectHomeReady(page)
+  await expectWorkspaceReady(page)
   await installE2EAuthCookie(page)
 })
 
@@ -414,7 +420,7 @@ test('auth gate shows probe failure and retry can recover in a real browser', as
 
   await page.getByTestId('auth-gate-retry-button').click()
 
-  await expectHomeReady(page)
+  await expectWorkspaceReady(page)
 })
 
 test('settings opens without resizing the workspace while its content loads', async ({ page }) => {
@@ -490,6 +496,7 @@ test('keeps composing text and does not send when Enter is pressed during IME co
 
   await openAppWithAuth(page)
 
+  await showNewConversation(page)
   const input = page.getByRole('textbox', { name: /ask anything/i })
   await input.fill('拼')
   await input.focus()
@@ -511,6 +518,7 @@ test('home job history lists real jobs and navigates into a selected job', async
   const second = await createInteractiveJob(request, 'ws-1', 'E2E Real Job Two')
 
   await openAppWithAuth(page, '/?workspaceId=ws-1')
+  await showNewConversation(page)
   const trigger = page.getByTestId('task-list-button')
   const dialog = page.getByRole('dialog', { name: 'Task list' })
   await expect(dialog).toBeHidden()
@@ -595,6 +603,41 @@ test('home resumes the last opened conversation in each workspace', async ({ pag
   await expect(page.getByTestId('job-missing-notice')).toHaveCount(0)
 })
 
+test('workspace link loads a Session when the browser has no conversation history', async ({ page, request }) => {
+  const stale = await createInteractiveJob(request, 'ws-1', 'E2E Deleted Home Conversation')
+  const template = { workspaceId: 'ws-1', mode: 'interactive', sessionCount: 1 }
+  const latest = { ...template, id: e2ePagedHistoryJobID, updatedAt: 100 }
+  await page.route(url => url.pathname === '/api/v1/job/list' && url.searchParams.get('workspaceId') === 'ws-1', route => {
+    expect(route.request().url()).toContain('excludeScheduled=true')
+    const cursor = new URL(route.request().url()).searchParams.get('cursor')
+    return route.fulfill({ json: cursor === 'next-page' ? { jobs: [latest] } : {
+      jobs: [
+        { ...template, id: 'job-older-pinned-fixture', updatedAt: 90, pinnedAt: 90 },
+        { ...template, id: 'job-empty-fixture', updatedAt: 130, sessionCount: 0 },
+        { ...template, id: 'job-scheduled-fixture', updatedAt: 120, scheduleId: 'schedule-fixture' },
+        { ...template, id: 'job-graph-fixture', updatedAt: 110, mode: 'graph' },
+      ],
+      hasMore: true,
+      nextCursor: 'next-page',
+    } })
+  })
+
+  const workspaceLink = '/?workspaceId=ws-1'
+  const chat = page.getByTestId('job-chat')
+  await openAppWithAuth(page, workspaceLink)
+  await expect(chat).toHaveAttribute('data-job-id', latest.id)
+  await expect(page.getByText(e2ePagedHistoryLastAnswer, { exact: true })).toBeVisible()
+
+  await page.goto(`${workspaceLink}&jobId=${stale.jobId}`)
+  await expect(page.getByTestId('job-chat-header')).toContainText('E2E Deleted Home Conversation')
+  const deleted = await request.delete(`/api/v1/job/${stale.jobId}`, { headers: stale.headers })
+  expect(deleted.ok(), await deleted.text()).toBeTruthy()
+  await page.goto(workspaceLink)
+  await expect(page.getByTestId('job-missing-notice')).toContainText('HTTP 404')
+  await expect(chat).toHaveAttribute('data-job-id', latest.id)
+  await expect(page.getByText(e2ePagedHistoryLastAnswer, { exact: true })).toBeVisible()
+})
+
 test('startup load backfills legacy job FirstModelID into job list summaries', async ({ request }) => {
   const headers = e2eAuthHeaders()
 
@@ -634,6 +677,7 @@ test('home job history rename persists through the real API', async ({ page, req
   const job = await createInteractiveJob(request, 'ws-1', 'E2E Rename Source')
 
   await openAppWithAuth(page, '/?workspaceId=ws-1')
+  await showNewConversation(page)
   await page.getByTestId('task-list-button').click()
   const item = page.locator(`[data-testid="home-job-history-row"][data-job-id="${job.jobId}"]`)
   await expect(item).toBeVisible()
@@ -783,6 +827,7 @@ test('home job history uses pin response UpdatedAt when a job is unpinned', asyn
   })
 
   await openAppWithAuth(page)
+  await showNewConversation(page)
   await page.getByTestId('task-list-button').click()
   await expect(page.getByTestId('home-job-history')).toBeVisible()
 
@@ -812,6 +857,7 @@ test('home job history delete requires confirmation and persists removal', async
   const remove = await createInteractiveJob(request, 'ws-1', 'E2E Delete Target')
 
   await openAppWithAuth(page, '/?workspaceId=ws-1')
+  await showNewConversation(page)
   await page.getByTestId('task-list-button').click()
   await expect(page.getByTestId('home-job-history')).toBeVisible()
 
@@ -847,6 +893,7 @@ test('home job history delete requires confirmation and persists removal', async
 test('streams a real assistant reply through the chat UI', async ({ page }) => {
   await openAppWithAuth(page, '/?workspaceId=ws-1')
 
+  await showNewConversation(page)
   const input = page.getByRole('textbox', { name: /ask anything/i })
   await input.fill('Reply with a short greeting.')
   await page.keyboard.press('Enter')

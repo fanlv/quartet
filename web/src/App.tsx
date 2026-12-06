@@ -7,6 +7,7 @@ import { ConnectionStatusProvider } from './contexts/ConnectionStatus';
 import { markBootStage, reportBootFailure } from './utils/boot';
 import { prefetchSkills } from './utils/skills';
 import { useAuthPrincipal } from './auth';
+import { fetchLatestConversationJobId } from './api/jobs';
 import type { JobSnapshotIdentity } from './hooks/useJobChat';
 import { claimJobCreateIntent, clearJobCreateIntent, clearJobCreateIntentScope } from './utils/jobCreateIntent';
 import {
@@ -93,6 +94,9 @@ function WorkspaceApp() {
   const [settingsInitialTab, setSettingsInitialTab] = useState<SettingsTab>('general');
   const [workspaceView, setWorkspaceView] = useState(getWorkspaceViewFromUrl);
   const [workspaceInitializing, setWorkspaceInitializing] = useState(true);
+  const homeJobLookupRef = useRef<AbortController | null>(null);
+  const [loadingHomeJob, setLoadingHomeJob] = useState(false);
+  const [homeJobLookupError, setHomeJobLookupError] = useState<string | null>(null);
   const graphDirtyRef = useRef(false);
   const [homeRefreshKey, setHomeRefreshKey] = useState(0);
   const [missingJobNotice, setMissingJobNotice] = useState<{ id: string; detail: string } | null>(null);
@@ -147,16 +151,54 @@ function WorkspaceApp() {
     setInitialSessionId(undefined);
   }, []);
 
-  const showWorkspaceHome = useCallback((workspaceId?: string) => {
-    const jobId = canRestoreHomeConversation && userId && workspaceId
-      ? getLastConversationJobId(userId, workspaceId)
-      : undefined;
-    if (jobId && workspaceId) updateUrlWithJobId(jobId, { homeWorkspaceId: workspaceId });
+  const cancelHomeJobLookup = useCallback(() => {
+    homeJobLookupRef.current?.abort();
+    homeJobLookupRef.current = null;
+    setLoadingHomeJob(false);
+    setHomeJobLookupError(null);
+  }, []);
+
+  useEffect(() => () => homeJobLookupRef.current?.abort(), [canRestoreHomeConversation, userId]);
+
+  const showWorkspaceHome = useCallback((workspaceId?: string, unavailableJobId?: string) => {
+    cancelHomeJobLookup();
     resetInitialChat();
-    setCurrentJobId(jobId);
-    setShowChat(!!jobId);
-    setMissingJobNotice(null);
-  }, [canRestoreHomeConversation, userId, resetInitialChat]);
+    setCurrentJobId(undefined);
+    setShowChat(false);
+    if (!unavailableJobId) setMissingJobNotice(null);
+    if (!canRestoreHomeConversation || !userId || !workspaceId) return;
+
+    const openConversation = (jobId: string) => {
+      updateUrlWithJobId(jobId, { homeWorkspaceId: workspaceId });
+      setCurrentJobId(jobId);
+      setShowChat(true);
+    };
+    const remembered = getLastConversationJobId(userId, workspaceId);
+    if (remembered && remembered !== unavailableJobId) {
+      openConversation(remembered);
+      return;
+    }
+
+    const controller = new AbortController();
+    const homeUrl = window.location.href;
+    homeJobLookupRef.current = controller;
+    setLoadingHomeJob(true);
+    // A workspace switch, history navigation, or an explicit Job can take
+    // over the current entry while the list is loading.
+    const isCurrentEntry = () => !controller.signal.aborted && window.location.href === homeUrl;
+    void fetchLatestConversationJobId(workspaceId, controller.signal, unavailableJobId)
+      .then((jobId) => {
+        if (jobId && isCurrentEntry()) openConversation(jobId);
+      })
+      .catch((error: unknown) => {
+        if (isCurrentEntry()) setHomeJobLookupError(error instanceof Error ? error.message : String(error));
+      })
+      .finally(() => {
+        if (homeJobLookupRef.current !== controller) return;
+        homeJobLookupRef.current = null;
+        setLoadingHomeJob(false);
+      });
+  }, [canRestoreHomeConversation, userId, cancelHomeJobLookup, resetInitialChat]);
 
   useEffect(() => {
     const handlePopState = () => {
@@ -165,6 +207,7 @@ function WorkspaceApp() {
         updateUrlWithWorkspaceView('graph', { workspaceId: currentWorkspace?.id });
         return;
       }
+      cancelHomeJobLookup();
       const jobId = getJobIdFromUrl();
       const wsId = getWorkspaceIdFromUrl();
       const sid = getSessionIdFromUrl();
@@ -192,7 +235,7 @@ function WorkspaceApp() {
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
-  }, [canLeaveWorkspaceView, currentJobId, currentWorkspace, resetInitialChat, workspaceView]);
+  }, [cancelHomeJobLookup, canLeaveWorkspaceView, currentJobId, currentWorkspace, resetInitialChat, workspaceView]);
 
   const handleSelectWorkspace = useCallback((ws: WorkspaceInfo) => {
     setCurrentWorkspace(ws);
@@ -260,8 +303,7 @@ function WorkspaceApp() {
           ?? list[0];
         if (!found) return;
 
-        // If the URL is missing the workspace id, sync it so refresh keeps
-        // the same context.
+        // Keep the resolved workspace in the URL when first opening the app.
         if (!urlId) {
           const url = new URL(window.location.href);
           url.searchParams.set('workspaceId', found.id);
@@ -477,28 +519,34 @@ function WorkspaceApp() {
     setShowChat(false);
   }, [resetInitialChat]);
 
+  const forgetUnavailableJob = useCallback((jobId: string) => {
+    const homeWorkspaceId = window.history.state?.homeWorkspaceId as string | undefined;
+    const workspaceId = homeWorkspaceId || getWorkspaceIdFromUrl() || currentWorkspace?.id;
+    const wasRemembered = userId && workspaceId && getLastConversationJobId(userId, workspaceId) === jobId;
+    if (userId && workspaceId) forgetConversationJob(userId, workspaceId, jobId);
+    clearUnavailableJob();
+    if (homeWorkspaceId && wasRemembered) showWorkspaceHome(homeWorkspaceId, jobId);
+  }, [clearUnavailableJob, currentWorkspace?.id, showWorkspaceHome, userId]);
+
   const handleJobLoaded = useCallback((jobId: string, job: JobSnapshotIdentity) => {
     if (getJobIdFromUrl() !== jobId) return false;
     if (!canRestoreHomeConversation || !userId) return;
     const homeWorkspaceId = window.history.state?.homeWorkspaceId as string | undefined;
     const isConversation = (job.mode ?? 'interactive') === 'interactive' && !job.scheduleId;
     if (homeWorkspaceId && (job.id !== jobId || job.workspaceId !== homeWorkspaceId || !isConversation)) {
-      forgetConversationJob(userId, homeWorkspaceId, jobId);
-      clearUnavailableJob();
+      forgetUnavailableJob(jobId);
       return false;
     }
     if (job.id === jobId && isConversation && job.workspaceId) {
       rememberConversationJob(userId, job.workspaceId, job.id);
     }
-  }, [canRestoreHomeConversation, userId, clearUnavailableJob]);
+  }, [canRestoreHomeConversation, userId, forgetUnavailableJob]);
 
   const handleJobNotFound = useCallback((staleJobId: string, detail: string) => {
     if (getJobIdFromUrl() !== staleJobId) return;
-    const workspaceId = getWorkspaceIdFromUrl() || currentWorkspace?.id;
-    if (userId && workspaceId) forgetConversationJob(userId, workspaceId, staleJobId);
-    clearUnavailableJob();
+    forgetUnavailableJob(staleJobId);
     setMissingJobNotice({ id: staleJobId, detail });
-  }, [clearUnavailableJob, currentWorkspace?.id, userId]);
+  }, [forgetUnavailableJob]);
 
   // The `/ws` command switches workspace and reuses or creates an empty Job.
   // Empty Job = sessionCount === 0 (an existing job becomes non-empty
@@ -893,6 +941,7 @@ function WorkspaceApp() {
   }, []);
   const handleChangeWorkspaceView = useCallback((view?: WorkspaceView) => {
     if (workspaceView === view || !canLeaveWorkspaceView()) return;
+    cancelHomeJobLookup();
 
     // Statistics can also be opened from a conversation and return to it.
     const keepJob = (view ?? workspaceView) === 'stats' && showChat && !!currentJobId;
@@ -908,7 +957,7 @@ function WorkspaceApp() {
       setCurrentJobId(undefined);
       setInitialSessionId(undefined);
     }
-  }, [canLeaveWorkspaceView, currentJobId, currentWorkspace?.id, showChat, showWorkspaceHome, workspaceView]);
+  }, [cancelHomeJobLookup, canLeaveWorkspaceView, currentJobId, currentWorkspace?.id, showChat, showWorkspaceHome, workspaceView]);
   const handleGraphDirtyChange = useCallback((dirty: boolean) => {
     graphDirtyRef.current = dirty;
   }, []);
@@ -991,15 +1040,27 @@ function WorkspaceApp() {
   return (
     <ConnectionStatusProvider>
     <div className="app-layout">
-      {missingJobNotice && (
-        <div className="app-missing-job-notice" data-testid="job-missing-notice" role="status">
-          <span>{t('app.jobMissingNotice', { jobId: missingJobNotice.id })} {missingJobNotice.detail}</span>
+      {(missingJobNotice || homeJobLookupError) && (
+        <div className="app-missing-job-notice" role={homeJobLookupError ? 'alert' : 'status'}>
+          <div className="app-job-notice-detail">
+            {missingJobNotice && (
+              <div data-testid="job-missing-notice">
+                {t('app.jobMissingNotice', { jobId: missingJobNotice.id })} {missingJobNotice.detail}
+              </div>
+            )}
+            {homeJobLookupError && (
+              <div data-testid="home-job-load-error">{t('app.homeJobLoadFailed')}<br />{homeJobLookupError}</div>
+            )}
+          </div>
           <button
             type="button"
             className="app-missing-job-notice-close"
             data-testid="job-missing-notice-close"
             aria-label={t('common.close')}
-            onClick={() => setMissingJobNotice(null)}
+            onClick={() => {
+              setMissingJobNotice(null);
+              setHomeJobLookupError(null);
+            }}
           >
             ×
           </button>
@@ -1067,7 +1128,7 @@ function WorkspaceApp() {
             />
           </Suspense>
         </div>
-      ) : workspaceInitializing && canRestoreHomeConversation && !window.history.state?.newConversation ? (
+      ) : loadingHomeJob || (workspaceInitializing && canRestoreHomeConversation && !window.history.state?.newConversation) ? (
         <div className="app-main"><LazyPageFallback /></div>
       ) : (
         <div className="app-main">

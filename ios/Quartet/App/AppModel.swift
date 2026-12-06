@@ -904,6 +904,44 @@ final class AppModel: ObservableObject {
         }
     }
 
+    func latestConversationJob(in workspaceID: String, excluding unavailableJobID: String?) async throws -> JobSummary? {
+        func isCandidate(_ job: JobSummary) -> Bool {
+            job.workspaceId == workspaceID && job.id != unavailableJobID && job.scheduleId?.isEmpty != false
+                && (job.mode ?? "interactive") == "interactive" && job.sessionCount > 0
+        }
+        func isNewer(_ job: JobSummary, than other: JobSummary) -> Bool {
+            job.updatedAt == other.updatedAt ? job.id < other.id : job.updatedAt > other.updatedAt
+        }
+
+        if isRunningUITests {
+            return uiTestJobs.filter(isCandidate).min(by: isNewer)
+        }
+
+        let client = try makeClient()
+        var cursor: String?
+        var cursors: Set<String> = []
+        var latest: JobSummary?
+
+        while true {
+            try Task.checkCancellation()
+            let page = try await client.jobs(workspaceID: workspaceID, cursor: cursor, limit: 100, excludeScheduled: true)
+            for job in page.jobs where isCandidate(job) {
+                if let best = latest {
+                    if isNewer(job, than: best) { latest = job }
+                } else {
+                    latest = job
+                }
+                // Pinned jobs come first. The unpinned portion is already sorted by recency.
+                if (job.pinnedAt ?? 0) <= 0 { return latest }
+            }
+            guard page.hasMore else { return latest }
+            guard let next = page.nextCursor, !next.isEmpty, cursors.insert(next).inserted else {
+                throw APIError(summary: "无法打开对话", detail: "GET /api/v1/job/list: invalid pagination cursor (workspaceId=\(workspaceID), cursor=\(cursor ?? ""), nextCursor=\(page.nextCursor ?? ""))")
+            }
+            cursor = next
+        }
+    }
+
     func jobDetail(id: String) async throws -> JobDetail {
         if isRunningUITests {
             return try uiTestJobDetail(id: id)

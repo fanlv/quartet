@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '../fixtures/test'
+import { expect, showNewConversation, test, type Page } from '../fixtures/test'
 import { e2eFrontendURL } from '../fixtures/e2e-environment'
 
 // Verifies that all AI Provider icon rendering paths display correctly after the
@@ -11,6 +11,7 @@ async function openAppWithAuth(page: import('@playwright/test').Page) {
   })
   await page.goto('/')
   await expect(page.getByTestId('auth-gate')).toHaveCount(0)
+  await showNewConversation(page)
   await expect(page.getByRole('textbox', { name: /ask anything/i })).toBeVisible()
 }
 

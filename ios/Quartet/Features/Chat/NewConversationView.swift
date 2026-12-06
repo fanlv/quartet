@@ -120,16 +120,17 @@ struct NewConversationView: View {
     @State private var showsCameraPicker = false
     @State private var showsDocumentPicker = false
     @State private var showsMessageLibrary = false
+    @State private var showsWorkspaceDirectory = false
     @State private var showsTerminal = false
     @State private var picker: NewConversationPicker?
     @State private var loading = true
     @State private var waitingForValidation = false
     @State private var validationTimedOut = false
-    @State private var savesDefaults = false
     @State private var localError: PresentedError?
     @FocusState private var composerFocused: Bool
 
     private var workspace: WorkspaceSummary? { model.workspaces.first { $0.id == workspaceID } }
+    private var canBrowseWorkspaceDirectory: Bool { workspace != nil && model.can("file.read") }
     private var draftAttachments: ChatDraftAttachments { ChatDraftAttachments(local: $pendingAttachments, model: model) }
     private var isImportingAttachments: Bool { attachmentImportCount > 0 || model.chatFileImportCount > 0 }
     private var aiProvider: AIProviderSummary? { aiProviders.first { $0.id == aiProviderID } }
@@ -181,7 +182,7 @@ struct NewConversationView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if !aiProviders.isEmpty {
+            if !aiProviders.isEmpty || canBrowseWorkspaceDirectory {
                 configurationMenu
                     .disabled(creating)
                     .frame(maxWidth: .infinity, alignment: .trailing)
@@ -261,6 +262,16 @@ struct NewConversationView: View {
         .fullScreenCover(isPresented: $showsTerminal) {
             TerminalView(target: .workspace(id: workspaceID))
                 .quartetSheetStyle()
+        }
+        .sheet(isPresented: $showsWorkspaceDirectory) {
+            if let workspace {
+                WorkspaceDirectoryBrowserView(
+                    workspaceTitle: workspace.displayName,
+                    workspaceRoot: workspace.workdir
+                )
+                .id(workspace.workdir)
+                .quartetSheetStyle()
+            }
         }
         .sheet(isPresented: $showsDocumentPicker) {
             DocumentAttachmentPicker(
@@ -432,7 +443,15 @@ struct NewConversationView: View {
                     Label("模式 · \(modeName)", systemImage: "point.3.connected.trianglepath.dotted")
                 }
             }
-            Toggle("设为空间默认", isOn: $savesDefaults)
+            if canBrowseWorkspaceDirectory {
+                Button {
+                    composerFocused = false
+                    showsWorkspaceDirectory = true
+                } label: {
+                    Label("查看目录".localizedForApp, systemImage: "folder")
+                }
+                .accessibilityIdentifier("new-task-workspace-files")
+            }
             if model.can("terminal.open") {
                 Button { showsTerminal = true } label: {
                     Label("打开终端", systemImage: "terminal")
@@ -755,7 +774,7 @@ struct NewConversationView: View {
     }
 
     private func create() async {
-        guard !cannotCreate, let workspace, let aiProvider, let payload = currentCreatePayload else { return }
+        guard !cannotCreate, let aiProvider, let payload = currentCreatePayload else { return }
         let generation = model.currentConnectionGeneration
         let submittedMessage = message
         let submittedImports = model.importedChatAttachments
@@ -763,14 +782,6 @@ struct NewConversationView: View {
         creating = true
         defer { creating = false }
         do {
-            if savesDefaults {
-                try await model.saveWorkspaceDefaults(
-                    workspaceID: workspace.id,
-                    aiProvider: aiProvider.type,
-                    model: modelID
-                )
-            }
-            guard generation == model.currentConnectionGeneration else { return }
             if createIntent?.payload != payload {
                 createIntent = CreateJobIntent(
                     id: UUID().uuidString.lowercased(),

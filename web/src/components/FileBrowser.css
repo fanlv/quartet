@@ -75,6 +75,10 @@
   color: var(--accent-deep);
 }
 
+.fb-parent-item {
+  min-height: var(--compact-control-height);
+}
+
 .fb-row-label {
   display: flex;
   flex: 1;
@@ -96,7 +100,8 @@
   outline-offset: -2px;
 }
 
-.fb-row-label:disabled {
+.fb-row-label:disabled,
+.fb-row-label[aria-disabled='true'] {
   cursor: default;
 }
 

@@ -78,10 +78,12 @@
     "none": "None"
   },
   "app": {
+    "homeJobLoadFailed": "Could not load the most recent conversation.",
     "jobMissingNotice": "Job {{jobId}} does not exist or has been deleted. Cleared the stale URL and returned to the workspace home."
   },
   "fileBrowser": {
     "files": "Files",
+    "browseDirectory": "Browse directory",
     "refresh": "Refresh",
     "goToParent": "Go to parent directory",
     "copyAbsolutePath": "Copy absolute path",

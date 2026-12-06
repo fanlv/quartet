@@ -35,7 +35,15 @@
   backdrop-filter: blur(10px);
 }
 
+.app-job-notice-detail {
+  max-height: 40vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
 .app-missing-job-notice-close {
+  flex-shrink: 0;
   width: 22px;
   height: 22px;
   border: none;

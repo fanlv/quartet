@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 
-import { expect, test } from '../fixtures/test'
+import { expect, showNewConversation, test } from '../fixtures/test'
 import { e2eAuthHeaders, e2eFrontendURL } from '../fixtures/e2e-environment'
 
 type AttachmentPayload = { path: string; name: string; mimeType?: string; size?: number }
@@ -77,6 +77,7 @@ test('uploads an ordinary file, sends its metadata, renders it, and restores it 
 
   await page.addInitScript(() => localStorage.setItem('quartet-language', 'en'))
   await page.goto('/?workspaceId=ws-1')
+  await showNewConversation(page)
   await expect(page.getByRole('button', { name: /upload image or file/i })).toBeVisible()
   const homeComposer = page.locator('.home-input-container')
   await expect(homeComposer.getByRole('button', { name: 'Select AI Provider', exact: true })).toHaveText('E2E AI Provider')

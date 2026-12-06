@@ -57,6 +57,8 @@
 
 `backend/cmd/web/handler/file_browse.go` 的 `defaultBrowseRoot()`：客户端不传 `path` 时，挑 `allowedRoots()` 第一个非空项作为浏览起点（默认是 `$LOCAL_MEMORY`），而**不是** `$HOME`，避免误配置时把整个家目录暴露出去。
 
+Web 和 iOS 的目录查看需要 `file.read` 权限。从工作空间往上可以逐级浏览到服务器文件系统根目录。白名单外的上级目录只显示通往白名单内路径的子目录。文件内容的访问权限按文件白名单校验。
+
 ## 6. 错误响应
 
 白名单拒绝时统一返回：
