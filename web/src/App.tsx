@@ -417,71 +417,32 @@ function WorkspaceApp() {
     setInitialFileAttachments(undefined);
   }, []);
 
-  const handleStartNewChat = useCallback(async (modelId: string, aiProviderType: string, workdir?: string) => {
+  const handleStartNewChat = useCallback(() => {
+    updateUrlWithWorkspaceView('newConversation', { workspaceId: currentWorkspace?.id ?? DEFAULT_WORKSPACE_ID });
+    cancelHomeJobLookup();
     setMissingJobNotice(null);
-    setIsInitializing(true);
-    try {
-      const body: Record<string, unknown> = {
-        modelId,
-        aiProviderType,
-        mode: 'interactive',
-      };
-      if (workdir) body.workdir = workdir;
-      body.workspaceId = currentWorkspace?.id ?? DEFAULT_WORKSPACE_ID;
-      const createIntentID = claimJobCreateIntent('start-new-chat', body);
-      body.clientMessageId = createIntentID;
-
-      const response = await fetch('/api/v1/job/create', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      });
-      if (!response.ok) {
-        clearJobCreateIntent('start-new-chat', createIntentID);
-        const errData = await response.json().catch(() => null);
-        throw new Error(errData?.error || `HTTP ${response.status}`);
-      }
-      const data = await response.json();
-      const jobId = data.jobId;
-      if (!jobId) throw new Error('POST /api/v1/job/create returned an empty jobId');
-      clearJobCreateIntent('start-new-chat', createIntentID);
-
-      updateUrlWithJobId(jobId);
-      setCurrentJobId(jobId);
-      setInitialMessage(null);
-      setInitialImageUrls(undefined);
-      setInitialFileAttachments(undefined);
-      setInitialWorkdir(workdir);
-      setInitialModelId(modelId);
-      setInitialAIProviderType(aiProviderType);
-      setInitialAcpMode(undefined);
-      setShowChat(true);
-    } catch (err) {
-      console.error('Failed to create new chat:', err);
-      const msg = err instanceof Error ? err.message : String(err);
-      alert(`Failed to start new chat: ${msg}`);
-    } finally {
-      setIsInitializing(false);
-    }
-  }, [currentWorkspace]);
-
-  const handleNewChat = useCallback(() => {
-    setMissingJobNotice(null);
-    // Go back to ChatPage (within workspace context)
-    const url = new URL(window.location.href);
-    url.searchParams.delete('jobId');
-    url.searchParams.delete('sessionId');
-    if (url.searchParams.has('timerExecutionId')) {
-      url.searchParams.set('view', 'timers');
-      setWorkspaceView('timers');
-    } else {
-      url.searchParams.set('view', 'newConversation');
-    }
-    window.history.pushState({}, '', url.toString());
+    setWorkspaceView(undefined);
     resetInitialChat();
     setCurrentJobId(undefined);
     setShowChat(false);
-  }, [resetInitialChat]);
+  }, [cancelHomeJobLookup, currentWorkspace?.id, resetInitialChat]);
+
+  const handleBackFromChat = useCallback(() => {
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has('timerExecutionId')) {
+      handleStartNewChat();
+      return;
+    }
+    url.searchParams.delete('jobId');
+    url.searchParams.delete('sessionId');
+    url.searchParams.set('view', 'timers');
+    window.history.pushState({}, '', url.toString());
+    setMissingJobNotice(null);
+    setWorkspaceView('timers');
+    resetInitialChat();
+    setCurrentJobId(undefined);
+    setShowChat(false);
+  }, [handleStartNewChat, resetInitialChat]);
 
   // The home-page job list spans workspaces. Use the selected job's workspace
   // ID when available to keep currentWorkspace and the URL in sync.
@@ -1123,7 +1084,7 @@ function WorkspaceApp() {
               workspaceId={currentWorkspace?.id}
               shareToken={shareToken}
               isReadonly={isReadonly}
-              onBack={handleNewChat}
+              onBack={handleBackFromChat}
               onJobLoaded={handleJobLoaded}
               onInitialMessageAccepted={handleInitialMessageAccepted}
               onOpenSettings={navigation.onOpenSettings}

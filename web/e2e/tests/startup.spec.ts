@@ -588,6 +588,20 @@ test('home resumes the last opened conversation in each workspace', async ({ pag
   await switchWorkspace(lab.workspaceId)
   await expect(header).toContainText('E2E Lab Conversation')
 
+  const creates: string[] = []
+  page.on('request', req => {
+    if (req.method() === 'POST' && new URL(req.url()).pathname === '/api/v1/job/create') creates.push(req.url())
+  })
+  await page.getByRole('button', { name: 'New Chat', exact: true }).click()
+  await expect(page).toHaveURL(url => url.searchParams.get('workspaceId') === lab.workspaceId
+    && url.searchParams.get('view') === 'newConversation' && !url.searchParams.has('jobId'))
+  const provider = page.getByRole('button', { name: 'Select AI Provider', exact: true })
+  await provider.click()
+  await expect(provider).toHaveAttribute('aria-expanded', 'true')
+  expect(creates).toHaveLength(0)
+  await page.goBack()
+  await expect(header).toContainText('E2E Lab Conversation')
+
   await page.getByRole('button', { name: 'Back to home' }).click()
   await expectHomeReady(page)
   await expect(page).toHaveURL(url => url.searchParams.get('view') === 'newConversation')

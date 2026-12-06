@@ -77,7 +77,7 @@ interface JobChatProps {
   /** Open the Graph Workflows page. Mirrors the home page's button so both
    *  toolbars expose the same shared actions. */
   onOpenGraph?: () => void;
-  onStartNewChat?: (modelId: string, aiProviderType: string, workdir?: string) => void;
+  onStartNewChat?: () => void;
   /** Open another workspace's home from the footer workspace picker. */
   onSwitchWorkspaceChat?: (ws: WorkspaceInfo) => void;
   /** Fired when the existing Job 404s on /job/:id (deleted or never
@@ -898,11 +898,6 @@ export function JobChat(props: JobChatProps) {
     if (onBack) onBack();
   };
 
-  const handleNewJob = () => {
-    if (!onStartNewChat || !selectedAIProvider || aiProviderSendDisabled) return;
-    onStartNewChat(selectedAIProvider.models?.currentModelId || selectedAIProvider.model_id, selectedAIProvider.type, workdir || undefined);
-  };
-
   const handleShare = useCallback(() => {
     if (!existingJobId) return;
     setShareSettingsOpen(true);
@@ -1160,10 +1155,9 @@ export function JobChat(props: JobChatProps) {
                   </svg>
                 </button>
               )}
-              {canExecuteJobs && <button
+              {canExecuteJobs && onStartNewChat && <button
                 className="header-filebrowser-btn"
-                onClick={handleNewJob}
-                disabled={aiProviderSendDisabled}
+                onClick={onStartNewChat}
                 title="New Chat"
               >
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">

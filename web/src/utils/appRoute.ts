@@ -53,7 +53,7 @@ export function updateUrlWithWorkspaceId(workspaceId: string): void {
 }
 
 export function updateUrlWithWorkspaceView(
-  view?: WorkspaceView,
+  view?: WorkspaceView | 'newConversation',
   { keepJob = false, workspaceId }: { keepJob?: boolean; workspaceId?: string } = {},
 ): void {
   const url = new URL(window.location.href);
