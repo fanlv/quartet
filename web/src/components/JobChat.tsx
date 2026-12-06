@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { useJobChat } from '../hooks/useJobChat';
+import { useJobChat, type JobSnapshotIdentity } from '../hooks/useJobChat';
 import { MessageList, type MessageListHandle, type TimelineViewState } from './MessageList';
 import { phaseLabel } from '../utils/chatPhase';
 import { ChatInput } from './ChatInput';
@@ -60,7 +60,7 @@ interface JobChatProps {
   shareToken?: string;
   isReadonly?: boolean;
   onBack?: () => void;
-  onJobCreated?: (jobId: string) => void;
+  onJobLoaded?: (jobId: string, job: JobSnapshotIdentity) => boolean | void;
   onInitialMessageAccepted?: (clientMessageId: string) => void;
   onOpenSettings?: () => void;
   onOpenStats?: () => void;
@@ -68,18 +68,16 @@ interface JobChatProps {
    *  toolbars expose the same shared actions. */
   onOpenGraph?: () => void;
   onStartNewChat?: (modelId: string, aiProviderType: string, workdir?: string) => void;
-  /** Switch to another workspace from within the chat page: the callback
-   *  reuses / creates an empty Job in the target workspace and navigates to
-   *  it. When omitted, the footer Workspace tag stays informational. */
+  /** Open another workspace's home from the footer workspace picker. */
   onSwitchWorkspaceChat?: (ws: WorkspaceInfo) => void;
   /** Fired when the existing Job 404s on /job/:id (deleted or never
    *  existed). Lets the parent clear the stale jobId from URL + state and
    *  route the user back to the workspace home. */
-  onJobNotFound?: (jobId: string) => void;
+  onJobNotFound?: (jobId: string, detail: string) => void;
 }
 
 export function JobChat(props: JobChatProps) {
-  const { existingJobId, initialMessage, initialMessageClientId, initialImageUrls, initialFileAttachments, initialWorkdir, initialSessionId, initialModelId, initialAIProviderType, initialAcpMode, initialAcpThoughtLevel, workspaceId, shareToken, isReadonly, onBack, onJobCreated, onInitialMessageAccepted, onOpenSettings, onOpenStats, onOpenGraph, onStartNewChat, onSwitchWorkspaceChat, onJobNotFound } = props;
+  const { existingJobId, initialMessage, initialMessageClientId, initialImageUrls, initialFileAttachments, initialWorkdir, initialSessionId, initialModelId, initialAIProviderType, initialAcpMode, initialAcpThoughtLevel, workspaceId, shareToken, isReadonly, onBack, onJobLoaded, onInitialMessageAccepted, onOpenSettings, onOpenStats, onOpenGraph, onStartNewChat, onSwitchWorkspaceChat, onJobNotFound } = props;
   const { t } = useTranslation();
   const principal = useAuthPrincipal();
   const canExecuteJobs = !isReadonly && (principal?.permissions.includes('job.execute') ?? false);
@@ -204,7 +202,7 @@ export function JobChat(props: JobChatProps) {
     eventsReady,
     getSessionMeta,
     getServerNow,
-  } = useJobChat({ existingJobId, initialSessionId, shareToken, initialUserMessage, onJobNotFound });
+  } = useJobChat({ existingJobId, initialSessionId, shareToken, initialUserMessage, onJobLoaded, onJobNotFound });
 
   const [aiProviders, setAIProviders] = useState<AIProviderInfo[]>([]);
   const [aiProviderPrefs, setAIProviderPrefs] = useState<AIProviderPrefsMap>({});
@@ -307,12 +305,6 @@ export function JobChat(props: JobChatProps) {
   useEffect(() => {
     setShareShowWorkspaceName(initialShareShowWorkspaceName);
   }, [initialShareShowWorkspaceName]);
-
-  useEffect(() => {
-    if (jobId && onJobCreated) {
-      onJobCreated(jobId);
-    }
-  }, [jobId, onJobCreated]);
 
   // Update document title based on job title or first user message
   useEffect(() => {

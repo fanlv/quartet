@@ -27,6 +27,7 @@ import { backendPhaseKind, type ChatPhase } from '../utils/chatPhase';
 import { useConnectionStatus } from '../contexts/ConnectionStatus';
 import { isKnownCommand } from '../utils/commands';
 import { claimJobCreateIntent, clearJobCreateIntent } from '../utils/jobCreateIntent';
+import type { JobSummary } from './useJobList';
 
 // deriveStreamingPhase reads the current streaming phase off the LAST
 // message — O(1), so it runs inline on render with no useMemo. A tail
@@ -294,6 +295,8 @@ export interface GraphSessionEntry {
   startedAt?: number;
 }
 
+export type JobSnapshotIdentity = Pick<JobSummary, 'id' | 'workspaceId' | 'mode' | 'scheduleId'>;
+
 interface UseJobChatOptions {
   existingJobId?: string;
   initialSessionId?: string;
@@ -301,23 +304,22 @@ interface UseJobChatOptions {
   /** Optimistic first message created by the home page. It is rendered while
    * job history, aiProviders and the SSE connection are still initializing. */
   initialUserMessage?: UserMessage;
+  /** Return false to discard a snapshot when a restored Job no longer belongs to the workspace. */
+  onJobLoaded?: (jobId: string, job: JobSnapshotIdentity) => boolean | void;
   /** Fired when the backend returns 404 for the existing Job (deleted / never
    *  existed). Lets the parent clear the stale jobId from URL + state and
    *  route back to the workspace home, instead of leaving the user stuck on
    *  an empty chat page. */
-  onJobNotFound?: (jobId: string) => void;
+  onJobNotFound?: (jobId: string, detail: string) => void;
 }
 
 export function useJobChat(options: UseJobChatOptions = {}) {
-  const { existingJobId, initialSessionId, shareToken, initialUserMessage, onJobNotFound } = options;
+  const { existingJobId, initialSessionId, shareToken, initialUserMessage, onJobLoaded, onJobNotFound } = options;
   const isPublic = !!shareToken;
-  // Latest onJobNotFound stored in a ref so the load effect doesn't have to
-  // depend on the callback identity (parent wrappers reallocate it every
-  // render, which would re-fire the load effect and re-trigger the 404).
-  const onJobNotFoundRef = useRef(onJobNotFound);
+  const jobLoadCallbacks = useRef({ onJobLoaded, onJobNotFound });
   useEffect(() => {
-    onJobNotFoundRef.current = onJobNotFound;
-  }, [onJobNotFound]);
+    jobLoadCallbacks.current = { onJobLoaded, onJobNotFound };
+  }, [onJobLoaded, onJobNotFound]);
 
   // Helper to build API URLs with public prefix and shareToken when in share mode
   const apiUrl = useCallback((path: string, extraParams?: Record<string, string>) => {
@@ -2995,7 +2997,8 @@ export function useJobChat(options: UseJobChatOptions = {}) {
     setIsLoadingHistory(true);
     setJobNotFound(false);
     const hydrationGenerationRef = historyHydrationGenerationRef;
-    fetch(apiUrl(`/job/${existingJobId}`))
+    const jobPath = `/job/${encodeURIComponent(existingJobId)}`;
+    fetch(apiUrl(jobPath))
       .then(async (res) => {
         // Critical: the backend returns 404 with a JSON error envelope
         // ({"code":-1,"msg":"job not found"}). Without this guard, the body
@@ -3005,7 +3008,7 @@ export function useJobChat(options: UseJobChatOptions = {}) {
         // error indicator. So gate on res.ok before treating the body as a
         // Job payload.
         if (!res.ok) {
-          const msg = await readHTTPError(res, `GET /job/${existingJobId}`);
+          const msg = await readHTTPError(res, `GET ${jobPath}`);
           const err = new Error(msg) as Error & { status?: number };
           err.status = res.status;
           throw err;
@@ -3015,6 +3018,10 @@ export function useJobChat(options: UseJobChatOptions = {}) {
       })
       .then(async (job) => {
         if (cancelled) return;
+        if (jobLoadCallbacks.current.onJobLoaded?.(existingJobId, job) === false) {
+          cancelled = true;
+          return;
+        }
         // Seed the SSE resume seq from the snapshot BEFORE any history /
         // metadata work so the SSE auto-connect effect — which is gated on
         // snapshotReady flipping in .finally — has the right Last-Event-ID
@@ -3185,7 +3192,7 @@ export function useJobChat(options: UseJobChatOptions = {}) {
           setJobNotFound(true);
           setError('Job not found');
           try {
-            onJobNotFoundRef.current?.(existingJobId);
+            jobLoadCallbacks.current.onJobNotFound?.(existingJobId, err.message);
           } catch (cbErr) {
             console.error('[JobChat] onJobNotFound callback failed:', cbErr);
           }

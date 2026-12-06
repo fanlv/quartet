@@ -25,12 +25,17 @@ export function getWorkspaceViewFromUrl(): WorkspaceView | undefined {
   if (view === 'stats' || view === 'timers' || view === 'graph' || view === 'pushMessages') return view;
 }
 
-export function updateUrlWithJobId(jobId: string, keepSessionId = false): void {
+export function updateUrlWithJobId(jobId: string, { homeWorkspaceId }: { homeWorkspaceId?: string } = {}): void {
   const url = new URL(window.location.href);
-  if (!keepSessionId) url.searchParams.delete('sessionId');
+  url.searchParams.delete('sessionId');
   url.searchParams.delete('view');
   url.searchParams.set('jobId', jobId);
-  window.history.pushState({}, '', url.toString());
+  if (homeWorkspaceId) {
+    url.searchParams.set('workspaceId', homeWorkspaceId);
+    window.history.replaceState({ homeWorkspaceId }, '', url.toString());
+  } else {
+    window.history.pushState({}, '', url.toString());
+  }
 }
 
 export function updateUrlWithWorkspaceId(workspaceId: string): void {

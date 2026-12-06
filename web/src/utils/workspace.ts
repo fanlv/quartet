@@ -291,3 +291,32 @@ export function setLastUsedWorkspaceId(wsId: string) {
     /* ignore */
   }
 }
+
+function lastConversationJobKey(userId: string, workspaceId: string): string {
+  return `quartet:last_conversation_job:${encodeURIComponent(userId)}:${encodeURIComponent(workspaceId)}`;
+}
+
+export function getLastConversationJobId(userId: string, workspaceId: string): string | undefined {
+  try {
+    return localStorage.getItem(lastConversationJobKey(userId, workspaceId)) || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function rememberConversationJob(userId: string, workspaceId: string, jobId: string): void {
+  try {
+    localStorage.setItem(lastConversationJobKey(userId, workspaceId), jobId);
+  } catch {
+    /* ignore */
+  }
+}
+
+export function forgetConversationJob(userId: string, workspaceId: string, jobId: string): void {
+  try {
+    const key = lastConversationJobKey(userId, workspaceId);
+    if (localStorage.getItem(key) === jobId) localStorage.removeItem(key);
+  } catch {
+    /* ignore */
+  }
+}

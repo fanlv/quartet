@@ -542,6 +542,59 @@ test('home job history lists real jobs and navigates into a selected job', async
   await expect(page.getByTestId('job-chat-header')).toContainText('E2E Real Job Two')
 })
 
+test('home resumes the last opened conversation in each workspace', async ({ page, request }, testInfo) => {
+  const studioPath = testInfo.outputPath('studio')
+  const labPath = testInfo.outputPath('lab')
+  await Promise.all([fs.mkdir(studioPath, { recursive: true }), fs.mkdir(labPath, { recursive: true })])
+  const studio = await createWorkspace(request, 'E2E Conversation Studio', studioPath)
+  const lab = await createWorkspace(request, 'E2E Conversation Lab', labPath)
+  const studioChat = await createInteractiveJob(request, studio.workspaceId, 'E2E Studio Conversation')
+  await createInteractiveJob(request, studio.workspaceId, 'E2E Unopened Studio Conversation')
+  const labChat = await createInteractiveJob(request, lab.workspaceId, 'E2E Lab Conversation')
+
+  await openAppWithAuth(page, `/?workspaceId=${studio.workspaceId}`)
+  await page.getByTestId('task-list-button').click()
+  await page.getByRole('combobox', { name: 'Filter by workspace' }).selectOption(studio.workspaceId)
+  await page.locator(`[data-testid="home-job-history-row"][data-job-id="${studioChat.jobId}"]`).click()
+  const header = page.getByTestId('job-chat-header')
+  await expect(header).toContainText('E2E Studio Conversation')
+
+  await page.goto('/')
+  await expect(header).toContainText('E2E Studio Conversation')
+
+  const switchWorkspace = async (workspaceId: string) => {
+    const footer = page.getByTestId('workspace-footer')
+    await expect(footer).toHaveClass(/\bswitchable\b/)
+    await expect(footer).not.toHaveClass(/\bdisabled\b/)
+    await footer.click()
+    await page.locator(`[data-testid="workspace-switch-item"][data-workspace-id="${workspaceId}"]`).click()
+  }
+  await switchWorkspace(lab.workspaceId)
+  await expectHomeReady(page)
+  await expect(page.getByTestId('home-header')).toContainText('E2E Conversation Lab')
+
+  await page.goto(`/?workspaceId=${lab.workspaceId}&jobId=${labChat.jobId}`)
+  await expect(header).toContainText('E2E Lab Conversation')
+  await switchWorkspace(studio.workspaceId)
+  await expect(header).toContainText('E2E Studio Conversation')
+  await switchWorkspace(lab.workspaceId)
+  await expect(header).toContainText('E2E Lab Conversation')
+
+  await page.getByRole('button', { name: 'Back to home' }).click()
+  await expectHomeReady(page)
+  await page.reload()
+  await expectHomeReady(page)
+
+  const deleted = await request.delete(`/api/v1/job/${labChat.jobId}`, { headers: labChat.headers })
+  expect(deleted.ok(), await deleted.text()).toBeTruthy()
+  await page.goto('/')
+  await expect(page.getByTestId('job-missing-notice')).toContainText('HTTP 404')
+  await expectHomeReady(page)
+  await page.reload()
+  await expectHomeReady(page)
+  await expect(page.getByTestId('job-missing-notice')).toHaveCount(0)
+})
+
 test('startup load backfills legacy job FirstModelID into job list summaries', async ({ request }) => {
   const headers = e2eAuthHeaders()
 

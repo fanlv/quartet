@@ -174,8 +174,7 @@ interface ChatInputProps {
    *  Falls back to `workdir` when omitted. */
   displayWorkdir?: string;
   /** Available workspaces for the in-tag switcher. When provided along with
-   *  `onSwitchWorkspace`, the Workspace tag becomes a clickable dropdown
-   *  (chat-page behaviour: pick a workspace → reuse/create empty Job + switch).
+   *  `onSwitchWorkspace`, the Workspace tag becomes a clickable dropdown.
    *  Leave empty to keep the tag purely informational (e.g. in shared-view
    *  readonly mode). */
   switchableWorkspaces?: Array<{ id: string; title: string; description: string; workdir: string; color?: string }>;
