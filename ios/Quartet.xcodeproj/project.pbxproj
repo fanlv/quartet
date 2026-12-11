@@ -12,6 +12,7 @@
 		C10000000000000000000002 /* IncomingChatFiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000086 /* IncomingChatFiles.swift */; };
 		C10000000000000000000003 /* QuartetShare.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = C20000000000000000000003 /* QuartetShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		C10000000000000000000004 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000004 /* Localizable.xcstrings */; };
+		C10000000000000000000005 /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000005 /* InfoPlist.xcstrings */; };
 		A10000000000000000000070 /* CodexAccountsSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000070 /* CodexAccountsSettingsView.swift */; };
 		A10000000000000000000071 /* QuartetWebView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000071 /* QuartetWebView.swift */; };
 		A10000000000000000000072 /* TerminalView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000072 /* TerminalView.swift */; };
@@ -122,6 +123,7 @@
 		C20000000000000000000002 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		C20000000000000000000003 /* QuartetShare.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = QuartetShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		C20000000000000000000004 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
+		C20000000000000000000005 /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
 		A20000000000000000000070 /* CodexAccountsSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodexAccountsSettingsView.swift; sourceTree = "<group>"; };
 		A20000000000000000000071 /* QuartetWebView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuartetWebView.swift; sourceTree = "<group>"; };
 		A20000000000000000000072 /* TerminalView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalView.swift; sourceTree = "<group>"; };
@@ -505,6 +507,7 @@
 				C20000000000000000000001 /* ShareViewController.swift */,
 				C20000000000000000000002 /* Info.plist */,
 				C20000000000000000000004 /* Localizable.xcstrings */,
+				C20000000000000000000005 /* InfoPlist.xcstrings */,
 			);
 			path = QuartetShare;
 			sourceTree = "<group>";
@@ -629,6 +632,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				C10000000000000000000004 /* Localizable.xcstrings in Resources */,
+				C10000000000000000000005 /* InfoPlist.xcstrings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

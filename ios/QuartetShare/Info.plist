@@ -5,7 +5,7 @@
     <key>CFBundleDevelopmentRegion</key>
     <string>$(DEVELOPMENT_LANGUAGE)</string>
     <key>CFBundleDisplayName</key>
-    <string>Sophia</string>
+    <string>Add to Sophia</string>
     <key>CFBundleExecutable</key>
     <string>$(EXECUTABLE_NAME)</string>
     <key>CFBundleIdentifier</key>
@@ -27,8 +27,9 @@
             <key>NSExtensionActivationRule</key>
             <string>SUBQUERY(extensionItems, $item, SUBQUERY($item.attachments, $attachment, ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.file-url" OR SUBQUERY($attachment.registeredTypeIdentifiers, $type, $type UTI-CONFORMS-TO "public.data" AND NOT ($type UTI-CONFORMS-TO "public.url")).@count &gt; 0).@count &gt; 0).@count &gt; 0</string>
         </dict>
+        <!-- Some Open In menus give share extensions precedence over document handlers. -->
         <key>NSExtensionPointIdentifier</key>
-        <string>com.apple.share-services</string>
+        <string>com.apple.ui-services</string>
         <key>NSExtensionPrincipalClass</key>
         <string>$(PRODUCT_MODULE_NAME).ShareViewController</string>
     </dict>
