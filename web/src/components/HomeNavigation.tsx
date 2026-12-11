@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuthPrincipal } from '../auth';
@@ -35,7 +35,7 @@ export interface HomeNavigationProps {
   backLabel?: string;
   onOpenSettings?: () => void;
   onOpenStats?: () => void;
-  onOpenJobList?: () => void;
+  taskListButton?: ReactNode;
   onOpenGraph?: () => void;
   onOpenTimers?: () => void;
   onOpenPushMessages?: () => void;
@@ -112,7 +112,7 @@ export function HomeNavigation({
   backLabel,
   onOpenSettings,
   onOpenStats,
-  onOpenJobList,
+  taskListButton,
   onOpenGraph,
   onOpenTimers,
   onOpenPushMessages,
@@ -273,21 +273,7 @@ export function HomeNavigation({
           )}
         </div>
         <nav className="header-nav" aria-label={t('chat.headerActions.navigation')}>
-          {onOpenJobList && (
-            <button
-              type="button"
-              className="header-filebrowser-btn"
-              onClick={onOpenJobList}
-              title={t('home.jobHistory')}
-              aria-label={t('home.jobHistory')}
-              aria-haspopup="dialog"
-              data-testid="task-list-button"
-            >
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-                <path d="M9 6h12M9 12h12M9 18h12M3 6h1M3 12h1M3 18h1" />
-              </svg>
-            </button>
-          )}
+          {taskListButton}
           {canManageSystem && (
             <button
               className={`header-settings-btn header-restart-btn ${webRestarting ? 'restarting' : ''}`}

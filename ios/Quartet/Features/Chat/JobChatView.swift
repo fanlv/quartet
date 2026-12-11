@@ -57,6 +57,7 @@ struct JobChatView: View {
     @EnvironmentObject private var appModel: AppModel
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.mainTabBarInset) private var mainTabBarInset
+    @Environment(\.taskListChatID) private var taskListChatID
     @StateObject private var chat: ChatViewModel
     let route: ChatRoute
     private let openHomeJobDetails: ((JobSummary) -> Void)?
@@ -367,6 +368,9 @@ struct JobChatView: View {
 
     private var jobActions: some View {
         HStack(spacing: 0) {
+            if openHomeJobDetails == nil, appModel.can("job.read"), let taskListChatID {
+                TaskListToolbarButton { taskListChatID.wrappedValue = route.summary.id }
+            }
             TerminalToolbarButton(target: .job(id: route.summary.id), identifier: "chat-terminal")
             WorkspaceDirectoryToolbarButton(
                 workspaceTitle: workspaceName ?? route.summary.workspaceId ?? "工作空间".localizedForApp,

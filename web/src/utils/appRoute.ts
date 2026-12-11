@@ -30,6 +30,16 @@ export function isWorkspaceHomeUrl(): boolean {
   return !params.get('jobId') && !params.get('shareToken') && params.get('view') !== 'newConversation' && !getWorkspaceViewFromUrl();
 }
 
+export function jobListEntryUrl(jobId: string, workspaceId?: string): URL {
+  const url = new URL(window.location.href);
+  for (const key of ['view', 'sessionId', 'timerTab', 'timerScheduleId', 'timerExecutionId']) {
+    url.searchParams.delete(key);
+  }
+  url.searchParams.set('jobId', jobId);
+  if (workspaceId) url.searchParams.set('workspaceId', workspaceId);
+  return url;
+}
+
 export function updateUrlWithJobId(jobId: string, { homeWorkspaceId }: { homeWorkspaceId?: string } = {}): void {
   const url = new URL(window.location.href);
   url.searchParams.delete('sessionId');

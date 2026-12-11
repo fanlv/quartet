@@ -1,0 +1,538 @@
+.panel-dialog.home-job-list-dialog {
+  max-width: min(94vw, 1040px);
+  height: min(680px, 85dvh);
+}
+
+.home-job-list {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  padding: 0 18px 12px;
+}
+
+.home-job-list-header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  min-height: 42px;
+  padding: 6px 4px;
+  border-bottom: 1px solid var(--border);
+}
+
+.home-job-list-count {
+  display: inline-flex;
+  align-items: center;
+  min-height: 22px;
+  padding: 1px 8px;
+  border-radius: 7px;
+  background: var(--elevated);
+  color: var(--muted);
+  font-size: 9px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-transform: uppercase;
+}
+
+.home-job-list-filter {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 9.5px;
+}
+
+.home-job-list-filter select {
+  min-width: 0;
+  max-width: 200px;
+  min-height: var(--compact-control-height);
+  padding: 4px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--fg);
+  font-size: var(--text-compact-input);
+}
+
+.home-job-history-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  gap: 8px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.home-job-history-empty {
+  padding: 24px 12px;
+  text-align: center;
+  color: #7a897f;
+  font-size: 13px;
+}
+
+.home-job-list-error {
+  margin: 8px 4px;
+  color: var(--danger);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.home-job-loadmore {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 32px;
+  padding: 8px 4px 4px;
+  color: #7a897f;
+}
+
+.home-job-loadmore-spinner {
+  animation: spin 0.9s linear infinite;
+}
+
+.home-job-day-group {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.home-job-day-divider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 4px 6px;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: rgba(248, 250, 252, 0.85);
+  -webkit-backdrop-filter: saturate(160%) blur(8px);
+  backdrop-filter: saturate(160%) blur(8px);
+}
+
+.home-job-day-divider-text {
+  font-size: 9.5px;
+  font-weight: 600;
+  color: #7a897f;
+}
+
+.home-job-day-divider-count {
+  font-size: 9.5px;
+  color: #7a897f;
+  margin-left: auto;
+}
+
+.home-job-day-divider-stats {
+  font-size: 9.5px;
+  color: #7a897f;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.home-job-day-divider-stats + .home-job-day-divider-count {
+  margin-left: auto;
+}
+
+.home-job-history-rows {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px 24px;
+}
+
+/* The right column's left border draws a divider through the gutter. */
+.home-job-history-rows > .home-job-history-row:nth-child(2n) {
+  border-left: 1px dashed rgba(15, 23, 42, 0.1);
+  margin-left: -12px;
+  padding-left: 20px;
+}
+
+.home-job-history-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 8px;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: all 0.15s;
+  position: relative;
+  isolation: isolate;
+  /* Skip rendering work for off-screen rows; ~36px estimated row height. */
+  content-visibility: auto;
+  contain-intrinsic-size: 36px;
+}
+
+.home-job-history-row-link {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: inherit;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+/* Extend the link over the row padding, below the independent row actions. */
+.home-job-history-row-link::after {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  content: '';
+}
+
+.home-job-history-row-link:focus-visible {
+  outline: none;
+}
+
+.home-job-history-row-link:focus-visible::after {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* Desktop: meta children should lay out inline with the rest of the row. */
+.home-job-history-row-meta {
+  display: contents;
+}
+
+.home-job-history-row:hover {
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 2px 8px rgba(15, 23, 42, 0.06);
+}
+
+.home-job-history-row.running {
+  background: rgba(236, 253, 245, 0.6);
+}
+
+.home-job-history-row-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: rgba(241, 245, 249, 0.8);
+  color: #5d6c62;
+  flex-shrink: 0;
+}
+
+.home-job-history-row.running .home-job-history-row-icon {
+  background: #ecfdf5;
+  color: #10b981;
+}
+
+.home-job-history-row-status-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+}
+
+.status-icon-spinning {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.home-job-history-row-title {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--text-caption);
+  font-weight: 500;
+  color: var(--fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.home-job-history-row-model {
+  flex-shrink: 0;
+  display: block;
+  min-height: 20px;
+  font-size: 9px;
+  font-weight: 500;
+  color: #5d6c62;
+  background: #edf3ee;
+  border: 1px solid transparent;
+  padding: 1px 7px;
+  border-radius: 999px;
+  margin-left: 6px;
+  white-space: nowrap;
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  letter-spacing: 0.1px;
+  font-variant-numeric: tabular-nums;
+}
+
+.home-job-history-row-time {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 9.5px;
+  font-weight: 500;
+  color: var(--muted);
+  flex-shrink: 0;
+  white-space: nowrap;
+  margin-left: 4px;
+  letter-spacing: 0.2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.home-job-history-row-time-icon {
+  width: 13px;
+  height: 13px;
+  flex: 0 0 auto;
+}
+
+.home-job-history-row-pin,
+.home-job-history-row-delete {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: #c1cdc4;
+  font-size: 16px;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: all 0.15s;
+  opacity: 0;
+}
+
+.home-job-history-row-pin {
+  color: #cdd9d0;
+  font-size: 14px;
+}
+
+.home-job-history-row[data-pinned='true'] .home-job-history-row-pin {
+  opacity: 1;
+  color: #f59e0b;
+}
+
+.home-job-history-row:is(:hover, :focus-within) > :is(.home-job-history-row-pin, .home-job-history-row-delete) {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .home-job-history-row-pin,
+  .home-job-history-row-delete {
+    opacity: 1;
+  }
+}
+
+.home-job-history-row-pin:hover {
+  background: #fef3c7;
+  color: #d97706;
+}
+
+.home-job-history-row-delete:hover {
+  background: #fee2e2;
+  color: #ef4444;
+}
+
+/* ---- Job list filter & job row extras ---- */
+.home-job-history-row-sched {
+  display: inline-flex;
+  align-items: center;
+  color: #a16207;
+  margin: 0 4px;
+  flex-shrink: 0;
+}
+.home-job-history-row-ws {
+  display: block;
+  min-height: 20px;
+  font-size: 9px;
+  font-weight: 500;
+  color: var(--fg);
+  background: color-mix(in srgb, var(--ws-color, #7a897f) 10%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--ws-color, #7a897f) 22%, transparent);
+  padding: 1px 7px;
+  border-radius: 999px;
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-right: 2px;
+  flex-shrink: 1;
+  min-width: 0;
+}
+
+/* Fallback for browsers without color-mix support */
+@supports not (background: color-mix(in srgb, red, blue)) {
+  .home-job-history-row-ws {
+    color: #66746b;
+    background: #edf3ee;
+    border-color: #d5dfd7;
+  }
+}
+
+/* Stack each job row's title and metadata when the columns are narrow. */
+@media (max-width: 1200px) {
+
+  .home-job-history-row {
+    padding: 6px 8px;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    /* Two lines instead of one; keep the scroll estimate in sync. */
+    contain-intrinsic-size: 56px;
+  }
+
+  .home-job-history-row:has(> button) {
+    padding-right: 62px;
+  }
+
+  .home-job-history-row-link {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+
+  /* Metadata becomes its own line, indented to line up with the title above
+     (icon 28px + gap 10px + status icon 22px + gap 10px). */
+  .home-job-history-row-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 1 1 100%;
+    min-width: 0;
+    margin-left: 70px;
+    overflow: hidden;
+  }
+
+  .home-job-history-row-model,
+  .home-job-history-row-time {
+    margin-left: 0;
+  }
+
+  /* When the metadata line runs out of room the model name is the one item
+     that can lose characters without hurting — the timestamp must stay whole. */
+  .home-job-history-row-model {
+    flex-shrink: 1;
+    min-width: 0;
+  }
+
+  /* Anchor the row buttons to the right edge: with the row wrapping they can
+     no longer sit at the end of the content flow. */
+  .home-job-history-row-pin,
+  .home-job-history-row-delete {
+    position: absolute;
+    inset-block: 0;
+    margin-block: auto;
+  }
+
+  .home-job-history-row-pin {
+    right: 34px;
+  }
+
+  .home-job-history-row-delete {
+    right: 6px;
+  }
+}
+
+@media (max-width: 768px) {
+  .panel-dialog.home-job-list-dialog {
+    max-width: calc(100% - 20px);
+    height: 80dvh;
+    max-height: 80dvh;
+    border-radius: var(--radius-sheet);
+  }
+
+  .home-job-list-dialog .panel-dialog-header {
+    min-height: 54px;
+    padding: 8px 14px;
+    border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+  }
+
+  .home-job-list {
+    padding-inline: 10px;
+  }
+
+  /* Two-line layout comes from the <=1200px block; only the phone-sized
+     spacing is set here. */
+
+  .home-job-history-row {
+    gap: 6px;
+    padding-inline: 10px;
+  }
+
+  .home-job-history-row-icon {
+    width: 24px;
+    height: 24px;
+  }
+
+  .home-job-history-row-status-icon {
+    width: 18px;
+    height: 18px;
+  }
+
+  .home-job-history-row-title {
+    line-height: 1.3;
+  }
+
+  /* Always visible and finger-sized on phones; the <=1200px block already
+     anchors them to the right edge. */
+  .home-job-history-row-pin,
+  .home-job-history-row-delete {
+    opacity: 1;
+    width: 24px;
+    height: 24px;
+    font-size: 18px;
+    color: #7a897f;
+    background: rgba(241, 245, 249, 0.6);
+  }
+
+  .home-job-history-row-pin {
+    font-size: 14px;
+  }
+
+  .home-job-history-row-delete:active {
+    background: #fee2e2;
+    color: #ef4444;
+  }
+
+  /* Tighter indent than the <=1200px block: the phone row uses a 24px icon,
+     an 18px status icon and 6px gaps. */
+  .home-job-history-row-meta {
+    flex-wrap: wrap;
+    gap: 3px 6px;
+    margin-left: 54px;
+  }
+
+  .home-job-history-row-model {
+    max-width: min(140px, 100%);
+  }
+
+  .home-job-history-row-ws {
+    margin-right: 0;
+  }
+
+  .home-job-history-row-sched {
+    margin: 0;
+    font-size: 11px;
+  }
+
+  .home-job-history-rows {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px 0;
+  }
+
+  /* Single column on mobile — drop the desktop center rule entirely. */
+  #root .home-job-history-rows > .home-job-history-row:nth-child(2n) {
+    border-left: none;
+    margin-left: 0;
+    padding-left: 10px;
+  }
+}

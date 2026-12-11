@@ -149,14 +149,25 @@ extension View {
 }
 
 private struct MainView: View {
+    private enum TaskListSelection {
+        case job(JobSummary)
+        case graphLaunch
+    }
+
     @EnvironmentObject private var model: AppModel
+    @Environment(\.scenePhase) private var scenePhase
     @Binding var selectedTab: Int
     @Binding var presentsTaskList: Bool
     let taskPushDestination: TaskPushDestination?
     @State private var jobsPath: [JobsView.Destination]
     @State private var homeSelection: JobsView.HomeSelection?
-    @State private var returningHomeForAttachment = false
+    @State private var homeWorkspaceOverride: JobsView.HomeScope?
+    @State private var homeRestoreAttempt: UInt = 0
+    @State private var returningDirectlyHome = false
     @State private var scheduledTasksPath = NavigationPath()
+    @State private var taskListSelection: (selection: TaskListSelection, connectionRevision: UInt64)?
+    @State private var taskListChatID: String?
+    @State private var showsOnlyActiveJobs = false
     @State private var bottomWithoutKeyboard: CGFloat = 0
     @ScaledMetric(relativeTo: .caption2) private var tabBarContentHeight = MainTabBar.standardContentHeight
 
@@ -201,7 +212,9 @@ private struct MainView: View {
                             path: $jobsPath,
                             homeSelection: $homeSelection,
                             presentsTaskList: $presentsTaskList,
-                            returningHomeForAttachment: $returningHomeForAttachment
+                            returningDirectlyHome: $returningDirectlyHome,
+                            homeWorkspaceOverride: $homeWorkspaceOverride,
+                            homeRestoreAttempt: $homeRestoreAttempt
                         )
                     }
                 }
@@ -234,8 +247,39 @@ private struct MainView: View {
                 }
                 .ignoresSafeArea(.keyboard, edges: .bottom)
         }
+        .environment(\.taskListChatID, $taskListChatID)
+        .onChange(of: taskListChatID) { _, jobID in
+            if jobID != nil { presentsTaskList = true }
+        }
+        .sheet(isPresented: $presentsTaskList, onDismiss: taskListDismissed) {
+            TaskListSheet(
+                showsOnlyActiveJobs: $showsOnlyActiveJobs,
+                onSelectJob: { job in
+                    if job.id == taskListChatID, job.mode != "graph" {
+                        presentsTaskList = false
+                    } else {
+                        selectFromTaskList(.job(job))
+                    }
+                },
+                onStartGraph: { selectFromTaskList(.graphLaunch) },
+                onJobDeleted: taskListJobDeleted
+            )
+        }
+        .task(id: dashboardPollingConfiguration) {
+            guard dashboardPollingConfiguration.isActive, !model.isRunningUITests else { return }
+            while !Task.isCancelled {
+                do {
+                    try await Task.sleep(for: .seconds(5))
+                } catch {
+                    return
+                }
+                guard !Task.isCancelled else { return }
+                await model.pollDashboard()
+            }
+        }
         .onChange(of: taskPushDestination, initial: true) { _, destination in
             if let destination {
+                taskListSelection = nil
                 presentsTaskList = false
                 jobsPath = [.taskPush(destination)]
                 selectedTab = 0
@@ -245,9 +289,10 @@ private struct MainView: View {
         }
         .onChange(of: model.chatFileImportRevision, initial: true) { _, _ in
             guard !model.importedChatAttachments.isEmpty else { return }
+            taskListSelection = nil
             presentsTaskList = false
             guard model.visibleChatComposers.isEmpty else { return }
-            if selectedTab == 0, !jobsPath.isEmpty { returningHomeForAttachment = true }
+            if selectedTab == 0, !jobsPath.isEmpty { returningDirectlyHome = true }
             if case .taskPush(let destination) = jobsPath.first { model.dismissTaskPushDestination(destination) }
             jobsPath = []
             selectedTab = 0
@@ -257,6 +302,82 @@ private struct MainView: View {
             if previous == 0 { presentsTaskList = false }
         }
     }
+
+    private var dashboardPollingConfiguration: DashboardPollingConfiguration {
+        DashboardPollingConfiguration(
+            isActive: scenePhase == .active && (selectedTab == 0 || presentsTaskList),
+            workspaceID: model.selectedWorkspaceID,
+            hidesScheduledJobs: model.hideScheduledJobs
+        )
+    }
+
+    private func selectFromTaskList(_ selection: TaskListSelection) {
+        // Open the new destination after the sheet has dismissed.
+        taskListSelection = (selection, model.connectionRevision)
+        presentsTaskList = false
+    }
+
+    private func taskListDismissed() {
+        let selection = taskListSelection
+        taskListSelection = nil
+        taskListChatID = nil
+        guard let selection else {
+            Task { await model.reloadJobs() }
+            return
+        }
+        guard selection.connectionRevision == model.connectionRevision else { return }
+        switch selection.selection {
+        case .graphLaunch:
+            openJobsPath([.graphLaunch])
+        case .job(let job):
+            let route = JobsView.chatRoute(for: job)
+            if (job.mode == "interactive" || job.mode == nil),
+               let workspaceID = job.workspaceId, model.workspaces.contains(where: { $0.id == workspaceID }),
+               let account = model.conversationHomeAccount {
+                let scope = JobsView.HomeScope(account: account, workspaceID: workspaceID)
+                if homeSelection?.scope != scope || homeSelection?.jobID != job.id {
+                    model.rememberConversationHomeWorkspace(workspaceID)
+                    homeWorkspaceOverride = scope
+                    homeSelection = JobsView.homeChatSelection(route, in: scope, model: model)
+                }
+                openJobsPath([])
+                Task { await model.reloadJobs() }
+            } else {
+                openJobsPath([.job(route)])
+            }
+        }
+    }
+
+    private func openJobsPath(_ path: [JobsView.Destination]) {
+        let previous = jobsPath.first
+        returningDirectlyHome = selectedTab == 0 && !jobsPath.isEmpty && path.isEmpty
+        jobsPath = path
+        if case .taskPush(let destination) = previous { model.dismissTaskPushDestination(destination) }
+        selectedTab = 0
+    }
+
+    private func taskListJobDeleted(_ job: JobSummary) {
+        if let workspaceID = job.workspaceId {
+            model.forgetConversationHomeJob(job.id, in: workspaceID)
+            if homeSelection?.scope.workspaceID == workspaceID, homeSelection?.jobID == job.id {
+                homeSelection = nil
+                homeRestoreAttempt &+= 1
+            }
+        }
+        guard taskListChatID == job.id else { return }
+        taskListChatID = nil
+        if selectedTab == 1, !scheduledTasksPath.isEmpty {
+            scheduledTasksPath.removeLast()
+        } else if selectedTab == 0 {
+            openJobsPath([])
+        }
+    }
+}
+
+private struct DashboardPollingConfiguration: Equatable {
+    let isActive: Bool
+    let workspaceID: String?
+    let hidesScheduledJobs: Bool
 }
 
 private struct MainTabBar: View {

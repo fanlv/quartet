@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useJobChat, type JobSnapshotIdentity } from '../hooks/useJobChat';
+import { useTaskList } from '../hooks/useTaskList';
 import { MessageList, type MessageListHandle, type TimelineViewState } from './MessageList';
 import { phaseLabel } from '../utils/chatPhase';
 import { ChatInput } from './ChatInput';
@@ -11,6 +12,7 @@ import { FileBrowser } from './FileBrowser';
 import { WorkspaceInstructionsEditor } from './WorkspaceInstructionsEditor';
 import { AIProviderIdentityIcon } from './AIProviderIdentityIcon';
 import { BackButton } from './BackButton';
+import { TaskListButton, TaskListDialog } from './TaskListDialog';
 import { TerminalDialog } from './TerminalDialog';
 import { TerminalIcon } from './TerminalIcon';
 import { MessageRoleEnum, MessageStatusEnum, type AIProviderInfo, type UserMessage, type FileAttachment, type WorkspaceInfo } from '../types';
@@ -73,6 +75,8 @@ interface JobChatProps {
   onInitialMessageAccepted?: (clientMessageId: string) => void;
   onOpenSettings?: () => void;
   onOpenStats?: () => void;
+  onSelectJob?: (jobId: string, workspaceId?: string) => void;
+  onDeleteJob?: (jobId: string) => void;
   /** Open the Graph Workflows page. Mirrors the home page's button so both
    *  toolbars expose the same shared actions. */
   onOpenGraph?: () => void;
@@ -86,9 +90,11 @@ interface JobChatProps {
 }
 
 export function JobChat(props: JobChatProps) {
-  const { existingJobId, initialMessage, initialMessageClientId, initialImageUrls, initialFileAttachments, initialWorkdir, initialSessionId, initialModelId, initialAIProviderType, initialAcpThoughtLevel, workspaceId, shareToken, isReadonly, onBack, onJobLoaded, onInitialMessageAccepted, onOpenSettings, onOpenStats, onOpenGraph, onStartNewChat, onSwitchWorkspaceChat, onJobNotFound } = props;
+  const { existingJobId, initialMessage, initialMessageClientId, initialImageUrls, initialFileAttachments, initialWorkdir, initialSessionId, initialModelId, initialAIProviderType, initialAcpThoughtLevel, workspaceId, shareToken, isReadonly, onBack, onJobLoaded, onInitialMessageAccepted, onOpenSettings, onOpenStats, onOpenGraph, onSelectJob, onDeleteJob, onStartNewChat, onSwitchWorkspaceChat, onJobNotFound } = props;
   const { t } = useTranslation();
   const principal = useAuthPrincipal();
+  const canOpenTaskList = !isReadonly && !!onSelectJob && (principal?.permissions.includes('job.read') ?? false);
+  const taskList = useTaskList(canOpenTaskList);
   const canExecuteJobs = !isReadonly && (principal?.permissions.includes('job.execute') ?? false);
   const canManageJobs = !isReadonly && (principal?.permissions.includes('job.manage') ?? false);
   const canShareJobs = !isReadonly && (principal?.permissions.includes('job.share') ?? false);
@@ -1105,6 +1111,7 @@ export function JobChat(props: JobChatProps) {
           </span>
         </div>
         <nav className="header-nav">
+          {canOpenTaskList && <TaskListButton onClick={taskList.open} />}
           {!isReadonly && (
             <>
               {/* Page-specific buttons (left), kept in their existing relative order. */}
@@ -1532,6 +1539,17 @@ export function JobChat(props: JobChatProps) {
           )}
         </nav>
       </header>
+
+      {taskList.isOpen && (
+        <TaskListDialog
+          taskList={taskList}
+          workspaces={allWorkspaces}
+          aiProviders={aiProviders}
+          currentJobId={existingJobId}
+          onSelectJob={onSelectJob}
+          onDeleteJob={onDeleteJob}
+        />
+      )}
 
       {error && (
         <div className="error-banner" data-testid="job-error-banner">

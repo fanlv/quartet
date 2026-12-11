@@ -3,6 +3,7 @@ import SwiftUI
 struct GraphRunView: View {
     @EnvironmentObject private var appModel: AppModel
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.taskListChatID) private var taskListChatID
     let summary: JobSummary
 
     @State private var snapshot: GraphRunStatusResponse?
@@ -57,6 +58,9 @@ struct GraphRunView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 HStack(spacing: 0) {
+                    if appModel.can("job.read"), let taskListChatID {
+                        TaskListToolbarButton { taskListChatID.wrappedValue = summary.id }
+                    }
                     TerminalToolbarButton(target: .job(id: summary.id), identifier: "graph-terminal")
 
                     WorkspaceDirectoryToolbarButton(

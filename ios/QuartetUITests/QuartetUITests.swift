@@ -804,6 +804,17 @@ final class QuartetUITests: XCTestCase {
         app.navigationBars["发布前检查流水线"].buttons["返回"].tap()
         XCTAssertTrue(app.navigationBars["任务列表"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["job-job-graph-waiting"].exists)
+
+        app.buttons["job-job-graph-waiting"].tap()
+        let session = app.buttons["graph-session-session-review"]
+        XCTAssertTrue(session.waitForExistence(timeout: 5))
+        session.tap()
+        XCTAssertTrue(app.scrollViews["chat-timeline"].waitForExistence(timeout: 5))
+        app.openTaskList()
+        app.buttons["job-job-chat-running"].tap()
+        let conversation = app.staticTexts["home-conversation-title"]
+        XCTAssertTrue(conversation.waitForExistence(timeout: 5))
+        XCTAssertEqual(conversation.label, "优化 iOS 交互体验")
     }
 
     func testLiveBackendNewConversationStreamsAssistantMessage() throws {

@@ -512,10 +512,14 @@ test('keeps composing text and does not send when Enter is pressed during IME co
   await expect.poll(() => createJobRequests).toBe(1)
 })
 
-test('home job history lists real jobs and navigates into a selected job', async ({ page, request }) => {
+test('task list switches between jobs from home and chat', async ({ page, request }, testInfo) => {
   // Create real jobs through the business API; ordering is by creation time.
   const first = await createInteractiveJob(request, 'ws-1', 'E2E Real Job One')
   const second = await createInteractiveJob(request, 'ws-1', 'E2E Real Job Two')
+  const workdir = testInfo.outputPath('task-list-workspace')
+  await fs.mkdir(workdir, { recursive: true })
+  const workspace = await createWorkspace(request, 'E2E Task List Workspace', workdir)
+  const other = await createInteractiveJob(request, workspace.workspaceId, 'E2E Other Workspace Job')
 
   await openAppWithAuth(page, '/?workspaceId=ws-1')
   await showNewConversation(page)
@@ -548,6 +552,24 @@ test('home job history lists real jobs and navigates into a selected job', async
   await expect(dialog).toBeHidden()
   await expect(page.getByTestId('job-chat')).toHaveAttribute('data-job-id', second.jobId)
   await expect(page.getByTestId('job-chat-header')).toContainText('E2E Real Job Two')
+
+  const chatTrigger = page.getByTestId('job-chat-header').getByTestId('task-list-button')
+  await chatTrigger.click()
+  await expect(dialog).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(chatTrigger).toBeFocused()
+  await expect(page.getByTestId('job-chat')).toHaveAttribute('data-job-id', second.jobId)
+
+  await chatTrigger.click()
+  const filter = dialog.getByRole('combobox', { name: 'Filter', exact: true })
+  await expect(filter).toHaveValue('ws-1')
+  await filter.selectOption(workspace.workspaceId)
+  await dialog.getByRole('link', { name: 'E2E Other Workspace Job' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(page.getByTestId('job-chat')).toHaveAttribute('data-job-id', other.jobId)
+  await expect(page).toHaveURL(url => url.searchParams.get('workspaceId') === workspace.workspaceId)
+  await page.goBack()
+  await expect(page.getByTestId('job-chat')).toHaveAttribute('data-job-id', second.jobId)
 })
 
 test('home resumes the last opened conversation in each workspace', async ({ page, request }, testInfo) => {

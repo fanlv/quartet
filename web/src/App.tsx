@@ -27,6 +27,7 @@ import {
   getWorkspaceIdFromUrl,
   getWorkspaceViewFromUrl,
   isWorkspaceHomeUrl,
+  jobListEntryUrl,
   updateUrlWithJobId,
   updateUrlWithWorkspaceId,
   updateUrlWithWorkspaceView,
@@ -440,7 +441,7 @@ function WorkspaceApp() {
     setShowChat(false);
   }, [handleStartNewChat, resetInitialChat]);
 
-  // The home-page job list spans workspaces. Use the selected job's workspace
+  // The task list spans workspaces. Use the selected job's workspace
   // ID when available to keep currentWorkspace and the URL in sync.
   const handleSelectJob = useCallback((jobId: string, jobWorkspaceId?: string) => {
     setMissingJobNotice(null);
@@ -458,15 +459,8 @@ function WorkspaceApp() {
       }
       setCurrentWorkspace(ws);
       setLastUsedWorkspaceId(ws.id);
-      const url = new URL(window.location.href);
-      url.searchParams.set('workspaceId', jobWorkspaceId);
-      url.searchParams.delete('sessionId');
-      url.searchParams.delete('view');
-      url.searchParams.set('jobId', jobId);
-      window.history.pushState({}, '', url.toString());
-    } else {
-      updateUrlWithJobId(jobId);
     }
+    window.history.pushState({}, '', jobListEntryUrl(jobId, jobWorkspaceId).href);
     resetInitialChat();
     setCurrentJobId(jobId);
     setShowChat(true);
@@ -509,6 +503,10 @@ function WorkspaceApp() {
     if (getJobIdFromUrl() !== staleJobId) return;
     forgetUnavailableJob(staleJobId);
     setMissingJobNotice({ id: staleJobId, detail });
+  }, [forgetUnavailableJob]);
+
+  const handleTaskListJobDeleted = useCallback((jobId: string) => {
+    if (getJobIdFromUrl() === jobId) forgetUnavailableJob(jobId);
   }, [forgetUnavailableJob]);
 
   // The `/ws` command switches workspace and reuses or creates an empty Job.
@@ -1078,6 +1076,8 @@ function WorkspaceApp() {
               onOpenSettings={navigation.onOpenSettings}
               onOpenStats={navigation.onOpenStats}
               onOpenGraph={navigation.onOpenGraph}
+              onSelectJob={handleSelectJob}
+              onDeleteJob={handleTaskListJobDeleted}
               onStartNewChat={handleStartNewChat}
               onSwitchWorkspaceChat={handleOpenWorkspaceHome}
               onJobNotFound={handleJobNotFound}
