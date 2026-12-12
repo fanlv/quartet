@@ -24,7 +24,7 @@ struct JobsView: View {
         let scope: HomeScope
         fileprivate let id = UUID()
         fileprivate var chat: HomeChat?
-        fileprivate var isCreating = false
+        fileprivate(set) var isCreating = false
         fileprivate var createIntent: CreateJobIntent?
 
         var jobID: String? { chat?.route.summary.id }
@@ -47,7 +47,7 @@ struct JobsView: View {
     @State private var homeRestoreFailure: (request: HomeRestoreRequest, error: Error)?
     @Binding var homeRestoreAttempt: UInt
     @State private var presentsConnectionStatus = false
-    @State private var presentsHomeWorkspaceSelector = false
+
     var body: some View {
         NavigationStack(path: $path) {
             homePage
@@ -80,23 +80,9 @@ struct JobsView: View {
             DashboardConnectionView()
                 .environmentObject(model)
         }
-        .sheet(isPresented: $presentsHomeWorkspaceSelector) {
-            WorkspaceLaunchPicker(
-                workspaces: model.workspaces,
-                selectedWorkspaceID: homeScope?.workspaceID,
-                accessibilityIdentifierPrefix: "home-workspace-",
-                onSelect: { workspaceID in
-                    guard let workspaceID, workspaceID != homeScope?.workspaceID else { return }
-                    selectHomeWorkspace(workspaceID)
-                }
-            )
-            .presentationDetents([.medium, .large])
-            .quartetSheetStyle()
-        }
         .onChange(of: model.taskPushDestination?.id) { _, destinationID in
             guard destinationID != nil else { return }
             presentsConnectionStatus = false
-            presentsHomeWorkspaceSelector = false
         }
         .onChange(of: path) { previous, current in
             let shouldRestoreTaskList = !returningDirectlyHome
@@ -117,17 +103,23 @@ struct JobsView: View {
     private var homePage: some View {
         let request = homeRestoreRequest
         return homeContent
-            .background(QuartetTheme.canvas)
-            .navigationTitle("首页")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .principal) {
-                    workspaceSelector(
-                        title: homeWorkspace?.displayName ?? "工作空间".localizedForApp,
-                        identifier: "home-workspace-selector"
-                    ) { presentsHomeWorkspaceSelector = true }
-                    .disabled(model.conversationHomeAccount == nil || activeHomeSelection?.isCreating == true)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if activeHomeSelection == nil, let workspace = homeWorkspace {
+                    ChatComposerCard {
+                        ChatComposerWorkspaceFooter(
+                            workspaceID: workspace.id,
+                            name: workspace.displayName,
+                            workdir: workspace.workdir,
+                            dismissKeyboard: quartetDismissKeyboard
+                        )
+                    }
+                    .chatComposerDock()
+                    .mainTabBarBottomInset(mainTabBarInset)
                 }
+            }
+            .background(QuartetTheme.canvas)
+            .quartetNavigationTitle("首页")
+            .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     connectionStatusButton
                 }
@@ -238,13 +230,6 @@ struct JobsView: View {
         guard path.isEmpty, scenePhase == .active, model.connectionState.isConnected,
               let scope = homeScope else { return nil }
         return HomeRestoreRequest(scope: scope, connectionRevision: model.connectionRevision, attempt: homeRestoreAttempt)
-    }
-
-    private func selectHomeWorkspace(_ workspaceID: String) {
-        guard let account = model.conversationHomeAccount else { return }
-        model.rememberConversationHomeWorkspace(workspaceID)
-        homeWorkspaceOverride = HomeScope(account: account, workspaceID: workspaceID)
-        homeSelection = nil
     }
 
     private func restoreHomeConversation(_ request: HomeRestoreRequest) async {

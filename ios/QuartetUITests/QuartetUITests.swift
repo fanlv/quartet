@@ -37,7 +37,10 @@ final class QuartetUITests: XCTestCase {
         XCTAssertTrue(app.textFields["new-conversation-message"].waitForExistence(timeout: 5))
         let tabBar = app.descendants(matching: .any)["main-tab-bar"]
         XCTAssertLessThanOrEqual(app.buttons["new-conversation-create"].frame.maxY, tabBar.frame.minY)
-        XCTAssertTrue(app.buttons["home-workspace-selector"].exists)
+        let workspaceFooter = app.buttons["workspace-footer"]
+        XCTAssertTrue(workspaceFooter.isHittable)
+        XCTAssertLessThanOrEqual(workspaceFooter.frame.maxY, tabBar.frame.minY)
+        XCTAssertFalse(app.navigationBars.buttons["home-workspace-selector"].exists)
         XCTAssertTrue(app.buttons["connection-status-button"].exists)
         XCTAssertTrue(app.buttons["stats-system-summary"].exists)
         XCTAssertFalse(app.staticTexts["优化 iOS 交互体验"].exists)
@@ -135,11 +138,15 @@ final class QuartetUITests: XCTestCase {
         XCTAssertTrue(app.textFields["chat-composer"].exists)
         XCTAssertFalse(app.buttons["job-job-chat-running"].exists)
 
-        app.buttons["home-workspace-selector"].tap()
+        let workspaceFooter = app.buttons["workspace-footer"]
+        workspaceFooter.tap()
+        XCTAssertEqual(app.buttons["home-workspace-ws-studio"].value as? String, "已选择")
         app.buttons["home-workspace-ws-lab"].tap()
         XCTAssertTrue(app.textFields["new-conversation-message"].waitForExistence(timeout: 3))
         XCTAssertFalse(app.scrollViews["chat-timeline"].exists)
-        app.buttons["home-workspace-selector"].tap()
+        XCTAssertTrue(workspaceFooter.label.contains("实验室"))
+        workspaceFooter.tap()
+        XCTAssertEqual(app.buttons["home-workspace-ws-lab"].value as? String, "已选择")
         app.buttons["home-workspace-ws-studio"].tap()
         XCTAssertTrue(app.staticTexts["home-conversation-title"].waitForExistence(timeout: 5))
 
@@ -429,11 +436,18 @@ final class QuartetUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["home-conversation-title"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["chat-message-history"].exists)
         XCTAssertFalse(app.staticTexts["历史会话"].exists)
-        XCTAssertTrue(app.descendants(matching: .any)["workspace-footer"].exists)
-        XCTAssertTrue(app.staticTexts["Quartet Studio："].exists)
-        XCTAssertTrue(app.staticTexts["/workspace/quartet"].exists)
-        XCTAssertTrue(app.staticTexts["main"].exists)
-        checkComposerLayout(historyID: "chat-message-history", sendID: "chat-send", screenshot: "Conversation")
+        let workspaceFooter = app.buttons["workspace-footer"]
+        XCTAssertTrue(workspaceFooter.isHittable)
+        XCTAssertTrue(workspaceFooter.label.contains("Quartet Studio"))
+        let workspaceContext = workspaceFooter.value as? String ?? ""
+        XCTAssertTrue(workspaceContext.contains("/workspace/quartet"))
+        XCTAssertTrue(workspaceContext.contains("main"))
+        checkComposerLayout(
+            historyID: "chat-message-history",
+            attachmentID: "chat-attachment-menu",
+            sendID: "chat-send",
+            screenshot: "Conversation"
+        )
 
         let modelSelector = app.buttons["chat-model-selector"]
         XCTAssertTrue(modelSelector.isEnabled)
@@ -663,16 +677,21 @@ final class QuartetUITests: XCTestCase {
         app.buttons["new-conversation-button"].tap()
         let message = app.textFields["new-conversation-message"]
         XCTAssertTrue(message.waitForExistence(timeout: 3))
-        let aiProviderSelector = app.buttons["new-task-ai-provider-selector"]
+        let aiProviderSelector = app.buttons["new-task-aiProvider-selector"]
         let modelSelector = app.buttons["new-task-model-selector"]
         XCTAssertTrue(aiProviderSelector.waitForExistence(timeout: 3))
         XCTAssertTrue(aiProviderSelector.label.contains("TraeCode"))
         XCTAssertTrue(modelSelector.label.contains("GPT-5.6"))
-        checkComposerLayout(historyID: "new-task-message-history", sendID: "new-conversation-create", screenshot: "Home")
+        checkComposerLayout(
+            historyID: "new-task-message-history",
+            attachmentID: "new-task-attachment-menu",
+            sendID: "new-conversation-create",
+            screenshot: "Home"
+        )
 
         aiProviderSelector.tap()
         XCTAssertTrue(app.navigationBars["选择 AI 提供商"].waitForExistence(timeout: 3))
-        app.buttons["new-task-ai-provider-option-trae"].tap()
+        app.buttons["new-task-aiProvider-option-trae"].tap()
 
         modelSelector.tap()
         XCTAssertTrue(app.navigationBars["选择模型"].waitForExistence(timeout: 3))
@@ -815,6 +834,17 @@ final class QuartetUITests: XCTestCase {
         let conversation = app.staticTexts["home-conversation-title"]
         XCTAssertTrue(conversation.waitForExistence(timeout: 5))
         XCTAssertEqual(conversation.label, "优化 iOS 交互体验")
+
+        app.openTaskList()
+        app.buttons["job-job-graph-waiting"].tap()
+        XCTAssertTrue(session.waitForExistence(timeout: 5))
+        session.tap()
+        let workspaceFooter = app.buttons["workspace-footer"]
+        XCTAssertTrue(workspaceFooter.waitForExistence(timeout: 5))
+        workspaceFooter.tap()
+        app.buttons["home-workspace-ws-lab"].tap()
+        XCTAssertTrue(app.textFields["new-conversation-message"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.navigationBars["任务列表"].exists)
     }
 
     func testLiveBackendNewConversationStreamsAssistantMessage() throws {
@@ -1175,32 +1205,35 @@ final class QuartetUITests: XCTestCase {
         }
     }
 
-    private func checkComposerLayout(historyID: String, sendID: String, screenshot: String) {
-        let refresh = app.buttons["刷新 AI 提供商用量"]
-        XCTAssertTrue(refresh.waitForExistence(timeout: 3))
-        let resources = app.buttons["stats-system-summary"]
-        XCTAssertTrue(resources.exists)
+    private func checkComposerLayout(historyID: String, attachmentID: String, sendID: String, screenshot: String) {
         let history = app.buttons[historyID]
+        let attachment = app.buttons[attachmentID]
         let voice = app.buttons["chat-voice-input"]
         let send = app.buttons[sendID]
+        let resources = app.buttons["stats-system-summary"]
+        let version = app.staticTexts["AI 提供商版本 v1.0.0"]
+        let refresh = app.buttons["刷新 AI 提供商用量"]
+        XCTAssertTrue(version.waitForExistence(timeout: 3))
 
-        for (previous, next) in [(refresh, resources), (resources, history)] {
+        let controls = [history, attachment, voice, send, resources, version, refresh]
+        for control in controls {
+            XCTAssertTrue(control.exists)
+        }
+
+        for (previous, next) in zip(controls, controls.dropFirst()) {
             if abs(previous.frame.midY - next.frame.midY) < 2 {
                 XCTAssertGreaterThan(next.frame.midX, previous.frame.midX)
-                XCTAssertLessThanOrEqual(next.frame.minX - previous.frame.maxX, 8)
             } else {
                 XCTAssertGreaterThan(next.frame.midY, previous.frame.midY)
-                XCTAssertLessThanOrEqual(next.frame.minX, app.textFields.firstMatch.frame.minX)
             }
         }
         XCTAssertEqual(send.frame.midY, voice.frame.midY, accuracy: 1)
-        XCTAssertGreaterThan(send.frame.midX, voice.frame.midX)
         XCTAssertLessThanOrEqual(send.frame.minX - voice.frame.maxX, 8)
 
-        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        attachment.name = screenshot
-        attachment.lifetime = .keepAlways
-        add(attachment)
+        let screenshotAttachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        screenshotAttachment.name = screenshot
+        screenshotAttachment.lifetime = .keepAlways
+        add(screenshotAttachment)
     }
 
     private func openRunningChat() {
@@ -1370,7 +1403,7 @@ final class QuartetScreenshotCapture: XCTestCase {
         Thread.sleep(forTimeInterval: 4)
         capture("ios-home")
 
-        app.buttons["home-workspace-selector"].tap()
+        app.buttons["workspace-footer"].tap()
         capture("ios-workspaces", settle: 1.2)
         app.swipeDown()
 

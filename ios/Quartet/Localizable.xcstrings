@@ -1482,17 +1482,14 @@
     "天" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Day"}}}},
     "小时" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Hour"}}}},
     "%lld 个会话" : {"localizations": {"en": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "%lld session"}}, "other": {"stringUnit": {"state": "translated", "value": "%lld sessions"}}}}}}},
-    "WARP 未安装": {
-      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "WARP is not installed" } } }
+    "本地代理已连接": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Local proxy connected" } } }
     },
-    "WARP 本地代理已连接": {
-      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "WARP local proxy is connected" } } }
+    "已连接 · 本地代理不可用": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Connected · Local proxy unavailable" } } }
     },
-    "WARP 已连接（本地代理不可用）": {
-      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "WARP is connected (local proxy unavailable)" } } }
-    },
-    "WARP 已断开": {
-      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "WARP is disconnected" } } }
+    "已断开": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Disconnected" } } }
     },
     "设备未注册": {
       "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Device is not registered" } } }
@@ -1578,6 +1575,15 @@
     "WARP 本地端口": {
       "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Local WARP port" } } }
     },
+    "WARP 管理器设置": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "WARP manager setup" } } }
+    },
+    "连接说明": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Connection help" } } }
+    },
+    "需要配置本地代理": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Local proxy setup required" } } }
+    },
     "断开 WARP": {
       "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Disconnect WARP" } } }
     },
@@ -1626,8 +1632,14 @@
     "代理不可用": {
       "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Proxy is unavailable" } } }
     },
-    "当前节点 · %@": {
-      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Current node · %@" } } }
+    "代理地址": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Proxy address" } } }
+    },
+    "%@ 的更多操作": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "More actions for %@" } } }
+    },
+    "可更新到 %@": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Version %@ available" } } }
     },
     "订阅和 AI 提供商绑定会保留。": {
       "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Subscriptions and AI Provider bindings will be kept." } } }
@@ -11770,12 +11782,11 @@
       }
     },
     "当前节点" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Current Node"
+            "value" : "Current node"
           }
         },
         "zh-Hans" : {

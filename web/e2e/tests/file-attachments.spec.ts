@@ -50,7 +50,7 @@ test('uploads an ordinary file, sends its metadata, renders it, and restores it 
     body: JSON.stringify({ code: 0, models: { availableModels: [{ modelId: 'e2e-model', name: 'E2E Model' }], currentModelId: 'e2e-model' }, thoughtLevels: { availableThoughtLevels: [], currentThoughtLevelId: '' } }),
   }))
   await page.route('**/api/v1/ai-provider/version**', route => route.fulfill({
-    status: 200, contentType: 'application/json', body: JSON.stringify({ code: 0 }),
+    status: 200, contentType: 'application/json', body: JSON.stringify({ code: 0, version: 'v1.0.0' }),
   }))
   await page.route('**/api/v1/job/create', route => route.fulfill({
     status: 200, contentType: 'application/json', body: JSON.stringify({ jobId: jobID, status: 'created', createdAt: Date.now() }),
@@ -86,6 +86,8 @@ test('uploads an ordinary file, sends its metadata, renders it, and restores it 
   await expect(homeComposer.locator('.configuration-picker-menu').getByRole('button', { name: 'E2E Model' })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(homeComposer.locator('.chat-input-actions .chat-btn').last()).toHaveAttribute('data-testid', 'home-send-button')
+  const usageAfterResources = '.chat-input-actions + .system-stats-rings + [data-testid="ai-provider-usage-card"]'
+  await expect(homeComposer.locator(usageAfterResources)).toContainText('v1.0.0')
 
   const chooser = page.waitForEvent('filechooser')
   await page.getByRole('button', { name: /upload image or file/i }).click()
@@ -115,6 +117,7 @@ test('uploads an ordinary file, sends its metadata, renders it, and restores it 
   await expect(chatComposer.locator('.configuration-picker-menu').getByRole('button', { name: 'E2E Model' })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(chatComposer.locator('.chat-input-actions .chat-btn').last()).toHaveAttribute('data-testid', 'chat-send-button')
+  await expect(chatComposer.locator(usageAfterResources)).toContainText('v1.0.0')
 
   const fileLink = page.getByRole('link', { name: /quartet-e2e-notes.txt/i })
   await expect(fileLink).toHaveAttribute('download', 'quartet-e2e-notes.txt')

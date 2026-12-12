@@ -26,7 +26,6 @@ interface WebHealthProbe {
 
 export interface HomeNavigationProps {
   workspaceId?: string;
-  workspaceTitle?: string;
   workdir?: string;
   refreshKey?: number;
   jobListCache?: JobListCache;
@@ -103,7 +102,6 @@ async function fetchUserSettings(): Promise<{ avatarUrl: string }> {
 
 export function HomeNavigation({
   workspaceId,
-  workspaceTitle,
   workdir = '',
   refreshKey,
   jobListCache,
@@ -261,7 +259,7 @@ export function HomeNavigation({
           ) : (
             <div className="header-logo">
               {navigationMark}
-              <span className="header-logo-text">{workspaceTitle || principal?.user.displayName || 'Quartet'}</span>
+              <span className="header-logo-text">Quartet</span>
               <ConnectionIndicator cache={jobListCache} />
               {localizedBuildTime.full && (
                 <span className="home-build-time" title={`${t('home.buildTime')}: ${buildTime}`} data-testid="home-build-time">

@@ -137,6 +137,9 @@ struct ChatComposerAttachmentButton: View {
 }
 
 struct ChatComposerWorkspaceFooter: View {
+    @Environment(\.conversationWorkspacePickerRequest) private var workspacePickerRequest
+
+    let workspaceID: String?
     let name: String?
     let workdir: String?
     var gitBranch = ""
@@ -172,27 +175,29 @@ struct ChatComposerWorkspaceFooter: View {
     private var workspaceButton: some View {
         Button {
             dismissKeyboard()
-            showsPath = true
+            if let workspacePickerRequest {
+                workspacePickerRequest.wrappedValue = ConversationWorkspacePickerRequest(selectedWorkspaceID: workspaceID)
+            } else {
+                showsPath = true
+            }
         } label: {
             ViewThatFits(in: .horizontal) {
                 workspaceFooterLine(path: path ?? "—")
                     .fixedSize(horizontal: true, vertical: false)
                 workspaceFooterLine(path: abbreviatedPath)
             }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(path == nil)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 7)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(
-            "工作空间，\(name ?? "未指定")，"
-                + "目录，\(path ?? "未指定")"
-                + (gitBranch.isEmpty ? "" : "，Git 分支，\(gitBranch)")
+        .disabled(workspacePickerRequest == nil && path == nil)
+        .accessibilityLabel(AppLanguage.localizedFormat("工作空间，当前为%@", name ?? "—"))
+        .accessibilityValue([path ?? "", gitBranch].filter { !$0.isEmpty }.joined(separator: ", "))
+        .accessibilityHint(
+            (workspacePickerRequest == nil ? "轻点查看完整路径" : "点按选择其他工作空间").localizedForApp
         )
-        .accessibilityHint("轻点查看完整路径".localizedForApp)
         .accessibilityIdentifier("workspace-footer")
         .popover(
             isPresented: $showsPath,
@@ -241,6 +246,12 @@ struct ChatComposerWorkspaceFooter: View {
                     .padding(.vertical, 2)
                     .frame(minHeight: 22)
                     .background(QuartetTheme.accent.opacity(0.1), in: Capsule())
+            }
+            if workspacePickerRequest != nil {
+                Image(systemName: "chevron.down")
+                    .font(.chat(.compact, weight: .bold))
+                    .foregroundStyle(QuartetTheme.secondaryText)
+                    .accessibilityHidden(true)
             }
         }
     }

@@ -894,13 +894,6 @@ export function ChatInput({
               <DurationBadge startedAt={isLoading || roundFinishedAt != null ? roundStartedAt : undefined} endedAt={roundFinishedAt} variant="total" showIcon showZero />
             )}
             <TokenUsageBadge totalTokens={totalTokens} estimated={tokenUsageEstimated} />
-            {usageAIProviderType && (
-              <AIProviderUsageCard
-                aiProviderType={usageAIProviderType}
-                refreshKey={usageRefreshKey}
-              />
-            )}
-            {canReadStats && <SystemStatsRings />}
           </div>
           <div className="chat-input-actions">
             <MessagePresetHistoryMenu
@@ -970,6 +963,13 @@ export function ChatInput({
               </button>
             )}
           </div>
+          {canReadStats && <SystemStatsRings />}
+          {usageAIProviderType && (
+            <AIProviderUsageCard
+              aiProviderType={usageAIProviderType}
+              refreshKey={usageRefreshKey}
+            />
+          )}
           {(workdir || displayWorkdir || workspaceId) && (
             <div
               ref={wsSwitchRef}

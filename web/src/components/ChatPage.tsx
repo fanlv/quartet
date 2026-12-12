@@ -821,7 +821,6 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
     <div className="home-page" data-testid="home-page">
       <HomeNavigation
         workspaceId={workspaceId}
-        workspaceTitle={workspaceTitle}
         workdir={workdir}
         refreshKey={refreshKey}
         jobListCache={taskList.cache}
@@ -1041,13 +1040,6 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
               )}
               <DurationBadge variant="total" showIcon showZero />
               <TokenUsageBadge totalTokens={0} estimated />
-              {selectedAIProvider && (
-                <AIProviderUsageCard
-                  aiProviderType={selectedAIProvider.type}
-                  displayName={selectedAIProvider.display_name}
-                />
-              )}
-              {canReadStats && <SystemStatsRings />}
             </div>
             <div className="chat-input-actions">
               <MessagePresetHistoryMenu
@@ -1108,11 +1100,19 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
                 <SendIcon />
               </button>
             </div>
+            {canReadStats && <SystemStatsRings />}
+            {selectedAIProvider && (
+              <AIProviderUsageCard
+                aiProviderType={selectedAIProvider.type}
+                displayName={selectedAIProvider.display_name}
+              />
+            )}
           </div>
           {selectedAIProvider && (
             <div
               ref={wsSwitchRef}
               className={`workdir-row ${canSwitchWorkspaceInFooter ? 'switchable' : ''}`}
+              data-testid="workspace-footer"
               title={
                 canSwitchWorkspaceInFooter
                   ? '切换工作空间'

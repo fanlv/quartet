@@ -320,13 +320,6 @@ struct NewConversationView: View {
                 configurationControls
                 ChatComposerDurationChip(label: "0ms")
                 ChatComposerTokenChip(totalTokens: 0, tokenUsageEstimated: true)
-                if let aiProvider {
-                    AIProviderUsageStrip(command: aiProvider.type, displayName: aiProviderName)
-                        .id(aiProvider.type)
-                }
-                if model.can("stats.read") {
-                    SystemResourcesCard(placement: .composer)
-                }
 
                 Button {
                     composerFocused = false
@@ -372,11 +365,20 @@ struct NewConversationView: View {
                     .accessibilityLabel(creating ? Text("正在创建…") : Text("发送消息"))
                     .accessibilityIdentifier("new-conversation-create")
                 }
+
+                if model.can("stats.read") {
+                    SystemResourcesCard(placement: .composer)
+                }
+                if let aiProvider {
+                    AIProviderUsageStrip(command: aiProvider.type, displayName: aiProviderName)
+                        .id(aiProvider.type)
+                }
             }
             .simultaneousGesture(TapGesture().onEnded { composerFocused = false })
 
             if let workspace {
                 ChatComposerWorkspaceFooter(
+                    workspaceID: workspace.id,
                     name: workspace.displayName,
                     workdir: workspace.workdir,
                     dismissKeyboard: { composerFocused = false }
@@ -1018,7 +1020,7 @@ struct NewConversationView: View {
     }
 }
 
-/// 首页、任务列表和启动页共用的工作空间弹窗。
+/// 对话、任务列表和启动页共用的工作空间弹窗。
 struct WorkspaceLaunchPicker: View {
     @Environment(\.dismiss) private var dismiss
 

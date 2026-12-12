@@ -903,12 +903,6 @@ struct JobChatView: View {
                         tokenUsageEstimated: chat.tokenUsageEstimated
                     )
 
-                    composerAIProviderUsage
-
-                    if appModel.can("stats.read") {
-                        SystemResourcesCard(placement: .composer)
-                    }
-
                     Button {
                         composerFocused = false
                         loadSentMessageHistory()
@@ -965,11 +959,18 @@ struct JobChatView: View {
                         .accessibilityIdentifier("chat-send")
                     }
                     .id(route.summary.id)
+
+                    if appModel.can("stats.read") {
+                        SystemResourcesCard(placement: .composer)
+                    }
+
+                    composerAIProviderUsage
                 }
                 .simultaneousGesture(TapGesture().onEnded { composerFocused = false })
 
-                if workspaceName != nil || workspaceWorkdir != nil {
+                if route.summary.workspaceId != nil || workspaceWorkdir != nil {
                     ChatComposerWorkspaceFooter(
+                        workspaceID: route.summary.workspaceId,
                         name: workspaceName ?? route.summary.workspaceId,
                         workdir: workspaceWorkdir,
                         gitBranch: gitBranch,

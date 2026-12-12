@@ -601,7 +601,8 @@ test('home resumes the last opened conversation in each workspace', async ({ pag
   }
   await switchWorkspace(lab.workspaceId)
   await expectHomeReady(page)
-  await expect(page.getByTestId('home-header')).toContainText('E2E Conversation Lab')
+  await expect(page.getByTestId('workspace-footer')).toContainText('E2E Conversation Lab')
+  await expect(page.getByTestId('home-header')).not.toContainText('E2E Conversation Lab')
 
   await page.goto(`/?workspaceId=${lab.workspaceId}&jobId=${labChat.jobId}`)
   await expect(header).toContainText('E2E Lab Conversation')

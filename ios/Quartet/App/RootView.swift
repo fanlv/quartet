@@ -128,6 +128,11 @@ private struct MainTabBarInsetKey: EnvironmentKey {
     static let defaultValue: CGFloat = 0
 }
 
+struct ConversationWorkspacePickerRequest: Identifiable {
+    let id = UUID()
+    let selectedWorkspaceID: String?
+}
+
 extension EnvironmentValues {
     /// Height the docked main tab bar covers above the existing bottom safe area, or 0 while hidden.
     /// The tab bar is drawn as an overlay, so scrollable tab content has to reserve this itself.
@@ -135,6 +140,8 @@ extension EnvironmentValues {
         get { self[MainTabBarInsetKey.self] }
         set { self[MainTabBarInsetKey.self] = newValue }
     }
+
+    @Entry var conversationWorkspacePickerRequest: Binding<ConversationWorkspacePickerRequest?>? = nil
 }
 
 extension View {
@@ -163,6 +170,7 @@ private struct MainView: View {
     @State private var homeSelection: JobsView.HomeSelection?
     @State private var homeWorkspaceOverride: JobsView.HomeScope?
     @State private var homeRestoreAttempt: UInt = 0
+    @State private var workspacePickerRequest: ConversationWorkspacePickerRequest?
     @State private var returningDirectlyHome = false
     @State private var scheduledTasksPath = NavigationPath()
     @State private var taskListSelection: (selection: TaskListSelection, connectionRevision: UInt64)?
@@ -248,8 +256,22 @@ private struct MainView: View {
                 .ignoresSafeArea(.keyboard, edges: .bottom)
         }
         .environment(\.taskListChatID, $taskListChatID)
+        .environment(\.conversationWorkspacePickerRequest, canChooseConversationWorkspace ? $workspacePickerRequest : nil)
         .onChange(of: taskListChatID) { _, jobID in
             if jobID != nil { presentsTaskList = true }
+        }
+        .sheet(item: $workspacePickerRequest) { request in
+            WorkspaceLaunchPicker(
+                workspaces: model.workspaces,
+                selectedWorkspaceID: request.selectedWorkspaceID,
+                accessibilityIdentifierPrefix: "home-workspace-"
+            ) { workspaceID in
+                guard workspacePickerRequest?.id == request.id, canChooseConversationWorkspace, let workspaceID,
+                      workspaceID != request.selectedWorkspaceID else { return }
+                openWorkspaceHome(workspaceID)
+            }
+            .presentationDetents([.medium, .large])
+            .quartetSheetStyle()
         }
         .sheet(isPresented: $presentsTaskList, onDismiss: taskListDismissed) {
             TaskListSheet(
@@ -281,11 +303,15 @@ private struct MainView: View {
             if let destination {
                 taskListSelection = nil
                 presentsTaskList = false
+                workspacePickerRequest = nil
                 jobsPath = [.taskPush(destination)]
                 selectedTab = 0
             } else if case .taskPush = jobsPath.first {
                 jobsPath = []
             }
+        }
+        .onChange(of: model.connectionRevision) { _, _ in
+            workspacePickerRequest = nil
         }
         .onChange(of: model.chatFileImportRevision, initial: true) { _, _ in
             guard !model.importedChatAttachments.isEmpty else { return }
@@ -309,6 +335,22 @@ private struct MainView: View {
             workspaceID: model.selectedWorkspaceID,
             hidesScheduledJobs: model.hideScheduledJobs
         )
+    }
+
+    private var canChooseConversationWorkspace: Bool {
+        guard let account = model.conversationHomeAccount,
+              model.can("workspace.read"), !model.workspaces.isEmpty else { return false }
+        return homeSelection?.scope.account != account || homeSelection?.isCreating != true
+    }
+
+    private func openWorkspaceHome(_ workspaceID: String) {
+        guard let account = model.conversationHomeAccount,
+              model.workspaces.contains(where: { $0.id == workspaceID }) else { return }
+        let scope = JobsView.HomeScope(account: account, workspaceID: workspaceID)
+        model.rememberConversationHomeWorkspace(workspaceID)
+        homeWorkspaceOverride = scope
+        if homeSelection?.scope != scope { homeSelection = nil }
+        openJobsPath([])
     }
 
     private func selectFromTaskList(_ selection: TaskListSelection) {
