@@ -25,6 +25,7 @@ import (
 	acpprobe "github.com/fanlv/quartet/backend/services/aiprovider/probe"
 	"github.com/fanlv/quartet/backend/services/auth"
 	"github.com/fanlv/quartet/backend/types/consts"
+	typepath "github.com/fanlv/quartet/backend/types/path"
 	"github.com/hertz-contrib/cors"
 	http2config "github.com/hertz-contrib/http2/config"
 	http2factory "github.com/hertz-contrib/http2/factory"
@@ -33,17 +34,13 @@ import (
 const (
 	// defaultHTTPAddr is the plaintext default when no TLS certs are present.
 	defaultHTTPAddr = "0.0.0.0:8090"
-	// localHTTPAddr stays loopback-only for the TLS companion listener used by
-	// quartet-cli and local scripts.
-	localHTTPAddr = "127.0.0.1:8090"
 	// defaultHTTPSAddr is the default when TLS certs are present. It binds all
 	// interfaces so the UI is reachable by domain (matching the previous vite
 	// front-end behaviour on 443).
 	defaultHTTPSAddr = "0.0.0.0:443"
 
-	defaultCertsDir = "certs"
-	certFileName    = "cert.pem"
-	keyFileName     = "key.pem"
+	certFileName = "cert.pem"
+	keyFileName  = "key.pem"
 )
 
 const httpShutdownTimeout = 5 * time.Second
@@ -89,14 +86,6 @@ func (lc listenConfig) scheme() string {
 	return "http"
 }
 
-// certsDir returns the directory that may hold cert.pem/key.pem.
-func certsDir() string {
-	if v := strings.TrimSpace(os.Getenv(consts.EnvKeyCertsDir)); v != "" {
-		return v
-	}
-	return defaultCertsDir
-}
-
 // resolveListen decides the final bind address and whether to enable TLS.
 //
 //   - certs present → load them and default the address to 0.0.0.0:443
@@ -109,7 +98,10 @@ func certsDir() string {
 // fails to load is a hard error (never a silent downgrade to HTTP) so operators
 // aren't fooled into thinking HTTPS is up when it isn't.
 func resolveListenConfig() (listenConfig, error) {
-	dir := certsDir()
+	dir, err := typepath.WebCertsDir()
+	if err != nil {
+		return listenConfig{}, fmt.Errorf("resolve TLS certificate directory: %w", err)
+	}
 	certPath := filepath.Join(dir, certFileName)
 	keyPath := filepath.Join(dir, keyFileName)
 
@@ -302,17 +294,6 @@ func main() {
 	s := newServer(lc, trustedProxies)
 	registerRoutes(s, h)
 
-	// When TLS is active on the public address, additionally serve plaintext
-	// HTTP on loopback so local tooling (quartet-cli, workflow shell scripts)
-	// can reach the API without TLS/cert juggling. Without this, the cert
-	// deployment leaves local clients no working address: 443 needs a valid
-	// hostname/cert, and 8090 is dark.
-	var local *server.Hertz
-	if lc.tlsCfg != nil {
-		local = newServer(listenConfig{addr: localHTTPAddr}, trustedProxies)
-		registerRoutes(local, h)
-	}
-
 	// Pre-bind probe: reserve the TCP port BEFORE starting any background
 	// worker (scheduler, ACP reaper, IM listeners) so a duplicate-process
 	// launch fails fast with a clear error instead of silently running its
@@ -400,34 +381,6 @@ func main() {
 		return
 	}
 
-	// Start the loopback plaintext companion listener (constructed above).
-	// Non-fatal: if 127.0.0.1:8090 is unavailable the public TLS server keeps
-	// working and only local tooling loses its shortcut — log loudly instead
-	// of failing startup.
-	if local != nil {
-		localErr := make(chan error, 1)
-		go func() {
-			defer func() {
-				if r := recover(); r != nil {
-					localErr <- fmt.Errorf("local HTTP server panic: %v\n%s", r, debug.Stack())
-				}
-			}()
-			localErr <- local.Engine.Run()
-		}()
-		if err := waitForListenReady(ctx, localHTTPAddr, 5*time.Second, localErr); err != nil {
-			logger.Errorf(ctx, "local loopback HTTP listener on %s unavailable: %v (quartet-cli and local scripts cannot reach the API without it)", localHTTPAddr, err)
-		} else {
-			logger.Infof(ctx, "Local loopback HTTP listener is running on http://%s (for quartet-cli / local scripts)", localHTTPAddr)
-		}
-		// Surface a mid-run exit of the local listener. During normal shutdown
-		// ctx is already cancelled, so the expected Run() return stays quiet.
-		go func() {
-			if err := <-localErr; err != nil && ctx.Err() == nil {
-				logger.Errorf(ctx, "local loopback HTTP server exited: %v", err)
-			}
-		}()
-	}
-
 	// Start the idle reaper to periodically close unused ACP connections,
 	// preventing unbounded subprocess memory growth.
 	stopReaper := acpaiProvider.StartIdleReaper()
@@ -465,11 +418,6 @@ func main() {
 	defer httpShutdownCancel()
 	if err := s.Shutdown(httpShutdownCtx); err != nil {
 		logger.Errorf(ctx, "Server shutdown error: %v", err)
-	}
-	if local != nil {
-		if err := local.Shutdown(httpShutdownCtx); err != nil {
-			logger.Errorf(ctx, "Local loopback server shutdown error: %v", err)
-		}
 	}
 
 	// Stop all running jobs so their goroutines can save final state and exit cleanly.
@@ -515,9 +463,7 @@ func newServer(lc listenConfig, trustedProxies []*net.IPNet) *server.Hertz {
 	// tabs open: under HTTP/1.1 every tab's SSE stream pins one of the six
 	// sockets Chrome allows per origin, and tab seven then blocks on its very
 	// first document request. HTTP/2 multiplexes all of them onto one
-	// connection. Registered only in the TLS branch — browsers negotiate h2
-	// through ALPN, and the loopback plaintext listener has no TLS handshake to
-	// negotiate on (quartet-cli speaks HTTP/1.1 there, which is fine).
+	// connection. Browsers negotiate h2 through ALPN on the TLS listener.
 	if lc.tlsCfg != nil {
 		opts = append(opts, server.WithTLS(lc.tlsCfg), server.WithALPN(true))
 	}

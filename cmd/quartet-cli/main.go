@@ -27,7 +27,7 @@
 //     workflow; it creates a job).
 //
 // Connection:
-//   - Base URL: $QUARTET_BASE_URL (default http://127.0.0.1:8090)
+//   - Base URL: $QUARTET_BASE_URL, or automatic loopback discovery (HTTPS 443, then HTTP 8090).
 //   - Auth: use `quartet-cli auth login`; the session is stored per base URL.
 //
 // Per the repo convention, every error is printed in full — nothing is hidden.
@@ -64,7 +64,7 @@ Run "quartet-cli <group> -h" for a group's commands, or
 "quartet-cli workflow <command> -h" for command-specific flags.
 
 Environment:
-  QUARTET_BASE_URL   Backend base URL (default http://127.0.0.1:8090)
+  QUARTET_BASE_URL   Backend base URL (default: probe loopback HTTPS 443, then HTTP 8090)
 `
 
 func main() {

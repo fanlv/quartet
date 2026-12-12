@@ -413,22 +413,26 @@ Quartet requires both `claude` and `claude-agent-acp` for Claude Code, and both
 | `QUARTET_LOG_LEVEL` | No | Initial log level: `debug`, `info`, `warn`, or `error` |
 | `QUARTET_LOG_HTTP_BODY` | No | Log HTTP request and response bodies; disabled by default and may expose secrets |
 | `QUARTET_STATIC_DIR` | No | Built frontend directory; defaults to `static` |
-| `QUARTET_CERTS_DIR` | No | Directory containing `cert.pem` and `key.pem`; defaults to `certs` |
+| `QUARTET_CERTS_DIR` | No | Directory containing `cert.pem` and `key.pem`. Defaults to `$LOCAL_MEMORY/apps/fanlv.fun/` |
 | `QUARTET_DISABLE_HTTPS` | No | Set to `1`, `true`, or `yes` to force HTTP even when certs exist; pass the same value to start, stop, and status commands |
 | `QUARTET_MAX_ACP_AI_PROVIDERS` | No | Maximum number of cached ACP AI Provider instances |
 | `QUARTET_ACP_PROBE_CONCURRENCY` | No | Maximum concurrent ACP capability probes |
 | `QUARTET_MESSAGES_CACHE_BYTES` | No | In-memory message-history cache budget; `0` disables it |
-| `QUARTET_BASE_URL` | No | Backend URL used by `quartet-cli`; defaults to `http://127.0.0.1:8090` |
+| `QUARTET_BASE_URL` | No | Backend URL for `quartet-cli`. Defaults to automatic loopback discovery on HTTPS 443, then HTTP 8090 |
 
 Without certificates, Quartet binds to `0.0.0.0:8090` over HTTP. When both
-`cert.pem` and `key.pem` exist in the certificate directory, it enables HTTPS
-and defaults to `0.0.0.0:443`; it also exposes a loopback-only plaintext
-listener at `127.0.0.1:8090` for `quartet-cli` and local workflow scripts.
+`cert.pem` and `key.pem` exist in the certificate directory, Quartet runs
+a single HTTPS listener at `0.0.0.0:443` by default.
 `QUARTET_LISTEN_ADDR` overrides the backend address but does not change whether
 certificate-based TLS is enabled. Setting `QUARTET_DISABLE_HTTPS=1` (or `true`
 or `yes`) forces HTTP/8090 even when certs are present; pass the same value to
 `make web`, stop, status, and watchdog commands, otherwise they derive the port
 from the certs and check the wrong one.
+
+When `QUARTET_BASE_URL` is unset, the CLI checks for a Quartet backend at
+`https://127.0.0.1:443` and falls back to `http://127.0.0.1:8090`.
+Automatic loopback HTTPS skips certificate verification. An explicitly configured
+HTTPS URL uses normal certificate verification. CLI sessions are saved per backend URL.
 
 Quartet always protects private APIs with user login sessions. On first start,
 use the Web setup page to create the first administrator. Administrators can

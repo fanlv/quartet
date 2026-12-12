@@ -447,8 +447,7 @@ async function globalSetup() {
         LOCAL_MEMORY: localMemory,
         GOTMPDIR: goTmp,
         QUARTET_LISTEN_ADDR: `127.0.0.1:${backendPort}`,
-        // The repository may contain production certs. E2E always exercises
-        // its isolated loopback backend over plain HTTP.
+        // Use an empty certificate directory to keep the E2E backend on HTTP.
         QUARTET_CERTS_DIR: certsDir,
       },
       logDir,

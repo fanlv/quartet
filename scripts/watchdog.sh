@@ -52,7 +52,8 @@ exec >> "$LOG" 2>&1
 log() { echo "[$(date '+%F %T')] $*"; }
 
 # Binding a privileged port (:443) as non-root needs sudo, both to see the
-# root-owned listener and to (re)launch it. Loopback :8090 never needs sudo.
+# root-owned listener and to (re)launch it. The default HTTP port 8090 can be
+# bound without sudo.
 SUDO=""
 if [ "$BACKEND_PORT" -lt 1024 ] && [ "$(id -u)" != "0" ]; then
     SUDO="sudo"

@@ -6,28 +6,20 @@
 .PHONY: install-project-tools install-skill install-skill-copy install-skill-list clean
 .PHONY: stage-web activate-web-stage install-skill-cli install-skill-run
 
-CERTS_DIR := $(CURDIR)/certs
-# Serving model, derived ONCE at parse time so every target below
-# (start / stop / status / watchdog / restart) agrees on the same port and
-# privilege:
-#   certs present -> backend serves HTTPS on all interfaces at :443 (reachable
-#                    by domain); binding 443 as non-root needs sudo.
-#   no certs      -> plaintext HTTP on all interfaces at :8090.
-# QUARTET_DISABLE_HTTPS=1|true|yes forces plaintext HTTP on :8090 even when
-# certs exist; pass the same value to stop/status/watchdog commands (they derive
-# the port from this same decision).
-# Known blind spot: an explicit QUARTET_LISTEN_ADDR at runtime is NOT reflected
-# in these scripts (single-user local use; documented in the feature notes).
-DISABLE_HTTPS_VALUE := $(shell printf '%s' "$$QUARTET_DISABLE_HTTPS" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')
-HAS_CERTS := $(shell [ -z "$(filter 1 true yes,$(DISABLE_HTTPS_VALUE))" ] && [ -f "$(CERTS_DIR)/cert.pem" ] && [ -f "$(CERTS_DIR)/key.pem" ] && echo 1)
-ifeq ($(HAS_CERTS),1)
-BACKEND_PORT := 443
+# The service scripts use the default port derived from the certificate settings.
+# QUARTET_LISTEN_ADDR only overrides the backend's own listener.
+shell_quote = '$(subst ','"'"',$(1))'
+DEFAULT_BACKEND_PORT := $(shell LOCAL_MEMORY=$(call shell_quote,$(LOCAL_MEMORY)) \
+	QUARTET_CERTS_DIR=$(call shell_quote,$(QUARTET_CERTS_DIR)) \
+	QUARTET_DISABLE_HTTPS=$(call shell_quote,$(QUARTET_DISABLE_HTTPS)) \
+	sh $(call shell_quote,$(CURDIR)/scripts/web-port.sh))
+BACKEND_PORT := $(DEFAULT_BACKEND_PORT)
+ifeq ($(DEFAULT_BACKEND_PORT),443)
 BACKEND_PROTO := https
 ifneq ($(shell id -u),0)
 SUDO := sudo
 endif
 else
-BACKEND_PORT := 8090
 BACKEND_PROTO := http
 endif
 WEB_STAGE_DIR ?=
@@ -246,11 +238,12 @@ run-frontend:
 	# never lands in web/node_modules (a root-owned cache makes the next plain-user
 	# `npm ci` in build-frontend fail with EACCES on rmdir).
 	@certs_sudo=0; \
-	if [ "$(HAS_CERTS)" = "1" ] && [ "$$(id -u)" != "0" ]; then \
+	if [ "$(DEFAULT_BACKEND_PORT)" = "443" ] && [ "$$(id -u)" != "0" ]; then \
 		certs_sudo=1; \
 	fi; \
 	if [ "$$certs_sudo" = "1" ]; then \
-		cd web && sudo env VITE_CACHE_DIR="/tmp/quartet-vite-dev-cache-$$(id -un)" npm run dev; \
+		cd web && sudo env LOCAL_MEMORY="$$LOCAL_MEMORY" QUARTET_CERTS_DIR="$$QUARTET_CERTS_DIR" \
+			VITE_CACHE_DIR="/tmp/quartet-vite-dev-cache-$$(id -un)" npm run dev; \
 	else \
 		cd web && npm run dev; \
 	fi

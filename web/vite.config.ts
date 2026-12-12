@@ -5,15 +5,18 @@ import path from 'path'
 import { fileURLToPath } from 'url'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const certPath = path.resolve(__dirname, '../certs/cert.pem')
-const keyPath = path.resolve(__dirname, '../certs/key.pem')
+const localMemory = process.env.LOCAL_MEMORY?.trim()
+const certsDir = process.env.QUARTET_CERTS_DIR?.trim()
+  || (localMemory ? path.join(localMemory, 'apps', 'fanlv.fun') : '')
+const certPath = path.resolve(__dirname, '..', certsDir, 'cert.pem')
+const keyPath = path.resolve(__dirname, '..', certsDir, 'key.pem')
 const disableHTTPS = ['1', 'true', 'yes'].includes((process.env.QUARTET_DISABLE_HTTPS ?? '').trim().toLowerCase())
-const hasCerts = !disableHTTPS && fs.existsSync(certPath) && fs.existsSync(keyPath)
 const e2eBackendURL = process.env.VITE_E2E_BACKEND_URL?.trim()
 const e2ePortRaw = process.env.VITE_E2E_PORT?.trim()
 const viteCacheDir = process.env.VITE_CACHE_DIR?.trim()
 const buildOutDir = process.env.VITE_BUILD_OUT_DIR?.trim() || '../static'
 const isE2EMode = Boolean(e2eBackendURL || e2ePortRaw)
+const hasCerts = !isE2EMode && !disableHTTPS && certsDir !== '' && fs.existsSync(certPath) && fs.existsSync(keyPath)
 const e2ePort = (() => {
   if (!e2ePortRaw) {
     return undefined
@@ -25,7 +28,7 @@ const e2ePort = (() => {
   return port
 })()
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
   plugins: [react()],
   ...(viteCacheDir ? { cacheDir: viteCacheDir } : {}),
   // Production build (`vite build`) output. The backend serves this directory
@@ -44,7 +47,7 @@ export default defineConfig({
     headers: {
       'Cache-Control': 'no-store',
     },
-    ...(!isE2EMode && hasCerts && {
+    ...(command === 'serve' && hasCerts && {
       https: {
         key: fs.readFileSync(keyPath),
         cert: fs.readFileSync(certPath),
@@ -52,7 +55,7 @@ export default defineConfig({
     }),
     allowedHosts: ['.fanlv.fun'],
     fs: {
-      deny: ['.env', '.env.*', '*.{crt,pem}', '*.key', '**/.git/**', '/etc/**', '**/certs/**'],
+      deny: ['.env', '.env.*', '*.{crt,pem}', '*.key', '**/.git/**', '/etc/**'],
     },
     proxy: {
       '^/api/v1/terminal/': {
@@ -67,4 +70,4 @@ export default defineConfig({
       },
     },
   },
-})
+}))

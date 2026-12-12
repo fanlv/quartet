@@ -61,7 +61,6 @@ xcuserdata/
 .gocache/*
 
 # Private keys and certificates
-certs/
 *.pem
 *.key
 *.p12

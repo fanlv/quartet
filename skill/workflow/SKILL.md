@@ -47,11 +47,11 @@ bash <skill_dir>/build.sh   # 产出 <skill_dir>/bin/quartet-cli
 
 | 变量 | 说明 | 默认 |
 |---|---|---|
-| `QUARTET_BASE_URL` | 后端地址 | `http://127.0.0.1:8090` |
+| `QUARTET_BASE_URL` | 后端地址 | 先探测本机 HTTPS 443，再尝试 HTTP 8090 |
 
 鉴权规则：
 - 首次使用先运行 `quartet-cli auth login --username <用户名>`，密码从终端安全输入。
-- CLI 按 `QUARTET_BASE_URL` 保存服务端登录 Cookie 和 CSRF 凭证，后续命令自动携带。
+- CLI 按实际后端地址保存登录 Cookie 和 CSRF 凭证，后续命令自动携带。
 - 用 `quartet-cli auth me` 查看当前登录用户；用 `quartet-cli auth logout` 退出。
 - `401` 表示登录会话不存在或已被撤销，需要重新登录；`403` 表示当前角色缺少该操作所需权限。
 

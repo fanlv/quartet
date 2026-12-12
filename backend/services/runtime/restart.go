@@ -12,6 +12,9 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/fanlv/quartet/backend/types/consts"
+	typepath "github.com/fanlv/quartet/backend/types/path"
 )
 
 const WebRestartLogPath = "/tmp/quartet-web-restart.log"
@@ -42,6 +45,10 @@ func RestartWeb(_ context.Context) error {
 	}
 	if strings.TrimSpace(os.Getenv("LOCAL_MEMORY")) == "" {
 		return fmt.Errorf("LOCAL_MEMORY environment variable is not set")
+	}
+	certsDir, err := typepath.WebCertsDir()
+	if err != nil {
+		return fmt.Errorf("resolve Web certificate directory: %w", err)
 	}
 
 	binDir := filepath.Join(repoRoot, "bin")
@@ -94,8 +101,9 @@ func RestartWeb(_ context.Context) error {
 	checkEnv := replaceEnv(os.Environ(), map[string]string{
 		"LOCAL_MEMORY":          checkMemory,
 		"QUARTET_STARTUP_CHECK": "1",
-		"QUARTET_LISTEN_ADDR":   checkAddr,
-		"QUARTET_STATIC_DIR":    filepath.Join(stageDir, "static"),
+		consts.EnvKeyCertsDir:   certsDir,
+		consts.EnvKeyListenAddr: checkAddr,
+		consts.EnvKeyStaticDir:  filepath.Join(stageDir, "static"),
 	})
 	if err := runReleaseCommand(
 		checkCtx, logFile, repoRoot, checkEnv, filepath.Join(stageDir, "quartet-web"),

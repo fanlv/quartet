@@ -54,6 +54,10 @@ func cmdAuthLogin(args []string) error {
 	if fs.NArg() != 0 {
 		return fmt.Errorf("auth login takes no positional arguments")
 	}
+	client := newAnonymousClient()
+	if client.initErr != nil {
+		return client.initErr
+	}
 	if strings.TrimSpace(*username) == "" {
 		fmt.Fprint(os.Stderr, "Username: ")
 		if _, err := fmt.Fscanln(os.Stdin, username); err != nil {
@@ -66,8 +70,6 @@ func cmdAuthLogin(args []string) error {
 	if err != nil {
 		return fmt.Errorf("read password: %w", err)
 	}
-	client := newClient()
-	client.credentialErr = nil
 	raw, err := json.Marshal(model.LoginRequest{Username: *username, Password: string(password)})
 	if err != nil {
 		return err
@@ -125,11 +127,12 @@ func cmdAuthLogout(args []string) error {
 		return fmt.Errorf("auth logout takes no arguments")
 	}
 	client := newClient()
-	requestErr := func() error {
-		_, err := client.do(context.Background(), http.MethodPost, "/api/v1/auth/logout", nil)
-		return err
-	}()
-	if err := saveStoredSession(client.baseURL, storedSession{}); err != nil {
+	_, requestErr := client.do(context.Background(), http.MethodPost, "/api/v1/auth/logout", nil)
+	baseURLs := []string{client.baseURL}
+	if client.baseURL == "" {
+		baseURLs = localBackendURLs
+	}
+	if err := clearStoredSessions(baseURLs); err != nil {
 		return err
 	}
 	if requestErr != nil {

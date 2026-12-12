@@ -341,18 +341,20 @@ Claude Code 要求后端的 `PATH` 中同时能找到 `claude` 和 `claude-agent
 | `QUARTET_LOG_LEVEL` | 否 | 初始日志级别：`debug`、`info`、`warn` 或 `error` |
 | `QUARTET_LOG_HTTP_BODY` | 否 | 记录 HTTP 请求和响应正文；默认关闭，可能暴露密钥 |
 | `QUARTET_STATIC_DIR` | 否 | 构建后的前端目录，默认为 `static` |
-| `QUARTET_CERTS_DIR` | 否 | 存放 `cert.pem` 和 `key.pem` 的目录，默认为 `certs` |
+| `QUARTET_CERTS_DIR` | 否 | 存放 `cert.pem` 和 `key.pem` 的目录，默认为 `$LOCAL_MEMORY/apps/fanlv.fun/` |
 | `QUARTET_DISABLE_HTTPS` | 否 | 设为 `1`、`true` 或 `yes` 时即使证书存在也强制使用 HTTP；启停和状态命令需传入相同取值 |
 | `QUARTET_MAX_ACP_AI_PROVIDERS` | 否 | ACP AI 提供商实例缓存上限 |
 | `QUARTET_ACP_PROBE_CONCURRENCY` | 否 | ACP 能力探测最大并发数 |
 | `QUARTET_MESSAGES_CACHE_BYTES` | 否 | 消息历史内存缓存预算；设为 `0` 可关闭 |
-| `QUARTET_BASE_URL` | 否 | `quartet-cli` 使用的后端地址，默认 `http://127.0.0.1:8090` |
+| `QUARTET_BASE_URL` | 否 | `quartet-cli` 使用的后端地址，默认先探测本机 HTTPS 443，再尝试 HTTP 8090 |
 
 没有证书时，Quartet 默认通过 HTTP 监听 `0.0.0.0:8090`。证书目录中同时存在
-`cert.pem` 和 `key.pem` 时，会启用 HTTPS 并默认监听 `0.0.0.0:443`，同时在
-`127.0.0.1:8090` 提供仅本机可访问的明文监听，供 `quartet-cli` 和本地工作流脚本调用。
+`cert.pem` 和 `key.pem` 时，Quartet 只启动一个 HTTPS 监听，默认地址为 `0.0.0.0:443`。
 `QUARTET_LISTEN_ADDR` 可以覆盖后端地址，但不会改变是否根据证书启用 TLS。
 设置 `QUARTET_DISABLE_HTTPS=1`（或 `true`、`yes`）时，即使证书存在也强制使用 HTTP/8090；`make web` 的启动、停止、状态和 watchdog 命令需要传入相同取值，否则会按证书推导端口而检查错误端口。
+
+CLI 默认探测 `https://127.0.0.1:443` 上的 Quartet 后端，不可用时尝试 `http://127.0.0.1:8090`。
+自动探测到的本机 HTTPS 连接跳过证书校验，显式设置的 HTTPS 地址使用正常证书校验。CLI 按实际后端地址保存会话。
 
 Quartet 始终使用用户登录会话保护私有 API。首次启动时，在 Web 初始化页创建首个管理员。后续由管理员在设置中创建用户和分配角色。Web、iOS 和 `quartet-cli` 均通过 Cookie 登录，不再使用共享 Token。完整边界请查看[权限与访问控制文档](docs/arch/permissions/README.md)。
 

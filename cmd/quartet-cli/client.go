@@ -3,7 +3,9 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -18,14 +20,14 @@ import (
 	"github.com/fanlv/quartet/backend/types/model"
 )
 
-const defaultBaseURL = "http://127.0.0.1:8090"
+var localBackendURLs = []string{"https://127.0.0.1:443", "http://127.0.0.1:8090"}
 
-// client talks to the Quartet web backend's graph-workflow API.
+// client talks to the Quartet web backend's API.
 type client struct {
 	baseURL       string
 	sessionCookie string
 	csrfToken     string
-	credentialErr error
+	initErr       error
 	http          *http.Client
 }
 
@@ -38,20 +40,85 @@ type sessionStore struct {
 }
 
 func newClient() *client {
-	base := strings.TrimRight(os.Getenv("QUARTET_BASE_URL"), "/")
-	if base == "" {
-		base = defaultBaseURL
+	c := newAnonymousClient()
+	if c.initErr != nil {
+		return c
 	}
-	stored, err := loadStoredSession(base)
-	return &client{baseURL: base, sessionCookie: stored.Cookie, csrfToken: stored.CSRFToken, credentialErr: err, http: &http.Client{Timeout: 30 * time.Second}}
+	stored, err := loadStoredSession(c.baseURL)
+	c.sessionCookie = stored.Cookie
+	c.csrfToken = stored.CSRFToken
+	c.initErr = err
+	return c
+}
+
+func newAnonymousClient() *client {
+	c := &client{
+		baseURL: strings.TrimRight(os.Getenv("QUARTET_BASE_URL"), "/"),
+		http:    &http.Client{Timeout: 30 * time.Second},
+	}
+	if c.baseURL != "" {
+		return c
+	}
+
+	// The automatic endpoints are fixed loopback addresses. The server's
+	// certificate may cover its public hostname instead of the loopback IP.
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.Proxy = nil
+	transport.TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
+	c.http.Transport = transport
+	c.http.CheckRedirect = func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}
+	c.baseURL, c.initErr = discoverLocalBackend(c.http)
+	return c
+}
+
+func discoverLocalBackend(httpClient *http.Client) (string, error) {
+	var failures []error
+	for _, baseURL := range localBackendURLs {
+		err := probeLocalBackend(httpClient, baseURL)
+		if err == nil {
+			return baseURL, nil
+		}
+		failures = append(failures, fmt.Errorf("%s: %w", baseURL, err))
+	}
+	return "", fmt.Errorf("no local Quartet backend is available: %w", errors.Join(failures...))
+}
+
+func probeLocalBackend(httpClient *http.Client, baseURL string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, baseURL+"/api/v1/health", nil)
+	if err != nil {
+		return err
+	}
+	resp, err := httpClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("health check returned %s", resp.Status)
+	}
+	var health struct {
+		Status     string `json:"status"`
+		InstanceID string `json:"instanceId"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 8<<10)).Decode(&health); err != nil {
+		return fmt.Errorf("decode health response: %w", err)
+	}
+	if health.Status != "ok" || health.InstanceID == "" {
+		return errors.New("unexpected Quartet health response")
+	}
+	return nil
 }
 
 // do issues a request and returns the raw body. A non-2xx status is turned into
 // an error carrying the full response body, so backend validation/auth errors
 // reach the user verbatim (per the repo "show errors in full" convention).
 func (c *client) do(ctx context.Context, method, path string, body any) ([]byte, error) {
-	if c.credentialErr != nil {
-		return nil, c.credentialErr
+	if c.initErr != nil {
+		return nil, c.initErr
 	}
 	var reader io.Reader
 	if body != nil {
@@ -139,11 +206,22 @@ func saveStoredSession(baseURL string, session storedSession) error {
 	if err != nil {
 		return err
 	}
-	if session.Cookie == "" {
-		delete(store.Sessions, baseURL)
-	} else {
-		store.Sessions[baseURL] = session
+	store.Sessions[baseURL] = session
+	return writeSessionStore(path, store)
+}
+
+func clearStoredSessions(baseURLs []string) error {
+	store, path, err := readSessionStore()
+	if err != nil {
+		return err
 	}
+	for _, baseURL := range baseURLs {
+		delete(store.Sessions, baseURL)
+	}
+	return writeSessionStore(path, store)
+}
+
+func writeSessionStore(path string, store sessionStore) error {
 	raw, err := json.MarshalIndent(store, "", "  ")
 	if err != nil {
 		return err

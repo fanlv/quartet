@@ -93,6 +93,18 @@ func LocalMemoryDir() (string, error) {
 	return filepath.Clean(root), nil
 }
 
+// WebCertsDir returns the directory containing the Web server's certificate and key.
+func WebCertsDir() (string, error) {
+	if dir := strings.TrimSpace(os.Getenv(consts.EnvKeyCertsDir)); dir != "" {
+		return filepath.Abs(dir)
+	}
+	root, err := LocalMemoryDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(root, "apps", "fanlv.fun"), nil
+}
+
 // QuartetDir returns {LOCAL_MEMORY}/quartet/, the root of Quartet-owned files.
 func QuartetDir() (string, error) {
 	root, err := LocalMemoryDir()

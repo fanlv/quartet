@@ -55,7 +55,7 @@
 - **用 `make web` 重启当前后端，由用户手动执行。** 重启会中断正在运行的 ACP 会话。
 - `stage-web` 和 `activate-web-stage` 仅供 `backend/services/runtime` 的设置页重启流程调用。候选版本通过启动自检后才会提升，失败时回滚。
 - `make web-watch` 启动独立 watchdog，只在后端端口空闲时拉起服务。`make web-stop` 停止后端和 watchdog，`make backend-stop` 只停止后端，`make web-watch-stop` 只停止 watchdog。状态和日志命令见服务命令表。 [服务命令](../README.zh-CN.md#服务命令)
-- `LOCAL_MEMORY` 必须是绝对路径。默认 HTTP 监听 `0.0.0.0:8090`。证书目录默认是 `certs/`，同时存在 `cert.pem` 和 `key.pem` 时启用 HTTPS，默认监听 `0.0.0.0:443`，ALPN 优先 `h2` 并支持 HTTP/1.1。TLS 启用时另起 `127.0.0.1:8090` 的明文监听供本地 CLI 和脚本使用。证书加载失败会报错退出。`QUARTET_DISABLE_HTTPS` 设为 `1`、`true` 或 `yes` 时，即使证书存在也强制走 HTTP/8090。
-- `QUARTET_LISTEN_ADDR` 只覆盖后端监听地址。Make 的启停、状态和 watchdog 命令按仓库 `certs/` 推导端口，使用自定义地址时注意两者的差异。
-- macOS `make autostart-install` 通过 launchd 监督 watchdog。`AUTOSTART_SCOPE=agent` 在登录时启动，`daemon` 在开机时启动且装卸需 `sudo`，后端以安装用户身份运行。两种模式互斥。安装时记录 `LOCAL_MEMORY` 和 `PATH`，变更后重装。watchdog 正常停止后，launchd 会在下次登录或开机时再启动它。卸载时使用与安装相同的 scope 执行 `make autostart-uninstall`。 [自启脚本](../scripts/autostart.sh)
+- `LOCAL_MEMORY` 必须是绝对路径。默认证书目录为 `$LOCAL_MEMORY/apps/fanlv.fun/`，可用 `QUARTET_CERTS_DIR` 覆盖。同时存在 `cert.pem` 和 `key.pem` 时，后端只启动一个 HTTPS 监听，默认地址为 `0.0.0.0:443`，ALPN 优先 `h2` 并支持 HTTP/1.1。证书加载失败会报错退出。缺少证书或将 `QUARTET_DISABLE_HTTPS` 设为 `1`、`true` 或 `yes` 时，默认通过 HTTP 监听 `0.0.0.0:8090`。
+- `QUARTET_LISTEN_ADDR` 只覆盖后端监听地址。Make 的启停、状态和 watchdog 命令根据证书目录与 `QUARTET_DISABLE_HTTPS` 推导默认端口。
+- macOS `make autostart-install` 通过 launchd 监督 watchdog。`AUTOSTART_SCOPE=agent` 在登录时启动，`daemon` 在开机时启动且装卸需 `sudo`，后端以安装用户身份运行。两种模式互斥。安装时记录 `LOCAL_MEMORY`、证书设置和 `PATH`，变更后重装。watchdog 正常停止后，launchd 会在下次登录或开机时再启动它。卸载时使用与安装相同的 scope 执行 `make autostart-uninstall`。 [自启脚本](../scripts/autostart.sh)
 - macOS 构建优先使用稳定签名，可用 `QUARTET_SIGN_IDENTITY` 指定身份。缺少可用身份时构建会告警。首次部署或更换身份后，按需为 `bin/quartet-web` 重新授予目录访问权限。 [签名脚本](../scripts/codesign-darwin.sh)

@@ -14,7 +14,7 @@ Quartet 通过加密的 HTTP/2 连接向 APNs 提交可见提醒，发送端使�
 
 - APNs `.p8` 私钥默认放在 `$LOCAL_MEMORY/var/quartet/secrets/apns/`，由后端运行账号持有。macOS 和 Linux 上使用 `0700` 目录权限和 `0600` 文件权限。APNs 部署配置只记录 Team ID、Key ID、Bundle ID、环境和私钥路径，也可以指向 `LOCAL_MEMORY` 之外受保护的密钥文件。 [Apple 私钥管理](https://developer.apple.com/help/account/keys/create-a-private-key/)
 - 设备令牌和待投递记录保存到 `$LOCAL_MEMORY/var/quartet/state/apns/`，归当前实例管理。Git、跨机器同步和普通配置导出均排除凭据目录与投递状态目录。备份私钥时使用独立的加密备份，解密凭据保存在另一处。
-- 后端用 `.p8` 签发 APNs 认证令牌。Quartet 为客户端提供 HTTPS 所用的 `cert.pem` 和 `key.pem` 由 `QUARTET_CERTS_DIR` 配置。 [现有 HTTPS 配置](../../README.zh-CN.md#配置)
+- 后端用 `.p8` 签发 APNs 认证令牌。Quartet 默认从 `$LOCAL_MEMORY/apps/fanlv.fun/` 读取用于 HTTPS 的 `cert.pem` 和 `key.pem`，可用 `QUARTET_CERTS_DIR` 覆盖。 [现有 HTTPS 配置](../../README.zh-CN.md#配置)
 
 ## 从登录到打开提醒
 
