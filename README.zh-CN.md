@@ -342,16 +342,19 @@ Claude Code 要求后端的 `PATH` 中同时能找到 `claude` 和 `claude-agent
 | `QUARTET_LOG_HTTP_BODY` | 否 | 记录 HTTP 请求和响应正文；默认关闭，可能暴露密钥 |
 | `QUARTET_STATIC_DIR` | 否 | 构建后的前端目录，默认为 `static` |
 | `QUARTET_CERTS_DIR` | 否 | 存放 `cert.pem` 和 `key.pem` 的目录，默认为 `$LOCAL_MEMORY/apps/fanlv.fun/` |
-| `QUARTET_DISABLE_HTTPS` | 否 | 设为 `1`、`true` 或 `yes` 时即使证书存在也强制使用 HTTP；启停和状态命令需传入相同取值 |
+| `QUARTET_ENABLE_HTTPS` | 否 | 设为 `1`、`true` 或 `yes`，且证书和私钥齐备时启用 HTTPS |
 | `QUARTET_MAX_ACP_AI_PROVIDERS` | 否 | ACP AI 提供商实例缓存上限 |
 | `QUARTET_ACP_PROBE_CONCURRENCY` | 否 | ACP 能力探测最大并发数 |
 | `QUARTET_MESSAGES_CACHE_BYTES` | 否 | 消息历史内存缓存预算；设为 `0` 可关闭 |
 | `QUARTET_BASE_URL` | 否 | `quartet-cli` 使用的后端地址，默认先探测本机 HTTPS 443，再尝试 HTTP 8090 |
 
-没有证书时，Quartet 默认通过 HTTP 监听 `0.0.0.0:8090`。证书目录中同时存在
-`cert.pem` 和 `key.pem` 时，Quartet 只启动一个 HTTPS 监听，默认地址为 `0.0.0.0:443`。
-`QUARTET_LISTEN_ADDR` 可以覆盖后端地址，但不会改变是否根据证书启用 TLS。
-设置 `QUARTET_DISABLE_HTTPS=1`（或 `true`、`yes`）时，即使证书存在也强制使用 HTTP/8090；`make web` 的启动、停止、状态和 watchdog 命令需要传入相同取值，否则会按证书推导端口而检查错误端口。
+`make web` 默认通过 HTTP 监听 `0.0.0.0:8090`。证书目录中同时存在 `cert.pem` 和
+`key.pem` 时，运行 `QUARTET_ENABLE_HTTPS=1 make web` 可启动单个 HTTPS 监听，默认地址为
+`0.0.0.0:443`。缺少任一文件时使用 HTTP。HTTPS 证书加载失败时，启动会报错退出。
+
+`QUARTET_LISTEN_ADDR` 可以覆盖任一协议的监听地址。运行 `make web-status`、`make web-stop`
+和 `make web-watch` 时使用相同的 HTTPS 与证书设置。macOS 上的 `make autostart-install`
+会保存这些设置，用于之后的自启。
 
 CLI 默认探测 `https://127.0.0.1:443` 上的 Quartet 后端，不可用时尝试 `http://127.0.0.1:8090`。
 自动探测到的本机 HTTPS 连接跳过证书校验，显式设置的 HTTPS 地址使用正常证书校验。CLI 按实际后端地址保存会话。

@@ -5,8 +5,9 @@ trim() {
     printf '%s\n' "$1" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//'
 }
 
-case "$(trim "${QUARTET_DISABLE_HTTPS:-}" | tr '[:upper:]' '[:lower:]')" in
-    1|true|yes)
+case "$(trim "${QUARTET_ENABLE_HTTPS:-}" | tr '[:upper:]' '[:lower:]')" in
+    1|true|yes) ;;
+    *)
         echo 8090
         exit 0
         ;;

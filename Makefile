@@ -6,12 +6,12 @@
 .PHONY: install-project-tools install-skill install-skill-copy install-skill-list clean
 .PHONY: stage-web activate-web-stage install-skill-cli install-skill-run
 
-# The service scripts use the default port derived from the certificate settings.
+# The service scripts derive the default port from the HTTPS opt-in and certificate settings.
 # QUARTET_LISTEN_ADDR only overrides the backend's own listener.
 shell_quote = '$(subst ','"'"',$(1))'
 DEFAULT_BACKEND_PORT := $(shell LOCAL_MEMORY=$(call shell_quote,$(LOCAL_MEMORY)) \
 	QUARTET_CERTS_DIR=$(call shell_quote,$(QUARTET_CERTS_DIR)) \
-	QUARTET_DISABLE_HTTPS=$(call shell_quote,$(QUARTET_DISABLE_HTTPS)) \
+	QUARTET_ENABLE_HTTPS=$(call shell_quote,$(QUARTET_ENABLE_HTTPS)) \
 	sh $(call shell_quote,$(CURDIR)/scripts/web-port.sh))
 BACKEND_PORT := $(DEFAULT_BACKEND_PORT)
 ifeq ($(DEFAULT_BACKEND_PORT),443)
@@ -243,6 +243,7 @@ run-frontend:
 	fi; \
 	if [ "$$certs_sudo" = "1" ]; then \
 		cd web && sudo env LOCAL_MEMORY="$$LOCAL_MEMORY" QUARTET_CERTS_DIR="$$QUARTET_CERTS_DIR" \
+			QUARTET_ENABLE_HTTPS="$$QUARTET_ENABLE_HTTPS" \
 			VITE_CACHE_DIR="/tmp/quartet-vite-dev-cache-$$(id -un)" npm run dev; \
 	else \
 		cd web && npm run dev; \
@@ -341,7 +342,7 @@ web-stop:
 
 backend-stop:
 	@echo "🛑 Stopping backend only (watchdog untouched)..."
-	@backend_pid=$$($(SUDO) lsof -tiTCP:$(BACKEND_PORT) -sTCP:LISTEN 2>/dev/null); \
+	@backend_pid=$$($(SUDO) lsof -a -c quartet-web -tiTCP:$(BACKEND_PORT) -sTCP:LISTEN 2>/dev/null); \
 	backend_orphans=""; \
 	for _p in $$(pgrep -x quartet-web 2>/dev/null); do \
 		if [ "$$_p" != "$$backend_pid" ]; then \
@@ -361,15 +362,15 @@ backend-stop:
 		done; \
 	fi; \
 	for _i in 1 2 3 4 5 6 7 8 9 10; do \
-		$(SUDO) lsof -tiTCP:$(BACKEND_PORT) -sTCP:LISTEN >/dev/null 2>&1 || break; \
+		$(SUDO) lsof -a -c quartet-web -tiTCP:$(BACKEND_PORT) -sTCP:LISTEN >/dev/null 2>&1 || break; \
 		sleep 1; \
 	done; \
-	if $(SUDO) lsof -tiTCP:$(BACKEND_PORT) -sTCP:LISTEN >/dev/null 2>&1; then \
+	if $(SUDO) lsof -a -c quartet-web -tiTCP:$(BACKEND_PORT) -sTCP:LISTEN >/dev/null 2>&1; then \
 		echo "⚠️  Backend still bound to port $(BACKEND_PORT) after SIGTERM; sending SIGKILL"; \
 		[ -n "$$backend_pid" ] && $(SUDO) kill -9 "$$backend_pid" 2>/dev/null || true; \
 		sleep 1; \
 	fi; \
-	if $(SUDO) lsof -tiTCP:$(BACKEND_PORT) -sTCP:LISTEN >/dev/null 2>&1; then \
+	if $(SUDO) lsof -a -c quartet-web -tiTCP:$(BACKEND_PORT) -sTCP:LISTEN >/dev/null 2>&1; then \
 		echo "❌ Backend port $(BACKEND_PORT) is still in use"; \
 		exit 1; \
 	fi; \
@@ -377,7 +378,7 @@ backend-stop:
 
 web-status:
 	@echo "📊 Web service status:"
-	@backend_pid=$$($(SUDO) lsof -tiTCP:$(BACKEND_PORT) -sTCP:LISTEN 2>/dev/null); \
+	@backend_pid=$$($(SUDO) lsof -a -c quartet-web -tiTCP:$(BACKEND_PORT) -sTCP:LISTEN 2>/dev/null); \
 	backend_orphans=""; \
 	for _p in $$(pgrep -x quartet-web 2>/dev/null); do \
 		if [ "$$_p" != "$$backend_pid" ]; then backend_orphans="$$backend_orphans $$_p"; fi; \

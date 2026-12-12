@@ -32,11 +32,7 @@ import (
 )
 
 const (
-	// defaultHTTPAddr is the plaintext default when no TLS certs are present.
-	defaultHTTPAddr = "0.0.0.0:8090"
-	// defaultHTTPSAddr is the default when TLS certs are present. It binds all
-	// interfaces so the UI is reachable by domain (matching the previous vite
-	// front-end behaviour on 443).
+	defaultHTTPAddr  = "0.0.0.0:8090"
 	defaultHTTPSAddr = "0.0.0.0:443"
 
 	certFileName = "cert.pem"
@@ -86,44 +82,37 @@ func (lc listenConfig) scheme() string {
 	return "http"
 }
 
-// resolveListen decides the final bind address and whether to enable TLS.
-//
-//   - certs present → load them and default the address to 0.0.0.0:443
-//   - certs absent  → plaintext, default address 0.0.0.0:8090
-//   - QUARTET_DISABLE_HTTPS (1/true/yes) → plaintext even with certs present
-//
-// TLS is coupled ONLY to cert existence unless QUARTET_DISABLE_HTTPS is set:
-// QUARTET_LISTEN_ADDR overrides the default address but never the TLS decision,
-// so a custom address still gets HTTPS when certs exist. A cert that exists but
-// fails to load is a hard error (never a silent downgrade to HTTP) so operators
-// aren't fooled into thinking HTTPS is up when it isn't.
+// resolveListenConfig defaults to HTTP. An explicit HTTPS opt-in uses TLS when
+// both files exist and returns any certificate load error. The address override
+// applies to either protocol.
 func resolveListenConfig() (listenConfig, error) {
-	dir, err := typepath.WebCertsDir()
-	if err != nil {
-		return listenConfig{}, fmt.Errorf("resolve TLS certificate directory: %w", err)
-	}
-	certPath := filepath.Join(dir, certFileName)
-	keyPath := filepath.Join(dir, keyFileName)
-
-	disableHTTPSValue := strings.ToLower(strings.TrimSpace(os.Getenv(consts.EnvKeyDisableHTTPS)))
-	disableHTTPS := disableHTTPSValue == "1" || disableHTTPSValue == "true" || disableHTTPSValue == "yes"
-
-	var tlsCfg *tls.Config
-	defaultAddr := defaultHTTPAddr
-	if !disableHTTPS && fileExists(certPath) && fileExists(keyPath) {
-		cert, err := tls.LoadX509KeyPair(certPath, keyPath)
+	lc := listenConfig{addr: defaultHTTPAddr}
+	switch strings.ToLower(strings.TrimSpace(os.Getenv(consts.EnvKeyEnableHTTPS))) {
+	case "1", "true", "yes":
+		dir, err := typepath.WebCertsDir()
 		if err != nil {
-			return listenConfig{}, fmt.Errorf("TLS certs found under %s but failed to load (cert=%s key=%s): %w", dir, certPath, keyPath, err)
+			return listenConfig{}, fmt.Errorf("resolve TLS certificate directory: %w", err)
 		}
-		tlsCfg = &tls.Config{Certificates: []tls.Certificate{cert}}
-		defaultAddr = defaultHTTPSAddr
+		certPath := filepath.Join(dir, certFileName)
+		keyPath := filepath.Join(dir, keyFileName)
+		if fileExists(certPath) && fileExists(keyPath) {
+			cert, err := tls.LoadX509KeyPair(certPath, keyPath)
+			if err != nil {
+				return listenConfig{}, fmt.Errorf("TLS certs found under %s but failed to load (cert=%s key=%s): %w", dir, certPath, keyPath, err)
+			}
+			lc = listenConfig{
+				addr:     defaultHTTPSAddr,
+				tlsCfg:   &tls.Config{Certificates: []tls.Certificate{cert}},
+				certPath: certPath,
+				keyPath:  keyPath,
+			}
+		}
 	}
 
-	addr := defaultAddr
 	if v := strings.TrimSpace(os.Getenv(consts.EnvKeyListenAddr)); v != "" {
-		addr = v
+		lc.addr = v
 	}
-	return listenConfig{addr: addr, tlsCfg: tlsCfg, certPath: certPath, keyPath: keyPath}, nil
+	return lc, nil
 }
 
 func resolveListen(ctx context.Context) listenConfig {

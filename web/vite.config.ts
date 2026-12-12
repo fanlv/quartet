@@ -10,13 +10,14 @@ const certsDir = process.env.QUARTET_CERTS_DIR?.trim()
   || (localMemory ? path.join(localMemory, 'apps', 'fanlv.fun') : '')
 const certPath = path.resolve(__dirname, '..', certsDir, 'cert.pem')
 const keyPath = path.resolve(__dirname, '..', certsDir, 'key.pem')
-const disableHTTPS = ['1', 'true', 'yes'].includes((process.env.QUARTET_DISABLE_HTTPS ?? '').trim().toLowerCase())
+const enableHTTPS = ['1', 'true', 'yes'].includes((process.env.QUARTET_ENABLE_HTTPS ?? '').trim().toLowerCase())
 const e2eBackendURL = process.env.VITE_E2E_BACKEND_URL?.trim()
 const e2ePortRaw = process.env.VITE_E2E_PORT?.trim()
 const viteCacheDir = process.env.VITE_CACHE_DIR?.trim()
 const buildOutDir = process.env.VITE_BUILD_OUT_DIR?.trim() || '../static'
 const isE2EMode = Boolean(e2eBackendURL || e2ePortRaw)
-const hasCerts = !isE2EMode && !disableHTTPS && certsDir !== '' && fs.existsSync(certPath) && fs.existsSync(keyPath)
+const useHTTPS = !isE2EMode && enableHTTPS && certsDir !== ''
+  && fs.existsSync(certPath) && fs.existsSync(keyPath)
 const e2ePort = (() => {
   if (!e2ePortRaw) {
     return undefined
@@ -42,12 +43,12 @@ export default defineConfig(({ command }) => ({
   },
   server: {
     host: '0.0.0.0',
-    port: e2ePort ?? (hasCerts ? 443 : 5173),
+    port: e2ePort ?? (useHTTPS ? 443 : 5173),
     strictPort: true,
     headers: {
       'Cache-Control': 'no-store',
     },
-    ...(command === 'serve' && hasCerts && {
+    ...(command === 'serve' && useHTTPS && {
       https: {
         key: fs.readFileSync(keyPath),
         cert: fs.readFileSync(certPath),

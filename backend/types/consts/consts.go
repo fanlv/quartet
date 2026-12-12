@@ -25,7 +25,7 @@ const (
 const (
 	EnvKeyTimeZone                = "TZ"                           // process local time zone used when timer time zones are omitted
 	EnvKeyCLISessionFile          = "QUARTET_CLI_SESSION_FILE"     // override the client credential store path
-	EnvKeyListenAddr              = "QUARTET_LISTEN_ADDR"          // override default listen addr; always wins over the cert-based default (443 vs 8090)
+	EnvKeyListenAddr              = "QUARTET_LISTEN_ADDR"          // override the default HTTP or HTTPS listen address
 	EnvKeyLogHTTPBody             = "QUARTET_LOG_HTTP_BODY"        // opt-in to log request/response bodies (noisy, may leak secrets; disabled by default)
 	EnvKeyLogLevel                = "QUARTET_LOG_LEVEL"            // initial log level: debug|info|warn|error (default info)
 	EnvKeyCORSOrigins             = "QUARTET_CORS_ORIGINS"         // comma-separated CORS allowlist; defaults to same-origin if unset
@@ -33,7 +33,7 @@ const (
 	EnvKeyStaticDir               = "QUARTET_STATIC_DIR"           // dir served as the web UI static root; default "static" (relative to cwd)
 	EnvKeyMaxACPAIProviders       = "QUARTET_MAX_ACP_AI_PROVIDERS" // maximum number of cached ACP provider instances
 	EnvKeyCertsDir                = "QUARTET_CERTS_DIR"            // dir holding cert.pem/key.pem; defaults to LOCAL_MEMORY/apps/fanlv.fun
-	EnvKeyDisableHTTPS            = "QUARTET_DISABLE_HTTPS"        // truthy (1/true/yes) forces plaintext HTTP even when TLS certs are present
+	EnvKeyEnableHTTPS             = "QUARTET_ENABLE_HTTPS"         // truthy (1/true/yes) enables HTTPS when TLS certificates are available
 	EnvKeyCodexPath               = "CODEX_PATH"                   // Codex executable selected by the adapter and one-shot CLI
 	EnvKeyCodexHome               = "CODEX_HOME"                   // Codex credential, configuration and session directory
 	EnvKeyCodexAPIKey             = "CODEX_API_KEY"                // Codex API-key override

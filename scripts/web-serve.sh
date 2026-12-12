@@ -2,7 +2,7 @@
 # Start (or restart) quartet-web as the single web service.
 #
 # In the single-process model the backend serves the pre-built front-end from
-# static/ and, when TLS certs exist, terminates HTTPS itself on :443 — there is
+# static/ and terminates HTTPS itself on :443 when enabled — there is
 # no separate vite front-end process any more. This script:
 #   - stops a leftover vite dev server from the old two-process setup (so :443
 #     is free for the backend),
@@ -16,7 +16,7 @@
 #
 # Args:
 #   $1 = repo_root
-#   $2 = backend_port          (443 when certs are present, else 8090)
+#   $2 = backend_port          (8090 by default, 443 with HTTPS enabled and certificates present)
 #   $3 = sudo prefix           ("" or "sudo"; needed to bind/inspect :443 as non-root)
 #   $4 = backend_proto         (https|http, only used for the printed URL)
 set -u
@@ -35,7 +35,7 @@ log() { echo "$*"; }
 
 # PID currently LISTENing on the target port. Honors the sudo prefix so a
 # root-owned :443 process is visible from a non-root shell.
-_port_pid() { $SUDO lsof -tiTCP:"$PORT" -sTCP:LISTEN 2>/dev/null | head -n1; }
+_port_pid() { $SUDO lsof -tiTCP:"$PORT" -sTCP:LISTEN "$@" 2>/dev/null | head -n1; }
 
 # Best-effort address that another device on the same network can use. Prefer
 # the source address selected by the default route, then fall back to the first
@@ -82,15 +82,40 @@ if [ -d /proc ]; then
 fi
 
 # --- detect the current backend + orphans ------------------------------------
-backend_pid=$(_port_pid)
+backend_pid=$(_port_pid -a -c quartet-web)
+if [ -z "$backend_pid" ] && [ -n "$(_port_pid)" ]; then
+    log "❌ Port $PORT is already in use by another service"
+    exit 1
+fi
 backend_orphans=""
 for _p in $(pgrep -x quartet-web 2>/dev/null); do
     [ "$_p" = "$backend_pid" ] && continue
     backend_orphans="$backend_orphans $_p"
 done
 if [ -n "$backend_orphans" ]; then
-    log "🧹 Killing orphan quartet-web processes (not bound to :$PORT):$backend_orphans"
-    for _p in $backend_orphans; do $SUDO kill "$_p" 2>/dev/null || true; done
+    log "🧹 Stopping previous quartet-web processes (pids:$backend_orphans)"
+    for _p in $backend_orphans; do
+        _stop_prefix="$SUDO"
+        if [ -z "$_stop_prefix" ] && [ "$(id -u)" != 0 ] \
+            && [ "$(ps -p "$_p" -o uid= | awk '{print $1}')" = 0 ]; then
+            _old_process_files=$(sudo lsof -a -p "$_p" -d cwd -Fn) || exit 1
+            _old_cwd=$(printf '%s\n' "$_old_process_files" | sed -n 's/^n//p')
+            [ "$_old_cwd" = "$(pwd -P)" ] || continue
+            _stop_prefix=sudo
+        fi
+        if ! $_stop_prefix kill "$_p" && ps -p "$_p" >/dev/null; then
+            log "❌ Failed to stop previous backend (pid $_p)"
+            exit 1
+        fi
+        for _i in $(seq 1 10); do
+            ps -p "$_p" >/dev/null || break
+            sleep 1
+        done
+        if ps -p "$_p" >/dev/null; then
+            log "❌ Previous backend (pid $_p) is still running"
+            exit 1
+        fi
+    done
 fi
 
 # --- start or restart --------------------------------------------------------
@@ -134,7 +159,7 @@ for _i in $(seq 1 120); do
     if [ "$_old_dead" = "0" ]; then
         kill -0 "$_old" 2>/dev/null || _old_dead=1
     else
-        _cur=$(_port_pid)
+        _cur=$(_port_pid -a -c quartet-web)
         if [ -n "$_cur" ] && [ "$_cur" != "$_old" ]; then
             _ok=1
             _ready_pid="$_cur"
@@ -171,7 +196,9 @@ else
 fi
 echo "================================================"
 echo ""
-echo "Stop:  make web-stop"
+make_prefix=""
+[ "$PROTO" = https ] && make_prefix="QUARTET_ENABLE_HTTPS=1 "
+echo "Stop:  ${make_prefix}make web-stop"
 echo "Logs:  make web-logs      (tail -f $BACKEND_LOG)"
-echo "Watch: make web-watch     (auto-revive if the port goes down)"
+echo "Watch: ${make_prefix}make web-watch     (auto-revive if the port goes down)"
 echo ""

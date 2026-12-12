@@ -29,6 +29,7 @@
 # Env used by `serve`:
 #   LOCAL_MEMORY               required by the backend (baked into the plist)
 #   QUARTET_CERTS_DIR          optional certificate directory override
+#   QUARTET_ENABLE_HTTPS       opt in to HTTPS with certificates
 #   QUARTET_AUTOSTART_LABEL    override the launchd label (default below)
 
 set -u
@@ -113,8 +114,8 @@ plist_content() {
         <string>$(printf '%s' "$LOCAL_MEMORY" | xml_escape)</string>
         <key>QUARTET_CERTS_DIR</key>
         <string>$(printf '%s' "${QUARTET_CERTS_DIR:-}" | xml_escape)</string>
-        <key>QUARTET_DISABLE_HTTPS</key>
-        <string>$(printf '%s' "${QUARTET_DISABLE_HTTPS:-}" | xml_escape)</string>
+        <key>QUARTET_ENABLE_HTTPS</key>
+        <string>$(printf '%s' "${QUARTET_ENABLE_HTTPS:-}" | xml_escape)</string>
         <key>PATH</key>
         <string>$(printf '%s' "$lpath" | xml_escape)</string>
     </dict>

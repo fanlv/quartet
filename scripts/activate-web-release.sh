@@ -34,7 +34,9 @@ fail() {
 }
 
 port_pid() {
-    $SUDO lsof -tiTCP:"$PORT" -sTCP:LISTEN 2>/dev/null | head -n1
+    local port="$1"
+    shift
+    $SUDO lsof -tiTCP:"$port" -sTCP:LISTEN "$@" 2>/dev/null | head -n1
 }
 
 start_binary() {
@@ -46,9 +48,9 @@ start_binary() {
 }
 
 wait_ready() {
-    local expected_pid="${1:?expected backend pid is required}" current=""
+    local expected_pid="${1:?expected backend pid is required}" port="$2" current=""
     for _i in $(seq 1 120); do
-        current=$(port_pid)
+        current=$(port_pid "$port")
         if [ "$current" = "$expected_pid" ]; then
             printf '%s' "$current"
             return 0
@@ -79,7 +81,16 @@ esac
 [ -f "$NEW_STATIC/index.html" ] || fail "candidate static build is missing index.html: $NEW_STATIC"
 cd "$REPO" || fail "cannot enter repository root: $REPO"
 
-old_pid=$(port_pid)
+old_port="$PORT"
+old_pid=$(port_pid "$old_port" -a -c quartet-web)
+if [ -z "$old_pid" ] && [ -n "$(port_pid "$PORT")" ]; then
+    fail "port $PORT is already in use by another service"
+fi
+# An older release may be serving HTTPS based on certificates alone.
+if [ -z "$old_pid" ] && [ "$PORT" = 8090 ]; then
+    old_pid=$(port_pid 443 -a -c quartet-web)
+    if [ -n "$old_pid" ]; then old_port=443; fi
+fi
 had_binary=0
 had_static=0
 [ -e "$ACTIVE_BINARY" ] && had_binary=1
@@ -109,12 +120,12 @@ fi
 echo "release promoted; stopping old backend pid=${old_pid:-none}"
 kill_one "$old_pid"
 for _i in 1 2 3 4 5 6 7 8 9 10; do
-    [ -z "$(port_pid)" ] && break
+    [ -z "$(port_pid "$PORT")" ] && break
     sleep 1
 done
 
 new_pid=$(start_binary "activate candidate Web release")
-if ready_pid=$(wait_ready "$new_pid"); then
+if ready_pid=$(wait_ready "$new_pid" "$PORT"); then
     echo "SUCCESS: candidate Web release ready on ${PROTO}://0.0.0.0:$PORT pid=$ready_pid"
     if [ "$had_binary" = "1" ]; then rm -f "$BACKUP_BINARY"; fi
     if [ "$had_static" = "1" ]; then rm -rf -- "$BACKUP_STATIC"; fi
@@ -134,13 +145,13 @@ if [ "$had_binary" = "1" ]; then rm -f "$BACKUP_BINARY"; fi
 [ "$had_static" = "1" ] && mv "$BACKUP_STATIC" "$ACTIVE_STATIC"
 
 rollback_pid=$(start_binary "rollback previous Web release")
-if ready_pid=$(wait_ready "$rollback_pid"); then
-    echo "ROLLBACK SUCCESS: previous Web release restored on :$PORT pid=$ready_pid (spawned=$rollback_pid)"
+if ready_pid=$(wait_ready "$rollback_pid" "$old_port"); then
+    echo "ROLLBACK SUCCESS: previous Web release restored on :$old_port pid=$ready_pid (spawned=$rollback_pid)"
     rm -rf -- "$STAGE"
     exit 1
 fi
 
-echo "ROLLBACK FAILED: previous Web release pid=$rollback_pid did not become ready on :$PORT"
+echo "ROLLBACK FAILED: previous Web release pid=$rollback_pid did not become ready on :$old_port"
 echo "Last 80 backend log lines:"
 tail -n 80 "$BACKEND_LOG" 2>/dev/null || true
 exit 1

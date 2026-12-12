@@ -1,11 +1,9 @@
 #!/bin/bash
 # Watchdog for the quartet-web backend (single-process web service).
 #
-# Periodically checks whether the backend port is being LISTENed on. When the
-# port has been DOWN for several CONSECUTIVE checks, the watchdog brings the
-# backend back up. In the single-process model the backend also serves the
-# front-end static build and terminates HTTPS, so there is no separate
-# front-end process to guard.
+# Watches the configured backend port and accepts a running Quartet on either
+# default port. After several consecutive failures it starts the backend with
+# the watchdog's own startup settings.
 #
 # Two invariants make this safe to run underneath the very backend it guards:
 #
@@ -26,7 +24,7 @@
 #
 # Args:
 #   $1 = repo_root
-#   $2 = backend_port          (443 when certs are present, else 8090)
+#   $2 = backend_port          (8090 by default, 443 with HTTPS enabled and certificates present)
 #
 # Env:
 #   LOCAL_MEMORY               required by the backend (inherited by the spawn)
@@ -51,20 +49,26 @@ exec >> "$LOG" 2>&1
 
 log() { echo "[$(date '+%F %T')] $*"; }
 
-# Binding a privileged port (:443) as non-root needs sudo, both to see the
-# root-owned listener and to (re)launch it. The default HTTP port 8090 can be
-# bound without sudo.
+# Privileged ports require sudo to launch the backend as a non-root user.
 SUDO=""
 if [ "$BACKEND_PORT" -lt 1024 ] && [ "$(id -u)" != "0" ]; then
     SUDO="sudo"
 fi
 # Preserve LOCAL_MEMORY etc. when relaunching under sudo.
 RUN_PREFIX="$SUDO"
-[ -n "$RUN_PREFIX" ] && RUN_PREFIX="$SUDO -E"
+[ -n "$RUN_PREFIX" ] && RUN_PREFIX="$SUDO -n -E"
 
-port_up() {
+quartet_responds() {
+    curl -q -fsk --noproxy '*' --max-time 2 "$1/api/v1/health" 2>/dev/null \
+        | grep -Eq '"instanceId"[[:space:]]*:[[:space:]]*"[0-9]+-[0-9]+"'
+}
+
+backend_up() {
     # shellcheck disable=SC2086
-    $SUDO lsof -tiTCP:"$BACKEND_PORT" -sTCP:LISTEN >/dev/null 2>&1
+    lsof -tiTCP:"$BACKEND_PORT" -sTCP:LISTEN >/dev/null 2>&1 \
+        || quartet_responds https://127.0.0.1 \
+        || quartet_responds http://127.0.0.1:8090 \
+        || { [ -n "$SUDO" ] && $SUDO -n lsof -tiTCP:"$BACKEND_PORT" -sTCP:LISTEN >/dev/null 2>&1; }
 }
 
 start_backend() {
@@ -111,8 +115,8 @@ log "watchdog started: pid=$$ repo=$REPO backend=:$BACKEND_PORT sudo=${SUDO:-non
 backend_down=0
 
 while true; do
-    if port_up; then
-        if [ "$backend_down" -ne 0 ]; then log "backend back UP on :$BACKEND_PORT"; fi
+    if backend_up; then
+        if [ "$backend_down" -ne 0 ]; then log "backend back UP"; fi
         backend_down=0
     else
         backend_down=$((backend_down + 1))
@@ -120,8 +124,10 @@ while true; do
         if [ "$backend_down" -ge "$FAIL_THRESHOLD" ]; then
             # Last-moment recheck: a normal restart may have just bound the port.
             sleep 1
-            if port_up; then
+            if backend_up; then
                 log "backend reappeared during recheck; skip restart"
+            elif pgrep -x quartet-web >/dev/null 2>&1; then
+                log "quartet-web process already running; skip restart"
             else
                 log "backend restarting"
                 start_backend
