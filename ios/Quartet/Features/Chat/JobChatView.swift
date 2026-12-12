@@ -143,8 +143,10 @@ struct JobChatView<HomeActions: View>: View {
                     .ignoresSafeArea(.container, edges: .bottom)
                     .quartetNavigationTitle(chatTitle)
                     .toolbar {
-                        ToolbarItem(placement: .topBarTrailing) { jobActions }
-                            .sharedBackgroundVisibility(.hidden)
+                        ToolbarItem(placement: .topBarTrailing) {
+                            HStack(spacing: 0) { jobActions }
+                        }
+                        .sharedBackgroundVisibility(.hidden)
                     }
                     .quartetPlainNavigationBackButton()
             }
@@ -352,12 +354,12 @@ struct JobChatView<HomeActions: View>: View {
     private var chatContent: some View {
         VStack(spacing: 0) {
             if openHomeJobDetails != nil {
-                HStack(spacing: 0) {
+                WrappingHStack(spacing: 0, rowAlignment: .center) {
                     homeActions
-                    Spacer(minLength: 0)
                     jobActions
                 }
-                .padding(.horizontal, 16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 8)
             }
             messageList
             composer.tracksChatComposerVisibility()
@@ -366,29 +368,28 @@ struct JobChatView<HomeActions: View>: View {
         .font(.chat(.regular))
     }
 
+    @ViewBuilder
     private var jobActions: some View {
-        HStack(spacing: 0) {
-            if openHomeJobDetails == nil, appModel.can("job.read"), let taskListChatID {
-                TaskListToolbarButton { taskListChatID.wrappedValue = route.summary.id }
-            }
-            TerminalToolbarButton(target: .job(id: route.summary.id), identifier: "chat-terminal")
-            WorkspaceDirectoryToolbarButton(
-                workspaceTitle: workspaceName ?? route.summary.workspaceId ?? "工作空间".localizedForApp,
-                workspaceRoot: workspaceWorkdir,
-                identifier: "chat-workspace-files",
-                width: openHomeJobDetails == nil ? 30 : 44
-            )
-            Group {
-                if let openHomeJobDetails {
-                    Button { openHomeJobDetails(currentJobSummary) } label: { jobDetailsIcon }
-                        .accessibilityIdentifier("home-job-details")
-                } else {
-                    NavigationLink { JobDetailView(summary: currentJobSummary) } label: { jobDetailsIcon }
-                }
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Job 详情")
+        if openHomeJobDetails == nil, appModel.can("job.read"), let taskListChatID {
+            TaskListToolbarButton { taskListChatID.wrappedValue = route.summary.id }
         }
+        TerminalToolbarButton(target: .job(id: route.summary.id), identifier: "chat-terminal")
+        WorkspaceDirectoryToolbarButton(
+            workspaceTitle: workspaceName ?? route.summary.workspaceId ?? "工作空间".localizedForApp,
+            workspaceRoot: workspaceWorkdir,
+            identifier: "chat-workspace-files",
+            width: openHomeJobDetails == nil ? 30 : 44
+        )
+        Group {
+            if let openHomeJobDetails {
+                Button { openHomeJobDetails(currentJobSummary) } label: { jobDetailsIcon }
+                    .accessibilityIdentifier("home-job-details")
+            } else {
+                NavigationLink { JobDetailView(summary: currentJobSummary) } label: { jobDetailsIcon }
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Job 详情")
     }
 
     private var jobDetailsIcon: some View {

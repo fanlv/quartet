@@ -1,13 +1,13 @@
 # Agent 管理方案
 
-Agent 用于组织对话，配置工作目录、头像、专属 `AGENTS.md`，并为对话预填 AI 提供商、模型和思考级别。每个任务（Job）归属一个 Agent，保存对话历史和实际执行配置。Web 和 iOS 通过 Agent 选择执行目录、筛选任务和管理各自的对话草稿。
+Agent 用于组织对话，配置工作目录、头像、专属 `AGENTS.md`，并为对话预填 AI 提供商、模型和思考级别。每个任务（Job）归属一个 Agent，保存对话历史和实际执行配置。Web 和 iOS 通过 Agent 选择执行目录、筛选任务和管理各自的对话草稿。图工作流的 AI 步骤也选择 Agent 作为执行者。
 
 ## 功能要求
 
 ### FR-1 管理 Agent
 
-- Web 和 iOS 都在「设置 → Agent」提供列表、新建和编辑入口。列表显示头像、名称、工作目录、默认 AI 提供商和模型。两端读取同一个后端的配置。
-- 首次启用时，优先载入 Memory 中已有的主 Agent。没有主 Agent 时，使用固定标识建立一个。列表置顶并标记「主 Agent」。主 Agent 支持编辑，后端拒绝对它的删除请求。界面只为普通 Agent 提供删除操作。
+- Web 和 iOS 都在「设置 → Agent」提供列表、新建和编辑入口。列表显示头像、名称、工作目录、默认 AI 提供商和模型，支持收藏和排序。两端读取同一个后端的配置。
+- 主 Agent 使用固定标识。升级时按 FR-6 建立与原默认工作区的对应关系。全新安装优先载入 Memory 中已有的主 Agent，缺少时自动创建。列表置顶并标记「主 Agent」。主 Agent 支持编辑，后端拒绝对它的删除请求。界面只为普通 Agent 提供删除操作。
 - 删除普通 Agent 前提示影响。确认后，将它从新建对话的选项中移除。已发送的对话仍可按原 Agent 查看，并在执行依赖可用时继续运行或续聊。目录及其中的文件保留。
 - 配置读取权限允许查看 Agent 配置和专属指令。配置写入权限允许新建、编辑和删除普通 Agent，编辑主 Agent，以及上传头像。任务执行权限允许选用 Agent，选择器只显示名称、头像、可用状态和选择所需的执行设置。拥有任务查看权限的用户可以查看对话里的 Agent 身份。
 
@@ -16,6 +16,7 @@ Agent 用于组织对话，配置工作目录、头像、专属 `AGENTS.md`，�
 | 字段 | 行为 |
 | --- | --- |
 | 名称 | 必填，用于在设置、新建对话和对话详情中识别 Agent。 |
+| 说明和识别色 | 可选，用于区分 Agent。未上传头像时，可以用识别色显示默认图标。 |
 | 头像 | 可选。主 Agent 和普通 Agent 都可以上传本地图片、预览、更换或移除头像。Web 和 iOS 使用同一份已保存的头像。 |
 | 本机工作目录 | 在运行 Quartet 后端的机器上选择一个已有目录。全新安装创建主 Agent 时，使用该后端的默认执行目录。 |
 | 默认 AI 提供商 | 可选。从支持对话的提供商中选择，用于预填新对话。 |
@@ -46,11 +47,23 @@ Agent 用于组织对话，配置工作目录、头像、专属 `AGENTS.md`，�
 - 管理列表和新建对话选择器显示当前保存的 Agent 名称与头像。Web 和 iOS 登录后的聊天页顶部及每轮助手回复开头显示首条消息受理时保存的名称与头像。每轮回复同时显示实际使用的 AI 提供商和模型。对话详情可查看执行目录。
 - 未配置头像或图片加载失败时显示默认 Agent 图标。更换或移除头像后，新对话使用最新设置。Agent 被删除后，历史对话展示该对话保存的名称与头像，并标记「已删除」。
 
-### FR-6 迁移已有数据
+### FR-6 将 Workspace 配置一对一迁移到 Agent
 
-- 升级时，将原默认工作区对应到主 Agent，其余工作区各对应一个普通 Agent。原名称和默认 AI 选项写入 Memory 配置，原工作目录迁入当前后端的本机配置。共用目录的记录按原归属分别迁移。
-- 历史任务、草稿、预置消息和 IM 对话绑定按对应关系转到 Agent。历史任务在迁移时记录对应的 Agent 身份，续聊使用原有实际目录和会话配置。缺少归属的历史任务在主 Agent 下可查，续聊按已有运行记录处理。
-- 定时任务和工作流保留已经确定的执行目录和运行设置，原有归属映射到对应 Agent。Web、iOS、CLI 和项目 Skill 中原来选择或筛选工作区的入口改为选择或筛选 Agent。
+升级首次启动时，先读取后端已保存的 Workspace 配置，为每个未删除的 Workspace 建立一个对应 Agent。原默认工作区 `ws-1` 对应主 Agent，其余的 Agent 标识由各自旧 Workspace 标识确定。相同的 Workspace 标识在各机器上对应同一个 Agent。同名或共用目录的 Workspace 各自迁移。 [现有 Workspace 配置](../../backend/types/model/workspace.go#L9) · [旧配置读取](../../backend/repository/workspace.go#L80)
+
+| 原 Workspace 配置 | 迁到 Agent 后 |
+| --- | --- |
+| `title`、`description` | 沿用为 Agent 名称和说明，随 Memory 同步。 |
+| `color`、`favorite`、`sortOrder` | 沿用识别色、收藏状态和相对顺序，随 Memory 同步。主 Agent 置顶。 |
+| `workdir` | 原样迁入当前后端的本机工作目录配置。目录暂时不可用时保留原值并提示修正。 |
+| `defaultAIProvider`、`defaultModel` | 沿用为 Agent 的默认 AI 提供商和模型，用于预填。按现有兼容规则读取 `defaultAIProvider` 和旧字段 `defaultAgent`，现行字段优先。通过 AI 提供商目录解析为稳定标识，无法解析时保留来源记录并提示重新选择。 |
+| Agent 新增字段 | 新建的对应 Agent 默认未配置思考级别、头像和专属 `AGENTS.md`。项目目录中的指令继续按 FR-4 加载。 |
+
+- 同步到本机的对应 Agent 可以直接复用。首次迁移时，只在本机缺少目录绑定且存在同一份旧 Workspace 记录时补入原目录。重复升级、重启或重试沿用已有映射和已保存值。已迁移后删除的 Agent 保持删除状态。
+- 配置生成后，Web 和 iOS 的原工作区设置切换到 Agent 设置。新建对话、任务筛选、目录和默认 AI 选项均读取对应 Agent。客户端把自己保存的最近选择、草稿和发送历史移到对应的 Agent 归属。
+- 历史任务、会话、GraphRun 和公开链接通过原标识继续定位，并按对应 Agent 查看。历史任务保存的实际目录、运行参数和会话用于续聊与续跑。缺少归属的历史任务在主 Agent 下可查，续聊按已有运行记录处理。
+- 工作区专属的预置消息、IM 默认目标与对话绑定、定时任务归属等引用按同一映射改用 Agent，并由各功能继续保存其配置。已确定的定时任务执行目录和参数随迁移保留，实际执行目标变化时按现有「待确认」规则处理。Workflow 的步骤与本机启动目录按 FR-8 迁移，其他入口逐项核对文末的 Workspace 依赖。
+- 各功能在对应 Agent 与引用核对成功后切换入口。旧记录保留作迁移与恢复依据。单项迁移失败时展示完整错误，并保有该项的原配置和历史读取方式，修复后可以重试。
 
 ### FR-7 在 Memory 保存和同步 Agent
 
@@ -58,13 +71,26 @@ Agent 用于组织对话，配置工作目录、头像、专属 `AGENTS.md`，�
 
 | 位置 | 保存内容 |
 | --- | --- |
-| `$LOCAL_MEMORY/quartet/config/agents/` | 随 Memory 同步。每个 Agent 按稳定标识保存名称、默认 AI 提供商标识、模型 ID 和思考级别，以及专属 `AGENTS.md` 和上传的头像图片文件。 |
+| `$LOCAL_MEMORY/quartet/config/agents/` | 随 Memory 同步。每个 Agent 按稳定标识保存名称、说明、识别色、收藏与排序、默认 AI 提供商标识、模型 ID 和思考级别，以及专属 `AGENTS.md` 和上传的头像图片文件。 |
 | `$LOCAL_MEMORY/var/quartet/state/agents/` | 由各后端在本机持久保存。按同一个 Agent 标识记录该机器的实际工作目录，此目录排除在 Memory 同步范围外。 |
 
 - 各后端通过稳定标识对应同一个 Agent。同步后的改名、更换头像或编辑指令会在重新打开或刷新列表后体现，各机器继续使用各自的目录。只修改本机目录时，仅保存到该后端。Web 和 iOS 连接同一个后端时，共用该后端的目录设置。
 - 新机器同步到 Agent 后可以直接查看和编辑其共享配置。若本机尚无目录，界面显示「未设置本机目录」，选定本机目录后即可发送。任务历史及其中记录的实际执行目录由运行任务的后端保存。
 - 各后端按共享配置中的提供商标识查找本机提供商，并校验模型和思考级别是否可用。同步来的默认选项在本机不可用时，显示原因，用户可以为本次对话改选可用项。编辑共享默认值在 Agent 设置页完成。
 - 同步完成后，新对话按当前配置开始。同步删除普通 Agent 后，在接收配置的后端也将它移出新建对话的选项。已有对话使用各后端保存的记录。读取同步配置失败时展示完整错误。
+
+### FR-8 图工作流选用 Agent
+
+- Web 和 iOS 图工作流编辑器中的 Prompt、澄清步骤，原来的 AI 提供商选择改为 Agent 选择。运行中编辑允许修改的步骤时也使用同一选择器。新建会话的步骤选一个 Agent，即可采用其 AI 提供商、默认模型、默认思考级别和专属 `AGENTS.md`。未设置的默认项按 FR-3 解析。步骤可以选择该提供商支持的其他模型或思考级别。继承上游会话的步骤使用该会话已有的 Agent 和执行配置。
+- Workflow 作为全局流程保存。新建、编辑、导入、列表和运行入口移除 Workspace 的绑定和选择。Workflow 定义引用各步骤的 Agent 标识，一次运行的任务归属由启动时选定的 Agent 决定。
+- 从某个 Agent 启动时预选该 Agent，从全局工作流入口启动时预选主 Agent。启动前展示本次运行使用的 Agent 和实际目录，允许改选 Agent 或选择其目录下的子目录。所有 Shell、Prompt、澄清步骤与结束 Hook 共用本次运行的目录。步骤 Agent 决定其 AI 执行配置和专属指令。
+- 启动时校验本次实际目录及各步骤的可用配置。Agent 已删除，或该步骤无法使用所选提供商、模型或思考级别时，返回可定位到步骤的完整错误。工作流运行记录保存实际目录及每个步骤所用的 Agent 和 AI 配置。运行中显式更换步骤的 Agent 后，新保存的版本用于尚未开始的实例，已开始的实例与恢复的会话使用各自的执行记录。
+- 旧流程的步骤以原 AI 提供商、模型和思考级别为依据迁移。可以确认匹配的步骤预填对应 Agent，其他步骤展示原选项并提示选 Agent。旧流程保存的执行目录迁入本机启动设置，运行时显示实际目录供用户核对。已有运行和续跑从原运行记录取得执行环境。
+
+### FR-9 Workflow Skill 与 CLI
+
+- `quartet-workflow` 在编排前通过 CLI 获取 Agent 列表和标识，Prompt、澄清步骤按与图编辑器相同的 Agent 与会话继承规则配置。同步更新字段说明、静态校验说明及多 Agent 编排示例。 [当前 Workflow Skill](../../skill/workflow/SKILL.md) · [当前示例流程](../../skill/workflow/references/code-review-demo.json)
+- Workflow 的创建、更新、校验和运行均直接操作全局 Workflow。CLI 运行时可指定本次运行的 Agent 和目录，省略时按 FR-8 取默认值。命令帮助、Skill 示例和校验输出同步采用新的参数语义。 [当前 Workflow CLI](../../cmd/quartet-cli/workflow.go)
 
 ## 验收
 
@@ -108,12 +134,13 @@ Agent 用于组织对话，配置工作目录、头像、专属 `AGENTS.md`，�
 - [ ] 在浏览器从已有对话执行 `/new`，核对待发送的对话显示同一 Agent 的最新目录和默认 AI 选项，并可在发送前改选。删除 Agent 后执行该命令，核对重选提示。
 - [ ] 在浏览器执行旧的 `/ws`，核对提示引导用户通过 Agent 选择器切换。
 
-### US-6 升级后按 Agent 找回任务（FR-6）
+### US-6 将现有 Workspace 自动迁到 Agent（FR-6）
 
-作为已有使用者，我可以从对应的 Agent 找回旧任务，并继续使用已配置的执行入口。
+作为已有使用者，我在升级后可以直接使用对应的 Agent 和原有配置。
 
-- [ ] 用包含默认和普通工作区的实例升级。在浏览器和 iOS 核对主 Agent、普通 Agent、各自的目录和历史任务。打开包含独立执行目录的历史任务，核对续聊使用原实际目录。
-- [ ] 核对草稿、预置消息和 IM 绑定迁入对应 Agent。通过浏览器和 CLI 查找此前配置的定时任务和工作流，核对迁移后的任务归属与实际执行目录。
+- [ ] 升级一个含默认工作区和多个普通工作区的实例，其中两个普通工作区共用目录。在浏览器和 iOS 核对每个旧标识各对应一个 Agent，名称、说明、识别色、收藏与排序均已带入。核对主 Agent，以及现行与旧默认 AI 提供商字段的迁移结果。
+- [ ] 检查 Agent 的 Memory 配置及本机目录，确认原工作目录落在本机配置。用已同步对应 Agent 的后端再次升级，核对已保存的共享设置和本机目录。模拟迁移中断后重试，核对 Agent 和映射的数量，失败来源可以查看完整错误。
+- [ ] 从原链接打开任务，核对对话续聊和 GraphRun 续跑使用原执行记录。核对最近选择、草稿、发送历史、预置消息与 IM 绑定转到对应的 Agent。通过浏览器和 CLI 查找原有定时任务与工作流，核对新归属和原执行目录。
 
 ### US-7 在不同电脑使用同一个 Agent（FR-2、FR-7）
 
@@ -123,6 +150,37 @@ Agent 用于组织对话，配置工作目录、头像、专属 `AGENTS.md`，�
 - [ ] 为同一 Agent 在两台机器设置不同目录。改名、更换头像和编辑 `AGENTS.md` 后再次同步并刷新，核对两端采用新的共享配置，分别在自己的目录执行。重启后核对各自的目录和唯一主 Agent。
 - [ ] 在接收端使用缺少对应提供商或模型的环境，核对默认项不可用提示。选择本机可用的选项后发送本次对话，再核对 Memory 中保存的默认值。
 
+### US-8 在图工作流和 Skill 中选用 Agent（FR-8、FR-9）
+
+作为使用者，我可以选 Agent 执行 AI 步骤，并在 Web、iOS 或 CLI 运行同一个工作流。
+
+- [ ] 在浏览器和 iOS 编辑同一个流程，分别给 Prompt 和澄清步骤选择 Agent。核对实际提供商、模型、思考级别和专属指令，以及继承步骤使用的 Agent 和会话。运行中编辑尚未开始的步骤时可更换 Agent，核对新旧实例各自的执行配置。
+- [ ] 从不同 Agent 的入口启动同一个全局 Workflow，核对本次任务归属和实际目录。给步骤配置拥有其他本机目录的 Agent，核对 Shell 与 AI 步骤仍使用本次运行的共同目录。
+- [ ] 按更新后的 Workflow Skill，通过 CLI 获取 Agent、编写、校验和运行含 Prompt 与澄清步骤的流程。核对无需 Workspace 即可完成操作，失效 Agent 或缺少本机执行目录时可以读到完整的定位错误。
+- [ ] 打开含旧 AI 提供商配置的流程，核对已匹配的 Agent、待选择步骤及本机目录预填结果。恢复已有运行，核对采用原运行记录的目录和会话配置。
+
 ### 构建检查
 
 - [ ] Web 类型检查和 Lint、Go 检查及 iOS 模拟器构建通过。
+
+## 现有 Workspace 依赖
+
+| 功能 | 当前用法 | 移除 Workspace 时需处理的行为 | 依据 |
+| --- | --- | --- | --- |
+| 工作区管理与导航 | Web、iOS 用工作区切换任务范围，设置工作目录、默认提供商与模型，以及排序和收藏。 | 按 Agent 管理任务范围和默认设置，处理旧入口及默认工作区。 | [Web 工作区设置](../../web/src/components/settings/WorkspacesSettings.tsx) · [iOS 工作区设置](../../ios/Quartet/Features/Settings/WorkspaceSettingsView.swift) |
+| 对话和任务 | 创建 Job 时指定工作区，使用其目录或子目录。任务列表、草稿和发送历史按工作区筛选或保存。 | 按 Agent 归档与筛选，迁移草稿和发件历史。对话续聊使用已记录的实际目录。 | [任务创建与列表](../../backend/cmd/web/handler/job.go#L105) · [Web 新建对话](../../web/src/components/ChatPage.tsx) · [iOS 新建对话](../../ios/Quartet/Features/Chat/NewConversationView.swift) |
+| 图工作流 | 库全局可见，工作区用于显示及启动预选。GraphRun 从工作区解析目录和任务归属。 | 使用 FR-8 的步骤 Agent 和本次运行目录。 | [工作流列表](../../backend/cmd/web/handler/graph.go#L88) · [运行目录解析](../../backend/services/graph/service.go#L904) |
+| 定时任务 | Prompt 与图工作流定时器用工作区解析目录。触发授权和执行记录也保存工作区，记录可按工作区筛选。 | 迁移任务归属、已批准的实际执行目录与运行设置。实际目标变更时按现有「待确认」规则处理。 | [定时器执行环境](../../backend/cmd/web/handler/timer_runtime.go) · [执行记录](../../backend/services/schedule/timer_runs.go) |
+| IM 对话和命令 | 微信、飞书私聊使用默认工作区或对话绑定的工作区，创建、寻找及续聊 Job。`/ws`、`/job`、`/new` 使用当前工作区上下文。 | 将默认目标、已有绑定和命令上下文迁到 Agent。 | [IM 路由](../../backend/cmd/web/handler/im_gateway.go#L1352) · [命令处理](../../backend/services/command/command.go#L263) |
+| 预置消息 | 全局预置与工作区专属预置合并，另有失去工作区绑定时的重新绑定入口。 | 迁移专属预置的归属、读取权限和重新绑定操作。 | [预置消息入口](../../backend/cmd/web/handler/message_preset.go) |
+| 项目级 Skill | 设置页按工作区选定项目目录，列出、安装或卸载项目级 Skill。 | 使用 Agent 的本机目录确定项目级 Skill 的作用范围。 | [项目级 Skill 作用域](../../backend/cmd/web/handler/skills.go#L21) |
+| 文件浏览、引用与项目指令 | 文件入口、目录选择、聊天文件引用及项目 `AGENTS.md` 编辑从工作区或当前任务目录进入。图工作流 `Code`、`Doc` 的路径选择也依赖流程目录。 | 以当前 Agent 的目录或任务保存的实际目录为起点，迁移最近目录入口。 | [文件白名单与目录浏览](../arch/permissions/01-filesystem-whitelist.md) · [工作流路径变量](feature-2026-06-22-graph-builtin-path-vars.md) |
+| 终端 | 可通过工作区直接打开终端。Job 缺少目录时也会向所属工作区取默认目录。 | 从 Agent 的本机目录或任务实际目录启动，并校验访问权限。 | [终端目录解析](../../backend/cmd/web/handler/terminal.go#L45) |
+| 统计与数据清理 | 活动和用量报表按工作区归属和筛选，任务历史清理可以选工作区。 | 设置迁移后的统计归属与清理范围，保留历史的查询能力。 | [活动统计](../../backend/services/usagestats/activity.go#L126) · [任务历史清理](../../backend/services/storage/history.go#L105) |
+| 公开分享 | Web 允许分享者选择是否展示工作区名称。 | 处理旧链接的来源标签和展示授权。 | [分享数据约束](../../backend/types/model/job.go#L149) · [公开对话](../../backend/cmd/web/handler/job.go#L288) |
+| AI 提供商设置 | 工作区保存默认提供商、模型，删除自定义提供商时会清理工作区引用。 | 将 Agent 默认值的可用状态接到提供商变更流程。 | [提供商删除处理](../../backend/cmd/web/handler/ai_provider_custom.go#L739) |
+| CLI 和项目 Skill | `workspace list` 提供标识，`job list`、`schedule`、Workflow 创建和运行接受工作区参数。 | Workflow 按 FR-9 调整。任务列表、定时器和相应 Skill 的参数与筛选随各功能迁移。 | [工作区 CLI](../../cmd/quartet-cli/workspace.go) · [任务 CLI](../../cmd/quartet-cli/job.go#L54) · [Schedule Skill](../../skill/schedule/SKILL.md) |
+| 持久化与恢复 | Job、会话和 GraphRun 的存储位置与索引包含工作区标识。删除工作区会连带删除其任务。 | 迁移或兼容历史记录的寻址，确保查看、续聊、续跑和历史分享能定位原任务。Agent 删除按 FR-1 保留历史。 | [任务存储路径](../../backend/types/path/path.go#L542) · [GraphRun 定位](../../backend/repository/graph_run.go#L107) · [工作区删除](../../backend/cmd/web/handler/workspace.go#L274) |
+| 目录授权和角色权限 | 工作区目录参与文件允许范围和 Job、Workflow、定时任务、终端的目录校验。部分权限依赖工作区读取权限。 | 为 Agent 目录和已保存的任务目录接续校验，并迁移关联角色权限。 | [目录包含校验](../arch/permissions/02-workspace-workdir.md) · [权限依赖](../../backend/services/auth/service.go#L117) |
+
+Codex 账号与用量查询中的 ChatGPT 工作区是提供商的账号标识。 [Codex 用量查询](../../backend/services/aiprovider/usage/codex.go#L110)

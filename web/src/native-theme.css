@@ -57,7 +57,7 @@
   transform: translateY(1px) scale(0.985);
 }
 
-#root :is(.header-more-menu, .model-dropdown, .settings-model-dropdown) {
+#root :is(.model-dropdown, .settings-model-dropdown) {
   color: var(--fg);
   background: color-mix(in srgb, var(--surface) 96%, transparent);
   border: 1px solid var(--border-strong);
@@ -382,11 +382,6 @@
     padding-inline: 12px;
   }
 
-  /* .header-nav carries up to seven icon buttons. At the desktop 38px they ate
-     ~80% of a phone's width, collapsing the overflow-hidden .header-left to a
-     few pixels — the page mark rendered as a vertical stripe and the title
-     disappeared. This block owns the sizing because the unscoped rule above
-     (#root :is(...)) outranks the media queries in JobChat.css. */
   #root :is(
     .back-button,
     .header-settings-btn,

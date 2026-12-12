@@ -255,7 +255,6 @@ export function JobChat(props: JobChatProps) {
   const [graphSessionSidebarOpen, setGraphSessionSidebarOpen] = useState(false);
   const [fileBrowserOpen, setFileBrowserOpen] = useState(false);
   const [instructionsEditorOpen, setInstructionsEditorOpen] = useState(false);
-  const [headerMoreOpen, setHeaderMoreOpen] = useState(false);
   // Step outline panel (right side): lists thinking / tool-call / assistant
   // steps with per-step duration; clicking a row scrolls the bubble into view.
   const [outlineOpen, setOutlineOpen] = useState(false);
@@ -328,7 +327,6 @@ export function JobChat(props: JobChatProps) {
   // params so the banner re-translates on language switch.
   const [aiProviderListError, setAIProviderListError] = useState<{ key: string; params?: Record<string, string> } | null>(null);
   const refreshedAIProviderModelsRef = useRef<Set<string>>(new Set());
-  const headerMoreRef = useRef<HTMLDivElement | null>(null);
 
   // Sync share token from loaded job data
   useEffect(() => {
@@ -480,26 +478,6 @@ export function JobChat(props: JobChatProps) {
       return updated;
     }));
   }, [sessionModelId, sessionACPThoughtLevel, activeAIProviderReference, aiProviderSendDisabled, selectedAIProviderIndex, hasUserSelected, hasUserSelectedThoughtLevel]);
-
-  useEffect(() => {
-    if (!headerMoreOpen) return;
-
-    const handlePointerDown = (event: MouseEvent) => {
-      if (!headerMoreRef.current?.contains(event.target as Node)) {
-        setHeaderMoreOpen(false);
-      }
-    };
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setHeaderMoreOpen(false);
-    };
-
-    document.addEventListener('mousedown', handlePointerDown);
-    document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', handlePointerDown);
-      document.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [headerMoreOpen]);
 
   const headerTitle = (() => {
     if (jobTitle) {
@@ -1013,7 +991,7 @@ export function JobChat(props: JobChatProps) {
   return (
     <ServerClockProvider getServerNow={getServerNow}>
     <div className="chatbot-container" data-testid="job-chat" data-job-id={jobId || existingJobId || ''} data-job-mode={isGraph ? 'graph' : 'interactive'} data-loading={isLoading ? 'true' : 'false'}>
-      <header className="chatbot-header" data-testid="job-chat-header">
+      <header className={isReadonly ? 'chatbot-header' : 'chatbot-header job-chat-header'} data-testid="job-chat-header">
         <div className="header-left">
           {!isReadonly && (
             <BackButton label={t('chat.headerActions.home')} onClick={handleNewChat} />
@@ -1104,7 +1082,7 @@ export function JobChat(props: JobChatProps) {
             )}
           </span>
         </div>
-        <nav className="header-nav">
+        <nav className="header-nav" aria-label={t('chat.headerActions.navigation')}>
           {canOpenTaskList && <TaskListButton onClick={taskList.open} />}
           {!isReadonly && (
             <>
@@ -1129,7 +1107,7 @@ export function JobChat(props: JobChatProps) {
               {canOpenTerminal && (
                 <button
                   type="button"
-                  className="header-filebrowser-btn header-action-overflow"
+                  className="header-filebrowser-btn"
                   title={t('terminal.open')}
                   aria-label={t('terminal.open')}
                   onClick={() => setTerminalOpen(true)}
@@ -1138,7 +1116,7 @@ export function JobChat(props: JobChatProps) {
                 </button>
               )}
               <button
-                className={`header-filebrowser-btn header-action-overflow ${outlineOpen ? 'active' : ''}`}
+                className={`header-filebrowser-btn ${outlineOpen ? 'active' : ''}`}
                 onClick={() => setOutlineOpen((v) => !v)}
                 title={t('chat.outline.title')}
                 data-testid="step-outline-toggle"
@@ -1156,7 +1134,7 @@ export function JobChat(props: JobChatProps) {
               {canShareJobs && (jobShareToken ? (
                 <>
                   <button
-                    className="header-filebrowser-btn header-action-overflow"
+                    className="header-filebrowser-btn"
                     onClick={handleShare}
                     title={t('chat.publicShare.settings')}
                     aria-label={t('chat.publicShare.settings')}
@@ -1167,9 +1145,9 @@ export function JobChat(props: JobChatProps) {
                     </svg>
                   </button>
                   <button
-                    className="header-filebrowser-btn header-action-overflow"
+                    className="header-filebrowser-btn"
                     onClick={handleCopyShareLink}
-                    title={shareCopied ? 'Copied!' : 'Copy share link'}
+                    title={shareCopied ? t('common.copySuccess') : t('chat.headerActions.copyShareLink')}
                   >
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={shareCopied ? '#22c55e' : 'currentColor'} strokeWidth="2">
                       {shareCopied ? (
@@ -1186,9 +1164,9 @@ export function JobChat(props: JobChatProps) {
                     </svg>
                   </button>
                   <button
-                    className="header-filebrowser-btn header-action-overflow"
+                    className="header-filebrowser-btn"
                     onClick={handleUnshare}
-                    title="Stop sharing"
+                    title={t('chat.headerActions.stopSharing')}
                   >
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                       <line x1="18" y1="6" x2="6" y2="18" />
@@ -1198,9 +1176,9 @@ export function JobChat(props: JobChatProps) {
                 </>
               ) : (
                 <button
-                  className="header-filebrowser-btn header-action-overflow"
+                  className="header-filebrowser-btn"
                   onClick={handleShare}
-                  title={shareCopied ? 'Link copied!' : 'Share'}
+                  title={shareCopied ? t('common.copySuccess') : t('chat.headerActions.share')}
                 >
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={shareCopied ? '#22c55e' : 'currentColor'} strokeWidth="2">
                     {shareCopied ? (
@@ -1220,7 +1198,7 @@ export function JobChat(props: JobChatProps) {
               {/* Shared buttons (right): same order as the home page's header. */}
               {onOpenStats && (
                 <button
-                  className="header-filebrowser-btn header-action-overflow"
+                  className="header-filebrowser-btn"
                   onClick={onOpenStats}
                   title={t('stats.topbarTooltip')}
                   aria-label={t('stats.topbarTooltip')}
@@ -1234,10 +1212,9 @@ export function JobChat(props: JobChatProps) {
               )}
               {onOpenGraph && (
                 <button
-                  className="header-filebrowser-btn header-action-overflow"
+                  className="header-filebrowser-btn"
                   onClick={onOpenGraph}
-                  title="Graph Workflows"
-                  aria-label="Graph Workflows"
+                  title={t('chat.headerActions.graph')}
                 >
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                     <circle cx="5" cy="12" r="2" />
@@ -1252,7 +1229,7 @@ export function JobChat(props: JobChatProps) {
                 </button>
               )}
               {canWriteFiles && <button
-                className={`header-filebrowser-btn header-action-overflow ${instructionsEditorOpen ? 'active' : ''}`}
+                className={`header-filebrowser-btn ${instructionsEditorOpen ? 'active' : ''}`}
                 onClick={() => setInstructionsEditorOpen(!instructionsEditorOpen)}
                 title={t('chat.headerActions.instructions')}
               >
@@ -1265,253 +1242,25 @@ export function JobChat(props: JobChatProps) {
                 </svg>
               </button>}
               {canReadFiles && <button
-                className={`header-filebrowser-btn header-action-overflow ${fileBrowserOpen ? 'active' : ''}`}
+                className={`header-filebrowser-btn ${fileBrowserOpen ? 'active' : ''}`}
                 onClick={() => setFileBrowserOpen(!fileBrowserOpen)}
-                title="File Browser"
+                title={t('chat.headerActions.files')}
               >
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                   <path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z" />
                 </svg>
               </button>}
               {onOpenSettings && (
-                <button className="header-settings-btn header-action-overflow" onClick={onOpenSettings} title="Settings" data-testid="settings-open-button">
+                <button
+                  className="header-settings-btn"
+                  onClick={onOpenSettings}
+                  title={t('chat.headerActions.settings')}
+                  aria-label={t('chat.headerActions.settings')}
+                  data-testid="settings-open-button"
+                >
                   ⚙️
                 </button>
               )}
-              <div className="header-more" ref={headerMoreRef}>
-                <button
-                  type="button"
-                  className={`header-filebrowser-btn header-more-trigger ${headerMoreOpen ? 'active' : ''}`}
-                  onClick={() => setHeaderMoreOpen((open) => !open)}
-                  title={t('chat.headerActions.more')}
-                  aria-label={t('chat.headerActions.more')}
-                  aria-haspopup="menu"
-                  aria-expanded={headerMoreOpen}
-                >
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <circle cx="12" cy="12" r="1" />
-                    <circle cx="19" cy="12" r="1" />
-                    <circle cx="5" cy="12" r="1" />
-                  </svg>
-                </button>
-                {headerMoreOpen && (
-                  <div className="header-more-menu" role="menu">
-                    {canOpenTerminal && (
-                      <button
-                        type="button"
-                        className="header-more-item"
-                        role="menuitem"
-                        onClick={() => { setHeaderMoreOpen(false); setTerminalOpen(true); }}
-                      >
-                        <span className="header-more-icon"><TerminalIcon /></span>
-                        <span>{t('terminal.open')}</span>
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      className={`header-more-item ${outlineOpen ? 'active' : ''}`}
-                      role="menuitem"
-                      onClick={() => {
-                        setHeaderMoreOpen(false);
-                        setOutlineOpen((open) => !open);
-                      }}
-                    >
-                      <span className="header-more-icon">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                          <line x1="8" y1="6" x2="21" y2="6" />
-                          <line x1="8" y1="12" x2="21" y2="12" />
-                          <line x1="8" y1="18" x2="21" y2="18" />
-                          <line x1="3" y1="6" x2="3.01" y2="6" />
-                          <line x1="3" y1="12" x2="3.01" y2="12" />
-                          <line x1="3" y1="18" x2="3.01" y2="18" />
-                        </svg>
-                      </span>
-                      <span>{t('chat.outline.title')}</span>
-                    </button>
-                    {canShareJobs && (jobShareToken ? (
-                      <>
-                        <button
-                          type="button"
-                          className="header-more-item"
-                          role="menuitem"
-                          onClick={() => {
-                            setHeaderMoreOpen(false);
-                            handleShare();
-                          }}
-                        >
-                          <span className="header-more-icon" aria-hidden="true">⚙️</span>
-                          <span>{t('chat.publicShare.settings')}</span>
-                        </button>
-                        <button
-                          type="button"
-                          className="header-more-item"
-                          role="menuitem"
-                          onClick={() => {
-                            setHeaderMoreOpen(false);
-                            void handleCopyShareLink();
-                          }}
-                        >
-                          <span className="header-more-icon">
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={shareCopied ? '#22c55e' : 'currentColor'} strokeWidth="2">
-                              {shareCopied ? (
-                                <path d="M20 6L9 17l-5-5" />
-                              ) : (
-                                <>
-                                  <circle cx="18" cy="5" r="3" />
-                                  <circle cx="6" cy="12" r="3" />
-                                  <circle cx="18" cy="19" r="3" />
-                                  <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
-                                  <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
-                                </>
-                              )}
-                            </svg>
-                          </span>
-                          <span>{shareCopied ? t('common.copySuccess') : t('chat.headerActions.copyShareLink')}</span>
-                        </button>
-                        <button
-                          type="button"
-                          className="header-more-item"
-                          role="menuitem"
-                          onClick={() => {
-                            setHeaderMoreOpen(false);
-                            void handleUnshare();
-                          }}
-                        >
-                          <span className="header-more-icon">
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                              <line x1="18" y1="6" x2="6" y2="18" />
-                              <line x1="6" y1="6" x2="18" y2="18" />
-                            </svg>
-                          </span>
-                          <span>{t('chat.headerActions.stopSharing')}</span>
-                        </button>
-                      </>
-                    ) : (
-                      <button
-                        type="button"
-                        className="header-more-item"
-                        role="menuitem"
-                        onClick={() => {
-                          setHeaderMoreOpen(false);
-                          void handleShare();
-                        }}
-                      >
-                        <span className="header-more-icon">
-                          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={shareCopied ? '#22c55e' : 'currentColor'} strokeWidth="2">
-                            {shareCopied ? (
-                              <path d="M20 6L9 17l-5-5" />
-                            ) : (
-                              <>
-                                <circle cx="18" cy="5" r="3" />
-                                <circle cx="6" cy="12" r="3" />
-                                <circle cx="18" cy="19" r="3" />
-                                <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
-                                <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
-                              </>
-                            )}
-                          </svg>
-                        </span>
-                        <span>{shareCopied ? t('common.copySuccess') : t('chat.headerActions.share')}</span>
-                      </button>
-                    ))}
-                    {onOpenStats && (
-                      <button
-                        type="button"
-                        className="header-more-item"
-                        role="menuitem"
-                        onClick={() => {
-                          setHeaderMoreOpen(false);
-                          onOpenStats();
-                        }}
-                      >
-                        <span className="header-more-icon">
-                          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                            <line x1="18" y1="20" x2="18" y2="10" />
-                            <line x1="12" y1="20" x2="12" y2="4" />
-                            <line x1="6" y1="20" x2="6" y2="14" />
-                          </svg>
-                        </span>
-                        <span>{t('chat.headerActions.stats')}</span>
-                      </button>
-                    )}
-                    {onOpenGraph && (
-                      <button
-                        type="button"
-                        className="header-more-item"
-                        role="menuitem"
-                        onClick={() => {
-                          setHeaderMoreOpen(false);
-                          onOpenGraph();
-                        }}
-                      >
-                        <span className="header-more-icon">
-                          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                            <circle cx="5" cy="12" r="2" />
-                            <circle cx="12" cy="5" r="2" />
-                            <circle cx="19" cy="12" r="2" />
-                            <circle cx="12" cy="19" r="2" />
-                            <path d="M6.5 10.5 10.5 6.5" />
-                            <path d="M13.5 6.5 17.5 10.5" />
-                            <path d="M17.5 13.5 13.5 17.5" />
-                            <path d="M10.5 17.5 6.5 13.5" />
-                          </svg>
-                        </span>
-                        <span>{t('chat.headerActions.graph')}</span>
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      className={`header-more-item ${instructionsEditorOpen ? 'active' : ''}`}
-                      role="menuitem"
-                      onClick={() => {
-                        setHeaderMoreOpen(false);
-                        setInstructionsEditorOpen((open) => !open);
-                      }}
-                    >
-                      <span className="header-more-icon">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                          <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
-                          <polyline points="14 2 14 8 20 8" />
-                          <line x1="16" y1="13" x2="8" y2="13" />
-                          <line x1="16" y1="17" x2="8" y2="17" />
-                          <polyline points="10 9 9 9 8 9" />
-                        </svg>
-                      </span>
-                      <span>{t('chat.headerActions.instructions')}</span>
-                    </button>
-                    <button
-                      type="button"
-                      className={`header-more-item ${fileBrowserOpen ? 'active' : ''}`}
-                      role="menuitem"
-                      onClick={() => {
-                        setHeaderMoreOpen(false);
-                        setFileBrowserOpen((open) => !open);
-                      }}
-                    >
-                      <span className="header-more-icon">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                          <path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z" />
-                        </svg>
-                      </span>
-                      <span>{t('chat.headerActions.files')}</span>
-                    </button>
-                    {onOpenSettings && (
-                      <button
-                        type="button"
-                        className="header-more-item"
-                        role="menuitem"
-                        onClick={() => {
-                          setHeaderMoreOpen(false);
-                          onOpenSettings();
-                        }}
-                      >
-                        <span className="header-more-icon" aria-hidden="true">⚙️</span>
-                        <span>{t('chat.headerActions.settings')}</span>
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
             </>
           )}
           {isReadonly && (

@@ -107,7 +107,7 @@ test('Terminal runs in the Job directory, resizes, interrupts and releases its p
   await expect.poll(() => pids.filter(processRunning)).toEqual([])
 })
 
-test('Terminal opens from the mobile workspace and the task More menu', async ({ browser, request }) => {
+test('Terminal opens directly from the mobile workspace and task toolbars', async ({ browser, request }) => {
   test.skip(process.platform === 'win32', 'The command used here requires a POSIX shell.')
   const owner = await workspace(request)
   const jobId = await createJob(request, owner.workspaceId, owner.workdir)
@@ -137,8 +137,8 @@ test('Terminal opens from the mobile workspace and the task More menu', async ({
 
     await page.goto('/?' + new URLSearchParams({ jobId, workspaceId: owner.workspaceId }))
     const header = page.getByTestId('job-chat-header')
-    await header.getByRole('button', { name: /^(More|更多)/ }).tap()
-    await header.getByRole('menuitem', { name: openTerminal }).tap()
+    await expect(header.getByRole('button', { name: /^(More actions|更多操作)$/ })).toHaveCount(0)
+    await header.getByRole('button', { name: openTerminal }).tap()
     await readyTerminal(page)
     await expect(dialog.locator('.terminal-location code')).toHaveText(owner.workdir)
     await dialog.getByRole('button', { name: closeTerminal }).tap()

@@ -225,9 +225,11 @@ struct JobsView: View {
         } else {
             homeWithoutConversation
                 .safeAreaInset(edge: .top, spacing: 0) {
-                    homeActions
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 16)
+                    WrappingHStack(spacing: 0, rowAlignment: .center) {
+                        homeActions
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 8)
                 }
                 .quartetNavigationTitle("对话")
         }
@@ -401,76 +403,52 @@ struct JobsView: View {
         .accessibilityIdentifier("connection-status-button")
     }
 
+    @ViewBuilder
     private var homeActions: some View {
-        HStack(spacing: 0) {
+        Group {
+            TaskListToolbarButton { presentsTaskList = true }
+
+            toolbarButton("创建 Graph Workflow 任务", icon: "point.3.connected.trianglepath.dotted", identifier: "new-graph-workflow-button") {
+                quartetDismissKeyboard()
+                path.append(.graphLaunch)
+            }
+        }
+        .disabled(activeHomeSelection?.isCreating == true)
+
+        if let selection = activeHomeSelection, selection.chat == nil, let workspace = homeWorkspace {
             Group {
-                TaskListToolbarButton { presentsTaskList = true }
-
-                toolbarButton("创建 Graph Workflow 任务", icon: "point.3.connected.trianglepath.dotted", identifier: "new-graph-workflow-button") {
-                    quartetDismissKeyboard()
-                    path.append(.graphLaunch)
-                }
-            }
-            .disabled(activeHomeSelection?.isCreating == true)
-
-            homeMenu
-        }
-    }
-
-    private var homeMenu: some View {
-        let canBrowseDirectory = model.can("file.read")
-        let canOpenTerminal = model.can("terminal.open")
-        return Menu {
-            if let selection = activeHomeSelection, selection.chat == nil, let workspace = homeWorkspace,
-               canBrowseDirectory || canOpenTerminal {
-                Section {
-                    if canBrowseDirectory {
-                        Button {
-                            quartetDismissKeyboard()
-                            directoryWorkspace = workspace
-                        } label: {
-                            Label("查看目录".localizedForApp, systemImage: "folder")
-                        }
-                        .accessibilityIdentifier("new-task-workspace-files")
-                    }
-
-                    if canOpenTerminal {
-                        Button {
-                            quartetDismissKeyboard()
-                            terminalWorkspace = workspace
-                        } label: {
-                            Label("打开终端", systemImage: "terminal")
-                        }
-                        .accessibilityIdentifier("new-task-terminal")
+                if model.can("file.read") {
+                    toolbarButton("查看目录", icon: "folder", identifier: "new-task-workspace-files") {
+                        quartetDismissKeyboard()
+                        directoryWorkspace = workspace
                     }
                 }
-                .disabled(selection.isCreating)
-            }
 
-            Button {
-                scheduledTasksSelection = ScheduledTasksView.Selection()
-                path.append(.scheduledTasks)
-            } label: {
-                Label("定时任务", systemImage: "calendar.badge.clock")
+                if model.can("terminal.open") {
+                    toolbarButton("打开终端", icon: "terminal", identifier: "new-task-terminal") {
+                        quartetDismissKeyboard()
+                        terminalWorkspace = workspace
+                    }
+                }
             }
-            .accessibilityIdentifier("home-menu-scheduled-tasks")
-
-            Button { path.append(.stats) } label: {
-                Label("使用统计", systemImage: "chart.xyaxis.line")
-            }
-            .accessibilityIdentifier("home-menu-stats")
-
-            Button { path.append(.settings) } label: {
-                Label("设置", systemImage: "slider.horizontal.3")
-            }
-            .accessibilityIdentifier("home-menu-settings")
-        } label: {
-            toolbarIcon("ellipsis")
+            .disabled(selection.isCreating)
         }
-        .buttonStyle(.plain)
-        .menuOrder(.fixed)
-        .accessibilityLabel("更多操作")
-        .accessibilityIdentifier("home-more-menu")
+
+        toolbarButton("定时任务", icon: "calendar.badge.clock", identifier: "home-scheduled-tasks-button") {
+            quartetDismissKeyboard()
+            scheduledTasksSelection = ScheduledTasksView.Selection()
+            path.append(.scheduledTasks)
+        }
+
+        toolbarButton("使用统计", icon: "chart.xyaxis.line", identifier: "home-stats-button") {
+            quartetDismissKeyboard()
+            path.append(.stats)
+        }
+
+        toolbarButton("设置", icon: "slider.horizontal.3", identifier: "home-settings-button") {
+            quartetDismissKeyboard()
+            path.append(.settings)
+        }
     }
 
     private func requestTimerJob(_ jobID: String) {
