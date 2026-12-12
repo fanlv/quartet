@@ -569,6 +569,7 @@ struct JobChatView: View {
         // 定位内容并无契约保证，正是「滚动条偶发瞬间跳到顶部」这类问题的来源。
         ScrollViewReader { proxy in
             let timeline = self.timeline
+            let rowSpacing: CGFloat = 10
             ScrollView {
                 // 聊天气泡高度会在流式输出时持续变化。这里必须使用完整测量的 VStack；
                 // LazyVStack 会估算离屏高度，工具/思考卡收起时可能把视口留在没有 cell 的空白区。
@@ -587,7 +588,7 @@ struct JobChatView: View {
                             loadEarlierTimelineMessages()
                         }
 
-                    VStack(spacing: 10) {
+                    VStack(spacing: rowSpacing) {
                         if chat.loading && chat.messages.isEmpty && chat.outbox.isEmpty {
                             VStack(spacing: 12) {
                                 ProgressView()
@@ -612,33 +613,41 @@ struct JobChatView: View {
                             .disabled(earlierPageLoadInFlight)
                             .accessibilityIdentifier("chat-load-earlier-button")
                         }
-                        ForEach(timeline.rows) { row in
-                            Group {
-                                switch row {
-                                case .message(let message, let showThinking):
-                                    ChatBubble(
-                                        message: message,
-                                        showThinking: showThinking,
-                                        contentWidth: timelineContentWidth
-                                    )
-                                    .equatable()
-                                    .accessibilityIdentifier("chat-message-\(message.id)")
-                                case .provider(_, let name, let iconUrl):
-                                    ChatReplyProvider(name: name ?? chat.aiProviderDisplayLabel, iconUrl: iconUrl ?? chat.aiProviderDisplayIconUrl)
-                                case .tools(let messages):
-                                    ToolActivityGroup(messages: messages, openGroups: $openToolGroups, openCalls: $openToolCalls)
-                                case .process(let process, let expanded):
-                                    ReplyProcessDisclosure(process: process, expanded: expanded) {
-                                        beginTimelineBrowsing()
-                                        if expanded {
-                                            openReplyProcesses.subtract(process.messageIDs)
-                                        } else if let first = process.messageIDs.first {
-                                            openReplyProcesses.insert(first)
+                        if !timeline.rows.isEmpty {
+                            VStack(spacing: 0) {
+                                ForEach(timeline.rows.enumerated(), id: \.element.id) { index, row in
+                                    let nextIndex = index + 1
+                                    let needsSpacing = nextIndex < timeline.rows.count
+                                        && !(row.isExecutionActivity && timeline.rows[nextIndex].isExecutionActivity)
+                                    Group {
+                                        switch row {
+                                        case .message(let message, let showThinking):
+                                            ChatBubble(
+                                                message: message,
+                                                showThinking: showThinking,
+                                                contentWidth: timelineContentWidth
+                                            )
+                                            .equatable()
+                                            .accessibilityIdentifier("chat-message-\(message.id)")
+                                        case .provider(_, let name, let iconUrl):
+                                            ChatReplyProvider(name: name ?? chat.aiProviderDisplayLabel, iconUrl: iconUrl ?? chat.aiProviderDisplayIconUrl)
+                                        case .tools(let messages):
+                                            ToolActivityGroup(messages: messages, openGroups: $openToolGroups, openCalls: $openToolCalls)
+                                        case .process(let process, let expanded):
+                                            ReplyProcessDisclosure(process: process, expanded: expanded) {
+                                                beginTimelineBrowsing()
+                                                if expanded {
+                                                    openReplyProcesses.subtract(process.messageIDs)
+                                                } else if let first = process.messageIDs.first {
+                                                    openReplyProcesses.insert(first)
+                                                }
+                                            }
                                         }
                                     }
+                                    .id(row.id)
+                                    .padding(.bottom, needsSpacing ? rowSpacing : 0)
                                 }
                             }
-                            .id(row.id)
                         }
                         ForEach(chat.timelineOutboxItems) { item in
                             OutboxBubble(item: item, contentWidth: timelineContentWidth)

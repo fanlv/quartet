@@ -188,6 +188,10 @@
   margin-bottom: 8px;
 }
 
+#root .message-list > .chat-activity-item:has(+ .chat-activity-item) {
+  margin-bottom: 0;
+}
+
 #root .user-message .message-content {
   max-width: 76%;
 }

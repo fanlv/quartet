@@ -459,7 +459,7 @@ function AssistantMessageContent({ message, showThinking }: { message: Assistant
 
   return (
     <div
-      className="message-item assistant-message"
+      className={'message-item assistant-message' + (text ? '' : ' chat-activity-item')}
       data-testid="message-item"
       data-message-id={message.id}
       data-message-role="assistant"
@@ -830,7 +830,7 @@ function ToolMessageContent({ message, details }: { message: ToolMessage; detail
 
   return (
     <div
-      className="message-item tool-message"
+      className="message-item tool-message chat-activity-item"
       data-testid="message-item"
       data-message-id={message.id}
       data-message-role="tool"

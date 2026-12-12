@@ -641,6 +641,18 @@ enum ChatTimelineRow: Identifiable {
         }
     }
 
+    var isExecutionActivity: Bool {
+        switch self {
+        case .process, .tools:
+            true
+        case .message(let message, let showThinking):
+            message.kind == .thought || (message.kind == .assistant && showThinking
+                && message.thinkingContent?.isEmpty == false && message.content.isEmpty && message.imagePaths.isEmpty)
+        case .provider:
+            false
+        }
+    }
+
     func contains(messageID: String) -> Bool {
         switch self {
         case .message(let message, _): message.id == messageID

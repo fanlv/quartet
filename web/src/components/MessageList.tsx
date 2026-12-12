@@ -111,7 +111,7 @@ function ReplyProcessSummary({ process, expanded, onToggle }: { process: ReplyPr
   ].filter(Boolean).join(' · ');
 
   return (
-    <div className="message-item reply-process">
+    <div className="message-item reply-process chat-activity-item">
       <button
         type="button"
         className="chat-activity-row reply-process-header"
@@ -657,7 +657,7 @@ export function MessageList({
               );
               if (!grouped) return renderCall(first);
               return (
-                <div className="message-item tool-group" key={first.id}>
+                <div className="message-item tool-group chat-activity-item" key={first.id}>
                   <ToolGroupSummary
                     tools={tools}
                     expanded={expanded}
