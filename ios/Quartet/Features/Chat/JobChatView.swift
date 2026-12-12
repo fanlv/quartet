@@ -136,6 +136,7 @@ struct JobChatView: View {
                 chatContent
             } else {
                 chatContent
+                    .ignoresSafeArea(.container, edges: .bottom)
                     .quartetNavigationTitle(chatTitle)
                     .toolbar {
                         ToolbarItem(placement: .topBarTrailing) { jobActions }

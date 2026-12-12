@@ -113,8 +113,6 @@ struct NewConversationView: View {
     @State private var showsCameraPicker = false
     @State private var showsDocumentPicker = false
     @State private var showsMessageLibrary = false
-    @State private var showsWorkspaceDirectory = false
-    @State private var showsTerminal = false
     @State private var picker: NewConversationPicker?
     @State private var loading = true
     @State private var waitingForValidation = false
@@ -123,7 +121,6 @@ struct NewConversationView: View {
     @FocusState private var composerFocused: Bool
 
     private var workspace: WorkspaceSummary? { model.workspaces.first { $0.id == workspaceID } }
-    private var canBrowseWorkspaceDirectory: Bool { workspace != nil && model.can("file.read") }
     private var draftAttachments: ChatDraftAttachments { ChatDraftAttachments(local: $pendingAttachments, model: model) }
     private var isImportingAttachments: Bool { attachmentImportCount > 0 || model.chatFileImportCount > 0 }
     private var aiProvider: AIProviderSummary? { aiProviders.first { $0.id == aiProviderID } }
@@ -170,12 +167,6 @@ struct NewConversationView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if canBrowseWorkspaceDirectory || model.can("terminal.open") {
-                configurationMenu
-                    .disabled(creating)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-                    .padding(.horizontal, 16)
-            }
             Spacer()
                 .contentShape(Rectangle())
                 .onTapGesture { composerFocused = false }
@@ -246,20 +237,6 @@ struct NewConversationView: View {
                 onCancel: cancelImageEditing,
                 onComplete: completeImageEditing
             )
-        }
-        .fullScreenCover(isPresented: $showsTerminal) {
-            TerminalView(target: .workspace(id: workspaceID))
-                .quartetSheetStyle()
-        }
-        .sheet(isPresented: $showsWorkspaceDirectory) {
-            if let workspace {
-                WorkspaceDirectoryBrowserView(
-                    workspaceTitle: workspace.displayName,
-                    workspaceRoot: workspace.workdir
-                )
-                .id(workspace.workdir)
-                .quartetSheetStyle()
-            }
         }
         .sheet(isPresented: $showsDocumentPicker) {
             DocumentAttachmentPicker(
@@ -424,31 +401,6 @@ struct NewConversationView: View {
                 }
             }
         }
-    }
-
-    private var configurationMenu: some View {
-        Menu {
-            if canBrowseWorkspaceDirectory {
-                Button {
-                    composerFocused = false
-                    showsWorkspaceDirectory = true
-                } label: {
-                    Label("查看目录".localizedForApp, systemImage: "folder")
-                }
-                .accessibilityIdentifier("new-task-workspace-files")
-            }
-            if model.can("terminal.open") {
-                Button { showsTerminal = true } label: {
-                    Label("打开终端", systemImage: "terminal")
-                }
-                .accessibilityIdentifier("new-task-terminal")
-            }
-        } label: {
-            ChatComposerActionIcon(icon: "ellipsis")
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("运行配置")
-        .accessibilityIdentifier("new-task-configuration")
     }
 
     private func configurationButton(_ target: NewConversationPicker, label: ComposerMetadataChip) -> some View {

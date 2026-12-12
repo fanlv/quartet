@@ -40,7 +40,9 @@ final class QuartetUITests: XCTestCase {
         let workspaceFooter = app.buttons["workspace-footer"]
         XCTAssertTrue(workspaceFooter.isHittable)
         XCTAssertFalse(app.navigationBars.buttons["home-workspace-selector"].exists)
-        XCTAssertTrue(app.buttons["home-more-menu"].exists)
+        let homeMenu = app.navigationBars.buttons["home-more-menu"]
+        XCTAssertTrue(homeMenu.exists)
+        XCTAssertFalse(app.buttons["new-task-configuration"].exists)
         XCTAssertTrue(app.buttons["stats-system-summary"].exists)
         XCTAssertFalse(app.staticTexts["优化 iOS 交互体验"].exists)
         app.openTaskList()
@@ -74,7 +76,10 @@ final class QuartetUITests: XCTestCase {
 
         app.closeTaskList()
         XCTAssertTrue(app.textFields["new-conversation-message"].exists)
-        app.openHomeMenu("connection-status-button")
+        homeMenu.tap()
+        XCTAssertTrue(app.buttons["new-task-workspace-files"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["new-task-terminal"].exists)
+        app.buttons["connection-status-button"].tap()
         XCTAssertTrue(app.navigationBars["连接状态"].waitForExistence(timeout: 2))
         XCTAssertTrue(app.staticTexts["连接正常"].exists)
     }
@@ -1199,6 +1204,10 @@ final class QuartetUITests: XCTestCase {
         }
         XCTAssertEqual(send.frame.midY, voice.frame.midY, accuracy: 1)
         XCTAssertLessThanOrEqual(send.frame.minX - voice.frame.maxX, 8)
+
+        let workspaceFooter = app.buttons["workspace-footer"]
+        XCTAssertTrue(workspaceFooter.exists)
+        XCTAssertEqual(app.frame.maxY - workspaceFooter.frame.maxY, 20, accuracy: 1)
 
         let screenshotAttachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         screenshotAttachment.name = screenshot

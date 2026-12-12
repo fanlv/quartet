@@ -60,6 +60,8 @@ struct JobsView: View {
 
     @State private var homeRestoreFailure: (request: HomeRestoreRequest, error: Error)?
     @State private var presentsConnectionStatus = false
+    @State private var directoryWorkspace: WorkspaceSummary?
+    @State private var terminalWorkspace: WorkspaceSummary?
     @State private var scheduledTasksSelection = ScheduledTasksView.Selection()
     @State private var timerJobRequest: TimerJobRequest?
 
@@ -161,6 +163,7 @@ struct JobsView: View {
                     .chatComposerDock()
                 }
             }
+            .ignoresSafeArea(.container, edges: .bottom)
             .background(QuartetTheme.canvas)
             .quartetNavigationTitle("对话")
             .toolbar {
@@ -182,6 +185,21 @@ struct JobsView: View {
                     homeMenu
                 }
                 .sharedBackgroundVisibility(.hidden)
+            }
+            .sheet(item: $directoryWorkspace) { workspace in
+                WorkspaceDirectoryBrowserView(
+                    workspaceTitle: workspace.displayName,
+                    workspaceRoot: workspace.workdir
+                )
+                .quartetSheetStyle()
+            }
+            .fullScreenCover(item: $terminalWorkspace) { workspace in
+                TerminalView(target: .workspace(id: workspace.id))
+                    .quartetSheetStyle()
+            }
+            .onChange(of: activeHomeSelection?.id) { _, _ in
+                directoryWorkspace = nil
+                terminalWorkspace = nil
             }
             .task(id: request) {
                 guard let request else { return }
@@ -360,7 +378,35 @@ struct JobsView: View {
 
     private var homeMenu: some View {
         let status = DashboardConnectionStatus(state: model.connectionState, isRefreshing: model.isRefreshing)
+        let canBrowseDirectory = model.can("file.read")
+        let canOpenTerminal = model.can("terminal.open")
         return Menu {
+            if let selection = activeHomeSelection, selection.chat == nil, let workspace = homeWorkspace,
+               canBrowseDirectory || canOpenTerminal {
+                Section {
+                    if canBrowseDirectory {
+                        Button {
+                            quartetDismissKeyboard()
+                            directoryWorkspace = workspace
+                        } label: {
+                            Label("查看目录".localizedForApp, systemImage: "folder")
+                        }
+                        .accessibilityIdentifier("new-task-workspace-files")
+                    }
+
+                    if canOpenTerminal {
+                        Button {
+                            quartetDismissKeyboard()
+                            terminalWorkspace = workspace
+                        } label: {
+                            Label("打开终端", systemImage: "terminal")
+                        }
+                        .accessibilityIdentifier("new-task-terminal")
+                    }
+                }
+                .disabled(selection.isCreating)
+            }
+
             Button {
                 scheduledTasksSelection = ScheduledTasksView.Selection()
                 path.append(.scheduledTasks)
