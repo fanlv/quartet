@@ -42,6 +42,7 @@ function appendProcessRows(
   rows: ChatTimelineRow[],
   openProcesses: ReadonlySet<string>,
   mayStartMidTurn: boolean,
+  isRunning = false,
   activeRoundStartedAt?: number,
 ): boolean {
   const process: ReplyProcess = { messageIds: [], thoughts: 0, tools: 0, failures: 0, incomplete: 0 };
@@ -86,7 +87,8 @@ function appendProcessRows(
 
   // Use the span across recorded stages so overlapping calls count once.
   // A paged-in tail cannot establish when its execution began.
-  const live = process.phase !== undefined || (activeRoundStartedAt != null && startedAt >= activeRoundStartedAt);
+  if (!isRunning) process.phase = undefined;
+  const live = isRunning && (process.phase !== undefined || (activeRoundStartedAt != null && startedAt >= activeRoundStartedAt));
   if (!mayStartMidTurn && firstReplyHasStart && (live || (lastActivityHasEnd && finishedAt >= startedAt))) {
     process.elapsed = { startedAt, finishedAt: live ? undefined : finishedAt };
   }
@@ -111,9 +113,10 @@ function appendProcessRows(
 export function projectChatTimeline(
   messages: Message[],
   openProcesses: ReadonlySet<string>,
-  { defaultSessionId, hasUnloadedEarlier = false, activeRoundStartedAt }: {
+  { defaultSessionId, hasUnloadedEarlier = false, isRunning = false, activeRoundStartedAt }: {
     defaultSessionId?: string;
     hasUnloadedEarlier?: boolean;
+    isRunning?: boolean;
     activeRoundStartedAt?: number;
   } = {},
 ) {
@@ -139,6 +142,6 @@ export function projectChatTimeline(
     }
     if (message.role !== MessageRoleEnum.SYSTEM) turnSessionId = sessionId ?? turnSessionId;
   }
-  const hasLiveProcess = appendProcessRows(turn, rows, openProcesses, mayStartMidTurn, activeRoundStartedAt);
+  const hasLiveProcess = appendProcessRows(turn, rows, openProcesses, mayStartMidTurn, isRunning, activeRoundStartedAt);
   return { rows, hasLiveProcess };
 }

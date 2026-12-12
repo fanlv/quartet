@@ -3,6 +3,10 @@ import UIKit
 
 struct JobsView: View {
     enum Destination: Hashable {
+        case scheduledTasks
+        case timerExecution(TimerExecution, timeZone: String?)
+        case stats
+        case settings
         case graphLaunch
         case job(ChatRoute)
         case jobDetail(JobSummary)
@@ -36,23 +40,57 @@ struct JobsView: View {
         let attempt: UInt
     }
 
+    private struct TimerJobRequest: Equatable {
+        let id = UUID()
+        let jobID: String
+        let originPath: [Destination]
+        let originTab: ScheduledTasksTab
+        let connectionRevision: UInt64
+    }
+
     @EnvironmentObject private var model: AppModel
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.mainTabBarInset) private var mainTabBarInset
     @Binding var path: [Destination]
     @Binding var homeSelection: HomeSelection?
     @Binding var presentsTaskList: Bool
     @Binding var returningDirectlyHome: Bool
     @Binding var homeWorkspaceOverride: HomeScope?
-    @State private var homeRestoreFailure: (request: HomeRestoreRequest, error: Error)?
     @Binding var homeRestoreAttempt: UInt
+    let onOpenStatsWorkspace: (String) -> Void
+
+    @State private var homeRestoreFailure: (request: HomeRestoreRequest, error: Error)?
     @State private var presentsConnectionStatus = false
+    @State private var scheduledTasksSelection = ScheduledTasksView.Selection()
+    @State private var timerJobRequest: TimerJobRequest?
 
     var body: some View {
         NavigationStack(path: $path) {
             homePage
                 .navigationDestination(for: Destination.self) { destination in
                     switch destination {
+                    case .scheduledTasks:
+                        ScheduledTasksView(
+                            selection: $scheduledTasksSelection,
+                            openingJobID: timerJobRequest?.jobID,
+                            openExecution: { execution, timeZone in
+                                path.append(.timerExecution(execution, timeZone: timeZone))
+                            },
+                            openJob: requestTimerJob
+                        )
+                    case .timerExecution(let execution, let timeZone):
+                        TimerExecutionDetailView(
+                            execution: execution,
+                            timeZone: timeZone,
+                            openJob: requestTimerJob,
+                            filterTimer: scheduledTasksSelection.executionFilters.scheduleID == execution.scheduleId ? nil : {
+                                scheduledTasksSelection.showHistory(scheduleID: execution.scheduleId)
+                                path.removeLast()
+                            }
+                        )
+                    case .stats:
+                        StatsView(onOpenWorkspace: onOpenStatsWorkspace)
+                    case .settings:
+                        SettingsView()
                     case .graphLaunch:
                         GraphWorkflowLaunchView { route in
                             guard path.last == .graphLaunch else { return }
@@ -84,7 +122,14 @@ struct JobsView: View {
             guard destinationID != nil else { return }
             presentsConnectionStatus = false
         }
+        .task(id: timerJobRequest) {
+            if let request = timerJobRequest { await openTimerJob(request) }
+        }
+        .onChange(of: scheduledTasksSelection.tab) { _, _ in
+            timerJobRequest = nil
+        }
         .onChange(of: path) { previous, current in
+            timerJobRequest = nil
             let shouldRestoreTaskList = !returningDirectlyHome
             returningDirectlyHome = false
             guard previous.count > current.count else { return }
@@ -114,30 +159,27 @@ struct JobsView: View {
                         )
                     }
                     .chatComposerDock()
-                    .mainTabBarBottomInset(mainTabBarInset)
                 }
             }
             .background(QuartetTheme.canvas)
-            .quartetNavigationTitle("首页")
+            .quartetNavigationTitle("对话")
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    connectionStatusButton
+                    TaskListToolbarButton { presentsTaskList = true }
+                        .disabled(activeHomeSelection?.isCreating == true)
                 }
                 .sharedBackgroundVisibility(.hidden)
                 ToolbarItem(placement: .topBarTrailing) {
-                    HStack(spacing: 0) {
-                        TaskListToolbarButton {
-                            presentsTaskList = true
-                        }
-                        .disabled(activeHomeSelection?.isCreating == true)
-
-                        toolbarButton("新建对话", icon: "plus", identifier: "new-conversation-button") {
-                            guard let scope = homeScope else { return }
-                            quartetDismissKeyboard()
-                            homeSelection = HomeSelection(scope: scope)
-                        }
-                        .disabled(homeScope == nil || activeHomeSelection?.isCreating == true)
+                    toolbarButton("新建对话", icon: "plus", identifier: "new-conversation-button") {
+                        guard let scope = homeScope else { return }
+                        quartetDismissKeyboard()
+                        homeSelection = HomeSelection(scope: scope)
                     }
+                    .disabled(homeScope == nil || activeHomeSelection?.isCreating == true)
+                }
+                .sharedBackgroundVisibility(.hidden)
+                ToolbarItem(placement: .topBarTrailing) {
+                    homeMenu
                 }
                 .sharedBackgroundVisibility(.hidden)
             }
@@ -177,7 +219,6 @@ struct JobsView: View {
                     homeSelection = Self.homeChatSelection(route, in: selection.scope, model: model)
                 }
             )
-            .mainTabBarBottomInset(mainTabBarInset)
             .id(selection.id)
         } else if let failure = homeRestoreFailure, failure.request == homeRestoreRequest {
             ContentUnavailableView {
@@ -317,17 +358,75 @@ struct JobsView: View {
         )
     }
 
-    private var connectionStatusButton: some View {
+    private var homeMenu: some View {
         let status = DashboardConnectionStatus(state: model.connectionState, isRefreshing: model.isRefreshing)
-        return Button { presentsConnectionStatus = true } label: {
-            ConnectionStatusIcon(status: status.connection)
-                .frame(minWidth: 44, minHeight: 44)
-                .contentShape(Rectangle())
+        return Menu {
+            Button {
+                scheduledTasksSelection = ScheduledTasksView.Selection()
+                path.append(.scheduledTasks)
+            } label: {
+                Label("定时任务", systemImage: "calendar.badge.clock")
+            }
+            .accessibilityIdentifier("home-menu-scheduled-tasks")
+
+            Button { path.append(.stats) } label: {
+                Label("使用统计", systemImage: "chart.xyaxis.line")
+            }
+            .accessibilityIdentifier("home-menu-stats")
+
+            Button { path.append(.settings) } label: {
+                Label("设置", systemImage: "slider.horizontal.3")
+            }
+            .accessibilityIdentifier("home-menu-settings")
+
+            Section {
+                Button { presentsConnectionStatus = true } label: {
+                    Label("连接状态", systemImage: "link")
+                }
+                .accessibilityValue(status.accessibilityValue)
+                .accessibilityIdentifier("connection-status-button")
+            }
+        } label: {
+            toolbarIcon("ellipsis")
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("连接状态".localizedForApp)
-        .accessibilityValue(status.accessibilityValue)
-        .accessibilityIdentifier("connection-status-button")
+        .menuOrder(.fixed)
+        .accessibilityLabel("更多操作")
+        .accessibilityIdentifier("home-more-menu")
+    }
+
+    private func requestTimerJob(_ jobID: String) {
+        guard timerJobRequest == nil else { return }
+        timerJobRequest = TimerJobRequest(
+            jobID: jobID,
+            originPath: path,
+            originTab: scheduledTasksSelection.tab,
+            connectionRevision: model.connectionRevision
+        )
+    }
+
+    private func openTimerJob(_ request: TimerJobRequest) async {
+        defer {
+            if timerJobRequest == request { timerJobRequest = nil }
+        }
+        func isCurrent() -> Bool {
+            !Task.isCancelled && timerJobRequest == request && path == request.originPath
+                && scheduledTasksSelection.tab == request.originTab && model.connectionRevision == request.connectionRevision
+        }
+
+        do {
+            let summary: JobSummary
+            if let cached = model.jobSummary(id: request.jobID) {
+                summary = cached
+            } else {
+                summary = try await model.jobDetail(id: request.jobID).summary
+            }
+            guard isCurrent() else { return }
+            path.append(.job(Self.chatRoute(for: summary)))
+        } catch {
+            guard isCurrent() else { return }
+            model.present(error as? APIError ?? APIError(summary: "最近执行 Job 加载失败", detail: String(describing: error)))
+        }
     }
 }
 
@@ -354,15 +453,19 @@ private func toolbarButton(
     action: @escaping () -> Void
 ) -> some View {
     Button(action: action) {
-        Image(systemName: icon)
-            .font(.quartet(.regular, weight: .semibold))
-            .foregroundStyle(QuartetTheme.accent)
-            .frame(minWidth: 44, minHeight: 44)
-            .contentShape(Rectangle())
+        toolbarIcon(icon)
     }
     .buttonStyle(.plain)
     .accessibilityLabel(Text(title))
     .accessibilityIdentifier(identifier)
+}
+
+private func toolbarIcon(_ name: String) -> some View {
+    Image(systemName: name)
+        .font(.quartet(.regular, weight: .semibold))
+        .foregroundStyle(QuartetTheme.accent)
+        .frame(minWidth: 44, minHeight: 44)
+        .contentShape(Rectangle())
 }
 
 @MainActor

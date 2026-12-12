@@ -35,13 +35,12 @@ final class QuartetUITests: XCTestCase {
 
         app.buttons["new-conversation-button"].tap()
         XCTAssertTrue(app.textFields["new-conversation-message"].waitForExistence(timeout: 5))
-        let tabBar = app.descendants(matching: .any)["main-tab-bar"]
-        XCTAssertLessThanOrEqual(app.buttons["new-conversation-create"].frame.maxY, tabBar.frame.minY)
+        XCTAssertTrue(app.buttons["new-conversation-create"].isHittable)
+        XCTAssertFalse(app.tabBars.firstMatch.exists)
         let workspaceFooter = app.buttons["workspace-footer"]
         XCTAssertTrue(workspaceFooter.isHittable)
-        XCTAssertLessThanOrEqual(workspaceFooter.frame.maxY, tabBar.frame.minY)
         XCTAssertFalse(app.navigationBars.buttons["home-workspace-selector"].exists)
-        XCTAssertTrue(app.buttons["connection-status-button"].exists)
+        XCTAssertTrue(app.buttons["home-more-menu"].exists)
         XCTAssertTrue(app.buttons["stats-system-summary"].exists)
         XCTAssertFalse(app.staticTexts["优化 iOS 交互体验"].exists)
         app.openTaskList()
@@ -73,12 +72,9 @@ final class QuartetUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["发布前检查流水线"].waitForExistence(timeout: 2))
         XCTAssertTrue(app.staticTexts["优化 iOS 交互体验"].exists)
 
-        let sheetTop = listBar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0))
-        let bottom = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98))
-        sheetTop.press(forDuration: 0.05, thenDragTo: bottom)
-        XCTAssertTrue(listBar.waitForNonExistence(timeout: 3))
+        app.closeTaskList()
         XCTAssertTrue(app.textFields["new-conversation-message"].exists)
-        app.buttons["connection-status-button"].tap()
+        app.openHomeMenu("connection-status-button")
         XCTAssertTrue(app.navigationBars["连接状态"].waitForExistence(timeout: 2))
         XCTAssertTrue(app.staticTexts["连接正常"].exists)
     }
@@ -100,12 +96,13 @@ final class QuartetUITests: XCTestCase {
     func testConversationAndSettingsFlows() {
         launchDashboard()
 
-        XCTAssertTrue(app.buttons["main-tab-0"].exists)
+        XCTAssertTrue(app.buttons["home-more-menu"].exists)
         XCTAssertTrue(app.staticTexts["home-conversation-title"].waitForExistence(timeout: 5))
         XCTAssertEqual(app.staticTexts["home-conversation-title"].label, "优化 iOS 交互体验")
-        XCTAssertTrue(app.descendants(matching: .any)["main-tab-bar"].exists)
+        XCTAssertFalse(app.descendants(matching: .any)["main-tab-bar"].exists)
+        XCTAssertFalse(app.tabBars.firstMatch.exists)
         XCTAssertTrue(app.textFields["chat-composer"].exists)
-        XCTAssertLessThanOrEqual(app.buttons["chat-send"].frame.maxY, app.descendants(matching: .any)["main-tab-bar"].frame.minY)
+        XCTAssertTrue(app.buttons["chat-send"].isHittable)
         let timeline = app.scrollViews["chat-timeline"]
         let header = app.staticTexts["home-conversation-title"]
         let firstUserMessage = app.descendants(matching: .any)["chat-message-preview-user"]
@@ -150,7 +147,7 @@ final class QuartetUITests: XCTestCase {
         app.buttons["home-workspace-ws-studio"].tap()
         XCTAssertTrue(app.staticTexts["home-conversation-title"].waitForExistence(timeout: 5))
 
-        app.buttons["main-tab-4"].tap()
+        app.openHomeMenu("home-menu-settings")
         XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.staticTexts["https://quartet.example.test/"].exists)
         let taskPush = app.descendants(matching: .any).matching(identifier: "settings-task-push-toggle").firstMatch
@@ -210,7 +207,7 @@ final class QuartetUITests: XCTestCase {
     func testAIProviderManagementMoreMenuAndSingleUpgrade() {
         launchDashboard()
 
-        app.buttons["main-tab-4"].tap()
+        app.openHomeMenu("home-menu-settings")
         XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 3))
 
         XCTAssertTrue(app.staticTexts["AI 提供商"].exists)
@@ -252,11 +249,9 @@ final class QuartetUITests: XCTestCase {
 
     func testAIProviderManagementSettingsDestinationsAndKeyboard() {
         launchDashboard()
-        app.buttons["main-tab-4"].tap()
+        app.openHomeMenu("home-menu-settings")
         XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 3))
-        let mainTabBar = app.descendants(matching: .any)["main-tab-bar"]
-        XCTAssertTrue(mainTabBar.exists)
-        XCTAssertEqual(mainTabBar.frame.maxY, app.frame.maxY, accuracy: 1)
+        XCTAssertFalse(app.tabBars.firstMatch.exists)
 
         openAIProviderSettings("settings-ai-provider-environment", title: "环境变量")
         let valueField = app.textFields["ai-provider-env-value-field"].firstMatch
@@ -265,7 +260,6 @@ final class QuartetUITests: XCTestCase {
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3))
         valueField.typeText("/e2e")
         XCTAssertTrue((valueField.value as? String)?.contains("/e2e") == true)
-        XCTAssertFalse(mainTabBar.exists)
 
         // The editor content is horizontally inset, so this point is blank canvas rather than a control.
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5)).tap()
@@ -273,16 +267,10 @@ final class QuartetUITests: XCTestCase {
             app.keyboards.firstMatch.waitForNonExistence(timeout: 3),
             "点击输入框外空白后键盘应消失"
         )
-        XCTAssertTrue(
-            mainTabBar.waitForExistence(timeout: 3),
-            "键盘消失后当前页面应恢复 TabBar"
-        )
-        XCTAssertEqual(mainTabBar.frame.maxY, app.frame.maxY, accuracy: 1)
+        XCTAssertTrue(valueField.isHittable)
 
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 3))
-        XCTAssertTrue(mainTabBar.exists)
-        XCTAssertEqual(mainTabBar.frame.maxY, app.frame.maxY, accuracy: 1)
 
         openAIProviderSettings("settings-ai-provider-defaults", title: "默认参数")
         XCTAssertTrue(app.buttons["ai-provider-defaults-ai-provider-picker"].waitForExistence(timeout: 5))
@@ -300,7 +288,7 @@ final class QuartetUITests: XCTestCase {
 
     func testAIProviderManagementUpgradeAll() {
         launchDashboard()
-        app.buttons["main-tab-4"].tap()
+        app.openHomeMenu("home-menu-settings")
         XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 3))
         app.buttons["settings-ai-provider-catalog"].tap()
         XCTAssertTrue(app.navigationBars["安装与升级"].waitForExistence(timeout: 3))
@@ -324,8 +312,8 @@ final class QuartetUITests: XCTestCase {
     func testAIProviderManagementUpgradeAllContinuesAndStopsOnConflict() {
         app.launchArguments = ["--ui-testing-ai-provider-upgrade-failures"]
         app.launch()
-        XCTAssertTrue(app.buttons["main-tab-4"].waitForExistence(timeout: 5))
-        app.buttons["main-tab-4"].tap()
+        XCTAssertTrue(app.buttons["home-more-menu"].waitForExistence(timeout: 5))
+        app.openHomeMenu("home-menu-settings")
         openAIProviderSettings("settings-ai-provider-catalog", title: "安装与升级")
         XCTAssertTrue(app.staticTexts["3 个可更新"].waitForExistence(timeout: 5))
 
@@ -357,19 +345,19 @@ final class QuartetUITests: XCTestCase {
         for _ in 0..<3 {
             app.buttons["home-job-details"].tap()
             XCTAssertTrue(app.navigationBars["优化 iOS 交互体验"].waitForExistence(timeout: 5))
-            XCTAssertFalse(app.descendants(matching: .any)["main-tab-bar"].exists)
+            XCTAssertFalse(app.buttons["home-more-menu"].exists)
 
             let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5))
             let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5))
             start.press(forDuration: 0.05, thenDragTo: end)
 
-            XCTAssertTrue(app.buttons["main-tab-0"].waitForExistence(timeout: 3))
+            XCTAssertTrue(app.buttons["home-more-menu"].waitForExistence(timeout: 3))
             XCTAssertTrue(app.staticTexts["home-conversation-title"].exists)
 
-            app.buttons["main-tab-3"].tap()
+            app.openHomeMenu("home-menu-stats")
             XCTAssertTrue(app.navigationBars["使用统计"].waitForExistence(timeout: 3))
             XCTAssertTrue(app.staticTexts["stats-usage-total"].waitForExistence(timeout: 3))
-            app.buttons["main-tab-0"].tap()
+            app.navigationBars.buttons["返回"].tap()
             XCTAssertTrue(app.textFields["chat-composer"].waitForExistence(timeout: 3))
         }
     }
@@ -380,11 +368,7 @@ final class QuartetUITests: XCTestCase {
         openRunningChat()
         XCTAssertTrue(app.staticTexts["home-conversation-title"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.textFields["chat-composer"].waitForExistence(timeout: 2))
-        XCTAssertTrue(app.descendants(matching: .any)["main-tab-bar"].exists)
-
-        // The bug this guards was transient: the chat was laid out correctly from the first frame,
-        // but the bottom strip stayed clipped to the old (tab bar era) height for a few frames and
-        // rendered as bare canvas. A single settled screenshot cannot see it, so sample a burst.
+        // Sample several frames so a transient gap beneath the composer is visible.
         let rects = [
             CGRect(x: 0.05, y: 0.955, width: 0.25, height: 0.03),
             CGRect(x: 0.70, y: 0.955, width: 0.25, height: 0.03)
@@ -414,19 +398,19 @@ final class QuartetUITests: XCTestCase {
         )
     }
 
-    func testRootStatsDoesNotSwipeBackToRecentJobs() {
+    func testStatsReturnsToChatWithEdgeSwipe() {
         launchDashboard()
 
-        app.buttons["main-tab-3"].tap()
+        app.openHomeMenu("home-menu-stats")
         XCTAssertTrue(app.navigationBars["使用统计"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["stats-usage-total"].waitForExistence(timeout: 3))
 
         let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5))
         let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5))
         start.press(forDuration: 0.05, thenDragTo: end)
 
-        XCTAssertTrue(app.navigationBars["使用统计"].waitForExistence(timeout: 2))
-        XCTAssertTrue(app.staticTexts["stats-usage-total"].waitForExistence(timeout: 3))
-        XCTAssertFalse(app.buttons["new-conversation-button"].exists)
+        XCTAssertTrue(app.textFields["chat-composer"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["new-conversation-button"].exists)
     }
 
     func testChatComposerConfigurationAndWorkspaceFooter() {
@@ -490,10 +474,10 @@ final class QuartetUITests: XCTestCase {
         XCTAssertFalse(fileAction.waitForExistence(timeout: 1))
     }
 
-    func testUsageStatsTabShowsDashboard() {
+    func testUsageStatsShowsDashboard() {
         launchDashboard()
 
-        app.buttons["main-tab-3"].tap()
+        app.openHomeMenu("home-menu-stats")
         XCTAssertTrue(app.navigationBars["使用统计"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.staticTexts["stats-usage-total"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.staticTexts["每日费用"].exists)
@@ -550,8 +534,8 @@ final class QuartetUITests: XCTestCase {
         app.launchArguments = ["--ui-testing-dashboard", "--ui-testing-language-en"]
         app.launch()
 
-        XCTAssertTrue(app.buttons["main-tab-3"].waitForExistence(timeout: 5))
-        app.buttons["main-tab-3"].tap()
+        XCTAssertTrue(app.buttons["home-more-menu"].waitForExistence(timeout: 5))
+        app.openHomeMenu("home-menu-stats")
         XCTAssertTrue(app.navigationBars["Usage Statistics"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.staticTexts["stats-usage-total"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.staticTexts["Daily cost"].exists)
@@ -592,19 +576,11 @@ final class QuartetUITests: XCTestCase {
     }
 
     func testTaskListScrollsInSheet() {
-        app.launchArguments = ["--ui-testing-docked-tabbar"]
+        app.launchArguments = ["--ui-testing-long-task-list"]
         app.launch()
 
-        let recentTab = app.buttons["main-tab-0"]
-        let tabBar = app.descendants(matching: .any)["main-tab-bar"]
-        let targetJob = app.buttons["job-job-tabbar-14"]
-        XCTAssertTrue(recentTab.waitForExistence(timeout: 5))
-        XCTAssertTrue(tabBar.exists)
-        XCTAssertFalse(app.buttons["main-tab-2"].exists)
-        XCTAssertFalse(app.tabBars.firstMatch.exists, "系统 TabBar 不应残留背景或第二套按钮")
-        XCTAssertEqual(tabBar.frame.maxY, app.frame.maxY, accuracy: 1, "自定义 TabBar 应贴住屏幕底边")
-
         app.openTaskList()
+        let targetJob = app.buttons["job-job-task-list-14"]
         let scrollView = app.scrollViews["task-list-scroll"]
         XCTAssertTrue(scrollView.exists)
         for _ in 0..<12 where !targetJob.isHittable {
@@ -706,9 +682,8 @@ final class QuartetUITests: XCTestCase {
         message.typeText(prompt)
         app.buttons["new-conversation-create"].tap()
 
-        XCTAssertTrue(app.navigationBars["首页"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.textFields["chat-composer"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts[prompt].exists)
-        XCTAssertTrue(app.textFields["chat-composer"].exists)
 
         app.buttons["new-conversation-button"].tap()
         XCTAssertTrue(message.waitForExistence(timeout: 3))
@@ -720,7 +695,7 @@ final class QuartetUITests: XCTestCase {
         XCTAssertEqual(message.value as? String, prompt)
     }
 
-    func testSwitchingTabsWhileCreatingKeepsTheNewConversationOnHome() {
+    func testOpeningStatsWhileCreatingKeepsTheNewConversationOnHome() {
         app.launchArguments = ["--ui-testing-delayed-create"]
         app.launch()
 
@@ -730,17 +705,16 @@ final class QuartetUITests: XCTestCase {
         let message = app.textFields["new-conversation-message"]
         XCTAssertTrue(message.waitForExistence(timeout: 5))
         message.tap()
-        message.typeText("验证切换标签页后的新任务")
+        let prompt = "验证打开统计后的新任务"
+        message.typeText(prompt)
         app.buttons["new-conversation-create"].tap()
 
-        let statsTab = app.buttons["main-tab-3"]
-        XCTAssertTrue(statsTab.waitForExistence(timeout: 3))
-        statsTab.tap()
+        app.openHomeMenu("home-menu-stats")
         XCTAssertTrue(app.navigationBars["使用统计"].waitForExistence(timeout: 3))
 
-        app.buttons["main-tab-0"].tap()
+        app.navigationBars.buttons["返回"].tap()
         XCTAssertTrue(app.textFields["chat-composer"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["验证切换标签页后的新任务"].exists)
+        XCTAssertTrue(app.staticTexts[prompt].exists)
     }
 
     func testImageEditorTopLeftCropHandleMovesDiagonally() {
@@ -853,7 +827,7 @@ final class QuartetUITests: XCTestCase {
         }
 
         app.launch()
-        XCTAssertTrue(app.buttons["main-tab-0"].waitForExistence(timeout: 30))
+        XCTAssertTrue(app.buttons["home-more-menu"].waitForExistence(timeout: 30))
         app.buttons["new-conversation-button"].tap()
         let message = app.textFields["new-conversation-message"]
         XCTAssertTrue(message.waitForExistence(timeout: 30))
@@ -876,7 +850,7 @@ final class QuartetUITests: XCTestCase {
         }
 
         app.launch()
-        guard app.buttons["main-tab-0"].waitForExistence(timeout: 30) else {
+        guard app.buttons["home-more-menu"].waitForExistence(timeout: 30) else {
             if app.buttons["connection-submit"].exists {
                 throw XCTSkip("The device has no reusable Quartet login session.")
             }
@@ -943,7 +917,7 @@ final class QuartetUITests: XCTestCase {
             }
         }
 
-        XCTAssertTrue(app.buttons["main-tab-0"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["home-more-menu"].waitForExistence(timeout: 20))
 
         app.openTaskList()
         let targetJob = app.buttons.matching(
@@ -986,9 +960,7 @@ final class QuartetUITests: XCTestCase {
         app.buttons["connection-submit"].tap()
         let confirmHTTP = app.alerts.buttons["继续连接"]
         if confirmHTTP.waitForExistence(timeout: 5) { confirmHTTP.tap() }
-        let tab = app.buttons["main-tab-1"]
-        XCTAssertTrue(tab.waitForExistence(timeout: 30))
-        tab.tap()
+        app.openHomeMenu("home-menu-scheduled-tasks", timeout: 30)
         let planAction = app.buttons["schedule-more-Native timer E2E"]
         XCTAssertTrue(planAction.waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["timer-all-sessions"].exists)
@@ -1006,7 +978,7 @@ final class QuartetUITests: XCTestCase {
         executions.tap()
         let record = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "timer-execution-")).firstMatch
         XCTAssertTrue(record.waitForExistence(timeout: 10))
-        XCTAssertTrue(app.buttons["main-tab-1"].exists)
+        XCTAssertTrue(app.navigationBars["定时任务"].exists)
         XCTAssertFalse(app.staticTexts["执行配置"].exists)
 
         let executionID = String(record.identifier.dropFirst("timer-execution-".count))
@@ -1016,7 +988,7 @@ final class QuartetUITests: XCTestCase {
         XCTAssertFalse(app.buttons["timer-execution-sessions-\(executionID)"].exists)
         record.tap()
         XCTAssertTrue(app.navigationBars["执行详情"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["main-tab-1"].exists)
+        XCTAssertFalse(tabs.exists)
         XCTAssertTrue(app.staticTexts["执行配置"].exists)
         XCTAssertTrue(openJob.exists)
         app.buttons["timer-filter-execution-\(executionID)"].tap()
@@ -1053,14 +1025,14 @@ final class QuartetUITests: XCTestCase {
         let updatedName = originalName + "_EDITED"
         app.launch()
 
-        guard app.buttons["main-tab-1"].waitForExistence(timeout: 30) else {
+        guard app.buttons["home-more-menu"].waitForExistence(timeout: 30) else {
             if app.buttons["connection-submit"].exists {
                 throw XCTSkip("The device has no reusable Quartet login session.")
             }
             return XCTFail("The live Quartet dashboard did not become available.")
         }
 
-        app.buttons["main-tab-1"].tap()
+        app.openHomeMenu("home-menu-scheduled-tasks")
         XCTAssertTrue(app.navigationBars["定时任务"].waitForExistence(timeout: 15))
         XCTAssertTrue(app.buttons["schedule-add"].waitForExistence(timeout: 15))
         removeLiveScheduleArtifacts(prefix: "IOS_E2E_SCHEDULE_")
@@ -1135,10 +1107,10 @@ final class QuartetUITests: XCTestCase {
         #endif
 
         app.launch()
-        guard app.buttons["main-tab-1"].waitForExistence(timeout: 30) else {
+        guard app.buttons["home-more-menu"].waitForExistence(timeout: 30) else {
             throw XCTSkip("The device has no reusable Quartet login session.")
         }
-        app.buttons["main-tab-1"].tap()
+        app.openHomeMenu("home-menu-scheduled-tasks")
         guard app.navigationBars["定时任务"].waitForExistence(timeout: 10) else { return }
         removeLiveScheduleArtifacts(prefix: "IOS_E2E_SCHEDULE_")
         removeLiveScheduleJobs(prefix: "IOS_E2E_SCHEDULE_")
@@ -1153,8 +1125,8 @@ final class QuartetUITests: XCTestCase {
         if !app.navigationBars["定时任务"].exists {
             app.terminate()
             app.launch()
-            guard app.buttons["main-tab-1"].waitForExistence(timeout: 20) else { return }
-            app.buttons["main-tab-1"].tap()
+            guard app.buttons["home-more-menu"].waitForExistence(timeout: 20) else { return }
+            app.openHomeMenu("home-menu-scheduled-tasks")
             guard app.navigationBars["定时任务"].waitForExistence(timeout: 10) else { return }
         }
 
@@ -1175,8 +1147,7 @@ final class QuartetUITests: XCTestCase {
     private func removeLiveScheduleJobs(prefix: String) {
         app.terminate()
         app.launch()
-        guard app.buttons["main-tab-0"].waitForExistence(timeout: 20) else { return }
-        app.buttons["main-tab-0"].tap()
+        guard app.buttons["home-more-menu"].waitForExistence(timeout: 20) else { return }
         app.openTaskList()
         let scheduledVisibility = app.buttons["hide-scheduled-jobs-toggle"]
         if scheduledVisibility.waitForExistence(timeout: 5), scheduledVisibility.label.contains("显示定时任务") {
@@ -1199,10 +1170,9 @@ final class QuartetUITests: XCTestCase {
             scheduledVisibility.tap()
         }
 
-        if app.buttons["main-tab-1"].exists {
-            app.buttons["main-tab-1"].tap()
-            _ = app.navigationBars["定时任务"].waitForExistence(timeout: 10)
-        }
+        app.closeTaskList()
+        app.openHomeMenu("home-menu-scheduled-tasks")
+        _ = app.navigationBars["定时任务"].waitForExistence(timeout: 10)
     }
 
     private func checkComposerLayout(historyID: String, attachmentID: String, sendID: String, screenshot: String) {
@@ -1252,12 +1222,30 @@ final class QuartetUITests: XCTestCase {
 
 @MainActor
 private extension XCUIApplication {
+    func openHomeMenu(_ identifier: String, timeout: TimeInterval = 5) {
+        let menu = buttons["home-more-menu"]
+        XCTAssertTrue(menu.waitForExistence(timeout: timeout))
+        menu.tap()
+        let entry = buttons[identifier]
+        XCTAssertTrue(entry.waitForExistence(timeout: 3))
+        entry.tap()
+    }
+
     func openTaskList() {
         if navigationBars["任务列表"].exists { return }
         let entry = buttons["task-list-button"]
         XCTAssertTrue(entry.waitForExistence(timeout: 5))
         entry.tap()
         XCTAssertTrue(navigationBars["任务列表"].waitForExistence(timeout: 5))
+    }
+
+    func closeTaskList() {
+        let listBar = navigationBars["任务列表"]
+        guard listBar.exists else { return }
+        let sheetTop = listBar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0))
+        let bottom = coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98))
+        sheetTop.press(forDuration: 0.05, thenDragTo: bottom)
+        XCTAssertTrue(listBar.waitForNonExistence(timeout: 3))
     }
 }
 
@@ -1399,7 +1387,7 @@ final class QuartetScreenshotCapture: XCTestCase {
             }
         }
 
-        XCTAssertTrue(app.buttons["main-tab-0"].waitForExistence(timeout: 90), "dashboard did not load")
+        XCTAssertTrue(app.buttons["home-more-menu"].waitForExistence(timeout: 90), "dashboard did not load")
         Thread.sleep(forTimeInterval: 4)
         capture("ios-home")
 
@@ -1453,29 +1441,32 @@ final class QuartetScreenshotCapture: XCTestCase {
             if app.navigationBars.buttons.count > 0 {
                 app.navigationBars.buttons.element(boundBy: 0).tap()
             }
-            _ = app.buttons["main-tab-0"].waitForExistence(timeout: 8)
+            _ = app.buttons["home-more-menu"].waitForExistence(timeout: 8)
             break
         }
 
         // Scheduled tasks.
-        app.buttons["main-tab-1"].tap()
+        app.closeTaskList()
+        app.openHomeMenu("home-menu-scheduled-tasks")
         Thread.sleep(forTimeInterval: 3)
         capture("ios-schedules")
+        app.navigationBars.buttons["返回"].tap()
 
         // Usage statistics.
-        app.buttons["main-tab-3"].tap()
+        app.openHomeMenu("home-menu-stats")
         Thread.sleep(forTimeInterval: 4)
         capture("ios-stats")
         app.swipeUp()
         capture("ios-stats-detail", settle: 1.4)
+        app.navigationBars.buttons["返回"].tap()
 
         // Settings.
-        app.buttons["main-tab-4"].tap()
+        app.openHomeMenu("home-menu-settings")
         Thread.sleep(forTimeInterval: 2.5)
         capture("ios-settings")
 
         // New conversation composer on Home.
-        app.buttons["main-tab-0"].tap()
+        app.navigationBars.buttons["返回"].tap()
         if app.buttons["new-conversation-button"].waitForExistence(timeout: 6) {
             app.buttons["new-conversation-button"].tap()
             Thread.sleep(forTimeInterval: 3)
@@ -1485,27 +1476,29 @@ final class QuartetScreenshotCapture: XCTestCase {
         print("QUARTET_SHOT_DIR \(outputDirectory.path)")
     }
 
-    /// Short follow-up pass for the root tabs. Assumes the app already holds a
+    /// Short follow-up pass for the utility pages. Assumes the app already holds a
     /// stored connection from a previous capture run.
-    func testCaptureTabScreenshots() throws {
+    func testCaptureUtilityPageScreenshots() throws {
         guard ProcessInfo.processInfo.environment["QUARTET_CAPTURE_SCREENSHOTS"] == "1" else {
             throw XCTSkip("Set QUARTET_CAPTURE_SCREENSHOTS=1 to run screenshot capture.")
         }
         continueAfterFailure = true
         app.launch()
 
-        XCTAssertTrue(app.buttons["main-tab-0"].waitForExistence(timeout: 60), "dashboard did not load")
+        XCTAssertTrue(app.buttons["home-more-menu"].waitForExistence(timeout: 60), "dashboard did not load")
         Thread.sleep(forTimeInterval: 3)
 
-        app.buttons["main-tab-1"].tap()
+        app.openHomeMenu("home-menu-scheduled-tasks")
         Thread.sleep(forTimeInterval: 3)
         capture("ios-schedules")
+        app.navigationBars.buttons["返回"].tap()
 
-        app.buttons["main-tab-3"].tap()
+        app.openHomeMenu("home-menu-stats")
         Thread.sleep(forTimeInterval: 4)
         capture("ios-stats")
+        app.navigationBars.buttons["返回"].tap()
 
-        app.buttons["main-tab-4"].tap()
+        app.openHomeMenu("home-menu-settings")
         Thread.sleep(forTimeInterval: 2.5)
         capture("ios-settings")
 

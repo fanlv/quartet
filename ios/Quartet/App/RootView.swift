@@ -4,7 +4,6 @@ import UIKit
 struct RootView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.scenePhase) private var scenePhase
-    @State private var selectedTab = 0
     @State private var presentsTaskList = false
 
     var body: some View {
@@ -18,7 +17,6 @@ struct RootView: View {
                 ConnectionView()
             case .connected:
                 MainView(
-                    selectedTab: $selectedTab,
                     presentsTaskList: $presentsTaskList,
                     taskPushDestination: model.taskPushDestination
                 )
@@ -124,35 +122,13 @@ private struct QuartetKeyboardDismissInstaller: UIViewRepresentable {
     }
 }
 
-private struct MainTabBarInsetKey: EnvironmentKey {
-    static let defaultValue: CGFloat = 0
-}
-
 struct ConversationWorkspacePickerRequest: Identifiable {
     let id = UUID()
     let selectedWorkspaceID: String?
 }
 
 extension EnvironmentValues {
-    /// Height the docked main tab bar covers above the existing bottom safe area, or 0 while hidden.
-    /// The tab bar is drawn as an overlay, so scrollable tab content has to reserve this itself.
-    var mainTabBarInset: CGFloat {
-        get { self[MainTabBarInsetKey.self] }
-        set { self[MainTabBarInsetKey.self] = newValue }
-    }
-
     @Entry var conversationWorkspacePickerRequest: Binding<ConversationWorkspacePickerRequest?>? = nil
-}
-
-extension View {
-    /// Reserves the part of the docked main tab bar not already covered by the system safe area.
-    func mainTabBarBottomInset(_ inset: CGFloat) -> some View {
-        safeAreaInset(edge: .bottom, spacing: 0) {
-            Color.clear
-                .frame(height: max(inset, 0))
-                .accessibilityHidden(true)
-        }
-    }
 }
 
 private struct MainView: View {
@@ -163,7 +139,6 @@ private struct MainView: View {
 
     @EnvironmentObject private var model: AppModel
     @Environment(\.scenePhase) private var scenePhase
-    @Binding var selectedTab: Int
     @Binding var presentsTaskList: Bool
     let taskPushDestination: TaskPushDestination?
     @State private var jobsPath: [JobsView.Destination]
@@ -172,89 +147,26 @@ private struct MainView: View {
     @State private var homeRestoreAttempt: UInt = 0
     @State private var workspacePickerRequest: ConversationWorkspacePickerRequest?
     @State private var returningDirectlyHome = false
-    @State private var scheduledTasksPath = NavigationPath()
     @State private var taskListSelection: (selection: TaskListSelection, connectionRevision: UInt64)?
     @State private var taskListChatID: String?
     @State private var showsOnlyActiveJobs = false
-    @State private var bottomWithoutKeyboard: CGFloat = 0
-    @ScaledMetric(relativeTo: .caption2) private var tabBarContentHeight = MainTabBar.standardContentHeight
 
-    init(selectedTab: Binding<Int>, presentsTaskList: Binding<Bool>, taskPushDestination: TaskPushDestination?) {
-        _selectedTab = selectedTab
+    init(presentsTaskList: Binding<Bool>, taskPushDestination: TaskPushDestination?) {
         _presentsTaskList = presentsTaskList
         self.taskPushDestination = taskPushDestination
         _jobsPath = State(initialValue: taskPushDestination.map { [.taskPush($0)] } ?? [])
     }
 
-    private var isAtTabRoot: Bool {
-        switch selectedTab {
-        case 1: scheduledTasksPath.isEmpty
-        case 3, 4: true
-        default: jobsPath.isEmpty
-        }
-    }
-
     var body: some View {
-        GeometryReader { proxy in
-            let bottomSafeAreaHeight = max(proxy.safeAreaInsets.bottom, 0)
-            let displaysTabBar = isAtTabRoot && proxy.frame(in: .global).maxY + 0.5 >= bottomWithoutKeyboard
-            ZStack {
-                QuartetTheme.canvas.ignoresSafeArea()
-
-                // Keep the navigation stack full height when a destination hides the tab bar.
-                Group {
-                    switch selectedTab {
-                    case 1:
-                        ScheduledTasksView(path: $scheduledTasksPath)
-                    case 3:
-                        StatsView { workspaceID in
-                            jobsPath = []
-                            selectedTab = 0
-                            presentsTaskList = true
-                            Task { await model.selectWorkspace(workspaceID) }
-                        }
-                    case 4:
-                        SettingsView()
-                    default:
-                        JobsView(
-                            path: $jobsPath,
-                            homeSelection: $homeSelection,
-                            presentsTaskList: $presentsTaskList,
-                            returningDirectlyHome: $returningDirectlyHome,
-                            homeWorkspaceOverride: $homeWorkspaceOverride,
-                            homeRestoreAttempt: $homeRestoreAttempt
-                        )
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                // A `safeAreaInset` here would not reach the ScrollViews inside each tab's
-                // NavigationStack, so the overlap above the system safe area is published instead
-                // and each tab applies it to its own scrollable content via `mainTabBarInset`.
-                .environment(
-                    \.mainTabBarInset,
-                    displaysTabBar ? tabBarContentHeight : 0
-                )
-                .overlay(alignment: .bottom) {
-                    if displaysTabBar {
-                        MainTabBar(
-                            selection: $selectedTab,
-                            contentHeight: tabBarContentHeight,
-                            bottomSafeAreaHeight: bottomSafeAreaHeight
-                        )
-                        .transition(.identity)
-                    }
-                }
-            }
-            .ignoresSafeArea(.container, edges: .bottom)
-        }
-        .background {
-            // Measure the container's bottom edge with only the keyboard safe area excluded.
-            Color.clear
-                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: {
-                    bottomWithoutKeyboard = $0
-                }
-                .ignoresSafeArea(.keyboard, edges: .bottom)
-        }
+        JobsView(
+            path: $jobsPath,
+            homeSelection: $homeSelection,
+            presentsTaskList: $presentsTaskList,
+            returningDirectlyHome: $returningDirectlyHome,
+            homeWorkspaceOverride: $homeWorkspaceOverride,
+            homeRestoreAttempt: $homeRestoreAttempt,
+            onOpenStatsWorkspace: openStatsWorkspace
+        )
         .environment(\.taskListChatID, $taskListChatID)
         .environment(\.conversationWorkspacePickerRequest, canChooseConversationWorkspace ? $workspacePickerRequest : nil)
         .onChange(of: taskListChatID) { _, jobID in
@@ -305,7 +217,6 @@ private struct MainView: View {
                 presentsTaskList = false
                 workspacePickerRequest = nil
                 jobsPath = [.taskPush(destination)]
-                selectedTab = 0
             } else if case .taskPush = jobsPath.first {
                 jobsPath = []
             }
@@ -318,20 +229,17 @@ private struct MainView: View {
             taskListSelection = nil
             presentsTaskList = false
             guard model.visibleChatComposers.isEmpty else { return }
-            if selectedTab == 0, !jobsPath.isEmpty { returningDirectlyHome = true }
-            if case .taskPush(let destination) = jobsPath.first { model.dismissTaskPushDestination(destination) }
-            jobsPath = []
-            selectedTab = 0
-        }
-        .onChange(of: selectedTab) { previous, _ in
-            if previous == 1 { scheduledTasksPath = NavigationPath() }
-            if previous == 0 { presentsTaskList = false }
+            openJobsPath([])
         }
     }
 
     private var dashboardPollingConfiguration: DashboardPollingConfiguration {
-        DashboardPollingConfiguration(
-            isActive: scenePhase == .active && (selectedTab == 0 || presentsTaskList),
+        let showsJobs = switch jobsPath.first {
+        case .scheduledTasks, .stats, .settings: false
+        default: true
+        }
+        return DashboardPollingConfiguration(
+            isActive: scenePhase == .active && (showsJobs || presentsTaskList),
             workspaceID: model.selectedWorkspaceID,
             hidesScheduledJobs: model.hideScheduledJobs
         )
@@ -392,10 +300,15 @@ private struct MainView: View {
 
     private func openJobsPath(_ path: [JobsView.Destination]) {
         let previous = jobsPath.first
-        returningDirectlyHome = selectedTab == 0 && !jobsPath.isEmpty && path.isEmpty
+        returningDirectlyHome = !jobsPath.isEmpty && path.isEmpty
         jobsPath = path
         if case .taskPush(let destination) = previous { model.dismissTaskPushDestination(destination) }
-        selectedTab = 0
+    }
+
+    private func openStatsWorkspace(_ workspaceID: String) {
+        openJobsPath([])
+        presentsTaskList = true
+        Task { await model.selectWorkspace(workspaceID) }
     }
 
     private func taskListJobDeleted(_ job: JobSummary) {
@@ -408,9 +321,9 @@ private struct MainView: View {
         }
         guard taskListChatID == job.id else { return }
         taskListChatID = nil
-        if selectedTab == 1, !scheduledTasksPath.isEmpty {
-            scheduledTasksPath.removeLast()
-        } else if selectedTab == 0 {
+        if jobsPath.first == .scheduledTasks, jobsPath.count > 1 {
+            jobsPath.removeLast()
+        } else {
             openJobsPath([])
         }
     }
@@ -420,94 +333,6 @@ private struct DashboardPollingConfiguration: Equatable {
     let isActive: Bool
     let workspaceID: String?
     let hidesScheduledJobs: Bool
-}
-
-private struct MainTabBar: View {
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Binding var selection: Int
-    let contentHeight: CGFloat
-    let bottomSafeAreaHeight: CGFloat
-
-    private let items = [
-        TabItem(id: 0, title: "首页", systemImage: "bubble.left.and.bubble.right"),
-        TabItem(id: 1, title: "定时任务", systemImage: "calendar.badge.clock"),
-        TabItem(id: 3, title: "统计", systemImage: "chart.xyaxis.line"),
-        TabItem(id: 4, title: "设置", systemImage: "slider.horizontal.3")
-    ]
-    static let standardContentHeight: CGFloat = 49
-    private let itemContentVerticalOffset: CGFloat = 5
-
-    var body: some View {
-        VStack(spacing: 0) {
-            if dynamicTypeSize.isAccessibilitySize {
-                GeometryReader { proxy in
-                    ScrollViewReader { scroll in
-                        ScrollView(.horizontal) {
-                            tabRow.frame(minWidth: proxy.size.width)
-                        }
-                        .onAppear { scroll.scrollTo(selection, anchor: .center) }
-                    }
-                }
-                .frame(height: contentHeight)
-            } else {
-                tabRow
-            }
-
-            if bottomSafeAreaHeight > 0 {
-                Color.clear
-                    .frame(height: bottomSafeAreaHeight)
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .frame(height: contentHeight + bottomSafeAreaHeight)
-        .background(QuartetTheme.surface)
-        .overlay(alignment: .top) {
-            Rectangle()
-                .fill(QuartetTheme.divider)
-                .frame(height: 0.5)
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("main-tab-bar")
-    }
-
-    private var tabRow: some View {
-        HStack(spacing: 0) {
-            ForEach(items) { item in
-                Button {
-                    selection = item.id
-                } label: {
-                    VStack(spacing: 1) {
-                        Image(systemName: item.systemImage)
-                            .font(.quartet(.large, weight: selection == item.id ? .semibold : .regular))
-                            .symbolVariant(selection == item.id ? .fill : .none)
-                            .frame(minHeight: 25)
-                        Text(LocalizedStringKey(item.title))
-                            .font(.quartet(.compact, weight: selection == item.id ? .semibold : .regular))
-                            .lineLimit(1)
-                            .minimumScaleFactor(dynamicTypeSize.isAccessibilitySize ? 1 : 0.86)
-                            .fixedSize(horizontal: dynamicTypeSize.isAccessibilitySize, vertical: false)
-                    }
-                    .foregroundStyle(selection == item.id ? QuartetTheme.accentDeep : QuartetTheme.secondaryText)
-                    .offset(y: itemContentVerticalOffset)
-                    .padding(.horizontal, dynamicTypeSize.isAccessibilitySize ? 6 : 0)
-                    .frame(minWidth: 44, maxWidth: .infinity)
-                    .frame(height: contentHeight)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(Text(LocalizedStringKey(item.title)))
-                .accessibilityAddTraits(selection == item.id ? .isSelected : [])
-                .accessibilityIdentifier("main-tab-\(item.id)")
-            }
-        }
-        .padding(.horizontal, 4)
-    }
-
-    private struct TabItem: Identifiable {
-        let id: Int
-        let title: String
-        let systemImage: String
-    }
 }
 
 private struct LaunchView: View {

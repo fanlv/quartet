@@ -678,6 +678,7 @@ enum ChatTimelineRow: Identifiable {
         _ messages: [ChatMessage],
         openProcesses: Set<String>,
         hasUnloadedEarlier: Bool,
+        isRunning: Bool,
         activeRoundStartedAt: Int64?
     ) -> (rows: [Self], hasLiveProcess: Bool) {
         var rows: [Self] = []
@@ -702,7 +703,7 @@ enum ChatTimelineRow: Identifiable {
         }
         let hasLiveProcess = appendTurn(
             turn, to: &rows, openProcesses: openProcesses,
-            mayStartMidTurn: mayStartMidTurn, activeRoundStartedAt: activeRoundStartedAt
+            mayStartMidTurn: mayStartMidTurn, isRunning: isRunning, activeRoundStartedAt: activeRoundStartedAt
         )
         return (rows, hasLiveProcess)
     }
@@ -712,6 +713,7 @@ enum ChatTimelineRow: Identifiable {
         to rows: inout [Self],
         openProcesses: Set<String>,
         mayStartMidTurn: Bool,
+        isRunning: Bool = false,
         activeRoundStartedAt: Int64? = nil
     ) -> Bool {
         var process = ChatReplyProcess()
@@ -776,7 +778,8 @@ enum ChatTimelineRow: Identifiable {
 
         // A single span counts overlapping tools once. Wait for the round
         // head before showing a total for a partially loaded conversation.
-        let live = process.phase != nil || activeRoundStartedAt.map { startedAt >= $0 } == true
+        if !isRunning { process.phase = nil }
+        let live = isRunning && (process.phase != nil || activeRoundStartedAt.map { startedAt >= $0 } == true)
         if !mayStartMidTurn, firstReplyHasStart, live || (lastActivityHasEnd && finishedAt >= startedAt) {
             process.startedAt = startedAt
             process.finishedAt = live ? nil : finishedAt

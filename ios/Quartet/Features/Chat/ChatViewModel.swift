@@ -210,6 +210,7 @@ final class ChatViewModel: ObservableObject {
     private static let historyPageSize = 80
 
     var isRunning: Bool { isTurnRunning }
+    var isReplyRunning: Bool { isTurnRunning && (graphRunLive || runFinishedAt == nil) }
     var activeRoundStartedAt: Int64? {
         !isGraph && isTurnRunning && runFinishedAt == nil ? runStartedAt : nil
     }
@@ -403,10 +404,12 @@ final class ChatViewModel: ObservableObject {
             } else {
                 graphRunLive = false
             }
+            guard generation == streamGeneration, !Task.isCancelled else { return }
             isTurnRunning = graphRunLive
                 || detail.status == "running"
                 || (detail.status == "pending" && hasPriorConversation(detail))
                 || serverQueue.willContinue
+            finishMessages(from: detail)
 
             let interactiveSessions = detail.sessionIds ?? []
             let fallbackSession = interactiveSessions.last ?? detail.graphSessionIds?.last
@@ -1416,7 +1419,9 @@ final class ChatViewModel: ObservableObject {
 
     private func refreshSnapshotAndHistory() async throws {
         guard let client else { return }
+        let generation = streamGeneration
         let snapshot = try await client.job(id: jobID)
+        guard generation == streamGeneration, !Task.isCancelled else { return }
         serverClock.update(snapshot.serverTime)
         if !isGraph {
             do { applyServerQueue(try await client.messageQueue(jobID: jobID)) }
@@ -1438,6 +1443,8 @@ final class ChatViewModel: ObservableObject {
                 status = graphStatus
             }
         }
+        guard generation == streamGeneration, !Task.isCancelled else { return }
+        finishMessages(from: snapshot)
         let interactiveSessions = snapshot.sessionIds ?? []
         let fallbackSession = interactiveSessions.last ?? snapshot.graphSessionIds?.last
         sessionID = preferredSessionID ?? fallbackSession
@@ -2101,10 +2108,22 @@ final class ChatViewModel: ObservableObject {
         bumpScrollAnchorThrottled()
     }
 
-    private func finishOpenMessages(outcome: String = "completed", timestamp: Int64? = nil) {
+    private func finishMessages(from snapshot: JobDetail) {
+        guard !graphRunLive, ["completed", "failed", "stopped"].contains(snapshot.status),
+              !pendingDeltas.isEmpty || messages.contains(where: { !$0.isFinished }) else { return }
+        // The next queued turn may start while the terminal snapshot is in flight.
+        finishOpenMessages(
+            outcome: snapshot.lastRunOutcome ?? snapshot.status,
+            timestamp: snapshot.finishedAt,
+            startedThrough: snapshot.finishedAt ?? snapshot.serverTime
+        )
+    }
+
+    private func finishOpenMessages(outcome: String = "completed", timestamp: Int64? = nil, startedThrough: Int64? = nil) {
         flushPendingDeltas()
         for index in messages.indices {
             guard !messages[index].isFinished else { continue }
+            if let startedThrough, let startedAt = messages[index].timestamp, startedAt > startedThrough { continue }
             messages[index].isFinished = true
             messages[index].finishedAt = timestamp ?? messages[index].finishedAt
             guard messages[index].kind == .tool, messages[index].toolStatus == .processing else { continue }

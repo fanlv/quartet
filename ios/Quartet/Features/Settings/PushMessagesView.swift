@@ -9,7 +9,6 @@ struct PushMessagesView: View {
     @ObservedObject var archive: PushArchive
     @Environment(\.locale) private var locale
     @Environment(\.calendar) private var calendar
-    @Environment(\.mainTabBarInset) private var mainTabBarInset
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var showsOnlyUnread = false
     @State private var selectedMessageID: String?
@@ -132,7 +131,6 @@ struct PushMessagesView: View {
             .padding(.top, 8)
             .padding(.bottom, 12)
         }
-        .mainTabBarBottomInset(mainTabBarInset)
         .refreshable { await archive.refresh()?.value }
     }
 
@@ -205,7 +203,6 @@ struct PushMessagesView: View {
 
 private struct PushMessageDetailView: View {
     @ObservedObject var archive: PushArchive
-    @Environment(\.mainTabBarInset) private var mainTabBarInset
     let id: String
     @State private var result: (request: Request, value: Result<PushMessage, Error>)?
     @State private var revision = 0
@@ -230,7 +227,6 @@ private struct PushMessageDetailView: View {
             if let account = request.account, let result, result.request.account == account,
                case .success(let message) = result.value, message.createdAt == request.createdAt {
                 reader(message, account: account, position: readingPosition)
-                    .mainTabBarBottomInset(mainTabBarInset)
                     .toolbar {
                         ToolbarItem(placement: .topBarTrailing) {
                             Button {

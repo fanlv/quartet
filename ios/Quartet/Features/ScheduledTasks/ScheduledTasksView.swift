@@ -2,11 +2,22 @@ import SwiftUI
 import UIKit
 
 struct ScheduledTasksView: View {
+    struct Selection {
+        var tab: ScheduledTasksTab = .plans
+        var executionFilters = TimerHistoryFilters()
+
+        mutating func showHistory(scheduleID: String) {
+            executionFilters = TimerHistoryFilters(scheduleID: scheduleID)
+            tab = .executions
+        }
+    }
+
     @EnvironmentObject private var model: AppModel
-    @Environment(\.mainTabBarInset) private var mainTabBarInset
-    @Binding var path: NavigationPath
-    @State private var selectedTab: ScheduledTasksTab = .plans
-    @State private var executionFilters = TimerHistoryFilters()
+    @Binding var selection: Selection
+    let openingJobID: String?
+    let openExecution: (TimerExecution, String?) -> Void
+    let openJob: (String) -> Void
+
     @State private var schedules: [ScheduleInfo] = []
     @State private var workflows: [GraphWorkflowSummary] = []
     @State private var warnings: [GraphWorkflowWarning] = []
@@ -19,74 +30,52 @@ struct ScheduledTasksView: View {
     @State private var pendingHistoryScheduleID: String?
     @State private var operationMessage: String?
     @State private var error: PresentedError?
-    @State private var openingJobID: String?
     @State private var pendingEnable: ScheduleInfo?
     @State private var runIntents: [String: String] = [:]
 
     var body: some View {
-        NavigationStack(path: $path) {
-            Group {
-                switch selectedTab {
-                case .plans:
-                    plans
-                case .executions:
-                    TimerHistoryView(
-                        schedules: schedules,
-                        filters: $executionFilters,
-                        openExecution: { path.append($0) },
-                        openJob: requestTimerJob
-                    )
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(QuartetTheme.canvas)
-            .mainTabBarBottomInset(mainTabBarInset)
-            .quartetNavigationTitle("定时任务")
-            .safeAreaInset(edge: .top, spacing: 0) {
-                tabs
-            }
-            .navigationDestination(for: TimerExecution.self) { execution in
-                TimerExecutionDetailView(
-                    execution: execution,
-                    timeZone: execution.configuration?.timeZone ?? schedules.first { $0.id == execution.scheduleId }?.timeZone,
-                    openJob: requestTimerJob,
-                    filterTimer: executionFilters.scheduleID == execution.scheduleId ? nil : {
-                        showHistory(scheduleID: execution.scheduleId)
-                        path.removeLast()
-                    }
+        Group {
+            switch selection.tab {
+            case .plans:
+                plans
+            case .executions:
+                TimerHistoryView(
+                    schedules: schedules,
+                    filters: $selection.executionFilters,
+                    openExecution: { execution in
+                        let timeZone = execution.configuration?.timeZone ?? schedules.first { $0.id == execution.scheduleId }?.timeZone
+                        openExecution(execution, timeZone)
+                    },
+                    openJob: openJob
                 )
             }
-            .navigationDestination(for: JobSummary.self) { summary in
-                GraphRunView(summary: summary)
-            }
-            .navigationDestination(for: ChatRoute.self) { route in
-                JobChatView(route: route)
-            }
-            .toolbar {
-                if selectedTab == .plans, model.can("schedule.write") {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button { isCreating = true } label: {
-                            Image(systemName: "plus")
-                                .font(.quartet(.regular, weight: .semibold))
-                                .foregroundStyle(QuartetTheme.accent)
-                                .frame(minHeight: 44)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("新增定时任务")
-                        .accessibilityIdentifier("schedule-add")
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(QuartetTheme.canvas)
+        .quartetNavigationTitle("定时任务")
+        .quartetPlainNavigationBackButton()
+        .safeAreaInset(edge: .top, spacing: 0) {
+            tabs
+        }
+        .toolbar {
+            if selection.tab == .plans, model.can("schedule.write") {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { isCreating = true } label: {
+                        Image(systemName: "plus")
+                            .font(.quartet(.regular, weight: .semibold))
+                            .foregroundStyle(QuartetTheme.accent)
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
                     }
-                    .sharedBackgroundVisibility(.hidden)
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("新增定时任务")
+                    .accessibilityIdentifier("schedule-add")
                 }
+                .sharedBackgroundVisibility(.hidden)
             }
         }
-        .toolbarBackground(QuartetTheme.canvas, for: .navigationBar)
-        .toolbarBackground(.visible, for: .navigationBar)
-        .task(id: selectedTab) {
-            if selectedTab == .plans { await load() }
-        }
-        .task(id: openingJobID) {
-            if let openingJobID { await openTimerJob(openingJobID) }
+        .task(id: selection.tab) {
+            if selection.tab == .plans { await load() }
         }
         .sheet(isPresented: $isCreating) {
             editor(schedule: nil)
@@ -105,7 +94,7 @@ struct ScheduledTasksView: View {
             }
             if let scheduleID = pendingHistoryScheduleID {
                 pendingHistoryScheduleID = nil
-                showHistory(scheduleID: scheduleID)
+                selection.showHistory(scheduleID: scheduleID)
             }
         }) { schedule in
             ScheduleActionsSheet(
@@ -168,7 +157,7 @@ struct ScheduledTasksView: View {
     }
 
     private var tabs: some View {
-        Picker("定时任务", selection: $selectedTab) {
+        Picker("定时任务", selection: $selection.tab) {
             Text("定时器").tag(ScheduledTasksTab.plans)
             Text("执行记录").tag(ScheduledTasksTab.executions)
         }
@@ -237,7 +226,7 @@ struct ScheduledTasksView: View {
                                 workflowName: workflowName(for: schedule),
                                 latestJobID: latestJobID,
                                 isOpeningLatestJob: latestJobID != nil && openingJobID == latestJobID,
-                                onOpenJob: requestTimerJob,
+                                onOpenJob: openJob,
                                 onShowActions: { actionSchedule = schedule }
                             )
                             if schedule.id != schedules.last?.id {
@@ -254,11 +243,6 @@ struct ScheduledTasksView: View {
             }
             .refreshable { await load() }
         }
-    }
-
-    private func showHistory(scheduleID: String) {
-        executionFilters = TimerHistoryFilters(scheduleID: scheduleID)
-        selectedTab = .executions
     }
 
     private func editor(schedule: ScheduleInfo?) -> some View {
@@ -372,56 +356,6 @@ struct ScheduledTasksView: View {
         model.can(kind == "prompt" ? "job.execute" : "workflow.execute")
     }
 
-    private func requestTimerJob(_ jobID: String) {
-        guard openingJobID == nil else { return }
-        openingJobID = jobID
-    }
-
-    private func openTimerJob(_ jobID: String) async {
-        let originDepth = path.count
-        let originTab = selectedTab
-        let connectionRevision = model.connectionRevision
-        defer { openingJobID = nil }
-        do {
-            let summary: JobSummary
-            if let cached = model.jobSummary(id: jobID) {
-                summary = cached
-            } else {
-                let detail = try await model.jobDetail(id: jobID)
-                let runTime = Int64((timerDateValue(detail.createdAt)?.timeIntervalSince1970 ?? 0) * 1000)
-                summary = JobSummary(
-                    id: detail.id,
-                    title: detail.title,
-                    modelId: detail.firstModelId,
-                    status: detail.status,
-                    mode: detail.mode,
-                    workspaceId: detail.workspaceId,
-                    workdir: detail.workdir,
-                    createdAt: runTime,
-                    updatedAt: runTime,
-                    pinnedAt: nil,
-                    sessionCount: detail.sessionCount,
-                    scheduleId: detail.scheduleId,
-                    shareToken: nil,
-                    aiProviderId: detail.initialAIProviderId,
-                    acpMode: detail.initialAcpMode,
-                    acpThoughtLevel: detail.initialAcpThoughtLevel
-                )
-            }
-            guard !Task.isCancelled, path.count == originDepth, selectedTab == originTab,
-                  model.connectionRevision == connectionRevision else { return }
-            if summary.mode == "graph" {
-                path.append(summary)
-            } else {
-                path.append(ChatRoute(summary: summary))
-            }
-        } catch {
-            guard !Task.isCancelled, path.count == originDepth, selectedTab == originTab,
-                  model.connectionRevision == connectionRevision else { return }
-            present(error, summary: "最近执行 Job 加载失败".localizedForApp)
-        }
-    }
-
     private func present(_ caught: Error, summary: String) {
         if let apiError = caught as? APIError {
             error = PresentedError(title: apiError.summary, detail: apiError.detail)
@@ -431,7 +365,7 @@ struct ScheduledTasksView: View {
     }
 }
 
-private enum ScheduledTasksTab {
+enum ScheduledTasksTab {
     case plans, executions
 }
 
@@ -1459,7 +1393,7 @@ private func timerPlanStatus(_ schedule: ScheduleInfo) -> String {
     }
 }
 
-private struct TimerHistoryFilters: Equatable {
+struct TimerHistoryFilters: Equatable {
     var scheduleID = ""
     var workspaceID = ""
     var status = ""
@@ -1752,7 +1686,7 @@ private struct TimerExecutionRow: View {
     }
 }
 
-private struct TimerExecutionDetailView: View {
+struct TimerExecutionDetailView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let execution: TimerExecution

@@ -1639,6 +1639,7 @@ struct APIClient: @unchecked Sendable {
         do {
             (data, response) = try await session.data(for: request)
         } catch {
+            try Task.checkCancellation()
             throw APIError(
                 summary: "无法连接 Quartet",
                 detail: "\(method) \(endpoint.absoluteString)\n\n\(String(describing: error))",

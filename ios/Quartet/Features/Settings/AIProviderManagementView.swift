@@ -3,7 +3,6 @@ import UIKit
 
 /// 「AI 提供商」分组下各设置页共用的导航容器。
 struct AIProviderSettingsDestination<Content: View>: View {
-    @Environment(\.mainTabBarInset) private var mainTabBarInset
 
     let title: String
     let content: Content
@@ -15,7 +14,6 @@ struct AIProviderSettingsDestination<Content: View>: View {
 
     var body: some View {
         content
-            .mainTabBarBottomInset(mainTabBarInset)
             .quartetNavigationTitle(title)
             .quartetPlainNavigationBackButton()
             .toolbarBackground(QuartetTheme.canvas, for: .navigationBar)

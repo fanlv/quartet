@@ -3,7 +3,6 @@ import UIKit
 
 struct SettingsView: View {
     @EnvironmentObject private var model: AppModel
-    @Environment(\.mainTabBarInset) private var mainTabBarInset
     @Environment(\.locale) private var locale
     @Environment(\.openURL) private var openURL
     @State private var confirmsLogout = false
@@ -12,34 +11,30 @@ struct SettingsView: View {
     @State private var showsServerSwitcher = false
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
-                    connectionSection
-                    accountPreferencesSection
-                    notificationsSection
-                    if model.can("ai-provider.read") {
-                        aiProviderSection
-                    }
-                    workspaceResourcesSection
-                    if model.can("system.manage") {
-                        systemSection
-                    }
-                    logoutSection
-
-                    Text("Sophia 仅在可访问后端的局域网内工作。应用进入后台后不保证持续接收运行事件，重新打开时会同步最新状态。")
-                        .font(.quartet(.detail))
-                        .foregroundStyle(QuartetTheme.secondaryText)
-                        .lineSpacing(3)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                connectionSection
+                accountPreferencesSection
+                notificationsSection
+                if model.can("ai-provider.read") {
+                    aiProviderSection
                 }
-                .padding(20)
+                workspaceResourcesSection
+                if model.can("system.manage") {
+                    systemSection
+                }
+                logoutSection
+
+                Text("Sophia 仅在可访问后端的局域网内工作。应用进入后台后不保证持续接收运行事件，重新打开时会同步最新状态。")
+                    .font(.quartet(.detail))
+                    .foregroundStyle(QuartetTheme.secondaryText)
+                    .lineSpacing(3)
             }
-            .background(QuartetTheme.canvas)
-            .mainTabBarBottomInset(mainTabBarInset)
-            .quartetNavigationTitle("设置")
+            .padding(20)
         }
-        .toolbarBackground(QuartetTheme.canvas, for: .navigationBar)
-        .toolbarBackground(.visible, for: .navigationBar)
+        .background(QuartetTheme.canvas)
+        .quartetNavigationTitle("设置")
+        .quartetPlainNavigationBackButton()
         .sheet(isPresented: $showsServerSwitcher) {
             ServerSwitcherSheet { bookmark in
                 Task { await model.switchServer(to: bookmark) }

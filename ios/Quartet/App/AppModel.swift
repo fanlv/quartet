@@ -2695,11 +2695,11 @@ final class AppModel: ObservableObject {
                 aiProviderId: "trae", acpMode: "default", acpThoughtLevel: "medium"
             )
         ]
-        if uiTestScenario == "--ui-testing-docked-tabbar" {
+        if uiTestScenario == "--ui-testing-long-task-list" {
             uiTestJobs.append(contentsOf: (1...14).map { index in
                 JobSummary(
-                    id: "job-tabbar-\(index)",
-                    title: String(format: "吸底栏滚动验证 %02d", index),
+                    id: "job-task-list-\(index)",
+                    title: String(format: "任务列表滚动验证 %02d", index),
                     modelId: "gpt-5.6",
                     status: "completed",
                     mode: "interactive",

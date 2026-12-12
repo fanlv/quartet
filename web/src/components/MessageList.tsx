@@ -288,8 +288,9 @@ export function MessageList({
   ], openProcesses, {
     defaultSessionId: timelineSessionId,
     hasUnloadedEarlier: hasMoreEarlier && firstVisibleMessageIndex === pinnedHeadCount,
+    isRunning: isLoading,
     activeRoundStartedAt,
-  }), [activeRoundStartedAt, firstVisibleMessageIndex, hasMoreEarlier, messages, openProcesses, pinnedHeadCount, timelineSessionId]);
+  }), [activeRoundStartedAt, firstVisibleMessageIndex, hasMoreEarlier, isLoading, messages, openProcesses, pinnedHeadCount, timelineSessionId]);
   const shareInfo = useMemo(() => shareToken && jobId ? { shareToken, jobId } : null, [jobId, shareToken]);
 
   const scrollToBottom = useCallback(() => {

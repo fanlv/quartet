@@ -4,7 +4,6 @@ import UIKit
 struct StatsView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.locale) private var locale
-    @Environment(\.mainTabBarInset) private var mainTabBarInset
 
     @State private var preset: StatsRangePreset = .thirtyDays
     @State private var mode: StatsDisplayMode = .cost
@@ -41,70 +40,66 @@ struct StatsView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 16) {
-                    controls
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 16) {
+                controls
 
-                    if let errorDetail {
-                        errorCard(errorDetail)
-                    }
-
-                    if let report {
-                        if let aiProviderError = report.aiProviderError { errorCard(aiProviderError) }
-                        if let comparisonError = report.comparisonError { errorCard(comparisonError) }
-
-                        if let dashboard = report.dashboard, mode == .cost {
-                            StatsUsageOverview(
-                                report: dashboard, aiProviderId: aiProviderId,
-                                aiProviders: report.aiProviders ?? [:],
-                                showIcons: model.can("ai-provider.read")
-                            )
-                        } else if let activity = report.activity {
-                            if report.byWorkspace.isEmpty, activity.partial != true {
-                                emptyState
-                            } else {
-                                StatsActivityDashboard(
-                                    report: report, activity: activity, mode: mode,
-                                    workspaceMetric: $workspaceMetric,
-                                    showIcons: model.can("ai-provider.read"), onOpenWorkspace: onOpenWorkspace
-                                )
-                                .id(mode)
-                            }
-                        }
-                    } else if errorDetail == nil {
-                        loadingState
-                    }
+                if let errorDetail {
+                    errorCard(errorDetail)
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 14)
-            }
-            .background(QuartetTheme.canvas)
-            .mainTabBarBottomInset(mainTabBarInset)
-            .quartetNavigationTitle("使用统计")
-            .refreshable {
-                await loadStats()
-            }
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        refreshRevision &+= 1
-                    } label: {
-                        if isLoading {
-                            ProgressView()
+
+                if let report {
+                    if let aiProviderError = report.aiProviderError { errorCard(aiProviderError) }
+                    if let comparisonError = report.comparisonError { errorCard(comparisonError) }
+
+                    if let dashboard = report.dashboard, mode == .cost {
+                        StatsUsageOverview(
+                            report: dashboard, aiProviderId: aiProviderId,
+                            aiProviders: report.aiProviders ?? [:],
+                            showIcons: model.can("ai-provider.read")
+                        )
+                    } else if let activity = report.activity {
+                        if report.byWorkspace.isEmpty, activity.partial != true {
+                            emptyState
                         } else {
-                            Image(systemName: "arrow.clockwise")
+                            StatsActivityDashboard(
+                                report: report, activity: activity, mode: mode,
+                                workspaceMetric: $workspaceMetric,
+                                showIcons: model.can("ai-provider.read"), onOpenWorkspace: onOpenWorkspace
+                            )
+                            .id(mode)
                         }
                     }
-                    .disabled(isLoading)
-                    .accessibilityLabel("刷新使用统计")
-                    .accessibilityIdentifier("stats-refresh")
+                } else if errorDetail == nil {
+                    loadingState
                 }
-                .sharedBackgroundVisibility(.hidden)
             }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 14)
         }
-        .toolbarBackground(QuartetTheme.canvas, for: .navigationBar)
-        .toolbarBackground(.visible, for: .navigationBar)
+        .background(QuartetTheme.canvas)
+        .quartetNavigationTitle("使用统计")
+        .quartetPlainNavigationBackButton()
+        .refreshable {
+            await loadStats()
+        }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    refreshRevision &+= 1
+                } label: {
+                    if isLoading {
+                        ProgressView()
+                    } else {
+                        Image(systemName: "arrow.clockwise")
+                    }
+                }
+                .disabled(isLoading)
+                .accessibilityLabel("刷新使用统计")
+                .accessibilityIdentifier("stats-refresh")
+            }
+            .sharedBackgroundVisibility(.hidden)
+        }
         .onChange(of: model.connectionRevision) { _, _ in
             workspaceId = ""
             aiProviderId = ""

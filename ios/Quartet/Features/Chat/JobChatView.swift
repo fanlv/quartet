@@ -56,7 +56,6 @@ struct JobChatView: View {
 
     @EnvironmentObject private var appModel: AppModel
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.mainTabBarInset) private var mainTabBarInset
     @Environment(\.taskListChatID) private var taskListChatID
     @StateObject private var chat: ChatViewModel
     let route: ChatRoute
@@ -135,10 +134,8 @@ struct JobChatView: View {
         Group {
             if openHomeJobDetails != nil {
                 chatContent
-                    .mainTabBarBottomInset(mainTabBarInset)
             } else {
                 chatContent
-                    .ignoresSafeArea(.container, edges: .bottom)
                     .quartetNavigationTitle(chatTitle)
                     .toolbar {
                         ToolbarItem(placement: .topBarTrailing) { jobActions }
@@ -420,6 +417,7 @@ struct JobChatView: View {
             timelineMessages,
             openProcesses: openReplyProcesses,
             hasUnloadedEarlier: chat.hasMoreEarlierMessages && hiddenTimelineMessageCount == 0,
+            isRunning: chat.isReplyRunning,
             activeRoundStartedAt: chat.activeRoundStartedAt
         )
     }
@@ -653,7 +651,7 @@ struct JobChatView: View {
                             OutboxBubble(item: item, contentWidth: timelineContentWidth)
                                 .id(item.id)
                         }
-                        if chat.isRunning && !timeline.hasLiveProcess {
+                        if chat.isReplyRunning && !timeline.hasLiveProcess {
                             HStack(spacing: 9) {
                                 Spacer(minLength: 0)
                                 ProgressView()
