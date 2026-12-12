@@ -1,7 +1,10 @@
-import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useCallback, useState, type UIEvent } from 'react';
+import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useCallback, useState, type UIEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Message, MessageRoleEnum } from '../types';
+import { Message, MessageRoleEnum, ToolCallStatusEnum, type ToolMessage } from '../types';
+import { toolActivityKind, toolActivityName, toolActivityTarget, type ToolActivityKind } from '../utils/chatToolActivity';
+import { projectChatTimeline, timelineTurnStart, type ReplyProcess } from '../utils/chatTimeline';
 import { MessageItem } from './MessageItem';
+import { ChatActivityIcon } from './ComposerIcons';
 import { WelcomeHero } from './WelcomeHero';
 import './MessageList.css';
 
@@ -18,6 +21,7 @@ interface MessageListProps {
   workdir?: string;
   shareToken?: string;
   followBottom?: boolean;
+  timelineSessionId?: string;
   scrollContextKey?: string;
   hasMoreEarlier?: boolean;
   onNeedEarlier?: () => Promise<number>;
@@ -50,6 +54,7 @@ export interface MessageListHandle {
    * explicit "take me to the newest content" gesture (send, floating button).
    */
   forceFollowAndScrollToBottom: () => void;
+  jumpToMessage: (messageId: string, thinking?: boolean) => void;
 }
 
 const INITIAL_MESSAGE_COUNT = 80;
@@ -63,6 +68,7 @@ interface TimelineWindowState {
 
 interface PrependAnchor {
   element: HTMLElement | null;
+  messageId?: string;
   top: number;
   scrollHeight: number;
   scrollTop: number;
@@ -75,8 +81,99 @@ interface PrependAnchor {
  * position jump by the height of the newly inserted page.
  */
 function firstMessageElement(container: HTMLElement): HTMLElement | null {
-  const candidate = container.querySelector<HTMLElement>('[data-message-id]:not([data-round-head-pinned])');
-  return candidate?.dataset.messageId ? candidate : null;
+  return container.querySelector<HTMLElement>('[data-message-id]:not([data-round-head-pinned]), [data-timeline-anchor]');
+}
+
+function findMessageElement(container: HTMLElement, messageId: string): HTMLElement | null {
+  const id = CSS.escape(messageId);
+  return container.querySelector<HTMLElement>(`[data-message-id="${id}"]`)
+    ?? container.querySelector(`[data-collapsed-message-id="${id}"]`)
+      ?.parentElement?.querySelector<HTMLElement>('[data-timeline-anchor]')
+    ?? null;
+}
+
+interface MessageJump {
+  messageId: string;
+  thinking: boolean;
+}
+
+function findJumpTarget(container: HTMLElement, { messageId, thinking }: MessageJump) {
+  const message = `[data-message-id="${CSS.escape(messageId)}"]`;
+  return container.querySelector<HTMLElement>(thinking ? `${message} .thinking-header` : message);
+}
+
+function ReplyProcessSummary({ process, expanded, onToggle }: { process: ReplyProcess; expanded: boolean; onToggle: () => void }) {
+  const { t } = useTranslation();
+  const counts = [
+    process.thoughts ? t('chat.replyProcess.thoughts', { count: process.thoughts }) : '',
+    process.tools ? t('chat.replyProcess.tools', { count: process.tools }) : '',
+  ].filter(Boolean).join(' · ');
+
+  return (
+    <div className="message-item reply-process">
+      <button
+        type="button"
+        className="chat-activity-row reply-process-header"
+        aria-expanded={expanded}
+        data-testid="reply-process-header"
+        data-timeline-anchor={expanded ? undefined : process.messageIds[0]}
+        onClick={onToggle}
+      >
+        <ChatActivityIcon kind={process.phase ? 'running' : 'tool'} className={process.phase ? 'chat-activity-icon activity-running-icon' : 'chat-activity-icon'} />
+        <span>{t(process.phase ? 'chat.replyProcess.' + process.phase : 'chat.replyProcess.title')}</span>
+        <span className="reply-process-counts">{counts}</span>
+        {process.failures > 0 && <span className="tool-group-error">{t('chat.toolActivity.failedCount', { count: process.failures })}</span>}
+        {process.incomplete > 0 && <span>{t('chat.toolActivity.incompleteCount', { count: process.incomplete })}</span>}
+        <ChatActivityIcon kind="chevron" className="chat-activity-chevron" />
+      </button>
+      {!expanded && process.messageIds.map((id) => <span key={id} hidden data-collapsed-message-id={id} />)}
+    </div>
+  );
+}
+
+function ToolGroupSummary({ tools, expanded, onToggle }: { tools: ToolMessage[]; expanded: boolean; onToggle: () => void }) {
+  const { t } = useTranslation();
+  const counts = new Map<ToolActivityKind, number>();
+  let running: ToolMessage | undefined;
+  let failed = 0;
+  let incomplete = 0;
+  for (const tool of tools) {
+    switch (tool.toolCallStatus) {
+      case ToolCallStatusEnum.Processing: running = tool; break;
+      case ToolCallStatusEnum.Error: failed++; break;
+      case ToolCallStatusEnum.Placeholder: incomplete++; break;
+      case ToolCallStatusEnum.Success: {
+        const kind = toolActivityKind(tool);
+        counts.set(kind, (counts.get(kind) ?? 0) + 1);
+        break;
+      }
+    }
+  }
+
+  const summary = running
+    ? t('chat.toolActivity.active', {
+      tool: toolActivityName(running) || t('chat.toolActivity.action.other'),
+      target: toolActivityTarget(running, toolActivityKind(running)),
+    }).trim()
+    : [...counts].map(([kind, count]) => t('chat.toolActivity.summary.' + kind, { count })).join(' · ')
+      || t('chat.toolActivity.summary.other', { count: tools.length });
+
+  return (
+    <button
+      type="button"
+      className="chat-activity-row tool-group-header"
+      aria-expanded={expanded}
+      data-timeline-anchor={expanded ? undefined : tools[0].id}
+      onClick={onToggle}
+    >
+      <ChatActivityIcon kind={running ? 'running' : 'tool'} className={running ? 'chat-activity-icon activity-running-icon' : 'chat-activity-icon'} />
+      <span className="tool-group-summary">{summary}</span>
+      {failed > 0 && <span className="tool-group-error">{t('chat.toolActivity.failedCount', { count: failed })}</span>}
+      {incomplete > 0 && <span>{t('chat.toolActivity.incompleteCount', { count: incomplete })}</span>}
+      {!running && failed === 0 && incomplete === 0 && <ChatActivityIcon kind="success" className="chat-activity-icon" />}
+      <ChatActivityIcon kind="chevron" className="chat-activity-chevron" />
+    </button>
+  );
 }
 
 export function MessageList({
@@ -91,6 +188,7 @@ export function MessageList({
   workdir,
   shareToken,
   followBottom = true,
+  timelineSessionId,
   scrollContextKey,
   hasMoreEarlier = false,
   onNeedEarlier,
@@ -119,6 +217,10 @@ export function MessageList({
     contextKey: scrollContextKey,
     messageCount: INITIAL_MESSAGE_COUNT,
   });
+  const [openToolGroups, setOpenToolGroups] = useState(() => new Set<string>());
+  const [openToolCalls, setOpenToolCalls] = useState(() => new Set<string>());
+  const [openProcesses, setOpenProcesses] = useState(() => new Set<string>());
+  const pendingJumpRef = useRef<MessageJump | null>(null);
 
   // The message list owns the vertical scrollbar while the composer is its
   // sibling. Measure the reserved gutter so both can share the same content
@@ -169,11 +271,14 @@ export function MessageList({
   // drives the load-earlier affordance and must ignore it.
   let pinnedHeadCount = 0;
   while (pinnedHeadCount < messages.length && messages[pinnedHeadCount].roundHeadPinned === true) pinnedHeadCount++;
-  const firstVisibleMessageIndex = Math.max(pinnedHeadCount, messages.length - effectiveMessageCount);
-  const visibleMessages = pinnedHeadCount > 0
-    ? [...messages.slice(0, pinnedHeadCount), ...messages.slice(firstVisibleMessageIndex)]
-    : messages.slice(firstVisibleMessageIndex);
+  const firstVisibleMessageIndex = timelineTurnStart(
+    messages, Math.max(pinnedHeadCount, messages.length - effectiveMessageCount), pinnedHeadCount, timelineSessionId,
+  );
   const hiddenMessageCount = firstVisibleMessageIndex - pinnedHeadCount;
+  const { rows: timelineRows, hasLiveProcess } = useMemo(() => projectChatTimeline([
+    ...messages.slice(0, pinnedHeadCount),
+    ...messages.slice(firstVisibleMessageIndex),
+  ], openProcesses, timelineSessionId), [firstVisibleMessageIndex, messages, openProcesses, pinnedHeadCount, timelineSessionId]);
 
   const scrollToBottom = useCallback(() => {
     if (containerRef.current) {
@@ -204,6 +309,15 @@ export function MessageList({
     setScrollUiVersion((v) => v + 1);
   }, []);
 
+  const beginBrowsing = useCallback(() => {
+    if (userScrolledUpRef.current) return;
+    userScrolledUpRef.current = true;
+    browsingMessageCountRef.current = messages.length;
+    browsingFingerprintRef.current = latestFingerprint();
+    hasPendingNewMessagesRef.current = false;
+    setScrollUiVersion((v) => v + 1);
+  }, [latestFingerprint, messages.length]);
+
   const resumeFollowing = useCallback(() => {
     markFollowing();
     pendingPrependAnchorRef.current = null;
@@ -225,11 +339,48 @@ export function MessageList({
     scrollToBottom();
   }, [resumeFollowing, scrollToBottom]);
 
+  const flashMessage = useCallback((element: HTMLElement) => {
+    element.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    element.classList.add('step-jump-flash');
+    window.setTimeout(() => element.classList.remove('step-jump-flash'), 1200);
+  }, []);
+
+  const jumpToMessage = useCallback((messageId: string, thinking = false) => {
+    const el = containerRef.current;
+    if (!el) return;
+    const jump = { messageId, thinking };
+    const visible = findJumpTarget(el, jump);
+    if (visible) {
+      flashMessage(visible);
+      return;
+    }
+
+    const index = messages.findIndex((message) => message.id === messageId);
+    if (index < 0) return;
+    pendingJumpRef.current = jump;
+    const isTool = messages[index].role === MessageRoleEnum.TOOL;
+    if (thinking || isTool) setOpenProcesses((current) => new Set(current).add(messageId));
+    if (isTool) {
+      setOpenToolGroups((current) => new Set(current).add(messageId));
+    }
+    if (index < firstVisibleMessageIndex) {
+      setTimelineWindow({ contextKey: scrollContextKey, messageCount: messages.length - index });
+    }
+  }, [firstVisibleMessageIndex, flashMessage, messages, scrollContextKey]);
+
+  useLayoutEffect(() => {
+    if (!pendingJumpRef.current || !containerRef.current) return;
+    const target = findJumpTarget(containerRef.current, pendingJumpRef.current);
+    pendingJumpRef.current = null;
+    if (target) flashMessage(target);
+  });
+
   // Synchronous command API for the send gesture and the floating button.
   useImperativeHandle(controlsRef, () => ({
     resumeFollowing,
     forceFollowAndScrollToBottom,
-  }), [resumeFollowing, forceFollowAndScrollToBottom]);
+    jumpToMessage,
+  }), [resumeFollowing, forceFollowAndScrollToBottom, jumpToMessage]);
 
   // Render-time pending-flag maintenance: while browsing, drift between the
   // latest-bubble fingerprint and the browsing snapshot means new content
@@ -279,7 +430,7 @@ export function MessageList({
     : null;
   const hasScrolledIntoTopLoadedPage = useCallback((el: HTMLElement) => {
     if (!earlierBufferSentinelId) return true;
-    const sentinel = el.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(earlierBufferSentinelId)}"]`);
+    const sentinel = findMessageElement(el, earlierBufferSentinelId);
     if (!sentinel) return false;
     return sentinel.getBoundingClientRect().top <= el.getBoundingClientRect().bottom;
   }, [earlierBufferSentinelId]);
@@ -292,6 +443,7 @@ export function MessageList({
         const anchor = firstMessageElement(el);
         pendingPrependAnchorRef.current = {
           element: anchor,
+          messageId: anchor?.dataset.messageId ?? anchor?.dataset.timelineAnchor,
           top: anchor?.getBoundingClientRect().top ?? 0,
           scrollHeight: el.scrollHeight,
           scrollTop: el.scrollTop,
@@ -316,6 +468,7 @@ export function MessageList({
     const willConsumeAllBufferedMessages = visibleMessageCount + EARLIER_PAGE_SIZE >= messages.length;
     pendingPrependAnchorRef.current = {
       element: anchor,
+      messageId: anchor?.dataset.messageId ?? anchor?.dataset.timelineAnchor,
       top: anchor?.getBoundingClientRect().top ?? 0,
       scrollHeight: el.scrollHeight,
       scrollTop: el.scrollTop,
@@ -348,8 +501,11 @@ export function MessageList({
 
     const pending = pendingPrependAnchorRef.current;
     if (pending) {
-      if (pending.element?.isConnected) {
-        el.scrollTop += pending.element.getBoundingClientRect().top - pending.top;
+      const element = pending.element?.isConnected
+        ? pending.element
+        : pending.messageId && findMessageElement(el, pending.messageId);
+      if (element) {
+        el.scrollTop += element.getBoundingClientRect().top - pending.top;
       } else {
         el.scrollTop = pending.scrollTop + el.scrollHeight - pending.scrollHeight;
       }
@@ -383,19 +539,11 @@ export function MessageList({
     // away from its bottom still deserves the "回到底部" affordance. The
     // flag is harmless there — auto-scroll is gated on followBottom anyway —
     // and the grant-back effect below clears it when the license returns.
-    if (!userScrolledUpRef.current) {
-      userScrolledUpRef.current = true;
-      browsingMessageCountRef.current = messages.length;
-      browsingFingerprintRef.current = latestFingerprint();
-      hasPendingNewMessagesRef.current = false;
-      // The floating "回到底部 / 有新消息" button lives in the parent; this
-      // re-render is what pushes the new mode up to it.
-      setScrollUiVersion((v) => v + 1);
-    }
+    beginBrowsing();
     if ((nearTop || hasScrolledIntoTopLoadedPage(el)) && (hiddenMessageCount > 0 || hasMoreEarlier)) {
       loadEarlierMessages();
     }
-  }, [hasMoreEarlier, hasScrolledIntoTopLoadedPage, hiddenMessageCount, latestFingerprint, loadEarlierMessages, markFollowing, messages.length]);
+  }, [beginBrowsing, hasMoreEarlier, hasScrolledIntoTopLoadedPage, hiddenMessageCount, loadEarlierMessages, markFollowing]);
 
   // Prime the conversation to two pages. The first paint deliberately renders
   // one page only, but a single page leaves nothing above the viewport to
@@ -421,6 +569,10 @@ export function MessageList({
     hasPendingNewMessagesRef.current = false;
     pendingPrependAnchorRef.current = null;
     scrollToBottomAfterWindowChangeRef.current = false;
+    pendingJumpRef.current = null;
+    setOpenToolGroups(new Set());
+    setOpenToolCalls(new Set());
+    setOpenProcesses(new Set());
     setTimelineWindow({
       contextKey: scrollContextKey,
       messageCount: INITIAL_MESSAGE_COUNT,
@@ -475,26 +627,97 @@ export function MessageList({
         </div>
       ) : (
         <>
-          {hiddenMessageCount > 0 && (
+          {(hiddenMessageCount > 0 || hasMoreEarlier) && (
             <div
               className="message-history-loader"
               data-testid="message-history-loader"
-              role="status"
-              aria-label={t('chat.loadingEarlierMessages')}
             >
-              <span className="message-history-loader-spinner" aria-hidden="true" />
+              <button type="button" onClick={() => { beginBrowsing(); loadEarlierMessages(); }}>{t('chat.loadEarlierMessages')}</button>
             </div>
           )}
-          {visibleMessages.map((message) => {
+          {timelineRows.map((row) => {
+            if ('process' in row) {
+              const { process, expanded } = row;
+              return (
+                <ReplyProcessSummary
+                  key={'process:' + process.messageIds[0]}
+                  process={process}
+                  expanded={expanded}
+                  onToggle={() => {
+                    beginBrowsing();
+                    setOpenProcesses((current) => {
+                      const next = new Set(current);
+                      if (expanded) process.messageIds.forEach((id) => next.delete(id));
+                      else next.add(process.messageIds[0]);
+                      return next;
+                    });
+                  }}
+                />
+              );
+            }
+            if ('tools' in row) {
+              const { tools } = row;
+              const first = tools[0];
+              const grouped = tools.length > 1;
+              const expanded = tools.some((tool) => openToolGroups.has(tool.id));
+              const renderCall = (message: ToolMessage) => (
+                <MessageItem
+                  key={message.id}
+                  message={message}
+                  jobId={jobId}
+                  workdir={workdir}
+                  shareToken={shareToken}
+                  toolDetails={{
+                    expanded: openToolCalls.has(message.id),
+                    onToggle: () => {
+                      const opening = !openToolCalls.has(message.id);
+                      setOpenToolCalls((current) => {
+                        const next = new Set(current);
+                        if (opening) next.add(message.id);
+                        else next.delete(message.id);
+                        return next;
+                      });
+                      if (!grouped) {
+                        setOpenToolGroups((current) => {
+                          const next = new Set(current);
+                          if (opening) next.add(message.id);
+                          else next.delete(message.id);
+                          return next;
+                        });
+                      }
+                    },
+                  }}
+                />
+              );
+              if (!grouped) return renderCall(first);
+              return (
+                <div className="message-item tool-group" key={first.id}>
+                  <ToolGroupSummary
+                    tools={tools}
+                    expanded={expanded}
+                    onToggle={() => setOpenToolGroups((current) => {
+                      const next = new Set(current);
+                      if (expanded) tools.forEach((tool) => next.delete(tool.id));
+                      else next.add(first.id);
+                      return next;
+                    })}
+                  />
+                  {expanded ? (
+                    <div className="tool-group-members">{tools.map(renderCall)}</div>
+                  ) : tools.map((tool) => <span key={tool.id} hidden data-collapsed-message-id={tool.id} />)}
+                </div>
+              );
+            }
+            const { message } = row;
             // Resolve AI Provider icon per message from session metadata; fall back to global props
             const resolved = resolveAIProviderForSession?.(message.sessionId);
             const msgIconUrl = resolved?.iconUrl ?? aiProviderIconUrl;
             const msgDisplayName = resolved?.displayName ?? aiProviderDisplayName;
             return (
-              <MessageItem key={message.id} message={message} aiProviderIconUrl={msgIconUrl} aiProviderDisplayName={msgDisplayName} jobId={jobId} workdir={workdir} shareToken={shareToken} />
+              <MessageItem key={message.id} message={message} showThinking={row.showThinking} aiProviderIconUrl={msgIconUrl} aiProviderDisplayName={msgDisplayName} jobId={jobId} workdir={workdir} shareToken={shareToken} />
             );
           })}
-          {isLoading && messages.length > 0 && (
+          {isLoading && messages.length > 0 && !hasLiveProcess && (
             <div className="loading-indicator" data-testid="message-loading-indicator">
               <div className="loading-dots">
                 <span />

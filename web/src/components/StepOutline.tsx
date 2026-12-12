@@ -26,7 +26,7 @@ function buildTotal(steps: OutlineStep[]): { startedAt: number[]; baseMs: number
 
 interface StepOutlineProps {
   messages: Message[];
-  onJump: (messageId: string) => void;
+  onJump: (messageId: string, thinking: boolean) => void;
   onClose?: () => void;
 }
 
@@ -95,7 +95,7 @@ function buildSteps(messages: Message[]): OutlineStep[] {
         key: `${message.id}:tool`,
         kind: 'tool',
         label: message.toolCallName || 'Tool',
-        startedAt: shouldShowDuration ? message.createdAt : undefined,
+        startedAt: shouldShowDuration ? message.startedAt : undefined,
         endedAt: message.finishedAt,
         running,
       });
@@ -162,7 +162,7 @@ export function StepOutline({ messages, onJump, onClose }: StepOutlineProps) {
                 key={step.key}
                 className={`step-outline-item kind-${step.kind}${step.running ? ' running' : ''}`}
                 data-testid="step-outline-item"
-                onClick={() => onJump(step.messageId)}
+                onClick={() => onJump(step.messageId, step.kind === 'thinking')}
                 title={label}
               >
                 <span className="step-outline-index">{index + 1}</span>

@@ -96,6 +96,9 @@ struct JobChatView: View {
     @State private var followBottomRequests = 0
     /// 时间线内容区的实际宽度（已扣掉列表的水平内边距），气泡按它算宽度上限。
     @State private var timelineContentWidth: CGFloat = 0
+    @State private var openReplyProcesses: Set<String> = []
+    @State private var openToolGroups: Set<String> = []
+    @State private var openToolCalls: Set<String> = []
     @State private var configuredModels: AIProviderModelState?
     @State private var configuredThoughtLevels: AIProviderThoughtLevelState?
     @State private var configuredThoughtLevelSelection: ChatAIProviderModelSelection?
@@ -413,6 +416,10 @@ struct JobChatView: View {
         return Array(chat.messages.prefix(pinnedCount)) + Array(body)
     }
 
+    private var timeline: (rows: [ChatTimelineRow], hasLiveProcess: Bool) {
+        ChatTimelineRow.project(timelineMessages, openProcesses: openReplyProcesses)
+    }
+
     private var pinnedRoundHeadCount: Int {
         chat.messages.prefix(while: { $0.isRoundHeadPinned }).count
     }
@@ -420,6 +427,15 @@ struct JobChatView: View {
     /// 轮首占位始终渲染，不参与窗口配额，所以窗口只在它之后的这段里挪动。
     private var timelineBodyCount: Int {
         max(0, chat.messages.count - pinnedRoundHeadCount)
+    }
+
+    private var initialTimelineSkip: Int {
+        return max(0, timelineBodyCount - ChatTimelineWindow.initialMessageCount)
+    }
+
+    private func skipToTurnStart(_ skip: Int) -> Int {
+        let pinnedCount = pinnedRoundHeadCount
+        return ChatTimelineRow.startOfTurn(chat.messages, at: pinnedCount + skip, lowerBound: pinnedCount) - pinnedCount
     }
 
     /// 窗口之上、还没渲染出来的更早历史条数。
@@ -431,7 +447,7 @@ struct JobChatView: View {
         // 固化值不小于当前可用条数说明列表被整体换过（切会话 / 切 Graph 结点），
         // 这时固化的起点已经没有意义，回落到尾部对齐，免得渲染出一个空窗口。
         guard let fixed = hiddenEarlierMessageCount, fixed < timelineBodyCount else {
-            return max(0, timelineBodyCount - ChatTimelineWindow.initialMessageCount)
+            return skipToTurnStart(initialTimelineSkip)
         }
         return max(0, fixed)
     }
@@ -496,7 +512,7 @@ struct JobChatView: View {
         let hidden = hiddenTimelineMessageCount
         if hidden > 0 {
             earlierPageLoadInFlight = true
-            hiddenEarlierMessageCount = max(0, hidden - ChatTimelineWindow.earlierPageSize)
+            hiddenEarlierMessageCount = skipToTurnStart(max(0, hidden - ChatTimelineWindow.earlierPageSize))
             requestTimelineAnchorRestore(anchorID)
             return
         }
@@ -538,6 +554,8 @@ struct JobChatView: View {
         // 锚点必须真的在渲染列表里，`scrollTo` 才有可对齐的目标。
         guard timelineMessages.contains(where: { $0.id == anchorID }) else { return }
         withTransaction(Transaction(animation: nil)) {
+            // A folded process or tool group can represent the original message.
+            let anchorID = timeline.rows.first { $0.contains(messageID: anchorID) }?.id ?? anchorID
             proxy.scrollTo(anchorID, anchor: .top)
         }
     }
@@ -553,6 +571,7 @@ struct JobChatView: View {
         // 双向绑定的 `ScrollPosition` 会把滚动结果写回状态，容器何时拿这个值去重新
         // 定位内容并无契约保证，正是「滚动条偶发瞬间跳到顶部」这类问题的来源。
         ScrollViewReader { proxy in
+            let timeline = self.timeline
             ScrollView {
                 // 聊天气泡高度会在流式输出时持续变化。这里必须使用完整测量的 VStack；
                 // LazyVStack 会估算离屏高度，工具/思考卡收起时可能把视口留在没有 cell 的空白区。
@@ -581,22 +600,54 @@ struct JobChatView: View {
                             }
                             .padding(.top, 80)
                         }
-                        ForEach(timelineMessages, id: \.id) { message in
-                            ChatBubble(
-                                message: message,
-                                fallbackAIProviderName: chat.aiProviderDisplayLabel,
-                                fallbackAIProviderIconUrl: chat.aiProviderDisplayIconUrl,
-                                contentWidth: timelineContentWidth
-                            )
-                                .equatable()
-                                .accessibilityIdentifier("chat-message-\(message.id)")
-                                .id(message.id)
+                        if hiddenTimelineMessageCount > 0 || chat.hasMoreEarlierMessages {
+                            Button {
+                                beginTimelineBrowsing()
+                                loadEarlierTimelineMessages()
+                            } label: {
+                                Text("查看更早消息".localizedForApp)
+                                    .font(.chat(.detail))
+                                    .foregroundStyle(QuartetTheme.secondaryText)
+                                    .frame(minHeight: 44)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(earlierPageLoadInFlight)
+                            .accessibilityIdentifier("chat-load-earlier-button")
+                        }
+                        ForEach(timeline.rows) { row in
+                            Group {
+                                switch row {
+                                case .message(let message, let showThinking):
+                                    ChatBubble(
+                                        message: message,
+                                        showThinking: showThinking,
+                                        fallbackAIProviderName: chat.aiProviderDisplayLabel,
+                                        fallbackAIProviderIconUrl: chat.aiProviderDisplayIconUrl,
+                                        contentWidth: timelineContentWidth
+                                    )
+                                    .equatable()
+                                    .accessibilityIdentifier("chat-message-\(message.id)")
+                                case .tools(let messages):
+                                    ToolActivityGroup(messages: messages, openGroups: $openToolGroups, openCalls: $openToolCalls)
+                                case .process(let process, let expanded):
+                                    ReplyProcessDisclosure(process: process, expanded: expanded) {
+                                        beginTimelineBrowsing()
+                                        if expanded {
+                                            openReplyProcesses.subtract(process.messageIDs)
+                                        } else if let first = process.messageIDs.first {
+                                            openReplyProcesses.insert(first)
+                                        }
+                                    }
+                                }
+                            }
+                            .id(row.id)
                         }
                         ForEach(chat.timelineOutboxItems) { item in
                             OutboxBubble(item: item, contentWidth: timelineContentWidth)
                                 .id(item.id)
                         }
-                        if chat.isRunning {
+                        if chat.isRunning && !timeline.hasLiveProcess {
                             HStack(spacing: 9) {
                                 Spacer(minLength: 0)
                                 ProgressView()
@@ -657,12 +708,18 @@ struct JobChatView: View {
             .overlay(alignment: .bottom) { backToBottomButton(proxy) }
             // 链接拦截统一在列表这一层注入，动作由 `linkOpener` 持有、全程同一个值。
             .environment(\.openURL, linkOpener.action)
+            .environment(\.chatServerClock, chat.serverClock)
             .onAppear {
                 linkOpener.presentError = { [appModel] error in appModel.present(error) }
                 linkOpener.presentDestination = { destination in webDestination = destination }
                 configureLinkOpener()
             }
             .onChange(of: workspaceContextKey) { _, _ in configureLinkOpener() }
+            .onChange(of: chat.sessionID) { _, _ in
+                openReplyProcesses.removeAll()
+                openToolGroups.removeAll()
+                openToolCalls.removeAll()
+            }
             .simultaneousGesture(TapGesture().onEnded { composerFocused = false })
             .onScrollPhaseChange { oldPhase, newPhase in
                 let wasUserScrolling = oldPhase.isScrolling && oldPhase != .animating

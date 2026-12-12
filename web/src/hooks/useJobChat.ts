@@ -1344,6 +1344,7 @@ export function useJobChat(options: UseJobChatOptions = {}) {
           createdAt: event.timestamp,
           status: MessageStatusEnum.Started,
           toolCallId: event.toolCallId,
+          startedAt: event.timestamp || undefined,
           toolCallName: (event.toolCallName && event.toolCallName !== 'undefined') ? event.toolCallName : '',
           toolCallArgs: '',
           toolCallStatus: event.toolCallStatus || ToolCallStatusEnum.Processing,
@@ -1379,7 +1380,7 @@ export function useJobChat(options: UseJobChatOptions = {}) {
               createdAt: event.timestamp,
               status: MessageStatusEnum.Started,
               toolCallId: event.toolCallId,
-              toolCallName: '',
+              toolCallName: event.toolCallName ?? '',
               toolCallArgs: event.delta || '',
               toolCallStatus: event.toolCallStatus || ToolCallStatusEnum.Processing,
               sessionId: event.sessionId,
@@ -1411,7 +1412,7 @@ export function useJobChat(options: UseJobChatOptions = {}) {
               createdAt: event.timestamp,
               status: MessageStatusEnum.Started,
               toolCallId: event.toolCallId,
-              toolCallName: '',
+              toolCallName: event.toolCallName ?? '',
               toolCallArgs: '',
               toolCallStatus: event.toolCallStatus || ToolCallStatusEnum.Processing,
               sessionId: event.sessionId,
@@ -1650,7 +1651,7 @@ export function useJobChat(options: UseJobChatOptions = {}) {
             const toolCreatedAtFallback = msg.finishedAt || msg.thoughtFinishedAt || msg.startedAt || now;
             for (const tc of msg.toolCalls) {
               const toolIndex = converted.length;
-              converted.push({ id: tc.id, role: MessageRoleEnum.TOOL, content: '', createdAt: toolCreatedAtFallback, status: MessageStatusEnum.Started, toolCallId: tc.id, toolCallName: (tc.name && tc.name !== 'undefined') ? tc.name : '', toolCallArgs: tc.arguments, toolCallStatus: ToolCallStatusEnum.Processing, parentMessageId: msg.id, sessionId: tagSessionId });
+              converted.push({ id: tc.id, role: MessageRoleEnum.TOOL, content: '', createdAt: toolCreatedAtFallback, status: MessageStatusEnum.Started, toolCallId: tc.id, toolCallName: (tc.name && tc.name !== 'undefined') ? tc.name : '', toolCallArgs: tc.arguments, toolCallStatus: ToolCallStatusEnum.Processing, parentMessageId: msg.id, sessionId: tagSessionId || sid });
               // Preserve the old findIndex semantics if malformed history
               // contains the same tool-call ID more than once: the first call
               // remains the result target.
@@ -1675,7 +1676,7 @@ export function useJobChat(options: UseJobChatOptions = {}) {
             } else {
               status = ToolCallStatusEnum.Success;
             }
-            converted[idx] = { ...converted[idx], content: msg.content, status: MessageStatusEnum.Finished, toolCallStatus: status, placeholderReason: msg.placeholderReason || undefined, createdAt: msg.startedAt || converted[idx].createdAt, finishedAt: msg.finishedAt || undefined } as ToolMessage;
+            converted[idx] = { ...converted[idx], content: msg.content, status: MessageStatusEnum.Finished, toolCallStatus: status, placeholderReason: msg.placeholderReason || undefined, createdAt: msg.startedAt || converted[idx].createdAt, startedAt: msg.startedAt || undefined, finishedAt: msg.finishedAt || undefined } as ToolMessage;
           }
         }
       }
@@ -3440,6 +3441,7 @@ export function useJobChat(options: UseJobChatOptions = {}) {
     graphSessionStatus,
     graphSessions,
     activeSessionId,
+    timelineSessionId: activeSessionId ?? historySessionIdsRef.current.at(-1),
     setActiveSessionId,
     graphSessionLoadError: activeSessionId ? sessionLoadErrors.get(activeSessionId) ?? null : null,
     retryGraphSessionLoad,

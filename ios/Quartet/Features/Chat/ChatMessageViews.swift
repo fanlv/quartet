@@ -29,6 +29,7 @@ private func chatStreamingTail(_ text: String) -> String {
 /// 其余行比较相等后直接跳过 body 求值。
 struct ChatBubble: View, Equatable {
     let message: ChatMessage
+    let showThinking: Bool
     let fallbackAIProviderName: String
     let fallbackAIProviderIconUrl: String?
     /// 时间线内容区的可用宽度。作为显式入参而不是环境值传入，让它进入 `Equatable` 比较：
@@ -43,6 +44,7 @@ struct ChatBubble: View, Equatable {
             case .assistant:
                 AssistantMessageCard(
                     message: message,
+                    showThinking: showThinking,
                     aiProviderName: message.aiProviderDisplayName ?? fallbackAIProviderName,
                     aiProviderIconUrl: message.aiProviderIconUrl ?? fallbackAIProviderIconUrl
                 )
@@ -120,88 +122,72 @@ struct UserMessageBubble: View {
     }
 }
 
-struct AssistantMessageCard: View {
-    let message: ChatMessage
-    let aiProviderName: String
-    let aiProviderIconUrl: String?
-    @State private var showsTextSelection = false
-
-    /// 与 `CodeBlockView` 同一档行距，让 shell 输出和代码块看起来是同一种“终端”文本。
-    @ScaledMetric(relativeTo: .footnote) private var shellLineSpacing: CGFloat = 2.5
+private struct ChatMessageDuration: View {
+    @Environment(\.chatServerClock) private var serverClock
+    let startedAt: Int64?
+    let endedAt: Int64?
+    let live: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if let thought = message.thinkingContent, !thought.isEmpty {
-                ThoughtPanel(text: thought, isStreaming: false, timestamp: message.timestamp)
-            }
-            if !message.content.isEmpty || !message.imagePaths.isEmpty {
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack(spacing: 8) {
-                        if message.isShellOutput {
-                            Text("💻")
-                                .font(.chat(.control))
-                                .accessibilityHidden(true)
-                        } else {
-                            AIProviderIdentityIcon(iconUrl: aiProviderIconUrl)
-                        }
-                        Text(message.isShellOutput ? "Shell" : aiProviderName)
-                            .font(.chat(.detail, weight: .semibold))
-                            .lineLimit(1)
-                        if !message.isFinished {
-                            StreamingDot(color: QuartetTheme.accent)
-                        }
-                        Spacer(minLength: 8)
-                        if let timestamp = message.timestamp, message.isFinished {
-                            Text(chatTimeLabel(timestamp))
-                                .font(.chat(.compact))
-                                .foregroundStyle(QuartetTheme.secondaryText)
-                        }
-                        if message.isFinished, !message.content.isEmpty {
-                            Button {
-                                showsTextSelection = true
-                            } label: {
-                                Image(systemName: "text.cursor")
-                                    .font(.chat(.detail, weight: .semibold))
-                                    .foregroundStyle(QuartetTheme.secondaryText)
-                                    .frame(width: 26, height: 26)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("选择回复文本")
-                            .accessibilityIdentifier("assistant-select-text")
-
-                            CopyIconButton(text: message.content, appearance: .plain)
-                        }
-                    }
-                    .foregroundStyle(QuartetTheme.accent)
-
-                    Divider().overlay(QuartetTheme.divider.opacity(0.7))
-
-                    ForEach(message.imagePaths, id: \.self) { path in
-                        AuthenticatedMessageImage(path: path)
-                    }
-
-                    if message.isShellOutput, !message.content.isEmpty {
-                        // 与代码块一致：软换行，不再内嵌横向 ScrollView。
-                        Text(message.content)
-                            .font(.chat(.detail, design: .monospaced))
-                            .foregroundStyle(QuartetTheme.primaryText)
-                            .lineSpacing(shellLineSpacing)
-                            .textSelection(.enabled)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    } else if !message.content.isEmpty {
-                        MarkdownMessageView(
-                            text: message.content,
-                            tone: .standard,
-                            isStreaming: !message.isFinished
-                        )
-                    }
+        if let startedAt, startedAt > 0 {
+            if let endedAt, endedAt >= startedAt {
+                label(endedAt - startedAt)
+            } else if live {
+                TimelineView(.periodic(from: .now, by: 0.25)) { _ in
+                    let now = serverClock?.now() ?? Int64(Date().timeIntervalSince1970 * 1_000)
+                    label(max(0, now - startedAt))
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 14)
-                .background(QuartetTheme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(QuartetTheme.divider, lineWidth: 1))
-                .shadow(color: Color.black.opacity(0.035), radius: 8, y: 2)
+            }
+        }
+    }
+
+    private func label(_ milliseconds: Int64) -> some View {
+        Text(ChatViewModel.formatDuration(milliseconds))
+            .font(.chat(.compact))
+            .monospacedDigit()
+            .foregroundStyle(QuartetTheme.secondaryText)
+            .fixedSize()
+    }
+}
+
+extension EnvironmentValues {
+    @Entry var chatServerClock: ChatServerClock? = nil
+}
+
+struct AssistantMessageCard: View {
+    let message: ChatMessage
+    let showThinking: Bool
+    let aiProviderName: String
+    let aiProviderIconUrl: String?
+
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var showsTextSelection = false
+    @ScaledMetric(relativeTo: .footnote) private var shellLineSpacing: CGFloat = 2.5
+
+    private var bodyStartedAt: Int64? {
+        if let thoughtEnd = message.thinkingFinishedAt { return thoughtEnd }
+        return message.thinkingContent?.isEmpty == false ? nil : message.timestamp
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if showThinking, let thought = message.thinkingContent, !thought.isEmpty {
+                ThoughtPanel(
+                    text: thought, isStreaming: false, startedAt: message.thinkingStartedAt ?? message.timestamp,
+                    finishedAt: message.thinkingFinishedAt
+                )
+                .accessibilityIdentifier("chat-thought-\(message.id)")
+            }
+            if message.isShellOutput {
+                if !message.content.isEmpty || !message.imagePaths.isEmpty {
+                    shellReply
+                }
+            } else if !message.content.isEmpty || !message.imagePaths.isEmpty {
+                images
+                if !message.content.isEmpty {
+                    MarkdownMessageView(text: message.content, tone: .standard, isStreaming: !message.isFinished)
+                }
+                metadata
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -210,6 +196,77 @@ struct AssistantMessageCard: View {
                 .presentationDetents([.large])
                 .quartetSheetStyle()
         }
+    }
+
+    private var images: some View {
+        ForEach(message.imagePaths, id: \.self) { path in
+            AuthenticatedMessageImage(path: path)
+        }
+    }
+
+    private var metadata: some View {
+        WrappingHStack(spacing: 6, rowAlignment: .center) {
+            HStack(spacing: 5) {
+                if message.isShellOutput {
+                    Text("💻").accessibilityHidden(true)
+                } else {
+                    AIProviderIdentityIcon(iconUrl: aiProviderIconUrl)
+                        .background {
+                            if colorScheme == .dark, aiProviderIconUrl != nil {
+                                RoundedRectangle(cornerRadius: 5)
+                                    .fill(QuartetTheme.secondaryText.opacity(0.66))
+                            }
+                        }
+                }
+                Text(message.isShellOutput ? "Shell" : aiProviderName)
+                    .font(.chat(.detail, weight: .semibold))
+            }
+            ChatMessageDuration(startedAt: bodyStartedAt, endedAt: message.finishedAt, live: !message.isFinished)
+            if !message.isFinished {
+                StreamingDot(color: QuartetTheme.accent)
+            }
+            if message.isFinished, let timestamp = message.timestamp {
+                Text(chatTimeLabel(timestamp)).font(.chat(.compact))
+            }
+            if message.isFinished, !message.content.isEmpty {
+                Button {
+                    showsTextSelection = true
+                } label: {
+                    Image(systemName: "text.cursor")
+                        .font(.chat(.detail, weight: .semibold))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("选择回复文本")
+                .accessibilityIdentifier("assistant-select-text")
+
+                CopyIconButton(text: message.content, appearance: .plain, hitTarget: 44)
+            }
+        }
+        .foregroundStyle(QuartetTheme.secondaryText)
+    }
+
+    private var shellReply: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            metadata
+            Divider().overlay(QuartetTheme.divider.opacity(0.7))
+            images
+            if !message.content.isEmpty {
+                Text(message.content)
+                    .font(.chat(.detail, design: .monospaced))
+                    .foregroundStyle(QuartetTheme.primaryText)
+                    .lineSpacing(shellLineSpacing)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
+        .background(QuartetTheme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(QuartetTheme.divider, lineWidth: 1))
+        .shadow(color: Color.black.opacity(0.035), radius: 8, y: 2)
     }
 }
 
@@ -316,272 +373,579 @@ struct ThoughtMessageCard: View {
 
     var body: some View {
         ThoughtPanel(
-            text: message.content.isEmpty ? "正在思考…" : message.content,
+            text: message.content,
             isStreaming: !message.isFinished,
-            timestamp: message.timestamp
+            startedAt: message.thinkingStartedAt ?? message.timestamp,
+            finishedAt: message.thinkingFinishedAt ?? message.finishedAt
         )
+        .accessibilityIdentifier("chat-thought-\(message.id)")
     }
 }
 
-/// 深度思考面板。流式输出时默认展开有界尾部预览，结束时同步切回折叠态；
-/// 这样不会先渲染几千行完整 Markdown，再在下一帧把它收起。
-struct ThoughtPanel: View {
+private struct ThoughtPanel: View {
     let text: String
     let isStreaming: Bool
-    let timestamp: Int64?
-    @State private var isExpandedWhenIdle = false
-    @State private var isCollapsedWhileStreaming = false
-
-    init(text: String, isStreaming: Bool, timestamp: Int64?) {
-        self.text = text
-        self.isStreaming = isStreaming
-        self.timestamp = timestamp
-    }
-
-    private var isExpanded: Bool {
-        isStreaming ? !isCollapsedWhileStreaming : isExpandedWhenIdle
-    }
+    let startedAt: Int64?
+    let finishedAt: Int64?
+    @State private var isExpanded = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Button {
-                withAnimation(.easeInOut(duration: 0.18)) {
-                    if isStreaming {
-                        isCollapsedWhileStreaming.toggle()
-                    } else {
-                        isExpandedWhenIdle.toggle()
-                    }
-                }
+                withAnimation(.easeInOut(duration: 0.18)) { isExpanded.toggle() }
             } label: {
-                HStack(spacing: 8) {
+                HStack(spacing: 6) {
                     Image(systemName: "brain.head.profile")
-                        .font(.chat(.detail, weight: .semibold))
-                    Text("深度思考")
-                        .font(.chat(.detail, weight: .semibold))
+                    Text(isStreaming ? "正在思考…".localizedForApp : "已思考".localizedForApp)
+                    ChatMessageDuration(startedAt: startedAt, endedAt: finishedAt, live: isStreaming)
                     if isStreaming { StreamingDot(color: QuartetTheme.accent) }
-                    Spacer(minLength: 8)
-                    if let timestamp, !isStreaming {
-                        Text(chatTimeLabel(timestamp))
-                            .font(.chat(.compact))
-                            .foregroundStyle(QuartetTheme.secondaryText)
-                    }
-                    Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
-                        .font(.chat(.detail, weight: .semibold))
-                        .foregroundStyle(QuartetTheme.secondaryText)
+                    ChatActivityChevron(isExpanded: isExpanded)
+                    Spacer(minLength: 0)
                 }
-                .foregroundStyle(QuartetTheme.accent)
-                .frame(minHeight: isExpanded ? 0 : chatCollapsibleHeaderMinHeight)
+                .frame(minHeight: chatCollapsibleHeaderMinHeight)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("深度思考")
             .accessibilityHint(isExpanded ? "轻点收起思考内容" : "轻点展开思考内容")
 
-            if isExpanded {
+            if isExpanded, !text.isEmpty {
                 MarkdownMessageView(
                     text: isStreaming ? chatStreamingTail(text) : text,
                     tone: .thought,
                     isStreaming: isStreaming
                 )
-                    .lineLimit(isStreaming ? 18 : nil)
-                    .padding(.top, 9)
-                    .transition(.opacity.combined(with: .move(edge: .top)))
+                .lineLimit(isStreaming ? 18 : nil)
+                .chatActivityIndent()
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, isExpanded ? 13 : 0)
-        .background(QuartetTheme.accent.opacity(0.075), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).stroke(QuartetTheme.accent.opacity(0.24), lineWidth: 1))
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .font(.chat(.detail))
+        .foregroundStyle(QuartetTheme.secondaryText)
+    }
+}
+
+private struct ChatActivityChevron: View {
+    let isExpanded: Bool
+
+    var body: some View {
+        Image(systemName: "chevron.right")
+            .rotationEffect(.degrees(isExpanded ? 90 : 0))
+            .font(.chat(.compact, weight: .semibold))
+            .accessibilityHidden(true)
+    }
+}
+
+private extension View {
+    func chatActivityIndent() -> some View {
+        padding(.leading, 12)
+            .overlay(alignment: .leading) {
+                Rectangle().fill(QuartetTheme.divider).frame(width: 1)
+            }
+            .padding(.leading, 8)
+    }
+}
+
+private enum ChatToolKind: Hashable {
+    case read, edit, search, webSearch, webFetch, command, other
+
+    static let names: [String: Self] = [
+        "read": .read, "readfile": .read, "fileread": .read,
+        "edit": .edit, "editfile": .edit, "write": .edit, "writefile": .edit, "applypatch": .edit,
+        "grep": .search, "glob": .search, "search": .search, "searchfiles": .search,
+        "websearch": .webSearch, "searchweb": .webSearch,
+        "webfetch": .webFetch, "readurlcontent": .webFetch, "browsernavigate": .webFetch,
+        "bash": .command, "terminal": .command, "execcommand": .command, "runcommand": .command,
+        "shell": .command, "runterminalcmd": .command,
+    ]
+
+    var icon: String {
+        switch self {
+        case .read: "eye"
+        case .edit: "pencil"
+        case .search: "magnifyingglass"
+        case .webSearch, .webFetch: "globe"
+        case .command: "terminal"
+        case .other: "wrench"
+        }
+    }
+
+    var verb: String {
+        switch self {
+        case .read: "读取".localizedForApp
+        case .edit: "编辑".localizedForApp
+        case .search: "搜索".localizedForApp
+        case .webSearch: "搜索网页".localizedForApp
+        case .webFetch: "访问网页".localizedForApp
+        case .command: "执行命令".localizedForApp
+        case .other: "工具调用".localizedForApp
+        }
+    }
+
+    var targetKeys: [String] {
+        switch self {
+        case .read: ["file_path", "filePath", "path", "filename", "file"]
+        case .edit: ["file_path", "filePath", "path", "target_file", "filename", "file"]
+        case .search: ["pattern", "query", "regex", "path"]
+        case .webSearch: ["query", "search_query", "q"]
+        case .webFetch: ["url"]
+        case .command: ["cmd", "command", "script"]
+        case .other: ["title", "description", "query", "path", "url"]
+        }
+    }
+
+    func summary(count: Int) -> String {
+        let key: String
+        switch self {
+        case .read: key = "读取文件 %lld 次"
+        case .edit: key = "编辑文件 %lld 次"
+        case .search: key = "搜索 %lld 次"
+        case .webSearch: key = "搜索网页 %lld 次"
+        case .webFetch: key = "访问网页 %lld 次"
+        case .command: key = "执行命令 %lld 次"
+        case .other: key = "调用工具 %lld 次"
+        }
+        return AppLanguage.localizedFormat(key, Int64(count))
+    }
+}
+
+private struct ChatToolActivity {
+    let message: ChatMessage
+    let name: String
+    let kind: ChatToolKind
+
+    init(_ message: ChatMessage) {
+        self.message = message
+        let rawName = message.toolName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        name = rawName == "undefined" || rawName == "null" ? "" : rawName
+        let normalized = name.components(separatedBy: "__").last?.lowercased() ?? ""
+        kind = ChatToolKind.names[normalized.filter { $0.isASCII && $0.isLetter }] ?? .other
+    }
+
+    var status: ChatMessage.ToolStatus {
+        message.displayToolStatus
+    }
+
+    var target: String {
+        guard let text = message.toolArguments, let input = Self.object(text) else { return "" }
+        for key in kind.targetKeys {
+            guard let value = input[key] as? String else { continue }
+            let words = value.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            if words.isEmpty { continue }
+            if kind == .read || kind == .edit {
+                return String((words.split(whereSeparator: { $0 == "/" || $0 == "\\" }).last ?? Substring(words)).prefix(240))
+            }
+            return String(words.prefix(240))
+        }
+        return ""
+    }
+
+    var exitCode: Int? {
+        struct Result: Decodable {
+            let exitCode: Int?
+            let exit_code: Int?
+        }
+        let text = message.content
+        guard text.utf8.prefix(8_193).count <= 8_192, text.last(where: { !$0.isWhitespace }) == "}",
+              let result = try? JSONDecoder().decode(Result.self, from: Data(text.utf8)) else { return nil }
+        return result.exitCode ?? result.exit_code
+    }
+
+    private static func object(_ text: String) -> [String: Any]? {
+        guard text.utf8.prefix(8_193).count <= 8_192, text.last(where: { !$0.isWhitespace }) == "}" else { return nil }
+        return (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any]
+    }
+}
+
+private extension ChatMessage {
+    var displayToolStatus: ToolStatus {
+        toolStatus ?? (isFinished ? (isFailed ? .error : .success) : .processing)
+    }
+}
+
+struct ChatReplyProcess {
+    enum Phase {
+        case thinking, tool, replying
+    }
+
+    var messageIDs: [String] = []
+    var thoughts = 0
+    var tools = 0
+    var failures = 0
+    var incomplete = 0
+    var phase: Phase?
+
+    var title: String {
+        switch phase {
+        case .thinking: "正在思考…".localizedForApp
+        case .tool: "正在调用工具…".localizedForApp
+        case .replying: "正在回复…".localizedForApp
+        case nil: "执行过程".localizedForApp
+        }
+    }
+}
+
+enum ChatTimelineRow: Identifiable {
+    case message(ChatMessage, showThinking: Bool)
+    case tools([ChatMessage])
+    case process(ChatReplyProcess, expanded: Bool)
+
+    var id: String {
+        switch self {
+        case .message(let message, _): message.id
+        case .tools(let tools): tools[0].id
+        case .process(let process, _): "process:\(process.messageIDs[0])"
+        }
+    }
+
+    func contains(messageID: String) -> Bool {
+        switch self {
+        case .message(let message, _): message.id == messageID
+        case .tools(let tools): tools.contains { $0.id == messageID }
+        case .process(let process, let expanded): !expanded && process.messageIDs.contains(messageID)
+        }
+    }
+
+    static func startOfTurn(_ messages: [ChatMessage], at index: Int, lowerBound: Int) -> Int {
+        guard messages.indices.contains(index) else { return index }
+        var start = index
+        let sessionID = messages[start].sourceSessionID
+        while start > lowerBound, messages[start].kind != .user {
+            let earlier = messages[start - 1]
+            if earlier.kind != .system, earlier.sourceSessionID != sessionID { break }
+            start -= 1
+        }
+        return start
+    }
+
+    static func project(_ messages: [ChatMessage], openProcesses: Set<String>) -> (rows: [Self], hasLiveProcess: Bool) {
+        var rows: [Self] = []
+        var turn: [ChatMessage] = []
+        var turnSessionID: String?
+        for message in messages {
+            let changesSession = message.kind != .system && turnSessionID != message.sourceSessionID
+            if message.kind == .user || changesSession {
+                _ = appendTurn(turn, to: &rows, openProcesses: openProcesses)
+                turn = []
+            }
+            if message.kind == .user {
+                rows.append(.message(message, showThinking: false))
+            } else {
+                turn.append(message)
+            }
+            if message.kind != .system {
+                turnSessionID = message.sourceSessionID
+            }
+        }
+        let hasLiveProcess = appendTurn(turn, to: &rows, openProcesses: openProcesses)
+        return (rows, hasLiveProcess)
+    }
+
+    private static func appendTurn(_ turn: [ChatMessage], to rows: inout [Self], openProcesses: Set<String>) -> Bool {
+        var process = ChatReplyProcess()
+        for message in turn {
+            switch message.kind {
+            case .tool:
+                process.messageIDs.append(message.id)
+                process.tools += 1
+                switch message.displayToolStatus {
+                case .processing: process.phase = .tool
+                case .error: process.failures += 1
+                case .placeholder: process.incomplete += 1
+                case .success: break
+                }
+            case .thought:
+                process.messageIDs.append(message.id)
+                process.thoughts += 1
+                if !message.isFinished { process.phase = .thinking }
+            case .assistant:
+                if message.thinkingContent?.isEmpty == false {
+                    process.messageIDs.append(message.id)
+                    process.thoughts += 1
+                }
+                if !message.isFinished { process.phase = .replying }
+            case .user, .system:
+                break
+            }
+        }
+
+        let firstActivity = process.messageIDs.first
+        let expanded = process.messageIDs.contains(where: openProcesses.contains)
+        var tools: [ChatMessage] = []
+        for message in turn {
+            if message.id == firstActivity { rows.append(.process(process, expanded: expanded)) }
+            if message.kind == .tool {
+                if expanded { tools.append(message) }
+                continue
+            }
+            if message.kind == .thought && !expanded { continue }
+            if message.kind == .assistant, message.content.isEmpty, message.imagePaths.isEmpty,
+               !expanded || message.thinkingContent?.isEmpty != false { continue }
+            if !tools.isEmpty {
+                rows.append(.tools(tools))
+                tools = []
+            }
+            rows.append(.message(message, showThinking: expanded))
+        }
+        if !tools.isEmpty { rows.append(.tools(tools)) }
+        return firstActivity != nil && process.phase != nil
+    }
+}
+
+struct ReplyProcessDisclosure: View {
+    let process: ChatReplyProcess
+    let expanded: Bool
+    let onToggle: () -> Void
+
+    private var counts: String {
+        var parts: [String] = []
+        if process.thoughts > 0 {
+            parts.append(AppLanguage.localizedFormat("思考 %lld 段", Int64(process.thoughts)))
+        }
+        if process.tools > 0 {
+            parts.append(AppLanguage.localizedFormat("工具调用 %lld 次", Int64(process.tools)))
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    var body: some View {
+        Button(action: onToggle) {
+            HStack(spacing: 6) {
+                if process.phase == nil {
+                    Image(systemName: "wrench")
+                } else {
+                    ProgressView().controlSize(.mini).tint(QuartetTheme.secondaryText)
+                }
+                Text(process.title).lineLimit(1)
+                Text(counts).lineLimit(1).layoutPriority(-1)
+                if process.failures > 0 {
+                    Text(AppLanguage.localizedFormat("%lld 次失败", Int64(process.failures)))
+                        .foregroundStyle(QuartetTheme.failed)
+                        .lineLimit(1)
+                }
+                if process.incomplete > 0 {
+                    Text(AppLanguage.localizedFormat("%lld 次未完成", Int64(process.incomplete)))
+                        .lineLimit(1)
+                }
+                ChatActivityChevron(isExpanded: expanded)
+                Spacer(minLength: 0)
+            }
+            .font(.chat(.control))
+            .foregroundStyle(QuartetTheme.secondaryText)
+            .frame(minHeight: chatCollapsibleHeaderMinHeight)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint(expanded ? "收起思考内容和工具调用".localizedForApp : "展开思考内容和工具调用".localizedForApp)
+        .accessibilityIdentifier("chat-reply-process-\(process.messageIDs[0])")
+    }
+}
+
+struct ToolActivityGroup: View {
+    let messages: [ChatMessage]
+    @Binding var openGroups: Set<String>
+    @Binding var openCalls: Set<String>
+
+    private var isExpanded: Bool { messages.contains { openGroups.contains($0.id) } }
+
+    var body: some View {
+        if messages.count == 1, let message = messages.first {
+            toolRow(message)
+        } else if let first = messages.first {
+            VStack(alignment: .leading, spacing: 0) {
+                summaryButton(id: first.id)
+                if isExpanded {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(messages) { message in toolRow(message) }
+                    }
+                    .chatActivityIndent()
+                }
+            }
+        }
+    }
+
+    private func summaryButton(id: String) -> some View {
+        let activity = messages.map(ChatToolActivity.init)
+        let running = activity.last { $0.status == .processing }
+        let failed = activity.count(where: { $0.status == .error })
+        let incomplete = activity.count(where: { $0.status == .placeholder })
+        let summary = summary(for: activity, running: running)
+
+        return Button {
+            withAnimation(.easeInOut(duration: 0.18)) {
+                if isExpanded {
+                    openGroups.subtract(messages.map(\.id))
+                } else {
+                    openGroups.insert(id)
+                }
+            }
+        } label: {
+            HStack(spacing: 6) {
+                if running != nil {
+                    ProgressView().controlSize(.mini).tint(QuartetTheme.secondaryText)
+                } else {
+                    Image(systemName: "wrench")
+                }
+                Text(summary).lineLimit(1)
+                if failed > 0 {
+                    Text(AppLanguage.localizedFormat("%lld 次失败", Int64(failed)))
+                        .foregroundStyle(QuartetTheme.failed)
+                }
+                if incomplete > 0 {
+                    Text(AppLanguage.localizedFormat("%lld 次未完成", Int64(incomplete)))
+                }
+                if running == nil && failed == 0 && incomplete == 0 {
+                    Image(systemName: "checkmark").accessibilityHidden(true)
+                }
+                ChatActivityChevron(isExpanded: isExpanded)
+                Spacer(minLength: 0)
+            }
+            .font(.chat(.control))
+            .foregroundStyle(QuartetTheme.secondaryText)
+            .frame(minHeight: chatCollapsibleHeaderMinHeight)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("chat-tool-group-\(id)")
+    }
+
+    private func summary(for activity: [ChatToolActivity], running: ChatToolActivity?) -> String {
+        if let running {
+            let name = running.name.isEmpty ? running.kind.verb : running.name
+            return AppLanguage.localizedFormat("正在运行 %@ %@", name, running.target)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        var kinds: [ChatToolKind] = []
+        var counts: [ChatToolKind: Int] = [:]
+        for call in activity where call.status == .success {
+            if counts[call.kind] == nil { kinds.append(call.kind) }
+            counts[call.kind, default: 0] += 1
+        }
+        return kinds.isEmpty
+            ? ChatToolKind.other.summary(count: messages.count)
+            : kinds.map { $0.summary(count: counts[$0, default: 0]) }.joined(separator: " · ")
+    }
+
+    private func toolRow(_ message: ChatMessage) -> some View {
+        ToolCallCard(message: message, disclosure: Binding(
+            get: { openCalls.contains(message.id) },
+            set: { open in
+                if open {
+                    openCalls.insert(message.id)
+                    if messages.count == 1 { openGroups.insert(message.id) }
+                } else {
+                    openCalls.remove(message.id)
+                    if messages.count == 1 { openGroups.remove(message.id) }
+                }
+            }
+        ))
+        .accessibilityIdentifier("chat-message-\(message.id)")
     }
 }
 
 struct ToolCallCard: View {
     let message: ChatMessage
-    @State private var isExpandedWhenIdle = false
-    @State private var isCollapsedWhileProcessing = false
-
-    init(message: ChatMessage) {
-        self.message = message
-    }
-
-    private var isExpanded: Bool {
-        status == .processing ? !isCollapsedWhileProcessing : isExpandedWhenIdle
-    }
+    var disclosure: Binding<Bool>?
+    @State private var localExpanded = false
 
     var body: some View {
-        VStack(spacing: 0) {
+        let activity = ChatToolActivity(message)
+        let status = activity.status
+        let hasDetails = status == .processing || !message.content.isEmpty
+            || message.toolArguments?.isEmpty == false || message.placeholderReason?.isEmpty == false
+            || !message.imagePaths.isEmpty
+        let isExpanded = hasDetails && (disclosure?.wrappedValue ?? localExpanded)
+        let name = activity.kind == .other && !activity.name.isEmpty ? activity.name : activity.kind.verb
+        let target = activity.target
+
+        VStack(alignment: .leading, spacing: 0) {
             Button {
                 withAnimation(.easeInOut(duration: 0.18)) {
-                    if status == .processing {
-                        isCollapsedWhileProcessing.toggle()
-                    } else {
-                        isExpandedWhenIdle.toggle()
-                    }
+                    if let disclosure { disclosure.wrappedValue.toggle() }
+                    else { localExpanded.toggle() }
                 }
             } label: {
-                HStack(spacing: 11) {
-                    Text(toolIcon)
-                        .font(.chat(.control))
-                        .frame(width: 20)
-                    Text(displayName)
-                        .font(.chat(.control, weight: .medium))
-                        .foregroundStyle(QuartetTheme.primaryText)
-                        .lineLimit(1)
-                    Spacer(minLength: 6)
-                    toolStatusBadge
-                    Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
-                        .font(.chat(.detail, weight: .semibold))
-                        .foregroundStyle(QuartetTheme.secondaryText)
+                HStack(spacing: 6) {
+                    Image(systemName: activity.kind.icon)
+                        .foregroundStyle(status == .error ? QuartetTheme.failed : QuartetTheme.secondaryText)
+                    Text(name).lineLimit(1)
+                    if !target.isEmpty {
+                        Text(target).lineLimit(1).foregroundStyle(QuartetTheme.primaryText)
+                    }
+                    Spacer(minLength: 0)
+                    if let exitCode = activity.exitCode {
+                        Text(AppLanguage.localizedFormat("退出码 %lld", Int64(exitCode)))
+                            .font(.chat(.compact))
+                            .fixedSize()
+                    }
+                    ChatMessageDuration(
+                        startedAt: message.toolStartedAt,
+                        endedAt: message.finishedAt,
+                        live: status == .processing
+                    )
+                    statusIcon(status)
+                    if hasDetails { ChatActivityChevron(isExpanded: isExpanded) }
                 }
-                .padding(.horizontal, 15)
-                .padding(.vertical, isExpanded ? 13 : 0)
-                .frame(minHeight: isExpanded ? 0 : chatCollapsibleHeaderMinHeight)
+                .font(.chat(.control))
+                .foregroundStyle(QuartetTheme.secondaryText)
+                .frame(minHeight: chatCollapsibleHeaderMinHeight)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("工具 \(displayName)，\(statusLabel)")
+            .disabled(!hasDetails)
+            .accessibilityLabel([name, target, statusLabel(status)].filter { !$0.isEmpty }.joined(separator: "，"))
             .accessibilityHint(isExpanded ? "轻点收起详情" : "轻点展开参数和结果")
+            .accessibilityIdentifier("chat-tool-\(message.id)")
 
             if isExpanded {
-                Divider().overlay(QuartetTheme.divider)
-            }
-
-            if isExpanded {
-                VStack(alignment: .leading, spacing: 15) {
-                    if let arguments = message.toolArguments, !arguments.isEmpty {
-                        ToolPayloadSection(
-                            title: "PARAMETERS",
-                            text: arguments,
-                            isStreaming: status == .processing
-                        )
-                    }
-                    if !message.content.isEmpty {
-                        ToolPayloadSection(
-                            title: "RESULT",
-                            text: message.content,
-                            isStreaming: status == .processing
-                        )
-                    } else if status == .processing {
-                        HStack(spacing: 8) {
-                            ProgressView().controlSize(.small)
-                            Text("工具正在执行，结果会实时显示在这里…")
-                                .font(.chat(.detail))
-                                .foregroundStyle(QuartetTheme.secondaryText)
-                        }
-                    }
-                    if status == .placeholder, let reason = message.placeholderReason, !reason.isEmpty {
-                        Label("未完成：\(reason)", systemImage: "minus.circle")
-                            .font(.chat(.detail))
-                            .foregroundStyle(QuartetTheme.secondaryText)
-                            .textSelection(.enabled)
-                    }
-                    ForEach(message.imagePaths, id: \.self) { path in
-                        AuthenticatedMessageImage(path: path)
-                    }
-                }
-                .padding(15)
-                .transition(.opacity.combined(with: .move(edge: .top)))
+                details(status: status).chatActivityIndent()
             }
         }
-        .background(QuartetTheme.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(borderColor, lineWidth: message.isFailed ? 1.25 : 1))
-        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 
-    private var status: ChatMessage.ToolStatus {
-        message.toolStatus ?? (message.isFinished ? (message.isFailed ? .error : .success) : .processing)
-    }
-
-    private var displayName: String {
-        let value = message.toolName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return value.isEmpty || value == "undefined" ? "Tool" : value
-    }
-
-    /// 精确匹配表与前缀表都是 `static let`：原实现每次渲染都会重建这 40 个元组并做两次线性扫描。
-    private static let toolIcons: [String: String] = [
-        "Agent": "🤖", "Read": "📖", "Edit": "✏️", "Write": "📝",
-        "Glob": "🗂️", "Grep": "🔍", "WebSearch": "🌐", "WebFetch": "⬇️",
-        "Bash": "💻", "Terminal": "💻", "Task": "📝", "TaskOutput": "📤",
-        "TaskStop": "🛑", "TaskCreate": "📝", "TaskGet": "🔎", "TaskUpdate": "🛠️",
-        "TaskList": "📋", "EnterPlanMode": "🗺️", "ExitPlanMode": "🚪",
-        "NotebookEdit": "📓", "AskUserQuestion": "❓", "Skill": "🧠", "LSP": "🧩",
-        "EnterWorktree": "🌿", "ExitWorktree": "🍂", "TeamCreate": "👥➕",
-        "TeamDelete": "👥❌", "SendMessage": "✉️", "CronCreate": "⏰",
-        "CronDelete": "⏰", "CronList": "⏰", "browser_click": "🖱️",
-        "browser_evaluate": "⚙️", "browser_get_html": "📄", "browser_get_page_info": "ℹ️",
-        "browser_get_title": "📑", "browser_get_url": "🔗", "browser_navigate": "🧭",
-        "browser_pdf": "📋", "browser_screenshot": "📸", "browser_scroll": "📜",
-        "browser_type": "⌨️", "browser_wait_visible": "👁️",
-    ]
-
-    /// 前缀回退保持原有的声明顺序语义（先来先匹配）。
-    private static let toolIconPrefixes: [(String, String)] = [
-        ("Agent", "🤖"), ("Read", "📖"), ("Edit", "✏️"), ("Write", "📝"),
-        ("Glob", "🗂️"), ("Grep", "🔍"), ("WebSearch", "🌐"), ("WebFetch", "⬇️"),
-        ("Bash", "💻"), ("Terminal", "💻"), ("Task", "📝"), ("TaskOutput", "📤"),
-        ("TaskStop", "🛑"), ("TaskCreate", "📝"), ("TaskGet", "🔎"), ("TaskUpdate", "🛠️"),
-        ("TaskList", "📋"), ("EnterPlanMode", "🗺️"), ("ExitPlanMode", "🚪"),
-        ("NotebookEdit", "📓"), ("AskUserQuestion", "❓"), ("Skill", "🧠"), ("LSP", "🧩"),
-        ("EnterWorktree", "🌿"), ("ExitWorktree", "🍂"), ("TeamCreate", "👥➕"),
-        ("TeamDelete", "👥❌"), ("SendMessage", "✉️"), ("CronCreate", "⏰"),
-        ("CronDelete", "⏰"), ("CronList", "⏰"), ("browser_click", "🖱️"),
-        ("browser_evaluate", "⚙️"), ("browser_get_html", "📄"), ("browser_get_page_info", "ℹ️"),
-        ("browser_get_title", "📑"), ("browser_get_url", "🔗"), ("browser_navigate", "🧭"),
-        ("browser_pdf", "📋"), ("browser_screenshot", "📸"), ("browser_scroll", "📜"),
-        ("browser_type", "⌨️"), ("browser_wait_visible", "👁️"),
-    ]
-
-    private var toolIcon: String {
-        let name = displayName
-        if let exact = Self.toolIcons[name] { return exact }
-        return Self.toolIconPrefixes.first(where: { name.hasPrefix($0.0) })?.1 ?? "💻"
-    }
-
-    @ViewBuilder private var toolStatusBadge: some View {
-        ZStack {
-            Circle().fill(statusColor.opacity(0.11))
-            if status == .processing {
-                ProgressView().controlSize(.mini).tint(statusColor)
-            } else {
-                Image(systemName: statusIcon)
-                    .font(.chat(.compact, weight: .bold))
-                    .foregroundStyle(statusColor)
+    private func details(status: ChatMessage.ToolStatus) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if status == .placeholder, let reason = message.placeholderReason, !reason.isEmpty {
+                Text(AppLanguage.localizedFormat("未完成：%@", reason))
+                    .font(.chat(.detail))
+                    .foregroundStyle(QuartetTheme.secondaryText)
+                    .textSelection(.enabled)
+            }
+            if let arguments = message.toolArguments, !arguments.isEmpty {
+                ToolPayloadSection(title: "参数".localizedForApp, text: arguments, isStreaming: status == .processing)
+            }
+            if !message.content.isEmpty {
+                ToolPayloadSection(title: "结果".localizedForApp, text: message.content, isStreaming: status == .processing)
+            } else if status == .processing {
+                Text("工具正在执行，结果会实时显示在这里…".localizedForApp)
+                    .font(.chat(.detail))
+                    .foregroundStyle(QuartetTheme.secondaryText)
+            }
+            ForEach(message.imagePaths, id: \.self) { path in
+                AuthenticatedMessageImage(path: path)
             }
         }
-        .frame(width: 28, height: 28)
-        .accessibilityLabel(statusLabel)
+        .padding(.bottom, 6)
     }
 
-    private var statusIcon: String {
+    @ViewBuilder private func statusIcon(_ status: ChatMessage.ToolStatus) -> some View {
         switch status {
-        case .success: "checkmark"
-        case .error: "xmark"
-        case .placeholder: "minus"
-        case .processing: "ellipsis"
+        case .processing:
+            ProgressView().controlSize(.mini).tint(QuartetTheme.secondaryText)
+        case .success:
+            Image(systemName: "checkmark")
+        case .error:
+            Image(systemName: "xmark").foregroundStyle(QuartetTheme.failed)
+        case .placeholder:
+            Image(systemName: "minus")
         }
     }
 
-    private var statusLabel: String {
+    private func statusLabel(_ status: ChatMessage.ToolStatus) -> String {
         switch status {
         case .processing: "运行中".localizedForApp
         case .success: "已完成".localizedForApp
         case .error: "执行失败".localizedForApp
         case .placeholder: "未完成".localizedForApp
         }
-    }
-
-    private var statusColor: Color {
-        switch status {
-        case .processing: QuartetTheme.running
-        case .success: QuartetTheme.accent
-        case .error: QuartetTheme.failed
-        case .placeholder: QuartetTheme.secondaryText
-        }
-    }
-
-    private var borderColor: Color {
-        status == .error ? QuartetTheme.failed.opacity(0.45) : QuartetTheme.divider
     }
 }
 
@@ -640,6 +1004,7 @@ struct CopyIconButton: View {
 
     let text: String
     var appearance: Appearance = .filled
+    var hitTarget: CGFloat = 26
     @State private var copied = false
 
     var body: some View {
@@ -654,7 +1019,8 @@ struct CopyIconButton: View {
             Image(systemName: copied ? "checkmark" : "doc.on.doc")
                 .font(.chat(.detail, weight: .semibold))
                 .foregroundStyle(copied ? QuartetTheme.accent : QuartetTheme.secondaryText)
-                .frame(width: 26, height: 26)
+                .frame(width: hitTarget, height: hitTarget)
+                .contentShape(Rectangle())
                 .background {
                     if appearance == .filled {
                         RoundedRectangle(cornerRadius: 6)

@@ -56,6 +56,7 @@ export interface ToolMessage extends BaseMessage {
   toolCallArgs: string;
   toolCallStatus: ToolCallStatusEnum;
   parentMessageId?: string;
+  startedAt?: number;
   finishedAt?: number;
   // placeholderReason carries the reason string (canceled /
   // interrupted / superseded) the server included when the backend

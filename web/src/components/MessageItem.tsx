@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, createContext, useContext, useCallback, useMemo, memo } from 'react';
+import React, { useState, useEffect, createContext, useContext, useCallback, useMemo, memo } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import ReactMarkdown, { defaultUrlTransform } from 'react-markdown';
@@ -10,8 +10,10 @@ import { buildFilePreviewUrl, decodePathTarget, fileNameFromPath, formatFileSize
 import { fileMentionLabel } from '../utils/fileMentions';
 import { formatMessageTime } from '../utils/time';
 import { showToast } from '../utils/toast';
+import { toolActivityExitCode, toolActivityKind, toolActivityName, toolActivityTarget } from '../utils/chatToolActivity';
 import { useFileViewer } from '../hooks/useFileViewer';
 import { DurationBadge } from './DurationBadge';
+import { ChatActivityIcon, ConfigurationIcon } from './ComposerIcons';
 import { FileViewer } from './FileViewer/FileViewer';
 import { FileTypeIcon } from './FileTypeIcon';
 import { ImageViewer } from './ImageViewer';
@@ -103,11 +105,16 @@ function checkFileExists(resolvedPath: string): Promise<boolean> {
 
 interface MessageItemProps {
   message: Message;
+  showThinking?: boolean;
   aiProviderIconUrl?: string;
   aiProviderDisplayName?: string;
   jobId?: string;
   workdir?: string;
   shareToken?: string;
+  toolDetails?: {
+    expanded: boolean;
+    onToggle: () => void;
+  };
 }
 
 const FILE_LOCATION_SUFFIX = /#L(\d+)(?:-L?(\d+))?(?:C\d+)?$|:(\d+)(?:-(\d+))?(?::\d+)?$/;
@@ -390,111 +397,33 @@ function CopyMessageButton({ content }: { content: string }) {
   );
 }
 
-function CopyMessageFooterButton({ content }: { content: string }) {
-  const [copied, setCopied] = useState(false);
-
-  const handleCopy = useCallback((e: React.MouseEvent) => {
-    e.stopPropagation();
-    copyToClipboard(content).then(() => {
-      setCopied(true);
-      showToast('复制成功');
-      setTimeout(() => setCopied(false), 2000);
-    }).catch(() => {
-      showToast('复制失败');
-    });
-  }, [content]);
-
-  return (
-    <button
-      className="message-copy-footer-btn"
-      onClick={handleCopy}
-      title="复制消息内容"
-      aria-label={copied ? '已复制' : '复制消息内容'}
-    >
-      {copied ? (
-        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2">
-          <polyline points="20 6 9 17 4 12" />
-        </svg>
-      ) : (
-        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2">
-          <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
-          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
-        </svg>
-      )}
-    </button>
-  );
-}
-
-/**
- * Deep-thinking panel. Auto-collapses the same way a tool call does: the
- * thought streams open so it can be read live, then folds itself down to
- * its header the moment thinking ends (`isThinking` flips false — either
- * because body text started or the run finished). History rows arrive with
- * `isThinking` already false and therefore mount collapsed.
- */
 function ThinkingBlock({ message }: { message: AssistantMessage }) {
   const { t } = useTranslation();
-  // "Thought is live" = still flagged thinking AND the bubble has not been
-  // finalised. Watching `isThinking` alone would leave the block stuck open
-  // if a run ends through a path that finalises the message without flipping
-  // the flag (stream torn down, tool call taking over, RUN_ERROR); either
-  // signal now triggers the collapse.
-  const isThinking = !!message.isThinking && message.status !== MessageStatusEnum.Finished;
-  const [isExpanded, setIsExpanded] = useState(isThinking);
-  // "Derived state on prop change" rather than useEffect — same reasoning as
-  // ToolMessageContent below: it collapses within the render that observes
-  // the transition, without an extra commit or a key-based remount (a remount
-  // would reset DurationBadge's monotonic clamp and make the elapsed time jump).
-  const [prevIsThinking, setPrevIsThinking] = useState(isThinking);
-  const becameDone = prevIsThinking && !isThinking;
-  if (prevIsThinking !== isThinking) {
-    setPrevIsThinking(isThinking);
-    // Collapse when the thought ends; re-open when a message resumes thinking
-    // after body text, so a live thought is never hidden behind a header.
-    setIsExpanded(!becameDone);
-  }
-  // The final thinking delta and the flip to done can land in the same batch,
-  // so gate this render too instead of waiting for React to retry.
-  const expanded = isExpanded && !becameDone;
+  const [expanded, setExpanded] = useState(false);
+  const live = !!message.isThinking && message.status === MessageStatusEnum.Started;
+  const endedAt = message.thinkingFinishedAt ?? (!message.content.trim() ? message.finishedAt : undefined);
 
   return (
-    <div
-      className={`thinking-block ${expanded ? 'expanded' : 'collapsed'}`}
-      data-testid="message-thinking-block"
-      data-expanded={expanded ? 'true' : 'false'}
-    >
-      <div
-        className="thinking-header"
-        onClick={() => setIsExpanded((value) => !value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            setIsExpanded((value) => !value);
-          }
-        }}
-        role="button"
-        tabIndex={0}
+    <div className="thinking-block" data-testid="message-thinking-block" data-expanded={expanded}>
+      <button
+        type="button"
+        className="chat-activity-row thinking-header"
         aria-expanded={expanded}
+        onClick={() => setExpanded(!expanded)}
         data-testid="message-thinking-header"
       >
-        <span className="thinking-icon">💭</span>
-        <span>{t('chat.deepThinking')}</span>
-        {message.isThinking && <span className="thinking-indicator" />}
+        <ConfigurationIcon kind="thought" className="chat-activity-icon" />
+        <span>{t(live ? 'chat.reasoning.running' : 'chat.reasoning.finished')}</span>
         <DurationBadge
-          // Backward-compat: old history messages may miss `thinkingFinishedAt`.
-          // Only show a running badge while the message is actively thinking.
-          startedAt={message.isThinking || message.thinkingFinishedAt != null ? message.createdAt : undefined}
-          endedAt={message.thinkingFinishedAt}
+          startedAt={live || endedAt != null ? message.createdAt : undefined}
+          endedAt={endedAt}
           variant="thinking"
         />
-        <span className="expand-icon thinking-expand-icon">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2">
-            <polyline points={expanded ? '18 15 12 9 6 15' : '6 9 12 15 18 9'} />
-          </svg>
-        </span>
-      </div>
+        {live && <span className="thinking-indicator" />}
+        <ChatActivityIcon kind="chevron" className="chat-activity-chevron" />
+      </button>
       {expanded && (
-        <div className="thinking-content markdown-content">
+        <div className="chat-activity-detail thinking-content markdown-content">
           {renderMarkdown(message.thinkingContent ?? '')}
         </div>
       )}
@@ -502,69 +431,46 @@ function ThinkingBlock({ message }: { message: AssistantMessage }) {
   );
 }
 
-function AssistantMessageContent({ message, aiProviderIconUrl, aiProviderDisplayName }: { message: AssistantMessage; aiProviderIconUrl?: string; aiProviderDisplayName?: string }) {
-  // Public share payloads carry a Job-scoped icon URL. AIProviderIdentityIcon adds
-  // the share credential and falls back to a stable initial when loading fails.
+function AssistantMessageContent({ message, showThinking, aiProviderIconUrl, aiProviderDisplayName }: { message: AssistantMessage; showThinking: boolean; aiProviderIconUrl?: string; aiProviderDisplayName?: string }) {
+  const { t } = useTranslation();
   const shareInfo = useContext(ShareInfoContext);
-  const messageRef = useRef<HTMLDivElement | null>(null);
-  const [showFooterCopyButton, setShowFooterCopyButton] = useState(false);
-  const rawContent = useMemo(() => {
-    const parts: string[] = [];
-    if (message.thinkingContent) parts.push(message.thinkingContent);
-    if (message.content?.trim()) parts.push(message.content);
-    return parts.join('\n\n');
-  }, [message.thinkingContent, message.content]);
-
   const isStreaming = message.status === MessageStatusEnum.Started;
-  const shouldMeasureOverflow = !isStreaming && !!rawContent;
-  const [prevShouldMeasureOverflow, setPrevShouldMeasureOverflow] = useState(shouldMeasureOverflow);
-  // Reset the "tall message" indicator the moment we stop measuring (e.g.
-  // new streaming round, content cleared). Doing this during render keeps
-  // the reset out of useEffect and avoids a cascading render warning.
-  if (prevShouldMeasureOverflow !== shouldMeasureOverflow) {
-    setPrevShouldMeasureOverflow(shouldMeasureOverflow);
-    if (!shouldMeasureOverflow) setShowFooterCopyButton(false);
-  }
-
-  useEffect(() => {
-    if (!shouldMeasureOverflow) return;
-
-    const measure = () => {
-      const height = messageRef.current?.getBoundingClientRect().height ?? 0;
-      setShowFooterCopyButton(height > window.innerHeight);
-    };
-
-    const rafId = window.requestAnimationFrame(measure);
-    window.addEventListener('resize', measure);
-
-    let observer: ResizeObserver | null = null;
-    if (typeof ResizeObserver !== 'undefined' && messageRef.current) {
-      observer = new ResizeObserver(() => measure());
-      observer.observe(messageRef.current);
-    }
-
-    return () => {
-      window.cancelAnimationFrame(rafId);
-      window.removeEventListener('resize', measure);
-      observer?.disconnect();
-    };
-  }, [shouldMeasureOverflow]);
-
+  const text = message.content.trim();
   const timeStr = formatMessageTime(message.createdAt);
+  const providerName = aiProviderDisplayName || t('chat.assistant');
+  const copyText = [message.thinkingContent, message.content].filter(Boolean).join('\n\n');
+  const bodyStartedAt = message.thinkingFinishedAt ?? (!message.thinkingContent ? message.createdAt : undefined);
+  const showDuration = isStreaming || message.finishedAt != null;
 
-  // An assistant message with neither thinking content nor body content has
-  // nothing to show. Rendering it anyway produces an empty .message-item that
-  // is invisible (height 0) yet still contributes its 16px bottom margin. Many
-  // such empty rows accumulate between thinking blocks and inflate the spacing
-  // between them, so render nothing in that case.
-  if (!message.thinkingContent && !message.content?.trim()) {
-    return null;
-  }
+  if (!(showThinking && message.thinkingContent) && !text) return null;
+
+  const metadata = text && (
+    <div className={message.isShellOutput ? 'assistant-bubble-header' : 'assistant-reply-meta'}>
+      {message.isShellOutput ? (
+        <span className="assistant-bubble-icon" aria-hidden="true">💻</span>
+      ) : (
+        <AIProviderIdentityIcon
+          iconUrl={aiProviderIconUrl}
+          displayName={aiProviderDisplayName}
+          shareInfo={shareInfo}
+          className="assistant-bubble-icon-img"
+        />
+      )}
+      <span className="assistant-bubble-name">{message.isShellOutput ? 'Shell' : providerName}</span>
+      {isStreaming && <span className="thinking-indicator" />}
+      <DurationBadge
+        startedAt={showDuration ? bodyStartedAt : undefined}
+        endedAt={message.finishedAt}
+        variant="assistant"
+      />
+      {timeStr && !isStreaming && <span className="message-timestamp assistant-timestamp">{timeStr}</span>}
+      {!isStreaming && copyText && <CopyMessageButton content={copyText} />}
+    </div>
+  );
 
   return (
     <div
       className="message-item assistant-message"
-      ref={messageRef}
       data-testid="message-item"
       data-message-id={message.id}
       data-message-role="assistant"
@@ -572,125 +478,20 @@ function AssistantMessageContent({ message, aiProviderIconUrl, aiProviderDisplay
       data-session-id={message.sessionId || ''}
     >
       <div className="assistant-content-wrapper">
-        {message.thinkingContent && <ThinkingBlock message={message} />}
-        {message.content?.trim() && (
-          <div className="assistant-bubble" data-testid="assistant-message-bubble">
-            <div className="assistant-bubble-header">
-              {message.isShellOutput ? (
-                <span className="assistant-bubble-icon">💻</span>
-              ) : (
-                <AIProviderIdentityIcon
-                  iconUrl={aiProviderIconUrl}
-                  displayName={aiProviderDisplayName}
-                  shareInfo={shareInfo}
-                  className="assistant-bubble-icon-img"
-                />
-              )}
-              <span className="assistant-bubble-name">{message.isShellOutput ? 'Shell' : (aiProviderDisplayName || 'ASSISTANT')}</span>
-              {isStreaming && (
-                <span className="thinking-indicator" />
-              )}
-              <DurationBadge
-                // Start = thinkingFinishedAt when available so the body
-                // span excludes the thought segment; falls back to
-                // createdAt for messages that had no thinking phase.
-                //
-                // Legacy history rows may carry thinking content without
-                // a thinkingFinishedAt field (pre-feature data). In that
-                // case the fallback would silently fold the thought time
-                // into the body, overstating the assistant bubble. Treat
-                // "field missing = do not render" so history replay does
-                // not show a misleading duration rather than show one
-                // that double-counts the thought phase.
-                startedAt={(() => {
-                  if (isStreaming) return message.thinkingFinishedAt ?? message.createdAt;
-                  if (message.finishedAt == null) return undefined;
-                  const hasThinking = !!message.thinkingContent;
-                  if (hasThinking && message.thinkingFinishedAt == null) return undefined;
-                  return message.thinkingFinishedAt ?? message.createdAt;
-                })()}
-                endedAt={message.finishedAt}
-                variant="assistant"
-              />
-              {timeStr && !isStreaming && <span className="message-timestamp assistant-timestamp">{timeStr}</span>}
-              {!isStreaming && rawContent && (
-                <CopyMessageButton content={rawContent} />
-              )}
-            </div>
+        {showThinking && message.thinkingContent && <ThinkingBlock message={message} />}
+        {text && (
+          <div className={message.isShellOutput ? 'assistant-bubble' : 'assistant-reply'} data-testid="assistant-message-bubble">
+            {message.isShellOutput && metadata}
             <div className="markdown-content">
-              {message.isShellOutput
-                ? <pre className="shell-content">{message.content}</pre>
-                : renderMarkdown(message.content)}
-              {isStreaming && (
-                <span className="typing-indicator" />
-              )}
+              {message.isShellOutput ? <pre className="shell-content">{message.content}</pre> : renderMarkdown(message.content)}
+              {isStreaming && <span className="typing-indicator" />}
             </div>
-            {!isStreaming && rawContent && showFooterCopyButton && (
-              <div className="assistant-bubble-actions">
-                <CopyMessageFooterButton content={rawContent} />
-              </div>
-            )}
+            {!message.isShellOutput && metadata}
           </div>
         )}
       </div>
     </div>
   );
-}
-
-function sanitizeToolName(name: string | undefined | null): string {
-  if (!name || name === 'undefined' || name === 'null') return '';
-  return name;
-}
-
-function getToolIcon(toolName: string): string {
-  const iconMap: Record<string, string> = {
-    AIProvider: '🤖',
-    Read: '📖',
-    Edit: '✏️',
-    Write: '📝',
-    Glob: '🗂️',
-    Grep: '🔍',
-    WebSearch: '🌐',
-    WebFetch: '⬇️',
-    Bash: '💻',
-    Terminal: '💻',
-    Task: '📝',
-    TaskOutput: '📤',
-    TaskStop: '🛑',
-    TaskCreate: '📝',
-    TaskGet: '🔎',
-    TaskUpdate: '🛠️',
-    TaskList: '📋',
-    EnterPlanMode: '🗺️',
-    ExitPlanMode: '🚪',
-    NotebookEdit: '📓',
-    AskUserQuestion: '❓',
-    Skill: '🧠',
-    LSP: '🧩',
-    EnterWorktree: '🌿',
-    ExitWorktree: '🍂',
-    TeamCreate: '👥➕',
-    TeamDelete: '👥❌',
-    SendMessage: '✉️',
-    CronCreate: '⏰',
-    CronDelete: '⏰',
-    CronList: '⏰',
-    browser_click: '🖱️',
-    browser_evaluate: '⚙️',
-    browser_get_html: '📄',
-    browser_get_page_info: 'ℹ️',
-    browser_get_title: '📑',
-    browser_get_url: '🔗',
-    browser_navigate: '🧭',
-    browser_pdf: '📋',
-    browser_screenshot: '📸',
-    browser_scroll: '📜',
-    browser_type: '⌨️',
-    browser_wait_visible: '👁️',
-  };
-  if (iconMap[toolName]) return iconMap[toolName];
-  const matchedKey = Object.keys(iconMap).find((key) => toolName.startsWith(key));
-  return matchedKey ? iconMap[matchedKey] : '💻';
 }
 
 function looksLikeMarkdown(text: string): boolean {
@@ -906,7 +707,8 @@ function LargeToolPayload({
   );
 }
 
-function ToolMessageDetails({ message }: { message: ToolMessage }) {
+const ToolMessageDetails = memo(function ToolMessageDetails({ message }: { message: ToolMessage }) {
+  const { t } = useTranslation();
   const toolCallArgs = message.toolCallArgs || '';
   const resultContent = message.content || '';
   const argsAreLarge = toolCallArgs.length > LARGE_TOOL_PAYLOAD_THRESHOLD;
@@ -956,8 +758,7 @@ function ToolMessageDetails({ message }: { message: ToolMessage }) {
       {toolCallArgs && (
         <div className="tool-section" data-testid="tool-call-parameters">
           <div className="tool-section-title">
-            PARAMETERS
-            {argsIsJson && <span className="tool-content-type-badge json-badge">JSON</span>}
+            {t('chat.toolActivity.parameters')}
           </div>
           {argsAreLarge ? (
             <LargeToolPayload content={toolCallArgs} label="参数" />
@@ -982,9 +783,7 @@ function ToolMessageDetails({ message }: { message: ToolMessage }) {
       {resultContent && (
         <div className="tool-section" data-testid="tool-call-result">
           <div className="tool-section-title">
-            RESULT
-            {resultIsJson && <span className="tool-content-type-badge json-badge">JSON</span>}
-            {resultIsMarkdown && <span className="tool-content-type-badge md-badge">MD</span>}
+            {t('chat.toolActivity.result')}
           </div>
           {resultIsLarge ? (
             <LargeToolPayload content={resultContent} label="结果" />
@@ -1017,63 +816,28 @@ function ToolMessageDetails({ message }: { message: ToolMessage }) {
       )}
     </>
   );
-}
+});
 
-function ToolMessageContent({ message }: { message: ToolMessage }) {
-  const isCompleted = message.toolCallStatus !== ToolCallStatusEnum.Processing;
-  const payloadIsLarge = (message.toolCallArgs?.length ?? 0) > LARGE_TOOL_PAYLOAD_THRESHOLD
-    || (message.content?.length ?? 0) > LARGE_TOOL_PAYLOAD_THRESHOLD;
-  const [isExpanded, setIsExpanded] = useState(!isCompleted && !payloadIsLarge);
-  // Auto-collapse on Processing → terminal transition via "derived state on
-  // prop change" (see https://react.dev/reference/react/useState — updating
-  // state during render). This replaces the old key-based remount trick
-  // that co-located "default state per status" with component identity;
-  // the remount defeated DurationBadge's monotonic-clamp (maxShown) and
-  // caused the visible "3m → 300ms" jump on completion. Using a render-time
-  // check instead of useEffect avoids an extra commit/re-render cycle.
-  const [prevStatus, setPrevStatus] = useState(message.toolCallStatus);
-  const [previouslyLarge, setPreviouslyLarge] = useState(payloadIsLarge);
-  const becameTerminal = prevStatus === ToolCallStatusEnum.Processing
-    && message.toolCallStatus !== ToolCallStatusEnum.Processing;
-  const becameLarge = !previouslyLarge && payloadIsLarge;
-  if (prevStatus !== message.toolCallStatus) {
-    setPrevStatus(message.toolCallStatus);
-    if (becameTerminal) {
-      setIsExpanded(false);
-    }
-  }
-  if (previouslyLarge !== payloadIsLarge) {
-    setPreviouslyLarge(payloadIsLarge);
-    if (becameLarge) {
-      setIsExpanded(false);
-    }
-  }
-  // A terminal result can arrive as a single megabyte-sized event. The state
-  // updates above schedule the collapse, while this derived value prevents the
-  // current render from parsing and mounting that payload before React retries.
-  const detailsExpanded = isExpanded && !becameTerminal && !becameLarge;
-  const toolName = sanitizeToolName(message.toolCallName);
-  const shouldShowDuration = message.toolCallStatus === ToolCallStatusEnum.Processing || message.finishedAt != null;
-
-  const statusLabel: Record<ToolCallStatusEnum, string> = {
-    [ToolCallStatusEnum.Processing]: 'Running',
-    [ToolCallStatusEnum.Success]: 'Completed',
-    [ToolCallStatusEnum.Error]: 'Error',
-    // Placeholder: the run ended before the tool produced a real result,
-    // so the result on disk is a synthetic marker — surface the reason
-    // (canceled / interrupted / superseded) in the tooltip so users know
-    // why this bubble is neither green nor red.
-    [ToolCallStatusEnum.Placeholder]: message.placeholderReason
-      ? `Incomplete (${message.placeholderReason})`
-      : 'Incomplete',
-  };
-
-  const statusClass: Record<ToolCallStatusEnum, string> = {
-    [ToolCallStatusEnum.Processing]: 'processing',
+function ToolMessageContent({ message, details }: { message: ToolMessage; details?: MessageItemProps['toolDetails'] }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const live = message.toolCallStatus === ToolCallStatusEnum.Processing;
+  const hasDetails = !!(live || message.toolCallArgs || message.content || message.placeholderReason);
+  const expanded = hasDetails && (details?.expanded ?? open);
+  const kind = toolActivityKind(message);
+  const toolName = toolActivityName(message);
+  const target = toolActivityTarget(message, kind);
+  const exitCode = toolActivityExitCode(message);
+  const name = kind === 'other' && toolName ? toolName : t('chat.toolActivity.action.' + kind);
+  const icon = kind === 'webSearch' || kind === 'webFetch' ? 'globe' : kind === 'other' ? 'tool' : kind;
+  const status = {
+    [ToolCallStatusEnum.Processing]: 'running',
     [ToolCallStatusEnum.Success]: 'success',
     [ToolCallStatusEnum.Error]: 'error',
-    [ToolCallStatusEnum.Placeholder]: 'placeholder',
-  };
+    [ToolCallStatusEnum.Placeholder]: 'incomplete',
+  } as const;
+  const state = status[message.toolCallStatus];
+  const statusLabel = t('chat.toolActivity.status.' + state);
 
   return (
     <div
@@ -1082,64 +846,50 @@ function ToolMessageContent({ message }: { message: ToolMessage }) {
       data-message-id={message.id}
       data-message-role="tool"
       data-tool-name={toolName}
-      data-tool-status={statusClass[message.toolCallStatus]}
+      data-tool-status={message.toolCallStatus.toLowerCase()}
       data-session-id={message.sessionId || ''}
     >
-      <div className="message-content">
-        <div className={`tool-call-card ${detailsExpanded ? 'expanded' : 'collapsed'}`} data-testid="tool-call-block" data-expanded={detailsExpanded ? 'true' : 'false'}>
-          <div className="tool-call-header" onClick={() => setIsExpanded((value) => !value)} data-testid="tool-call-header">
-            <span className="tool-icon">{getToolIcon(toolName)}</span>
-            <span className="tool-name" data-testid="tool-call-name">{toolName || 'Tool'}</span>
+      <div className="tool-call" data-testid="tool-call-block" data-expanded={expanded}>
+        <button
+          type="button"
+          className="chat-activity-row tool-call-header"
+          data-testid="tool-call-header"
+          title={toolName || undefined}
+          aria-expanded={hasDetails ? expanded : undefined}
+          aria-disabled={!hasDetails}
+          onClick={() => {
+            if (!hasDetails) return;
+            if (details) details.onToggle();
+            else setOpen(!open);
+          }}
+        >
+          <ChatActivityIcon kind={icon} className="chat-activity-icon" />
+          <span className="tool-name" data-testid="tool-call-name">{name}</span>
+          {target && <span className="tool-target" title={target}>{target}</span>}
+          <span className="tool-call-meta">
+            {exitCode != null && <span>{t('chat.toolActivity.exitCode', { code: exitCode })}</span>}
             <DurationBadge
-              // Backward-compat: old history tool messages may miss `finishedAt`.
-              // Only show a running badge while the tool is actively processing.
-              startedAt={shouldShowDuration ? message.createdAt : undefined}
+              startedAt={live || message.finishedAt != null ? message.startedAt : undefined}
               endedAt={message.finishedAt}
               variant="tool"
             />
-            <span
-              className={`tool-status-badge ${statusClass[message.toolCallStatus]}`}
-              title={statusLabel[message.toolCallStatus]}
-              aria-label={statusLabel[message.toolCallStatus]}
-              data-testid="tool-call-status"
-            >
-              {message.toolCallStatus === ToolCallStatusEnum.Processing && (
-                <svg className="status-spinner" viewBox="0 0 16 16" fill="none">
-                  <circle cx="8" cy="8" r="5.5" stroke="currentColor" strokeWidth="2" opacity="0.25" />
-                  <path d="M8 2.5A5.5 5.5 0 0 1 13.5 8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-                </svg>
-              )}
-              {message.toolCallStatus === ToolCallStatusEnum.Success && (
-                <svg className="status-check" viewBox="0 0 12 12" fill="none">
-                  <path d="M10 3L4.5 8.5L2 6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
-                </svg>
-              )}
-              {message.toolCallStatus === ToolCallStatusEnum.Error && (
-                <svg className="status-error" viewBox="0 0 12 12" fill="none">
-                  <path d="M3 3L9 9M9 3L3 9" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-                </svg>
-              )}
-              {message.toolCallStatus === ToolCallStatusEnum.Placeholder && (
-                <svg className="status-placeholder" viewBox="0 0 12 12" fill="none">
-                  <path d="M3 6h6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-                </svg>
-              )}
+            <span className={'tool-status ' + state} aria-label={statusLabel} title={statusLabel} data-testid="tool-call-status">
+              <ChatActivityIcon kind={state} className="chat-activity-icon" />
             </span>
-            <span className="expand-icon">
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2">
-                <polyline points={detailsExpanded ? "18 15 12 9 6 15" : "6 9 12 15 18 9"} />
-              </svg>
-            </span>
+            {hasDetails && <ChatActivityIcon kind="chevron" className="chat-activity-chevron" />}
+          </span>
+        </button>
+        {expanded && (
+          <div className="chat-activity-detail">
+            {message.placeholderReason && (
+              <p className="tool-incomplete-reason">
+                {t('chat.toolActivity.incompleteReason', { reason: message.placeholderReason })}
+              </p>
+            )}
+            {live && !message.toolCallArgs && !message.content && <p>{statusLabel}</p>}
+            <ToolMessageDetails message={message} />
           </div>
-
-          {detailsExpanded && <ToolMessageDetails message={message} />}
-
-          {message.toolCallStatus === ToolCallStatusEnum.Processing && (
-            <div className="tool-loading">
-              <div className="tool-loading-bar" />
-            </div>
-          )}
-        </div>
+        )}
       </div>
     </div>
   );
@@ -1341,7 +1091,7 @@ function FileChip({ filePath, fileName, rawText, line, endLine, mention }: {
   );
 }
 
-export const MessageItem = memo(function MessageItem({ message, aiProviderIconUrl, aiProviderDisplayName, jobId, workdir, shareToken }: MessageItemProps) {
+export const MessageItem = memo(function MessageItem({ message, showThinking = true, aiProviderIconUrl, aiProviderDisplayName, jobId, workdir, shareToken, toolDetails }: MessageItemProps) {
   const shareInfo = useMemo<ShareInfo | null>(
     () => (shareToken && jobId ? { shareToken, jobId } : null),
     [shareToken, jobId]
@@ -1369,9 +1119,9 @@ export const MessageItem = memo(function MessageItem({ message, aiProviderIconUr
           case MessageRoleEnum.USER:
             return <UserMessageContent message={message as UserMessage} />;
           case MessageRoleEnum.ASSISTANT:
-            return <AssistantMessageContent message={message as AssistantMessage} aiProviderIconUrl={aiProviderIconUrl} aiProviderDisplayName={aiProviderDisplayName} />;
+            return <AssistantMessageContent message={message as AssistantMessage} showThinking={showThinking} aiProviderIconUrl={aiProviderIconUrl} aiProviderDisplayName={aiProviderDisplayName} />;
           case MessageRoleEnum.TOOL:
-            return <ToolMessageContent message={message as ToolMessage} />;
+            return <ToolMessageContent message={message as ToolMessage} details={toolDetails} />;
           case MessageRoleEnum.SYSTEM:
             // Transient system bubble (slash-command feedback). `/ws list`
             // and `/job list` get structured rendering so each row becomes a

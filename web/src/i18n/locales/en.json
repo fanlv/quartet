@@ -235,11 +235,69 @@
     "switchWorkspace": "Switch workspace",
     "thinking": "AI is thinking...",
     "loadingEarlierMessages": "Loading earlier messages…",
+    "loadEarlierMessages": "View earlier messages",
     "timeline": {
       "backToBottom": "Back to bottom",
       "newMessages": "New messages"
     },
     "deepThinking": "Deep thinking",
+    "assistant": "Assistant",
+    "replyProcess": {
+      "title": "Execution details",
+      "thinking": "Thinking…",
+      "tool": "Running tools…",
+      "replying": "Writing reply…",
+      "thoughts_one": "{{count}} thought",
+      "thoughts_other": "{{count}} thoughts",
+      "tools_one": "{{count}} tool call",
+      "tools_other": "{{count}} tool calls"
+    },
+    "reasoning": {
+      "running": "Thinking",
+      "finished": "Thought"
+    },
+    "toolActivity": {
+      "action": {
+        "read": "Read",
+        "edit": "Edit",
+        "search": "Search",
+        "webSearch": "Search the web",
+        "webFetch": "Open webpage",
+        "command": "Run command",
+        "other": "Tool call"
+      },
+      "summary": {
+        "read_one": "Read a file",
+        "read_other": "Read files {{count}} times",
+        "edit_one": "Edited a file",
+        "edit_other": "Edited files {{count}} times",
+        "search_one": "Searched once",
+        "search_other": "Searched {{count}} times",
+        "webSearch_one": "Searched the web once",
+        "webSearch_other": "Searched the web {{count}} times",
+        "webFetch_one": "Opened a webpage",
+        "webFetch_other": "Opened webpages {{count}} times",
+        "command_one": "Ran a command",
+        "command_other": "Ran {{count}} commands",
+        "other_one": "Used a tool",
+        "other_other": "Used tools {{count}} times"
+      },
+      "status": {
+        "running": "Running",
+        "success": "Completed",
+        "error": "Failed",
+        "incomplete": "Incomplete"
+      },
+      "active": "Running {{tool}} {{target}}",
+      "failedCount_one": "{{count}} failed",
+      "failedCount_other": "{{count}} failed",
+      "incompleteCount_one": "{{count}} incomplete",
+      "incompleteCount_other": "{{count}} incomplete",
+      "exitCode": "exit {{code}}",
+      "incompleteReason": "Incomplete: {{reason}}",
+      "parameters": "Parameters",
+      "result": "Result"
+    },
     "imageViewer": {
       "dialogLabel": "Image viewer",
       "open": "View image",

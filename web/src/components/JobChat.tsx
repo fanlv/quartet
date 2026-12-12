@@ -199,6 +199,7 @@ export function JobChat(props: JobChatProps) {
     graphSessionStatus,
     graphSessions,
     activeSessionId,
+    timelineSessionId,
     setActiveSessionId,
     graphSessionLoadError,
     retryGraphSessionLoad,
@@ -1005,15 +1006,8 @@ export function JobChat(props: JobChatProps) {
     setSavingTitle(false);
   }, [existingJobId]);
 
-  // Scroll a specific message bubble into view from the step-outline panel.
-  // Bubbles carry data-message-id (see MessageItem); we briefly flash the
-  // target so the user sees where they landed.
-  const handleJumpToStep = useCallback((messageId: string) => {
-    const el = document.querySelector(`[data-message-id="${CSS.escape(messageId)}"]`);
-    if (!el) return;
-    el.scrollIntoView({ block: 'center', behavior: 'smooth' });
-    el.classList.add('step-jump-flash');
-    window.setTimeout(() => el.classList.remove('step-jump-flash'), 1200);
+  const handleJumpToStep = useCallback((messageId: string, thinking: boolean) => {
+    messageListControlsRef.current?.jumpToMessage(messageId, thinking);
   }, []);
 
   return (
@@ -1649,6 +1643,7 @@ export function JobChat(props: JobChatProps) {
             workdir={workdir || undefined}
             shareToken={shareToken}
             followBottom={shouldFollowMessageListBottom}
+            timelineSessionId={timelineSessionId}
             scrollContextKey={messageListScrollContextKey}
             hasMoreEarlier={hasMoreEarlierMessages}
             onNeedEarlier={loadEarlierMessages}

@@ -2017,16 +2017,19 @@ struct ChatMessage: Identifiable, Hashable, Sendable {
     var fileAttachments: [FileAttachment]
     var finishedAt: Int64?
     var thinkingContent: String?
+    var thinkingStartedAt: Int64?
     var thinkingFinishedAt: Int64?
     var isShellOutput: Bool
     var toolCallID: String?
     var toolName: String?
     var toolArguments: String?
+    var toolStartedAt: Int64?
     var toolStatus: ToolStatus?
     var placeholderReason: String?
     var aiProviderDisplayName: String?
     var aiProviderIconUrl: String?
     var isOptimistic: Bool
+    var sourceSessionID: String?
     /// True for the stand-in copy of the user message that opened the round the
     /// loaded window is showing. The real record is already on disk but sits
     /// above the newest page, so no page can position this copy: it is pinned to
@@ -2045,6 +2048,7 @@ struct ChatMessage: Identifiable, Hashable, Sendable {
         fileAttachments: [FileAttachment] = [],
         finishedAt: Int64? = nil,
         thinkingContent: String? = nil,
+        thinkingStartedAt: Int64? = nil,
         thinkingFinishedAt: Int64? = nil,
         isShellOutput: Bool = false,
         toolCallID: String? = nil,
@@ -2055,6 +2059,7 @@ struct ChatMessage: Identifiable, Hashable, Sendable {
         aiProviderDisplayName: String? = nil,
         aiProviderIconUrl: String? = nil,
         isOptimistic: Bool = false,
+        sourceSessionID: String? = nil,
         isRoundHeadPinned: Bool = false
     ) {
         self.id = id
@@ -2068,16 +2073,19 @@ struct ChatMessage: Identifiable, Hashable, Sendable {
         self.fileAttachments = fileAttachments
         self.finishedAt = finishedAt
         self.thinkingContent = thinkingContent
+        self.thinkingStartedAt = thinkingStartedAt
         self.thinkingFinishedAt = thinkingFinishedAt
         self.isShellOutput = isShellOutput
         self.toolCallID = toolCallID
         self.toolName = toolName
         self.toolArguments = toolArguments
+        self.toolStartedAt = nil
         self.toolStatus = toolStatus
         self.placeholderReason = placeholderReason
         self.aiProviderDisplayName = aiProviderDisplayName
         self.aiProviderIconUrl = aiProviderIconUrl
         self.isOptimistic = isOptimistic
+        self.sourceSessionID = sourceSessionID
         self.isRoundHeadPinned = isRoundHeadPinned
     }
 
@@ -2109,11 +2117,13 @@ struct ChatMessage: Identifiable, Hashable, Sendable {
         fileAttachments = history.fileAttachments ?? []
         finishedAt = history.finishedAt
         thinkingContent = history.isThinking == true ? nil : history.reasoningContent
+        thinkingStartedAt = history.thoughtStartedAt
         thinkingFinishedAt = history.thoughtFinishedAt
         isShellOutput = history.isShellOutput == true
         toolCallID = history.toolCallId
         toolName = nil
         toolArguments = nil
+        toolStartedAt = history.role == "tool" ? history.startedAt : nil
         if history.role == "tool" {
             toolStatus = history.placeholder == true ? .placeholder : (history.failed == true ? .error : .success)
         } else {
@@ -2123,6 +2133,7 @@ struct ChatMessage: Identifiable, Hashable, Sendable {
         aiProviderDisplayName = nil
         aiProviderIconUrl = nil
         isOptimistic = false
+        sourceSessionID = idPrefix
         isRoundHeadPinned = false
     }
 }

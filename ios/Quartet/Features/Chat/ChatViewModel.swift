@@ -102,6 +102,33 @@ enum StreamConnectionState: Equatable {
 }
 
 @MainActor
+final class ChatServerClock {
+    private var anchor: (serverTimeMs: Int64, uptime: TimeInterval)?
+
+    func reset() {
+        anchor = nil
+    }
+
+    func update(_ serverTimeMs: Int64?) {
+        guard let serverTimeMs, serverTimeMs > 0 else { return }
+        let uptime = ProcessInfo.processInfo.systemUptime
+        if let anchor {
+            let projected = anchor.serverTimeMs + Int64((uptime - anchor.uptime) * 1_000)
+            guard serverTimeMs > projected else { return }
+        }
+        anchor = (serverTimeMs, uptime)
+    }
+
+    func now() -> Int64 {
+        guard let anchor else {
+            return Int64(Date().timeIntervalSince1970 * 1_000)
+        }
+        let elapsed = max(0, ProcessInfo.processInfo.systemUptime - anchor.uptime)
+        return anchor.serverTimeMs + Int64(elapsed * 1_000)
+    }
+}
+
+@MainActor
 final class ChatViewModel: ObservableObject {
     private struct PrefetchedHistoryPage {
         let sessionID: String
@@ -158,7 +185,7 @@ final class ChatViewModel: ObservableObject {
     private var interactiveAccumulatedDurationMs: Int64 = 0
     private var graphBaseDurationMs: Int64 = 0
     private var graphRunningStartedAts: [Int64] = []
-    private var serverClockAnchor: (serverTimeMs: Int64, uptime: TimeInterval)?
+    let serverClock = ChatServerClock()
     private var isTurnRunning = false
     private var isProcessingOutbox = false
     private var isGraph = false
@@ -236,7 +263,7 @@ final class ChatViewModel: ObservableObject {
     }
 
     func durationLabel(at _: Date) -> String {
-        let now = estimatedServerNow()
+        let now = serverClock.now()
         let graphLiveDuration = graphRunningStartedAts.reduce(Int64(0)) { total, start in
             total + max(0, now - start)
         }
@@ -309,7 +336,7 @@ final class ChatViewModel: ObservableObject {
             interactiveAccumulatedDurationMs = 0
             graphBaseDurationMs = 0
             graphRunningStartedAts = []
-            serverClockAnchor = nil
+            serverClock.reset()
             knownQueuedItems = [:]
         }
         historySessionIDs = []
@@ -344,7 +371,7 @@ final class ChatViewModel: ObservableObject {
                 }
             }
             guard generation == streamGeneration, !Task.isCancelled else { return }
-            updateServerClock(detail.serverTime)
+            serverClock.update(detail.serverTime)
             if !isGraph {
                 do {
                     applyServerQueue(try await client.messageQueue(jobID: jobID))
@@ -616,7 +643,7 @@ final class ChatViewModel: ObservableObject {
 
     func markStopped() {
         status = "stopped"
-        let now = estimatedServerNow()
+        let now = serverClock.now()
         runFinishedAt = now
         finishOpenMessages(outcome: "stopped", timestamp: now)
         isTurnRunning = false
@@ -963,7 +990,8 @@ final class ChatViewModel: ObservableObject {
                         toolCallID: call.id,
                         toolName: toolName,
                         toolArguments: call.arguments,
-                        toolStatus: .processing
+                        toolStatus: .processing,
+                        sourceSessionID: idPrefix
                     ))
                 }
                 continue
@@ -982,6 +1010,7 @@ final class ChatViewModel: ObservableObject {
                     converted[index].toolStatus = finalStatus
                     converted[index].placeholderReason = item.placeholderReason
                     converted[index].finishedAt = item.finishedAt
+                    converted[index].toolStartedAt = item.startedAt
                     converted[index].imagePaths = item.imageUrls ?? []
                     if let startedAt = item.startedAt { converted[index].timestamp = startedAt }
                 } else {
@@ -1385,7 +1414,7 @@ final class ChatViewModel: ObservableObject {
     private func refreshSnapshotAndHistory() async throws {
         guard let client else { return }
         let snapshot = try await client.job(id: jobID)
-        updateServerClock(snapshot.serverTime)
+        serverClock.update(snapshot.serverTime)
         if !isGraph {
             do { applyServerQueue(try await client.messageQueue(jobID: jobID)) }
             catch { errorDetail = errorText(error) }
@@ -1430,7 +1459,7 @@ final class ChatViewModel: ObservableObject {
 
     private func applyGraph(_ event: GraphStreamEvent, id: UInt64?) {
         if let id { lastGraphEventID = id }
-        updateServerClock(event.createdAt)
+        serverClock.update(event.createdAt)
 
         let payload = event.payload ?? [:]
         let eventSessionID = payload["sessionId"]
@@ -1477,7 +1506,7 @@ final class ChatViewModel: ObservableObject {
                 id: toolID, kind: .tool, content: "", detail: nil,
                 finished: false, failed: false, timestamp: event.createdAt
             )
-            configureTool(id: toolID, name: payload["toolName"], status: payload["status"])
+            configureTool(id: toolID, name: payload["toolName"], status: payload["status"], startedAt: event.createdAt)
         case "aiProviderToolArgs":
             guard belongsToVisibleSession, let toolID = payload["toolCallId"], !toolID.isEmpty else { return }
             appendToolArguments(id: toolID, text: payload["delta"] ?? "", replace: payload["replace"] == "true")
@@ -1732,7 +1761,7 @@ final class ChatViewModel: ObservableObject {
 
     private func apply(_ event: ServerEvent, id: UInt64?) {
         if let id { lastEventID = id }
-        updateServerClock(event.timestamp)
+        serverClock.update(event.timestamp)
         if let sessionId = event.sessionId, !sessionId.isEmpty {
             sessionID = sessionId
         }
@@ -1823,7 +1852,7 @@ final class ChatViewModel: ObservableObject {
         case "TOOL_CALL_START":
             guard let toolID = event.toolCallId else { return }
             upsert(id: toolID, kind: .tool, content: "", detail: nil, finished: false, failed: false, timestamp: event.timestamp)
-            configureTool(id: toolID, name: event.toolCallName, status: event.toolCallStatus)
+            configureTool(id: toolID, name: event.toolCallName, status: event.toolCallStatus, startedAt: event.timestamp)
         case "TOOL_CALL_ARGS":
             guard let toolID = event.toolCallId else { return }
             appendToolArguments(id: toolID, text: event.delta ?? "", replace: event.replace == true)
@@ -2038,11 +2067,12 @@ final class ChatViewModel: ObservableObject {
         bumpScrollAnchorThrottled()
     }
 
-    private func configureTool(id: String, name: String?, status: String?) {
+    private func configureTool(id: String, name: String?, status: String?, startedAt: Int64?) {
         flushPendingDeltas()
-        guard let index = messages.lastIndex(where: { $0.id == id }) else { return }
+        guard let index = messages.lastIndex(where: { $0.id == id }), !messages[index].isFinished else { return }
         messages[index].toolCallID = id
         if let name, !name.isEmpty { messages[index].toolName = name }
+        messages[index].toolStartedAt = startedAt ?? messages[index].toolStartedAt
         messages[index].toolStatus = ChatMessage.ToolStatus(serverValue: status)
     }
 
@@ -2064,9 +2094,7 @@ final class ChatViewModel: ObservableObject {
         if messages[index].kind == .tool, messages[index].toolStatus == .processing {
             messages[index].toolStatus = messages[index].isFailed ? .error : .success
         }
-        // 走节流而不是立即 bump：这一次更新会把工具卡从展开态切成收起态，`ToolCallCard` 的
-        // 高度可能从几千点塌成一行。滚动请求和这次塌缩挤在同一帧最容易把偏移算到内容之外，
-        // 推迟到塌缩落定之后再补一次跟随，画面上完全看不出差别。
+        // 让最终 Markdown 布局落定后再更新滚动位置。
         bumpScrollAnchorThrottled()
     }
 
@@ -2300,16 +2328,6 @@ final class ChatViewModel: ObservableObject {
         }
     }
 
-    private func updateServerClock(_ serverTimeMs: Int64?) {
-        guard let serverTimeMs, serverTimeMs > 0 else { return }
-        let uptime = ProcessInfo.processInfo.systemUptime
-        if let anchor = serverClockAnchor {
-            let projected = anchor.serverTimeMs + Int64((uptime - anchor.uptime) * 1_000)
-            guard serverTimeMs > projected else { return }
-        }
-        serverClockAnchor = (serverTimeMs, uptime)
-    }
-
     private func applyInteractiveAccumulatedDuration(_ milliseconds: Int64) {
         interactiveAccumulatedDurationMs = max(0, milliseconds)
         refreshAccumulatedDuration()
@@ -2319,14 +2337,6 @@ final class ChatViewModel: ObservableObject {
         accumulatedDurationMs = interactiveAccumulatedDurationMs + graphBaseDurationMs
     }
 
-    private func estimatedServerNow() -> Int64 {
-        guard let anchor = serverClockAnchor else {
-            return Int64(Date().timeIntervalSince1970 * 1_000)
-        }
-        let elapsed = max(0, ProcessInfo.processInfo.systemUptime - anchor.uptime)
-        return anchor.serverTimeMs + Int64(elapsed * 1_000)
-    }
-
     private func displayValue(_ value: String?) -> String? {
         guard let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else { return nil }
         return trimmed
@@ -2334,7 +2344,7 @@ final class ChatViewModel: ObservableObject {
 
     // 与 Web 端 formatTokenCount 保持一致：保留两位小数让数字在每一轮之间可见地增长，
     // 过百万切 M，否则长上下文模型会显示成 "1234.57K"。
-    private static func formatDuration(_ milliseconds: Int64) -> String {
+    static func formatDuration(_ milliseconds: Int64) -> String {
         guard milliseconds >= 1_000 else { return "\(milliseconds)ms" }
         if milliseconds < 60_000 {
             return String(format: "%.1fs", Double(milliseconds) / 1_000)

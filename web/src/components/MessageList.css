@@ -42,17 +42,24 @@
   justify-content: center;
 }
 
-.message-history-loader-spinner {
-  width: 15px;
-  height: 15px;
-  border: 2px solid var(--accent-border);
-  border-top-color: var(--accent);
-  border-radius: 50%;
-  animation: message-history-loader-spin 0.8s linear infinite;
+.message-history-loader button {
+  min-height: 32px;
+  padding-inline: 8px;
+  border: 0;
+  border-radius: 4px;
+  color: var(--muted);
+  background: transparent;
+  font: inherit;
+  font-size: var(--text-caption);
+  cursor: pointer;
 }
 
-@keyframes message-history-loader-spin {
-  to { transform: rotate(360deg); }
+.message-history-loader button:is(:hover, :focus-visible) {
+  color: var(--fg);
+}
+
+@media (pointer: coarse) {
+  .message-history-loader button { min-height: 44px; }
 }
 
 .loading-indicator {
@@ -92,12 +99,6 @@
   }
   40% {
     transform: scale(1);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .message-history-loader-spinner {
-    animation: none;
   }
 }
 

@@ -247,37 +247,8 @@
   font-family: var(--font-mono);
 }
 
-#root .thinking-block {
-  background: var(--accent-soft);
-  border-color: color-mix(in srgb, var(--accent) 24%, var(--border-strong));
-  border-radius: 13px;
-  padding: 10px 12px;
-  margin-bottom: 8px;
-}
-
-#root .thinking-header {
-  gap: 6px;
-  margin-bottom: 6px;
-}
-
-#root .tool-call-card {
-  color: var(--fg);
-  background: var(--surface);
-  border-color: var(--border-strong);
-  border-radius: var(--radius-control);
-}
-
-#root :is(.tool-call-header, .assistant-bubble-actions) {
-  border-color: var(--border);
-}
-
-#root .tool-call-header {
-  gap: 8px;
-  padding: 10px 12px;
-}
-
-#root .tool-section {
-  padding: 12px;
+#root .tool-group-members .tool-message {
+  margin-bottom: 0;
 }
 
 /* Settings behave like a native sheet with grouped cards. */

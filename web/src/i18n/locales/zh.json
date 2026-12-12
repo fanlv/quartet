@@ -234,11 +234,58 @@
     "switchWorkspace": "切换工作空间",
     "thinking": "AI 正在思考...",
     "loadingEarlierMessages": "正在加载更早消息…",
+    "loadEarlierMessages": "查看更早消息",
     "timeline": {
       "backToBottom": "回到底部",
       "newMessages": "有新消息"
     },
     "deepThinking": "深度思考",
+    "assistant": "助手",
+    "replyProcess": {
+      "title": "执行过程",
+      "thinking": "正在思考…",
+      "tool": "正在调用工具…",
+      "replying": "正在回复…",
+      "thoughts_other": "思考 {{count}} 段",
+      "tools_other": "工具调用 {{count}} 次"
+    },
+    "reasoning": {
+      "running": "正在思考",
+      "finished": "已思考"
+    },
+    "toolActivity": {
+      "action": {
+        "read": "读取",
+        "edit": "编辑",
+        "search": "搜索",
+        "webSearch": "搜索网页",
+        "webFetch": "访问网页",
+        "command": "执行命令",
+        "other": "工具调用"
+      },
+      "summary": {
+        "read_other": "读取文件 {{count}} 次",
+        "edit_other": "编辑文件 {{count}} 次",
+        "search_other": "搜索 {{count}} 次",
+        "webSearch_other": "搜索网页 {{count}} 次",
+        "webFetch_other": "访问网页 {{count}} 次",
+        "command_other": "执行命令 {{count}} 次",
+        "other_other": "调用工具 {{count}} 次"
+      },
+      "status": {
+        "running": "运行中",
+        "success": "已完成",
+        "error": "执行失败",
+        "incomplete": "未完成"
+      },
+      "active": "正在运行 {{tool}} {{target}}",
+      "failedCount_other": "{{count}} 次失败",
+      "incompleteCount_other": "{{count}} 次未完成",
+      "exitCode": "退出码 {{code}}",
+      "incompleteReason": "未完成：{{reason}}",
+      "parameters": "参数",
+      "result": "结果"
+    },
     "imageViewer": {
       "dialogLabel": "图片查看器",
       "open": "查看图片",
