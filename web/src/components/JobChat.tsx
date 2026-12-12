@@ -1644,6 +1644,7 @@ export function JobChat(props: JobChatProps) {
             shareToken={shareToken}
             followBottom={shouldFollowMessageListBottom}
             timelineSessionId={timelineSessionId}
+            activeRoundStartedAt={!isGraph && isLoading && roundFinishedAt == null ? roundStartedAt : undefined}
             scrollContextKey={messageListScrollContextKey}
             hasMoreEarlier={hasMoreEarlierMessages}
             onNeedEarlier={loadEarlierMessages}

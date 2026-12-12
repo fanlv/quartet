@@ -254,4 +254,11 @@ test('keeps two pages buffered and never un-renders the top while paging back', 
   expect(ids[0]).toBe(`${e2ePagedHistorySessionID}-seed-0`)
   expect(ids).toHaveLength(e2ePagedHistoryRecordCount)
   await expect(page.getByTestId('message-history-loader')).toHaveCount(0)
+
+  const backToBottom = page.getByTestId('timeline-back-to-bottom')
+  await backToBottom.click()
+  await expect(backToBottom).toHaveCount(0)
+  await expect.poll(() => list.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight)).toBeLessThan(2)
+  expect(await renderedMessageIDs(page)).toEqual(ids)
+  await expect(page.getByTestId('message-history-loader')).toHaveCount(0)
 })

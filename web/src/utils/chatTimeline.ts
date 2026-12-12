@@ -9,10 +9,12 @@ export interface ReplyProcess {
   failures: number;
   incomplete: number;
   phase?: ProcessPhase;
+  elapsed?: { startedAt: number; finishedAt?: number };
 }
 
 export type ChatTimelineRow =
   | { message: Message; showThinking: boolean }
+  | { replyProvider: { id: string; sessionId?: string } }
   | { tools: ToolMessage[] }
   | { process: ReplyProcess; expanded: boolean };
 
@@ -35,27 +37,63 @@ export function timelineTurnStart(messages: Message[], index: number, lowerBound
   return index;
 }
 
-function appendProcessRows(turn: Message[], rows: ChatTimelineRow[], openProcesses: ReadonlySet<string>): boolean {
+function appendProcessRows(
+  turn: Message[],
+  rows: ChatTimelineRow[],
+  openProcesses: ReadonlySet<string>,
+  mayStartMidTurn: boolean,
+  activeRoundStartedAt?: number,
+): boolean {
   const process: ReplyProcess = { messageIds: [], thoughts: 0, tools: 0, failures: 0, incomplete: 0 };
+  let firstReply: Message | undefined;
+  let firstReplyHasStart = false;
+  let lastActivityHasEnd = false;
+  let startedAt = Infinity;
+  let finishedAt = 0;
   for (const message of turn) {
+    const thought = isThought(message);
+    const hasBody = message.role === MessageRoleEnum.ASSISTANT && !message.isShellOutput && !!message.content.trim();
+    let activityEnd: number | undefined;
     if (message.role === MessageRoleEnum.TOOL) {
       process.messageIds.push(message.id);
       process.tools++;
       if (message.toolCallStatus === ToolCallStatusEnum.Processing) process.phase = 'tool';
       if (message.toolCallStatus === ToolCallStatusEnum.Error) process.failures++;
       if (message.toolCallStatus === ToolCallStatusEnum.Placeholder) process.incomplete++;
-    } else if (message.role === MessageRoleEnum.ASSISTANT) {
-      if (isThought(message)) {
+      activityEnd = message.finishedAt;
+    } else if (message.role === MessageRoleEnum.ASSISTANT && !message.isShellOutput) {
+      if (thought) {
         process.messageIds.push(message.id);
         process.thoughts++;
       }
-      if (message.status === MessageStatusEnum.Started) process.phase = message.isThinking ? 'thinking' : 'replying';
+      const streaming = message.status === MessageStatusEnum.Started;
+      if (streaming) process.phase = message.isThinking ? 'thinking' : 'replying';
+      if (!hasBody && !thought && !streaming) continue;
+      activityEnd = message.finishedAt || (!hasBody ? message.thinkingFinishedAt : undefined);
+    } else {
+      continue;
     }
+
+    const activityStart = message.startedAt ?? 0;
+    if (!firstReply) {
+      firstReply = message;
+      firstReplyHasStart = activityStart > 0;
+    }
+    if (activityStart > 0) startedAt = Math.min(startedAt, activityStart);
+    lastActivityHasEnd = activityEnd != null && activityEnd > 0;
+    if (lastActivityHasEnd) finishedAt = Math.max(finishedAt, activityEnd ?? 0);
   }
 
+  // Use the span across recorded stages so overlapping calls count once.
+  // A paged-in tail cannot establish when its execution began.
+  const live = process.phase !== undefined || (activeRoundStartedAt != null && startedAt >= activeRoundStartedAt);
+  if (!mayStartMidTurn && firstReplyHasStart && (live || (lastActivityHasEnd && finishedAt >= startedAt))) {
+    process.elapsed = { startedAt, finishedAt: live ? undefined : finishedAt };
+  }
   const firstActivity = process.messageIds[0];
   const expanded = process.messageIds.some((id) => openProcesses.has(id));
   for (const message of turn) {
+    if (message === firstReply) rows.push({ replyProvider: { id: message.id, sessionId: message.sessionId } });
     if (message.id === firstActivity) rows.push({ process, expanded });
     if (message.role === MessageRoleEnum.TOOL) {
       if (!expanded) continue;
@@ -70,19 +108,29 @@ function appendProcessRows(turn: Message[], rows: ChatTimelineRow[], openProcess
   return firstActivity !== undefined && process.phase !== undefined;
 }
 
-export function projectChatTimeline(messages: Message[], openProcesses: ReadonlySet<string>, defaultSessionId?: string) {
+export function projectChatTimeline(
+  messages: Message[],
+  openProcesses: ReadonlySet<string>,
+  { defaultSessionId, hasUnloadedEarlier = false, activeRoundStartedAt }: {
+    defaultSessionId?: string;
+    hasUnloadedEarlier?: boolean;
+    activeRoundStartedAt?: number;
+  } = {},
+) {
   const rows: ChatTimelineRow[] = [];
   let turn: Message[] = [];
   let turnSessionId: string | undefined;
+  let mayStartMidTurn = hasUnloadedEarlier;
 
   for (const message of messages) {
     const sessionId = message.sessionId ?? defaultSessionId;
     const startsTurn = message.role === MessageRoleEnum.USER;
     const changesSession = message.role !== MessageRoleEnum.SYSTEM && turnSessionId != null && sessionId != null && turnSessionId !== sessionId;
     if (startsTurn || changesSession) {
-      appendProcessRows(turn, rows, openProcesses);
+      appendProcessRows(turn, rows, openProcesses, mayStartMidTurn);
       turn = [];
       turnSessionId = undefined;
+      if (!message.roundHeadPinned) mayStartMidTurn = false;
     }
     if (startsTurn) {
       rows.push({ message, showThinking: false });
@@ -91,6 +139,6 @@ export function projectChatTimeline(messages: Message[], openProcesses: Readonly
     }
     if (message.role !== MessageRoleEnum.SYSTEM) turnSessionId = sessionId ?? turnSessionId;
   }
-  const hasLiveProcess = appendProcessRows(turn, rows, openProcesses);
+  const hasLiveProcess = appendProcessRows(turn, rows, openProcesses, mayStartMidTurn, activeRoundStartedAt);
   return { rows, hasLiveProcess };
 }

@@ -243,6 +243,7 @@
     "assistant": "助手",
     "replyProcess": {
       "title": "执行过程",
+      "elapsed": "总耗时",
       "thinking": "正在思考…",
       "tool": "正在调用工具…",
       "replying": "正在回复…",

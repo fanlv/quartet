@@ -43,6 +43,8 @@ export interface AssistantMessage extends BaseMessage {
   thinkingContent?: string;
   isThinking?: boolean;
   isShellOutput?: boolean;
+  /** Server timestamp; createdAt can fall back to nearby history entries. */
+  startedAt?: number;
   /** Timestamp when the assistant bubble finished (TEXT_MESSAGE_END). */
   finishedAt?: number;
   /** Timestamp when deep thinking ended (first non-thinking delta or isThinking flip). */

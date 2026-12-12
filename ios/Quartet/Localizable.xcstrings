@@ -12312,7 +12312,7 @@
       }
     },
     "总耗时" : {
-      "extractionState" : "stale",
+      "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {

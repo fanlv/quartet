@@ -210,6 +210,9 @@ final class ChatViewModel: ObservableObject {
     private static let historyPageSize = 80
 
     var isRunning: Bool { isTurnRunning }
+    var activeRoundStartedAt: Int64? {
+        !isGraph && isTurnRunning && runFinishedAt == nil ? runStartedAt : nil
+    }
     var expectsExecution: Bool {
         if isTurnRunning { return true }
         return outbox.contains { item in
@@ -1033,7 +1036,7 @@ final class ChatViewModel: ObservableObject {
             converted[index].toolStatus = .placeholder
             converted[index].placeholderReason = "unknown"
         }
-        for index in converted.indices where converted[index].kind == .assistant {
+        for index in converted.indices where converted[index].kind != .user && converted[index].kind != .system {
             converted[index].aiProviderDisplayName = resolvedAIProviderName(aiProviderInfo)
             converted[index].aiProviderIconUrl = displayValue(aiProviderInfo?.iconUrl)
         }

@@ -17,7 +17,6 @@ import { ChatActivityIcon, ConfigurationIcon } from './ComposerIcons';
 import { FileViewer } from './FileViewer/FileViewer';
 import { FileTypeIcon } from './FileTypeIcon';
 import { ImageViewer } from './ImageViewer';
-import { AIProviderIdentityIcon } from './AIProviderIdentityIcon';
 import { MermaidDiagram } from './MermaidDiagram';
 import './MessageItem.css';
 
@@ -106,8 +105,6 @@ function checkFileExists(resolvedPath: string): Promise<boolean> {
 interface MessageItemProps {
   message: Message;
   showThinking?: boolean;
-  aiProviderIconUrl?: string;
-  aiProviderDisplayName?: string;
   jobId?: string;
   workdir?: string;
   shareToken?: string;
@@ -431,13 +428,10 @@ function ThinkingBlock({ message }: { message: AssistantMessage }) {
   );
 }
 
-function AssistantMessageContent({ message, showThinking, aiProviderIconUrl, aiProviderDisplayName }: { message: AssistantMessage; showThinking: boolean; aiProviderIconUrl?: string; aiProviderDisplayName?: string }) {
-  const { t } = useTranslation();
-  const shareInfo = useContext(ShareInfoContext);
+function AssistantMessageContent({ message, showThinking }: { message: AssistantMessage; showThinking: boolean }) {
   const isStreaming = message.status === MessageStatusEnum.Started;
   const text = message.content.trim();
   const timeStr = formatMessageTime(message.createdAt);
-  const providerName = aiProviderDisplayName || t('chat.assistant');
   const copyText = [message.thinkingContent, message.content].filter(Boolean).join('\n\n');
   const bodyStartedAt = message.thinkingFinishedAt ?? (!message.thinkingContent ? message.createdAt : undefined);
   const showDuration = isStreaming || message.finishedAt != null;
@@ -446,17 +440,12 @@ function AssistantMessageContent({ message, showThinking, aiProviderIconUrl, aiP
 
   const metadata = text && (
     <div className={message.isShellOutput ? 'assistant-bubble-header' : 'assistant-reply-meta'}>
-      {message.isShellOutput ? (
-        <span className="assistant-bubble-icon" aria-hidden="true">💻</span>
-      ) : (
-        <AIProviderIdentityIcon
-          iconUrl={aiProviderIconUrl}
-          displayName={aiProviderDisplayName}
-          shareInfo={shareInfo}
-          className="assistant-bubble-icon-img"
-        />
+      {message.isShellOutput && (
+        <>
+          <span className="assistant-bubble-icon" aria-hidden="true">💻</span>
+          <span className="assistant-bubble-name">Shell</span>
+        </>
       )}
-      <span className="assistant-bubble-name">{message.isShellOutput ? 'Shell' : providerName}</span>
       {isStreaming && <span className="thinking-indicator" />}
       <DurationBadge
         startedAt={showDuration ? bodyStartedAt : undefined}
@@ -1091,7 +1080,7 @@ function FileChip({ filePath, fileName, rawText, line, endLine, mention }: {
   );
 }
 
-export const MessageItem = memo(function MessageItem({ message, showThinking = true, aiProviderIconUrl, aiProviderDisplayName, jobId, workdir, shareToken, toolDetails }: MessageItemProps) {
+export const MessageItem = memo(function MessageItem({ message, showThinking = true, jobId, workdir, shareToken, toolDetails }: MessageItemProps) {
   const shareInfo = useMemo<ShareInfo | null>(
     () => (shareToken && jobId ? { shareToken, jobId } : null),
     [shareToken, jobId]
@@ -1119,7 +1108,7 @@ export const MessageItem = memo(function MessageItem({ message, showThinking = t
           case MessageRoleEnum.USER:
             return <UserMessageContent message={message as UserMessage} />;
           case MessageRoleEnum.ASSISTANT:
-            return <AssistantMessageContent message={message as AssistantMessage} showThinking={showThinking} aiProviderIconUrl={aiProviderIconUrl} aiProviderDisplayName={aiProviderDisplayName} />;
+            return <AssistantMessageContent message={message as AssistantMessage} showThinking={showThinking} />;
           case MessageRoleEnum.TOOL:
             return <ToolMessageContent message={message as ToolMessage} details={toolDetails} />;
           case MessageRoleEnum.SYSTEM:

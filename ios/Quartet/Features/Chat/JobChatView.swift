@@ -84,9 +84,8 @@ struct JobChatView: View {
     @State private var timelineBottomIsVisible = true
     /// 渲染窗口的起点：body 开头要跳过多少条更早历史。
     ///
-    /// `nil` 表示尾部对齐——跟随最新时只渲染最近一页，保证非懒加载容器的工作量有界。
-    /// 用户一旦开始向上读就把它固化下来，此后流式追加、历史折叠、翻页 prepend 都不再
-    /// 移动窗口起点，用户正在看的那条消息不会被窗口挤出渲染。
+    /// 首次打开时从最新一页开始。浏览历史后，保留已展开的起点，流式追加和回到底部
+    /// 都沿用这个窗口。向前翻页时按需扩大窗口。
     @State private var hiddenEarlierMessageCount: Int?
     /// 翻页期间的还原锚点：翻页前视口顶部那条消息，新内容进入视图树后把它重新对齐回顶部。
     @State private var pendingTimelineAnchorID: String?
@@ -417,7 +416,12 @@ struct JobChatView: View {
     }
 
     private var timeline: (rows: [ChatTimelineRow], hasLiveProcess: Bool) {
-        ChatTimelineRow.project(timelineMessages, openProcesses: openReplyProcesses)
+        ChatTimelineRow.project(
+            timelineMessages,
+            openProcesses: openReplyProcesses,
+            hasUnloadedEarlier: chat.hasMoreEarlierMessages && hiddenTimelineMessageCount == 0,
+            activeRoundStartedAt: chat.activeRoundStartedAt
+        )
     }
 
     private var pinnedRoundHeadCount: Int {
@@ -459,8 +463,7 @@ struct JobChatView: View {
 
     private func beginTimelineBrowsing() {
         guard timelineMode.isFollowing else { return }
-        // 跟随态的窗口是尾部对齐的，流式每追加一条就从窗口顶部挤掉一条。用户开始向上读
-        // 的这一刻必须把窗口起点固定住，否则他正在看的内容会被这种挤动抽走。
+        // 首次浏览时固定起点，以便后续在浏览和跟随之间切换时继续使用同一窗口。
         hiddenEarlierMessageCount = hiddenTimelineMessageCount
         timelineMode = .browsing(anchor: chat.scrollAnchor)
     }
@@ -472,19 +475,13 @@ struct JobChatView: View {
         }
     }
 
-    /// 回到跟随最新。窗口重新尾部对齐，把浏览期间为了稳住阅读位置而扩开的渲染量收回去；
-    /// 视口此刻就在底部，`.sizeChanges` 的底部锚定会吸收这次收缩。
-    ///
-    /// 底部可见性回调在流式输出期间会反复触发，所以这里先判一次「已经是跟随态且窗口
-    /// 已经尾部对齐」，避免每次都白写一遍状态、多跑一轮 body 求值。
+    /// 回到跟随最新时保留已展开的历史，并撤销还没完成的历史定位。
     private func enterTimelineFollow() {
         guard !timelineMode.isFollowing
-            || hiddenEarlierMessageCount != nil
             || earlierPageLoadInFlight
             || earlierPageTask != nil else { return }
         cancelEarlierPageLoad()
         timelineMode = .following
-        hiddenEarlierMessageCount = nil
     }
 
     private func resumeTimelineFollow(_ proxy: ScrollViewProxy) {
@@ -590,7 +587,7 @@ struct JobChatView: View {
                             loadEarlierTimelineMessages()
                         }
 
-                    VStack(spacing: 14) {
+                    VStack(spacing: 10) {
                         if chat.loading && chat.messages.isEmpty && chat.outbox.isEmpty {
                             VStack(spacing: 12) {
                                 ProgressView()
@@ -622,12 +619,12 @@ struct JobChatView: View {
                                     ChatBubble(
                                         message: message,
                                         showThinking: showThinking,
-                                        fallbackAIProviderName: chat.aiProviderDisplayLabel,
-                                        fallbackAIProviderIconUrl: chat.aiProviderDisplayIconUrl,
                                         contentWidth: timelineContentWidth
                                     )
                                     .equatable()
                                     .accessibilityIdentifier("chat-message-\(message.id)")
+                                case .provider(_, let name, let iconUrl):
+                                    ChatReplyProvider(name: name ?? chat.aiProviderDisplayLabel, iconUrl: iconUrl ?? chat.aiProviderDisplayIconUrl)
                                 case .tools(let messages):
                                     ToolActivityGroup(messages: messages, openGroups: $openToolGroups, openCalls: $openToolCalls)
                                 case .process(let process, let expanded):

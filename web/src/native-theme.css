@@ -184,6 +184,10 @@
   margin-bottom: 12px;
 }
 
+#root .assistant-message:has(.assistant-reply):has(+ .assistant-message .assistant-reply, + .reply-process) {
+  margin-bottom: 8px;
+}
+
 #root .user-message .message-content {
   max-width: 76%;
 }

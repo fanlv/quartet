@@ -1244,6 +1244,7 @@ export function useJobChat(options: UseJobChatOptions = {}) {
           role: MessageRoleEnum.ASSISTANT,
           content: '',
           createdAt: event.timestamp,
+          startedAt: event.timestamp,
           status: MessageStatusEnum.Started,
           name: event.name,
           thinkingContent: '',
@@ -1282,6 +1283,7 @@ export function useJobChat(options: UseJobChatOptions = {}) {
               role: MessageRoleEnum.ASSISTANT,
               content: isThinking ? '' : (event.delta || ''),
               createdAt: event.timestamp,
+              startedAt: event.timestamp,
               status: MessageStatusEnum.Started,
               thinkingContent: isThinking ? (event.delta || '') : '',
               isThinking,
@@ -1636,12 +1638,20 @@ export function useJobChat(options: UseJobChatOptions = {}) {
         if (msg.role === 'user') {
           converted.push({ id: msg.id, role: MessageRoleEnum.USER, content: msg.content, createdAt: messageStartedAt, status: MessageStatusEnum.Finished, sessionId: tagSessionId, pending: false, failed: false, imageUrls: msg.imageUrls || undefined, fileAttachments: msg.fileAttachments || undefined, isShellOutput: msg.isShellOutput || false });
         } else if (msg.role === 'assistant') {
-          if (msg.isThinking) {
-            // Separate thought entry emitted by the history API when thought_msg_id is present.
-            converted.push({ id: msg.id, role: MessageRoleEnum.ASSISTANT, content: '', createdAt: messageStartedAt, status: MessageStatusEnum.Finished, thinkingContent: msg.reasoningContent || '', isThinking: false, isShellOutput: false, sessionId: tagSessionId, finishedAt: msg.finishedAt || undefined, thinkingFinishedAt: msg.thoughtFinishedAt || undefined });
-          } else {
-            converted.push({ id: msg.id, role: MessageRoleEnum.ASSISTANT, content: msg.content, createdAt: messageStartedAt, status: MessageStatusEnum.Finished, thinkingContent: msg.reasoningContent || '', isThinking: false, isShellOutput: msg.isShellOutput || false, sessionId: tagSessionId, finishedAt: msg.finishedAt || undefined, thinkingFinishedAt: msg.thoughtFinishedAt || undefined });
-          }
+          converted.push({
+            id: msg.id,
+            role: MessageRoleEnum.ASSISTANT,
+            content: msg.isThinking ? '' : msg.content,
+            createdAt: messageStartedAt,
+            status: MessageStatusEnum.Finished,
+            thinkingContent: msg.reasoningContent || (msg.isThinking ? msg.content : ''),
+            isThinking: false,
+            isShellOutput: !msg.isThinking && !!msg.isShellOutput,
+            sessionId: tagSessionId,
+            startedAt: msg.startedAt || msg.thoughtStartedAt || undefined,
+            finishedAt: msg.finishedAt || undefined,
+            thinkingFinishedAt: msg.thoughtFinishedAt || undefined,
+          });
           if (msg.toolCalls) {
             // Legacy history may not carry per-tool `startedAt`. In that case,
             // approximate the tool start with the assistant/thinking end

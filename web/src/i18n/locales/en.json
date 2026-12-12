@@ -244,6 +244,7 @@
     "assistant": "Assistant",
     "replyProcess": {
       "title": "Execution details",
+      "elapsed": "Total time",
       "thinking": "Thinking…",
       "tool": "Running tools…",
       "replying": "Writing reply…",

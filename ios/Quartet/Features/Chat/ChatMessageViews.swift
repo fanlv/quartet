@@ -30,8 +30,6 @@ private func chatStreamingTail(_ text: String) -> String {
 struct ChatBubble: View, Equatable {
     let message: ChatMessage
     let showThinking: Bool
-    let fallbackAIProviderName: String
-    let fallbackAIProviderIconUrl: String?
     /// 时间线内容区的可用宽度。作为显式入参而不是环境值传入，让它进入 `Equatable` 比较：
     /// 宽度只在旋转、分屏这类容器变化时才动，动了就该重排，稳定时不影响流式输出的短路。
     let contentWidth: CGFloat
@@ -44,9 +42,7 @@ struct ChatBubble: View, Equatable {
             case .assistant:
                 AssistantMessageCard(
                     message: message,
-                    showThinking: showThinking,
-                    aiProviderName: message.aiProviderDisplayName ?? fallbackAIProviderName,
-                    aiProviderIconUrl: message.aiProviderIconUrl ?? fallbackAIProviderIconUrl
+                    showThinking: showThinking
                 )
             case .thought:
                 ThoughtMessageCard(message: message)
@@ -154,13 +150,31 @@ extension EnvironmentValues {
     @Entry var chatServerClock: ChatServerClock? = nil
 }
 
+struct ChatReplyProvider: View {
+    let name: String
+    let iconUrl: String?
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        HStack(spacing: 5) {
+            AIProviderIdentityIcon(iconUrl: iconUrl)
+                .background {
+                    if colorScheme == .dark, iconUrl != nil {
+                        RoundedRectangle(cornerRadius: 5)
+                            .fill(QuartetTheme.secondaryText.opacity(0.66))
+                    }
+                }
+            Text(name).font(.chat(.detail, weight: .semibold))
+        }
+        .foregroundStyle(QuartetTheme.secondaryText)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
 struct AssistantMessageCard: View {
     let message: ChatMessage
     let showThinking: Bool
-    let aiProviderName: String
-    let aiProviderIconUrl: String?
 
-    @Environment(\.colorScheme) private var colorScheme
     @State private var showsTextSelection = false
     @ScaledMetric(relativeTo: .footnote) private var shellLineSpacing: CGFloat = 2.5
 
@@ -183,11 +197,33 @@ struct AssistantMessageCard: View {
                     shellReply
                 }
             } else if !message.content.isEmpty || !message.imagePaths.isEmpty {
-                images
-                if !message.content.isEmpty {
-                    MarkdownMessageView(text: message.content, tone: .standard, isStreaming: !message.isFinished)
+                HStack(alignment: .bottom, spacing: 6) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        images
+                        if !message.content.isEmpty {
+                            MarkdownMessageView(text: message.content, tone: .standard, isStreaming: !message.isFinished)
+                        }
+                    }
+                    .contextMenu {
+                        if message.isFinished, !message.content.isEmpty {
+                            Section {
+                                Button("复制", systemImage: "doc.on.doc") {
+                                    UIPasteboard.general.string = message.content
+                                }
+                                Button("选择回复文本", systemImage: "text.cursor") {
+                                    showsTextSelection = true
+                                }
+                            } header: {
+                                Text(replyDetails)
+                            }
+                        }
+                    }
+                    if !message.isFinished || message.content.isEmpty {
+                        HStack(spacing: 6) { timing }
+                            .fixedSize()
+                            .foregroundStyle(QuartetTheme.secondaryText)
+                    }
                 }
-                metadata
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -204,30 +240,24 @@ struct AssistantMessageCard: View {
         }
     }
 
-    private var metadata: some View {
+    @ViewBuilder
+    private var timing: some View {
+        ChatMessageDuration(startedAt: bodyStartedAt, endedAt: message.finishedAt, live: !message.isFinished)
+        if !message.isFinished {
+            StreamingDot(color: QuartetTheme.accent)
+        }
+        if message.isFinished, let timestamp = message.timestamp {
+            Text(chatTimeLabel(timestamp)).font(.chat(.compact))
+        }
+    }
+
+    private var shellMetadata: some View {
         WrappingHStack(spacing: 6, rowAlignment: .center) {
             HStack(spacing: 5) {
-                if message.isShellOutput {
-                    Text("💻").accessibilityHidden(true)
-                } else {
-                    AIProviderIdentityIcon(iconUrl: aiProviderIconUrl)
-                        .background {
-                            if colorScheme == .dark, aiProviderIconUrl != nil {
-                                RoundedRectangle(cornerRadius: 5)
-                                    .fill(QuartetTheme.secondaryText.opacity(0.66))
-                            }
-                        }
-                }
-                Text(message.isShellOutput ? "Shell" : aiProviderName)
-                    .font(.chat(.detail, weight: .semibold))
+                Text("💻").accessibilityHidden(true)
+                Text("Shell").font(.chat(.detail, weight: .semibold))
             }
-            ChatMessageDuration(startedAt: bodyStartedAt, endedAt: message.finishedAt, live: !message.isFinished)
-            if !message.isFinished {
-                StreamingDot(color: QuartetTheme.accent)
-            }
-            if message.isFinished, let timestamp = message.timestamp {
-                Text(chatTimeLabel(timestamp)).font(.chat(.compact))
-            }
+            timing
             if message.isFinished, !message.content.isEmpty {
                 Button {
                     showsTextSelection = true
@@ -247,9 +277,20 @@ struct AssistantMessageCard: View {
         .foregroundStyle(QuartetTheme.secondaryText)
     }
 
+    private var replyDetails: String {
+        var parts: [String] = []
+        if let bodyStartedAt, bodyStartedAt > 0, let finishedAt = message.finishedAt, finishedAt >= bodyStartedAt {
+            parts.append(ChatViewModel.formatDuration(finishedAt - bodyStartedAt))
+        }
+        if let timestamp = message.timestamp {
+            parts.append(chatTimeLabel(timestamp))
+        }
+        return parts.joined(separator: " · ")
+    }
+
     private var shellReply: some View {
         VStack(alignment: .leading, spacing: 12) {
-            metadata
+            shellMetadata
             Divider().overlay(QuartetTheme.divider.opacity(0.7))
             images
             if !message.content.isEmpty {
@@ -346,7 +387,7 @@ struct AIProviderIdentityIcon: View {
                 return
             }
             guard let client = try? appModel.apiClient() else { return }
-            // 同一个 AI 提供商的头像会出现在每条 assistant 消息上，交给共享缓存去重：
+            // 多轮回复可能复用同一个 AI 提供商头像，交给共享缓存去重：
             // 命中直接同步返回，未命中时多条消息也只合并成一个请求。
             image = try? await ChatImageLoader.shared.image(
                 path: iconUrl,
@@ -572,6 +613,8 @@ struct ChatReplyProcess {
     var failures = 0
     var incomplete = 0
     var phase: Phase?
+    var startedAt: Int64?
+    var finishedAt: Int64?
 
     var title: String {
         switch phase {
@@ -585,12 +628,14 @@ struct ChatReplyProcess {
 
 enum ChatTimelineRow: Identifiable {
     case message(ChatMessage, showThinking: Bool)
+    case provider(messageID: String, name: String?, iconUrl: String?)
     case tools([ChatMessage])
     case process(ChatReplyProcess, expanded: Bool)
 
     var id: String {
         switch self {
         case .message(let message, _): message.id
+        case .provider(let messageID, _, _): "provider:\(messageID)"
         case .tools(let tools): tools[0].id
         case .process(let process, _): "process:\(process.messageIDs[0])"
         }
@@ -599,6 +644,7 @@ enum ChatTimelineRow: Identifiable {
     func contains(messageID: String) -> Bool {
         switch self {
         case .message(let message, _): message.id == messageID
+        case .provider: false
         case .tools(let tools): tools.contains { $0.id == messageID }
         case .process(let process, let expanded): !expanded && process.messageIDs.contains(messageID)
         }
@@ -616,14 +662,21 @@ enum ChatTimelineRow: Identifiable {
         return start
     }
 
-    static func project(_ messages: [ChatMessage], openProcesses: Set<String>) -> (rows: [Self], hasLiveProcess: Bool) {
+    static func project(
+        _ messages: [ChatMessage],
+        openProcesses: Set<String>,
+        hasUnloadedEarlier: Bool,
+        activeRoundStartedAt: Int64?
+    ) -> (rows: [Self], hasLiveProcess: Bool) {
         var rows: [Self] = []
         var turn: [ChatMessage] = []
         var turnSessionID: String?
+        var mayStartMidTurn = hasUnloadedEarlier
         for message in messages {
             let changesSession = message.kind != .system && turnSessionID != message.sourceSessionID
             if message.kind == .user || changesSession {
-                _ = appendTurn(turn, to: &rows, openProcesses: openProcesses)
+                _ = appendTurn(turn, to: &rows, openProcesses: openProcesses, mayStartMidTurn: mayStartMidTurn)
+                if !message.isRoundHeadPinned, message.kind == .user || !turn.isEmpty { mayStartMidTurn = false }
                 turn = []
             }
             if message.kind == .user {
@@ -635,13 +688,30 @@ enum ChatTimelineRow: Identifiable {
                 turnSessionID = message.sourceSessionID
             }
         }
-        let hasLiveProcess = appendTurn(turn, to: &rows, openProcesses: openProcesses)
+        let hasLiveProcess = appendTurn(
+            turn, to: &rows, openProcesses: openProcesses,
+            mayStartMidTurn: mayStartMidTurn, activeRoundStartedAt: activeRoundStartedAt
+        )
         return (rows, hasLiveProcess)
     }
 
-    private static func appendTurn(_ turn: [ChatMessage], to rows: inout [Self], openProcesses: Set<String>) -> Bool {
+    private static func appendTurn(
+        _ turn: [ChatMessage],
+        to rows: inout [Self],
+        openProcesses: Set<String>,
+        mayStartMidTurn: Bool,
+        activeRoundStartedAt: Int64? = nil
+    ) -> Bool {
         var process = ChatReplyProcess()
+        var firstReply: ChatMessage?
+        var provider: ChatMessage?
+        var firstReplyHasStart = false
+        var lastActivityHasEnd = false
+        var startedAt = Int64.max
+        var finishedAt: Int64 = 0
         for message in turn {
+            let activityStart: Int64?
+            let activityEnd: Int64?
             switch message.kind {
             case .tool:
                 process.messageIDs.append(message.id)
@@ -652,25 +722,60 @@ enum ChatTimelineRow: Identifiable {
                 case .placeholder: process.incomplete += 1
                 case .success: break
                 }
+                activityStart = message.toolStartedAt
+                activityEnd = message.finishedAt
             case .thought:
                 process.messageIDs.append(message.id)
                 process.thoughts += 1
                 if !message.isFinished { process.phase = .thinking }
+                activityStart = message.thinkingStartedAt ?? message.timestamp
+                activityEnd = message.finishedAt ?? message.thinkingFinishedAt
             case .assistant:
-                if message.thinkingContent?.isEmpty == false {
+                guard !message.isShellOutput else { continue }
+                let hasBody = message.content.contains { !$0.isWhitespace } || !message.imagePaths.isEmpty
+                let hasThought = message.thinkingContent?.isEmpty == false
+                if hasThought {
                     process.messageIDs.append(message.id)
                     process.thoughts += 1
                 }
                 if !message.isFinished { process.phase = .replying }
+                guard hasBody || hasThought || !message.isFinished else { continue }
+                activityStart = message.timestamp ?? message.thinkingStartedAt
+                activityEnd = message.finishedAt ?? (hasBody ? nil : message.thinkingFinishedAt)
             case .user, .system:
-                break
+                continue
+            }
+
+            if firstReply == nil {
+                firstReply = message
+                firstReplyHasStart = (activityStart ?? 0) > 0
+            }
+            if provider == nil, message.aiProviderDisplayName != nil || message.aiProviderIconUrl != nil {
+                provider = message
+            }
+            if let activityStart, activityStart > 0 {
+                startedAt = min(startedAt, activityStart)
+            }
+            lastActivityHasEnd = (activityEnd ?? 0) > 0
+            if let activityEnd {
+                finishedAt = max(finishedAt, activityEnd)
             }
         }
 
+        // A single span counts overlapping tools once. Wait for the round
+        // head before showing a total for a partially loaded conversation.
+        let live = process.phase != nil || activeRoundStartedAt.map { startedAt >= $0 } == true
+        if !mayStartMidTurn, firstReplyHasStart, live || (lastActivityHasEnd && finishedAt >= startedAt) {
+            process.startedAt = startedAt
+            process.finishedAt = live ? nil : finishedAt
+        }
         let firstActivity = process.messageIDs.first
         let expanded = process.messageIDs.contains(where: openProcesses.contains)
         var tools: [ChatMessage] = []
         for message in turn {
+            if message.id == firstReply?.id {
+                rows.append(.provider(messageID: message.id, name: provider?.aiProviderDisplayName, iconUrl: provider?.aiProviderIconUrl))
+            }
             if message.id == firstActivity { rows.append(.process(process, expanded: expanded)) }
             if message.kind == .tool {
                 if expanded { tools.append(message) }
@@ -715,6 +820,14 @@ struct ReplyProcessDisclosure: View {
                     ProgressView().controlSize(.mini).tint(QuartetTheme.secondaryText)
                 }
                 Text(process.title).lineLimit(1)
+                if let startedAt = process.startedAt {
+                    HStack(spacing: 4) {
+                        Text("总耗时".localizedForApp)
+                        ChatMessageDuration(startedAt: startedAt, endedAt: process.finishedAt, live: process.finishedAt == nil)
+                    }
+                    .fixedSize()
+                    .accessibilityElement(children: .combine)
+                }
                 Text(counts).lineLimit(1).layoutPriority(-1)
                 if process.failures > 0 {
                     Text(AppLanguage.localizedFormat("%lld 次失败", Int64(process.failures)))
