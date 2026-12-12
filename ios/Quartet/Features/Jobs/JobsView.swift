@@ -8,7 +8,7 @@ struct JobsView: View {
         case stats
         case settings
         case graphLaunch
-        case job(ChatRoute)
+        case job(ChatRoute, returnsToTaskList: Bool = false)
         case jobDetail(JobSummary)
         case taskPush(TaskPushDestination)
     }
@@ -100,7 +100,7 @@ struct JobsView: View {
                         }
                         .quartetNavigationTitle("创建 Graph Workflow 任务")
                         .quartetPlainNavigationBackButton()
-                    case .job(let route):
+                    case .job(let route, _):
                         if route.summary.mode == "graph", route.targetSessionID == nil {
                             GraphRunView(summary: route.summary)
                         } else {
@@ -138,7 +138,7 @@ struct JobsView: View {
             switch previous.first {
             case .taskPush(let destination):
                 model.dismissTaskPushDestination(destination)
-            case .graphLaunch, .job:
+            case .job(_, returnsToTaskList: true):
                 if shouldRestoreTaskList, current.isEmpty { presentsTaskList = true }
             default:
                 break
@@ -165,11 +165,9 @@ struct JobsView: View {
             }
             .ignoresSafeArea(.container, edges: .bottom)
             .background(QuartetTheme.canvas)
-            .quartetNavigationTitle("对话")
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    TaskListToolbarButton { presentsTaskList = true }
-                        .disabled(activeHomeSelection?.isCreating == true)
+                    connectionStatusButton
                 }
                 .sharedBackgroundVisibility(.hidden)
                 ToolbarItem(placement: .topBarTrailing) {
@@ -179,10 +177,6 @@ struct JobsView: View {
                         homeSelection = HomeSelection(scope: scope)
                     }
                     .disabled(homeScope == nil || activeHomeSelection?.isCreating == true)
-                }
-                .sharedBackgroundVisibility(.hidden)
-                ToolbarItem(placement: .topBarTrailing) {
-                    homeMenu
                 }
                 .sharedBackgroundVisibility(.hidden)
             }
@@ -219,14 +213,29 @@ struct JobsView: View {
                     forgetHomeChat(jobID: chat.route.summary.id, in: selection.scope)
                     model.present(error)
                 }
-            )
+            ) {
+                homeActions
+            }
             .id(selection.id)
             .onAppear {
                 if homeSelection?.id == selection.id {
                     homeSelection?.chat?.initialDetail = nil
                 }
             }
-        } else if let selection = activeHomeSelection {
+        } else {
+            homeWithoutConversation
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    homeActions
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 16)
+                }
+                .quartetNavigationTitle("对话")
+        }
+    }
+
+    @ViewBuilder
+    private var homeWithoutConversation: some View {
+        if let selection = activeHomeSelection {
             NewConversationView(
                 workspaceID: selection.scope.workspaceID,
                 creating: homeSelectionBinding(for: selection, at: \.isCreating),
@@ -376,8 +385,39 @@ struct JobsView: View {
         )
     }
 
-    private var homeMenu: some View {
+    private var connectionStatusButton: some View {
         let status = DashboardConnectionStatus(state: model.connectionState, isRefreshing: model.isRefreshing)
+        return Button {
+            quartetDismissKeyboard()
+            presentsConnectionStatus = true
+        } label: {
+            ConnectionStatusIcon(status: status.connection)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("连接状态")
+        .accessibilityValue(status.accessibilityValue)
+        .accessibilityIdentifier("connection-status-button")
+    }
+
+    private var homeActions: some View {
+        HStack(spacing: 0) {
+            Group {
+                TaskListToolbarButton { presentsTaskList = true }
+
+                toolbarButton("创建 Graph Workflow 任务", icon: "point.3.connected.trianglepath.dotted", identifier: "new-graph-workflow-button") {
+                    quartetDismissKeyboard()
+                    path.append(.graphLaunch)
+                }
+            }
+            .disabled(activeHomeSelection?.isCreating == true)
+
+            homeMenu
+        }
+    }
+
+    private var homeMenu: some View {
         let canBrowseDirectory = model.can("file.read")
         let canOpenTerminal = model.can("terminal.open")
         return Menu {
@@ -424,14 +464,6 @@ struct JobsView: View {
                 Label("设置", systemImage: "slider.horizontal.3")
             }
             .accessibilityIdentifier("home-menu-settings")
-
-            Section {
-                Button { presentsConnectionStatus = true } label: {
-                    Label("连接状态", systemImage: "link")
-                }
-                .accessibilityValue(status.accessibilityValue)
-                .accessibilityIdentifier("connection-status-button")
-            }
         } label: {
             toolbarIcon("ellipsis")
         }
@@ -541,7 +573,6 @@ struct TaskListSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Binding var showsOnlyActiveJobs: Bool
     let onSelectJob: (JobSummary) -> Void
-    let onStartGraph: () -> Void
     let onJobDeleted: (JobSummary) -> Void
 
     @State private var actionPresentation: JobActionPresentation?
@@ -620,14 +651,6 @@ struct TaskListSheet: View {
         .task(id: model.connectionState.isConnected) {
             guard model.connectionState.isConnected else { return }
             await model.refreshAIProviderCatalog()
-        }
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                toolbarButton("创建 Graph Workflow 任务", icon: "point.3.connected.trianglepath.dotted", identifier: "new-graph-workflow-button") {
-                    onStartGraph()
-                }
-            }
-            .sharedBackgroundVisibility(.hidden)
         }
     }
 

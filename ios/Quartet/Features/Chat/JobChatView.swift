@@ -48,7 +48,7 @@ private enum ChatTimelineWindow {
     static let earlierSentinelHeight: CGFloat = 1
 }
 
-struct JobChatView: View {
+struct JobChatView<HomeActions: View>: View {
     private struct StreamRequest: Equatable {
         let jobID: String
         let connectionRevision: UInt64
@@ -59,6 +59,7 @@ struct JobChatView: View {
     @Environment(\.taskListChatID) private var taskListChatID
     @StateObject private var chat: ChatViewModel
     let route: ChatRoute
+    private let homeActions: HomeActions
     private let openHomeJobDetails: ((JobSummary) -> Void)?
     private let onJobUnavailable: ((APIError) -> Void)?
     @State private var initialDetail: JobDetail?
@@ -118,9 +119,11 @@ struct JobChatView: View {
         initialDetail: JobDetail? = nil,
         chat: ChatViewModel? = nil,
         openHomeJobDetails: ((JobSummary) -> Void)? = nil,
-        onJobUnavailable: ((APIError) -> Void)? = nil
+        onJobUnavailable: ((APIError) -> Void)? = nil,
+        @ViewBuilder homeActions: () -> HomeActions = { EmptyView() }
     ) {
         self.route = route
+        self.homeActions = homeActions()
         self.openHomeJobDetails = openHomeJobDetails
         self.onJobUnavailable = onJobUnavailable
         _chat = StateObject(wrappedValue: chat ?? ChatViewModel())
@@ -134,6 +137,7 @@ struct JobChatView: View {
         Group {
             if openHomeJobDetails != nil {
                 chatContent
+                    .quartetNavigationTitle(Text(verbatim: chatTitle), accessibilityIdentifier: "home-conversation-title")
             } else {
                 chatContent
                     .ignoresSafeArea(.container, edges: .bottom)
@@ -348,12 +352,8 @@ struct JobChatView: View {
     private var chatContent: some View {
         VStack(spacing: 0) {
             if openHomeJobDetails != nil {
-                HStack(spacing: 8) {
-                    Text(chatTitle)
-                        .font(.quartet(.regular, weight: .semibold))
-                        .lineLimit(1)
-                        .accessibilityAddTraits(.isHeader)
-                        .accessibilityIdentifier("home-conversation-title")
+                HStack(spacing: 0) {
+                    homeActions
                     Spacer(minLength: 0)
                     jobActions
                 }
@@ -375,7 +375,8 @@ struct JobChatView: View {
             WorkspaceDirectoryToolbarButton(
                 workspaceTitle: workspaceName ?? route.summary.workspaceId ?? "工作空间".localizedForApp,
                 workspaceRoot: workspaceWorkdir,
-                identifier: "chat-workspace-files"
+                identifier: "chat-workspace-files",
+                width: openHomeJobDetails == nil ? 30 : 44
             )
             Group {
                 if let openHomeJobDetails {

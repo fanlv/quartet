@@ -17,6 +17,7 @@ export function PanelDialog({ title, onClose, onEscape = onClose, headerActions,
   const titleId = useId();
   const overlayRef = useRef<HTMLDivElement>(null);
   const modalRef = useRef<HTMLDivElement>(null);
+  const pressedBackdropRef = useRef(false);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
 
   useLayoutEffect(() => {
@@ -72,7 +73,11 @@ export function PanelDialog({ title, onClose, onEscape = onClose, headerActions,
       ref={overlayRef}
       data-keyboard-open={keyboardOpen || undefined}
       data-testid={testId && `${testId}-overlay`}
-      onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}
+      onPointerDown={(event) => { pressedBackdropRef.current = event.target === event.currentTarget; }}
+      onClick={(event) => {
+        // Selecting text can start inside the dialog and release over the backdrop.
+        if (pressedBackdropRef.current && event.target === event.currentTarget) onClose();
+      }}
     >
       <div
         className={className ? `panel-dialog ${className}` : 'panel-dialog'}

@@ -241,6 +241,8 @@
     },
     "deepThinking": "深度思考",
     "assistant": "助手",
+    "selectResponseText": "选择回复文本",
+    "selectText": "选择文本",
     "replyProcess": {
       "title": "执行过程",
       "elapsed": "总耗时",

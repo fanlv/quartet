@@ -40,8 +40,29 @@ final class QuartetUITests: XCTestCase {
         let workspaceFooter = app.buttons["workspace-footer"]
         XCTAssertTrue(workspaceFooter.isHittable)
         XCTAssertFalse(app.navigationBars.buttons["home-workspace-selector"].exists)
-        let homeMenu = app.navigationBars.buttons["home-more-menu"]
-        XCTAssertTrue(homeMenu.exists)
+        let homeBar = app.navigationBars["对话"]
+        let connectionStatus = homeBar.buttons["connection-status-button"]
+        let newConversation = homeBar.buttons["new-conversation-button"]
+        XCTAssertTrue(connectionStatus.exists)
+        XCTAssertTrue(newConversation.exists)
+        XCTAssertEqual(homeBar.buttons.count, 2)
+        XCTAssertLessThan(connectionStatus.frame.midX, newConversation.frame.midX)
+
+        let taskList = app.buttons["task-list-button"]
+        let workflow = app.buttons["new-graph-workflow-button"]
+        let homeMenu = app.buttons["home-more-menu"]
+        for button in [taskList, workflow, homeMenu] {
+            XCTAssertTrue(button.isHittable)
+            XCTAssertGreaterThanOrEqual(button.frame.minY, homeBar.frame.maxY - 1)
+            XCTAssertEqual(button.frame.midY, taskList.frame.midY, accuracy: 1)
+        }
+        workflow.tap()
+        let workflowBack = app.navigationBars["创建 Graph Workflow 任务"].buttons["返回"]
+        XCTAssertTrue(workflowBack.waitForExistence(timeout: 3))
+        workflowBack.tap()
+        XCTAssertTrue(workflow.waitForExistence(timeout: 3))
+        XCTAssertFalse(app.navigationBars["任务列表"].exists)
+
         XCTAssertFalse(app.buttons["new-task-configuration"].exists)
         XCTAssertTrue(app.buttons["stats-system-summary"].exists)
         XCTAssertFalse(app.staticTexts["优化 iOS 交互体验"].exists)
@@ -49,7 +70,7 @@ final class QuartetUITests: XCTestCase {
         let listBar = app.navigationBars["任务列表"]
         XCTAssertFalse(listBar.buttons["connection-status-button"].exists)
         XCTAssertFalse(listBar.buttons["stats-system-summary"].exists)
-        XCTAssertTrue(listBar.buttons["new-graph-workflow-button"].exists)
+        XCTAssertFalse(listBar.buttons["new-graph-workflow-button"].exists)
         XCTAssertFalse(app.buttons["dashboard-new-conversation"].exists)
         XCTAssertFalse(app.buttons["jobs-push-messages"].exists)
         XCTAssertFalse(app.searchFields.firstMatch.exists)
@@ -79,7 +100,8 @@ final class QuartetUITests: XCTestCase {
         homeMenu.tap()
         XCTAssertTrue(app.buttons["new-task-workspace-files"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.buttons["new-task-terminal"].exists)
-        app.buttons["connection-status-button"].tap()
+        homeBar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        connectionStatus.tap()
         XCTAssertTrue(app.navigationBars["连接状态"].waitForExistence(timeout: 2))
         XCTAssertTrue(app.staticTexts["连接正常"].exists)
     }
@@ -102,18 +124,26 @@ final class QuartetUITests: XCTestCase {
         launchDashboard()
 
         XCTAssertTrue(app.buttons["home-more-menu"].exists)
-        XCTAssertTrue(app.staticTexts["home-conversation-title"].waitForExistence(timeout: 5))
-        XCTAssertEqual(app.staticTexts["home-conversation-title"].label, "优化 iOS 交互体验")
+        let homeBar = app.navigationBars["优化 iOS 交互体验"]
+        let title = homeBar.staticTexts["home-conversation-title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        XCTAssertEqual(title.label, "优化 iOS 交互体验")
+        XCTAssertEqual(homeBar.buttons.count, 2)
         XCTAssertFalse(app.descendants(matching: .any)["main-tab-bar"].exists)
         XCTAssertFalse(app.tabBars.firstMatch.exists)
         XCTAssertTrue(app.textFields["chat-composer"].exists)
         XCTAssertTrue(app.buttons["chat-send"].isHittable)
         let timeline = app.scrollViews["chat-timeline"]
-        let header = app.staticTexts["home-conversation-title"]
+        let homeActions = app.buttons["task-list-button"]
+        for identifier in ["chat-terminal", "chat-workspace-files", "home-job-details"] {
+            let button = app.buttons[identifier]
+            XCTAssertTrue(button.isHittable)
+            XCTAssertEqual(button.frame.midY, homeActions.frame.midY, accuracy: 1)
+        }
         let firstUserMessage = app.descendants(matching: .any)["chat-message-preview-user"]
         XCTAssertTrue(timeline.exists)
         XCTAssertTrue(firstUserMessage.exists)
-        let firstMessageTopGap = firstUserMessage.frame.minY - header.frame.maxY
+        let firstMessageTopGap = firstUserMessage.frame.minY - homeActions.frame.maxY
         if firstMessageTopGap >= 44 {
             let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
             attachment.name = "聊天页首条消息顶部间距"
@@ -123,7 +153,7 @@ final class QuartetUITests: XCTestCase {
         XCTAssertLessThan(
             firstMessageTopGap,
             44,
-            "内容不足一屏时，第一条用户消息上方不应留出大片空白；header=\(header.frame)，message=\(firstUserMessage.frame)"
+            "内容不足一屏时，第一条用户消息上方不应留出大片空白；actions=\(homeActions.frame)，message=\(firstUserMessage.frame)"
         )
         XCTAssertTrue(app.staticTexts["已完成第一轮检查。运行状态和操作反馈都已同步。"].exists)
         XCTAssertTrue(app.staticTexts["TraeCode"].exists)
@@ -183,10 +213,10 @@ final class QuartetUITests: XCTestCase {
         XCTAssertTrue(app.buttons["new-conversation-button"].waitForExistence(timeout: 5))
         openRunningChat()
 
-        let header = app.staticTexts["home-conversation-title"]
+        let homeActions = app.buttons["task-list-button"]
         let timeline = app.scrollViews["chat-timeline"]
         let firstUserMessage = app.descendants(matching: .any)["chat-message-preview-user"]
-        XCTAssertTrue(header.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars.staticTexts["home-conversation-title"].waitForExistence(timeout: 5))
         XCTAssertTrue(timeline.exists)
         XCTAssertTrue(firstUserMessage.exists)
 
@@ -196,7 +226,7 @@ final class QuartetUITests: XCTestCase {
             timeline.swipeDown()
         }
 
-        let firstMessageTopGap = firstUserMessage.frame.minY - header.frame.maxY
+        let firstMessageTopGap = firstUserMessage.frame.minY - homeActions.frame.maxY
         let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         attachment.name = "长对话首条消息顶部间距"
         attachment.lifetime = .keepAlways
@@ -205,7 +235,7 @@ final class QuartetUITests: XCTestCase {
         XCTAssertLessThan(
             firstMessageTopGap,
             44,
-            "长对话滚到顶部后，第一条用户消息应贴近导航栏；header=\(header.frame)，message=\(firstUserMessage.frame)"
+            "长对话滚到顶部后，第一条用户消息应贴近导航栏下方的按钮；actions=\(homeActions.frame)，message=\(firstUserMessage.frame)"
         )
     }
 
@@ -349,7 +379,7 @@ final class QuartetUITests: XCTestCase {
 
         for _ in 0..<3 {
             app.buttons["home-job-details"].tap()
-            XCTAssertTrue(app.navigationBars["优化 iOS 交互体验"].waitForExistence(timeout: 5))
+            XCTAssertTrue(app.navigationBars["优化 iOS 交互体验"].buttons["返回"].waitForExistence(timeout: 5))
             XCTAssertFalse(app.buttons["home-more-menu"].exists)
 
             let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5))

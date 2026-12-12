@@ -18,6 +18,7 @@ import { FileViewer } from './FileViewer/FileViewer';
 import { FileTypeIcon } from './FileTypeIcon';
 import { ImageViewer } from './ImageViewer';
 import { MermaidDiagram } from './MermaidDiagram';
+import { PanelDialog } from './PanelDialog';
 import './MessageItem.css';
 
 const FileViewerContext = createContext<{
@@ -379,7 +380,7 @@ function CopyMessageButton({ content }: { content: string }) {
   }, [content]);
 
   return (
-    <button className="assistant-copy-btn" onClick={handleCopy} title="复制">
+    <button className="message-action-btn" onClick={handleCopy} title="复制">
       {copied ? (
         <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2">
           <polyline points="20 6 9 17 4 12" />
@@ -391,6 +392,35 @@ function CopyMessageButton({ content }: { content: string }) {
         </svg>
       )}
     </button>
+  );
+}
+
+function SelectResponseTextButton({ content }: { content: string }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const label = t('chat.selectResponseText');
+
+  return (
+    <>
+      <button
+        type="button"
+        className="message-action-btn"
+        aria-label={label}
+        aria-haspopup="dialog"
+        title={label}
+        onClick={() => setOpen(true)}
+      >
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+          <path d="M7 3h2a3 3 0 0 1 3 3v12a3 3 0 0 0 3 3h2M17 3h-2a3 3 0 0 0-3 3M7 21h2a3 3 0 0 0 3-3" />
+        </svg>
+      </button>
+      {open && createPortal(
+        <PanelDialog title={t('chat.selectText')} onClose={() => setOpen(false)} className="assistant-text-selection-dialog">
+          <textarea className="assistant-text-selection" aria-label={label} value={content} readOnly />
+        </PanelDialog>,
+        document.body,
+      )}
+    </>
   );
 }
 
@@ -452,8 +482,13 @@ function AssistantMessageContent({ message, showThinking }: { message: Assistant
         endedAt={message.finishedAt}
         variant="assistant"
       />
-      {timeStr && !isStreaming && <span className="message-timestamp assistant-timestamp">{timeStr}</span>}
-      {!isStreaming && copyText && <CopyMessageButton content={copyText} />}
+      {!isStreaming && (
+        <>
+          {timeStr && <span className="message-timestamp assistant-timestamp">{timeStr}</span>}
+          <SelectResponseTextButton content={message.content} />
+          <CopyMessageButton content={copyText} />
+        </>
+      )}
     </div>
   );
 

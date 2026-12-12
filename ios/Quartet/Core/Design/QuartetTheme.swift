@@ -687,7 +687,11 @@ extension View {
     /// Keeps navigation titles on the same typeface and size as the dashboard's
     /// workspace title while retaining a real navigation title for accessibility.
     func quartetNavigationTitle(_ title: String) -> some View {
-        modifier(QuartetNavigationTitleModifier(title: title))
+        quartetNavigationTitle(Text(LocalizedStringKey(title)))
+    }
+
+    func quartetNavigationTitle(_ title: Text, accessibilityIdentifier: String? = nil) -> some View {
+        modifier(QuartetNavigationTitleModifier(title: title, accessibilityIdentifier: accessibilityIdentifier))
     }
 
     func quartetPlainNavigationBackButton() -> some View {
@@ -722,19 +726,21 @@ private struct QuartetAdaptiveSegmentedPickerModifier: ViewModifier {
 }
 
 private struct QuartetNavigationTitleModifier: ViewModifier {
-    let title: String
+    let title: Text
+    let accessibilityIdentifier: String?
 
     func body(content: Content) -> some View {
         content
-            .navigationTitle(Text(LocalizedStringKey(title)))
+            .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .principal) {
-                    Text(LocalizedStringKey(title))
+                    title
                         .font(.quartet(.regular, weight: .semibold))
                         .foregroundStyle(QuartetTheme.primaryText)
                         .lineLimit(1)
                         .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier(accessibilityIdentifier ?? "", isEnabled: accessibilityIdentifier != nil)
                 }
             }
     }

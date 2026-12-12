@@ -6,6 +6,7 @@ struct WorkspaceDirectoryToolbarButton: View {
     let workspaceTitle: String
     let workspaceRoot: String?
     let identifier: String
+    var width: CGFloat = 30
 
     @State private var presentsDirectory = false
 
@@ -16,7 +17,7 @@ struct WorkspaceDirectoryToolbarButton: View {
             Image(systemName: "folder")
                 .font(.quartet(.regular, weight: .semibold))
                 .foregroundStyle(QuartetTheme.accent)
-                .frame(width: 30, height: 44)
+                .frame(width: width, height: 44)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

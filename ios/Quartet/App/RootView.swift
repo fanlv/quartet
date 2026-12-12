@@ -132,11 +132,6 @@ extension EnvironmentValues {
 }
 
 private struct MainView: View {
-    private enum TaskListSelection {
-        case job(JobSummary)
-        case graphLaunch
-    }
-
     @EnvironmentObject private var model: AppModel
     @Environment(\.scenePhase) private var scenePhase
     @Binding var presentsTaskList: Bool
@@ -147,7 +142,7 @@ private struct MainView: View {
     @State private var homeRestoreAttempt: UInt = 0
     @State private var workspacePickerRequest: ConversationWorkspacePickerRequest?
     @State private var returningDirectlyHome = false
-    @State private var taskListSelection: (selection: TaskListSelection, connectionRevision: UInt64)?
+    @State private var taskListSelection: (job: JobSummary, connectionRevision: UInt64)?
     @State private var taskListChatID: String?
     @State private var showsOnlyActiveJobs = false
 
@@ -192,10 +187,9 @@ private struct MainView: View {
                     if job.id == taskListChatID, job.mode != "graph" {
                         presentsTaskList = false
                     } else {
-                        selectFromTaskList(.job(job))
+                        selectFromTaskList(job)
                     }
                 },
-                onStartGraph: { selectFromTaskList(.graphLaunch) },
                 onJobDeleted: taskListJobDeleted
             )
         }
@@ -261,9 +255,9 @@ private struct MainView: View {
         openJobsPath([])
     }
 
-    private func selectFromTaskList(_ selection: TaskListSelection) {
+    private func selectFromTaskList(_ job: JobSummary) {
         // Open the new destination after the sheet has dismissed.
-        taskListSelection = (selection, model.connectionRevision)
+        taskListSelection = (job, model.connectionRevision)
         presentsTaskList = false
     }
 
@@ -276,25 +270,21 @@ private struct MainView: View {
             return
         }
         guard selection.connectionRevision == model.connectionRevision else { return }
-        switch selection.selection {
-        case .graphLaunch:
-            openJobsPath([.graphLaunch])
-        case .job(let job):
-            let route = JobsView.chatRoute(for: job)
-            if (job.mode == "interactive" || job.mode == nil),
-               let workspaceID = job.workspaceId, model.workspaces.contains(where: { $0.id == workspaceID }),
-               let account = model.conversationHomeAccount {
-                let scope = JobsView.HomeScope(account: account, workspaceID: workspaceID)
-                if homeSelection?.scope != scope || homeSelection?.jobID != job.id {
-                    model.rememberConversationHomeWorkspace(workspaceID)
-                    homeWorkspaceOverride = scope
-                    homeSelection = JobsView.homeChatSelection(route, in: scope, model: model)
-                }
-                openJobsPath([])
-                Task { await model.reloadJobs() }
-            } else {
-                openJobsPath([.job(route)])
+        let job = selection.job
+        let route = JobsView.chatRoute(for: job)
+        if (job.mode == "interactive" || job.mode == nil),
+           let workspaceID = job.workspaceId, model.workspaces.contains(where: { $0.id == workspaceID }),
+           let account = model.conversationHomeAccount {
+            let scope = JobsView.HomeScope(account: account, workspaceID: workspaceID)
+            if homeSelection?.scope != scope || homeSelection?.jobID != job.id {
+                model.rememberConversationHomeWorkspace(workspaceID)
+                homeWorkspaceOverride = scope
+                homeSelection = JobsView.homeChatSelection(route, in: scope, model: model)
             }
+            openJobsPath([])
+            Task { await model.reloadJobs() }
+        } else {
+            openJobsPath([.job(route, returnsToTaskList: true)])
         }
     }
 

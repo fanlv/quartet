@@ -242,6 +242,8 @@
     },
     "deepThinking": "Deep thinking",
     "assistant": "Assistant",
+    "selectResponseText": "Select Response Text",
+    "selectText": "Select Text",
     "replyProcess": {
       "title": "Execution details",
       "elapsed": "Total time",

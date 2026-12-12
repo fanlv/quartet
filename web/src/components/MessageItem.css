@@ -162,13 +162,13 @@
 }
 
 /* Keep the gutter clean; reveal the copy button on message hover. */
-.user-meta-row .assistant-copy-btn {
+.user-meta-row .message-action-btn {
   opacity: 0;
   transition: opacity 0.2s, color 0.2s, background 0.2s, border-color 0.2s;
 }
 
-.user-message:hover .user-meta-row .assistant-copy-btn,
-.user-meta-row .assistant-copy-btn:focus-visible {
+.user-message:hover .user-meta-row .message-action-btn,
+.user-meta-row .message-action-btn:focus-visible {
   opacity: 1;
 }
 
@@ -314,7 +314,7 @@
   font-weight: 600;
 }
 
-.assistant-copy-btn {
+.message-action-btn {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -327,10 +327,39 @@
   transition: all 0.2s;
 }
 
-.assistant-copy-btn:hover {
+.message-action-btn:hover {
   color: #46564b;
   background: #edf3ee;
   border-color: #dbe4dd;
+}
+
+.assistant-text-selection {
+  flex: 1;
+  min-height: 0;
+  padding: 14px 22px max(14px, env(safe-area-inset-bottom));
+  border: 0;
+  border-radius: 0 0 var(--radius-sheet) var(--radius-sheet);
+  background: transparent;
+  color: var(--fg);
+  font-size: var(--text-compact-input);
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+  resize: none;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.assistant-text-selection:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+@media (min-width: 769px) {
+  .panel-dialog.assistant-text-selection-dialog {
+    width: 760px;
+    height: 540px;
+  }
 }
 
 .assistant-reply {
@@ -364,11 +393,11 @@
   margin-left: 0;
 }
 
-.assistant-reply-meta .assistant-copy-btn {
+.assistant-reply-meta .message-action-btn {
   padding: 2px;
 }
 
-.assistant-reply-meta .assistant-copy-btn:focus-visible {
+.assistant-reply-meta .message-action-btn:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
@@ -400,9 +429,23 @@
 }
 
 @media (pointer: coarse) {
-  .assistant-reply-meta .assistant-copy-btn {
+  :is(.assistant-reply-meta, .assistant-bubble-header) .message-action-btn {
     min-width: 44px;
     min-height: 44px;
+  }
+}
+
+@media (max-width: 480px) and (pointer: coarse) {
+  .assistant-reply {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .assistant-reply-meta {
+    justify-self: start;
+  }
+
+  .assistant-bubble-header {
+    flex-wrap: wrap;
   }
 }
 

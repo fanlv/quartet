@@ -456,6 +456,7 @@ struct GraphWorkflowLaunchView: View {
     private func load() async {
         loading = true
         defer { loading = false }
+        guard !appModel.isRunningUITests else { return }
         do {
             aiProviderPreferences = try await appModel.aiProviderPreferences()
         } catch is CancellationError {
