@@ -4,7 +4,7 @@
 .codex-accounts h4 { font-size: var(--text-body); overflow-wrap: anywhere; }
 .codex-accounts-heading, .codex-account-dialog-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .codex-accounts-heading { flex-wrap: wrap; }
-.codex-accounts button:where(:not(.usage-tip-anchor)) { font: inherit; font-size: var(--text-control); font-weight: 600; border: 1px solid var(--border-strong); border-radius: var(--radius-control); background: var(--surface); color: inherit; padding: 5px 11px; cursor: pointer; min-height: 34px; }
+.codex-accounts button:where(:not(.usage-tip-anchor)) { font: inherit; font-size: var(--text-control); font-weight: 600; border: 1px solid var(--border-strong); border-radius: var(--radius-control); background: var(--surface); color: inherit; padding: 5px 11px; cursor: pointer; min-height: var(--compact-control-height); }
 .codex-accounts button:not(:disabled):hover { border-color: var(--accent); }
 .codex-accounts button:disabled { opacity: .5; cursor: default; }
 .codex-accounts :is(button, input, textarea, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
@@ -175,14 +175,12 @@ details.codex-account-error[open] { padding-bottom: 10px; }
 }
 .codex-reset-card strong { flex: 1; font-weight: 600; font-variant-numeric: tabular-nums; }
 .codex-reset-card button { align-self: flex-start; margin-top: 4px; color: var(--accent-deep); }
-.codex-account-dialog { box-sizing: border-box; width: min(540px, calc(100vw - 28px)); max-height: calc(100dvh - 40px); margin: auto; padding: 22px; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--canvas); color: var(--fg); overflow-y: auto; }
+.codex-account-dialog { box-sizing: border-box; width: min(540px, calc(100vw - 28px)); max-height: calc(100dvh - 26px); margin: auto; padding: 16px; border: 1px solid var(--border-strong); border-radius: var(--radius-card); background: var(--surface); color: var(--fg); overflow-y: auto; }
 .codex-account-dialog::backdrop { background: rgba(0, 0, 0, .4); }
-.codex-account-dialog-heading { margin-bottom: 20px; }
+.codex-account-dialog-heading { margin-bottom: 12px; }
 .codex-account-dialog-heading button { font-size: 22px; border: 0; padding: 2px 8px; }
 .codex-account-dialog form { display: flex; flex-direction: column; gap: 14px; }
-.codex-account-dialog form > label { display: flex; flex-direction: column; gap: 7px; font-size: var(--text-control); }
-.codex-account-dialog input:not([type=checkbox]), .codex-account-dialog textarea { box-sizing: border-box; width: 100%; font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--border-strong); border-radius: 5px; padding: 9px; font-size: var(--text-compact-input); min-height: var(--compact-control-height); }
-.codex-account-dialog textarea { resize: vertical; min-height: var(--compact-control-height); font-size: var(--text-compact-input); }
+.codex-account-dialog form > label { display: flex; flex-direction: column; gap: 4px; font-size: var(--text-control); }
 .codex-account-dialog .codex-account-check { display: flex; flex-direction: row; align-items: center; gap: 9px; font-size: var(--text-control); margin: 12px 0; }
 .codex-account-dialog > p + p { margin-top: 8px; }
 .codex-account-dialog > pre { margin-top: 10px; }
@@ -192,7 +190,7 @@ details.codex-account-error[open] { padding-bottom: 10px; }
 .codex-account-drop > p { font-size: var(--text-caption); color: var(--muted); }
 .codex-account-file { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: var(--text-control); }
 .codex-account-file span { min-width: 0; overflow-wrap: anywhere; }
-.codex-account-dialog-footer { display: flex; justify-content: flex-end; gap: 8px; padding-top: 18px; }
+.codex-account-dialog-footer { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; padding-top: 12px; }
 .codex-login-output { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; padding: 14px; border-radius: 6px; border: 1px solid var(--border-strong); font-size: var(--text-control); line-height: 1.7; }
 .codex-login-output a { color: var(--accent-deep); }
 @container codex-accounts (max-width: 620px) {

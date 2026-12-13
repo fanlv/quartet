@@ -10,9 +10,9 @@ import (
 
 // Daily queries include both dates. Hourly queries use [From, To).
 type ActivityQuery struct {
-	From, To                  time.Time
-	WorkspaceID, AIProviderID string
-	Hourly                    bool
+	From, To              time.Time
+	AgentID, AIProviderID string
+	Hourly                bool
 }
 
 type ActivityReport struct {
@@ -24,7 +24,7 @@ type ActivityReport struct {
 	Periods          []ActivityPeriod    `json:"periods"`
 	Partial          bool                `json:"partial,omitempty"`
 	DetailedTurns    int                 `json:"detailedTurns"`
-	Workspaces       map[string]string   `json:"-"`
+	Agents           map[string]string   `json:"-"`
 	AIProviderIDs    map[string]struct{} `json:"-"`
 	AttributionError string              `json:"-"`
 }
@@ -35,7 +35,7 @@ type ActivityPeriod struct {
 	Totals           SectionTotals            `json:"totals"`
 	Models           map[string]SectionTotals `json:"models,omitempty"`
 	AIProviderTokens map[string]int           `json:"aiProviderTokens,omitempty"`
-	Workspaces       []WorkspaceAggregate     `json:"workspaces,omitempty"`
+	Agents           []AgentAggregate         `json:"agents,omitempty"`
 	Tools            []ToolAggregate          `json:"tools,omitempty"`
 	Partial          bool                     `json:"partial,omitempty"`
 	DetailedTurns    int                      `json:"detailedTurns"`
@@ -43,7 +43,7 @@ type ActivityPeriod struct {
 
 type activityBucket struct {
 	totals           SectionTotals
-	workspaces       map[string]*activityWorkspace
+	agents           map[string]*activityAgent
 	models           map[string]*SectionTotals
 	tools            map[string]*ToolAggregate
 	aiProviderTokens map[string]int
@@ -52,7 +52,7 @@ type activityBucket struct {
 	partial          bool
 }
 
-type activityWorkspace struct {
+type activityAgent struct {
 	name string
 	date string
 	SectionTotals
@@ -60,23 +60,23 @@ type activityWorkspace struct {
 
 func newActivityBucket() *activityBucket {
 	return &activityBucket{
-		workspaces: make(map[string]*activityWorkspace),
-		models:     make(map[string]*SectionTotals), tools: make(map[string]*ToolAggregate),
+		agents: make(map[string]*activityAgent),
+		models: make(map[string]*SectionTotals), tools: make(map[string]*ToolAggregate),
 		aiProviderTokens: make(map[string]int), sessions: make(map[string]struct{}),
 	}
 }
 
 func (b *activityBucket) addDay(id, name, date string, day *DayBucket, attributedAIProvider string, attributed map[string]int, detailed int, partial bool) {
 	addSection(&b.totals, &day.SectionTotals)
-	workspace := b.workspaces[id]
-	if workspace == nil {
-		workspace = &activityWorkspace{}
-		b.workspaces[id] = workspace
+	agent := b.agents[id]
+	if agent == nil {
+		agent = &activityAgent{}
+		b.agents[id] = agent
 	}
-	if name != "" && date >= workspace.date {
-		workspace.name, workspace.date = name, date
+	if name != "" && date >= agent.date {
+		agent.name, agent.date = name, date
 	}
-	addSection(&workspace.SectionTotals, &day.SectionTotals)
+	addSection(&agent.SectionTotals, &day.SectionTotals)
 	accumulateModelsFromDay(b.models, day)
 	accumulateToolsFromDay(b.tools, day)
 	b.detailed += detailed
@@ -101,14 +101,14 @@ func (b *activityBucket) addDay(id, name, date string, day *DayBucket, attribute
 	}
 }
 
-func (b *activityBucket) workspaceRows() []WorkspaceAggregate {
+func (b *activityBucket) agentRows() []AgentAggregate {
 	// Use the latest name for each ID before matching historical aliases.
-	// A rename must not count the same workspace twice across the range.
-	grouped := make(map[string]*workspaceAccumulator, len(b.workspaces))
-	for id, workspace := range b.workspaces {
-		accumulateWorkspace(grouped, id, workspace.name, &workspace.SectionTotals)
+	// A rename must not count the same agent twice across the range.
+	grouped := make(map[string]*agentAccumulator, len(b.agents))
+	for id, agent := range b.agents {
+		accumulateAgent(grouped, id, agent.name, &agent.SectionTotals)
 	}
-	return sortedWorkspaceAggregates(grouped)
+	return sortedAgentAggregates(grouped)
 }
 
 func (b *activityBucket) period(at time.Time, partial bool) ActivityPeriod {
@@ -118,14 +118,14 @@ func (b *activityBucket) period(at time.Time, partial bool) ActivityPeriod {
 	}
 	return ActivityPeriod{
 		StartAt: at.UnixMilli(), Date: dayKey(at), Totals: b.totals, Models: models,
-		AIProviderTokens: b.aiProviderTokens, Workspaces: b.workspaceRows(),
+		AIProviderTokens: b.aiProviderTokens, Agents: b.agentRows(),
 		Tools: sortedToolAggregates(b.tools), Partial: partial || b.partial, DetailedTurns: b.detailed,
 	}
 }
 
 func (s *service) GetActivity(ctx context.Context, query ActivityQuery) (ActivityReport, error) {
 	out := ActivityReport{
-		Hourly: query.Hourly, Workspaces: make(map[string]string), AIProviderIDs: make(map[string]struct{}),
+		Hourly: query.Hourly, Agents: make(map[string]string), AIProviderIDs: make(map[string]struct{}),
 		Periods: []ActivityPeriod{},
 	}
 	last := query.To
@@ -147,7 +147,7 @@ func (s *service) GetActivity(ctx context.Context, query ActivityQuery) (Activit
 	total := newActivityBucket()
 	periods := make(map[int64]*activityBucket)
 	missingDates := make(map[string]bool)
-	workspaceNameDates := make(map[string]string)
+	agentNameDates := make(map[string]string)
 	resolvedNames := make(map[string]string)
 	var readErr error
 	for _, key := range listMonthKeysInRange(from, to) {
@@ -159,23 +159,23 @@ func (s *service) GetActivity(ctx context.Context, query ActivityQuery) (Activit
 			readErr = errors.Join(readErr, fmt.Errorf("load usage stats month %s: %w", key, err))
 			continue
 		}
-		for id, days := range month.Workspaces {
+		for id, days := range month.Agents {
 			for date, day := range days {
 				if day == nil || date < out.From || date > out.To {
 					continue
 				}
-				name := strings.TrimSpace(day.WorkspaceName)
-				if name == "" && s.workspaceName != nil {
+				name := strings.TrimSpace(day.AgentName)
+				if name == "" && s.agentName != nil {
 					if _, ok := resolvedNames[id]; !ok {
-						resolvedNames[id] = strings.TrimSpace(s.workspaceName(id))
+						resolvedNames[id] = strings.TrimSpace(s.agentName(id))
 					}
 					name = resolvedNames[id]
 				}
-				if out.Workspaces[id] == "" || name != "" && date >= workspaceNameDates[id] {
-					out.Workspaces[id] = name
-					workspaceNameDates[id] = date
+				if out.Agents[id] == "" || name != "" && date >= agentNameDates[id] {
+					out.Agents[id] = name
+					agentNameDates[id] = date
 				}
-				if query.WorkspaceID != "" && query.WorkspaceID != id {
+				if query.AgentID != "" && query.AgentID != id {
 					continue
 				}
 				if err := ctx.Err(); err != nil {
@@ -218,7 +218,7 @@ func (s *service) GetActivity(ctx context.Context, query ActivityQuery) (Activit
 	}
 
 	out.Totals, out.AIProviderTokens, out.Sessions = total.totals, total.aiProviderTokens, len(total.sessions)
-	out.ByWorkspace = total.workspaceRows()
+	out.ByAgent = total.agentRows()
 	out.ByModel = sortedModelAggregates(total.models)
 	out.ByTool = sortedToolAggregates(total.tools)
 	out.Partial, out.DetailedTurns = total.partial || len(missingDates) > 0, total.detailed

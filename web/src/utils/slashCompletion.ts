@@ -79,22 +79,22 @@ export interface SlashCompletion {
 export function useSlashCompletion(opts: {
   setInput: (v: string) => void;
   textareaRef: RefObject<HTMLTextAreaElement | null>;
-  /** Show built-in commands (/help, /workspace, …) alongside skills.
+  /** Show built-in commands (/help, /agent, …) alongside skills.
    *  Default true; the home page passes false (skills only) since the
    *  built-in commands operate on an existing chat. */
   includeCommands?: boolean;
-  /** Workspace whose project-scope skills should be listed alongside the
-   *  global ones — the aiProvider runs in this workspace's workdir, so those are
+  /** Agent whose project-scope skills should be listed alongside the
+   *  global ones — the aiProvider runs in this agent's workdir, so those are
    *  exactly the skills it can load. Omit to list global skills only. */
-  workspaceId?: string;
+  agentId?: string;
 }): SlashCompletion {
-  const { setInput, textareaRef, includeCommands = true, workspaceId } = opts;
+  const { setInput, textareaRef, includeCommands = true, agentId } = opts;
   const [slashPrefix, setSlashPrefix] = useState<string | null>(null);
   const [slashActiveIdx, setSlashActiveIdx] = useState(0);
   // Installed skills, loaded lazily the first time "/" is typed. Also drives
   // the skill-name chip highlight in the input backdrop.
   const [skills, setSkills] = useState<SkillInfo[]>([]);
-  // Workspace the current `skills` were loaded for; switching workspace swaps
+  // Agent the current `skills` were loaded for; switching agent swaps
   // the applicable project scope, so the list has to be re-fetched.
   const loadedForRef = useRef<string | null>(null);
   const skillNameSet = useMemo(
@@ -129,10 +129,10 @@ export function useSlashCompletion(opts: {
 
   const updateSlash = useCallback((val: string, mentionActive: boolean) => {
     if (!mentionActive && val.startsWith('/') && !val.includes(' ')) {
-      const loadKey = workspaceId || '';
+      const loadKey = agentId || '';
       if (loadedForRef.current !== loadKey) {
         loadedForRef.current = loadKey;
-        fetchSkills(workspaceId).then(setSkills).catch(() => {
+        fetchSkills(agentId).then(setSkills).catch(() => {
           loadedForRef.current = null;
         });
       }
@@ -140,7 +140,7 @@ export function useSlashCompletion(opts: {
     } else {
       setSlashPrefix(null);
     }
-  }, [workspaceId]);
+  }, [agentId]);
 
   const applySlashItem = useCallback((item: SlashItem) => {
     setInput(item.name + ' ');

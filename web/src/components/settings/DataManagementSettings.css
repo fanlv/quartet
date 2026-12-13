@@ -142,22 +142,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.data-management .settings-btn {
-  min-height: var(--compact-control-height);
-  padding: 4px 12px;
-  font-size: var(--text-control);
-}
-
-.data-management button:disabled {
-  opacity: 0.55;
-  cursor: default;
-}
-
-.data-management button:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
 .data-storage-error {
   color: var(--danger);
 }
@@ -223,7 +207,7 @@ pre.data-storage-error,
   overflow-wrap: anywhere;
 }
 
-.storage-history-scope .timer-dialog-message {
+.storage-history-scope .form-dialog-message {
   font-weight: 400;
 }
 
@@ -233,7 +217,7 @@ pre.data-storage-error,
   gap: 8px 16px;
   margin: 0;
   padding: 10px 12px;
-  border-radius: var(--timer-control-radius);
+  border-radius: var(--radius-control);
   background: var(--canvas);
 }
 

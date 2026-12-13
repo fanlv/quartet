@@ -183,10 +183,10 @@ func sanitizeMessageForPersist(msg *chatmessage.Message) {
 
 type chatContextRepo struct {
 	sandbox    fileserver.Storage
-	sessionDir string // {LOCAL_MEMORY}/quartet/data/workspaces/{wsID}/jobs/{jobID}/sessions/{sessionID}/
+	sessionDir string // {LOCAL_MEMORY}/quartet/data/jobs/{jobID}/sessions/{sessionID}/
 }
 
-// NewChatContextRepo creates a ChatContextRepo. Root dir: {LOCAL_MEMORY}/quartet/data/workspaces/{wsID}/jobs/{jobID}/sessions/{sessionID}/.
+// NewChatContextRepo creates a ChatContextRepo. Root dir: {LOCAL_MEMORY}/quartet/data/jobs/{jobID}/sessions/{sessionID}/.
 //
 // Concurrency: every method serialises against other ChatContextRepo
 // instances pointed at the same sessionDir via the process-wide lock
@@ -194,7 +194,7 @@ type chatContextRepo struct {
 // because acp / shell-persist / web-reload each construct their
 // own instance for the same session.
 func NewChatContextRepo(wsID, jobID, sessionID string) (PagedChatContextRepo, error) {
-	sessionDir := path.LocalSessionDirInWorkspaceJob(wsID, jobID, sessionID)
+	sessionDir := path.LocalSessionDir(jobID, sessionID)
 	sb := fileserver.NewLocal()
 	err := sb.MkDir(&model.MkDirRequest{
 		Path: sessionDir,

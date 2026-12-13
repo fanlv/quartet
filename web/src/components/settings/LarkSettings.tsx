@@ -73,60 +73,66 @@ export function LarkSettings() {
       <section className="settings-section">
         <h3 className="settings-section-title">{t('settings.lark.sectionTitle')}</h3>
 
-        <div className="settings-form-group">
-          <label className="settings-label">{t('settings.lark.appId')}</label>
-          <input
-            type="text"
-            className="settings-input"
-            value={appId}
-            onChange={(e) => setAppId(e.target.value)}
-            placeholder={t('settings.lark.appIdPlaceholder')}
-          />
-          <span className="settings-switch-desc">
-            {t('settings.lark.appIdDesc')}
-          </span>
-        </div>
+        <div className="form-fields">
+          <div className="settings-field">
+            <label htmlFor="lark-appId" className="settings-label">{t('settings.lark.appId')}</label>
+            <input
+              id="lark-appId" aria-describedby="lark-appId-hint"
+              type="text"
+              className="settings-input"
+              value={appId}
+              onChange={(e) => setAppId(e.target.value)}
+              placeholder={t('settings.lark.appIdPlaceholder')}
+            />
+            <span className="settings-switch-desc" id="lark-appId-hint">
+              {t('settings.lark.appIdDesc')}
+            </span>
+          </div>
 
-        <div className="settings-form-group">
-          <label className="settings-label">{t('settings.lark.appSecret')}</label>
-          <input
-            type="password"
-            className="settings-input"
-            value={appSecret}
-            onChange={(e) => setAppSecret(e.target.value)}
-            placeholder={t('settings.lark.appSecretPlaceholder')}
-          />
-          <span className="settings-switch-desc">
-            {t('settings.lark.appSecretDesc')}
-          </span>
-        </div>
+          <div className="settings-field">
+            <label htmlFor="lark-appSecret" className="settings-label">{t('settings.lark.appSecret')}</label>
+            <input
+              id="lark-appSecret" aria-describedby="lark-appSecret-hint"
+              type="password"
+              className="settings-input"
+              value={appSecret}
+              onChange={(e) => setAppSecret(e.target.value)}
+              placeholder={t('settings.lark.appSecretPlaceholder')}
+            />
+            <span className="settings-switch-desc" id="lark-appSecret-hint">
+              {t('settings.lark.appSecretDesc')}
+            </span>
+          </div>
 
-        <div className="settings-form-group">
-          <label className="settings-label">{t('settings.lark.imAdminId')}</label>
-          <input
-            type="text"
-            className="settings-input"
-            value={imAdminSenderId}
-            onChange={(e) => setImAdminSenderId(e.target.value)}
-            placeholder={t('settings.lark.imAdminIdPlaceholder')}
-          />
-          <span className="settings-switch-desc">
-            {t('settings.lark.imAdminIdDesc')}
-          </span>
-        </div>
+          <div className="settings-field">
+            <label htmlFor="lark-imAdminId" className="settings-label">{t('settings.lark.imAdminId')}</label>
+            <input
+              id="lark-imAdminId" aria-describedby="lark-imAdminId-hint"
+              type="text"
+              className="settings-input"
+              value={imAdminSenderId}
+              onChange={(e) => setImAdminSenderId(e.target.value)}
+              placeholder={t('settings.lark.imAdminIdPlaceholder')}
+            />
+            <span className="settings-switch-desc" id="lark-imAdminId-hint">
+              {t('settings.lark.imAdminIdDesc')}
+            </span>
+          </div>
 
-        <div className="settings-form-group">
-          <label className="settings-label">{t('settings.lark.groupBotId')}</label>
-          <input
-            type="text"
-            className="settings-input"
-            value={imSophiaSenderId}
-            onChange={(e) => setImSophiaSenderId(e.target.value)}
-            placeholder={t('settings.lark.groupBotIdPlaceholder')}
-          />
-          <span className="settings-switch-desc">
-            {t('settings.lark.groupBotIdDesc')}
-          </span>
+          <div className="settings-field">
+            <label htmlFor="lark-groupBotId" className="settings-label">{t('settings.lark.groupBotId')}</label>
+            <input
+              id="lark-groupBotId" aria-describedby="lark-groupBotId-hint"
+              type="text"
+              className="settings-input"
+              value={imSophiaSenderId}
+              onChange={(e) => setImSophiaSenderId(e.target.value)}
+              placeholder={t('settings.lark.groupBotIdPlaceholder')}
+            />
+            <span className="settings-switch-desc" id="lark-groupBotId-hint">
+              {t('settings.lark.groupBotIdDesc')}
+            </span>
+          </div>
         </div>
 
         {message && (

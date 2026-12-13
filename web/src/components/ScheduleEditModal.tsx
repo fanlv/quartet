@@ -1,14 +1,15 @@
 import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { AIProviderInfo, ScheduleInfo, WorkspaceInfo } from '../types';
+import type { AIProviderInfo, ScheduleInfo, AgentSummary } from '../types';
 import { resolveAIProviderDefaults } from '../utils/aiProviderPrefs';
 import { timerFetch } from '../utils/timers';
 import { AIProviderPicker, ModelPicker } from './AIProviderModelPicker';
-import { TimerDialog } from './TimerDialog';
+import { FormDialog } from './FormDialog';
+import './ScheduleEditModal.css';
 import { TimerConfiguration } from './TimerPresentation';
 
 export interface TimerOptions {
-  workspaces: WorkspaceInfo[];
+  agents: AgentSummary[];
   workflows: { id: string; name: string }[];
   aiProviders: AIProviderInfo[];
 }
@@ -71,7 +72,7 @@ export function ScheduleEditModal({ schedule, options, optionsError, permissions
   const [name, setName] = useState(schedule?.name ?? '');
   const [workflow, setWorkflow] = useState(schedule?.graphWorkflowId ?? '');
   const [prompt, setPrompt] = useState(schedule?.prompt ?? '');
-  const [workspace, setWorkspace] = useState(schedule?.workspaceId ?? '');
+  const [agent, setAgent] = useState(schedule?.agentId ?? '');
   const [workdir, setWorkdir] = useState(schedule?.workdir ?? '');
   const [selection, setSelection] = useState(() => schedule
     ? { aiProviderId: schedule.aiProviderId ?? '', modelId: schedule.modelId ?? '' }
@@ -101,7 +102,7 @@ export function ScheduleEditModal({ schedule, options, optionsError, permissions
   const defaultModelId = selectedAIProvider && resolveAIProviderDefaults(selectedAIProvider, { default_model_id: preferredModelId }).modelId;
   const modelId = (schedule && preferredModelId) || defaultModelId || '';
   const availableWorkflow = options.workflows.some(item => item.id === workflow);
-  const availableWorkspace = options.workspaces.some(item => item.id === workspace);
+  const availableAgent = options.agents.some(item => item.id === agent);
 
   const updateSelection = (next: TimerAIProviderSelection) => {
     setSelection(next);
@@ -128,7 +129,7 @@ export function ScheduleEditModal({ schedule, options, optionsError, permissions
     const path = schedule ? `${base}/${schedule.id}` : `${base}/create`;
     const starts = enabled && (canEnable || Boolean(schedule?.enabled));
     const body = {
-      name, kind, graphWorkflowId: workflow, prompt, workspaceId: workspace, workdir,
+      name, kind, graphWorkflowId: workflow, prompt, agentId: agent, workdir,
       ...(kind === 'prompt' && { aiProviderId, modelId }),
       cronExpr: single ? '' : cron,
       runAt: single ? (schedule?.runAt && runAt === localInputDate(schedule.runAt, schedule.timeZone) && zone === schedule.timeZone ? schedule.runAt : runAt) : '',
@@ -160,7 +161,7 @@ export function ScheduleEditModal({ schedule, options, optionsError, permissions
   const preview = confirmation?.preview;
 
   return (
-    <TimerDialog
+    <FormDialog
       title={t(preview ? 'timers.confirm' : schedule ? 'timers.editTimer' : 'timers.add')}
       busy={busy}
       onClose={onClose}
@@ -193,7 +194,7 @@ export function ScheduleEditModal({ schedule, options, optionsError, permissions
           <h3 className="timer-preview-title">{preview.name}</h3>
           <TimerConfiguration
             timer={preview}
-            workspaceName={options.workspaces.find(item => item.id === preview.workspaceId)?.title}
+            agentName={options.agents.find(item => item.id === preview.agentId)?.title}
             workflowName={options.workflows.find(item => item.id === preview.graphWorkflowId)?.name}
           />
         </>
@@ -201,14 +202,14 @@ export function ScheduleEditModal({ schedule, options, optionsError, permissions
         <div className="timer-editor-sections">
           <fieldset className="timer-form-section" disabled={busy}>
             <legend>{t('timers.taskSettings')}</legend>
-            <div className="timer-fields">
+            <div className="form-fields">
               <label>
                 {t('timers.name')}
-                <input className="timer-control" required value={name} onChange={event => setName(event.target.value)} />
+                <input className="form-control" required value={name} onChange={event => setName(event.target.value)} />
               </label>
               <label>
                 {t('timers.kind')}
-                <select className="timer-control" value={kind} onChange={event => setKind(event.target.value as 'graph' | 'prompt')}>
+                <select className="form-control" value={kind} onChange={event => setKind(event.target.value as 'graph' | 'prompt')}>
                   <option value="graph">{t('timers.graph')}</option>
                   <option value="prompt">{t('timers.prompt')}</option>
                 </select>
@@ -216,7 +217,7 @@ export function ScheduleEditModal({ schedule, options, optionsError, permissions
               {kind === 'graph' ? (
                 <label className="timer-field-wide">
                   {t('timers.graph')}
-                  <select className="timer-control" required value={workflow} onChange={event => setWorkflow(event.target.value)}>
+                  <select className="form-control" required value={workflow} onChange={event => setWorkflow(event.target.value)}>
                     <option value="">{t('timers.selectWorkflow')}</option>
                     {workflow && !availableWorkflow && <option value={workflow}>{workflow}</option>}
                     {options.workflows.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
@@ -225,7 +226,7 @@ export function ScheduleEditModal({ schedule, options, optionsError, permissions
               ) : (
                 <label className="timer-field-wide">
                   {t('timers.prompt')}
-                  <textarea className="timer-control" required rows={3} value={prompt} onChange={event => setPrompt(event.target.value)} />
+                  <textarea className="form-control" required rows={3} value={prompt} onChange={event => setPrompt(event.target.value)} />
                 </label>
               )}
             </div>
@@ -233,22 +234,22 @@ export function ScheduleEditModal({ schedule, options, optionsError, permissions
 
           <fieldset className="timer-form-section" disabled={busy}>
             <legend>{t('timers.environment')}</legend>
-            <div className="timer-fields">
+            <div className="form-fields">
               <label>
-                {t('timers.workspace')}
-                <select className="timer-control" value={workspace} onChange={event => { setWorkspace(event.target.value); setWorkdir(''); }}>
+                {t('timers.agent')}
+                <select className="form-control" value={agent} onChange={event => { setAgent(event.target.value); setWorkdir(''); }}>
                   <option value="">{t('timers.backendDefault')}</option>
-                  {workspace && !availableWorkspace && <option value={workspace}>{workspace}</option>}
-                  {options.workspaces.map(item => <option key={item.id} value={item.id}>{item.title || item.id}</option>)}
+                  {agent && !availableAgent && <option value={agent}>{agent}</option>}
+                  {options.agents.map(item => <option key={item.id} value={item.id}>{item.title || item.id}</option>)}
                 </select>
               </label>
               <label>
                 {t('timers.workdir')}
-                <input className="timer-control" value={workdir} onChange={event => setWorkdir(event.target.value)} placeholder={t('timers.workspaceDefaults')} />
+                <input className="form-control" value={workdir} onChange={event => setWorkdir(event.target.value)} placeholder={t('timers.agentDefaults')} />
               </label>
               {kind === 'prompt' && (
-                <div className="timer-picker-fields timer-field-wide">
-                  <div className="timer-picker-field">
+                <div className="form-picker-fields timer-field-wide">
+                  <div className="form-picker-field">
                     <span>{t('timers.aiProvider')}</span>
                     <AIProviderPicker
                       label={t('sidebar.selectAIProvider')}
@@ -258,7 +259,7 @@ export function ScheduleEditModal({ schedule, options, optionsError, permissions
                       onChange={selectAIProvider}
                     />
                   </div>
-                  <div className="timer-picker-field">
+                  <div className="form-picker-field">
                     <span>{t('timers.model')}</span>
                     <ModelPicker
                       label={t('chat.selectModel')}
@@ -275,10 +276,10 @@ export function ScheduleEditModal({ schedule, options, optionsError, permissions
 
           <fieldset className="timer-form-section" disabled={busy}>
             <legend>{t('timers.plan')}</legend>
-            <div className="timer-fields">
+            <div className="form-fields">
               <label>
                 {t('timers.scheduleType')}
-                <select className="timer-control" value={single ? 'single' : 'repeat'} onChange={event => setSingle(event.target.value === 'single')}>
+                <select className="form-control" value={single ? 'single' : 'repeat'} onChange={event => setSingle(event.target.value === 'single')}>
                   <option value="repeat">{t('timers.repeat')}</option>
                   <option value="single">{t('timers.single')}</option>
                 </select>
@@ -286,12 +287,12 @@ export function ScheduleEditModal({ schedule, options, optionsError, permissions
               {single ? (
                 <label>
                   {t('timers.runAt')}
-                  <input className="timer-control" type="datetime-local" required value={runAt} onChange={event => setRunAt(event.target.value)} />
+                  <input className="form-control" type="datetime-local" required value={runAt} onChange={event => setRunAt(event.target.value)} />
                 </label>
               ) : (
                 <label>
                   {t('timers.frequency')}
-                  <select className="timer-control" value={customCron ? '' : cron} onChange={event => {
+                  <select className="form-control" value={customCron ? '' : cron} onChange={event => {
                     setCustomCron(!event.target.value);
                     if (event.target.value) setCron(event.target.value);
                   }}>
@@ -303,17 +304,17 @@ export function ScheduleEditModal({ schedule, options, optionsError, permissions
               {!single && customCron && (
                 <label className="timer-field-wide">
                   {t('timers.cron')}
-                  <input className="timer-control timer-code-input" required value={cron} onChange={event => setCron(event.target.value)} placeholder="0 9 * * *" spellCheck={false} />
+                  <input className="form-control timer-code-input" required value={cron} onChange={event => setCron(event.target.value)} placeholder="0 9 * * *" spellCheck={false} />
                 </label>
               )}
               <label>
                 {t('timers.zone')}
-                <input className="timer-control" value={zone} onChange={event => setZone(event.target.value)} placeholder={t('timers.backendDefault')} />
+                <input className="form-control" value={zone} onChange={event => setZone(event.target.value)} placeholder={t('timers.backendDefault')} />
               </label>
               {!single && (
                 <label>
                   {t('timers.endDate')}
-                  <input className="timer-control" type="date" value={endDate} onChange={event => setEndDate(event.target.value)} />
+                  <input className="form-control" type="date" value={endDate} onChange={event => setEndDate(event.target.value)} />
                 </label>
               )}
             </div>
@@ -321,27 +322,27 @@ export function ScheduleEditModal({ schedule, options, optionsError, permissions
 
           <fieldset className="timer-form-section" disabled={busy}>
             <legend>{t('timers.limits')}</legend>
-            <div className="timer-fields timer-limit-fields">
+            <div className="form-fields timer-limit-fields">
               {!single && (
                 <label>
                   {t('timers.maxRuns')}
-                  <input className="timer-control" type="number" min="0" value={maxRuns} onChange={event => setMaxRuns(event.target.valueAsNumber || 0)} />
+                  <input className="form-control" type="number" min="0" value={maxRuns} onChange={event => setMaxRuns(event.target.valueAsNumber || 0)} />
                 </label>
               )}
               <label>
                 {t('timers.concurrent')}
-                <input className="timer-control" type="number" min="1" value={maxConcurrent} onChange={event => setMaxConcurrent(event.target.valueAsNumber || 1)} />
+                <input className="form-control" type="number" min="1" value={maxConcurrent} onChange={event => setMaxConcurrent(event.target.valueAsNumber || 1)} />
               </label>
               {kind === 'prompt' && (
                 <label>
                   {t('timers.timeout')}
-                  <input className="timer-control" type="number" min="0" value={timeout} onChange={event => setTimeout(event.target.valueAsNumber || 0)} />
+                  <input className="form-control" type="number" min="0" value={timeout} onChange={event => setTimeout(event.target.valueAsNumber || 0)} />
                 </label>
               )}
             </div>
           </fieldset>
         </div>
       )}
-    </TimerDialog>
+    </FormDialog>
   );
 }

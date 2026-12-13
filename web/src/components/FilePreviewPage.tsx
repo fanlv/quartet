@@ -10,7 +10,8 @@ import { copyToClipboard } from '../utils/clipboard';
 import { buildFilePreviewUrl, buildServeFileUrl, decodePathTarget, fileNameFromPath, formatFileSize, isImageFile, isPdfFile, maxEditableFileSize, maxEmbeddedFileSize, readFile, writeFile, type FileContent } from '../utils/file';
 import { detectLanguage, getLanguageLabel } from '../utils/syntaxHighlight';
 import { useAuthPrincipal } from '../auth';
-import { DEFAULT_WORKSPACE_ID, getLastUsedWorkspaceId } from '../utils/workspace';
+import type { AgentSummary } from '../types';
+import { findMainAgent, getLastUsedAgentId } from '../utils/agent';
 import { FileBrowser } from './FileBrowser';
 import { MermaidDiagram } from './MermaidDiagram';
 import { SourceCode } from './FileViewer/SourceCode';
@@ -42,6 +43,21 @@ function isHtmlPath(path: string): boolean {
   return htmlExtensions.has(extensionFromPath(path));
 }
 
+function parseLineNumber(value: string | null): number | undefined {
+  const line = Number(value);
+  return Number.isSafeInteger(line) && line > 0 ? line : undefined;
+}
+
+function filePreviewLines() {
+  const params = new URLSearchParams(window.location.search);
+  return { line: parseLineNumber(params.get('line')), endLine: parseLineNumber(params.get('endLine')) };
+}
+
+function defaultSourceView(path: string, line?: number): boolean {
+  if (isImageFile(path)) return line !== undefined && extensionFromPath(path) === '.svg';
+  return line !== undefined || (!isMarkdownPath(path) && !isHtmlPath(path));
+}
+
 function normalizeLocalPath(baseFilePath: string, target: string): string {
   const targetWithoutFragment = target.split('#', 1)[0].split('?', 1)[0];
   const decodedTarget = decodePathTarget(targetWithoutFragment);
@@ -63,10 +79,12 @@ function buildReturnUrl(): string {
   const url = new URL(window.location.href);
   url.searchParams.delete('view');
   url.searchParams.delete('path');
+  url.searchParams.delete('line');
+  url.searchParams.delete('endLine');
   return url.toString();
 }
 
-async function readPreviewContext(endpoint: string, signal: AbortSignal): Promise<{ workspaceId?: string; workdir?: string }> {
+async function readPreviewContext<T>(endpoint: string, signal: AbortSignal): Promise<T> {
   const response = await fetch(endpoint, { signal });
   const rawBody = await response.text();
   if (!response.ok) {
@@ -384,12 +402,12 @@ function FilePreviewImage({ name, src }: { name: string; src: string }) {
 export function FilePreviewPage() {
   const { t } = useTranslation();
   const principal = useAuthPrincipal();
-  const [{ initialPath, jobId, workspaceId, fileShareToken, jobShareToken }] = useState(() => {
+  const [{ initialPath, jobId, agentId, fileShareToken, jobShareToken }] = useState(() => {
     const params = new URLSearchParams(window.location.search);
     return {
       initialPath: params.get('path')?.trim() || '',
       jobId: params.get('jobId')?.trim() || '',
-      workspaceId: params.get('workspaceId')?.trim() || '',
+      agentId: params.get('agentId')?.trim() || '',
       fileShareToken: params.get('fileShareToken') || '',
       jobShareToken: params.get('shareToken') || '',
     };
@@ -400,7 +418,7 @@ export function FilePreviewPage() {
   const previewToken = isPublic ? fileShareToken : '';
   const isSharedLink = isPublic || !!jobShareToken;
   const canBrowseFiles = !isSharedLink && canReadFiles
-    && (principal?.permissions.includes('workspace.read') ?? false);
+    && (principal?.permissions.includes(jobId ? 'job.read' : 'agent.read') ?? false);
   const canShareFiles = !isPublic && (principal?.permissions.includes('file.share') ?? false);
   const canWriteFiles = !isPublic && (principal?.permissions.includes('file.write') ?? false);
   const markdown = isMarkdownPath(path);
@@ -409,10 +427,11 @@ export function FilePreviewPage() {
   const svg = extensionFromPath(path) === '.svg';
   const pdf = isPdfFile(fileNameFromPath(path));
   const renderedDocument = markdown || html || svg;
+  const { line, endLine } = filePreviewLines();
   const [data, setData] = useState<FileContent | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(!!path);
-  const [showSource, setShowSource] = useState(!renderedDocument && !image);
+  const [showSource, setShowSource] = useState(() => defaultSourceView(path, line));
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
   const [saving, setSaving] = useState(false);
@@ -444,26 +463,30 @@ export function FilePreviewPage() {
     const controller = new AbortController();
     setBrowserLoading(true);
     setBrowserError('');
-    const loadWorkspace = async () => {
-      let id = workspaceId;
-      if (!id && jobId && principal?.permissions.includes('job.read')) {
-        const job = await readPreviewContext(`/api/v1/job/${encodeURIComponent(jobId)}`, controller.signal);
-        id = job.workspaceId || '';
+    const loadAgent = async () => {
+      if (jobId && principal?.permissions.includes('job.read')) {
+        const job = await readPreviewContext<{ workdir?: string }>(`/api/v1/job/${encodeURIComponent(jobId)}`, controller.signal);
+        if (!job.workdir?.trim()) throw new Error(t('filePreview.jobDirectoryMissing', { id: jobId }));
+        if (!controller.signal.aborted) setBrowserRootPath(job.workdir);
+        return;
       }
-      id ||= getLastUsedWorkspaceId() || DEFAULT_WORKSPACE_ID;
-      const endpoint = `/api/v1/workspace/${encodeURIComponent(id)}`;
-      const workspace = await readPreviewContext(endpoint, controller.signal);
-      if (!workspace.workdir?.trim()) throw new Error(t('filePreview.workspaceDirectoryMissing', { id }));
-      if (!controller.signal.aborted) setBrowserRootPath(workspace.workdir);
+      const { agents } = await readPreviewContext<{ agents: AgentSummary[] }>('/api/v1/agent/list', controller.signal);
+      const id = agentId || getLastUsedAgentId();
+      const selected = agents.find(item => item.id === id);
+      if (agentId && !selected) throw new Error(t('filePreview.agentDirectoryMissing', { id: agentId }));
+      const agent = selected || findMainAgent(agents);
+      if (!agent) throw new Error(t('settings.agent.selectMain'));
+      if (!agent.workdir?.trim()) throw new Error(t('filePreview.agentDirectoryMissing', { id: agent.id }));
+      if (!controller.signal.aborted) setBrowserRootPath(agent.workdir);
     };
-    void loadWorkspace().catch((reason: unknown) => {
+    void loadAgent().catch((reason: unknown) => {
       if (controller.signal.aborted) return;
       setBrowserError(reason instanceof Error ? reason.stack || reason.message : String(reason));
     }).finally(() => {
       if (!controller.signal.aborted) setBrowserLoading(false);
     });
     return () => controller.abort();
-  }, [canBrowseFiles, fileBrowserOpen, browserRootPath, workspaceId, jobId, principal, t]);
+  }, [canBrowseFiles, fileBrowserOpen, browserRootPath, agentId, jobId, principal, t]);
 
   const handleFileSelect = useCallback((nextPath: string, updateHistory = true): boolean => {
     if (nextPath === path) return true;
@@ -473,7 +496,7 @@ export function FilePreviewPage() {
     setData(null);
     setLoading(!!nextPath);
     setError('');
-    setShowSource(!isMarkdownPath(nextPath) && !isHtmlPath(nextPath) && !isImageFile(fileNameFromPath(nextPath)));
+    setShowSource(defaultSourceView(nextPath, filePreviewLines().line));
     setEditing(false);
     setDraft('');
     setSaveError('');
@@ -801,8 +824,8 @@ export function FilePreviewPage() {
           <button
             type="button"
             className={`file-preview-icon${fileBrowserOpen ? ' active' : ''}`}
-            title={t(isSharedLink ? 'filePreview.browseDisabledOnShare' : 'filePreview.browseWorkspace')}
-            aria-label={t('filePreview.browseWorkspace')}
+            title={t(isSharedLink ? 'filePreview.browseDisabledOnShare' : 'filePreview.browseAgent')}
+            aria-label={t('filePreview.browseAgent')}
             aria-expanded={fileBrowserOpen}
             aria-controls="file-preview-browser"
             disabled={!canBrowseFiles}
@@ -812,18 +835,18 @@ export function FilePreviewPage() {
           </button>
           <div className="file-preview-title-group">
             <strong aria-describedby="file-preview-path-tooltip">{fileNameFromPath(path)}</strong>
-            <span className="file-preview-path" aria-describedby="file-preview-path-tooltip">{path || '未指定文件'}</span>
+            <span className="file-preview-path" aria-describedby="file-preview-path-tooltip">{path || t('filePreview.noFile')}</span>
             {path && <span id="file-preview-path-tooltip" className="file-preview-path-tooltip" role="tooltip">{path}</span>}
           </div>
           <span className="file-preview-type">{typeLabel}</span>
-          {data && <span className="file-preview-meta">{formatFileSize(data.size)}{hasSource && (!image || showSource) && ` · ${lineCount} 行`}</span>}
+          {data && <span className="file-preview-meta">{formatFileSize(data.size)}{hasSource && (!image || showSource) && ` · ${t('filePreview.lines', { count: lineCount })}`}</span>}
         </div>
 
         <div className="file-preview-actions">
           {renderedDocument && hasSource && (
-            <div className="file-preview-segmented" role="group" aria-label="预览模式">
-              <button type="button" className={!showSource ? 'active' : ''} disabled={saving} onClick={() => setShowSource(false)}>{markdown ? '阅读' : t('filePreview.preview')}</button>
-              <button type="button" className={showSource ? 'active' : ''} disabled={saving} onClick={() => setShowSource(true)}>源文</button>
+            <div className="file-preview-segmented" role="group" aria-label={t('filePreview.viewMode')}>
+              <button type="button" className={!showSource ? 'active' : ''} aria-pressed={!showSource} disabled={saving} onClick={() => setShowSource(false)}>{t(markdown ? 'filePreview.reading' : 'filePreview.preview')}</button>
+              <button type="button" className={showSource ? 'active' : ''} aria-pressed={showSource} disabled={saving} onClick={() => setShowSource(true)}>{t('filePreview.source')}</button>
             </div>
           )}
           {canEdit && showSource && !editing && (
@@ -845,17 +868,17 @@ export function FilePreviewPage() {
           {saved && !saveError && <span className="file-preview-edit-status" role="status">{t('filePreview.saved')}</span>}
           {hasSource && showSource && (
             <button type="button" className={`file-preview-button ${wrapText ? 'active' : ''}`} onClick={() => setWrapText((value) => !value)}>
-              自动换行
+              {t('filePreview.wrapText')}
             </button>
           )}
           {hasSource && !isSharedLink && (!image || showSource) && (
             <button type="button" className="file-preview-button" onClick={handleCopy}>
-              {copied ? '已复制' : '复制内容'}
+              {t(copied ? 'filePreview.copied' : 'filePreview.copyContent')}
             </button>
           )}
           {data && path && !isSharedLink && (
             <button type="button" className="file-preview-button" onClick={handleCopyPath}>
-              {pathCopied ? '已复制' : '复制路径'}
+              {t(pathCopied ? 'filePreview.copied' : 'filePreview.copyPath')}
             </button>
           )}
           {data && path && !isSharedLink && (
@@ -869,27 +892,27 @@ export function FilePreviewPage() {
           )}
           {canShareFiles && data && !shareToken && (
             <button type="button" className="file-preview-button" onClick={handleShare} disabled={shareLoading}>
-              {shareLoading ? '分享中…' : '分享'}
+              {t(shareLoading ? 'filePreview.sharing' : 'filePreview.share')}
             </button>
           )}
           {canShareFiles && shareToken && (
             <>
               <button type="button" className="file-preview-button" onClick={handleCopyShareLink}>
-                {shareCopied ? '已复制' : '复制分享链接'}
+                {t(shareCopied ? 'filePreview.copied' : 'filePreview.copyShareLink')}
               </button>
               <button type="button" className="file-preview-button" onClick={handleUnshare}>
-                取消分享
+                {t('filePreview.stopSharing')}
               </button>
             </>
           )}
           {!isPublic && (
-            <a className="file-preview-button file-preview-return" href={buildReturnUrl()}>返回 Quartet</a>
+            <a className="file-preview-button file-preview-return" href={buildReturnUrl()}>{t('filePreview.returnToQuartet')}</a>
           )}
         </div>
       </header>
 
       {saveError && <pre className="file-preview-save-error" role="alert">{saveError}</pre>}
-      {browserLoading && fileBrowserOpen && <div className="file-preview-notice" role="status">{t('filePreview.loadingWorkspace')}</div>}
+      {browserLoading && fileBrowserOpen && <div className="file-preview-notice" role="status">{t('filePreview.loadingAgent')}</div>}
       {browserError && fileBrowserOpen && <pre className="file-preview-save-error" role="alert">{browserError}</pre>}
       {canBrowseFiles && fileBrowserOpen && browserRootPath && (
         <div id="file-preview-browser">
@@ -915,14 +938,14 @@ export function FilePreviewPage() {
         {loading && (
           <div className="file-preview-state" role="status">
             <span className="file-preview-spinner" />
-            <strong>正在读取文件</strong>
+            <strong>{t('filePreview.loadingFile')}</strong>
             <span>{path}</span>
           </div>
         )}
 
         {!loading && error && (
           <div className="file-preview-error" role="alert">
-            <span>文件预览失败</span>
+            <span>{t('filePreview.loadFailed')}</span>
             <h1>{fileNameFromPath(path)}</h1>
             <pre>{error}</pre>
           </div>
@@ -954,7 +977,7 @@ export function FilePreviewPage() {
 
         {!loading && data?.binary && !pdf && !image && (
           <div className="file-preview-state" role="status">
-            <strong>这是二进制文件</strong>
+            <strong>{t('filePreview.binaryFile')}</strong>
             <span>{t('filePreview.supportedFormats')}</span>
           </div>
         )}
@@ -1004,7 +1027,7 @@ export function FilePreviewPage() {
         )}
 
         {!loading && hasSource && (showSource || editing) && (
-          <section className="file-preview-source" aria-label="文件源文" hidden={!showSource}>
+          <section className="file-preview-source" aria-label={t('filePreview.source')} hidden={!showSource}>
             {editing ? (
               <textarea
                 className="file-preview-editor"
@@ -1031,6 +1054,8 @@ export function FilePreviewPage() {
               classPrefix="file-preview-source"
               scrollClassName="file-preview-source-scroll"
               wrapText={wrapText}
+              line={line}
+              endLine={endLine}
             />}
           </section>
         )}

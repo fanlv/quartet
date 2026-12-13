@@ -89,9 +89,9 @@ func (s *serviceImpl) ExecuteCommand(
 	}
 	s.mu.Unlock()
 
-	repo, err := s.getOrCreateRepo(cp.WorkspaceID)
+	repo, err := s.getRepo()
 	if err != nil {
-		return nil, false, fmt.Errorf("get repo for workspace %s: %w", cp.WorkspaceID, err)
+		return nil, false, fmt.Errorf("get repo for agent %s: %w", cp.AgentID, err)
 	}
 	if err := repo.Save(cp.ID, cp); err != nil {
 		return nil, false, err

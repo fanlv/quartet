@@ -31,13 +31,15 @@ type aiProviderEventHandler struct {
 	sessionID string
 	publisher eventPublisher
 
-	tokens        int
-	runID         string
-	usageEventID  string
-	inputEstimate int
-	sawTokenUsage bool
-	msgID         string
-	content       strings.Builder // accumulates assistant message content
+	tokens         int
+	runID          string
+	roundStartedAt int64
+	roundUsage     *chatmessage.RoundUsage
+	usageEventID   string
+	inputEstimate  int
+	sawTokenUsage  bool
+	msgID          string
+	content        strings.Builder // accumulates assistant message content
 
 	// currentMessageBuf is reset on every OnMessageStart / OnThoughtStart
 	// and consumed (tokenize + record) on the matching End. It exists in
@@ -335,6 +337,20 @@ func (h *aiProviderEventHandler) OnPromptUsage(usage agui.PromptUsage) error {
 		h.usage.RecordPromptUsage(usage)
 	}
 	return nil
+}
+
+func (h *aiProviderEventHandler) FinishRoundUsage() *chatmessage.RoundUsage {
+	if h.roundUsage == nil && h.roundStartedAt > 0 {
+		total, estimated := h.usage.RoundTokens(h.inputEstimate)
+		h.roundUsage = &chatmessage.RoundUsage{
+			ID:          "round:" + h.runID,
+			StartedAt:   h.roundStartedAt,
+			FinishedAt:  max(h.roundStartedAt, h.publisher.nowMillis()),
+			TotalTokens: total,
+			Estimated:   estimated,
+		}
+	}
+	return h.roundUsage
 }
 
 func (h *aiProviderEventHandler) OnError(err error) {

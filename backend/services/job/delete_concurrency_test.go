@@ -13,7 +13,6 @@ import (
 	"github.com/fanlv/quartet/backend/pkg/fileserver"
 	fsmodel "github.com/fanlv/quartet/backend/pkg/fileserver/model"
 	"github.com/fanlv/quartet/backend/repository"
-	"github.com/fanlv/quartet/backend/services/workspace"
 	"github.com/fanlv/quartet/backend/types/model"
 	typepath "github.com/fanlv/quartet/backend/types/path"
 )
@@ -48,39 +47,31 @@ func (m *failDeleteFileManager) FileDelete(req *fsmodel.FileDeleteRequest) error
 func newDeleteTestService(t *testing.T, jobID string) (*serviceImpl, *model.Job, string) {
 	t.Helper()
 	t.Setenv("LOCAL_MEMORY", t.TempDir())
-	wsSvc, err := workspace.NewService()
-	if err != nil {
-		t.Fatalf("create workspace service: %v", err)
-	}
-	ws := model.NewWorkspace("delete-test", "", t.TempDir())
-	ws.ID = "ws-" + jobID
-	if err := wsSvc.Create(ws); err != nil {
-		t.Fatalf("create workspace: %v", err)
-	}
-	api, err := NewService(wsSvc)
+
+	api, err := NewService()
 	if err != nil {
 		t.Fatalf("create job service: %v", err)
 	}
 	svc := api.(*serviceImpl)
-	job := model.NewJob(ws.Workdir, ws.ID)
+	job := model.NewJob(t.TempDir(), "agent-delete-test")
 	job.ID = jobID
 	if err := svc.Create(job); err != nil {
 		t.Fatalf("create job: %v", err)
 	}
-	return svc, job, typepath.LocalJobDirInWorkspace(ws.ID, job.ID)
+	return svc, job, typepath.LocalJobDir(job.ID)
 }
 
 func TestDeleteWaitsForTargetedWriterAndDoesNotResurrectJob(t *testing.T) {
 	svc, job, jobDir := newDeleteTestService(t, "job-delete-writer-fence")
 
 	svc.repoMu.Lock()
-	base := svc.repos[job.WorkspaceID]
+	base := svc.repo
 	blocker := &deleteBlockingSaveJobRepo{
 		JobRepo: base,
 		entered: make(chan struct{}),
 		release: make(chan struct{}),
 	}
-	svc.repos[job.WorkspaceID] = blocker
+	svc.repo = blocker
 	svc.repoMu.Unlock()
 
 	updateDone := make(chan error, 1)
@@ -123,7 +114,7 @@ func TestDeleteSerializesOtherJobPersistenceWriters(t *testing.T) {
 		{
 			name: "create same id",
 			write: func(s *serviceImpl, j *model.Job) error {
-				replacement := model.NewJob(j.Workdir, j.WorkspaceID)
+				replacement := model.NewJob(j.Workdir, j.AgentID)
 				replacement.ID = j.ID
 				return s.Create(replacement)
 			},
@@ -209,11 +200,11 @@ func TestDeleteSerializesOtherJobPersistenceWriters(t *testing.T) {
 			}
 			svc.repoMu.Lock()
 			blocker := &deleteBlockingSaveJobRepo{
-				JobRepo: svc.repos[job.WorkspaceID],
+				JobRepo: svc.repo,
 				entered: make(chan struct{}),
 				release: make(chan struct{}),
 			}
-			svc.repos[job.WorkspaceID] = blocker
+			svc.repo = blocker
 			svc.repoMu.Unlock()
 
 			writeDone := make(chan error, 1)
@@ -407,7 +398,7 @@ func TestDeleteFailureKeepsTombstoneAndRetrySucceeds(t *testing.T) {
 	if _, statErr := os.Stat(jobDir); statErr != nil {
 		t.Fatalf("failed Delete removed job dir unexpectedly: %v", statErr)
 	}
-	repo, err := svc.getOrCreateRepo(job.WorkspaceID)
+	repo, err := svc.getRepo()
 	if err != nil {
 		t.Fatalf("get repo after failed Delete: %v", err)
 	}

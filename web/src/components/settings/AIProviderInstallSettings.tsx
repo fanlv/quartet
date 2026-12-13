@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { isImageUrl, resolveIconSrc } from '../../utils/url';
-import { clearDeletedAIProviderLocalPreferences } from '../../utils/workspace';
+import { clearDeletedAIProviderLocalPreferences } from '../../utils/agent';
 import { AIProviderAuthenticationPanel } from './AIProviderAuthenticationPanel';
 import './AIProviderInstallSettings.css';
 

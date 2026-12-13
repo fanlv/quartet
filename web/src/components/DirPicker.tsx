@@ -1,4 +1,6 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, useId, useLayoutEffect } from 'react';
+import { useTranslation } from 'react-i18next';
+import './TimerControls.css';
 import './DirPicker.css';
 
 // Parent directory of an absolute POSIX path ('' when already at root or not
@@ -23,7 +25,7 @@ interface DirPickerProps {
   // When true the picker also lists files: clicking a directory navigates into
   // it, clicking a file selects it, and Confirm returns the selected file (or
   // the current directory when no file is chosen). Default false keeps the
-  // dir-only behavior used by workspace settings etc.
+  // dir-only behavior used by agent settings etc.
   selectFile?: boolean;
   // Optional dialog heading; defaults to "Select Working Directory".
   title?: string;
@@ -32,6 +34,8 @@ interface DirPickerProps {
 }
 
 export function DirPicker({ initialPath, basePath, selectFile, title, onConfirm, onCancel }: DirPickerProps) {
+  const { t } = useTranslation();
+  const titleId = useId();
   const [currentPath, setCurrentPath] = useState(initialPath || '');
   const [dirs, setDirs] = useState<string[]>([]);
   const [files, setFiles] = useState<DirFileEntry[]>([]);
@@ -48,7 +52,8 @@ export function DirPicker({ initialPath, basePath, selectFile, title, onConfirm,
   const [newFolderError, setNewFolderError] = useState('');
   const [recentDirs, setRecentDirs] = useState<string[]>([]);
   const [showDropdown, setShowDropdown] = useState(false);
-  const modalRef = useRef<HTMLDivElement>(null);
+  const modalRef = useRef<HTMLDialogElement>(null);
+  const backdropPressed = useRef(false);
   const newFolderInputRef = useRef<HTMLInputElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const inputWrapperRef = useRef<HTMLDivElement>(null);
@@ -176,7 +181,7 @@ export function DirPicker({ initialPath, basePath, selectFile, title, onConfirm,
     // effect whenever `basePath` changed (via the `fetchDir` dep) would
     // snap the user back to `initialPath` — wiping out their navigation
     // the moment the parent re-renders with a new base. If the host
-    // intentionally changes `initialPath` (different workspace), the
+    // intentionally changes `initialPath` (different agent), the
     // parent can force a re-init by remounting this component.
     if (initializedRef.current) return;
     initializedRef.current = true;
@@ -191,24 +196,24 @@ export function DirPicker({ initialPath, basePath, selectFile, title, onConfirm,
     }
   }, [newFolderMode]);
 
-  // Close on Escape
-  useEffect(() => {
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        if (showDropdown) {
-          setShowDropdown(false);
-        } else if (newFolderMode) {
-          setNewFolderMode(false);
-          setNewFolderName('');
-          setNewFolderError('');
-        } else {
-          onCancel();
-        }
-      }
-    };
-    document.addEventListener('keydown', handleKey);
-    return () => document.removeEventListener('keydown', handleKey);
-  }, [onCancel, newFolderMode, showDropdown]);
+  useLayoutEffect(() => {
+    const modal = modalRef.current;
+    modal?.showModal();
+    return () => modal?.close();
+  }, []);
+
+  const handleCancel = (event: React.SyntheticEvent<HTMLDialogElement>) => {
+    event.preventDefault();
+    if (showDropdown) {
+      setShowDropdown(false);
+    } else if (newFolderMode) {
+      setNewFolderMode(false);
+      setNewFolderName('');
+      setNewFolderError('');
+    } else {
+      onCancel();
+    }
+  };
 
   // Close dropdown on click outside
   useEffect(() => {
@@ -225,11 +230,6 @@ export function DirPicker({ initialPath, basePath, selectFile, title, onConfirm,
     return () => document.removeEventListener('mousedown', handleClick);
   }, [showDropdown]);
 
-  // Close on click outside
-  const handleOverlayClick = (e: React.MouseEvent) => {
-    if (e.target === e.currentTarget) onCancel();
-  };
-
   const handleInputKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && inputValue.trim()) {
       setShowDropdown(false);
@@ -240,10 +240,6 @@ export function DirPicker({ initialPath, basePath, selectFile, title, onConfirm,
   const handleNewFolderKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter') {
       handleCreateFolder();
-    } else if (e.key === 'Escape') {
-      setNewFolderMode(false);
-      setNewFolderName('');
-      setNewFolderError('');
     }
   };
 
@@ -257,12 +253,21 @@ export function DirPicker({ initialPath, basePath, selectFile, title, onConfirm,
   const pathSegments = currentPath.split('/').filter(Boolean);
 
   return (
-    <div className="dirpicker-overlay" onClick={handleOverlayClick}>
-      <div className="dirpicker-modal" ref={modalRef}>
+    <dialog
+      className="dirpicker-modal"
+      ref={modalRef}
+      aria-labelledby={titleId}
+      onCancel={handleCancel}
+      onPointerDown={event => { backdropPressed.current = event.target === event.currentTarget; }}
+      onClick={event => {
+        if (backdropPressed.current && event.target === event.currentTarget) onCancel();
+      }}
+    >
+      <div className="dirpicker-content">
         <div className="dirpicker-header">
-          <h3>{title || 'Select Working Directory'}</h3>
+          <h3 id={titleId}>{title || 'Select Working Directory'}</h3>
           {basePath && <div className="dirpicker-base-hint">Restricted to: {basePath}</div>}
-          <button className="dirpicker-close" onClick={onCancel}>
+          <button className="dirpicker-close" aria-label={t('common.close')} onClick={onCancel}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <path d="M18 6L6 18M6 6l12 12" />
             </svg>
@@ -300,7 +305,7 @@ export function DirPicker({ initialPath, basePath, selectFile, title, onConfirm,
                         onClick={() => handleSelectRecentDir(dir)}
                         title={dir}
                       >
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#888" strokeWidth="2">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                           <circle cx="12" cy="12" r="10" />
                           <path d="M12 6v6l4 2" />
                         </svg>
@@ -369,7 +374,7 @@ export function DirPicker({ initialPath, basePath, selectFile, title, onConfirm,
               )}
               {newFolderMode && (
                 <div className="dirpicker-item dirpicker-newfolderrow">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#16a34a" strokeWidth="2">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--accent-deep)" strokeWidth="2">
                     <path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z" />
                   </svg>
                   <input
@@ -404,7 +409,7 @@ export function DirPicker({ initialPath, basePath, selectFile, title, onConfirm,
                     className="dirpicker-item"
                     onClick={() => fetchDir(joinPath(currentPath, dir))}
                   >
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" strokeWidth="2">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--warn)" strokeWidth="2">
                       <path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z" />
                     </svg>
                     <span>{dir}</span>
@@ -421,7 +426,7 @@ export function DirPicker({ initialPath, basePath, selectFile, title, onConfirm,
                         className={`dirpicker-item dirpicker-file ${selectedFile === fullPath ? 'selected' : ''}`}
                         onClick={() => setSelectedFile(fullPath)}
                       >
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth="2">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" strokeWidth="2">
                           <path d="M13 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V9z" />
                           <path d="M13 2v7h7" />
                         </svg>
@@ -439,13 +444,13 @@ export function DirPicker({ initialPath, basePath, selectFile, title, onConfirm,
             <code>{effectiveSelected}</code>
           </div>
           <div className="dirpicker-actions">
-            <button className="dirpicker-btn dirpicker-btn-cancel" onClick={onCancel}>Cancel</button>
-            <button className="dirpicker-btn dirpicker-btn-confirm" onClick={handleConfirmSelected} disabled={!effectiveSelected}>
+            <button className="timer-button" onClick={onCancel}>Cancel</button>
+            <button className="timer-button timer-button-primary" onClick={handleConfirmSelected} disabled={!effectiveSelected}>
               Confirm
             </button>
           </div>
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }

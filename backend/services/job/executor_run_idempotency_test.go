@@ -161,18 +161,18 @@ func (c idempotencyFixedClock) NowMillis() int64 { return int64(c) }
 
 func newIdempotencyService(repo repository.JobRepo) *serviceImpl {
 	svc := newStateTestService()
-	svc.repos = map[string]repository.JobRepo{"": repo}
+	svc.repo = repo
 	return svc
 }
 
 func addIdempotencyJob(svc *serviceImpl, jobID string) *model.Job {
 	job := &model.Job{
-		ID:          jobID,
-		WorkspaceID: "",
-		Mode:        model.JobModeInteractive,
-		Status:      model.JobStatusPending,
-		SessionIDs:  []string{"session-idempotency"},
-		Progress:    &model.JobProgress{},
+		ID:         jobID,
+		AgentID:    "",
+		Mode:       model.JobModeInteractive,
+		Status:     model.JobStatusPending,
+		SessionIDs: []string{"session-idempotency"},
+		Progress:   &model.JobProgress{},
 	}
 	svc.store(job.ID, job)
 	return job
@@ -477,7 +477,7 @@ func TestClientMessageIDStartupRecoveryInterruptsReceiptAndDeduplicates(t *testi
 	}
 	job := &model.Job{
 		ID:                    jobID,
-		WorkspaceID:           "",
+		AgentID:               "",
 		Mode:                  model.JobModeInteractive,
 		Status:                model.JobStatusRunning,
 		SessionIDs:            []string{"session-idempotency"},

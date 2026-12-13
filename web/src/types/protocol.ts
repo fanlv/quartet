@@ -197,7 +197,7 @@ export interface JobFailedEvent extends BaseEvent {
 
 export interface CommandAction {
   type?: string;
-  workspaceId?: string;
+  agentId?: string;
   jobId?: string;
   clientMessageId?: string;
 }

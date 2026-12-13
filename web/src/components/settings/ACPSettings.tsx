@@ -386,15 +386,16 @@ export function ACPSettings() {
                 <input
                   type="checkbox"
                   checked={env.enabled}
+                  aria-label={env.enabled ? t('settings.acp.activeTooltip') : t('settings.acp.inactiveTooltip')}
                   onChange={() => handleToggle(index)}
                 />
-                <span className="acp-env-toggle-slider"></span>
               </label>
               <input
                 type="text"
                 className="settings-input acp-env-key"
                 value={env.key}
                 onChange={(e) => handleChange(index, 'key', e.target.value)}
+                aria-label={t('settings.acp.varKeyPlaceholder')}
                 placeholder={t('settings.acp.varKeyPlaceholder')}
               />
               <span className="acp-env-eq">=</span>
@@ -403,6 +404,7 @@ export function ACPSettings() {
                 className="settings-input acp-env-value"
                 value={env.value}
                 onChange={(e) => handleChange(index, 'value', e.target.value)}
+                aria-label={t('settings.acp.varValuePlaceholder')}
                 placeholder={t('settings.acp.varValuePlaceholder')}
               />
               <button

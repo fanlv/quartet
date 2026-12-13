@@ -43,33 +43,29 @@ func (h *Handler) TerminalPrepare(_ context.Context, c *app.RequestContext) {
 }
 
 func (h *Handler) terminalWorkdir(req model.TerminalPrepareRequest) (string, error) {
-	var dir, workspaceRoot string
+	var dir, agentRoot string
 	switch {
-	case req.JobID != "" && req.WorkspaceID == "" && req.Workdir == "":
+	case req.JobID != "" && req.AgentID == "" && req.Workdir == "":
 		job, ok := h.jobService.Get(req.JobID)
 		if !ok || job.Deleted {
 			return "", fmt.Errorf("job %q not found", req.JobID)
 		}
 		dir = job.Workdir
 		if dir == "" {
-			ws, ok := h.workspaceService.Get(job.WorkspaceID)
-			if !ok {
-				return "", fmt.Errorf("job %q has no working directory", job.ID)
-			}
-			dir = ws.Workdir
+			return "", fmt.Errorf("Job %q has no recorded working directory", job.ID)
 		}
-	case req.JobID == "" && req.WorkspaceID != "":
-		ws, ok := h.workspaceService.Get(req.WorkspaceID)
+	case req.JobID == "" && req.AgentID != "":
+		ws, ok := h.agentService.Find(req.AgentID)
 		if !ok {
-			return "", fmt.Errorf("workspace %q not found", req.WorkspaceID)
+			return "", fmt.Errorf("agent %q not found", req.AgentID)
 		}
-		workspaceRoot = ws.Workdir
+		agentRoot = ws.Workdir
 		dir = req.Workdir
 		if dir == "" {
-			dir = workspaceRoot
+			dir = agentRoot
 		}
 	default:
-		return "", fmt.Errorf("specify a jobId or a workspaceId with an optional workdir")
+		return "", fmt.Errorf("specify jobId or agentId with an optional workdir")
 	}
 	if !filepath.IsAbs(dir) {
 		return "", fmt.Errorf("terminal working directory must be absolute: %q", dir)
@@ -78,10 +74,10 @@ func (h *Handler) terminalWorkdir(req model.TerminalPrepareRequest) (string, err
 		return "", err
 	}
 	if req.Workdir != "" {
-		if !filepath.IsAbs(workspaceRoot) {
-			return "", fmt.Errorf("workspace working directory must be absolute: %q", workspaceRoot)
+		if !filepath.IsAbs(agentRoot) {
+			return "", fmt.Errorf("agent working directory must be absolute: %q", agentRoot)
 		}
-		if err := ensureWorkdirWithinWorkspace(dir, workspaceRoot); err != nil {
+		if err := ensureWorkdirWithinAgent(dir, agentRoot); err != nil {
 			return "", err
 		}
 	}

@@ -11,8 +11,8 @@ actor MessagePresetCacheStore {
         .appending(path: "Quartet", directoryHint: .isDirectory)
         .appending(path: "message-presets", directoryHint: .isDirectory)
 
-    func load(for account: Account, workspaceID: String? = nil) throws -> [MessagePreset]? {
-        let url = fileURL(for: account, workspaceID: workspaceID)
+    func load(for account: Account, agentID: String? = nil) throws -> [MessagePreset]? {
+        let url = fileURL(for: account, agentID: agentID)
         do {
             return try JSONDecoder().decode([MessagePreset].self, from: Data(contentsOf: url))
         } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
@@ -20,9 +20,9 @@ actor MessagePresetCacheStore {
         }
     }
 
-    func save(_ messages: [MessagePreset], for account: Account, workspaceID: String? = nil) throws {
+    func save(_ messages: [MessagePreset], for account: Account, agentID: String? = nil) throws {
         try Task.checkCancellation()
-        let url = fileURL(for: account, workspaceID: workspaceID)
+        let url = fileURL(for: account, agentID: agentID)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         var cacheDirectory = directory
         var resources = URLResourceValues()
@@ -34,9 +34,9 @@ actor MessagePresetCacheStore {
         )
     }
 
-    func remove(for account: Account, workspaceID: String? = nil) throws {
+    func remove(for account: Account, agentID: String? = nil) throws {
         try Task.checkCancellation()
-        let url = fileURL(for: account, workspaceID: workspaceID)
+        let url = fileURL(for: account, agentID: agentID)
         do {
             try FileManager.default.removeItem(at: url)
         } catch let error as CocoaError where error.code == .fileNoSuchFile {
@@ -44,8 +44,8 @@ actor MessagePresetCacheStore {
         }
     }
 
-    private func fileURL(for account: Account, workspaceID: String?) -> URL {
-        let scope = workspaceID.map { "workspace:\($0)" } ?? "global"
+    private func fileURL(for account: Account, agentID: String?) -> URL {
+        let scope = agentID.map { "agent:\($0)" } ?? "global"
         let digest = SHA256.hash(data: Data("\(account.serverAddress)\u{0}\(account.userID)\u{0}\(scope)".utf8))
         let name = digest.map { String(format: "%02x", $0) }.joined()
         return directory.appending(path: "\(name).json")

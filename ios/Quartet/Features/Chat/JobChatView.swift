@@ -1,5 +1,3 @@
-import AVFoundation
-import PhotosUI
 import SwiftUI
 import UIKit
 
@@ -64,20 +62,17 @@ struct JobChatView<HomeActions: View>: View {
     private let homeActions: HomeActions
     private let openHomeJobDetails: ((JobSummary) -> Void)?
     private let onJobUnavailable: ((APIError) -> Void)?
+    private let onClose: (() -> Void)?
     @State private var initialDetail: JobDetail?
 
     @State private var draft = ""
     @State private var restoredPersistentDraftJobID: String?
-    @State private var selectedPhotos: [PhotosPickerItem] = []
-    @State private var showsPhotoPicker = false
     @State private var pendingAttachments: [PendingUpload] = []
     @State private var attachmentImportCount = 0
     @State private var activeImageEdit: ImageAttachmentEditRequest?
     @State private var editingAttachmentID: UUID?
     @State private var deferredImageEditError: APIError?
     @State private var confirmsStop = false
-    @State private var showsCameraPicker = false
-    @State private var showsDocumentPicker = false
     @State private var showsMessageLibrary = false
     @State private var sentMessageHistory: [SentMessageHistoryItem] = []
     @State private var timelineMode: ChatTimelineMode = .following
@@ -124,12 +119,14 @@ struct JobChatView<HomeActions: View>: View {
         chat: ChatViewModel? = nil,
         openHomeJobDetails: ((JobSummary) -> Void)? = nil,
         onJobUnavailable: ((APIError) -> Void)? = nil,
+        onClose: (() -> Void)? = nil,
         @ViewBuilder homeActions: () -> HomeActions = { EmptyView() }
     ) {
         self.route = route
         self.homeActions = homeActions()
         self.openHomeJobDetails = openHomeJobDetails
         self.onJobUnavailable = onJobUnavailable
+        self.onClose = onClose
         _chat = StateObject(wrappedValue: chat ?? ChatViewModel())
         _initialDetail = State(initialValue: initialDetail)
     }
@@ -143,7 +140,7 @@ struct JobChatView<HomeActions: View>: View {
                 chatContent
                     .quartetNavigationTitle(Text(verbatim: chatTitle), accessibilityIdentifier: "home-conversation-title")
             } else {
-                chatContent
+                let conversation = chatContent
                     .ignoresSafeArea(.container, edges: .bottom)
                     .quartetNavigationTitle(chatTitle)
                     .toolbar {
@@ -152,7 +149,17 @@ struct JobChatView<HomeActions: View>: View {
                         }
                         .sharedBackgroundVisibility(.hidden)
                     }
-                    .quartetPlainNavigationBackButton()
+                if let onClose {
+                    conversation.toolbar {
+                        ToolbarItem(placement: .topBarLeading) {
+                            Button("关闭", action: onClose)
+                                .accessibilityIdentifier("chat-close-button")
+                        }
+                        .sharedBackgroundVisibility(.hidden)
+                    }
+                } else {
+                    conversation.quartetPlainNavigationBackButton()
+                }
             }
         }
         .onAppear {
@@ -210,8 +217,8 @@ struct JobChatView<HomeActions: View>: View {
                 appModel.present(error)
             }
         }
-        .task(id: workspaceContextKey) {
-            appModel.refreshMessagePresets(workspaceID: route.summary.workspaceId)
+        .task(id: agentContextKey) {
+            appModel.refreshMessagePresets(agentID: route.summary.agentId)
             await loadGitBranch()
         }
         .onDisappear {
@@ -223,16 +230,10 @@ struct JobChatView<HomeActions: View>: View {
             cancelEarlierPageLoad()
             chat.pauseStreaming()
         }
-        .onChange(of: selectedPhotos) { _, items in
-            guard !items.isEmpty else { return }
-            Task { await loadPhotos(items) }
-        }
-        .photosPicker(isPresented: $showsPhotoPicker, selection: $selectedPhotos, maxSelectionCount: nil, matching: .images)
         .onChange(of: chat.restoreDraftVersion) { _, _ in
             guard let restored = chat.restoreDraft else { return }
             draft = restored.text
             pendingAttachments = restored.attachments
-            selectedPhotos = []
         }
         .onChange(of: chat.authoritativeTitleVersion) { _, _ in
             appModel.synchronizeJobTitle(
@@ -276,18 +277,6 @@ struct JobChatView<HomeActions: View>: View {
                 ? "正在执行的 AI 提供商将收到停止请求。"
                 : "正在执行的 AI 提供商将收到停止请求，后续排队消息会保留并暂停，需手动继续。").localizedForApp)
         }
-        .sheet(isPresented: $showsCameraPicker) {
-            CameraImagePicker(
-                onImagePicked: { image in
-                    showsCameraPicker = false
-                    Task { await setCameraImage(image) }
-                },
-                onCancel: {
-                    showsCameraPicker = false
-                }
-            )
-            .quartetSheetStyle()
-        }
         .fullScreenCover(item: $activeImageEdit, onDismiss: imageEditorDidDismiss) { request in
             ImageAttachmentEditor(
                 request: request,
@@ -295,22 +284,10 @@ struct JobChatView<HomeActions: View>: View {
                 onComplete: completeImageEditing
             )
         }
-        .sheet(isPresented: $showsDocumentPicker) {
-            DocumentAttachmentPicker(
-                onDocumentsPicked: { urls in
-                    showsDocumentPicker = false
-                    Task { await loadDocuments(urls) }
-                },
-                onCancel: {
-                    showsDocumentPicker = false
-                }
-            )
-            .quartetSheetStyle()
-        }
         .sheet(isPresented: $showsMessageLibrary) {
             MessagePresetHistorySheet(
                 currentMessage: $draft,
-                workspaceID: route.summary.workspaceId,
+                agentID: route.summary.agentId,
                 history: sentMessageHistory,
                 onApplyHistory: applyHistory
             )
@@ -358,16 +335,14 @@ struct JobChatView<HomeActions: View>: View {
     private var chatContent: some View {
         VStack(spacing: 0) {
             if openHomeJobDetails != nil {
-                WrappingHStack(spacing: 0, rowAlignment: .center) {
+                HomeActionBar {
                     homeActions
                     jobActions
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 8)
             }
             if let agent = chat.jobAgent {
                 HStack(spacing: 6) {
-                    AgentAvatarView(name: agent.name, url: agent.avatarUrl, tint: QuartetTheme.workspaceTint(agent.id, color: agent.color), size: 24)
+                    AgentAvatarView(name: agent.name, url: agent.avatarUrl, tint: QuartetTheme.agentTint(agent.id, color: agent.color), size: 24)
                     Text(agent.name).lineLimit(1)
                     if agent.deleted == true { Text("已删除") }
                 }
@@ -391,10 +366,10 @@ struct JobChatView<HomeActions: View>: View {
             TaskListToolbarButton { taskListChatID.wrappedValue = route.summary.id }
         }
         TerminalToolbarButton(target: .job(id: route.summary.id), identifier: "chat-terminal")
-        WorkspaceDirectoryToolbarButton(
-            workspaceTitle: workspaceName ?? route.summary.workspaceId ?? "工作空间".localizedForApp,
-            workspaceRoot: workspaceWorkdir,
-            identifier: "chat-workspace-files",
+        AgentDirectoryToolbarButton(
+            agentTitle: agentName ?? route.summary.agentId ?? "Agent",
+            agentRoot: agentWorkdir,
+            identifier: "chat-agent-files",
             width: openHomeJobDetails == nil ? 30 : 44
         )
         Group {
@@ -665,19 +640,17 @@ struct JobChatView<HomeActions: View>: View {
                                         && !(row.isExecutionActivity && timeline.rows[nextIndex].isExecutionActivity)
                                     Group {
                                         switch row {
-                                        case .message(let message, let showThinking):
+                                        case .message(let message, let showThinking, let showReplyFooter):
                                             ChatBubble(
                                                 message: message,
                                                 showThinking: showThinking,
+                                                showReplyFooter: showReplyFooter,
                                                 contentWidth: timelineContentWidth
                                             )
                                             .equatable()
                                             .accessibilityIdentifier("chat-message-\(message.id)")
                                         case .provider(_, let identity):
-                                            ChatReplyProvider(
-                                                identity: identity ?? chat.replyIdentity,
-                                                agent: chat.jobAgent
-                                            )
+                                            replyProvider(identity)
                                         case .tools(let messages):
                                             ToolActivityGroup(messages: messages, openGroups: $openToolGroups, openCalls: $openToolCalls)
                                         case .process(let process, let expanded):
@@ -733,7 +706,7 @@ struct JobChatView<HomeActions: View>: View {
                 } action: { width in
                     timelineContentWidth = width
                 }
-                .padding(.horizontal, 14)
+                .padding(.horizontal, QuartetChatMetrics.timelineHorizontalPadding)
                 .padding(.vertical, 18)
                 // 至少撑满可视区并把自然内容放在顶部。这样短会话不会被初始的底部滚动
                 // 锚点整体下推；长会话仍可依靠该锚点打开在最新消息处。
@@ -768,13 +741,14 @@ struct JobChatView<HomeActions: View>: View {
             .overlay(alignment: .bottom) { backToBottomButton(proxy) }
             // 链接拦截统一在列表这一层注入，动作由 `linkOpener` 持有、全程同一个值。
             .environment(\.openURL, linkOpener.action)
+            .environment(\.chatMarkdownWorkdir, agentWorkdir)
             .environment(\.chatServerClock, chat.serverClock)
             .onAppear {
                 linkOpener.presentError = { [appModel] error in appModel.present(error) }
                 linkOpener.presentDestination = { destination in webDestination = destination }
                 configureLinkOpener()
             }
-            .onChange(of: workspaceContextKey) { _, _ in configureLinkOpener() }
+            .onChange(of: agentContextKey) { _, _ in configureLinkOpener() }
             .onChange(of: chat.sessionID) { _, _ in
                 openReplyProcesses.removeAll()
                 openToolGroups.removeAll()
@@ -945,19 +919,10 @@ struct JobChatView<HomeActions: View>: View {
                 }
 
                 if isImportingAttachments {
-                    HStack(spacing: 8) {
-                        ProgressView()
-                        Text("正在处理附件…")
-                    }
-                    .font(.chat(.detail))
-                    .foregroundStyle(QuartetTheme.secondaryText)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 15)
-                    .padding(.top, 10)
-                    .accessibilityElement(children: .combine)
+                    ChatComposerAttachmentProgress()
                 }
 
-                ChatComposerInput(placeholder: "继续对话…", text: $draft, focus: $composerFocused)
+                ChatComposerInput(placeholder: "继续对话…", text: $draft, focus: $composerFocused, workdir: agentWorkdir)
 
                 ChatComposerToolbar {
                     composerContext
@@ -967,24 +932,18 @@ struct JobChatView<HomeActions: View>: View {
                         tokenUsageEstimated: chat.tokenUsageEstimated
                     )
 
-                    Button {
+                    ChatComposerHistoryButton {
                         composerFocused = false
                         loadSentMessageHistory()
                         showsMessageLibrary = true
-                    } label: {
-                        ChatComposerActionIcon(icon: "clock.arrow.circlepath")
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("预置消息与历史")
-                    .accessibilityHint("打开后可从分组列表中选择")
-                    .accessibilityIdentifier("chat-message-history")
 
                     ChatComposerAttachmentButton(
                         hasAttachments: hasPendingAttachment,
                         dismissKeyboard: { composerFocused = false },
-                        onPhotoLibrary: { showsPhotoPicker = true },
-                        onCamera: requestCameraAccess,
-                        onFile: { showsDocumentPicker = true }
+                        uploads: $pendingAttachments,
+                        importCount: $attachmentImportCount,
+                        presentError: appModel.present
                     )
 
                     if chat.isRunning {
@@ -1032,11 +991,13 @@ struct JobChatView<HomeActions: View>: View {
                 }
                 .simultaneousGesture(TapGesture().onEnded { composerFocused = false })
 
-                if route.summary.workspaceId != nil || workspaceWorkdir != nil {
-                    ChatComposerWorkspaceFooter(
-                        workspaceID: route.summary.workspaceId,
-                        name: workspaceName ?? route.summary.workspaceId,
-                        workdir: workspaceWorkdir,
+                if chat.jobAgent != nil || route.summary.agentId != nil || agentWorkdir != nil {
+                    ChatComposerAgentFooter(
+                        agentID: chat.jobAgent?.id ?? route.summary.agentId,
+                        name: agentName ?? route.summary.agentId,
+                        workdir: agentWorkdir,
+                        avatarUrl: chat.jobAgent?.avatarUrl,
+                        color: chat.jobAgent?.color,
                         gitBranch: gitBranch,
                         dismissKeyboard: { composerFocused = false }
                     )
@@ -1093,14 +1054,14 @@ struct JobChatView<HomeActions: View>: View {
                 .disabled(!canSelectThoughtLevel)
                 .accessibilityIdentifier("chat-thought-level-selector")
             }
-            // 只在运行中挂 TimelineView：运行结束后 `runFinishedAt` 已定，标签与时间无关，
-            // 再让它每秒重算会连带整行胶囊（自定义 WrappingHStack Layout）每秒重排一次。
-            if chat.isRunning && chat.showsDuration {
-                TimelineView(.periodic(from: .now, by: 1)) { timeline in
-                    ChatComposerDurationChip(label: chat.durationLabel(at: timeline.date))
+            if route.summary.mode == "graph" {
+                if chat.isRunning && chat.showsDuration {
+                    TimelineView(.periodic(from: .now, by: 1)) { timeline in
+                        ChatComposerDurationChip(label: chat.durationLabel(at: timeline.date))
+                    }
+                } else {
+                    ChatComposerDurationChip(label: chat.durationLabel(at: .now))
                 }
-            } else {
-                ChatComposerDurationChip(label: chat.durationLabel(at: .now))
             }
         }
     }
@@ -1121,6 +1082,18 @@ struct JobChatView<HomeActions: View>: View {
             || aiProviderSendDisabled
             || isImportingAttachments
             || (draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && draftAttachments.all.isEmpty)
+    }
+
+    private func replyProvider(_ messageIdentity: ChatReplyIdentity?) -> some View {
+        let current = chat.replyIdentity
+        let identity = messageIdentity ?? current
+        let sameModel = identity.aiProviderReference == current.aiProviderReference && identity.modelID == current.modelID
+        return ChatReplyProvider(
+            identity: identity,
+            aiProviders: appModel.aiProviderCatalogSnapshot,
+            agent: chat.jobAgent,
+            thoughtLevels: sameModel ? currentConfiguredThoughtLevels?.availableThoughtLevels ?? [] : []
+        )
     }
 
     private var modelDisplayLabel: String {
@@ -1308,23 +1281,22 @@ struct JobChatView<HomeActions: View>: View {
         }
     }
 
-    private var workspaceName: String? {
-        appModel.workspaces.first(where: { $0.id == route.summary.workspaceId })?.displayName
+    private var agentName: String? {
+        chat.jobAgent?.name ?? appModel.agents.first(where: { $0.id == route.summary.agentId })?.displayName
     }
 
-    private var workspaceWorkdir: String? {
-        let value = route.summary.workdir
-            ?? appModel.workspaces.first(where: { $0.id == route.summary.workspaceId })?.workdir
+    private var agentWorkdir: String? {
+        let value = chat.sessionWorkdir ?? chat.jobWorkdir ?? route.summary.workdir
         guard let value = value?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else {
             return nil
         }
         return value
     }
 
-    private var workspaceContextKey: String {
+    private var agentContextKey: String {
         [
-            route.summary.workspaceId,
-            workspaceWorkdir,
+            route.summary.agentId,
+            agentWorkdir,
             appModel.can("file.read") ? "file.read" : "no-file.read"
         ]
         .compactMap { $0 }
@@ -1334,7 +1306,7 @@ struct JobChatView<HomeActions: View>: View {
     private func configureLinkOpener() {
         linkOpener.configure(
             baseURL: try? appModel.apiClient().baseURL,
-            workdir: workspaceWorkdir,
+            workdir: agentWorkdir,
             jobID: route.summary.id,
             canReadFiles: appModel.can("file.read")
         )
@@ -1455,18 +1427,18 @@ struct JobChatView<HomeActions: View>: View {
 
     private func loadGitBranch() async {
         gitBranch = ""
-        guard let workspaceWorkdir else { return }
+        guard let agentWorkdir else { return }
         guard appModel.can("file.read") else { return }
         if appModel.isRunningUITests {
             gitBranch = "main"
             return
         }
         do {
-            let response = try await appModel.apiClient().gitBranch(path: workspaceWorkdir)
+            let response = try await appModel.apiClient().gitBranch(path: agentWorkdir)
             guard response.code == 0 else {
                 throw APIError(
                     summary: "无法读取 Git 分支",
-                    detail: "GET /api/v1/git-branch?path=\(workspaceWorkdir) 返回 code=\(response.code)。"
+                    detail: "GET /api/v1/git-branch?path=\(agentWorkdir) 返回 code=\(response.code)。"
                 )
             }
             guard !Task.isCancelled else { return }
@@ -1487,7 +1459,7 @@ struct JobChatView<HomeActions: View>: View {
             try appModel.recordSentMessage(
                 text,
                 attachments: attachments,
-                workspaceID: route.summary.workspaceId
+                agentID: route.summary.agentId
             )
         } catch {
             appModel.present(error)
@@ -1500,7 +1472,6 @@ struct JobChatView<HomeActions: View>: View {
         followBottomRequests &+= 1
         draft = ""
         pendingAttachments = []
-        selectedPhotos = []
     }
 
     private func restorePersistentDraft() {
@@ -1511,7 +1482,7 @@ struct JobChatView<HomeActions: View>: View {
 
     private func loadSentMessageHistory() {
         do {
-            sentMessageHistory = try appModel.sentMessageHistory(workspaceID: route.summary.workspaceId)
+            sentMessageHistory = try appModel.sentMessageHistory(agentID: route.summary.agentId)
         } catch {
             appModel.present(error)
         }
@@ -1522,47 +1493,10 @@ struct JobChatView<HomeActions: View>: View {
             let attachments = try appModel.sentMessageHistoryAttachments(for: item)
             draft = item.composerContent
             pendingAttachments = attachments
-            selectedPhotos = []
             return true
         } catch {
             appModel.present(error)
             return false
-        }
-    }
-
-    private func loadPhotos(_ items: [PhotosPickerItem]) async {
-        attachmentImportCount += 1
-        defer { attachmentImportCount -= 1 }
-        var uploads: [PendingUpload] = []
-        var failures: [String] = []
-        for (index, item) in items.enumerated() {
-            do {
-                guard let data = try await item.loadTransferable(type: Data.self) else {
-                    throw APIError(summary: "图片为空", detail: "照片选择器没有返回图片数据。")
-                }
-                let contentType = item.supportedContentTypes.first
-                uploads.append(try ChatAttachmentProcessor.prepareImageUpload(
-                    data: data,
-                    suggestedFilename: "ios-\(UUID().uuidString).\(contentType?.preferredFilenameExtension ?? "jpg")",
-                    contentType: contentType
-                ))
-            } catch {
-                failures.append("第 \(index + 1) 张图片：\(attachmentErrorDetail(error))")
-            }
-        }
-        pendingAttachments.append(contentsOf: uploads)
-        selectedPhotos = []
-        presentAttachmentFailures(failures)
-    }
-
-    private func setCameraImage(_ image: UIImage) async {
-        do {
-            pendingAttachments.append(try ChatAttachmentProcessor.prepareImageUpload(
-                image: image,
-                suggestedFilename: "camera-\(UUID().uuidString).jpg"
-            ))
-        } catch {
-            appModel.present(error)
         }
     }
 
@@ -1618,56 +1552,4 @@ struct JobChatView<HomeActions: View>: View {
             appModel.present(deferredImageEditError)
         }
     }
-
-    private func loadDocuments(_ urls: [URL]) async {
-        attachmentImportCount += 1
-        defer { attachmentImportCount -= 1 }
-        var uploads: [PendingUpload] = []
-        var failures: [String] = []
-        for url in urls {
-            do {
-                uploads.append(try await ChatAttachmentProcessor.readDocumentUpload(url, isLocalCopy: true))
-            } catch {
-                failures.append("\(url.lastPathComponent)：\(attachmentErrorDetail(error))")
-            }
-        }
-        pendingAttachments.append(contentsOf: uploads)
-        presentAttachmentFailures(failures)
-    }
-
-    private func attachmentErrorDetail(_ error: Error) -> String {
-        if let error = error as? APIError { return "\(error.summary)\n\(error.detail)" }
-        return String(describing: error)
-    }
-
-    private func presentAttachmentFailures(_ failures: [String]) {
-        guard !failures.isEmpty else { return }
-        appModel.present(APIError(summary: "部分附件读取失败", detail: failures.joined(separator: "\n\n")))
-    }
-
-    private func requestCameraAccess() {
-        guard UIImagePickerController.isSourceTypeAvailable(.camera) else {
-            appModel.present(APIError(summary: "相机不可用", detail: "当前设备没有可用相机。"))
-            return
-        }
-        switch AVCaptureDevice.authorizationStatus(for: .video) {
-        case .authorized:
-            showsCameraPicker = true
-        case .notDetermined:
-            AVCaptureDevice.requestAccess(for: .video) { granted in
-                Task { @MainActor in
-                    if granted {
-                        showsCameraPicker = true
-                    } else {
-                        appModel.present(APIError(summary: "没有相机权限", detail: "请在系统设置中允许 Sophia 访问相机后重试。"))
-                    }
-                }
-            }
-        case .denied, .restricted:
-            appModel.present(APIError(summary: "没有相机权限", detail: "请在系统设置中允许 Sophia 访问相机后重试。"))
-        @unknown default:
-            appModel.present(APIError(summary: "相机权限状态未知", detail: "系统返回了未知的相机权限状态。"))
-        }
-    }
-
 }

@@ -4,6 +4,7 @@ import UIKit
 
 private let chatCollapsibleHeaderMinHeight: CGFloat = 44
 private let chatStreamingPreviewCharacterLimit = 2_400
+private let chatMessageTimeFontSize: QuartetFontSize = .compact
 
 /// 工具与思考流在执行期间只展示尾部预览。复制仍使用完整原文，完成后手动展开
 /// 也会渲染完整内容；这里只给频繁变化的过渡布局设上限。
@@ -30,6 +31,7 @@ private func chatStreamingTail(_ text: String) -> String {
 struct ChatBubble: View, Equatable {
     let message: ChatMessage
     let showThinking: Bool
+    let showReplyFooter: Bool
     /// 时间线内容区的可用宽度。作为显式入参而不是环境值传入，让它进入 `Equatable` 比较：
     /// 宽度只在旋转、分屏这类容器变化时才动，动了就该重排，稳定时不影响流式输出的短路。
     let contentWidth: CGFloat
@@ -38,12 +40,13 @@ struct ChatBubble: View, Equatable {
         Group {
             switch message.kind {
             case .user:
-                UserMessageBubble(message: message, contentWidth: contentWidth)
+                UserMessageBubble(message: message, contentWidth: contentWidth) { EmptyView() }
             case .assistant:
                 AssistantMessageCard(
                     message: message,
-                    showThinking: showThinking
-                )
+                    showThinking: showThinking,
+                    showReplyFooter: showReplyFooter
+                ) { EmptyView() }
             case .thought:
                 ThoughtMessageCard(message: message)
             case .tool:
@@ -69,9 +72,10 @@ struct ChatBubble: View, Equatable {
     }
 }
 
-struct UserMessageBubble: View {
+struct UserMessageBubble<FooterActions: View>: View {
     let message: ChatMessage
     let contentWidth: CGFloat
+    @ViewBuilder let footerActions: () -> FooterActions
 
     private var displayContent: String {
         if message.content == "[image]", !message.imagePaths.isEmpty { return "" }
@@ -80,21 +84,7 @@ struct UserMessageBubble: View {
     }
 
     var body: some View {
-        HStack(alignment: .bottom, spacing: 7) {
-            Spacer(minLength: 38)
-            if !displayContent.isEmpty || message.timestamp != nil {
-                VStack(alignment: .trailing, spacing: 4) {
-                    if !displayContent.isEmpty {
-                        CopyIconButton(text: displayContent, appearance: .plain)
-                    }
-                    if let timestamp = message.timestamp {
-                        Text(chatTimeLabel(timestamp))
-                            .font(.chat(.compact))
-                            .foregroundStyle(QuartetTheme.secondaryText)
-                    }
-                }
-                .padding(.bottom, 4)
-            }
+        VStack(alignment: .trailing, spacing: 2) {
             VStack(alignment: .leading, spacing: 9) {
                 ForEach(message.imagePaths, id: \.self) { path in
                     AuthenticatedMessageImage(path: path)
@@ -112,6 +102,22 @@ struct UserMessageBubble: View {
             .background(QuartetTheme.accent, in: UnevenRoundedRectangle(
                 topLeadingRadius: 17, bottomLeadingRadius: 17, bottomTrailingRadius: 5, topTrailingRadius: 17, style: .continuous
             ))
+
+            WrappingHStack(spacing: 4, rowAlignment: .center) {
+                if let timestamp = message.timestamp {
+                    Text(chatTimeLabel(timestamp))
+                        .font(.chat(.compact))
+                        .monospacedDigit()
+                }
+                WrappingHStack(spacing: 1, rowAlignment: .center) {
+                    if !displayContent.isEmpty {
+                        CopyIconButton(text: displayContent, appearance: .plain, hitTarget: 44)
+                            .accessibilityIdentifier("chat-message-copy")
+                    }
+                    footerActions()
+                }
+            }
+            .foregroundStyle(QuartetTheme.secondaryText)
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
         .accessibilityElement(children: .contain)
@@ -139,7 +145,7 @@ private struct ChatMessageDuration: View {
 
     private func label(_ milliseconds: Int64) -> some View {
         Text(ChatViewModel.formatDuration(milliseconds))
-            .font(.chat(.compact))
+            .font(.chat(chatMessageTimeFontSize))
             .monospacedDigit()
             .foregroundStyle(QuartetTheme.secondaryText)
             .fixedSize()
@@ -152,13 +158,15 @@ extension EnvironmentValues {
 
 struct ChatReplyProvider: View {
     let identity: ChatReplyIdentity
+    let aiProviders: [AIProviderSummary]
     var agent: JobAgentIdentity?
+    var thoughtLevels: [AIProviderOption] = []
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         HStack(spacing: 5) {
             if let agent {
-                AgentAvatarView(name: agent.name, url: agent.avatarUrl, tint: QuartetTheme.workspaceTint(agent.id, color: agent.color), size: 22)
+                AgentAvatarView(name: agent.name, url: agent.avatarUrl, tint: QuartetTheme.agentTint(agent.id, color: agent.color), size: 22)
             } else {
                 AIProviderIdentityIcon(iconUrl: identity.iconUrl)
                     .background {
@@ -168,11 +176,17 @@ struct ChatReplyProvider: View {
                         }
                     }
             }
+            let catalog = identity.aiProviderReference == nil ? [] : aiProviders
             let fields = [
                 agent?.name,
                 identity.aiProviderName ?? "未指定 AI 提供商".localizedForApp,
-                identity.modelID,
-                identity.thoughtLevelID
+                AIProviderConfigurationDisplay.modelName(
+                    identity.modelID, aiProviderReference: identity.aiProviderReference, aiProviders: catalog
+                ),
+                AIProviderConfigurationDisplay.thoughtLevelName(
+                    identity.thoughtLevelID, aiProviderReference: identity.aiProviderReference, aiProviders: catalog,
+                    preferredOptions: thoughtLevels
+                )
             ]
             Text(fields.compactMap { $0 }.joined(separator: " · "))
                 .font(.chat(.detail, weight: .semibold))
@@ -183,12 +197,18 @@ struct ChatReplyProvider: View {
     }
 }
 
-struct AssistantMessageCard: View {
+struct AssistantMessageCard<FooterActions: View>: View {
     let message: ChatMessage
     let showThinking: Bool
+    var showReplyFooter = true
+    var showsFooterWithoutBody = false
+    @ViewBuilder let footerActions: () -> FooterActions
 
+    @Environment(\.locale) private var locale
     @State private var showsTextSelection = false
     @ScaledMetric(relativeTo: .footnote) private var shellLineSpacing: CGFloat = 2.5
+
+    private var hasBody: Bool { !message.content.isEmpty || !message.imagePaths.isEmpty }
 
     private var bodyStartedAt: Int64? {
         if let thoughtEnd = message.thinkingFinishedAt { return thoughtEnd }
@@ -205,37 +225,23 @@ struct AssistantMessageCard: View {
                 .accessibilityIdentifier("chat-thought-\(message.id)")
             }
             if message.isShellOutput {
-                if !message.content.isEmpty || !message.imagePaths.isEmpty {
-                    shellReply
-                }
-            } else if !message.content.isEmpty || !message.imagePaths.isEmpty {
-                HStack(alignment: .bottom, spacing: 6) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        images
-                        if !message.content.isEmpty {
-                            MarkdownMessageView(text: message.content, tone: .standard, isStreaming: !message.isFinished)
-                        }
-                    }
-                    .contextMenu {
-                        if message.isFinished, !message.content.isEmpty {
-                            Section {
-                                Button("复制", systemImage: "doc.on.doc") {
-                                    UIPasteboard.general.string = message.content
-                                }
-                                Button("选择回复文本", systemImage: "text.cursor") {
-                                    showsTextSelection = true
-                                }
-                            } header: {
-                                Text(replyDetails)
-                            }
-                        }
-                    }
-                    if !message.isFinished || message.content.isEmpty {
-                        HStack(spacing: 6) { timing }
-                            .fixedSize()
-                            .foregroundStyle(QuartetTheme.secondaryText)
+                if hasBody { shellReply }
+            } else if hasBody {
+                VStack(alignment: .leading, spacing: 6) {
+                    images
+                    if !message.content.isEmpty {
+                        MarkdownMessageView(
+                            text: message.content,
+                            tone: .standard,
+                            isStreaming: !message.isFinished,
+                            previewImageLinks: true
+                        )
                     }
                 }
+            }
+
+            if showReplyFooter, hasBody || message.roundUsage != nil || showsFooterWithoutBody {
+                replyFooter
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -252,57 +258,58 @@ struct AssistantMessageCard: View {
         }
     }
 
-    @ViewBuilder
-    private var timing: some View {
-        ChatMessageDuration(startedAt: bodyStartedAt, endedAt: message.finishedAt, live: !message.isFinished)
-        if !message.isFinished {
-            StreamingDot(color: QuartetTheme.accent)
-        }
-        if message.isFinished, let timestamp = message.timestamp {
-            Text(chatTimeLabel(timestamp)).font(.chat(.compact))
-        }
-    }
-
-    private var shellMetadata: some View {
-        WrappingHStack(spacing: 6, rowAlignment: .center) {
-            HStack(spacing: 5) {
-                Text("💻").accessibilityHidden(true)
-                Text("Shell").font(.chat(.detail, weight: .semibold))
+    private var replyFooter: some View {
+        WrappingHStack(spacing: 4, rowAlignment: .center) {
+            if !message.isFinished {
+                StreamingDot(color: QuartetTheme.accent)
             }
-            timing
-            if message.isFinished, !message.content.isEmpty {
-                Button {
-                    showsTextSelection = true
-                } label: {
-                    Image(systemName: "text.cursor")
-                        .font(.chat(.detail, weight: .semibold))
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("选择回复文本")
-                .accessibilityIdentifier("assistant-select-text")
+            ChatMessageDuration(
+                startedAt: message.roundUsage?.startedAt ?? message.roundStartedAt ?? (hasBody ? bodyStartedAt : nil),
+                endedAt: message.roundUsage?.finishedAt ?? (message.roundStartedAt == nil ? message.finishedAt : message.roundFinishedAt),
+                live: !message.isFinished || (message.roundStartedAt != nil && message.roundFinishedAt == nil)
+            )
+            if let timestamp = message.timestamp {
+                Text(chatTimeLabel(timestamp))
+                    .font(.chat(chatMessageTimeFontSize))
+                    .monospacedDigit()
+            }
+            if let usage = message.roundUsage {
+                let compactCount = AIProviderUsageFormat.compactTokenCount(usage.totalTokens)
+                let count = usage.totalTokens.formatted(.number.locale(locale))
+                Text(AppLanguage.localizedFormat("Tokens: %@", compactCount))
+                    .font(.chat(.compact))
+                    .monospacedDigit()
+                    .accessibilityLabel(AppLanguage.localizedFormat("本轮 %@ Token", count))
+                    .accessibilityValue((usage.estimated ? "本地估算" : "厂商上报").localizedForApp)
+                    .accessibilityIdentifier("chat-message-round-tokens")
+            }
+            WrappingHStack(spacing: 1, rowAlignment: .center) {
+                if message.isFinished, !message.content.isEmpty {
+                    Button {
+                        showsTextSelection = true
+                    } label: {
+                        ChatFooterIcon(systemName: "text.cursor")
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("选择回复文本")
+                    .accessibilityIdentifier("assistant-select-text")
 
-                CopyIconButton(text: message.content, appearance: .plain, hitTarget: 44)
+                    CopyIconButton(text: message.content, appearance: .plain, hitTarget: 44)
+                        .accessibilityIdentifier("chat-message-copy")
+                }
+                footerActions()
             }
         }
         .foregroundStyle(QuartetTheme.secondaryText)
     }
 
-    private var replyDetails: String {
-        var parts: [String] = []
-        if let bodyStartedAt, bodyStartedAt > 0, let finishedAt = message.finishedAt, finishedAt >= bodyStartedAt {
-            parts.append(ChatViewModel.formatDuration(finishedAt - bodyStartedAt))
-        }
-        if let timestamp = message.timestamp {
-            parts.append(chatTimeLabel(timestamp))
-        }
-        return parts.joined(separator: " · ")
-    }
-
     private var shellReply: some View {
         VStack(alignment: .leading, spacing: 12) {
-            shellMetadata
+            HStack(spacing: 5) {
+                Text("💻").accessibilityHidden(true)
+                Text("Shell").font(.chat(.detail, weight: .semibold))
+            }
+            .foregroundStyle(QuartetTheme.secondaryText)
             Divider().overlay(QuartetTheme.divider.opacity(0.7))
             images
             if !message.content.isEmpty {
@@ -320,6 +327,17 @@ struct AssistantMessageCard: View {
         .background(QuartetTheme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(QuartetTheme.divider, lineWidth: 1))
         .shadow(color: Color.black.opacity(0.035), radius: 8, y: 2)
+    }
+}
+
+struct ChatFooterIcon: View {
+    let systemName: String
+
+    var body: some View {
+        Image(systemName: systemName)
+            .font(.chat(.detail, weight: .semibold))
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
     }
 }
 
@@ -638,19 +656,19 @@ struct ChatReplyProcess {
     var finishedAt: Int64?
 
     var title: String {
-        phase?.title ?? "执行过程".localizedForApp
+        phase?.title ?? "执行已结束".localizedForApp
     }
 }
 
 enum ChatTimelineRow: Identifiable {
-    case message(ChatMessage, showThinking: Bool)
+    case message(ChatMessage, showThinking: Bool, showReplyFooter: Bool = true)
     case provider(messageID: String, identity: ChatReplyIdentity?)
     case tools([ChatMessage])
     case process(ChatReplyProcess, expanded: Bool)
 
     var id: String {
         switch self {
-        case .message(let message, _): message.id
+        case .message(let message, _, _): message.id
         case .provider(let messageID, _): "provider:\(messageID)"
         case .tools(let tools): tools[0].id
         case .process(let process, _): "process:\(process.messageIDs[0])"
@@ -661,7 +679,7 @@ enum ChatTimelineRow: Identifiable {
         switch self {
         case .process, .tools:
             true
-        case .message(let message, let showThinking):
+        case .message(let message, let showThinking, _):
             message.kind == .thought || (message.kind == .assistant && showThinking
                 && message.thinkingContent?.isEmpty == false && message.content.isEmpty && message.imagePaths.isEmpty)
         case .provider:
@@ -671,7 +689,7 @@ enum ChatTimelineRow: Identifiable {
 
     func contains(messageID: String) -> Bool {
         switch self {
-        case .message(let message, _): message.id == messageID
+        case .message(let message, _, _): message.id == messageID
         case .provider: false
         case .tools(let tools): tools.contains { $0.id == messageID }
         case .process(let process, let expanded): !expanded && process.messageIDs.contains(messageID)
@@ -734,12 +752,18 @@ enum ChatTimelineRow: Identifiable {
     ) -> ChatReplyProcess {
         var process = ChatReplyProcess()
         var firstReply: ChatMessage?
+        var lastReplyID: String?
+        var summary: ChatMessage?
         var replyIdentity: ChatReplyIdentity?
         var firstReplyHasStart = false
         var lastActivityHasEnd = false
         var startedAt = Int64.max
         var finishedAt: Int64 = 0
         for message in turn {
+            if message.roundUsage != nil, message.content.isEmpty, message.imagePaths.isEmpty {
+                summary = message
+                continue
+            }
             let activityStart: Int64?
             let activityEnd: Int64?
             switch message.kind {
@@ -763,6 +787,7 @@ enum ChatTimelineRow: Identifiable {
             case .assistant:
                 guard !message.isShellOutput else { continue }
                 let hasBody = message.content.contains { !$0.isWhitespace } || !message.imagePaths.isEmpty
+                if hasBody { lastReplyID = message.id }
                 let hasThought = message.thinkingContent?.isEmpty == false
                 if hasThought {
                     process.messageIDs.append(message.id)
@@ -803,7 +828,8 @@ enum ChatTimelineRow: Identifiable {
         let firstActivity = process.messageIDs.first
         let expanded = process.messageIDs.contains(where: openProcesses.contains)
         var tools: [ChatMessage] = []
-        for message in turn {
+        for var message in turn {
+            if message.id == summary?.id, lastReplyID != nil { continue }
             if message.id == firstReply?.id {
                 rows.append(.provider(messageID: message.id, identity: replyIdentity))
             }
@@ -813,13 +839,20 @@ enum ChatTimelineRow: Identifiable {
                 continue
             }
             if message.kind == .thought && !expanded { continue }
+            let isLastReply = message.id == lastReplyID
+            if isLastReply {
+                message.roundUsage = summary?.roundUsage ?? message.roundUsage
+                message.roundStartedAt = live ? activeRoundStartedAt ?? process.startedAt : process.startedAt
+                message.roundFinishedAt = process.finishedAt
+            }
             if message.kind == .assistant, message.content.isEmpty, message.imagePaths.isEmpty,
-               !expanded || message.thinkingContent?.isEmpty != false { continue }
+               message.roundUsage == nil, !expanded || message.thinkingContent?.isEmpty != false { continue }
             if !tools.isEmpty {
                 rows.append(.tools(tools))
                 tools = []
             }
-            rows.append(.message(message, showThinking: expanded))
+            let showReplyFooter = lastReplyID == nil || isLastReply || message.isShellOutput
+            rows.append(.message(message, showThinking: expanded, showReplyFooter: showReplyFooter))
         }
         if !tools.isEmpty { rows.append(.tools(tools)) }
         return process

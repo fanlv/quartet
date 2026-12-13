@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { setAuthPrincipal, useAuthPrincipal } from '../../auth';
 import { PanelDialog } from '../PanelDialog';
 import { SettingsSubTabs } from './SettingsSubTabs';
+import '../FormControls.css';
+import '../TimerControls.css';
 import './Settings.css';
 
 const SettingsPanel = lazy(() =>
@@ -12,7 +14,6 @@ const SettingsPanel = lazy(() =>
 interface SettingsCategory {
   key: string;
   labelKey: string;
-  icon: string;
   tabs: readonly { key: string; labelKey: string; anyPermissions?: readonly string[] }[];
 }
 
@@ -20,7 +21,6 @@ const categoryDefs = [
   {
     key: 'account',
     labelKey: 'settings.categories.account',
-    icon: '👤',
     tabs: [
       { key: 'account', labelKey: 'settings.tabs.account' },
       { key: 'general', labelKey: 'settings.general.sectionTitle', anyPermissions: ['config.write'] },
@@ -31,7 +31,6 @@ const categoryDefs = [
   {
     key: 'notifications',
     labelKey: 'settings.categories.notifications',
-    icon: '🔔',
     tabs: [
       { key: 'lark', labelKey: 'settings.tabs.lark', anyPermissions: ['config.write'] },
       { key: 'wechat', labelKey: 'settings.tabs.wechat', anyPermissions: ['im.manage'] },
@@ -41,7 +40,6 @@ const categoryDefs = [
   {
     key: 'aiProviders',
     labelKey: 'settings.categories.aiProviders',
-    icon: '📦',
     tabs: [
       { key: 'aiProviders', labelKey: 'settings.aiProviderManagement.tabs.catalog', anyPermissions: ['ai-provider.manage'] },
       { key: 'codex', labelKey: 'settings.codexAccounts.title', anyPermissions: ['ai-provider.manage'] },
@@ -51,12 +49,11 @@ const categoryDefs = [
     ],
   },
   {
-    key: 'workspace',
-    labelKey: 'settings.categories.workspace',
-    icon: '🗂️',
+    key: 'agent',
+    labelKey: 'settings.categories.agent',
     tabs: [
-      { key: 'workspace', labelKey: 'settings.tabs.workspace', anyPermissions: ['config.read'] },
-      { key: 'message-presets', labelKey: 'settings.tabs.messagePresets', anyPermissions: ['config.read', 'workspace.read'] },
+      { key: 'agent', labelKey: 'settings.tabs.agent', anyPermissions: ['config.read'] },
+      { key: 'message-presets', labelKey: 'settings.tabs.messagePresets', anyPermissions: ['config.read', 'message-presets.read'] },
       { key: 'skill', labelKey: 'settings.tabs.skill', anyPermissions: ['skills.read'] },
       { key: 'prompt', labelKey: 'settings.tabs.prompt', anyPermissions: ['config.write'] },
     ],
@@ -64,7 +61,6 @@ const categoryDefs = [
   {
     key: 'system',
     labelKey: 'settings.categories.system',
-    icon: '⚙️',
     tabs: [
       { key: 'proxy', labelKey: 'settings.proxy.title', anyPermissions: ['system.manage'] },
       { key: 'storage', labelKey: 'settings.tabs.storage', anyPermissions: ['system.manage'] },
@@ -79,12 +75,12 @@ interface SettingsProps {
   onClose: () => void;
   onSettingsChanged?: () => void;
   initialTab?: SettingsTab;
-  /** Active workspace, used by the Skill tab to scope project-level skills to
+  /** Active agent, used by the Skill tab to scope project-level skills to
    *  the directory aiProviders actually run in. */
-  workspaceId?: string;
+  agentId?: string;
 }
 
-export function Settings({ onClose, onSettingsChanged, initialTab = 'general', workspaceId }: SettingsProps) {
+export function Settings({ onClose, onSettingsChanged, initialTab = 'general', agentId }: SettingsProps) {
   const { t } = useTranslation();
   const principal = useAuthPrincipal();
   const visibleCategories = useMemo(
@@ -104,6 +100,7 @@ export function Settings({ onClose, onSettingsChanged, initialTab = 'general', w
   const [accountBusy, setAccountBusy] = useState(false);
   const [logoutError, setLogoutError] = useState('');
   const contentRef = useRef<HTMLDivElement>(null);
+  const activeCategoryRef = useRef<HTMLButtonElement>(null);
   const panelId = useId();
 
   const confirmLeavingTab = () =>
@@ -146,34 +143,19 @@ export function Settings({ onClose, onSettingsChanged, initialTab = 'general', w
 
   useEffect(() => {
     if (contentRef.current) contentRef.current.scrollTop = 0;
-  }, [activeTab]);
-
-  // 输入框获得焦点时滚动到可视区域
-  useEffect(() => {
-    const container = contentRef.current;
-    if (!container) return;
-
-    const handleFocus = (e: Event) => {
-      const target = e.target as HTMLElement;
-      if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') {
-        setTimeout(() => {
-          target.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        }, 400);
-      }
-    };
-
-    container.addEventListener('focusin', handleFocus);
-    return () => container.removeEventListener('focusin', handleFocus);
-  }, []);
+    activeCategoryRef.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    document.getElementById(`${panelId}-${activeTab}`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [activeTab, panelId]);
 
   return (
-    <PanelDialog title={t('settings.title')} onClose={requestClose} testId="settings">
+    <PanelDialog title={t('settings.title')} onClose={requestClose} testId="settings" className="settings-dialog">
       <div className="settings-body">
         <nav className="settings-nav" aria-label={t('settings.title')}>
           {visibleCategories.map((category) => (
             <button
               type="button"
               key={category.key}
+              ref={activeCategory.key === category.key ? activeCategoryRef : undefined}
               className={`settings-nav-item ${activeCategory.key === category.key ? 'active' : ''}`}
               onClick={() => {
                 if (activeCategory.key !== category.key) selectTab(category.tabs[0].key);
@@ -182,8 +164,7 @@ export function Settings({ onClose, onSettingsChanged, initialTab = 'general', w
               data-testid="settings-tab"
               data-settings-tab={category.key}
             >
-              <span className="settings-nav-icon" aria-hidden="true">{category.icon}</span>
-              <span className="settings-nav-label">{t(category.labelKey)}</span>
+              {t(category.labelKey)}
             </button>
           ))}
         </nav>
@@ -209,7 +190,7 @@ export function Settings({ onClose, onSettingsChanged, initialTab = 'general', w
             <Suspense fallback={<div className="settings-content-loading" role="status">{t('common.loading')}</div>}>
               <SettingsPanel
                 activeTab={activeTab}
-                workspaceId={workspaceId}
+                agentId={agentId}
                 accountBusy={accountBusy}
                 onAccountBusyChange={setAccountBusy}
                 onSettingsChanged={onSettingsChanged}

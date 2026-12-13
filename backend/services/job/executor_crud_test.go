@@ -7,7 +7,7 @@ import (
 )
 
 func TestSummarizePreservesInitialInteractiveConfiguration(t *testing.T) {
-	job := model.NewJob("/workspace", "ws-1")
+	job := model.NewJob("/agent", "agent-1")
 	job.InitialAIProviderID = "claude"
 	job.FirstModelID = "claude-sonnet"
 	job.InitialACPMode = "plan"

@@ -1,5 +1,7 @@
 package agui
 
+import "github.com/fanlv/quartet/backend/types/chatmessage"
+
 // PromptUsage is the provider-reported token consumption for one completed
 // prompt invocation. Unlike OnTokenUsage, which is a live context-window
 // gauge, these values are suitable for additive usage statistics. Optional ACP
@@ -34,4 +36,9 @@ type PromptModelUsage struct {
 // source-compatible when an AI Provider does not expose terminal usage.
 type PromptUsageHandler interface {
 	OnPromptUsage(PromptUsage) error
+}
+
+// RoundUsageReporter provides the interactive prompt's metrics once its output is closed.
+type RoundUsageReporter interface {
+	FinishRoundUsage() *chatmessage.RoundUsage
 }

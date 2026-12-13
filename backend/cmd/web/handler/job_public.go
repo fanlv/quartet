@@ -82,7 +82,7 @@ func (h *Handler) PublicServeFile(ctx context.Context, c *app.RequestContext) {
 	allowed := false
 
 	// 1. Job's session directory
-	sessDir := typepath.LocalSessionsDirInWorkspaceJob(job.WorkspaceID, job.ID)
+	sessDir := typepath.LocalSessionsDir(job.ID)
 	realSessDir := sessDir
 	if r, err := sb.FileEvalSymlinks(&fsmodel.FileEvalSymlinksRequest{Path: filepath.Clean(sessDir)}); err == nil {
 		realSessDir = r.ResolvedPath

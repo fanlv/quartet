@@ -12,7 +12,7 @@ import { AIProviderDefaultsSettings } from './AIProviderDefaultsSettings';
 import { AIProviderRoleSettings } from './AIProviderRoleSettings';
 import { LarkSettings } from './LarkSettings';
 import { WeChatSettings } from './WeChatSettings';
-import { WorkspacesSettings } from './WorkspacesSettings';
+import { AgentsSettings } from './AgentsSettings';
 import { LogsSettings } from './LogsSettings';
 import { DataManagementSettings } from './DataManagementSettings';
 import { APNSSettings } from './APNSSettings';
@@ -24,7 +24,7 @@ import './AuthManagement.css';
 
 interface SettingsPanelProps {
   activeTab: SettingsTab;
-  workspaceId?: string;
+  agentId?: string;
   accountBusy: boolean;
   onAccountBusyChange: (busy: boolean) => void;
   onSettingsChanged?: () => void;
@@ -33,13 +33,13 @@ interface SettingsPanelProps {
 }
 
 export function SettingsPanel({
-  activeTab, workspaceId, accountBusy, onAccountBusyChange, onSettingsChanged, onMessagePresetsDirtyChange, onOpenCodexAccounts,
+  activeTab, agentId, accountBusy, onAccountBusyChange, onSettingsChanged, onMessagePresetsDirtyChange, onOpenCodexAccounts,
 }: SettingsPanelProps): ReactElement {
   switch (activeTab) {
     case 'general':
       return <GeneralSettings onSettingsChanged={onSettingsChanged} />;
-    case 'workspace':
-      return <WorkspacesSettings />;
+    case 'agent':
+      return <AgentsSettings />;
     case 'message-presets':
       return <MessagePresetSettings onDirtyChange={onMessagePresetsDirtyChange} />;
     case 'account':
@@ -51,7 +51,7 @@ export function SettingsPanel({
     case 'prompt':
       return <PromptSettings />;
     case 'skill':
-      return <SkillSettings workspaceId={workspaceId} />;
+      return <SkillSettings agentId={agentId} />;
     case 'aiProviders':
       return <AIProviderInstallSettings onOpenCodexAccounts={onOpenCodexAccounts} />;
     case 'codex':

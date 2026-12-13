@@ -30,11 +30,11 @@ function readScope(store: IDBObjectStore, key: string[]): Promise<MessagePreset[
   });
 }
 
-export async function readCachedMessagePresets(userId: string, workspaceId: string) {
+export async function readCachedMessagePresets(userId: string, agentId: string) {
   const db = await openCache();
   const store = db.transaction('presets').objectStore('presets');
   const [project, global] = await Promise.all([
-    readScope(store, [userId, workspaceId]),
+    readScope(store, [userId, agentId]),
     readScope(store, [userId]),
   ]);
   return { project, global };
@@ -42,7 +42,7 @@ export async function readCachedMessagePresets(userId: string, workspaceId: stri
 
 export async function writeCachedMessagePresets(
   userId: string,
-  workspaceId: string | undefined,
+  agentId: string | undefined,
   updates: { project?: MessagePreset[] | null; global?: MessagePreset[] },
   signal?: AbortSignal,
 ) {
@@ -53,8 +53,8 @@ export async function writeCachedMessagePresets(
     transaction.oncomplete = () => resolve();
     transaction.onabort = () => reject(transaction.error);
     const store = transaction.objectStore('presets');
-    if (workspaceId && updates.project !== undefined) {
-      const key = [userId, workspaceId];
+    if (agentId && updates.project !== undefined) {
+      const key = [userId, agentId];
       if (updates.project === null) store.delete(key);
       else store.put(updates.project, key);
     }

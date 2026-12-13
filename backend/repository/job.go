@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"hash/fnv"
+	"strings"
 	"sync"
 
 	"github.com/fanlv/quartet/backend/pkg/fileserver"
@@ -49,7 +50,6 @@ type persistedJob struct {
 
 type jobRepo struct {
 	sandbox fileserver.FileManager
-	wsID    string
 	baseDir string
 	// locks shard Save per jobID so concurrent Save on different jobs don't
 	// block each other while still preventing lost updates on the same job.
@@ -63,9 +63,9 @@ func (r *jobRepo) lockFor(id string) *sync.Mutex {
 	return &r.locks[idx]
 }
 
-// NewJobRepo creates a JobRepo. Root dir: {LOCAL_MEMORY}/quartet/data/workspaces/{wsID}/jobs/.
-func NewJobRepo(wsID string) (JobRepo, error) {
-	baseDir := path.LocalJobsDirInWorkspace(wsID)
+// NewJobRepo creates a JobRepo. Root dir: {LOCAL_MEMORY}/quartet/data/jobs/.
+func NewJobRepo() (JobRepo, error) {
+	baseDir := path.LocalJobsDir()
 	sb := fileserver.GetFileManager()
 	err := sb.MkDir(&fsmodel.MkDirRequest{
 		Path: baseDir,
@@ -74,15 +74,15 @@ func NewJobRepo(wsID string) (JobRepo, error) {
 		return nil, fmt.Errorf("mk dir failed: %w", err)
 	}
 
-	return &jobRepo{sandbox: sb, wsID: wsID, baseDir: baseDir}, nil
+	return &jobRepo{sandbox: sb, baseDir: baseDir}, nil
 }
 
-// ensureJobDir ensures dirs: {LOCAL_MEMORY}/quartet/data/workspaces/{wsID}/jobs/{jobID}/.meta/.
+// ensureJobDir ensures dirs: {LOCAL_MEMORY}/quartet/data/jobs/{jobID}/.meta/.
 func (r *jobRepo) ensureJobDir(jobID string) (string, error) {
 	if err := validateJobID(jobID); err != nil {
 		return "", err
 	}
-	jobDir := path.LocalJobDirInWorkspace(r.wsID, jobID)
+	jobDir := path.LocalJobDir(jobID)
 	if err := r.sandbox.MkDir(&fsmodel.MkDirRequest{Path: jobDir}); err != nil {
 		return "", fmt.Errorf("mk job dir failed: %w", err)
 	}
@@ -93,7 +93,7 @@ func (r *jobRepo) ensureJobDir(jobID string) (string, error) {
 	return jobDir, nil
 }
 
-// Save writes job metadata to {LOCAL_MEMORY}/quartet/data/workspaces/{wsID}/jobs/{jobID}/.meta/job.json.
+// Save writes job metadata to {LOCAL_MEMORY}/quartet/data/jobs/{jobID}/.meta/job.json.
 // Uses atomic write (temp + rename) to prevent corruption on crash.
 func (r *jobRepo) Save(jobID string, job *model.Job) error {
 	if err := validateJobID(jobID); err != nil {
@@ -121,7 +121,7 @@ func (r *jobRepo) Save(jobID string, job *model.Job) error {
 	return nil
 }
 
-// Load reads job metadata from {LOCAL_MEMORY}/quartet/data/workspaces/{wsID}/jobs/{jobID}/.meta/job.json.
+// Load reads job metadata from {LOCAL_MEMORY}/quartet/data/jobs/{jobID}/.meta/job.json.
 func (r *jobRepo) Load(jobID string) (*model.Job, error) {
 	if err := validateJobID(jobID); err != nil {
 		return nil, err
@@ -130,7 +130,7 @@ func (r *jobRepo) Load(jobID string) (*model.Job, error) {
 }
 
 func (r *jobRepo) loadUnlocked(jobID string) (*model.Job, error) {
-	jobDir := path.LocalJobDirInWorkspace(r.wsID, jobID)
+	jobDir := path.LocalJobDir(jobID)
 	metaPath := path.JobMetaFilePath(jobDir)
 	result, err := r.sandbox.FileRead(&fsmodel.FileReadRequest{
 		File: metaPath,
@@ -190,7 +190,7 @@ func unmarshalPersistedJob(data []byte) (*model.Job, error) {
 	return stored.Job, nil
 }
 
-// ListIDs lists subdirectories under {LOCAL_MEMORY}/quartet/data/workspaces/{wsID}/jobs/, returning those containing .meta/job.json.
+// ListIDs lists subdirectories under {LOCAL_MEMORY}/quartet/data/jobs/, returning those containing .meta/job.json.
 func (r *jobRepo) ListIDs() ([]string, error) {
 	result, err := r.sandbox.FileList(&fsmodel.FileListRequest{
 		Path: r.baseDir,
@@ -201,11 +201,11 @@ func (r *jobRepo) ListIDs() ([]string, error) {
 
 	var jobIDs []string
 	for _, file := range result.Files {
-		if !file.IsDir {
+		if !file.IsDir || strings.HasPrefix(file.Name, ".") {
 			continue
 		}
 		jobID := file.Name
-		metaPath := path.JobMetaFilePath(path.LocalJobDirInWorkspace(r.wsID, jobID))
+		metaPath := path.JobMetaFilePath(path.LocalJobDir(jobID))
 		exists, err := r.sandbox.FileExists(metaPath)
 		if err != nil || !exists.Exists {
 			continue
@@ -266,7 +266,7 @@ func (r *jobRepo) SweepDeleted() error {
 			continue
 		}
 
-		jobDir := path.LocalJobDirInWorkspace(r.wsID, jobID)
+		jobDir := path.LocalJobDir(jobID)
 		removeErr := r.sandbox.FileDelete(&fsmodel.FileDeleteRequest{Path: jobDir})
 		mu.Unlock()
 		if removeErr != nil {

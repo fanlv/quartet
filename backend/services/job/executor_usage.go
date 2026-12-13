@@ -38,7 +38,7 @@ func (s *serviceImpl) recordUsageSnapshot(job *model.Job, handler *aiProviderEve
 	}
 	wsID := ""
 	if job != nil {
-		wsID = job.WorkspaceID
+		wsID = job.AgentID
 	}
 	handler.finalizeUsageEstimate()
 	snap := handler.usage.SnapshotWithEventID(handler.usageEventID, wsID, modelID, finishedAtMs, durationMs)

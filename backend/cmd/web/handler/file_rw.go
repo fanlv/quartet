@@ -304,7 +304,7 @@ func (h *Handler) ServeFile(ctx context.Context, c *app.RequestContext) {
 	// Browser-native requests such as <img src> carry the same-origin session
 	// cookie. If we let the browser interpret the response as HTML or other
 	// active content, an attacker-controlled file under LOCAL_MEMORY
-	// (workspace checkouts, uploads) could execute script in our origin and
+	// (agent checkouts, uploads) could execute script in our origin and
 	// issue authenticated requests. Three defenses:
 	//   1. nosniff: refuse MIME type sniffing so the browser cannot upgrade
 	//      octet-stream to HTML based on content.
@@ -381,7 +381,7 @@ const inlineSVGCSP = "default-src 'none'; style-src 'unsafe-inline'; sandbox"
 // on /api/v1/serve-file responses. Everything not in this set is downgraded
 // to application/octet-stream + attachment.
 //
-// SVG is included because workspace diagrams are a first-class preview
+// SVG is included because agent diagrams are a first-class preview
 // format; its scriptability is neutralized by inlineSVGCSP instead of by
 // refusing the type.
 //
@@ -561,7 +561,7 @@ func (h *Handler) UploadFile(ctx context.Context, c *app.RequestContext) {
 // isPathAllowedForServe checks that the file path is inside the AI Provider's
 // allowed filesystem region.
 //
-// Allowed roots include LOCAL_MEMORY, the uploads dir, every active workspace
+// Allowed roots include LOCAL_MEMORY, the uploads dir, every active agent
 // workdir, and the user's home directory. Anything outside that set (system
 // files like /etc/shadow, /proc/self/environ, or arbitrary directories on
 // other filesystems) is rejected.
@@ -598,7 +598,7 @@ func isPrivateFilePath(filePath string) bool {
 }
 
 // allowedRoots returns the filesystem roots the local file handlers are
-// allowed to touch. The list is derived from env vars and the workspace
+// allowed to touch. The list is derived from env vars and the agent
 // service, so it stays in sync with the rest of the process. $HOME is always
 // included so users can pick directories anywhere under their own home tree.
 func allowedRoots() []string {
@@ -609,7 +609,7 @@ func allowedRoots() []string {
 	if uploadsDir, err := typepath.UploadsDir(); err == nil {
 		roots = append(roots, uploadsDir)
 	}
-	roots = append(roots, workspaceRoots()...)
+	roots = append(roots, agentRoots()...)
 	sb := fileserver.GetFileManager()
 	if home, err := sb.UserHomeDir(); err == nil && home.Path != "" {
 		roots = append(roots, home.Path)

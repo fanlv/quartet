@@ -28,6 +28,14 @@ export interface FileAttachment {
   size?: number;
 }
 
+export interface RoundUsage {
+  id: string;
+  startedAt: number;
+  finishedAt: number;
+  totalTokens: number;
+  estimated: boolean;
+}
+
 export interface UserMessage extends BaseMessage {
   role: MessageRoleEnum.USER;
   imageUrls?: string[];
@@ -49,6 +57,7 @@ export interface AssistantMessage extends BaseMessage {
   finishedAt?: number;
   /** Timestamp when deep thinking ended (first non-thinking delta or isThinking flip). */
   thinkingFinishedAt?: number;
+  roundUsage?: RoundUsage;
 }
 
 export interface ToolMessage extends BaseMessage {
@@ -74,7 +83,7 @@ export interface ToolMessage extends BaseMessage {
  */
 export interface SystemMessage extends BaseMessage {
   role: MessageRoleEnum.SYSTEM;
-  // Canonical command that produced this message (e.g. "/workspace", "/job").
+  // Canonical command that produced this message (e.g. "/agent", "/job").
   // The renderer uses this to turn list items in /ws list / /job list output
   // into clickable "run /ws N" / "run /job N" links. Empty for messages that
   // shouldn't be parsed.
@@ -86,7 +95,7 @@ export type Message = UserMessage | AssistantMessage | ToolMessage | SystemMessa
 export interface TimerJobReference {
   jobId: string;
   executionId: string;
-  workspaceId?: string;
+  agentId?: string;
 }
 
 export interface ScheduleInfo {
@@ -107,7 +116,7 @@ export interface ScheduleInfo {
   enabled: boolean;
   cronExpr: string;
   graphWorkflowId?: string;
-  workspaceId: string;
+  agentId: string;
   workdir?: string;
   maxConcurrent?: number;
   timeout?: number;

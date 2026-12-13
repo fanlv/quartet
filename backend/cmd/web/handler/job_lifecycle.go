@@ -123,7 +123,7 @@ func (h *Handler) JobStop(ctx context.Context, c *app.RequestContext) {
 	// If the scheduler has already exited (ErrGraphRunNotRunning), fall through
 	// to the normal stopAndWait path — the job may have an interactive run active.
 	if j.Mode == model.JobModeGraph && j.GraphRunID != "" {
-		if err := h.graphService.RegisterRunLocation(ctx, j.GraphRunID, j.WorkspaceID, j.ID); err != nil {
+		if err := h.graphService.RegisterRunLocation(ctx, j.GraphRunID, j.AgentID, j.ID); err != nil {
 			logger.Errorf(ctx, "[job] register graph run location failed: jobId=%s graphRunId=%s err=%v", jobID, j.GraphRunID, err)
 			httputil.InternalError(c, err.Error())
 			return
@@ -194,7 +194,7 @@ func (h *Handler) deleteMarkedJob(ctx context.Context, job *model.Job) error {
 	}
 
 	if job.Mode == model.JobModeGraph && job.GraphRunID != "" {
-		if err := h.graphService.RegisterRunLocation(ctx, job.GraphRunID, job.WorkspaceID, job.ID); err != nil {
+		if err := h.graphService.RegisterRunLocation(ctx, job.GraphRunID, job.AgentID, job.ID); err != nil {
 			return fmt.Errorf("register graph run location before deleting job: %w", err)
 		}
 		// Join the currently-visible scheduler generation first. Besides the
@@ -226,7 +226,7 @@ func (h *Handler) deleteMarkedJob(ctx context.Context, job *model.Job) error {
 			return fmt.Errorf("preserve timer execution before deleting job: %w", err)
 		}
 	}
-	if err := h.cleanupSessions(job.WorkspaceID, job.ID, jobAllSessionIDs(job)); err != nil {
+	if err := h.cleanupSessions(job.AgentID, job.ID, jobAllSessionIDs(job)); err != nil {
 		return err
 	}
 
@@ -293,7 +293,7 @@ func (h *Handler) cancelJobSessions(ctx context.Context, job *model.Job) error {
 		// ACP AI Provider lease is keyed independently of the session service —
 		// look it up directly so an evicted/unloaded session service does
 		// not cause the lease to leak.
-		if lease, ok := h.acpAIProviderService.Get(job.WorkspaceID, job.ID, sid); ok {
+		if lease, ok := h.acpAIProviderService.Get(job.AgentID, job.ID, sid); ok {
 			logger.Debugf(ctx, "[job] stop+flush ACP: jobId=%s acpSession=%s", job.ID, lease.Value.SessionID())
 			lease.Value.StopAndFlush()
 			lease.Release()
@@ -544,12 +544,14 @@ func (h *Handler) JobEvents(ctx context.Context, c *app.RequestContext) {
 		terminalIdleSince = time.Time{}
 
 		for _, entry := range entries {
-			// Slash-command feedback can carry navigation actions containing
-			// other Job or workspace IDs. It is private, transient UI state and
-			// has no value in an anonymous read-only view.
 			if isPublicShare {
-				if _, privateCommandEvent := entry.Event.(*model.CommandSystemMessageEvent); privateCommandEvent {
+				switch event := entry.Event.(type) {
+				case *model.CommandSystemMessageEvent:
 					continue
+				case *model.CustomEvent:
+					if event.Name == model.CustomNameRoundUsage {
+						continue
+					}
 				}
 			}
 			data, err := sonic.Marshal(entry.Event)

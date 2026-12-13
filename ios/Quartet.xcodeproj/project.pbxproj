@@ -49,6 +49,7 @@
 		A10000000000000000000031 /* MarkdownRendering.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000031 /* MarkdownRendering.swift */; };
 		A10000000000000000000032 /* ChatViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000032 /* ChatViewModel.swift */; };
 		A10000000000000000000033 /* ChatComposerChips.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000033 /* ChatComposerChips.swift */; };
+		A100000000000000000000CF /* GroupChatHomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000000000000000000CF /* GroupChatHomeView.swift */; };
 		A10000000000000000000085 /* ChatVoiceInput.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000085 /* ChatVoiceInput.swift */; };
 		A10000000000000000000034 /* ChatImageLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000034 /* ChatImageLoader.swift */; };
 		A10000000000000000000035 /* ChatWebView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000035 /* ChatWebView.swift */; };
@@ -78,10 +79,10 @@
 		A10000000000000000000047 /* MessagePresetSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000047 /* MessagePresetSettingsView.swift */; };
 		A10000000000000000000048 /* SkillSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000048 /* SkillSettingsView.swift */; };
 		A10000000000000000000049 /* UserConfigSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000049 /* UserConfigSettingsView.swift */; };
-		A1000000000000000000004A /* WorkspaceSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000004A /* WorkspaceSettingsView.swift */; };
-		A10000000000000000000045 /* WorkspacePathPickerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000045 /* WorkspacePathPickerView.swift */; };
-		A10000000000000000000046 /* WorkspaceFilesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000046 /* WorkspaceFilesView.swift */; };
-		A1000000000000000000004C /* WorkspaceFileEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000004C /* WorkspaceFileEditorView.swift */; };
+		A1000000000000000000004A /* AgentSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000004A /* AgentSettingsView.swift */; };
+		A10000000000000000000045 /* DirectoryPathPickerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000045 /* DirectoryPathPickerView.swift */; };
+		A10000000000000000000046 /* AgentFilesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000046 /* AgentFilesView.swift */; };
+		A1000000000000000000004C /* AgentFileEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000004C /* AgentFileEditorView.swift */; };
 		B10000000000000000000001 /* QuartetUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000001 /* QuartetUITests.swift */; };
 /* End PBXBuildFile section */
 
@@ -161,10 +162,10 @@
 		A20000000000000000000047 /* MessagePresetSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessagePresetSettingsView.swift; sourceTree = "<group>"; };
 		A20000000000000000000048 /* SkillSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SkillSettingsView.swift; sourceTree = "<group>"; };
 		A20000000000000000000049 /* UserConfigSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserConfigSettingsView.swift; sourceTree = "<group>"; };
-		A2000000000000000000004A /* WorkspaceSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceSettingsView.swift; sourceTree = "<group>"; };
-		A20000000000000000000045 /* WorkspacePathPickerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspacePathPickerView.swift; sourceTree = "<group>"; };
-		A20000000000000000000046 /* WorkspaceFilesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceFilesView.swift; sourceTree = "<group>"; };
-		A2000000000000000000004C /* WorkspaceFileEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceFileEditorView.swift; sourceTree = "<group>"; };
+		A2000000000000000000004A /* AgentSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentSettingsView.swift; sourceTree = "<group>"; };
+		A20000000000000000000045 /* DirectoryPathPickerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectoryPathPickerView.swift; sourceTree = "<group>"; };
+		A20000000000000000000046 /* AgentFilesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentFilesView.swift; sourceTree = "<group>"; };
+		A2000000000000000000004C /* AgentFileEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentFileEditorView.swift; sourceTree = "<group>"; };
 		A2000000000000000000000C /* Quartet.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Quartet.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A2000000000000000000000D /* NewConversationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewConversationView.swift; sourceTree = "<group>"; };
 		A2000000000000000000000E /* JobChatView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JobChatView.swift; sourceTree = "<group>"; };
@@ -176,6 +177,7 @@
 		A20000000000000000000031 /* MarkdownRendering.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownRendering.swift; sourceTree = "<group>"; };
 		A20000000000000000000032 /* ChatViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatViewModel.swift; sourceTree = "<group>"; };
 		A20000000000000000000033 /* ChatComposerChips.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatComposerChips.swift; sourceTree = "<group>"; };
+		A200000000000000000000CF /* GroupChatHomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroupChatHomeView.swift; sourceTree = "<group>"; };
 		A20000000000000000000085 /* ChatVoiceInput.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatVoiceInput.swift; sourceTree = "<group>"; };
 		A20000000000000000000034 /* ChatImageLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatImageLoader.swift; sourceTree = "<group>"; };
 		A20000000000000000000035 /* ChatWebView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatWebView.swift; sourceTree = "<group>"; };
@@ -420,7 +422,7 @@
 				A20000000000000000000047 /* MessagePresetSettingsView.swift */,
 				A20000000000000000000048 /* SkillSettingsView.swift */,
 				A20000000000000000000049 /* UserConfigSettingsView.swift */,
-				A2000000000000000000004A /* WorkspaceSettingsView.swift */,
+				A2000000000000000000004A /* AgentSettingsView.swift */,
 				A2000000000000000000004E /* ServerSwitcherSheet.swift */,
 			);
 			path = Settings;
@@ -435,6 +437,7 @@
 				A20000000000000000000031 /* MarkdownRendering.swift */,
 				A20000000000000000000032 /* ChatViewModel.swift */,
 				A20000000000000000000033 /* ChatComposerChips.swift */,
+				A200000000000000000000CF /* GroupChatHomeView.swift */,
 				A20000000000000000000085 /* ChatVoiceInput.swift */,
 				A20000000000000000000035 /* ChatWebView.swift */,
 				A2000000000000000000003D /* MessageImageViewer.swift */,
@@ -449,7 +452,6 @@
 			children = (
 				A2000000000000000000000F /* GraphRunView.swift */,
 				A20000000000000000000014 /* GraphWorkflowLaunchView.swift */,
-				A20000000000000000000045 /* WorkspacePathPickerView.swift */,
 			);
 			path = Graph;
 			sourceTree = "<group>";
@@ -457,8 +459,9 @@
 		A40000000000000000000015 /* Files */ = {
 			isa = PBXGroup;
 			children = (
-				A20000000000000000000046 /* WorkspaceFilesView.swift */,
-				A2000000000000000000004C /* WorkspaceFileEditorView.swift */,
+				A20000000000000000000045 /* DirectoryPathPickerView.swift */,
+				A20000000000000000000046 /* AgentFilesView.swift */,
+				A2000000000000000000004C /* AgentFileEditorView.swift */,
 			);
 			path = Files;
 			sourceTree = "<group>";
@@ -721,13 +724,14 @@
 				A10000000000000000000047 /* MessagePresetSettingsView.swift in Sources */,
 				A10000000000000000000048 /* SkillSettingsView.swift in Sources */,
 				A10000000000000000000049 /* UserConfigSettingsView.swift in Sources */,
-				A1000000000000000000004A /* WorkspaceSettingsView.swift in Sources */,
+				A1000000000000000000004A /* AgentSettingsView.swift in Sources */,
 				A1000000000000000000000D /* NewConversationView.swift in Sources */,
 				A1000000000000000000000E /* JobChatView.swift in Sources */,
 				A10000000000000000000030 /* ChatMessageViews.swift in Sources */,
 				A10000000000000000000031 /* MarkdownRendering.swift in Sources */,
 				A10000000000000000000032 /* ChatViewModel.swift in Sources */,
 				A10000000000000000000033 /* ChatComposerChips.swift in Sources */,
+				A100000000000000000000CF /* GroupChatHomeView.swift in Sources */,
 				A10000000000000000000085 /* ChatVoiceInput.swift in Sources */,
 				A10000000000000000000034 /* ChatImageLoader.swift in Sources */,
 				A10000000000000000000036 /* AppLanguage.swift in Sources */,
@@ -738,9 +742,9 @@
 				A1000000000000000000004B /* ImageAttachmentEditor.swift in Sources */,
 				A1000000000000000000000F /* GraphRunView.swift in Sources */,
 				A10000000000000000000013 /* GraphWorkflowLaunchView.swift in Sources */,
-				A10000000000000000000045 /* WorkspacePathPickerView.swift in Sources */,
-				A10000000000000000000046 /* WorkspaceFilesView.swift in Sources */,
-				A1000000000000000000004C /* WorkspaceFileEditorView.swift in Sources */,
+				A10000000000000000000045 /* DirectoryPathPickerView.swift in Sources */,
+				A10000000000000000000046 /* AgentFilesView.swift in Sources */,
+				A1000000000000000000004C /* AgentFileEditorView.swift in Sources */,
 				A10000000000000000000016 /* ScheduledTasksView.swift in Sources */,
 				A10000000000000000000011 /* DashboardCacheStore.swift in Sources */,
 				A10000000000000000000086 /* IncomingChatFiles.swift in Sources */,

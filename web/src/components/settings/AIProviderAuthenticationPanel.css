@@ -28,14 +28,14 @@
   gap: 12px;
 }
 
-.ai-provider-auth-heading { justify-content: space-between; margin-bottom: 24px; }
+.ai-provider-auth-heading { justify-content: space-between; margin-bottom: 16px; }
 .ai-provider-auth-heading h3 { margin: 0; font-size: var(--text-heading); font-weight: 600; }
 .ai-provider-auth-panel p { margin: 12px 0; font-size: var(--text-control); line-height: 1.6; overflow-wrap: anywhere; }
-.ai-provider-auth-actions { justify-content: flex-end; flex-wrap: wrap; margin-top: 24px; }
+.ai-provider-auth-actions { justify-content: flex-end; flex-wrap: wrap; margin-top: 16px; }
 .ai-provider-auth-actions .settings-btn { min-width: 92px; }
 .ai-provider-auth-note { color: var(--muted); font-size: var(--text-caption); }
-.ai-provider-auth-method { display: flex; align-items: center; gap: 12px; margin: 20px 0; font-size: var(--text-control); }
-.ai-provider-auth-method select { flex: 1; min-width: 0; padding: 8px; border: 1px solid var(--border); border-radius: 6px; background-color: var(--elevated); color: var(--fg); font-size: var(--text-compact-input); min-height: var(--compact-control-height); }
+.ai-provider-auth-method { display: flex; align-items: center; gap: 12px; margin: 12px 0; font-size: var(--text-control); }
+.ai-provider-auth-method select { flex: 1; }
 .ai-provider-auth-output { margin: 10px 0 16px; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; font-size: var(--text-caption); line-height: 1.7; padding: 12px; border-radius: 6px; background: var(--elevated); }
 .ai-provider-auth-output.error { color: var(--danger); }
 .ai-provider-auth-output a { color: var(--accent-deep); text-decoration: underline; text-underline-offset: 3px; }
@@ -66,8 +66,8 @@
 .ai-provider-auth-close {
   display: grid;
   place-items: center;
-  width: 30px;
-  height: 30px;
+  width: var(--compact-control-height);
+  height: var(--compact-control-height);
   padding: 0;
   border: none;
   border-radius: 6px;
@@ -97,8 +97,6 @@
 
 .ai-provider-auth-recheck { margin-right: auto; padding: 6px 0; border: none; color: var(--muted); background: transparent; font-size: var(--text-caption); cursor: pointer; }
 .ai-provider-auth-recheck:hover { color: var(--accent-deep); }
-#root .ai-provider-auth-panel .settings-btn-primary:not(:disabled) { color: var(--accent-fg); background: var(--accent-deep); }
-#root .ai-provider-auth-panel .settings-btn-primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent-deep) 92%, var(--fg)); }
 
 @media (max-width: 480px) {
   .ai-provider-auth-overlay { padding: 12px; }

@@ -87,7 +87,7 @@ type UsageDashboard struct {
 	Models       []UsageModel           `json:"models"`
 	Periods      []UsagePeriod          `json:"periods"`
 	PricingError string                 `json:"pricingError,omitempty"`
-	Workspaces   map[string]string      `json:"-"`
+	Agents       map[string]string      `json:"-"`
 }
 
 type usageBucket struct {
@@ -146,7 +146,7 @@ func bucketFor[K comparable](buckets map[K]*usageBucket, key K) *usageBucket {
 	return buckets[key]
 }
 
-func (s *service) GetDashboard(ctx context.Context, from, to time.Time, workspaceID string, pastDay bool) (UsageDashboard, error) {
+func (s *service) GetDashboard(ctx context.Context, from, to time.Time, agentID string, pastDay bool) (UsageDashboard, error) {
 	now := s.nowFn()
 	cutoff := now.Add(-24 * time.Hour)
 	if pastDay {
@@ -156,7 +156,7 @@ func (s *service) GetDashboard(ctx context.Context, from, to time.Time, workspac
 	out := UsageDashboard{
 		From: dayKeyOrEmpty(from), To: dayKeyOrEmpty(to), Hourly: pastDay,
 		AIProviders: make(map[string]UsageTotals), Models: []UsageModel{}, Periods: []UsagePeriod{},
-		Workspaces: make(map[string]string),
+		Agents: make(map[string]string),
 	}
 	if err != nil {
 		return out, err
@@ -217,7 +217,7 @@ func (s *service) GetDashboard(ctx context.Context, from, to time.Time, workspac
 			add(at, entry, 0)
 		}
 	}
-	workspaceNameDates := make(map[string]string)
+	agentNameDates := make(map[string]string)
 
 	for _, key := range listMonthKeysInRange(from, to) {
 		if err := ctx.Err(); err != nil {
@@ -228,19 +228,19 @@ func (s *service) GetDashboard(ctx context.Context, from, to time.Time, workspac
 			readErr = errors.Join(readErr, fmt.Errorf("load usage stats month %s: %w", key, err))
 			continue
 		}
-		for id, days := range mf.Workspaces {
+		for id, days := range mf.Agents {
 			for date, day := range days {
 				if day == nil || date < out.From || date > out.To {
 					continue
 				}
-				if _, loaded := out.Workspaces[id]; !loaded {
-					out.Workspaces[id] = ""
+				if _, loaded := out.Agents[id]; !loaded {
+					out.Agents[id] = ""
 				}
-				if day.WorkspaceName != "" && date >= workspaceNameDates[id] {
-					out.Workspaces[id] = day.WorkspaceName
-					workspaceNameDates[id] = date
+				if day.AgentName != "" && date >= agentNameDates[id] {
+					out.Agents[id] = day.AgentName
+					agentNameDates[id] = date
 				}
-				if workspaceID != "" && workspaceID != id {
+				if agentID != "" && agentID != id {
 					continue
 				}
 				start, err := time.ParseInLocation(time.DateOnly, date, now.Location())

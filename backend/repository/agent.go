@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/fanlv/quartet/backend/types/model"
@@ -16,6 +17,12 @@ import (
 type AgentRepo struct {
 	configDir string
 	stateDir  string
+}
+
+const agentSelectionFile = "selection.json"
+
+type agentSelection struct {
+	MainAgentID string `json:"mainAgentId"`
 }
 
 func NewAgentRepo() (*AgentRepo, error) {
@@ -30,6 +37,29 @@ func NewAgentRepo() (*AgentRepo, error) {
 	return &AgentRepo{configDir: configDir, stateDir: stateDir}, nil
 }
 
+func (r *AgentRepo) MainAgentID() (string, error) {
+	file := filepath.Join(r.configDir, agentSelectionFile)
+	selection, err := readJSONFile[agentSelection](file)
+	if errors.Is(err, os.ErrNotExist) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if err := validateID(selection.MainAgentID); err != nil {
+		return "", fmt.Errorf("invalid main Agent in %s: %w", file, err)
+	}
+	return selection.MainAgentID, nil
+}
+
+func (r *AgentRepo) SaveMainAgentID(id string) error {
+	if err := validateID(id); err != nil {
+		return err
+	}
+	file := filepath.Join(r.configDir, agentSelectionFile)
+	return writeJSONFile(file, agentSelection{MainAgentID: id}, 0600)
+}
+
 func (r *AgentRepo) ListIDs() ([]string, error) {
 	items, err := os.ReadDir(r.configDir)
 	if errors.Is(err, os.ErrNotExist) {
@@ -40,7 +70,7 @@ func (r *AgentRepo) ListIDs() ([]string, error) {
 	}
 	var ids []string
 	for _, item := range items {
-		if !item.IsDir() || strings.HasPrefix(item.Name(), ".") {
+		if !item.IsDir() || !strings.HasPrefix(item.Name(), "agent-") {
 			continue
 		}
 		// A profile can be published after its assets, during creation or sync.
@@ -104,6 +134,11 @@ func (r *AgentRepo) RemoveDirectory(id string) error {
 }
 
 func (r *AgentRepo) ListDirectoryIDs() ([]string, error) {
+	ids, err := r.listDirectoryIDs()
+	return slices.DeleteFunc(ids, func(id string) bool { return !strings.HasPrefix(id, "agent-") }), err
+}
+
+func (r *AgentRepo) listDirectoryIDs() ([]string, error) {
 	items, err := os.ReadDir(r.stateDir)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil

@@ -57,15 +57,7 @@
   transform: translateY(1px) scale(0.985);
 }
 
-#root :is(.model-dropdown, .settings-model-dropdown) {
-  color: var(--fg);
-  background: color-mix(in srgb, var(--surface) 96%, transparent);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-card);
-  box-shadow: var(--shadow-raised);
-}
-
-/* Keep workspace pages on the same measure as the dashboard. */
+/* Keep agent pages on the same measure as the dashboard. */
 #root :is(.home-input-container, .timer-shell, .push-messages-page) {
   max-width: 1220px;
   padding-inline: 28px 22px;
@@ -144,28 +136,13 @@
   border-top-color: var(--border);
 }
 
-#root .model-tag {
-  min-height: 30px;
-  padding: 5px 9px;
-  color: var(--muted);
-  background: var(--elevated);
-  border: 1px solid transparent;
-  border-radius: 8px;
-}
-
-#root .model-tag:hover {
-  color: var(--fg);
-  background: color-mix(in srgb, var(--elevated) 76%, var(--accent-soft));
-  border-color: var(--border-strong);
-}
-
 /* Conversation timeline and message hierarchy. */
 #root .chatbot-main {
   max-width: 1220px;
 }
 
 /* Graph runs already dedicate the left rail to session navigation, so the
-   timeline and composer should use the rest of the workspace. Keep this in
+   timeline and composer should use the rest of the agent. Keep this in
    the theme layer because its #root-scoped desktop measure otherwise
    overrides JobChat.css's graph layout rules. */
 #root .chatbot-body.graph-layout .chatbot-main,
@@ -196,8 +173,6 @@
   max-width: 76%;
 }
 
-/* Padding stays in the variables the base sheet declares so the left gutter
-   keeps lining up with the bubble's last text line. */
 #root .user-bubble-row {
   --user-bubble-pad-y: 9px;
   --user-bubble-pad-x: 13px;
@@ -257,85 +232,6 @@
 
 #root .tool-group-members .tool-message {
   margin-bottom: 0;
-}
-
-/* Settings behave like a native sheet with grouped cards. */
-#root .settings-nav {
-  width: 218px;
-  padding: 18px 12px;
-  color: var(--muted);
-  background: var(--canvas);
-  border-right-color: var(--border-strong);
-}
-
-#root .settings-nav-item {
-  min-height: 44px;
-  border-radius: 11px;
-  color: var(--muted);
-}
-
-#root .settings-nav-item:hover {
-  color: var(--fg);
-  background: var(--elevated);
-}
-
-#root .settings-nav-item.active {
-  color: var(--accent-deep);
-  background: var(--accent-soft);
-}
-
-#root .settings-main {
-  --settings-content-padding: 26px;
-  background: var(--canvas);
-}
-
-#root .settings-section {
-  margin-bottom: 18px;
-  padding: 20px;
-  background: var(--surface);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-card);
-}
-
-#root :is(.settings-section-title, .settings-label) {
-  color: var(--fg);
-}
-
-#root :is(.settings-section-desc, .settings-switch-desc) {
-  color: var(--muted);
-}
-
-#root .settings-input {
-  min-height: var(--control-height);
-  color: var(--fg);
-  background-color: var(--canvas);
-  border-color: var(--border-strong);
-  border-radius: var(--radius-control);
-  transition: border-color var(--motion-fast), box-shadow var(--motion-fast), background-color var(--motion-fast);
-}
-
-#root .settings-input:focus {
-  background-color: var(--surface);
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-ring);
-}
-
-#root .settings-btn {
-  border-radius: var(--radius-control);
-}
-
-#root .settings-btn-primary {
-  color: var(--accent-fg);
-  background: var(--accent-deep);
-}
-
-#root .settings-btn-primary:hover {
-  background: color-mix(in srgb, var(--accent-deep) 88%, var(--fg));
-}
-
-#root .settings-btn-secondary {
-  color: var(--fg);
-  background: var(--elevated);
 }
 
 #root .stats-segmented {
@@ -405,17 +301,4 @@
     max-width: 88%;
   }
 
-  #root .settings-nav {
-    width: 100%;
-    padding: 7px 8px;
-  }
-
-  #root .settings-main {
-    --settings-content-padding: 12px;
-  }
-
-  #root .settings-section {
-    padding: 16px;
-    border-radius: 14px;
-  }
 }

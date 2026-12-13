@@ -71,21 +71,21 @@ enum QuartetTheme {
         }
     }
 
-    static func workspaceTint(_ seed: String?) -> Color {
+    static func agentTint(_ seed: String?) -> Color {
         guard let seed, !seed.isEmpty else { return accent }
         let checksum = seed.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) & 0x7fffffff }
         let palette = [chartPrimary, chartGreen, chartForest, chartMutedGreen, chartGraphite]
         return palette[checksum % palette.count]
     }
 
-    static func workspaceTint(_ workspace: WorkspaceSummary) -> Color {
-        workspaceTint(workspace.id, color: workspace.color)
+    static func agentTint(_ agent: AgentSummary) -> Color {
+        agentTint(agent.id, color: agent.color)
     }
 
-    static func workspaceTint(_ id: String, color configured: String?) -> Color {
+    static func agentTint(_ id: String, color configured: String?) -> Color {
         guard let configuredColor = configured,
               let color = color(hex: configuredColor) else {
-            return workspaceTint(id)
+            return agentTint(id)
         }
         return color
     }
@@ -215,6 +215,8 @@ extension Font {
 /// 所以宽度上限按内容宽度取比例，再夹进一对端点：下限维持手机上原有的观感，上限控制单行的
 /// 阅读长度，不让宽屏上的一行长到读起来要来回扫视。想整体调气泡宽窄只改这里的三个数字。
 enum QuartetChatMetrics {
+    static let timelineHorizontalPadding: CGFloat = 14
+
     /// 气泡占内容宽度的比例。余下的空间留给同一行的复制按钮、时间戳和左侧留白。
     private static let bubbleWidthRatio: CGFloat = 0.72
     /// 窄屏下限。这一档的实际宽度由气泡行自身的挤压决定，此处只保证不比原来更窄。
@@ -689,7 +691,7 @@ extension View {
     }
 
     /// Keeps navigation titles on the same typeface and size as the dashboard's
-    /// workspace title while retaining a real navigation title for accessibility.
+    /// agent title while retaining a real navigation title for accessibility.
     func quartetNavigationTitle(_ title: String) -> some View {
         quartetNavigationTitle(Text(LocalizedStringKey(title)))
     }

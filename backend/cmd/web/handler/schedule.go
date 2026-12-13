@@ -21,7 +21,7 @@ func scheduleToInfo(t *model.ScheduledTask) model.ScheduleInfo {
 		TimerSpec: t.TimerSpec, PlanState: t.PlanState, StateReason: t.StateReason,
 		WorkflowVersion: t.WorkflowVersion, ApprovalPreview: t.ApprovalPreview,
 		ID: t.ID, Name: t.Name, Enabled: t.Enabled, CronExpr: t.CronExpr, GraphWorkflowID: t.GraphWorkflowID,
-		WorkspaceID: t.WorkspaceID, Workdir: t.Workdir, MaxConcurrent: t.MaxConcurrent, Timeout: t.Timeout,
+		AgentID: t.AgentID, Workdir: t.Workdir, MaxConcurrent: t.MaxConcurrent, Timeout: t.Timeout,
 		LastRunJobID: t.LastRunJobID, LastStatus: t.LastStatus, LastTriggerError: t.LastTriggerError,
 		LatestJob: t.LatestJob,
 		RunCount:  t.RunCount, CreatedAt: t.CreatedAt.UnixMilli(), UpdatedAt: t.UpdatedAt.UnixMilli(),
@@ -102,7 +102,7 @@ func (h *Handler) ScheduleCreate(ctx context.Context, c *app.RequestContext) {
 }
 
 func (h *Handler) ScheduleList(ctx context.Context, c *app.RequestContext) {
-	tasks, err := h.timers.List(ctx, c.Query("workspaceId"))
+	tasks, err := h.timers.List(ctx, c.Query("agentId"))
 	if err != nil {
 		writeTimerError(c, err)
 		return
@@ -162,7 +162,7 @@ func (h *Handler) ScheduleRun(ctx context.Context, c *app.RequestContext) {
 }
 
 func (h *Handler) ScheduleExecutions(ctx context.Context, c *app.RequestContext) {
-	records, err := h.timers.Executions(ctx, c.Query("scheduleId"), c.Query("executionId"), c.Query("workspaceId"), c.Query("status"))
+	records, err := h.timers.Executions(ctx, c.Query("scheduleId"), c.Query("executionId"), c.Query("agentId"), c.Query("status"))
 	if err != nil {
 		writeTimerError(c, err)
 		return
@@ -220,7 +220,7 @@ func (h *Handler) ScheduleSessions(ctx context.Context, c *app.RequestContext) {
 		if len(sessionIDs) == 0 {
 			continue
 		}
-		store, err := h.getOrCreateSessionService(j.WorkspaceID, j.ID)
+		store, err := h.getOrCreateSessionService(j.AgentID, j.ID)
 		if err != nil {
 			writeTimerError(c, fmt.Errorf("load sessions for Job %s: %w", j.ID, err))
 			return
@@ -234,7 +234,7 @@ func (h *Handler) ScheduleSessions(ctx context.Context, c *app.RequestContext) {
 			node := nodes[id]
 			sessions = append(sessions, model.TimerSession{
 				ID: id, ScheduleID: record.ScheduleID, ScheduleName: record.Name, ExecutionID: record.ID,
-				JobID: j.ID, WorkspaceID: j.WorkspaceID, Title: session.Title, CreatedAt: session.CreatedAt,
+				JobID: j.ID, AgentID: j.AgentID, Title: session.Title, CreatedAt: session.CreatedAt,
 				AIProviderID: firstNonEmptyString(session.AIProviderID, session.Type), ModelID: session.ModelID,
 				NodeID: node.NodeID, NodeName: node.NodeTitle, Loop: node.Key.Iterations,
 			})

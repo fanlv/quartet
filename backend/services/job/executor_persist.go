@@ -60,9 +60,9 @@ func (s *serviceImpl) saveJobWithRetryUnderPersistLock(ctx context.Context, job 
 	job.UpdatedAt = time.Now()
 	cp := job.DeepCopy()
 	s.mu.Unlock()
-	repo, err := s.getOrCreateRepo(cp.WorkspaceID)
+	repo, err := s.getRepo()
 	if err != nil {
-		return fmt.Errorf("get repo for workspace %s: %w", cp.WorkspaceID, err)
+		return fmt.Errorf("get repo for agent %s: %w", cp.AgentID, err)
 	}
 	saveErr := repo.Save(cp.ID, cp)
 	if saveErr != nil {
@@ -80,7 +80,7 @@ func (s *serviceImpl) saveJobWithRetryUnderPersistLock(ctx context.Context, job 
 		logger.Errorf(ctx, "[job.Service] saveJobWithRetry failed: action=%s jobId=%s err=%v", action, job.ID, saveErr)
 		return saveErr
 	}
-	s.bumpListVersion(cp.WorkspaceID)
+	s.bumpListVersion(cp.AgentID)
 	s.recordJobObservation(cp, "")
 	if s.taskPushSink != nil {
 		for _, result := range cp.TaskPushResults {

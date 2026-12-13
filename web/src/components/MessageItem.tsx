@@ -6,8 +6,9 @@ import remarkGfm from 'remark-gfm';
 import type { Components } from 'react-markdown';
 import { Message, UserMessage, AssistantMessage, ToolMessage, SystemMessage, MessageRoleEnum, MessageStatusEnum, ToolCallStatusEnum, type CommandSystemMessageEvent, type FileAttachment } from '../types';
 import { copyToClipboard } from '../utils/clipboard';
-import { buildFilePreviewUrl, decodePathTarget, fileNameFromPath, formatFileSize } from '../utils/file';
+import { buildFilePreviewUrl, decodePathTarget, fileNameFromPath, formatFileSize, isImageFile } from '../utils/file';
 import { fileMentionLabel } from '../utils/fileMentions';
+import { formatTokenCount } from '../utils/statsFormat';
 import { formatMessageTime } from '../utils/time';
 import { showToast } from '../utils/toast';
 import { toolActivityExitCode, toolActivityKind, toolActivityName, toolActivityTarget } from '../utils/chatToolActivity';
@@ -106,9 +107,13 @@ function checkFileExists(resolvedPath: string): Promise<boolean> {
 interface MessageItemProps {
   message: Message;
   showThinking?: boolean;
+  showReplyFooter?: boolean;
   jobId?: string;
   workdir?: string;
   shareToken?: string;
+  footerActions?: React.ReactNode;
+  roundStartedAt?: number;
+  roundFinishedAt?: number;
   toolDetails?: {
     expanded: boolean;
     onToggle: () => void;
@@ -127,7 +132,7 @@ const FILE_LOCATION_SUFFIX = /#L(\d+)(?:-L?(\d+))?(?:C\d+)?$|:(\d+)(?:-(\d+))?(?
  *     e.g. .gitignore, .env, .quartet-ctrl-123
  *
  * Extension filter (rule A only) rejects version numbers (v2.1.96) and sizes (1.4K).
- * All candidates are further verified via the file-exists API at render time.
+ * Bare paths are verified via the file-exists API at render time.
  *
  * Examples that MATCH:    cli.js, .gitignore, .env, .eslintrc.json, /path/.quartet-ctrl-123
  * Examples that DON'T:    v2.1.96, 1.4K, 18:32:46, Makefile (no ext, no dot prefix)
@@ -167,7 +172,7 @@ function localFileTargetFromUrl(target: string): string | null {
 }
 
 function messageMarkdownUrlTransform(url: string, key: string): string {
-  if (key === 'href' && localFileTargetFromUrl(url) !== null) return url;
+  if ((key === 'href' || key === 'src') && localFileTargetFromUrl(url) !== null) return url;
   return defaultUrlTransform(url);
 }
 
@@ -189,7 +194,7 @@ function resolveFilePath(filePath: string, workdir: string): string {
   return base + filePath;
 }
 
-function UserMessageContent({ message }: { message: UserMessage }) {
+function UserMessageContent({ message, footerActions }: { message: UserMessage; footerActions?: React.ReactNode }) {
   const { t } = useTranslation();
   const userMsg = message as UserMessage;
   const imageUrls = userMsg.imageUrls;
@@ -214,10 +219,6 @@ function UserMessageContent({ message }: { message: UserMessage }) {
     <div className="message-item user-message" data-testid="message-item" data-message-id={message.id} data-message-role="user" data-session-id={message.sessionId || ''} data-round-head-pinned={message.roundHeadPinned ? 'true' : undefined}>
       <div className="message-content">
         <div className="user-bubble-row">
-          <div className="user-meta-row">
-            <CopyMessageButton content={content} />
-            {timeStr && <div className="message-timestamp user-timestamp">{timeStr}</div>}
-          </div>
           <div className="message-bubble user-bubble">
             {imageUrls && imageUrls.length > 0 && (
               <div className="user-message-images">
@@ -252,6 +253,13 @@ function UserMessageContent({ message }: { message: UserMessage }) {
             <span>{sendStatusText}</span>
           </div>
         )}
+        <div className="message-footer user-message-footer">
+          {timeStr && <span className="message-timestamp">{timeStr}</span>}
+          {(content.trim() || footerActions) && <div className="message-footer-actions">
+            {content.trim() && <CopyMessageButton content={content} />}
+            {footerActions}
+          </div>}
+        </div>
       </div>
     </div>
   );
@@ -265,7 +273,7 @@ type ShareInfo = { shareToken: string; jobId: string };
 const ShareInfoContext = createContext<ShareInfo | null>(null);
 
 function buildMessageImageUrl(path: string, shareInfo: ShareInfo | null): string {
-  if (path.startsWith('http://') || path.startsWith('https://') || path.startsWith('data:')) return path;
+  if (/^https?:\/\//i.test(path) || path.startsWith('data:')) return path;
   if (shareInfo) {
     return `/api/v1/public/serve-file?path=${encodeURIComponent(path)}&shareToken=${encodeURIComponent(shareInfo.shareToken)}&jobId=${encodeURIComponent(shareInfo.jobId)}`;
   }
@@ -328,13 +336,14 @@ function MessageImage({ path, alt }: { path: string; alt?: string }) {
   }, [url]);
 
   if (failed) {
-    // Show inline placeholder with file name when image cannot be loaded
-    // (e.g. 403 in share mode for workdir paths).
-    const fileName = path.split('/').pop() || path;
     return (
-      <span className="message-image-placeholder" title={path}>
-        🖼 {fileName}
-      </span>
+      <button
+        type="button"
+        className="message-image-placeholder inline-link"
+        onClick={() => openImageViewer?.({ src: url, alt })}
+      >
+        {t('chat.imageViewer.loadFailed', { error: alt || fileNameFromPath(path) })}
+      </button>
     );
   }
 
@@ -365,22 +374,36 @@ function MessageImage({ path, alt }: { path: string; alt?: string }) {
   );
 }
 
+function MarkdownImage({ src, alt }: { src: string; alt?: string }) {
+  const workdir = useContext(WorkdirContext);
+  if (/^https?:\/\//i.test(src)) return <MessageImage key={src} path={src} alt={alt} />;
+
+  const target = src.split(/[?#]/, 1)[0];
+  const fileTarget = localFileTargetFromUrl(target);
+  if (!target || (!fileTarget && (target.startsWith('//') || /^[a-z][a-z\d+.-]*:/i.test(target)))) {
+    return <>{alt}</>;
+  }
+  const path = resolveFilePath(decodePathTarget(fileTarget ?? target), workdir);
+  return path.startsWith('/') ? <MessageImage key={path} path={path} alt={alt} /> : <>{alt}</>;
+}
+
 function CopyMessageButton({ content }: { content: string }) {
+  const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
 
   const handleCopy = useCallback((e: React.MouseEvent) => {
     e.stopPropagation();
     copyToClipboard(content).then(() => {
       setCopied(true);
-      showToast('复制成功');
+      showToast(t('common.copySuccess'));
       setTimeout(() => setCopied(false), 2000);
     }).catch(() => {
-      showToast('复制失败');
+      showToast(t('common.copyFailed'));
     });
-  }, [content]);
+  }, [content, t]);
 
   return (
-    <button className="message-action-btn" onClick={handleCopy} title="复制">
+    <button type="button" className="message-action-btn" onClick={handleCopy} title={t('common.copy')} aria-label={t('common.copy')}>
       {copied ? (
         <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2">
           <polyline points="20 6 9 17 4 12" />
@@ -458,36 +481,57 @@ function ThinkingBlock({ message }: { message: AssistantMessage }) {
   );
 }
 
-function AssistantMessageContent({ message, showThinking }: { message: AssistantMessage; showThinking: boolean }) {
+function AssistantMessageContent({ message, showThinking, showReplyFooter, footerActions, roundStartedAt, roundFinishedAt }: {
+  message: AssistantMessage;
+  showThinking: boolean;
+  showReplyFooter: boolean;
+  footerActions?: React.ReactNode;
+  roundStartedAt?: number;
+  roundFinishedAt?: number;
+}) {
+  const { t, i18n } = useTranslation();
   const isStreaming = message.status === MessageStatusEnum.Started;
   const text = message.content.trim();
+  const usage = message.roundUsage;
   const timeStr = formatMessageTime(message.createdAt);
   const copyText = [message.thinkingContent, message.content].filter(Boolean).join('\n\n');
-  const bodyStartedAt = message.thinkingFinishedAt ?? (!message.thinkingContent ? message.createdAt : undefined);
-  const showDuration = isStreaming || message.finishedAt != null;
+  const bodyStartedAt = message.thinkingFinishedAt ?? (!message.thinkingContent ? message.startedAt ?? message.createdAt : undefined);
+  const hasCopyActions = !!text && !isStreaming;
 
-  if (!(showThinking && message.thinkingContent) && !text) return null;
-
-  const metadata = text && (
-    <div className={message.isShellOutput ? 'assistant-bubble-header' : 'assistant-reply-meta'}>
-      {message.isShellOutput && (
-        <>
-          <span className="assistant-bubble-icon" aria-hidden="true">💻</span>
-          <span className="assistant-bubble-name">Shell</span>
-        </>
-      )}
+  const hasFooter = showReplyFooter && !!(text || usage || footerActions);
+  if (!text && !(showThinking && message.thinkingContent) && !hasFooter) return null;
+  const footer = hasFooter && (
+    <div className="message-footer assistant-reply-meta">
       {isStreaming && <span className="thinking-indicator" />}
       <DurationBadge
-        startedAt={showDuration ? bodyStartedAt : undefined}
-        endedAt={message.finishedAt}
+        key={usage?.id}
+        startedAt={usage?.startedAt ?? roundStartedAt ?? (text && (isStreaming || message.finishedAt != null) ? bodyStartedAt : undefined)}
+        endedAt={usage?.finishedAt ?? (roundStartedAt != null ? roundFinishedAt : message.finishedAt)}
         variant="assistant"
+        showIcon
       />
-      {!isStreaming && (
-        <>
-          {timeStr && <span className="message-timestamp assistant-timestamp">{timeStr}</span>}
-          <SelectResponseTextButton content={message.content} />
-          <CopyMessageButton content={copyText} />
-        </>
+      {timeStr && <span className="message-timestamp">{timeStr}</span>}
+      {usage && (
+        <span
+          className="message-round-tokens"
+          title={t(usage.estimated ? 'chat.roundTokensEstimatedHint' : 'chat.roundTokensReportedHint', {
+            amount: usage.totalTokens.toLocaleString(i18n.resolvedLanguage),
+          })}
+          data-testid="message-round-tokens"
+        >
+          {t('chat.roundTokens', {
+            amount: formatTokenCount(usage.totalTokens),
+          })}
+        </span>
+      )}
+      {(hasCopyActions || footerActions) && (
+        <div className="message-footer-actions">
+          {hasCopyActions && <>
+            <SelectResponseTextButton content={message.content} />
+            <CopyMessageButton content={copyText} />
+          </>}
+          {footerActions}
+        </div>
       )}
     </div>
   );
@@ -505,14 +549,19 @@ function AssistantMessageContent({ message, showThinking }: { message: Assistant
         {showThinking && message.thinkingContent && <ThinkingBlock message={message} />}
         {text && (
           <div className={message.isShellOutput ? 'assistant-bubble' : 'assistant-reply'} data-testid="assistant-message-bubble">
-            {message.isShellOutput && metadata}
+            {message.isShellOutput && (
+              <div className="assistant-bubble-header">
+                <span className="assistant-bubble-icon" aria-hidden="true">💻</span>
+                <span className="assistant-bubble-name">Shell</span>
+              </div>
+            )}
             <div className="markdown-content">
-              {message.isShellOutput ? <pre className="shell-content">{message.content}</pre> : renderMarkdown(message.content)}
+              {message.isShellOutput ? <pre className="shell-content">{message.content}</pre> : renderMarkdown(message.content, true)}
               {isStreaming && <span className="typing-indicator" />}
             </div>
-            {!message.isShellOutput && metadata}
           </div>
         )}
+        {footer}
       </div>
     </div>
   );
@@ -987,28 +1036,37 @@ function extractLinkText(node: React.ReactNode): string {
   return '';
 }
 
-const MD_COMPONENTS: Components = {
-  img: ({ src, alt }) => (
-    <MessageImage path={typeof src === 'string' ? src : ''} alt={alt || ''} />
-  ),
-  a: ({ href, children }) => {
-    const url = String(href || '').replace(/\\\//g, '/');
-    const fileUrlTarget = localFileTargetFromUrl(url);
-    const localTarget = fileUrlTarget ?? (isLocalFileTarget(url) ? url : null);
-    if (localTarget) {
-      const { filePath, line, endLine } = parseLocalFileTarget(localTarget);
-      const label = extractLinkText(children);
-      const mention = fileUrlTarget !== null && label === fileMentionLabel(filePath);
-      const fileName = mention ? label.slice(1) : label || fileNameFromPath(filePath);
-      return <FileChip filePath={filePath} fileName={fileName} rawText={url} line={line} endLine={endLine} mention={mention} />;
+function MarkdownLink({ href, children, previewImageLinks = false }: {
+  href?: string;
+  children?: React.ReactNode;
+  previewImageLinks?: boolean;
+}) {
+  const url = String(href || '').replace(/\\\//g, '/');
+  const fileUrlTarget = localFileTargetFromUrl(url);
+  const localTarget = fileUrlTarget ?? (isLocalFileTarget(url) ? url : null);
+  if (localTarget) {
+    const { filePath, line, endLine } = parseLocalFileTarget(localTarget);
+    const label = extractLinkText(children);
+    const expected = fileMentionLabel(filePath);
+    const legacyMention = label === '@' + expected.slice(1);
+    const mention = fileUrlTarget !== null && (label === expected || legacyMention);
+    const fileName = mention && legacyMention ? label.slice(1) : label || fileNameFromPath(filePath);
+    if (previewImageLinks && !mention && line === undefined && !/[?#]/.test(url) && isImageFile(filePath)) {
+      return <MarkdownImage src={url} alt={fileName} />;
     }
-    if (!isSafeLinkUrl(url)) return <span>{children}</span>;
-    return (
-      <a href={url} target="_blank" rel="noopener noreferrer" className="inline-link">
-        <InsideMarkdownLinkContext.Provider value={true}>{children}</InsideMarkdownLinkContext.Provider>
-      </a>
-    );
-  },
+    return <FileChip filePath={filePath} fileName={fileName} rawText={label || url} line={line} endLine={endLine} mention={mention} explicitLink />;
+  }
+  if (!isSafeLinkUrl(url)) return <span>{children}</span>;
+  return (
+    <a href={url} target="_blank" rel="noopener noreferrer" className="inline-link">
+      <InsideMarkdownLinkContext.Provider value={true}>{children}</InsideMarkdownLinkContext.Provider>
+    </a>
+  );
+}
+
+const MD_COMPONENTS: Components = {
+  img: ({ src, alt }) => <MarkdownImage src={typeof src === 'string' ? src : ''} alt={alt} />,
+  a: MarkdownLink,
   // `node.position.start.line !== node.position.end.line` distinguishes
   // block code (```-fenced, spans multiple lines) from inline code (single
   // line, never contains \n per CommonMark). Fallback to the `language-*`
@@ -1050,40 +1108,51 @@ const MD_COMPONENTS: Components = {
   ),
 };
 
-function renderMarkdown(content: string): React.ReactElement {
+const ASSISTANT_MD_COMPONENTS: Components = {
+  ...MD_COMPONENTS,
+  a: ({ href, children }) => <MarkdownLink href={href} previewImageLinks>{children}</MarkdownLink>,
+};
+
+function renderMarkdown(content: string, previewImageLinks = false): React.ReactElement {
   return (
-    <ReactMarkdown remarkPlugins={[remarkGfm]} components={MD_COMPONENTS} urlTransform={messageMarkdownUrlTransform}>
+    <ReactMarkdown
+      remarkPlugins={[remarkGfm]}
+      components={previewImageLinks ? ASSISTANT_MD_COMPONENTS : MD_COMPONENTS}
+      urlTransform={messageMarkdownUrlTransform}
+    >
       {content}
     </ReactMarkdown>
   );
 }
 
-function FileChip({ filePath, fileName, rawText, line, endLine, mention }: {
+function FileChip({ filePath, fileName, rawText, line, endLine, mention, explicitLink }: {
   filePath: string;
   fileName: string;
   rawText: string;
   line?: number;
   endLine?: number;
   mention?: boolean;
+  explicitLink?: boolean;
 }) {
   const fileViewer = useContext(FileViewerContext);
   const workdir = useContext(WorkdirContext);
   const shareInfo = useContext(ShareInfoContext);
   const insideLink = useContext(InsideMarkdownLinkContext);
   const resolvedPath = resolveFilePath(filePath, workdir);
-  const canCheckPath = !insideLink && !shareInfo && resolvedPath.startsWith('/');
+  const canOpenPath = !insideLink && !shareInfo && resolvedPath.startsWith('/');
+  const shouldCheckPath = canOpenPath && !explicitLink;
   const [existingPath, setExistingPath] = useState('');
 
   useEffect(() => {
-    if (!canCheckPath) return;
+    if (!shouldCheckPath) return;
     let cancelled = false;
     checkFileExists(resolvedPath).then(ok => {
       if (!cancelled) setExistingPath(ok ? resolvedPath : '');
     });
     return () => { cancelled = true; };
-  }, [resolvedPath, canCheckPath]);
+  }, [resolvedPath, shouldCheckPath]);
 
-  const clickable = canCheckPath && existingPath === resolvedPath;
+  const clickable = canOpenPath && (explicitLink || existingPath === resolvedPath);
   if (!clickable && !mention) return <>{rawText}</>;
 
   const basename = fileNameFromPath(filePath);
@@ -1102,7 +1171,7 @@ function FileChip({ filePath, fileName, rawText, line, endLine, mention }: {
   return (
     <a
       className="file-link-chip"
-      href={buildFilePreviewUrl(resolvedPath, fileViewer?.jobId)}
+      href={buildFilePreviewUrl(resolvedPath, fileViewer?.jobId, { line, endLine })}
       title={title}
       onClick={(event) => {
         if (!fileViewer || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -1115,7 +1184,9 @@ function FileChip({ filePath, fileName, rawText, line, endLine, mention }: {
   );
 }
 
-export const MessageItem = memo(function MessageItem({ message, showThinking = true, jobId, workdir, shareToken, toolDetails }: MessageItemProps) {
+export const MessageItem = memo(function MessageItem({
+  message, showThinking = true, showReplyFooter = true, jobId, workdir, shareToken, footerActions, roundStartedAt, roundFinishedAt, toolDetails,
+}: MessageItemProps) {
   const shareInfo = useMemo<ShareInfo | null>(
     () => (shareToken && jobId ? { shareToken, jobId } : null),
     [shareToken, jobId]
@@ -1141,15 +1212,16 @@ export const MessageItem = memo(function MessageItem({ message, showThinking = t
       {(() => {
         switch (message.role) {
           case MessageRoleEnum.USER:
-            return <UserMessageContent message={message as UserMessage} />;
+            return <UserMessageContent message={message} footerActions={footerActions} />;
           case MessageRoleEnum.ASSISTANT:
-            return <AssistantMessageContent message={message as AssistantMessage} showThinking={showThinking} />;
+            return <AssistantMessageContent message={message} showThinking={showThinking} footerActions={footerActions}
+              showReplyFooter={showReplyFooter} roundStartedAt={roundStartedAt} roundFinishedAt={roundFinishedAt} />;
           case MessageRoleEnum.TOOL:
             return <ToolMessageContent message={message as ToolMessage} details={toolDetails} />;
           case MessageRoleEnum.SYSTEM:
-            // Transient system bubble (slash-command feedback). `/ws list`
+            // Transient system bubble (slash-command feedback). `/agent list`
             // and `/job list` get structured rendering so each row becomes a
-            // clickable link (equivalent to `/ws N` / `/job N`). Other
+            // clickable link (equivalent to `/agent N` / `/job N`). Other
             // commands render as plain pre-wrapped text.
             return (
               <SystemCommandBubble message={message as SystemMessage} jobId={jobId} />
@@ -1186,8 +1258,8 @@ export const MessageItem = memo(function MessageItem({ message, showThinking = t
 //
 // Each command output is parsed into a structured layout rather than a raw
 // text block: /help becomes a list of command cards, /status becomes a
-// key/value grid, and /workspace + /job "list" become clickable rows that
-// replay /ws N / /job N.
+// key/value grid, and /agent + /job "list" become clickable rows that
+// replay /agent N / /job N.
 interface SystemCommandBubbleProps {
   message: SystemMessage;
   jobId?: string;
@@ -1251,9 +1323,9 @@ function SystemCommandBubble({ message, jobId }: SystemCommandBubbleProps) {
   } else if (source === '/status' || source === '/info') {
     headerLabel = '聊天状态';
     body = <StatusBody content={content} />;
-  } else if ((source === '/workspace' || source === '/ws' || source === '/job') && jobId) {
-    headerLabel = source === '/job' ? 'Job 列表' : '工作空间列表';
-    const linkCmd = source === '/job' ? '/job' : '/ws';
+  } else if ((source === '/agent' || source === '/ws' || source === '/job') && jobId) {
+    headerLabel = source === '/job' ? 'Job 列表' : 'Agent列表';
+    const linkCmd = source === '/job' ? '/job' : '/agent';
     body = <ListBody content={content} linkCmd={linkCmd} onSelect={sendCommand} />;
   } else {
     body = <div className="system-message-plain">{content}</div>;

@@ -4,6 +4,9 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+
+	"github.com/fanlv/quartet/backend/types/chatmessage"
+	"github.com/fanlv/quartet/backend/types/msgextra"
 )
 
 type RequestMessage struct {
@@ -14,6 +17,25 @@ type RequestMessage struct {
 	Role            string           `json:"role"`
 	ImageUrls       []string         `json:"imageUrls,omitempty"`
 	FileAttachments []FileAttachment `json:"fileAttachments,omitempty"`
+	ReplyTo         string           `json:"replyTo,omitempty"`
+	Quote           string           `json:"quote,omitempty"`
+}
+
+func (m RequestMessage) ChatMessage() *chatmessage.Message {
+	message := chatmessage.UserMessage(m.AIProviderContent())
+	if len(m.FileAttachments) != 0 || m.ReplyTo != "" {
+		message.Extra = map[string]any{
+			msgextra.KeyOriginalUserContent: m.Content,
+		}
+	}
+	if len(m.FileAttachments) != 0 {
+		message.Extra[msgextra.KeyFileAttachments] = m.FileAttachments
+	}
+	if m.ReplyTo != "" {
+		message.Extra[msgextra.KeyReplyTo] = m.ReplyTo
+		message.Extra[msgextra.KeyQuote] = m.Quote
+	}
+	return message
 }
 
 // FileAttachment is a file uploaded with a user message. Path is the local
@@ -49,6 +71,12 @@ func (m RequestMessage) AIProviderContent() string {
 		}
 		prefix.WriteByte('\n')
 	}
+	if m.Quote != "" {
+		for _, line := range strings.Split(m.Quote, "\n") {
+			fmt.Fprintf(&prefix, "> %s\n", line)
+		}
+		prefix.WriteByte('\n')
+	}
 	return prefix.String() + m.Content
 }
 
@@ -58,6 +86,7 @@ func (m RequestMessage) AIProviderContent() string {
 func (m RequestMessage) FileAttachmentPromptPrefix() string {
 	copy := m
 	copy.Content = ""
+	copy.Quote = ""
 	copy.ImageUrls = nil
 	return copy.AIProviderContent()
 }
@@ -82,8 +111,8 @@ type CreateJobRequest struct {
 	ACPThoughtLevel string  `json:"acpThoughtLevel,omitempty"`
 	Mode            JobMode `json:"mode,omitempty"`
 	Workdir         string  `json:"workdir,omitempty"`
-	WorkspaceID     string  `json:"workspaceId"`
-	AgentID         string  `json:"agentId,omitempty"`
+	AgentID         string  `json:"agentId"`
+	GroupChat       bool    `json:"groupChat,omitempty"`
 }
 
 type JobMessageRequest struct {
@@ -147,29 +176,8 @@ type SetACPConfigResponse struct {
 	ACPConfigState
 }
 
-type CreateWorkspaceRequest struct {
-	Title             string `json:"title"`
-	Description       string `json:"description"`
-	Workdir           string `json:"workdir"`
-	DefaultAIProvider string `json:"defaultAIProvider,omitempty"`
-	DefaultModel      string `json:"defaultModel,omitempty"`
-}
-
-type UpdateWorkspaceRequest struct {
-	ExpectedVersion   uint64  `json:"expectedVersion"`
-	Title             *string `json:"title,omitempty"`
-	Description       *string `json:"description,omitempty"`
-	Workdir           *string `json:"workdir,omitempty"`
-	DefaultAIProvider *string `json:"defaultAIProvider,omitempty"`
-	DefaultModel      *string `json:"defaultModel,omitempty"`
-}
-
-type UpdateWorkspaceFavoriteRequest struct {
+type UpdateAgentFavoriteRequest struct {
 	Favorite bool `json:"favorite"`
-}
-
-type ReorderWorkspacesRequest struct {
-	WorkspaceIDs []string `json:"workspaceIds"`
 }
 
 // ---- Scheduled Task requests ----
@@ -180,7 +188,7 @@ type CreateScheduleRequest struct {
 	Name            string `json:"name"`
 	CronExpr        string `json:"cronExpr"`
 	GraphWorkflowID string `json:"graphWorkflowId,omitempty"`
-	WorkspaceID     string `json:"workspaceId,omitempty"`
+	AgentID         string `json:"agentId,omitempty"`
 	Workdir         string `json:"workdir,omitempty"`
 	MaxConcurrent   int    `json:"maxConcurrent,omitempty"`
 	Timeout         int    `json:"timeout,omitempty"`
@@ -203,7 +211,7 @@ type UpdateScheduleRequest struct {
 	CronExpr         *string `json:"cronExpr,omitempty"`
 	Enabled          *bool   `json:"enabled,omitempty"`
 	GraphWorkflowID  *string `json:"graphWorkflowId,omitempty"`
-	WorkspaceID      *string `json:"workspaceId,omitempty"`
+	AgentID          *string `json:"agentId,omitempty"`
 	Workdir          *string `json:"workdir,omitempty"`
 	MaxConcurrent    *int    `json:"maxConcurrent,omitempty"`
 	Timeout          *int    `json:"timeout,omitempty"`

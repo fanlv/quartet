@@ -188,6 +188,7 @@ type CustomEvent struct {
 // vanishes on page refresh, matching its ephemeral "current status"
 // semantics.
 const CustomNameAIProviderPhase = "ai_provider_phase"
+const CustomNameRoundUsage = "round_usage"
 
 const (
 	// AIProviderPhaseStarting — a new ACP subprocess is being launched and the
@@ -210,7 +211,7 @@ type AIProviderPhaseValue struct {
 // CommandSystemMessageEvent carries a slash-command execution result for the
 // Web chat page. Includes the rendered message text plus the structured
 // Action so the frontend can additionally apply state changes (e.g. switch
-// workspace / reload job) on top of rendering the inline bubble.
+// agent / reload job) on top of rendering the inline bubble.
 type CommandSystemMessageEvent struct {
 	BaseEvent
 	// ClientMessageID is the caller-provided idempotency key. It lets clients
@@ -237,7 +238,7 @@ type CommandSystemMessageEvent struct {
 // dependency.
 type CommandAction struct {
 	Type            string `json:"type,omitempty"`
-	WorkspaceID     string `json:"workspaceId,omitempty"`
+	AgentID         string `json:"agentId,omitempty"`
 	JobID           string `json:"jobId,omitempty"`
 	ClientMessageID string `json:"clientMessageId,omitempty"`
 }

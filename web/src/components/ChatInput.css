@@ -285,7 +285,7 @@
   opacity: 0.5;
 }
 
-/* Chat-page workspace switcher (workdir-row acts as a dropdown trigger). */
+/* Chat-page agent switcher (workdir-row acts as a dropdown trigger). */
 .workdir-row.switchable {
   cursor: pointer;
   position: relative;

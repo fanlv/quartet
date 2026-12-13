@@ -24,8 +24,8 @@ enum ChatTextCache {
         return cache
     }()
 
-    private static let attributedCache: NSCache<NSString, Entry<AttributedString?>> = {
-        let cache = NSCache<NSString, Entry<AttributedString?>>()
+    private static let textPartCache: NSCache<NSString, Entry<[MarkdownRenderer.TextPart]?>> = {
+        let cache = NSCache<NSString, Entry<[MarkdownRenderer.TextPart]?>>()
         cache.countLimit = 512
         cache.totalCostLimit = 12 << 20
         return cache
@@ -44,14 +44,21 @@ enum ChatTextCache {
 
     /// 行内代码和加粗的字体随 role/tone 变化，所以缓存键要带上样式标记。字号档也必须进键：
     /// 这些 run 上落的是按动态字号算出的固定磅值，系统字号改了而键不变，旧 run 会一直用老磅值。
-    static func attributedString(from text: String, role: MarkdownTextRole, tone: MarkdownTone) -> AttributedString? {
+    static func textParts(
+        from text: String,
+        role: MarkdownTextRole,
+        tone: MarkdownTone,
+        workdir: String?,
+        previewImageLinks: Bool
+    ) -> [MarkdownRenderer.TextPart]? {
         let sizeCategory = UITraitCollection.current.preferredContentSizeCategory.rawValue
+        let directory = workdir ?? ""
         return cached(
-            key: "\(role.rawValue)|\(tone.cacheToken)|\(sizeCategory)\u{1}\(text)",
+            key: "\(role.rawValue)|\(tone.cacheToken)|\(sizeCategory)|\(previewImageLinks)|\(directory.utf8.count)\u{1}\(directory)\(text)",
             cost: text.utf8.count,
-            in: attributedCache
+            in: textPartCache
         ) {
-            MarkdownRenderer.attributedString(from: text, role: role, tone: tone)
+            MarkdownRenderer.textParts(from: text, role: role, tone: tone, workdir: workdir, previewImageLinks: previewImageLinks)
         }
     }
 
@@ -134,10 +141,15 @@ enum MarkdownTextRole: String {
     }
 }
 
+extension EnvironmentValues {
+    @Entry var chatMarkdownWorkdir: String? = nil
+}
+
 struct MarkdownMessageView: View {
     let text: String
     var tone: MarkdownTone = .standard
     var isStreaming = false
+    var previewImageLinks = false
 
     /// 流式阶段只做原文本排版，避免每个前缀都重新分块、解析富文本并写入缓存。
     @ScaledMetric(relativeTo: .body) private var streamingLineSpacing: CGFloat = 4
@@ -157,21 +169,21 @@ struct MarkdownMessageView: View {
                 ForEach(ChatTextCache.blocks(from: text)) { block in
                     switch block.kind {
                     case .markdown(let content):
-                        MarkdownTextBlock(text: content, tone: tone)
+                        textBlock(content)
                     case .code(let language, let content):
                         CodeBlockView(language: language, code: content, tone: tone)
                     case .table(let headers, let rows):
-                        MarkdownTableView(headers: headers, rows: rows, tone: tone)
+                        MarkdownTableView(headers: headers, rows: rows, tone: tone, previewImageLinks: previewImageLinks)
                     case .heading(let level, let content):
                         let role = MarkdownTextRole.heading(level: level)
-                        MarkdownTextBlock(text: content, tone: tone, role: role)
+                        textBlock(content, role: role)
                             .padding(.top, role.topSpacing)
                     case .quote(let content):
                         HStack(alignment: .top, spacing: 10) {
                             Capsule()
                                 .fill(tone == .user ? QuartetTheme.onAccent.opacity(0.42) : QuartetTheme.secondaryText.opacity(0.5))
                                 .frame(width: 3)
-                            MarkdownTextBlock(text: content, tone: tone)
+                            textBlock(content)
                         }
                         .padding(.vertical, 4)
                         .padding(.horizontal, 10)
@@ -184,7 +196,7 @@ struct MarkdownMessageView: View {
                                         .font(.chat(tone.contentFontSize, weight: .semibold))
                                         .foregroundStyle(tone.secondaryForeground)
                                         .frame(minWidth: ordered ? 20 : 10, alignment: .trailing)
-                                    MarkdownTextBlock(text: item.content, tone: tone)
+                                    textBlock(item.content)
                                 }
                                 .padding(.leading, CGFloat(item.level) * 16)
                             }
@@ -198,6 +210,10 @@ struct MarkdownMessageView: View {
         }
     }
 
+    private func textBlock(_ text: String, role: MarkdownTextRole = .body) -> MarkdownTextBlock {
+        MarkdownTextBlock(text: text, tone: tone, role: role, previewImageLinks: previewImageLinks)
+    }
+
     private static func bullet(level: Int) -> String {
         switch level {
         case 0: "•"
@@ -208,9 +224,11 @@ struct MarkdownMessageView: View {
 }
 
 struct MarkdownTextBlock: View {
+    @Environment(\.chatMarkdownWorkdir) private var workdir
     let text: String
     let tone: MarkdownTone
     var role: MarkdownTextRole = .body
+    var previewImageLinks = false
 
     /// 含汉字的行自然行高约 1.40em、纯拉丁行只有约 1.18em（苹方与 SF Pro 的 asc+desc
     /// 实测值），补上这一档行距后中文段落落在 1.7em 左右 —— 手机上读长回复的舒适区间。
@@ -219,20 +237,36 @@ struct MarkdownTextBlock: View {
     @ScaledMetric(relativeTo: .body) private var lineSpacing: CGFloat = 4
 
     var body: some View {
-        content
+        if let parts = ChatTextCache.textParts(
+            from: text, role: role, tone: tone, workdir: workdir, previewImageLinks: previewImageLinks
+        ) {
+            if parts.count == 1, case .text(let attributed) = parts[0] {
+                styled(Text(attributed))
+            } else {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(Array(parts.enumerated()), id: \.offset) { _, part in
+                        switch part {
+                        case .text(let attributed):
+                            styled(Text(attributed))
+                        case .image(let path, let alt):
+                            AuthenticatedMessageImage(path: path, alt: alt)
+                                .id(path)
+                        }
+                    }
+                }
+            }
+        } else {
+            styled(Text(verbatim: text))
+        }
+    }
+
+    private func styled(_ text: Text) -> some View {
+        text
             .font(role.font(for: tone))
             .foregroundStyle(tone.foreground)
             .lineSpacing(lineSpacing)
             .textSelection(.enabled)
             .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private var content: Text {
-        if let attributed = ChatTextCache.attributedString(from: text, role: role, tone: tone) {
-            Text(attributed)
-        } else {
-            Text(text)
-        }
     }
 }
 
@@ -363,13 +397,14 @@ struct MarkdownTableView: View {
     let headers: [String]
     let rows: [[String]]
     let tone: MarkdownTone
+    var previewImageLinks = false
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: true) {
             Grid(horizontalSpacing: 0, verticalSpacing: 0) {
                 GridRow {
                     ForEach(Array(headers.enumerated()), id: \.offset) { _, value in
-                        MarkdownTextBlock(text: value, tone: tone, role: .tableHeader)
+                        MarkdownTextBlock(text: value, tone: tone, role: .tableHeader, previewImageLinks: previewImageLinks)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 8)
                             .background(tone.codeBackground)
@@ -378,7 +413,9 @@ struct MarkdownTableView: View {
                 ForEach(Array(rows.enumerated()), id: \.offset) { rowIndex, row in
                     GridRow {
                         ForEach(0..<headers.count, id: \.self) { index in
-                            MarkdownTextBlock(text: index < row.count ? row[index] : "", tone: tone)
+                            MarkdownTextBlock(
+                                text: index < row.count ? row[index] : "", tone: tone, previewImageLinks: previewImageLinks
+                            )
                                 .padding(.horizontal, 10)
                                 .padding(.vertical, 8)
                                 // 斑马纹，长表格里更容易横向对齐读行。
@@ -394,6 +431,15 @@ struct MarkdownTableView: View {
 }
 
 enum MarkdownRenderer {
+    enum TextPart {
+        case text(AttributedString)
+        case image(path: String, alt: String)
+    }
+
+    private static let imageExtensions: Set<String> = [
+        "png", "jpg", "jpeg", "gif", "bmp", "webp", "svg", "ico", "avif", "heic", "heif"
+    ]
+
     struct Block: Identifiable {
         /// 列表项带上缩进层级与该层级下的序号，都在解析期算好，渲染时不再推导。
         struct ListItem {
@@ -619,13 +665,71 @@ enum MarkdownRenderer {
             .map { $0.trimmingCharacters(in: .whitespaces) }
     }
 
-    static func attributedString(from text: String, role: MarkdownTextRole, tone: MarkdownTone) -> AttributedString? {
-        guard var attributed = try? AttributedString(
+    static func textParts(
+        from text: String,
+        role: MarkdownTextRole,
+        tone: MarkdownTone,
+        workdir: String?,
+        previewImageLinks: Bool
+    ) -> [TextPart]? {
+        guard let attributed = try? AttributedString(
             markdown: text,
             options: AttributedString.MarkdownParsingOptions(interpretedSyntax: .full)
         ) else {
             return nil
         }
+        var parts: [TextPart] = []
+        var start = attributed.startIndex
+
+        func appendText(until end: AttributedString.Index) {
+            let segment = attributed[start..<end]
+            if segment.characters.contains(where: { !$0.isWhitespace }) {
+                parts.append(.text(style(AttributedString(segment), role: role, tone: tone)))
+            }
+        }
+
+        for (image, link, range) in attributed.runs[\.imageURL, \.link] {
+            guard let url = image ?? (previewImageLinks ? link : nil) else { continue }
+            let label = String(attributed[range].characters)
+            guard let path = imagePath(for: url, workdir: workdir, explicit: image != nil, label: label) else { continue }
+            appendText(until: range.lowerBound)
+            parts.append(.image(path: path, alt: label == "\u{FFFC}" ? "" : label))
+            start = range.upperBound
+        }
+
+        if parts.isEmpty { return [.text(style(attributed, role: role, tone: tone))] }
+        appendText(until: attributed.endIndex)
+        return parts
+    }
+
+    private static func imagePath(for url: URL, workdir: String?, explicit: Bool, label: String) -> String? {
+        if let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http" {
+            return explicit && url.host != nil ? url.absoluteString : nil
+        }
+        let target: String?
+        if url.isFileURL {
+            target = ChatLinkTarget.fileTarget(from: url)
+        } else {
+            guard url.scheme == nil, !url.absoluteString.hasPrefix("//") else { return nil }
+            target = URLComponents(url: url, resolvingAgainstBaseURL: false)?.percentEncodedPath
+        }
+        guard let target, !target.isEmpty else { return nil }
+        if !explicit {
+            let decoded = target.removingPercentEncoding ?? target
+            guard url.query == nil, url.fragment == nil,
+                  url.isFileURL || ChatLinkTarget.isLocalFileTarget(target),
+                  imageExtensions.contains((decoded as NSString).pathExtension.lowercased()) else { return nil }
+            if url.isFileURL {
+                let name = (decoded as NSString).lastPathComponent
+                    .replacingOccurrences(of: #"[\r\n\t]"#, with: " ", options: .regularExpression)
+                if label == "#\(name)" || label == "@\(name)" { return nil }
+            }
+        }
+        return ChatLinkTarget.resolvedFilePath(target: target, workdir: workdir)
+    }
+
+    private static func style(_ text: AttributedString, role: MarkdownTextRole, tone: MarkdownTone) -> AttributedString {
+        var attributed = text
         ChatLinkTarget.decorateFileLinks(in: &attributed)
         applyStrongEmphasisStyle(to: &attributed, role: role, tone: tone)
         applyInlineCodeStyle(to: &attributed, role: role, tone: tone)

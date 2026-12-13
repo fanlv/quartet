@@ -1033,12 +1033,20 @@ func (a *ACPAIProvider) Run(ctx context.Context, userMessages []*chatmessage.Mes
 		a.builder.EmitPendingEnds(reason)
 		a.builder.CollectMessages(reason)
 
-		// Forced final token-usage recompute. Placed after CollectMessages
-		// so the final round is already on disk when we tally. recomputeTokenUsage
-		// is a no-op when the subprocess reported usage (SawTokenUsage) and
-		// otherwise reloads + tokenises the on-disk history, bypassing the
-		// debounce so the UI always sees the exact post-Run value even if the
-		// last per-flush recompute hit the throttle window.
+		// Include the usage record in the sync baseline and persist it before
+		// the job publishes the terminal event.
+		if reporter, ok := handler.(agui.RoundUsageReporter); ok {
+			if usage := reporter.FinishRoundUsage(); usage != nil {
+				persistCtx, cancel := round.PersistContext(ctx)
+				err := ctxMgr.AppendMessages(persistCtx, &chatmessage.Message{Role: chatmessage.System, RoundUsage: usage})
+				cancel()
+				if err != nil {
+					persistErr.Record(fmt.Errorf("persist round usage: %w", err))
+				}
+			}
+		}
+
+		// Refresh the context gauge after the final transcript flush.
 		recomputeTokenUsage(true)
 
 		// Record the post-Run sync point. After CollectMessages drains the

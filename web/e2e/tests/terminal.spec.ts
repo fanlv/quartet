@@ -13,21 +13,21 @@ const closeTerminal = /^(Close|关闭)$/
 // These tests share the administrator's terminal limit in the isolated backend.
 test.describe.configure({ mode: 'default' })
 
-async function workspace(request: APIRequestContext) {
+async function agent(request: APIRequestContext) {
   const runDir = process.env.QUARTET_E2E_RUN_DIR
   if (!runDir) throw new Error('The isolated E2E backend is required')
-  const workdir = await fs.realpath(await fs.mkdtemp(path.join(runDir, 'terminal-workspace-')))
-  const response = await request.post('/api/v1/workspace/create', {
+  const workdir = await fs.realpath(await fs.mkdtemp(path.join(runDir, 'terminal-agent-')))
+  const response = await request.post('/api/v1/agent/create', {
     data: { title: path.basename(workdir), workdir },
   })
   expect(response.status(), await response.text()).toBe(200)
   const { id } = await response.json()
-  return { workspaceId: id as string, workdir }
+  return { agentId: id as string, workdir }
 }
 
-async function createJob(request: APIRequestContext, workspaceId: string, workdir: string) {
+async function createJob(request: APIRequestContext, agentId: string, workdir: string) {
   const response = await request.post('/api/v1/job/create', {
-    data: { workspaceId, workdir, aiProviderType: e2eAIProviderType },
+    data: { agentId, workdir, aiProviderType: e2eAIProviderType },
   })
   expect(response.status(), await response.text()).toBe(200)
   return (await response.json()).jobId as string
@@ -57,12 +57,12 @@ function processRunning(pid: number) {
 
 test('Terminal runs in the Job directory, resizes, interrupts and releases its processes', async ({ page, request }) => {
   test.skip(process.platform === 'win32', 'This case exercises POSIX signals and stty.')
-  const owner = await workspace(request)
+  const owner = await agent(request)
   const workdir = path.join(owner.workdir, 'task directory')
   await fs.mkdir(workdir)
-  const jobId = await createJob(request, owner.workspaceId, workdir)
+  const jobId = await createJob(request, owner.agentId, workdir)
   await page.setViewportSize({ width: 1440, height: 980 })
-  await page.goto('/?' + new URLSearchParams({ jobId, workspaceId: owner.workspaceId }))
+  await page.goto('/?' + new URLSearchParams({ jobId, agentId: owner.agentId }))
   await page.getByRole('button', { name: openTerminal }).click()
   const dialog = await readyTerminal(page)
   await expect(dialog.locator('.terminal-location code')).toHaveText(workdir)
@@ -107,15 +107,15 @@ test('Terminal runs in the Job directory, resizes, interrupts and releases its p
   await expect.poll(() => pids.filter(processRunning)).toEqual([])
 })
 
-test('Terminal opens directly from the mobile workspace and task toolbars', async ({ browser, request }) => {
+test('Terminal opens directly from the mobile agent and task toolbars', async ({ browser, request }) => {
   test.skip(process.platform === 'win32', 'The command used here requires a POSIX shell.')
-  const owner = await workspace(request)
-  const jobId = await createJob(request, owner.workspaceId, owner.workdir)
+  const owner = await agent(request)
+  const jobId = await createJob(request, owner.agentId, owner.workdir)
   const mobile = await browser.newContext({ ...devices['iPhone 15'], baseURL: e2eFrontendURL })
   try {
     const page = await mobile.newPage()
     await installE2EAuthCookie(page)
-    await page.goto('/?' + new URLSearchParams({ workspaceId: owner.workspaceId }))
+    await page.goto('/?' + new URLSearchParams({ agentId: owner.agentId }))
     await page.getByRole('button', { name: openTerminal }).tap()
     const dialog = await readyTerminal(page)
     await expect(dialog.locator('.terminal-location code')).toHaveText(owner.workdir)
@@ -135,7 +135,7 @@ test('Terminal opens directly from the mobile workspace and task toolbars', asyn
       .toMatch(/^091b1b(?:5b|4f)41$/)
     await dialog.getByRole('button', { name: closeTerminal }).tap()
 
-    await page.goto('/?' + new URLSearchParams({ jobId, workspaceId: owner.workspaceId }))
+    await page.goto('/?' + new URLSearchParams({ jobId, agentId: owner.agentId }))
     const header = page.getByTestId('job-chat-header')
     await expect(header.getByRole('button', { name: /^(More actions|更多操作)$/ })).toHaveCount(0)
     await header.getByRole('button', { name: openTerminal }).tap()
@@ -150,11 +150,12 @@ test('Terminal opens directly from the mobile workspace and task toolbars', asyn
 
 test('Terminal stays connected while its Graph task completes', async ({ page, request }) => {
   test.skip(process.platform === 'win32', 'The Graph fixture uses a POSIX shell.')
-  const owner = await workspace(request)
+  const owner = await agent(request)
   const marker = 'terminal-' + randomUUID().slice(0, 8)
   const response = await request.post('/api/v1/graph/run/start', {
     data: {
-      ...owner,
+      agentId: owner.agentId,
+      workdir: owner.workdir,
       config: {
         name: 'Graph terminal E2E',
         nodes: [
@@ -175,7 +176,7 @@ test('Terminal stays connected while its Graph task completes', async ({ page, r
   expect(response.status(), await response.text()).toBe(200)
   const { run } = await response.json()
   const graphEvents = page.waitForRequest((req) => req.url().includes('/graph-run/events'))
-  await page.goto('/?' + new URLSearchParams({ jobId: run.jobId, workspaceId: owner.workspaceId }))
+  await page.goto('/?' + new URLSearchParams({ jobId: run.jobId, agentId: owner.agentId }))
   const progress = page.getByTestId('graph-run-progress')
   await expect(progress).toHaveAttribute('data-graph-status', 'running')
   await graphEvents
@@ -187,23 +188,23 @@ test('Terminal stays connected while its Graph task completes', async ({ page, r
 })
 
 test('Terminal checks login, CSRF and the selected working directory', async ({ request }) => {
-  const owner = await workspace(request)
-  const data = { workspaceId: owner.workspaceId, cols: 80, rows: 24 }
+  const owner = await agent(request)
+  const data = { agentId: owner.agentId, cols: 80, rows: 24 }
   expect((await request.post(terminalAPI, { headers: { Cookie: '' }, data })).status()).toBe(401)
   expect((await request.post(terminalAPI, { headers: { 'X-CSRF-Token': '' }, data })).status()).toBe(403)
   const outside = await request.post(terminalAPI, { data: { ...data, workdir: path.dirname(owner.workdir) } })
   expect(outside.status()).toBe(400)
-  expect(await outside.text()).toContain('outside workspace directory')
+  expect(await outside.text()).toContain('outside agent directory')
   expect((await request.post(terminalAPI, { data: { ...data, cols: 513 } })).status()).toBe(400)
 })
 
 test('Terminal shows the working-directory error and reopens after recovery', async ({ page, request }) => {
-  const owner = await workspace(request)
+  const owner = await agent(request)
   const workdir = path.join(owner.workdir, 'removed checkout')
   await fs.mkdir(workdir)
-  const jobId = await createJob(request, owner.workspaceId, workdir)
+  const jobId = await createJob(request, owner.agentId, workdir)
   await fs.rmdir(workdir)
-  await page.goto('/?' + new URLSearchParams({ jobId, workspaceId: owner.workspaceId }))
+  await page.goto('/?' + new URLSearchParams({ jobId, agentId: owner.agentId }))
   await page.getByRole('button', { name: openTerminal }).click()
   const dialog = page.getByRole('dialog', { name: terminalTitle })
   await expect(dialog.locator('.terminal-status')).toHaveAttribute('data-phase', 'closed')

@@ -30,27 +30,27 @@ func (*imIdempotencyRunner) SessionModelID(string) string { return "" }
 
 func TestIMFirstMessageRedeliveryReusesJobAndRunsAIProviderOnce(t *testing.T) {
 	t.Setenv("LOCAL_MEMORY", t.TempDir())
-	ws := &model.Workspace{ID: "ws-im", Workdir: t.TempDir()}
-	workspaces := &createJobWorkspaceService{workspace: ws}
-	jobs, err := job.NewService(workspaces)
+	ws := &model.AgentSummary{ID: "agent-im", Workdir: t.TempDir()}
+	agents := &createJobAgentService{agent: ws}
+	jobs, err := job.NewService()
 	if err != nil {
 		t.Fatalf("job.NewService: %v", err)
 	}
 	gateway := &imGateway{h: &Handler{
-		workspaceService:  workspaces,
+		agentService:      agents,
 		jobService:        jobs,
-		settingsService:   &imTaskSettings{workspaceID: ws.ID},
+		settingsService:   &imTaskSettings{agentID: ws.ID},
 		recentDirsService: createJobRecentDirsService{},
 	}}
 	msg := &messaging.Message{Platform: messaging.PlatformLark, ChatID: "chat-1", MessageID: "msg-1", Content: "hello"}
-	mappingWithoutJob := &model.IMJobMapping{Platform: "lark", ChatID: "chat-1", WorkspaceID: ws.ID}
+	mappingWithoutJob := &model.IMJobMapping{Platform: "lark", ChatID: "chat-1", AgentID: ws.ID}
 	config := &model.IMSessionAIProviderConfig{ModelID: "model-1"}
 
 	first, _, err := gateway.resolveJob(context.Background(), msg, nil, config, "codex")
 	if err != nil {
 		t.Fatalf("first resolveJob: %v", err)
 	}
-	// Redelivery still has no saved JobID. Even with a workspace mapping,
+	// Redelivery still has no saved JobID. Even with a agent mapping,
 	// it must recover the durable Job created on the first delivery.
 	second, _, err := gateway.resolveJob(context.Background(), msg, mappingWithoutJob, config, "codex")
 	if err != nil {
@@ -62,7 +62,7 @@ func TestIMFirstMessageRedeliveryReusesJobAndRunsAIProviderOnce(t *testing.T) {
 	if got, want := first.CreationClientMessageID, imCreateJobClientMessageID(msg); got != want {
 		t.Fatalf("creation clientMessageId=%q, want %q", got, want)
 	}
-	listed, _, _, _ := jobs.ListByWorkspacePaged(ws.ID, "", 10, false)
+	listed, _, _, _ := jobs.ListByAgentPaged(ws.ID, "", 10, false)
 	if len(listed) != 1 || listed[0].ID != first.ID {
 		t.Fatalf("listed Jobs = %+v, want only %q", listed, first.ID)
 	}

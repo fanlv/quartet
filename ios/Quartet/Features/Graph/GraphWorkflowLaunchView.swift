@@ -7,7 +7,7 @@ private func workflowLibraryLabel(_ source: String?) -> String {
 private struct GraphRunIntentPayload: Equatable {
     let workflowID: String
     let workflowUpdatedAt: String
-    let workspaceID: String
+    let agentID: String
     let workdir: String
     let config: GraphConfig
 }
@@ -27,15 +27,16 @@ struct GraphWorkflowLaunchView: View {
     @State private var workflow: GraphWorkflow?
     @State private var config: GraphConfig?
     @State private var savedConfig: GraphConfig?
-    @State private var workspaceID = ""
-    @State private var aiProviders: [AIProviderSummary] = []
-    @State private var aiProviderPreferences: [String: AIProviderPreferences] = [:]
+    @State private var agents: [AgentSummary] = []
+    @State private var agentID = ""
+    @State private var runDirectory = ""
     @State private var loading = true
     @State private var loadingWorkflow = false
     @State private var starting = false
     @State private var startIntent: GraphRunIntent?
     @State private var showsWorkflowPicker = false
-    @State private var showsWorkspacePicker = false
+    @State private var showsAgentPicker = false
+    @State private var showsRunDirectoryPicker = false
     @State private var showsGlobalEditor = false
     @State private var editingNodeID: String?
     @State private var localError: PresentedError?
@@ -44,22 +45,22 @@ struct GraphWorkflowLaunchView: View {
         workflows.first { $0.id == selectedWorkflowID }
     }
 
-    private var selectedWorkspace: WorkspaceSummary? {
-        appModel.workspaces.first { $0.id == workspaceID }
+    private var selectedAgent: AgentSummary? {
+        if agentID.isEmpty { return agents.first(where: \.isMainAgent) }
+        return agents.first { $0.id == agentID }
     }
 
     private var effectiveWorkdir: String? {
-        guard let selectedWorkspace else { return nil }
-        if config?.workspaceId == selectedWorkspace.id,
-           let configured = config?.workdir?.trimmingCharacters(in: .whitespacesAndNewlines),
-           !configured.isEmpty {
+        guard let selectedAgent, !selectedAgent.workdir.isEmpty else { return nil }
+        if !runDirectory.isEmpty { return runDirectory }
+        if let configured = config?.workdir?.trimmingCharacters(in: .whitespacesAndNewlines), !configured.isEmpty {
             return configured
         }
-        return selectedWorkspace.workdir
+        return selectedAgent.workdir
     }
 
     private var cannotStart: Bool {
-        starting || loadingWorkflow || workflow?.id != selectedWorkflowID || config == nil || selectedWorkspace == nil
+        starting || loadingWorkflow || workflow?.id != selectedWorkflowID || config == nil || effectiveWorkdir == nil
     }
 
     private var canPersistWorkflowChanges: Bool {
@@ -85,7 +86,7 @@ struct GraphWorkflowLaunchView: View {
                         .frame(maxWidth: .infinity, alignment: .center)
                         .padding(.vertical, 32)
                     } else if workflow != nil, let config {
-                        workspaceSection
+                        launchSection
                         globalSection(config: config)
                         nodeSection(config: config)
                     }
@@ -118,24 +119,42 @@ struct GraphWorkflowLaunchView: View {
             .presentationDetents([.medium, .large])
             .quartetSheetStyle()
         }
-        .sheet(isPresented: $showsWorkspacePicker) {
-            WorkspaceLaunchPicker(
-                workspaces: appModel.workspaces,
-                selectedWorkspaceID: workspaceID,
-                accessibilityIdentifierPrefix: "graph-workspace-",
-                onSelect: { id in
-                    guard let id, let workspace = appModel.workspaces.first(where: { $0.id == id }) else { return }
-                    selectWorkspace(workspace)
-                }
+        .sheet(isPresented: $showsAgentPicker) {
+            QuartetChoiceSheet(
+                title: "选择运行 Agent",
+                choices: agents.map { QuartetChoice(id: $0.id, title: $0.displayName) },
+                selection: Binding(
+                    get: { selectedAgent?.id ?? "" },
+                    set: { id in
+                        agentID = id
+                        runDirectory = agents.first { $0.id == id }?.workdir ?? ""
+                    }
+                ),
+                accessibilityPrefix: "graph-launch-agent"
             )
             .presentationDetents([.medium, .large])
             .quartetSheetStyle()
+        }
+        .sheet(isPresented: $showsRunDirectoryPicker) {
+            if let selectedAgent {
+                DirectoryPathPickerView(
+                    variableName: "workdir",
+                    rootDirectory: selectedAgent.workdir,
+                    initialPath: effectiveWorkdir ?? selectedAgent.workdir,
+                    allowsFileSelection: false,
+                    navigationTitle: "运行目录",
+                    rootLabel: "Agent 工作目录",
+                    accessibilityIdentifierPrefix: "graph-launch-directory"
+                ) { runDirectory = $0 }
+                    .presentationDetents([.large])
+                    .quartetSheetStyle()
+            }
         }
         .sheet(isPresented: $showsGlobalEditor) {
             if let binding = configBinding {
                 GraphGlobalConfigurationView(
                     config: binding,
-                    workspaceRoot: selectedWorkspace?.workdir
+                    directoryRoot: effectiveWorkdir
                 )
                     .quartetSheetStyle()
             }
@@ -147,8 +166,7 @@ struct GraphWorkflowLaunchView: View {
             if let nodeID = editingNodeID, let nodeBinding = binding(forNodeID: nodeID) {
                 GraphNodeConfigurationView(
                     node: nodeBinding,
-                    aiProviders: aiProviders,
-                    aiProviderPreferences: aiProviderPreferences
+                    agents: agents
                 )
                     .quartetSheetStyle()
             }
@@ -233,36 +251,19 @@ struct GraphWorkflowLaunchView: View {
     }
 
 
-    private var workspaceSection: some View {
+    private var launchSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("运行空间")
-                    .font(.quartet(.control, weight: .semibold))
-                    .foregroundStyle(QuartetTheme.primaryText)
-                Spacer()
-                Text("本次运行")
-                    .font(.quartet(.compact))
-                    .foregroundStyle(QuartetTheme.secondaryText)
-            }
-
-            Button { showsWorkspacePicker = true } label: {
+            Button { showsAgentPicker = true } label: {
                 HStack(spacing: 12) {
-                    configurationIcon("square.stack.3d.up")
+                    configurationIcon("person.crop.circle")
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("工作空间")
+                        Text("运行 Agent")
                             .font(.quartet(.detail, weight: .medium))
                             .foregroundStyle(QuartetTheme.secondaryText)
-                        Text(selectedWorkspace?.displayName ?? "未选择工作空间")
+                        Text(selectedAgent?.displayName ?? "未选择 Agent".localizedForApp)
                             .font(.quartet(.control, weight: .semibold))
                             .foregroundStyle(QuartetTheme.primaryText)
                             .lineLimit(1)
-                        if let effectiveWorkdir {
-                            Text(effectiveWorkdir)
-                                .font(.quartet(.compact))
-                                .foregroundStyle(QuartetTheme.secondaryText)
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                        }
                     }
                     Spacer(minLength: 8)
                     Image(systemName: "chevron.right")
@@ -270,19 +271,30 @@ struct GraphWorkflowLaunchView: View {
                         .foregroundStyle(QuartetTheme.secondaryText)
                 }
                 .padding(.horizontal, 14)
-                .frame(minHeight: 68)
+                .frame(minHeight: 56)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .disabled(starting)
             .background(QuartetTheme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(QuartetTheme.divider))
-            .accessibilityLabel("运行空间，当前为\(selectedWorkspace?.displayName ?? "未选择")")
-            .accessibilityHint("点按弹出工作空间列表")
-            .accessibilityIdentifier("graph-workspace-picker")
+            .accessibilityIdentifier("graph-launch-agent-picker")
 
-            if effectiveWorkdir == nil, !workspaceID.isEmpty {
-                Label("工作空间 \(workspaceID) 不存在，请选择可用空间。", systemImage: "exclamationmark.triangle.fill")
+            if let effectiveWorkdir {
+                Button { showsRunDirectoryPicker = true } label: {
+                    Label(effectiveWorkdir, systemImage: "folder")
+                        .font(.quartet(.detail))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .frame(minHeight: 44, alignment: .leading)
+                }
+                .buttonStyle(.plain)
+                .disabled(starting || !appModel.can("file.read"))
+                .accessibilityLabel("运行目录")
+                .accessibilityValue(effectiveWorkdir)
+                .accessibilityIdentifier("graph-launch-directory-picker")
+            } else if selectedAgent != nil {
+                Label("未设置本机目录", systemImage: "exclamationmark.triangle.fill")
                     .font(.quartet(.detail))
                     .foregroundStyle(QuartetTheme.failed)
             }
@@ -392,11 +404,11 @@ struct GraphWorkflowLaunchView: View {
         VStack(spacing: 4) {
             HStack(spacing: 8) {
                 contextPill(
-                    selectedWorkspace?.displayName ?? "未选择空间".localizedForApp,
-                    icon: "square.stack.3d.up",
-                    accessibilityLabel: "项目，当前为\(selectedWorkspace?.displayName ?? "未选择")",
-                    identifier: "graph-summary-workspace"
-                ) { showsWorkspacePicker = true }
+                    selectedAgent?.displayName ?? "未选择 Agent".localizedForApp,
+                    icon: "person.crop.circle",
+                    accessibilityLabel: "运行 Agent",
+                    identifier: "graph-summary-agent"
+                ) { showsAgentPicker = true }
                 contextPill(
                     selectedSummary?.name ?? "未选择工作流".localizedForApp,
                     icon: "point.3.connected.trianglepath.dotted",
@@ -458,18 +470,11 @@ struct GraphWorkflowLaunchView: View {
         defer { loading = false }
         guard !appModel.isRunningUITests else { return }
         do {
-            aiProviderPreferences = try await appModel.aiProviderPreferences()
-        } catch is CancellationError {
-            return
-        } catch {
-            aiProviderPreferences = [:]
-            present(error)
-        }
-        do {
             let client = try appModel.apiClient()
             async let workflowResponse = client.graphWorkflows()
-            async let aiProviderResponse = appModel.aiProviderCatalog()
-            let (loadedWorkflows, loadedAIProviders) = try await (workflowResponse, aiProviderResponse)
+            async let agentResponse = client.agents()
+            let (loadedWorkflows, loadedAgents) = try await (workflowResponse, agentResponse)
+            agents = loadedAgents.agents
             workflows = loadedWorkflows.workflows.sorted { lhs, rhs in
                 lhs.name.compare(
                     rhs.name,
@@ -478,9 +483,8 @@ struct GraphWorkflowLaunchView: View {
                 ) == .orderedAscending
             }
             warnings = loadedWorkflows.warnings ?? []
-            aiProviders = loadedAIProviders
             guard let targetID = selectedWorkflowID.isEmpty || !workflows.contains(where: { $0.id == selectedWorkflowID })
-                ? preferredWorkflowID(in: workflows)
+                ? workflows.first?.id
                 : selectedWorkflowID else {
                 selectedWorkflowID = ""
                 workflow = nil
@@ -512,7 +516,7 @@ struct GraphWorkflowLaunchView: View {
             workflow = loaded
             config = snapshot
             savedConfig = snapshot
-            workspaceID = preferredWorkspaceID(for: loaded, config: snapshot)
+            runDirectory = ""
             editingNodeID = nil
             showsGlobalEditor = false
         } catch is CancellationError {
@@ -527,13 +531,12 @@ struct GraphWorkflowLaunchView: View {
     }
 
     private func start() async {
-        guard !starting, let workflow, let config, let selectedWorkspace, let effectiveWorkdir else { return }
+        guard !starting, let workflow, let config, let selectedAgent, let effectiveWorkdir else { return }
         starting = true
         defer { starting = false }
 
         do {
             var validationConfig = config
-            validationConfig.workspaceId = selectedWorkspace.id
             validationConfig.workdir = effectiveWorkdir
             let validation = try await appModel.apiClient().validateGraphWorkflow(config: validationConfig)
             guard validation.valid else {
@@ -541,12 +544,11 @@ struct GraphWorkflowLaunchView: View {
             }
             let savedWorkflow = try await saveWorkflowIfNeeded(workflow: workflow, config: config)
             var executionConfig = editableConfig(for: savedWorkflow)
-            executionConfig.workspaceId = selectedWorkspace.id
             executionConfig.workdir = effectiveWorkdir
             let payload = GraphRunIntentPayload(
                 workflowID: savedWorkflow.id,
                 workflowUpdatedAt: savedWorkflow.updatedAt,
-                workspaceID: selectedWorkspace.id,
+                agentID: selectedAgent.id,
                 workdir: effectiveWorkdir,
                 config: executionConfig
             )
@@ -558,7 +560,7 @@ struct GraphWorkflowLaunchView: View {
                 workflowId: savedWorkflow.id,
                 workflowUpdatedAt: savedWorkflow.updatedAt,
                 clientMessageId: startIntent.id,
-                workspaceId: selectedWorkspace.id,
+                agentId: selectedAgent.id,
                 workdir: effectiveWorkdir,
                 config: executionConfig
             ))
@@ -571,7 +573,7 @@ struct GraphWorkflowLaunchView: View {
                 modelId: nil,
                 status: run.status,
                 mode: "graph",
-                workspaceId: run.workspaceId ?? selectedWorkspace.id,
+                agentId: run.agentId ?? selectedAgent.id,
                 workdir: effectiveWorkdir,
                 createdAt: now,
                 updatedAt: now,
@@ -588,7 +590,6 @@ struct GraphWorkflowLaunchView: View {
         let saved = try await appModel.apiClient().updateGraphWorkflow(
             id: workflow.id,
             body: UpdateGraphWorkflowRequest(
-                workspaceId: config.workspaceId ?? workflow.workspaceId ?? "",
                 config: config,
                 updatedAt: workflow.updatedAt
             )
@@ -601,7 +602,6 @@ struct GraphWorkflowLaunchView: View {
             guard summary.id == saved.id else { return summary }
             return GraphWorkflowSummary(
                 id: saved.id,
-                workspaceId: saved.workspaceId ?? saved.config.workspaceId,
                 name: saved.name,
                 description: saved.description,
                 type: saved.type,
@@ -616,46 +616,11 @@ struct GraphWorkflowLaunchView: View {
 
     private func editableConfig(for workflow: GraphWorkflow) -> GraphConfig {
         var snapshot = workflow.config
-        if snapshot.workspaceId?.isEmpty != false { snapshot.workspaceId = workflow.workspaceId }
         var variables = snapshot.variables ?? [:]
         variables["Code"] = variables["Code"] ?? ""
         variables["Doc"] = variables["Doc"] ?? ""
         snapshot.variables = variables
         return snapshot
-    }
-
-    private func preferredWorkflowID(in workflows: [GraphWorkflowSummary]) -> String? {
-        if let currentWorkspaceID = appModel.selectedWorkspaceID,
-           let match = workflows.first(where: { $0.workspaceId == currentWorkspaceID }) {
-            return match.id
-        }
-        return workflows.first?.id
-    }
-
-    private func preferredWorkspaceID(for workflow: GraphWorkflow, config: GraphConfig) -> String {
-        // 上次在这里选过的空间优先，其次是运行台的当前筛选，最后才回落到工作流自带的配置。
-        let candidates = [
-            appModel.lastGraphWorkspaceID,
-            appModel.selectedWorkspaceID,
-            config.workspaceId,
-            workflow.workspaceId
-        ]
-        for candidate in candidates {
-            if let candidate, appModel.workspaces.contains(where: { $0.id == candidate }) {
-                return candidate
-            }
-        }
-        return appModel.workspaces.first?.id ?? ""
-    }
-
-    private func selectWorkspace(_ workspace: WorkspaceSummary) {
-        workspaceID = workspace.id
-        appModel.recordGraphWorkspace(workspace.id)
-        guard canPersistWorkflowChanges else { return }
-        guard var next = config else { return }
-        next.workspaceId = workspace.id
-        next.workdir = workspace.workdir
-        config = next
     }
 
     private func validationError(_ errors: [GraphValidationError]) -> APIError {
@@ -690,9 +655,9 @@ struct GraphWorkflowLaunchView: View {
         case "shell":
             return shortText(cfg.script, fallback: "未配置 Shell 脚本")
         case "prompt":
-            return [aiProviderDisplayName(cfg.aiProviderType), shortText(cfg.prompt, fallback: "未配置 Prompt")].compactMap { $0 }.joined(separator: " · ")
+            return [nodeAgentName(cfg), shortText(cfg.prompt, fallback: "未配置 Prompt")].compactMap { $0 }.joined(separator: " · ")
         case "clarify":
-            return [aiProviderDisplayName(cfg.aiProviderType), shortText(cfg.prompt, fallback: "等待用户讨论")].compactMap { $0 }.joined(separator: " · ")
+            return [nodeAgentName(cfg), shortText(cfg.prompt, fallback: "等待用户讨论")].compactMap { $0 }.joined(separator: " · ")
         case "ifElse":
             return shortText(cfg.condition, fallback: "未配置条件")
         case "loop":
@@ -703,10 +668,10 @@ struct GraphWorkflowLaunchView: View {
         }
     }
 
-    private func aiProviderDisplayName(_ reference: String?) -> String? {
-        guard let reference, !reference.isEmpty else { return nil }
-        let match = aiProviders.first { $0.type == reference || $0.aiProviderId == reference }
-        return match.map { $0.displayName.isEmpty ? $0.type : $0.displayName } ?? reference
+    private func nodeAgentName(_ config: GraphNodeConfiguration) -> String? {
+        guard config.sessionStrategy != "inherit" else { return nil }
+        guard let id = config.agentId, !id.isEmpty else { return config.aiProviderType }
+        return agents.first { $0.id == id }?.displayName ?? id
     }
 
     private func shortText(_ text: String?, fallback: String) -> String {
@@ -1219,7 +1184,7 @@ struct GraphGlobalConfigurationView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Binding var config: GraphConfig
     let locksExecutionLimits: Bool
-    let workspaceRoot: String?
+    let directoryRoot: String?
 
     @State private var variables: [GraphVariableDraft]
     @State private var concurrencyLimit: String
@@ -1234,11 +1199,11 @@ struct GraphGlobalConfigurationView: View {
     init(
         config: Binding<GraphConfig>,
         locksExecutionLimits: Bool = false,
-        workspaceRoot: String? = nil
+        directoryRoot: String? = nil
     ) {
         _config = config
         self.locksExecutionLimits = locksExecutionLimits
-        self.workspaceRoot = workspaceRoot
+        self.directoryRoot = directoryRoot
         let value = config.wrappedValue
         let disabled = Set(value.disabledVars ?? [])
         var initialVariables = value.variables ?? [:]
@@ -1310,10 +1275,11 @@ struct GraphGlobalConfigurationView: View {
                 }
             }
             .sheet(item: $pathPickerVariable) { variable in
-                WorkspacePathPickerView(
+                DirectoryPathPickerView(
                     variableName: variable.rawValue,
-                    workspaceRoot: resolvedWorkspaceRoot ?? "",
-                    initialPath: variableValue(named: variable.rawValue)
+                    rootDirectory: resolvedDirectoryRoot ?? "",
+                    initialPath: variableValue(named: variable.rawValue),
+                    rootLabel: "运行目录"
                 ) { path in
                     setVariableValue(path, named: variable.rawValue)
                 }
@@ -1323,14 +1289,8 @@ struct GraphGlobalConfigurationView: View {
         }
     }
 
-    private var resolvedWorkspaceRoot: String? {
-        if let workspaceRoot = nonEmpty(workspaceRoot) { return workspaceRoot }
-        if let workspaceID = nonEmpty(config.workspaceId),
-           let workspace = appModel.workspaces.first(where: { $0.id == workspaceID }),
-           let workdir = nonEmpty(workspace.workdir) {
-            return workdir
-        }
-        return nonEmpty(config.workdir)
+    private var resolvedDirectoryRoot: String? {
+        nonEmpty(directoryRoot) ?? nonEmpty(config.workdir)
     }
 
     private var variablesCard: some View {
@@ -1357,8 +1317,8 @@ struct GraphGlobalConfigurationView: View {
             .buttonStyle(.plain)
             .accessibilityIdentifier("graph-global-config-add-variable")
 
-            graphFieldHint(resolvedWorkspaceRoot == nil
-                ? "Code 和 Doc 可直接输入；当前工作空间没有可浏览的目录。"
+            graphFieldHint(resolvedDirectoryRoot == nil
+                ? "Code 和 Doc 可直接输入。当前运行没有可浏览的目录。"
                 : "Code 和 Doc 可直接输入，也可用文件夹按钮选择目录或文件。")
             graphFieldHint("变量名需匹配 [A-Za-z_][A-Za-z0-9_]*；以下划线或 QUARTET_ 开头的名称由系统保留。")
         }
@@ -1450,10 +1410,10 @@ struct GraphGlobalConfigurationView: View {
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
                     .buttonStyle(.plain)
-                    .disabled(resolvedWorkspaceRoot == nil)
-                    .opacity(resolvedWorkspaceRoot == nil ? 0.42 : 1)
+                    .disabled(resolvedDirectoryRoot == nil)
+                    .opacity(resolvedDirectoryRoot == nil ? 0.42 : 1)
                     .accessibilityLabel(AppLanguage.localizedFormat("浏览 %@ 的目录或文件", builtIn.rawValue))
-                    .accessibilityHint("从当前工作空间选择目录或文件".localizedForApp)
+                    .accessibilityHint("从运行目录选择目录或文件".localizedForApp)
                     .accessibilityIdentifier("graph-global-\(builtIn.rawValue.lowercased())-path-picker")
                 }
             }
@@ -1580,12 +1540,6 @@ private struct GraphVariableDraft: Identifiable {
     }
 }
 
-private struct GraphAIProviderModelSelection: Hashable {
-    let aiProviderID: String
-    let aiProviderType: String
-    let modelID: String
-}
-
 enum GraphNodeEditingRestriction: Equatable {
     case none
     case frozen
@@ -1595,9 +1549,7 @@ enum GraphNodeEditingRestriction: Equatable {
 /// 节点编辑弹窗里的“选一个”入口，统一走 `QuartetChoiceSheet`。
 private enum GraphNodePicker: String, Identifiable {
     case sessionStrategy
-    case aiProvider
-    case model
-    case thoughtLevel
+    case agent
     case endHook
 
     var id: String { rawValue }
@@ -1605,9 +1557,7 @@ private enum GraphNodePicker: String, Identifiable {
     var title: String {
         switch self {
         case .sessionStrategy: "会话策略".localizedForApp
-        case .aiProvider: "选择 AI 提供商".localizedForApp
-        case .model: "选择模型".localizedForApp
-        case .thoughtLevel: "选择思考等级".localizedForApp
+        case .agent: "选择 Agent".localizedForApp
         case .endHook: "结束 Hook".localizedForApp
         }
     }
@@ -1615,14 +1565,9 @@ private enum GraphNodePicker: String, Identifiable {
 
 struct GraphNodeConfigurationView: View {
     @Environment(\.dismiss) private var dismiss
-    @EnvironmentObject private var appModel: AppModel
     @Binding var node: GraphNode
-    let aiProviders: [AIProviderSummary]
-    let aiProviderPreferences: [String: AIProviderPreferences]
+    let agents: [AgentSummary]
     let editingRestriction: GraphNodeEditingRestriction
-
-    /// “选择 AI 提供商”弹窗副标题要显示的版本号与用量。全局单例，跨弹窗复用缓存与节流。
-    @ObservedObject private var aiProviderUsageSummaries = AIProviderUsageSummaryStore.shared
 
     @State private var draft: GraphNode
     @State private var timeoutSeconds: String
@@ -1631,20 +1576,14 @@ struct GraphNodeConfigurationView: View {
     @State private var outputVariables: String
     @State private var validationMessage: String?
     @State private var picker: GraphNodePicker?
-    @State private var linkedThoughtLevels: AIProviderThoughtLevelState?
-    @State private var linkedThoughtLevelSelection: GraphAIProviderModelSelection?
-    @State private var thoughtLevelRequestID: UUID?
-    @State private var thoughtLevelLinkError: String?
 
     init(
         node: Binding<GraphNode>,
-        aiProviders: [AIProviderSummary],
-        aiProviderPreferences: [String: AIProviderPreferences],
+        agents: [AgentSummary],
         editingRestriction: GraphNodeEditingRestriction = .none
     ) {
         _node = node
-        self.aiProviders = aiProviders
-        self.aiProviderPreferences = aiProviderPreferences
+        self.agents = agents
         self.editingRestriction = editingRestriction
         let value = node.wrappedValue
         _draft = State(initialValue: value)
@@ -1662,15 +1601,6 @@ struct GraphNodeConfigurationView: View {
 
     private var isAIProviderNode: Bool { draft.type == "prompt" || draft.type == "clarify" }
     private var inheritsSession: Bool { config.sessionStrategy == "inherit" }
-    private var thoughtLevelSelection: GraphAIProviderModelSelection? {
-        guard editingRestriction != .frozen, isAIProviderNode, !inheritsSession, let aiProvider = selectedAIProvider, aiProvider.available,
-              aiProvider.models != nil, let modelID = config.modelId, !modelID.isEmpty else { return nil }
-        return GraphAIProviderModelSelection(aiProviderID: aiProvider.aiProviderId, aiProviderType: aiProvider.type, modelID: modelID)
-    }
-    private var isLinkingThoughtLevels: Bool {
-        guard let selection = thoughtLevelSelection else { return false }
-        return linkedThoughtLevelSelection != selection
-    }
 
     var body: some View {
         NavigationStack {
@@ -1696,21 +1626,10 @@ struct GraphNodeConfigurationView: View {
                     .onTapGesture { quartetDismissKeyboard() }
             )
             .quartetNavigationTitle(draft.displayName)
-            .task(id: thoughtLevelSelection) {
-                await refreshThoughtLevels(for: thoughtLevelSelection)
-            }
-            .onChange(of: config.aiProviderType) { _, reference in
-                guard editingRestriction != .frozen else { return }
-                selectAIProvider(reference ?? "")
-            }
-            .onChange(of: config.modelId) { _, _ in
-                guard editingRestriction != .frozen else { return }
-                clearThoughtLevelForNewSelection()
-            }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 graphSaveBar(
-                    title: isLinkingThoughtLevels ? "正在刷新思考等级…" : "保存节点配置",
-                    disabled: isLinkingThoughtLevels,
+                    title: "保存节点配置",
+                    disabled: false,
                     identifier: "graph-node-config-save"
                 ) {
                     save()
@@ -1721,15 +1640,10 @@ struct GraphNodeConfigurationView: View {
                     title: picker.title,
                     choices: choices(for: picker),
                     selection: selectionBinding(for: picker),
-                    accessibilityPrefix: "graph-node-\(picker.rawValue)-option",
-                    favoriteIDs: picker == .model ? favoriteModelIDs : []
+                    accessibilityPrefix: "graph-node-\(picker.rawValue)-option"
                 )
                 .presentationDetents([.medium, .large])
                 .quartetSheetStyle()
-                .task {
-                    guard picker == .aiProvider else { return }
-                    await loadAIProviderUsageSummaries()
-                }
             }
         }
     }
@@ -1789,7 +1703,7 @@ struct GraphNodeConfigurationView: View {
                 timeoutField
             }
         case "prompt":
-            aiProviderCard
+            sessionCard
             GraphEditorCard("Prompt", systemImage: "text.bubble") {
                 graphMultilineField("提示词", text: configBinding(\.prompt), prompt: "输入节点提示词")
                 graphFieldDivider
@@ -1800,7 +1714,7 @@ struct GraphNodeConfigurationView: View {
                 graphMultilineField("完成后 Hook", text: configBinding(\.hookScript), prompt: "可选 Shell 脚本", monospaced: true)
             }
         case "clarify":
-            aiProviderCard
+            sessionCard
             GraphEditorCard("澄清", systemImage: "questionmark.bubble") {
                 graphMultilineField("提示词", text: configBinding(\.prompt), prompt: "可选，描述需要用户确认的内容")
                 graphFieldDivider
@@ -1851,8 +1765,8 @@ struct GraphNodeConfigurationView: View {
         }
     }
 
-    private var aiProviderCard: some View {
-        GraphEditorCard("AI 提供商会话", systemImage: "person.crop.square") {
+    private var sessionCard: some View {
+        GraphEditorCard("会话", systemImage: "person.crop.square") {
             graphSelectionField(
                 "会话策略",
                 value: displayTitle(for: .sessionStrategy),
@@ -1864,56 +1778,14 @@ struct GraphNodeConfigurationView: View {
             if !inheritsSession {
                 graphFieldDivider
                 graphSelectionField(
-                    "提供商",
-                    value: displayTitle(for: .aiProvider),
-                    placeholder: (config.aiProviderType ?? "").isEmpty,
-                    identifier: "graph-node-ai-provider"
+                    "Agent",
+                    value: config.agentId == nil
+                        ? config.aiProviderType ?? displayTitle(for: .agent)
+                        : displayTitle(for: .agent),
+                    placeholder: config.agentId == nil && config.aiProviderType == nil,
+                    identifier: "graph-node-agent"
                 ) {
-                    picker = .aiProvider
-                }
-
-                if selectedAIProvider != nil {
-                    graphFieldDivider
-                    graphSelectionField(
-                        "模型",
-                        value: displayTitle(for: .model),
-                        placeholder: (config.modelId ?? "").isEmpty,
-                        identifier: "graph-node-model"
-                    ) {
-                        picker = .model
-                    }
-
-                    if isLinkingThoughtLevels {
-                        graphFieldDivider
-                        VStack(alignment: .leading, spacing: 8) {
-                            graphFieldLabel("思考等级")
-                            HStack(spacing: 10) {
-                                ProgressView().controlSize(.small)
-                                Text("正在刷新…")
-                                    .font(GraphTypography.fieldValue)
-                                    .foregroundStyle(QuartetTheme.secondaryText)
-                                Spacer(minLength: 0)
-                            }
-                            .graphInputChrome()
-                        }
-                    } else if !(linkedThoughtLevels?.availableThoughtLevels ?? []).isEmpty {
-                        graphFieldDivider
-                        graphSelectionField(
-                            "思考等级",
-                            value: displayTitle(for: .thoughtLevel),
-                            identifier: "graph-node-thoughtLevel"
-                        ) {
-                            picker = .thoughtLevel
-                        }
-                    }
-
-                    if let thoughtLevelLinkError {
-                        Text(thoughtLevelLinkError)
-                            .font(.quartet(.detail))
-                            .foregroundStyle(QuartetTheme.failed)
-                            .textSelection(.enabled)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
+                    picker = .agent
                 }
             }
         }
@@ -2006,17 +1878,21 @@ struct GraphNodeConfigurationView: View {
     private func selectionBinding(for picker: GraphNodePicker) -> Binding<String> {
         switch picker {
         case .sessionStrategy: configBinding(\.sessionStrategy, default: "new")
-        case .aiProvider: configBinding(\.aiProviderType, default: "")
-        case .model: configBinding(\.modelId, default: "")
-        case .thoughtLevel: configBinding(\.acpThoughtLevel, default: "")
+        case .agent:
+            Binding(
+                get: { config.agentId ?? "" },
+                set: { id in
+                    var next = config
+                    next.agentId = id
+                    next.aiProviderType = nil
+                    next.modelId = nil
+                    next.acpMode = nil
+                    next.acpThoughtLevel = nil
+                    config = next
+                }
+            )
         case .endHook: configBinding(\.endHookMode, default: "default")
         }
-    }
-
-    /// 打开“选择 AI 提供商”弹窗时读取每个 AI 提供商的版本号与用量：先出缓存，再后台刷新。
-    /// 失败不占用节流窗口，所以行内“重试”按钮直接再调一次。
-    private func loadAIProviderUsageSummaries() async {
-        await aiProviderUsageSummaries.load(aiProviders: aiProviders, model: appModel)
     }
 
     private func choices(for picker: GraphNodePicker) -> [QuartetChoice] {
@@ -2026,41 +1902,8 @@ struct GraphNodeConfigurationView: View {
                 QuartetChoice(id: "new", title: "新建会话", detail: "为该节点单独创建 AI 提供商会话"),
                 QuartetChoice(id: "inherit", title: "继承上游", detail: "复用上游节点的 AI 提供商会话与上下文")
             ]
-        case .aiProvider:
-            var items = aiProviders.map { aiProvider in
-                QuartetChoice.aiProvider(
-                    id: aiProvider.type,
-                    title: aiProvider.displayName.isEmpty ? aiProvider.type : aiProvider.displayName,
-                    command: aiProvider.type,
-                    note: aiProvider.available ? nil : "未安装".localizedForApp,
-                    disabled: !aiProvider.available && aiProvider.type != config.aiProviderType && aiProvider.aiProviderId != config.aiProviderType,
-                    usage: aiProviderUsageSummaries.summary(aiProvider: aiProvider),
-                    retry: { Task { await loadAIProviderUsageSummaries() } }
-                )
-            }
-            if let reference = config.aiProviderType, !reference.isEmpty,
-               !aiProviders.contains(where: { $0.type == reference || $0.aiProviderId == reference }) {
-                items.append(QuartetChoice(id: reference, title: reference, detail: "未解析"))
-            }
-            return items
-        case .model:
-            guard let aiProvider = selectedAIProvider else { return [] }
-            var items = orderedModels(for: aiProvider).map { model in
-                QuartetChoice(id: model.modelId, title: model.name.isEmpty ? model.modelId : model.name, detail: model.modelId)
-            }
-            if let modelID = config.modelId, !modelID.isEmpty,
-               aiProvider.models?.availableModels.contains(where: { $0.modelId == modelID }) != true {
-                items.append(QuartetChoice(id: modelID, title: modelID, detail: "当前"))
-            }
-            return items
-        case .thoughtLevel:
-            var items = [QuartetChoice(id: "", title: "跟随 AI 提供商", detail: "使用 AI 提供商自身的默认思考等级")]
-            items += (linkedThoughtLevels?.availableThoughtLevels ?? []).map { QuartetChoice(id: $0.id, title: $0.name) }
-            if let level = config.acpThoughtLevel, !level.isEmpty,
-               linkedThoughtLevels?.availableThoughtLevels.contains(where: { $0.id == level }) != true {
-                items.append(QuartetChoice(id: level, title: level, detail: "当前"))
-            }
-            return items
+        case .agent:
+            return agents.map { QuartetChoice(id: $0.id, title: $0.displayName) }
         case .endHook:
             return [
                 QuartetChoice(id: "default", title: "使用全局默认脚本", detail: "跟随工作流的默认结束 Hook"),
@@ -2076,113 +1919,6 @@ struct GraphNodeConfigurationView: View {
             return match.title
         }
         return current.isEmpty ? "请选择" : current
-    }
-
-    private var selectedAIProvider: AIProviderSummary? {
-        guard let reference = config.aiProviderType else { return nil }
-        return aiProviders.first { $0.type == reference || $0.aiProviderId == reference }
-    }
-
-    private var selectedAIProviderPreferences: AIProviderPreferences? {
-        guard let selectedAIProvider else { return nil }
-        return aiProviderPreferences[selectedAIProvider.aiProviderId] ?? aiProviderPreferences[selectedAIProvider.type]
-    }
-
-    private var favoriteModelIDs: Set<String> {
-        Set(selectedAIProviderPreferences?.favoriteModelIDs ?? [])
-    }
-
-    private func orderedModels(for aiProvider: AIProviderSummary) -> [AIProviderModel] {
-        let availableModels = aiProvider.models?.availableModels ?? []
-        let favoriteOrder = selectedAIProviderPreferences?.favoriteModelIDs ?? []
-        guard !favoriteOrder.isEmpty else { return availableModels }
-
-        let modelsByID = Dictionary(
-            availableModels.map { ($0.modelId, $0) },
-            uniquingKeysWith: { first, _ in first }
-        )
-        var appended = Set<String>()
-        let favorites = favoriteOrder.compactMap { modelID -> AIProviderModel? in
-            guard appended.insert(modelID).inserted else { return nil }
-            return modelsByID[modelID]
-        }
-        return favorites + availableModels.filter { !appended.contains($0.modelId) }
-    }
-
-    private func selectAIProvider(_ reference: String) {
-        guard let aiProvider = aiProviders.first(where: { $0.type == reference || $0.aiProviderId == reference }) else { return }
-        var next = config
-        next.aiProviderType = aiProvider.type
-        next.modelId = aiProvider.models?.currentModelId ?? aiProvider.models?.availableModels.first?.modelId ?? aiProvider.modelId
-        next.acpMode = nil
-        next.acpThoughtLevel = nil
-        config = next
-        invalidateThoughtLevelsIfNeeded()
-    }
-
-    private func clearThoughtLevelForNewSelection() {
-        var next = config
-        next.acpThoughtLevel = nil
-        config = next
-        invalidateThoughtLevelsIfNeeded()
-    }
-
-    private func invalidateThoughtLevelsIfNeeded() {
-        guard linkedThoughtLevelSelection != thoughtLevelSelection else { return }
-        linkedThoughtLevels = nil
-        linkedThoughtLevelSelection = nil
-        thoughtLevelLinkError = nil
-    }
-
-    private func refreshThoughtLevels(for selection: GraphAIProviderModelSelection?) async {
-        guard let selection else {
-            linkedThoughtLevels = nil
-            linkedThoughtLevelSelection = nil
-            thoughtLevelRequestID = nil
-            thoughtLevelLinkError = nil
-            return
-        }
-        invalidateThoughtLevelsIfNeeded()
-        let requestID = UUID()
-        thoughtLevelRequestID = requestID
-        do {
-            let state = try await appModel.relinkACPThoughtLevels(
-                aiProviderType: selection.aiProviderType,
-                modelID: selection.modelID
-            )
-            try Task.checkCancellation()
-            guard thoughtLevelSelection == selection, thoughtLevelRequestID == requestID else { return }
-            linkedThoughtLevels = state
-            linkedThoughtLevelSelection = selection
-            thoughtLevelLinkError = nil
-            if let level = config.acpThoughtLevel,
-               !level.isEmpty,
-               !state.availableThoughtLevels.contains(where: { $0.id == level }) {
-                var next = config
-                next.acpThoughtLevel = nil
-                config = next
-            }
-        } catch is CancellationError {
-            return
-        } catch {
-            guard thoughtLevelSelection == selection, thoughtLevelRequestID == requestID else { return }
-            linkedThoughtLevels = AIProviderThoughtLevelState(
-                availableThoughtLevels: [],
-                currentThoughtLevelId: ""
-            )
-            linkedThoughtLevelSelection = selection
-            var next = config
-            next.acpThoughtLevel = nil
-            config = next
-            thoughtLevelLinkError = errorDetail(error)
-        }
-    }
-
-    private func errorDetail(_ error: Error) -> String {
-        if let apiError = error as? APIError {
-            return "\(apiError.summary)\n\(apiError.detail)"
-        }
-        return String(describing: error)
     }
 
     private func save() {
@@ -2205,8 +1941,9 @@ struct GraphNodeConfigurationView: View {
                     next.fixedCount = try parseInt(fixedCount, field: "固定次数", minimum: 0)
                 }
             }
-            if isAIProviderNode, next.sessionStrategy != "inherit", (next.aiProviderType ?? "").isEmpty {
-                validationMessage = "新建会话的 AI 提供商节点必须选择 AI 提供商。"
+            if isAIProviderNode, next.sessionStrategy != "inherit",
+               (next.agentId ?? "").isEmpty, (next.aiProviderType ?? "").isEmpty {
+                validationMessage = "新建会话的节点必须选择 Agent。".localizedForApp
                 return
             }
             draft.config = next

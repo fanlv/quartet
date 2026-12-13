@@ -2,6 +2,7 @@ package job
 
 import (
 	"context"
+	"fmt"
 	"hash/fnv"
 	"sync"
 	"time"
@@ -10,7 +11,6 @@ import (
 	"github.com/fanlv/quartet/backend/pkg/logger"
 	"github.com/fanlv/quartet/backend/repository"
 	"github.com/fanlv/quartet/backend/services/usagestats"
-	"github.com/fanlv/quartet/backend/services/workspace"
 	"github.com/fanlv/quartet/backend/types/model"
 )
 
@@ -58,7 +58,7 @@ func (s *serviceImpl) nowMillis() int64 {
 // handler goroutine (via targeted mutators) and the run goroutine. To
 // avoid data races, fields are split by ownership:
 //
-//   - Handler-owned (mutated by targeted methods): Title, Mode, Workdir, ShareToken, ShareShowWorkspaceName, Deleted
+//   - Handler-owned (mutated by targeted methods): Title, Mode, Workdir, ShareToken, ShareShowAgentName, Deleted
 //   - Run-owned: Status, StartedAt, FinishedAt, Progress, SessionIDs
 //   - Service-owned denormalized cache (targeted mutator only): FirstModelID
 //
@@ -106,12 +106,10 @@ type serviceImpl struct {
 	// Save is able to recreate it.
 	persistShards [persistShardCount]sync.Mutex
 
-	// per-workspace repos: wsID -> JobRepo
-	repos          map[string]repository.JobRepo
-	newJobRepo     func(wsID string) (repository.JobRepo, error)
-	newSessionRepo func(wsID, jobID string) (repository.SessionRepo, error)
-	repoMu         sync.RWMutex
-	wsSvc          workspace.Service
+	repo           repository.JobRepo
+	newJobRepo     func() (repository.JobRepo, error)
+	newSessionRepo func(agentID, jobID string) (repository.SessionRepo, error)
+	repoMu         sync.Mutex
 	fileManager    fileserver.FileManager
 
 	// pub/sub: per-job append-only event buffer + cursor readers. Owns its
@@ -150,7 +148,7 @@ type serviceImpl struct {
 	notifiedJobs   map[string]struct{}
 	notifiedJobsMu sync.Mutex
 
-	// listVersions owns the monotonic per-workspace list counters used for
+	// listVersions owns the monotonic per-agent list counters used for
 	// conditional GET ETags. Keep this state behind a small component so the
 	// service struct does not need to expose another map+mutex pair directly.
 	listVersions *listVersionTracker
@@ -190,8 +188,8 @@ func newListVersionTracker() *listVersionTracker {
 	return &listVersionTracker{versions: make(map[string]int64)}
 }
 
-// bumpListVersion increments both the workspace-scoped and global list versions
-// so clients polling either the workspace-filtered or unfiltered endpoint see a
+// bumpListVersion increments both the agent-scoped and global list versions
+// so clients polling either the agent-filtered or unfiltered endpoint see a
 // changed ETag. Safe to call under any lock — takes its own mutex.
 func (s *serviceImpl) bumpListVersion(wsID string) {
 	s.listVersions.bump(wsID)
@@ -220,9 +218,9 @@ func (s *serviceImpl) persistLock(jobID string) *sync.Mutex {
 	return &s.persistShards[h.Sum32()%persistShardCount]
 }
 
-// WorkspaceListVersion returns the current monotonic list version. Empty wsID
+// AgentListVersion returns the current monotonic list version. Empty wsID
 // returns the global counter.
-func (s *serviceImpl) WorkspaceListVersion(wsID string) int64 {
+func (s *serviceImpl) AgentListVersion(wsID string) int64 {
 	return s.listVersions.current(wsID)
 }
 
@@ -308,86 +306,52 @@ func (s *serviceImpl) clearJobDoneNotified(jobID string) {
 	s.notifiedJobsMu.Unlock()
 }
 
-// getOrCreateRepo returns or lazily creates a JobRepo for the given workspace.
-func (s *serviceImpl) getOrCreateRepo(wsID string) (repository.JobRepo, error) {
-	s.repoMu.RLock()
-	repo, ok := s.repos[wsID]
-	s.repoMu.RUnlock()
-	if ok {
-		return repo, nil
-	}
-
+func (s *serviceImpl) getRepo() (repository.JobRepo, error) {
 	s.repoMu.Lock()
 	defer s.repoMu.Unlock()
-	// Double-check after acquiring write lock
-	if repo, ok := s.repos[wsID]; ok {
-		return repo, nil
+	if s.repo != nil {
+		return s.repo, nil
 	}
-	newJobRepo := s.newJobRepo
-	if newJobRepo == nil {
-		newJobRepo = repository.NewJobRepo
+	open := s.newJobRepo
+	if open == nil {
+		open = repository.NewJobRepo
 	}
-	repo, err := newJobRepo(wsID)
+	repo, err := open()
 	if err != nil {
 		return nil, err
 	}
-	s.repos[wsID] = repo
+	s.repo = repo
 	return repo, nil
 }
 
-func (s *serviceImpl) load() {
-	// Load jobs from all workspace directories.
-	// Errors are logged and skipped per-workspace so that one bad workspace
-	// doesn't prevent other jobs from loading.
+func (s *serviceImpl) load() error {
 	ctx := context.Background()
 	start := time.Now()
-	scopeIDs := make(map[string]struct{})
-	for _, ws := range s.wsSvc.List() {
-		scopeIDs[ws.ID] = struct{}{}
+	repo, err := s.getRepo()
+	if err != nil {
+		return fmt.Errorf("open Job repository: %w", err)
 	}
-	if historical, ok := s.wsSvc.(interface{ JobStorageIDs() ([]string, error) }); ok {
-		ids, err := historical.JobStorageIDs()
-		if err != nil {
-			logger.Errorf(ctx, "[job.Service] list historical scopes: %v", err)
-		}
-		for _, id := range ids {
-			scopeIDs[id] = struct{}{}
-		}
+	if err := repo.SweepDeleted(); err != nil {
+		logger.Errorf(ctx, "[job.Service] sweep deleted Jobs: %v", err)
 	}
-	loadedJobs := 0
-	for id := range scopeIDs {
-		repo, err := s.getOrCreateRepo(id)
-		if err != nil {
-			logger.Errorf(ctx, "[job.Service] create repo failed: scope=%s err=%v", id, err)
-			continue
-		}
-		// Complete any two-phase deletion interrupted after its durable
-		// Deleted tombstone was written. SweepDeleted is best-effort per Job:
-		// failed removals remain tombstoned and LoadAll below keeps them out of
-		// memory, while a later process restart retries the physical cleanup.
-		if err := repo.SweepDeleted(); err != nil {
-			logger.Errorf(ctx, "[job.Service] sweep deleted jobs failed: scope=%s err=%v", id, err)
-		}
-		jobs, err := repo.LoadAll()
-		if err != nil {
-			logger.Errorf(ctx, "[job.Service] load jobs failed: scope=%s err=%v", id, err)
-			continue
-		}
-		for _, j := range jobs {
-			if s.reconcileLoadedJob(ctx, repo, j) {
-				s.store(j.ID, j)
-				loadedJobs++
-			}
+	jobs, err := repo.LoadAll()
+	if err != nil {
+		return fmt.Errorf("load Jobs: %w", err)
+	}
+	for _, j := range jobs {
+		if s.reconcileLoadedJob(ctx, repo, j) {
+			s.store(j.ID, j)
 		}
 	}
-	logger.Infof(ctx, "[job.Service] startup load done: scopes=%d jobs=%d durMs=%d", len(scopeIDs), loadedJobs, time.Since(start).Milliseconds())
+	logger.Infof(ctx, "[job.Service] startup load done: jobs=%d durMs=%d", len(jobs), time.Since(start).Milliseconds())
+	return nil
 }
 
 // reconcileLoadedJob applies startup-only repair and denormalization to one
 // loaded job. It returns false when the job should be skipped from the in-memory
 // store (currently only soft-deleted jobs). Keeping this logic out of load()
 // makes the per-job reconciliation independently testable and keeps load()
-// focused on workspace/repo traversal.
+// focused on agent/repo traversal.
 func (s *serviceImpl) reconcileLoadedJob(ctx context.Context, repo repository.JobRepo, j *model.Job) bool {
 	// Startup currently calls this before the service is published, but keeping
 	// its repair writes on the normal shard makes the persistence contract true
@@ -435,7 +399,7 @@ func (s *serviceImpl) reconcileLoadedJob(ctx context.Context, repo repository.Jo
 		completeTaskPushLocked(j, model.RunOutcomeFailed, interruptedAt)
 		if err := repo.Save(j.ID, j); err != nil {
 			j.TaskPushResults = previousPushResults
-			logger.Errorf(ctx, "[job.Service] persist interrupted job state failed: workspace=%s jobId=%s status=%s err=%v", j.WorkspaceID, j.ID, j.Status, err)
+			logger.Errorf(ctx, "[job.Service] persist interrupted job state failed: agent=%s jobId=%s status=%s err=%v", j.AgentID, j.ID, j.Status, err)
 		}
 	} else if j.Mode == model.JobModeInteractive && isTerminalJobStatus(j.Status) {
 		// Older versions kept the first terminal status. The recorded turn
@@ -444,7 +408,7 @@ func (s *serviceImpl) reconcileLoadedJob(ctx context.Context, repo repository.Jo
 		if isTerminalJobStatus(latestStatus) && latestStatus != j.Status {
 			j.Status = latestStatus
 			if err := repo.Save(j.ID, j); err != nil {
-				logger.Errorf(ctx, "[job.Service] persist latest turn status failed: workspace=%s jobId=%s err=%v", j.WorkspaceID, j.ID, err)
+				logger.Errorf(ctx, "[job.Service] persist latest turn status failed: agent=%s jobId=%s err=%v", j.AgentID, j.ID, err)
 			}
 		}
 	}
@@ -464,7 +428,7 @@ func (s *serviceImpl) prefillLoadedFirstModelID(ctx context.Context, repo reposi
 	if newSessionRepo == nil {
 		newSessionRepo = repository.NewSessionRepo
 	}
-	srepo, err := newSessionRepo(j.WorkspaceID, j.ID)
+	srepo, err := newSessionRepo(j.AgentID, j.ID)
 	if err != nil {
 		logger.Debugf(ctx, "[job.Service] prefill FirstModelID: create session repo failed: jobId=%s err=%v", j.ID, err)
 		return

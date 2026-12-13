@@ -4,13 +4,13 @@ import { useAuthPrincipal } from '../auth';
 import { useIsMobile } from '../hooks/useIsMobile';
 import type { JobSummary } from '../hooks/useJobList';
 import type { useTaskList } from '../hooks/useTaskList';
-import type { AIProviderInfo, WorkspaceInfo } from '../types';
+import type { AIProviderInfo, AgentSummary } from '../types';
 import { jobListEntryUrl } from '../utils/appRoute';
 import { formatStatsDuration } from '../utils/statsFormat';
-import { workspaceColor } from '../utils/workspace';
+import { agentColor } from '../utils/agent';
 import { ClockIcon } from './ComposerIcons';
 import { PanelDialog } from './PanelDialog';
-import { TimerDialog } from './TimerDialog';
+import { FormDialog } from './FormDialog';
 import './TaskListDialog.css';
 
 function getJobTitle(job: JobSummary): string {
@@ -133,19 +133,19 @@ function getJobStatusIcon(status: string) {
 interface JobHistoryRowProps {
   job: JobSummary;
   modelLabel: string | null;
-  workspaceName?: string;
-  onSelect: (jobId: string, workspaceId?: string) => void;
+  agentName?: string;
+  onSelect: (jobId: string, agentId?: string) => void;
   onPin?: (e: React.MouseEvent, job: JobSummary) => void;
   onDelete?: (e: React.MouseEvent, job: JobSummary) => void;
 }
 
-const JobHistoryRow = memo(function JobHistoryRow({ job, modelLabel, workspaceName, onSelect, onPin, onDelete }: JobHistoryRowProps) {
+const JobHistoryRow = memo(function JobHistoryRow({ job, modelLabel, agentName, onSelect, onPin, onDelete }: JobHistoryRowProps) {
   const { t, i18n } = useTranslation();
   const titleId = useId();
   const title = getJobTitle(job) || t('home.untitledJob');
   const modeLabel = t(job.mode === 'graph' ? 'home.graphJob' : 'home.chatJob');
   const statusLabel = t([`timers.status.${job.status}`, `graph.status.${job.status}`], { defaultValue: job.status });
-  const wsColor = job.workspaceId ? workspaceColor(job.workspaceId) : undefined;
+  const wsColor = job.agentId ? agentColor(job.agentId) : undefined;
   const isPinned = (job.pinnedAt ?? 0) > 0;
   const pinLabel = t(isPinned ? 'home.unpinJob' : 'home.pinJob');
 
@@ -160,13 +160,13 @@ const JobHistoryRow = memo(function JobHistoryRow({ job, modelLabel, workspaceNa
     >
       <a
         className="home-job-history-row-link"
-        href={jobListEntryUrl(job.id, job.workspaceId).href}
+        href={jobListEntryUrl(job.id).href}
         aria-labelledby={titleId}
         aria-describedby={`${titleId}-mode ${titleId}-status ${titleId}-metadata`}
         onClick={event => {
           if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
           event.preventDefault();
-          onSelect(job.id, job.workspaceId);
+          onSelect(job.id, job.agentId);
         }}
       >
         <span className="home-job-history-row-icon" id={`${titleId}-mode`} role="img" aria-label={modeLabel} title={modeLabel}>
@@ -185,13 +185,13 @@ const JobHistoryRow = memo(function JobHistoryRow({ job, modelLabel, workspaceNa
               </svg>
             </span>
           )}
-          {workspaceName && (
+          {agentName && (
             <span
               className="home-job-history-row-ws"
-              title={workspaceName}
+              title={agentName}
               style={wsColor ? ({ '--ws-color': wsColor } as React.CSSProperties) : undefined}
             >
-              {workspaceName}
+              {agentName}
             </span>
           )}
           {modelLabel && <span className="home-job-history-row-model" title={modelLabel}>{modelLabel}</span>}
@@ -247,14 +247,14 @@ export function TaskListButton({ onClick }: { onClick: () => void }) {
 
 interface TaskListDialogProps {
   taskList: ReturnType<typeof useTaskList>;
-  workspaces: WorkspaceInfo[];
+  agents: AgentSummary[];
   aiProviders: AIProviderInfo[];
   currentJobId?: string;
-  onSelectJob?: (jobId: string, workspaceId?: string) => void;
+  onSelectJob?: (jobId: string, agentId?: string) => void;
   onDeleteJob?: (jobId: string) => void;
 }
 
-export function TaskListDialog({ taskList, workspaces, aiProviders, currentJobId, onSelectJob, onDeleteJob }: TaskListDialogProps) {
+export function TaskListDialog({ taskList, agents, aiProviders, currentJobId, onSelectJob, onDeleteJob }: TaskListDialogProps) {
   const { t, i18n } = useTranslation();
   const canManageJobs = useAuthPrincipal()?.permissions.includes('job.manage') ?? false;
   const isMobile = useIsMobile();
@@ -269,8 +269,8 @@ export function TaskListDialog({ taskList, workspaces, aiProviders, currentJobId
     dailyStats,
     cache,
     connected,
-    filterWorkspaceId,
-    selectWorkspaceFilter,
+    filterAgentId,
+    selectAgentFilter,
     close: onClose,
   } = taskList;
   const jobListScrollRef = useRef<HTMLDivElement>(null);
@@ -291,7 +291,7 @@ export function TaskListDialog({ taskList, workspaces, aiProviders, currentJobId
     return () => observer.disconnect();
   }, [hasMoreJobs, isLoadingMoreJobs, loadMoreJobs]);
 
-  const wsNameById = useMemo(() => new Map(workspaces.map((ws) => [ws.id, ws.title])), [workspaces]);
+  const wsNameById = useMemo(() => new Map(agents.map((ws) => [ws.id, ws.title])), [agents]);
 
   // modelId -> human-readable name map; rebuilt only when AI Providers change.
   const modelLabelMap = useMemo(() => {
@@ -324,9 +324,9 @@ export function TaskListDialog({ taskList, workspaces, aiProviders, currentJobId
     return Array.from(byDay, ([dayKey, items]) => ({ dayKey, items }));
   }, [jobs]);
 
-  const handleJobSelect = useCallback((jobId: string, workspaceId?: string) => {
+  const handleJobSelect = useCallback((jobId: string, agentId?: string) => {
     onClose();
-    if (jobId !== currentJobId) onSelectJob?.(jobId, workspaceId);
+    if (jobId !== currentJobId) onSelectJob?.(jobId, agentId);
   }, [currentJobId, onClose, onSelectJob]);
 
   const [deleteConfirm, setDeleteConfirm] = useState<{ jobId: string; title: string } | null>(null);
@@ -389,15 +389,15 @@ export function TaskListDialog({ taskList, workspaces, aiProviders, currentJobId
         <div className="home-job-list" data-testid="home-job-history">
           <div className="home-job-list-header">
             <span className="home-job-list-count">{t('home.jobCount', { count: jobs.length })}</span>
-            {(workspaces.length > 0 || filterWorkspaceId) && (
+            {(agents.length > 0 || filterAgentId) && (
               <label className="home-job-list-filter">
-                <span>{isMobile ? t('home.filterByWorkspaceShort') : t('home.filterByWorkspace')}</span>
-                <select value={filterWorkspaceId} onChange={(event) => selectWorkspaceFilter(event.target.value)}>
-                  <option value="">{t('home.allWorkspaces')}</option>
-                  {filterWorkspaceId && !wsNameById.has(filterWorkspaceId) && (
-                    <option value={filterWorkspaceId}>{filterWorkspaceId}</option>
+                <span>{isMobile ? t('home.filterByAgentShort') : t('home.filterByAgent')}</span>
+                <select value={filterAgentId} onChange={(event) => selectAgentFilter(event.target.value)}>
+                  <option value="">{t('home.allAgents')}</option>
+                  {filterAgentId && !wsNameById.has(filterAgentId) && (
+                    <option value={filterAgentId}>{filterAgentId}</option>
                   )}
-                  {workspaces.map((ws) => (
+                  {agents.map((ws) => (
                     <option key={ws.id} value={ws.id}>{ws.title || ws.id}</option>
                   ))}
                 </select>
@@ -410,7 +410,7 @@ export function TaskListDialog({ taskList, workspaces, aiProviders, currentJobId
               <div className="home-job-history-empty" role="status">{t('home.loading')}</div>
             ) : jobsByDay.length === 0 && !error && (
               <div className="home-job-history-empty">
-                {connected ? t('home.noJobsInWorkspace') : t('connection.cache.empty')}
+                {connected ? t('home.noJobsInAgent') : t('connection.cache.empty')}
               </div>
             )}
             {jobsByDay.map(group => {
@@ -431,7 +431,7 @@ export function TaskListDialog({ taskList, workspaces, aiProviders, currentJobId
                         key={job.id}
                         job={job}
                         modelLabel={getJobModelLabel(job)}
-                        workspaceName={job.workspaceId ? wsNameById.get(job.workspaceId) || job.workspaceId : undefined}
+                        agentName={job.agentId ? wsNameById.get(job.agentId) || job.agentId : undefined}
                         onSelect={handleJobSelect}
                         onPin={canManageJobs ? handleJobPinClick : undefined}
                         onDelete={canManageJobs ? handleJobDeleteClick : undefined}
@@ -463,7 +463,7 @@ export function TaskListDialog({ taskList, workspaces, aiProviders, currentJobId
         </div>
       </PanelDialog>
       {deleteConfirm && (
-        <TimerDialog
+        <FormDialog
           title={t('sidebar.deleteJob')}
           compact
           busy={false}
@@ -478,7 +478,7 @@ export function TaskListDialog({ taskList, workspaces, aiProviders, currentJobId
           </>}
         >
           <p>{t('home.confirmDeleteJob', { title: deleteConfirm.title })}</p>
-        </TimerDialog>
+        </FormDialog>
       )}
     </>
   );

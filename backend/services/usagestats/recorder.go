@@ -27,25 +27,25 @@ type Recorder interface {
 // Reader serves both the per-day totals (Job List header) and the range
 // aggregates (stats page).
 type Reader interface {
-	// GetDailyTotals returns total/turn/etc stats for the given workspace
+	// GetDailyTotals returns total/turn/etc stats for the given agent
 	// across the requested days. Days with no data are simply absent from
 	// the returned map.
-	GetDailyTotals(workspaceID string, days []time.Time) (map[string]DailyTotals, error)
+	GetDailyTotals(agentID string, days []time.Time) (map[string]DailyTotals, error)
 
 	// GetUsage aggregates across the inclusive [from, to] date range.
 	// from/to are interpreted in the server's local timezone; either may
 	// be zero to mean unbounded (use earliest / latest existing data).
 	GetUsage(from, to time.Time) (UsageReport, error)
 
-	// GetUsageForWorkspaces aggregates across the inclusive [from, to] date
-	// range, but only includes workspace ids present in workspaceIDs. An empty
-	// workspaceIDs slice intentionally returns an empty report for the normalized
+	// GetUsageForAgents aggregates across the inclusive [from, to] date
+	// range, but only includes agent ids present in agentIDs. An empty
+	// agentIDs slice intentionally returns an empty report for the normalized
 	// range; callers that want unfiltered aggregation should use GetUsage.
-	GetUsageForWorkspaces(from, to time.Time, workspaceIDs []string) (UsageReport, error)
+	GetUsageForAgents(from, to time.Time, agentIDs []string) (UsageReport, error)
 }
 
 // DailyTotals is the compact value returned by GetDailyTotals: total
-// duration and turn count for one (workspace, day). Other fields are
+// duration and turn count for one (agent, day). Other fields are
 // available via GetUsage.
 type DailyTotals struct {
 	TotalMs   int64 `json:"totalMs"`
@@ -55,18 +55,18 @@ type DailyTotals struct {
 // UsageReport is the response to GetUsage. The same struct backs the HTTP
 // stats endpoint.
 type UsageReport struct {
-	From        string               `json:"from"`
-	To          string               `json:"to"`
-	ByWorkspace []WorkspaceAggregate `json:"byWorkspace"`
-	ByModel     []ModelAggregate     `json:"byModel"`
-	ByTool      []ToolAggregate      `json:"byTool"`
-	Daily       []DailyAggregate     `json:"daily"`
+	From    string           `json:"from"`
+	To      string           `json:"to"`
+	ByAgent []AgentAggregate `json:"byAgent"`
+	ByModel []ModelAggregate `json:"byModel"`
+	ByTool  []ToolAggregate  `json:"byTool"`
+	Daily   []DailyAggregate `json:"daily"`
 }
 
-type WorkspaceAggregate struct {
-	WorkspaceID   string   `json:"workspaceId"`
-	WorkspaceName string   `json:"workspaceName,omitempty"`
-	WorkspaceIDs  []string `json:"-"`
+type AgentAggregate struct {
+	AgentID   string   `json:"agentId"`
+	AgentName string   `json:"agentName,omitempty"`
+	AgentIDs  []string `json:"-"`
 	SectionTotals
 }
 
@@ -92,12 +92,12 @@ type DailyAggregate struct {
 type Service interface {
 	Recorder
 	Reader
-	GetDashboard(ctx context.Context, from, to time.Time, workspaceID string, pastDay bool) (UsageDashboard, error)
+	GetDashboard(ctx context.Context, from, to time.Time, agentID string, pastDay bool) (UsageDashboard, error)
 	GetActivity(ctx context.Context, query ActivityQuery) (ActivityReport, error)
 
-	// BackfillWorkspaceNames persists names for legacy daily buckets that only
-	// contain a workspace ID. Existing historical names are never overwritten.
-	BackfillWorkspaceNames(ctx context.Context) error
+	// BackfillAgentNames persists names for legacy daily buckets that only
+	// contain a agent ID. Existing historical names are never overwritten.
+	BackfillAgentNames(ctx context.Context) error
 
 	// Flush blocks until any pending writes are durable. Used at shutdown
 	// to avoid losing the last debounced batch.
@@ -118,10 +118,10 @@ type service struct {
 	// rootCtx is used for warn logs from the background flush goroutine.
 	// Not for cancellation of in-flight writes — those are best-effort.
 	rootCtx context.Context
-	// workspaceName resolves the current display name at record time. Keeping
+	// agentName resolves the current display name at record time. Keeping
 	// the name in the historical bucket lets copied/synced stats remain readable
-	// on another machine where the same logical workspace has a different ID.
-	workspaceName func(workspaceID string) string
+	// on another machine where the same logical agent has a different ID.
+	agentName func(agentID string) string
 	// nowFn lets tests pin the clock.
 	nowFn func() time.Time
 	// version is bumped on every Record under store.mu so readers picking
@@ -133,18 +133,18 @@ type service struct {
 }
 
 // NewService constructs a usage-stats service with the default disk-backed
-// store and a 1s debounce. workspaceName is optional; when present, its result
-// is persisted with each daily workspace bucket.
-func NewService(rootCtx context.Context, workspaceName func(workspaceID string) string) (Service, error) {
+// store and a 1s debounce. agentName is optional; when present, its result
+// is persisted with each daily agent bucket.
+func NewService(rootCtx context.Context, agentName func(agentID string) string) (Service, error) {
 	if rootCtx == nil {
 		rootCtx = context.Background()
 	}
 	st := newStore()
 	s := &service{
-		store:         st,
-		rootCtx:       rootCtx,
-		workspaceName: workspaceName,
-		nowFn:         time.Now,
+		store:     st,
+		rootCtx:   rootCtx,
+		agentName: agentName,
+		nowFn:     time.Now,
 	}
 	st.onDirty = func() {
 		// Sleep then flush. The flag is reset inside flushNow via
@@ -158,28 +158,28 @@ func NewService(rootCtx context.Context, workspaceName func(workspaceID string) 
 
 // Record applies one step's stats into the in-memory month file and marks
 // the month dirty. All field merges are additive (no field is ever
-// decremented or replaced). A nil-ish snapshot (zero workspace + zero
+// decremented or replaced). A nil-ish snapshot (zero agent + zero
 // duration + zero counts) is silently dropped.
 func (s *service) Record(snap Snapshot) {
-	if snap.WorkspaceID == "" {
-		// We refuse to bucket without a workspace; this would otherwise
-		// produce an empty-string key that pollutes the by-workspace
+	if snap.AgentID == "" {
+		// We refuse to bucket without a agent; this would otherwise
+		// produce an empty-string key that pollutes the by-agent
 		// table. Log so a bug surfaces, but don't fail the caller.
-		logger.Warnf(s.rootCtx, "[usagestats] dropping snapshot with empty workspaceID")
+		logger.Warnf(s.rootCtx, "[usagestats] dropping snapshot with empty agentID")
 		return
 	}
 	if snap.EventID == "" {
 		// Without an event id the same completion could be counted twice on a
 		// retry or replay. Refuse rather than inflate the numbers.
-		logger.Warnf(s.rootCtx, "[usagestats] dropping snapshot with empty eventID: workspace=%s", snap.WorkspaceID)
+		logger.Warnf(s.rootCtx, "[usagestats] dropping snapshot with empty eventID: agent=%s", snap.AgentID)
 		return
 	}
 	if snap.FinishedAtMs <= 0 {
 		snap.FinishedAtMs = s.nowFn().UnixMilli()
 	}
-	snap.WorkspaceName = strings.TrimSpace(snap.WorkspaceName)
-	if snap.WorkspaceName == "" && s.workspaceName != nil {
-		snap.WorkspaceName = strings.TrimSpace(s.workspaceName(snap.WorkspaceID))
+	snap.AgentName = strings.TrimSpace(snap.AgentName)
+	if snap.AgentName == "" && s.agentName != nil {
+		snap.AgentName = strings.TrimSpace(s.agentName(snap.AgentID))
 	}
 
 	finishedAt := time.UnixMilli(snap.FinishedAtMs)
@@ -219,18 +219,18 @@ func (s *service) Record(snap Snapshot) {
 	if mf.AppliedEvents == nil {
 		mf.AppliedEvents = make(map[string]bool)
 	}
-	wsDays, ok := mf.Workspaces[snap.WorkspaceID]
+	wsDays, ok := mf.Agents[snap.AgentID]
 	if !ok {
 		wsDays = make(map[string]*DayBucket)
-		mf.Workspaces[snap.WorkspaceID] = wsDays
+		mf.Agents[snap.AgentID] = wsDays
 	}
 	day, ok := wsDays[dKey]
 	if !ok {
 		day = &DayBucket{}
 		wsDays[dKey] = day
 	}
-	if snap.WorkspaceName != "" {
-		day.WorkspaceName = snap.WorkspaceName
+	if snap.AgentName != "" {
+		day.AgentName = snap.AgentName
 	}
 
 	applySnapshotToBucket(snap, &day.SectionTotals)

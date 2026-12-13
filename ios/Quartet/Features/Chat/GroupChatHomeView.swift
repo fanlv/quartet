@@ -1,0 +1,1217 @@
+import SwiftUI
+
+struct GroupChatSessionPage: Identifiable {
+    let id: String
+    let detail: JobDetail
+
+    var route: ChatRoute { ChatRoute(summary: detail.summary, targetSessionID: id) }
+}
+
+struct GroupChatHomeView: View {
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.locale) private var locale
+    @FocusState private var composerFocused: Bool
+    let isVisible: Bool
+    @Binding var sessionPage: GroupChatSessionPage?
+    let onOpen: (ChatRoute) -> Void
+
+    @State private var history = History()
+    @State private var providerCatalog: [AIProviderSummary] = []
+    @State private var jobEnabled = false
+    @State private var draft = ""
+    @State private var targetID: String?
+    @State private var reply: GroupChatMessage?
+    @State private var agentToConfirm: (agent: AgentSummary, replacesMention: Bool)?
+    @State private var providerID: String?
+    @State private var modelID: String?
+    @State private var thoughtID: String?
+    @State private var uploads: [PendingUpload] = []
+    @State private var uploaded: [UUID: FileAttachment] = [:]
+    @State private var attachmentImportCount = 0
+    @State private var showsMessageLibrary = false
+    @State private var sentMessageHistory: [SentMessageHistoryItem] = []
+    @State private var configurationPicker: ChatLaunchConfigurationPicker?
+    @State private var showsAgents = false
+    @State private var isSending = false
+    @State private var isLoadingOlder = false
+    @State private var isNearBottom = true
+    @State private var showsNewMessages = false
+    @State private var loadError: Error?
+    @State private var intent: SendIntent?
+    @State private var timelineTracking = TimelineTracking()
+    @State private var restoredAnchor: String?
+    @State private var webDestination: ChatWebDestination?
+    @State private var serverClock = ChatServerClock()
+    @State private var showsRunningSessions = false
+    @State private var isOpeningConversation = false
+
+    private struct SendPayload: Equatable {
+        let agentID: String?
+        let workdir: String
+        let jobID: String?
+        let sessionID: String?
+        let provider: String?
+        let model: String?
+        let thought: String?
+        let content: String
+        let imagePaths: [String]
+        let files: [FileAttachment]
+        let replyTo: String?
+        let quote: String?
+    }
+
+    private struct SendIntent {
+        let payload: SendPayload
+        let id: String
+        let timestamp: Int64
+    }
+
+    private struct LoadContext: Equatable {
+        let generation: UInt64
+        let active: Bool
+        let connected: Bool
+    }
+
+    private struct History {
+        let pages: [GroupChatPage]
+        let rows: [GroupChatMessage]
+
+        init(pages: [GroupChatPage] = []) {
+            self.pages = pages
+            var unique: [String: GroupChatMessage] = [:]
+            for page in pages.reversed() {
+                for message in page.messages { unique[message.id] = message }
+            }
+            rows = unique.values.sorted { first, second in
+                if first.timestamp != second.timestamp { return first.timestamp < second.timestamp }
+                let firstIsUser = first.role == "user"
+                let secondIsUser = second.role == "user"
+                if firstIsUser != secondIsUser { return firstIsUser }
+                return first.id < second.id
+            }
+        }
+    }
+
+    // 轮询序号和可见行只在请求与翻页时读取，不触发视图更新。
+    @MainActor
+    private final class TimelineTracking {
+        var refreshGeneration: UInt = 0
+        var visibleIDs: [String] = []
+    }
+
+    private struct RowPresentation: Equatable {
+        let providers: [AIProviderSummary]
+        let canSend: Bool
+        let isSending: Bool
+        let locale: Locale
+        let dynamicTypeSize: DynamicTypeSize
+        let loadContext: LoadContext
+    }
+
+    private struct MessageRow<Content: View>: View, Equatable {
+        let message: GroupChatMessage
+        let width: CGFloat
+        let presentation: RowPresentation
+        @ViewBuilder let content: () -> Content
+
+        nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+            lhs.width == rhs.width && lhs.presentation == rhs.presentation && lhs.message == rhs.message
+        }
+
+        var body: some View { content() }
+    }
+
+    private var loadContext: LoadContext {
+        LoadContext(generation: model.currentConnectionGeneration, active: isVisible && sessionPage == nil && scenePhase == .active,
+                    connected: model.connectionState.isConnected)
+    }
+
+    private var agents: [AgentSummary] { model.agents }
+    private var target: AgentSummary? {
+        guard let targetID else { return model.mainAgent }
+        return agents.first { $0.id == targetID }
+    }
+    private var workdir: String? { reply?.workdir ?? target?.workdir }
+    private var agentID: String? { reply?.agentId ?? target?.id }
+    private var canSend: Bool { model.can("job.execute") }
+    private var sendDisabled: Bool {
+        isSending || attachmentImportCount > 0 || (draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && uploads.isEmpty)
+    }
+    private var providers: [AIProviderSummary] { providerCatalog.filter(\.available) }
+    private var defaultProvider: AIProviderSummary? {
+        providers.first { $0.id == target?.defaultAIProvider || $0.type == target?.defaultAIProvider }
+    }
+    private var provider: AIProviderSummary? { providers.first { $0.id == providerID } ?? defaultProvider ?? providers.first }
+    private var quotaProvider: AIProviderSummary? {
+        guard let reply else { return provider }
+        return providerCatalog.first { $0.id == reply.aiProviderId || $0.type == reply.aiProviderId }
+    }
+    private var availableModels: [AIProviderModel] { provider?.models?.availableModels ?? [] }
+    private var availableLevels: [AIProviderOption] { provider?.thoughtLevels?.availableThoughtLevels ?? [] }
+    private var selectedModel: String {
+        if let modelID { return modelID }
+        if let value = target?.defaultModel, provider == defaultProvider,
+           availableModels.contains(where: { $0.modelId == value }) { return value }
+        return provider?.models?.currentModelId ?? provider?.modelId ?? ""
+    }
+    private var selectedThought: String {
+        if let thoughtID { return thoughtID }
+        if let value = target?.defaultThoughtLevel, provider == defaultProvider, modelID == nil,
+           availableLevels.contains(where: { $0.id == value }) { return value }
+        return provider?.thoughtLevels?.currentThoughtLevelId ?? ""
+    }
+    private var hasAgentMention: Bool {
+        guard draft.last == "@" else { return false }
+        return draft.dropLast().last?.isWhitespace ?? true
+    }
+
+    private var nextCursor: String? {
+        guard let cursor = history.pages.last?.nextCursor, !cursor.isEmpty else { return nil }
+        return cursor
+    }
+
+    private var runningSessions: [RunningChatSession] {
+        guard model.can("job.read") else { return [] }
+        return history.pages.first?.runningSessions ?? []
+    }
+
+    private var runningSessionsStale: Bool {
+        loadError != nil || !model.connectionState.isConnected
+    }
+
+    private var runningSessionsCount: String {
+        let format = runningSessionsStale ? "上次运行中 %lld" : "运行中 %lld"
+        return String(format: format.localizedForApp, Int64(runningSessions.count))
+    }
+
+    var body: some View {
+        let rows = history.rows
+        let isEmpty = rows.isEmpty && nextCursor == nil && loadError == nil
+        let rowPresentation = RowPresentation(
+            providers: providerCatalog, canSend: canSend, isSending: isSending,
+            locale: locale, dynamicTypeSize: dynamicTypeSize, loadContext: loadContext
+        )
+        GeometryReader { geometry in
+            let horizontalPadding = QuartetChatMetrics.timelineHorizontalPadding
+            let contentWidth = max(0, geometry.size.width - 2 * horizontalPadding)
+            let compact = geometry.size.height < 400
+            ScrollViewReader { reader in
+                VStack(spacing: 0) {
+                    if let first = runningSessions.first {
+                        runningSessionsBar(first)
+                    }
+                    ScrollView {
+                        VStack(spacing: 12) {
+                            if let nextCursor {
+                                Button("查看更早的消息") {
+                                    Task { await loadOlder(before: nextCursor) }
+                                }
+                                .buttonStyle(.bordered)
+                                .buttonBorderShape(.capsule)
+                                .disabled(isLoadingOlder)
+                                .accessibilityIdentifier("group-chat-older")
+                            }
+                            ForEach(rows) { row in
+                                MessageRow(message: row, width: contentWidth, presentation: rowPresentation) {
+                                    messageRow(row, width: contentWidth) { reference in
+                                        if let target = history.rows.first(where: { candidate in
+                                            candidate.jobId == row.jobId && candidate.sessionId == row.sessionId &&
+                                                (candidate.referenceID == reference || candidate.references?.contains(reference) == true)
+                                        }) {
+                                            reader.scrollTo(target.id, anchor: .center)
+                                        } else {
+                                            Task { await openConversation(jobID: row.jobId, sessionID: row.sessionId) }
+                                        }
+                                    }
+                                }
+                                .equatable()
+                                .id(row.id)
+                            }
+                        }
+                        .scrollTargetLayout()
+                        .padding(.horizontal, horizontalPadding)
+                        .padding(.vertical, 14)
+                        .frame(maxWidth: .infinity)
+                    }
+                    .frame(height: isEmpty ? 0 : nil)
+                    .defaultScrollAnchor(.bottom, for: .alignment)
+                    .defaultScrollAnchor(isNearBottom ? .bottom : nil, for: .sizeChanges)
+                    .accessibilityHidden(isEmpty)
+                    .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.1) { timelineTracking.visibleIDs = $0 }
+                    .onScrollGeometryChange(for: Bool.self) { position in
+                        position.contentSize.height - position.visibleRect.maxY < 90
+                    } action: { _, isNear in
+                        isNearBottom = isNear
+                        if isNear { showsNewMessages = false }
+                    }
+                    .onChange(of: rows.last?.id) { _, latest in
+                        guard let latest, restoredAnchor == nil else { return }
+                        if isNearBottom { reader.scrollTo(latest, anchor: .bottom) }
+                        else { showsNewMessages = true }
+                    }
+                    .onChange(of: restoredAnchor) { _, anchor in
+                        guard let anchor else { return }
+                        reader.scrollTo(anchor, anchor: .top)
+                        restoredAnchor = nil
+                    }
+                    if showsNewMessages, let latest = rows.last {
+                        Button("有新消息") {
+                            reader.scrollTo(latest.id, anchor: .bottom)
+                            showsNewMessages = false
+                        }
+                        .buttonStyle(.bordered)
+                        .buttonBorderShape(.capsule)
+                        .accessibilityIdentifier("group-chat-new-messages")
+                    }
+                    if let loadError {
+                        Button("查看完整错误") { model.present(loadError) }
+                            .accessibilityIdentifier("group-chat-load-error")
+                    }
+                    if isEmpty {
+                        Spacer(minLength: 0)
+                        if !compact || !composerFocused {
+                            welcome(compact: compact)
+                        }
+                    }
+                    if canSend {
+                        composer
+                            .padding(.horizontal, 12)
+                            .padding(.top, 10)
+                            .padding(.bottom, 12)
+                            .frame(maxWidth: isEmpty ? 720 : .infinity)
+                    }
+                    if isEmpty { Spacer(minLength: 0) }
+                }
+            }
+        }
+        .background(QuartetTheme.canvas)
+        .fullScreenCover(item: $webDestination) { destination in
+            NavigationStack { ChatWebViewPage(destination: destination, onError: { model.present($0) }) }
+        }
+        .task(id: loadContext) {
+            let context = loadContext
+            guard context.active, context.connected, !model.isRunningUITests, model.can("ai-provider.read") else { return }
+            do {
+                let response = try await model.apiClient().aiProviders()
+                guard !Task.isCancelled, loadContext == context else { return }
+                providerCatalog = response.aiProviderList
+                jobEnabled = response.jobEnable
+            } catch {
+                if !Task.isCancelled, loadContext == context { model.present(error) }
+            }
+        }
+        .task(id: loadContext) {
+            let context = loadContext
+            guard context.active, context.connected, !model.isRunningUITests, model.can("job.read") else { return }
+            while !Task.isCancelled && loadContext == context {
+                await refresh(context)
+                do { try await Task.sleep(for: .milliseconds(1200)) }
+                catch { return }
+            }
+        }
+        .onChange(of: loadContext.generation) { _, _ in
+            history = History()
+            timelineTracking.visibleIDs = []
+            providerCatalog = []
+            draft = ""
+            resetTarget()
+            intent = nil
+            uploads = []
+            uploaded = [:]
+            sentMessageHistory = []
+            showsMessageLibrary = false
+            configurationPicker = nil
+            loadError = nil
+            serverClock.reset()
+            showsRunningSessions = false
+        }
+        .confirmationDialog("取消引用，改为新对话", isPresented: Binding(
+            get: { agentToConfirm != nil },
+            set: { if !$0 { agentToConfirm = nil } }
+        ), titleVisibility: .visible) {
+            Button("新建对话") {
+                if let selection = agentToConfirm {
+                    select(selection.agent, replacingMention: selection.replacesMention)
+                }
+                agentToConfirm = nil
+            }
+            Button("取消", role: .cancel) { agentToConfirm = nil }
+        }
+        .sheet(isPresented: $showsAgents) {
+            AgentLaunchPicker(agents: agents, selectedAgentID: reply == nil ? target?.id : nil,
+                                  accessibilityIdentifierPrefix: "group-chat-agent-picker-") { id in
+                showsAgents = false
+                if let agent = agents.first(where: { $0.id == id }) { choose(agent) }
+            }
+            .quartetSheetStyle()
+        }
+        .sheet(isPresented: $showsRunningSessions) {
+            runningSessionsSheet
+        }
+        .sheet(isPresented: $showsMessageLibrary) {
+            MessagePresetHistorySheet(
+                currentMessage: $draft,
+                agentID: agentID,
+                history: sentMessageHistory,
+                onApplyHistory: applyHistory
+            )
+            .presentationDetents([.medium, .large])
+            .quartetSheetStyle()
+        }
+        .sheet(item: $configurationPicker) { picker in
+            QuartetChoiceSheet(
+                title: picker.title,
+                choices: configurationChoices(for: picker),
+                selection: configurationSelection(for: picker),
+                accessibilityPrefix: "group-chat-\(picker.rawValue)-option"
+            )
+            .presentationDetents([.medium, .large])
+            .quartetSheetStyle()
+        }
+    }
+
+    private func agentMentionButton(_ agent: AgentSummary) -> some View {
+        Button { choose(agent, replacingMention: true) } label: {
+            HStack(spacing: 6) {
+                AgentAvatarView(name: agent.displayName, url: agent.avatarUrl, tint: QuartetTheme.agentTint(agent), size: 22)
+                Text(agent.displayName)
+                    .font(.chat(.detail))
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!canSend || isSending)
+        .accessibilityIdentifier("group-chat-mention-\(agent.id)")
+    }
+
+    private func welcome(compact: Bool) -> some View {
+        let title: LocalizedStringKey = canSend ? "开始一段对话" : "暂无群聊消息"
+        return VStack(spacing: 10) {
+            if !compact {
+                Image(systemName: "bubble.left.and.bubble.right")
+                    .font(.quartet(.large, weight: .semibold))
+                    .foregroundStyle(QuartetTheme.accentDeep)
+                    .frame(width: 52, height: 52)
+                    .background(QuartetTheme.surface, in: RoundedRectangle(cornerRadius: 16))
+                    .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(QuartetTheme.divider) }
+                    .accessibilityHidden(true)
+            }
+            Text(title)
+                .font(.quartet(.large, weight: .semibold))
+                .foregroundStyle(QuartetTheme.primaryText)
+                .multilineTextAlignment(.center)
+                .accessibilityAddTraits(.isHeader)
+        }
+        .padding(.horizontal, 12)
+    }
+
+    private func messageRow(_ row: GroupChatMessage, width: CGFloat, onReference: @escaping (String) -> Void) -> some View {
+        let isUser = row.role == "user"
+        let provider = providerCatalog.first { $0.id == row.aiProviderId || $0.type == row.aiProviderId }
+        return VStack(alignment: isUser ? .trailing : .leading, spacing: 5) {
+            if isUser {
+                HStack(spacing: 6) {
+                    AgentAvatarView(name: row.agent.name, url: row.agent.avatarUrl,
+                                    tint: QuartetTheme.agentTint(row.agent.id, color: row.agent.color), size: 22)
+                    Text("@\(row.agent.name)").font(.chat(.detail, weight: .semibold))
+                    if row.agent.deleted == true { Text("已删除") }
+                    if let state = row.state { Text(statusLabel(state)) }
+                }
+                .font(.chat(.detail))
+                .foregroundStyle(QuartetTheme.secondaryText)
+            } else {
+                ChatReplyProvider(
+                    identity: ChatReplyIdentity(aiProviderReference: row.aiProviderId,
+                                                aiProviderName: provider?.displayName ?? row.aiProviderId,
+                                                iconUrl: provider?.iconUrl, modelID: row.modelId, thoughtLevelID: row.thoughtLevel),
+                    aiProviders: providerCatalog,
+                    agent: row.agent
+                )
+            }
+            if let reference = row.replyTo ?? row.questionId {
+                Button {
+                    onReference(reference)
+                } label: {
+                    Text(ChatFileReference.display(row.quote ?? row.question ?? "引用的消息".localizedForApp))
+                        .lineLimit(1).font(.chat(.detail))
+                        .foregroundStyle(QuartetTheme.secondaryText)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .background(QuartetTheme.elevated, in: RoundedRectangle(cornerRadius: 8))
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("group-chat-reference-\(row.id)")
+            }
+            Group {
+                if isUser {
+                    UserMessageBubble(message: ChatMessage(
+                        id: row.id, kind: .user, content: row.content, detail: nil,
+                        isFinished: true, isFailed: row.error != nil, timestamp: row.timestamp,
+                        imagePaths: row.imageUrls ?? [], fileAttachments: row.fileAttachments ?? []
+                    ), contentWidth: width) { messageActions(row) }
+                } else {
+                    GroupChatReplyContent(row: row, width: width, onBrowse: { isNearBottom = false }) {
+                        messageActions(row)
+                    }
+                }
+            }
+            .environment(\.chatMarkdownWorkdir, row.workdir)
+            .environment(\.openURL, OpenURLAction { url in
+                let opener = ChatLinkOpener()
+                opener.configure(baseURL: try? model.apiClient().baseURL, workdir: row.workdir, jobID: row.jobId, canReadFiles: model.can("file.read"))
+                opener.presentError = { model.present($0) }
+                opener.presentDestination = { webDestination = $0 }
+                opener.action(url)
+                return .handled
+            })
+            if let error = row.error, !error.isEmpty {
+                Button("查看完整错误") { model.present(APIError(summary: "执行失败", detail: error)) }
+                    .accessibilityIdentifier("group-chat-error-\(row.id)")
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: isUser ? .trailing : .leading)
+        .contextMenu {
+            if canSend, !row.sessionId.isEmpty {
+                Button("回复", systemImage: "arrowshape.turn.up.left") {
+                    resetTarget()
+                    reply = row
+                    composerFocused = true
+                }
+                .disabled(isSending)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func messageActions(_ row: GroupChatMessage) -> some View {
+        if canSend, !row.sessionId.isEmpty {
+            Button {
+                resetTarget()
+                reply = row
+                composerFocused = true
+            } label: {
+                ChatFooterIcon(systemName: "arrowshape.turn.up.left")
+            }
+            .buttonStyle(.plain)
+            .disabled(isSending)
+            .accessibilityLabel("回复")
+            .accessibilityIdentifier("group-chat-reply-\(row.id)")
+        }
+        if !row.sessionId.isEmpty {
+            Button {
+                Task { await openConversation(jobID: row.jobId, sessionID: row.sessionId, inSeparatePage: true) }
+            } label: {
+                ChatFooterIcon(systemName: "arrow.up.right.square")
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("查看会话")
+            .accessibilityIdentifier("group-chat-open-\(row.id)")
+        }
+        if canSend, row.state == "processing" || row.state == "streaming" {
+            Button { Task { await stop(row) } } label: {
+                ChatFooterIcon(systemName: "stop.fill")
+                    .foregroundStyle(QuartetTheme.failed)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("停止")
+            .accessibilityIdentifier("group-chat-stop-\(row.id)")
+        }
+        if canSend, row.state == "paused" || row.state == "blocked" {
+            Button { Task { await continueQueue(row) } } label: {
+                Text("继续").font(.chat(.detail)).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+            }
+            .accessibilityIdentifier("group-chat-continue-\(row.id)")
+        }
+    }
+
+    private var composer: some View {
+        ChatComposerCard {
+            if let reply {
+                targetHeader(
+                    avatar: AgentAvatarView(name: reply.agent.name, url: reply.agent.avatarUrl,
+                                            tint: QuartetTheme.agentTint(reply.agent.id, color: reply.agent.color), size: 24),
+                    title: "\("回复".localizedForApp) \(reply.agent.name) · \(reply.title)",
+                    workdir: reply.workdir,
+                    quote: ChatFileReference.display(reply.content)
+                )
+            } else if targetID != nil, let target {
+                targetHeader(
+                    avatar: AgentAvatarView(name: target.displayName, url: target.avatarUrl,
+                                            tint: QuartetTheme.agentTint(target), size: 24),
+                    title: "@\(target.displayName)",
+                    workdir: target.workdir
+                )
+            }
+            if !isSending, composerFocused, hasAgentMention {
+                if agents.isEmpty {
+                    Text("暂无 Agent")
+                        .font(.chat(.detail))
+                        .foregroundStyle(QuartetTheme.secondaryText)
+                        .padding(.horizontal, 8)
+                } else {
+                    ScrollView(.horizontal) {
+                        HStack(spacing: 4) {
+                            ForEach(agents) { agent in
+                                agentMentionButton(agent)
+                            }
+                        }
+                        .padding(.horizontal, 8)
+                    }
+                    .scrollIndicators(.hidden)
+                }
+            }
+            if !uploads.isEmpty {
+                ScrollView(.horizontal) {
+                    HStack {
+                        ForEach(uploads) { upload in
+                            Button {
+                                uploads.removeAll { $0.id == upload.id }
+                                uploaded.removeValue(forKey: upload.id)
+                            } label: {
+                                Label(upload.filename, systemImage: "xmark.circle")
+                            }
+                            .disabled(isSending)
+                            .accessibilityIdentifier("group-chat-remove-attachment-\(upload.id)")
+                        }
+                    }.padding(.horizontal, 15)
+                }
+            }
+            if attachmentImportCount > 0 {
+                ChatComposerAttachmentProgress()
+            }
+            ChatComposerInput(placeholder: targetID == nil && reply == nil ? "发给主 Agent，输入 @ 可切换" : "输入消息，用 # 引用文件", text: $draft,
+                              focus: $composerFocused, identifier: "group-chat-composer", workdir: workdir)
+                .disabled(isSending)
+            composerToolbar
+        }
+    }
+
+    private func targetHeader(avatar: AgentAvatarView, title: String, workdir: String, quote: String? = nil) -> some View {
+        HStack(spacing: 8) {
+            avatar
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.chat(.detail, weight: .semibold))
+                    .foregroundStyle(QuartetTheme.primaryText)
+                    .lineLimit(1)
+                if let quote, !quote.isEmpty {
+                    Text(quote).lineLimit(1)
+                }
+                if !workdir.isEmpty {
+                    Text(workdir).lineLimit(1).truncationMode(.middle)
+                }
+            }
+            .font(.chat(.detail))
+            .foregroundStyle(QuartetTheme.secondaryText)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            clearTarget
+        }
+        .padding(.leading, 12)
+        .padding(.trailing, 4)
+        .background(QuartetTheme.elevated, in: UnevenRoundedRectangle(topLeadingRadius: 20, topTrailingRadius: 20))
+    }
+
+    private var composerToolbar: some View {
+        let quotaProvider = quotaProvider
+        let quotaCommand = quotaProvider?.type ?? reply?.aiProviderId
+        let quotaReference = quotaProvider?.id ?? quotaCommand
+        let lastQuotaTurn = history.pages.first?.messages.lazy.filter {
+            $0.role == "assistant" && $0.aiProviderId != nil && ($0.aiProviderId == quotaReference || $0.aiProviderId == quotaCommand)
+        }
+            .compactMap(\.finishedAt).max()
+        return ChatComposerToolbar {
+            Group {
+                composerConfiguration
+
+                Button { showsAgents = true } label: {
+                    ChatComposerActionIcon(icon: "at")
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("选择 Agent")
+                .accessibilityIdentifier("group-chat-mention-button")
+
+                ChatComposerHistoryButton(identifier: "group-chat-message-history") {
+                    composerFocused = false
+                    loadSentMessageHistory()
+                    showsMessageLibrary = true
+                }
+                .disabled(attachmentImportCount > 0)
+
+                ChatComposerAttachmentButton(
+                    hasAttachments: !uploads.isEmpty,
+                    dismissKeyboard: { composerFocused = false },
+                    uploads: $uploads,
+                    importCount: $attachmentImportCount,
+                    presentError: model.present,
+                    identifier: "group-chat-attachment"
+                )
+
+                ChatComposerSendControls(draft: $draft, dismissKeyboard: { composerFocused = false }) {
+                    Button {
+                        composerFocused = false
+                        Task { await send() }
+                    } label: {
+                        if isSending {
+                            ProgressView()
+                                .controlSize(.small)
+                                .frame(width: 30, height: 30)
+                        } else {
+                            ChatComposerActionIcon(
+                                icon: "arrow.up",
+                                foreground: sendDisabled ? QuartetTheme.secondaryText : QuartetTheme.onAccent,
+                                background: sendDisabled ? QuartetTheme.elevated : QuartetTheme.accent,
+                                weight: .bold
+                            )
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(sendDisabled)
+                    .accessibilityLabel("发送消息")
+                    .accessibilityIdentifier("group-chat-send")
+                }
+            }
+            .disabled(isSending)
+            if model.can("stats.read") {
+                SystemResourcesCard(placement: .composer)
+            }
+            if model.can("ai-provider.read"), let quotaCommand {
+                AIProviderUsageStrip(command: quotaCommand, displayName: quotaProvider?.displayName ?? quotaCommand, refreshKey: lastQuotaTurn)
+            }
+        }
+        .simultaneousGesture(TapGesture().onEnded { composerFocused = false })
+    }
+
+    @ViewBuilder
+    private var composerConfiguration: some View {
+        if let reply {
+            let provider = quotaProvider
+            if let label = provider?.displayName ?? reply.aiProviderId, !label.isEmpty {
+                ComposerMetadataChip(aiProviderIconUrl: provider?.iconUrl, text: label, accessibilityLabel: "AIProvider，\(label)")
+            }
+            if let label = AIProviderConfigurationDisplay.modelName(
+                reply.modelId, aiProviderReference: reply.aiProviderId, aiProviders: providerCatalog
+            ) {
+                ComposerMetadataChip(icon: "cpu", text: label, accessibilityLabel: "模型，\(label)")
+            }
+            if let label = AIProviderConfigurationDisplay.thoughtLevelName(
+                reply.thoughtLevel, aiProviderReference: reply.aiProviderId, aiProviders: providerCatalog
+            ) {
+                ComposerMetadataChip(icon: "brain.head.profile", text: label, accessibilityLabel: "思考等级，\(label)")
+            }
+        } else if target != nil, let provider {
+            configurationButton(.aiProvider, label: ComposerMetadataChip(
+                aiProviderIconUrl: provider.iconUrl, text: provider.displayName,
+                accessibilityLabel: "AIProvider，\(provider.displayName)"
+            ))
+            if !availableModels.isEmpty || !selectedModel.isEmpty {
+                let label = availableModels.first { $0.modelId == selectedModel }?.name
+                    ?? (selectedModel.isEmpty ? "选择模型".localizedForApp : selectedModel)
+                configurationButton(.model, label: ComposerMetadataChip(icon: "cpu", text: label, accessibilityLabel: "模型，\(label)"))
+                    .disabled(availableModels.isEmpty)
+            }
+            if !availableLevels.isEmpty {
+                let label = availableLevels.first { $0.id == selectedThought }?.name
+                    ?? (selectedThought.isEmpty ? "选择思考等级".localizedForApp : selectedThought)
+                configurationButton(.thoughtLevel, label: ComposerMetadataChip(icon: "brain.head.profile", text: label, accessibilityLabel: "思考等级，\(label)"))
+            }
+        }
+    }
+
+    private func configurationButton(_ picker: ChatLaunchConfigurationPicker, label: ComposerMetadataChip) -> some View {
+        Button {
+            composerFocused = false
+            configurationPicker = picker
+        } label: {
+            label.chatComposerTapTarget()
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(picker == .aiProvider ? "group-chat-ai-options" : "group-chat-\(picker.rawValue)-selector")
+    }
+
+    private func configurationChoices(for picker: ChatLaunchConfigurationPicker) -> [QuartetChoice] {
+        switch picker {
+        case .aiProvider:
+            providers.map { QuartetChoice(id: $0.id, title: $0.displayName) }
+        case .model:
+            availableModels.map(QuartetChoice.composerModel)
+        case .thoughtLevel:
+            availableLevels.map { QuartetChoice(id: $0.id, title: $0.name, detail: $0.description) }
+        }
+    }
+
+    private func configurationSelection(for picker: ChatLaunchConfigurationPicker) -> Binding<String> {
+        switch picker {
+        case .aiProvider:
+            Binding(get: { provider?.id ?? "" }, set: {
+                providerID = $0
+                modelID = nil
+                thoughtID = nil
+            })
+        case .model:
+            Binding(get: { selectedModel }, set: {
+                modelID = $0
+                thoughtID = nil
+            })
+        case .thoughtLevel:
+            Binding(get: { selectedThought }, set: { thoughtID = $0 })
+        }
+    }
+
+    private func loadSentMessageHistory() {
+        sentMessageHistory = []
+        do {
+            sentMessageHistory = try model.sentMessageHistory(agentID: agentID)
+        } catch {
+            model.present(error)
+        }
+    }
+
+    private func applyHistory(_ item: SentMessageHistoryItem) -> Bool {
+        do {
+            uploads = try model.sentMessageHistoryAttachments(for: item)
+            uploaded = [:]
+            draft = item.composerContent
+            return true
+        } catch {
+            model.present(error)
+            return false
+        }
+    }
+
+    private var clearTarget: some View {
+        Button(action: resetTarget) {
+            Image(systemName: "xmark")
+                .font(.chat(.detail, weight: .semibold))
+                .foregroundStyle(QuartetTheme.secondaryText)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(isSending)
+        .accessibilityLabel("取消")
+        .accessibilityIdentifier("group-chat-clear-target")
+    }
+
+    private func choose(_ agent: AgentSummary, replacingMention: Bool = false) {
+        if reply != nil {
+            agentToConfirm = (agent, replacingMention)
+        } else {
+            select(agent, replacingMention: replacingMention)
+        }
+    }
+
+    private func select(_ agent: AgentSummary, replacingMention: Bool) {
+        if replacingMention, hasAgentMention { draft.removeLast() }
+        resetTarget()
+        targetID = agent.id
+        composerFocused = true
+    }
+
+    private func resetTarget() {
+        reply = nil
+        targetID = nil
+        providerID = nil
+        modelID = nil
+        thoughtID = nil
+    }
+
+    private func runningSessionsBar(_ session: RunningChatSession) -> some View {
+        let status = QuartetRecordStatus(title: runningSessionsCount,
+                                        tint: runningSessionsStale ? QuartetTheme.stopped : QuartetTheme.running,
+                                        isRunning: !runningSessionsStale && isVisible && scenePhase == .active)
+        let viewAll = Button {
+            quartetDismissKeyboard()
+            showsRunningSessions = true
+        } label: {
+            Text("查看全部")
+                .font(.quartet(.detail, weight: .semibold))
+                .foregroundStyle(QuartetTheme.accentDeep)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("running-chat-sessions-view-all")
+
+        return Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack {
+                        status
+                        Spacer(minLength: 4)
+                        viewAll
+                    }
+                    runningSessionButton(session, compact: true)
+                }
+            } else {
+                HStack(spacing: 8) {
+                    status.fixedSize()
+                    runningSessionButton(session, compact: true)
+                    viewAll.fixedSize()
+                }
+            }
+        }
+        .padding(.horizontal, QuartetChatMetrics.timelineHorizontalPadding)
+        .padding(.vertical, 2)
+        .overlay(alignment: .bottom) { Divider().overlay(QuartetTheme.divider).allowsHitTesting(false) }
+        .accessibilityIdentifier("running-chat-sessions")
+    }
+
+    private var runningSessionsSheet: some View {
+        NavigationStack {
+            ScrollView {
+                if runningSessions.isEmpty {
+                    Text("暂无运行中的会话")
+                        .font(.quartet(.detail))
+                        .foregroundStyle(QuartetTheme.secondaryText)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(16)
+                } else {
+                    LazyVStack(spacing: 0) {
+                        ForEach(runningSessions) { session in
+                            if session.id != runningSessions.first?.id {
+                                Divider().overlay(QuartetTheme.divider).padding(.leading, 36)
+                            }
+                            runningSessionButton(session, compact: false)
+                        }
+                    }
+                    .quartetRecordListStyle()
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                }
+            }
+            .background(QuartetTheme.canvas)
+            .quartetNavigationTitle(runningSessionsStale ? Text(verbatim: runningSessionsCount) : Text("运行中的会话"))
+            .accessibilityIdentifier("running-chat-sessions-list")
+            .accessibilityAction(.escape) { showsRunningSessions = false }
+        }
+        .toolbarBackground(QuartetTheme.canvas, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
+        .presentationDetents([.medium, .large])
+        .quartetSheetStyle()
+    }
+
+    private func runningSessionButton(_ session: RunningChatSession, compact: Bool) -> some View {
+        let title = session.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let agentName = session.agent.name.isEmpty ? "Agent" : session.agent.name
+        return Button {
+            showsRunningSessions = false
+            Task { await openConversation(jobID: session.jobId, sessionID: session.sessionId) }
+        } label: {
+            HStack(spacing: 6) {
+                AgentAvatarView(name: agentName, url: session.agent.avatarUrl,
+                                tint: QuartetTheme.agentTint(session.agent.id, color: session.agent.color), size: 18)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(verbatim: title.isEmpty ? "未命名会话".localizedForApp : title)
+                        .font(.quartet(compact ? .detail : .regular, weight: .semibold))
+                        .foregroundStyle(QuartetTheme.primaryText)
+                    Text(verbatim: agentName)
+                        .font(.quartet(.compact))
+                        .foregroundStyle(QuartetTheme.secondaryText)
+                }
+                .lineLimit(compact ? 1 : nil)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                TimelineView(.periodic(from: .now, by: 1)) { _ in
+                    Text(ChatViewModel.formatDuration(max(0, serverClock.now() - session.startedAt)))
+                        .font(.quartet(.compact))
+                        .monospacedDigit()
+                        .foregroundStyle(QuartetTheme.secondaryText)
+                        .fixedSize()
+                }
+            }
+            .padding(.horizontal, 8)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(isOpeningConversation)
+        .accessibilityIdentifier("running-chat-session-\(session.sessionId)")
+    }
+
+    private func statusLabel(_ state: String) -> String {
+        switch state {
+        case "pending", "queued": "排队中".localizedForApp
+        case "processing": "处理中".localizedForApp
+        case "blocked", "paused": "已暂停".localizedForApp
+        case "streaming": "正在回复".localizedForApp
+        case "failed": "执行失败".localizedForApp
+        default: state
+        }
+    }
+
+    private func refresh(_ context: LoadContext) async {
+        timelineTracking.refreshGeneration &+= 1
+        let generation = timelineTracking.refreshGeneration
+        do {
+            let page = try await model.apiClient().groupChat(revision: history.pages.first?.revision)
+            guard !Task.isCancelled, loadContext == context, generation == timelineTracking.refreshGeneration else { return }
+            serverClock.update(page.serverTime)
+            if loadError != nil { loadError = nil }
+            guard page.unchanged != true else { return }
+            var pages = history.pages
+            if let previous = pages.first {
+                if pages.count > 1, previous.nextCursor != page.nextCursor {
+                    let visibleJobs = Set(page.messages.map(\.jobId))
+                    let overflow = previous.messages.filter { !visibleJobs.contains($0.jobId) }
+                    let firstOlderPage = pages[1]
+                    pages[1] = GroupChatPage(messages: overflow + firstOlderPage.messages, nextCursor: firstOlderPage.nextCursor,
+                                             revision: firstOlderPage.revision, unchanged: nil, runningSessions: nil, serverTime: nil)
+                }
+                pages[0] = page
+            } else {
+                pages = [page]
+            }
+            history = History(pages: pages)
+        } catch {
+            if !Task.isCancelled, loadContext == context, generation == timelineTracking.refreshGeneration { loadError = error }
+        }
+    }
+
+    private func loadOlder(before: String) async {
+        guard !isLoadingOlder else { return }
+        let context = loadContext
+        isLoadingOlder = true
+        defer { isLoadingOlder = false }
+        do {
+            let page = try await model.apiClient().groupChat(before: before)
+            guard context == loadContext else { return }
+            let visibleIDs = Set(timelineTracking.visibleIDs)
+            restoredAnchor = history.rows.first { visibleIDs.contains($0.id) }?.id
+            history = History(pages: history.pages + [page])
+        } catch {
+            if context == loadContext { model.present(error) }
+        }
+    }
+
+    private func openConversation(jobID: String, sessionID: String, inSeparatePage: Bool = false) async {
+        guard !isOpeningConversation else { return }
+        let context = loadContext
+        isOpeningConversation = true
+        defer { isOpeningConversation = false }
+        do {
+            let detail = try await model.jobDetail(id: jobID)
+            guard loadContext == context else { return }
+            if inSeparatePage {
+                quartetDismissKeyboard()
+                sessionPage = GroupChatSessionPage(id: sessionID, detail: detail)
+            } else {
+                onOpen(ChatRoute(summary: detail.summary, targetSessionID: sessionID))
+            }
+        } catch {
+            if loadContext == context { model.present(error) }
+        }
+    }
+
+    private func stop(_ row: GroupChatMessage) async {
+        let context = loadContext
+        do {
+            try await model.stopJob(id: row.jobId)
+            if loadContext == context { await refresh(context) }
+        } catch {
+            if loadContext == context { model.present(error) }
+        }
+    }
+
+    private func continueQueue(_ row: GroupChatMessage) async {
+        let context = loadContext
+        do {
+            _ = try await model.apiClient().continueMessageQueue(jobID: row.jobId)
+            if loadContext == context { await refresh(context) }
+        } catch {
+            if loadContext == context { model.present(error) }
+        }
+    }
+
+    private func send() async {
+        guard canSend, !sendDisabled else { return }
+        let directory = workdir ?? ""
+        let currentReply = reply
+        let historyAgentID = agentID
+        let newSessionAgentID = currentReply == nil ? target?.id : nil
+        let currentProvider = provider
+        if currentReply == nil, newSessionAgentID == nil, targetID == nil {
+            model.present(APIError(summary: "Agent 不可用", detail: "请在设置中选择主 Agent，或用 @ 选择本次对话的 Agent。".localizedForApp))
+            return
+        }
+        if currentReply == nil, newSessionAgentID == nil || currentProvider == nil || !jobEnabled || directory.isEmpty {
+            model.present(APIError(summary: "Agent 不可用", detail: "当前 Agent 缺少可用的工作目录或 AI 提供商。".localizedForApp))
+            return
+        }
+        guard ChatFileReference.paths(draft).allSatisfy({ !directory.isEmpty && $0.hasPrefix(directory.hasSuffix("/") ? directory : directory + "/") }) else {
+            model.present(APIError(summary: "请重新引用文件", detail: directory))
+            return
+        }
+
+        let generation = loadContext.generation
+        let chosenModel = selectedModel
+        let chosenThought = selectedThought
+        let pendingUploads = uploads
+        let content = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        isSending = true
+        defer { isSending = false }
+        do {
+            let client = try model.apiClient()
+            var images: [String] = []
+            var files: [FileAttachment] = []
+            for upload in pendingUploads {
+                let file: FileAttachment
+                if let existing = uploaded[upload.id] { file = existing } else {
+                    file = try await client.uploadFile(data: upload.data, filename: upload.filename, mimeType: upload.mimeType)
+                    guard generation == loadContext.generation else { return }
+                    uploaded[upload.id] = file
+                }
+                if upload.isImage { images.append(file.path) } else { files.append(file) }
+            }
+            let payload = SendPayload(
+                agentID: newSessionAgentID, workdir: directory, jobID: currentReply?.jobId, sessionID: currentReply?.sessionId,
+                provider: currentReply == nil ? currentProvider?.id : nil,
+                model: currentReply == nil ? chosenModel : nil,
+                thought: currentReply == nil ? chosenThought : nil,
+                content: content, imagePaths: images, files: files, replyTo: currentReply?.referenceID,
+                quote: currentReply.map { String(ChatFileReference.display($0.content).unicodeScalars.prefix(500)) }
+            )
+            if intent?.payload != payload {
+                intent = SendIntent(payload: payload, id: UUID().uuidString.lowercased(), timestamp: Int64(Date().timeIntervalSince1970 * 1000))
+            }
+            guard let intent else { return }
+            let jobID: String
+            if let existing = payload.jobID {
+                jobID = existing
+            } else if let agent = payload.agentID, let provider = payload.provider {
+                jobID = try await model.createJob(request: CreateJobRequest(
+                    modelId: payload.model ?? "", aiProviderType: provider, acpThoughtLevel: payload.thought,
+                    workdir: payload.workdir, agentId: agent, clientMessageId: intent.id, groupChat: true
+                ))
+            } else {
+                return
+            }
+            guard generation == loadContext.generation else { return }
+            let response = try await client.sendMessage(jobID: jobID, body: SendMessageRequest(
+                messages: [.init(id: intent.id, content: payload.content, timestamp: intent.timestamp,
+                                 imageUrls: payload.imagePaths, fileAttachments: payload.files,
+                                 replyTo: payload.replyTo, quote: payload.quote)],
+                modelId: payload.model, aiProviderType: payload.provider, sessionId: payload.sessionID,
+                clientMessageId: intent.id, acpThoughtLevel: payload.thought, bypassCommand: true
+            ))
+            guard generation == loadContext.generation else { return }
+            guard response.clientMessageId == intent.id, response.messageState != "deleted" else {
+                throw APIError(summary: "发送失败", detail: "POST /api/v1/job/\(jobID)/message\n\(String(reflecting: response))")
+            }
+            self.intent = nil
+            isNearBottom = true
+            draft = ""
+            resetTarget()
+            uploads = []
+            uploaded = [:]
+            do {
+                try model.recordSentMessage(content, attachments: pendingUploads, agentID: historyAgentID)
+            } catch {
+                model.present(error)
+            }
+            await refresh(loadContext)
+        } catch {
+            if generation == loadContext.generation { model.present(error) }
+        }
+    }
+}
+
+private struct GroupChatReplyContent<FooterActions: View>: View {
+    let row: GroupChatMessage
+    let width: CGFloat
+    let onBrowse: () -> Void
+    @ViewBuilder let footerActions: () -> FooterActions
+    @State private var showsProcess = false
+    @State private var openToolGroups: Set<String> = []
+    @State private var openToolCalls: Set<String> = []
+
+    private var messages: [ChatMessage] {
+        var messages = (row.activity ?? []).map { activity in
+            let id = "\(row.id):\(activity.kind):\(activity.id)"
+            let timestamp = activity.startedAt ?? row.timestamp
+            if activity.kind == "tool" {
+                let status = ChatMessage.ToolStatus(serverValue: activity.toolCallStatus)
+                var tool = ChatMessage(
+                    id: id, kind: .tool, content: activity.content, detail: nil,
+                    isFinished: status != .processing, isFailed: status == .error, timestamp: timestamp,
+                    finishedAt: activity.finishedAt, toolCallID: activity.id,
+                    toolName: activity.toolCallName == "undefined" ? nil : activity.toolCallName,
+                    toolArguments: activity.toolCallArgs, toolStatus: status, placeholderReason: activity.placeholderReason
+                )
+                tool.toolStartedAt = activity.startedAt
+                return tool
+            }
+            return ChatMessage(
+                id: id, kind: .thought, content: activity.content, detail: nil, isFinished: activity.inProgress != true,
+                isFailed: false, timestamp: timestamp, finishedAt: activity.finishedAt, thinkingStartedAt: activity.startedAt
+            )
+        }
+        messages.append(answer)
+        return messages
+    }
+
+    private var answer: ChatMessage {
+        var message = ChatMessage(
+            id: row.id + ":answer", kind: .assistant, content: row.content, detail: nil,
+            isFinished: row.replying != true, isFailed: false,
+            timestamp: row.timestamp, finishedAt: row.finishedAt, roundUsage: row.roundUsage
+        )
+        if row.state == "streaming" || row.finishedAt != nil {
+            message.roundStartedAt = row.startedAt
+            message.roundFinishedAt = row.finishedAt
+        }
+        return message
+    }
+
+    var body: some View {
+        let answer = answer
+        let messages = messages
+        let isRunning = row.state == "streaming"
+        let timeline = ChatTimelineRow.project(
+            messages, openProcesses: showsProcess ? Set(messages.map(\.id)) : [],
+            hasUnloadedEarlier: false, isRunning: isRunning, activeRoundStartedAt: row.startedAt ?? row.timestamp
+        )
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(timeline.rows) { entry in
+                switch entry {
+                case .message(let message, let showThinking, let showReplyFooter):
+                    if message.id != answer.id {
+                        ChatBubble(
+                            message: message, showThinking: showThinking,
+                            showReplyFooter: showReplyFooter, contentWidth: width
+                        )
+                        .equatable()
+                    }
+                case .tools(let messages):
+                    ToolActivityGroup(messages: messages, openGroups: $openToolGroups, openCalls: $openToolCalls)
+                case .process(let process, let expanded):
+                    ReplyProcessDisclosure(process: process, expanded: expanded) {
+                        onBrowse()
+                        showsProcess.toggle()
+                    }
+                case .provider:
+                    EmptyView()
+                }
+            }
+            if isRunning && !timeline.hasLiveProcess && (row.content.isEmpty || row.replying != true) {
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.small)
+                    Text(timeline.phase?.title ?? ChatReplyProcess.Phase.waiting.title)
+                }
+                .font(.chat(.control))
+                .foregroundStyle(QuartetTheme.secondaryText)
+            }
+            AssistantMessageCard(message: answer, showThinking: false, showsFooterWithoutBody: true) {
+                footerActions()
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}

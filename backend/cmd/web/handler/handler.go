@@ -41,39 +41,38 @@ import (
 	"github.com/fanlv/quartet/backend/services/usagestats"
 	"github.com/fanlv/quartet/backend/services/userinput"
 	"github.com/fanlv/quartet/backend/services/wechatoutbox"
-	"github.com/fanlv/quartet/backend/services/workspace"
 	"github.com/fanlv/quartet/backend/types/model"
 )
 
-// workspaceRootsProvider returns trusted workspace workdirs that should be
+// agentRootsProvider returns trusted agent workdirs that should be
 // treated as additional allowlist roots for file RW endpoints.
 //
-// It is wired by NewHandler (from workspace service state) but is also
+// It is wired by NewHandler (from agent service state) but is also
 // overridden by tests.
-type workspaceRootsProviderFn func() []string
+type agentRootsProviderFn func() []string
 
-var workspaceRootsProvider atomic.Value // stores workspaceRootsProviderFn
+var agentRootsProvider atomic.Value // stores agentRootsProviderFn
 
 func init() {
-	workspaceRootsProvider.Store(workspaceRootsProviderFn(func() []string { return nil }))
+	agentRootsProvider.Store(agentRootsProviderFn(func() []string { return nil }))
 }
 
-func SetWorkspaceRootsProvider(provider func() []string) {
+func SetAgentRootsProvider(provider func() []string) {
 	if provider == nil {
 		provider = func() []string { return nil }
 	}
-	workspaceRootsProvider.Store(workspaceRootsProviderFn(provider))
+	agentRootsProvider.Store(agentRootsProviderFn(provider))
 }
 
-func workspaceRoots() []string {
-	fn, _ := workspaceRootsProvider.Load().(workspaceRootsProviderFn)
+func agentRoots() []string {
+	fn, _ := agentRootsProvider.Load().(agentRootsProviderFn)
 	if fn == nil {
 		return nil
 	}
 	return fn()
 }
 
-type cachedWorkspaceRoots struct {
+type cachedAgentRoots struct {
 	revision uint64
 	roots    []string
 }
@@ -129,10 +128,10 @@ type Handler struct {
 	jobService               job.Service
 	messagePresetService     messagepreset.Service
 	fileShareService         fileshare.Service
-	recentDirsService        workspace.RecentDirsService
+	recentDirsService        agent.RecentDirsService
 	userInputService         userinput.Service
 	transcriptStore          session.TranscriptStore
-	workspaceService         workspace.Service
+	agentService             agent.Catalog
 	agents                   *agent.Service
 	scheduleDefinitions      repository.ScheduleRepo
 	timers                   *schedule.TimerManager
@@ -211,16 +210,11 @@ func NewHandlerForStartupCheck(ctx context.Context) (*Handler, error) {
 }
 
 func newHandler(ctx context.Context, startupCheck bool) (*Handler, error) {
-	authSvc, err := auth.NewService()
-	if err != nil {
-		return nil, fmt.Errorf("initialize auth service: %w", err)
-	}
-
 	aiProviderCatalog, err := catalog.NewService()
 	if err != nil {
 		return nil, err
 	}
-	agents, err := agent.NewService(ctx, workspace.DefaultWorkdir(), func(ctx context.Context, id string) (string, error) {
+	agents, err := agent.NewService(ctx, func(ctx context.Context, id string) (string, error) {
 		provider, found, err := aiProviderCatalog.Resolve(ctx, id)
 		if err != nil {
 			return "", err
@@ -233,31 +227,41 @@ func newHandler(ctx context.Context, startupCheck bool) (*Handler, error) {
 	if err != nil {
 		return nil, fmt.Errorf("initialize Agents: %w", err)
 	}
-	wss := workspace.NewAgentBackedService(agents)
+	mainAgentID, _ := agents.MainAgentID()
+	if err := repository.MigrateAgentData(mainAgentID); err != nil {
+		return nil, fmt.Errorf("migrate Agent data: %w", err)
+	}
+	authSvc, err := auth.NewService()
+	if err != nil {
+		return nil, fmt.Errorf("initialize auth service: %w", err)
+	}
 
-	// Trust each user-created workspace's workdir as an additional file-
-	// handler root. Without this, a workspace whose workdir sits outside
+	// Trust each user-created agent's workdir as an additional file-
+	// handler root. Without this, a agent whose workdir sits outside
 	// LOCAL_MEMORY (e.g. a custom project directory) would get 403 when
 	// the UI tries to open its file browser or AGENTS.md editor.
 	//
 	// File endpoints call this on every request, so we cache the derived
-	// slice keyed on workspaceService.Revision() — the counter bumps on
-	// any state change, so callers see workspace mutations immediately
+	// slice keyed on agentService.Revision() — the counter bumps on
+	// any state change, so callers see agent mutations immediately
 	// while steady-state traffic avoids a RLock + map iterate + sort on
 	// each request.
-	var rootsCache atomic.Pointer[cachedWorkspaceRoots]
-	SetWorkspaceRootsProvider(func() []string {
-		rev := wss.Revision()
+	var rootsCache atomic.Pointer[cachedAgentRoots]
+	SetAgentRootsProvider(func() []string {
+		rev := agents.Revision()
 		if snap := rootsCache.Load(); snap != nil && snap.revision == rev {
 			return snap.roots
 		}
-		roots := wss.TrustedFileWorkspaceRoots()
+		roots, err := agents.LocalRoots()
+		if err != nil {
+			logger.Error("[Agent] load authorized directories: %v", err)
+		}
 		// Store under the rev we read BEFORE List(): if a mutation races in
 		// between, the cached snapshot may already be fresher than `rev`, but
 		// never stale relative to it. The next caller reads the new revision,
 		// sees a miss, and rebuilds — so the cache can at worst lag by one
 		// observed mutation, which is what we want.
-		rootsCache.Store(&cachedWorkspaceRoots{revision: rev, roots: roots})
+		rootsCache.Store(&cachedAgentRoots{revision: rev, roots: roots})
 		return roots
 	})
 
@@ -266,12 +270,12 @@ func newHandler(ctx context.Context, startupCheck bool) (*Handler, error) {
 		return nil, err
 	}
 
-	js, err := job.NewService(wss)
+	js, err := job.NewService()
 	if err != nil {
 		return nil, err
 	}
 
-	messagePresetSvc, err := messagepreset.NewService(wss)
+	messagePresetSvc, err := messagepreset.NewService(agents)
 	if err != nil {
 		return nil, err
 	}
@@ -287,8 +291,9 @@ func newHandler(ctx context.Context, startupCheck bool) (*Handler, error) {
 	if err != nil {
 		return nil, err
 	}
+	gs.SetAgentService(agents)
 
-	recentDirs, err := workspace.NewRecentDirsService()
+	recentDirs, err := agent.NewRecentDirsService()
 	if err != nil {
 		return nil, err
 	}
@@ -306,8 +311,8 @@ func newHandler(ctx context.Context, startupCheck bool) (*Handler, error) {
 		return nil, err
 	}
 
-	usageStats, err := usagestats.NewService(ctx, func(workspaceID string) string {
-		ws, ok := wss.Get(workspaceID)
+	usageStats, err := usagestats.NewService(ctx, func(agentID string) string {
+		ws, ok := agents.Find(agentID)
 		if !ok || ws == nil {
 			return ""
 		}
@@ -316,8 +321,8 @@ func newHandler(ctx context.Context, startupCheck bool) (*Handler, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := usageStats.BackfillWorkspaceNames(ctx); err != nil {
-		logger.Warnf(ctx, "[usagestats] backfill workspace names failed: %v", err)
+	if err := usageStats.BackfillAgentNames(ctx); err != nil {
+		logger.Warnf(ctx, "[usagestats] backfill agent names failed: %v", err)
 	}
 
 	var skillsSvc *skills.Service
@@ -340,7 +345,7 @@ func newHandler(ctx context.Context, startupCheck bool) (*Handler, error) {
 		recentDirsService:    recentDirs,
 		userInputService:     userinput.NewService(),
 		transcriptStore:      session.NewTranscriptStore(),
-		workspaceService:     wss,
+		agentService:         agents,
 		agents:               agents,
 		scheduleDefinitions:  scheduleDefinitions,
 		usageStats:           usageStats,
@@ -499,7 +504,7 @@ func reconcileInterruptedGraphRuns(ctx context.Context, gs graph.Service, js job
 			continue
 		}
 		scanned++
-		if err := gs.RegisterRunLocation(ctx, j.GraphRunID, j.WorkspaceID, j.ID); err != nil {
+		if err := gs.RegisterRunLocation(ctx, j.GraphRunID, j.AgentID, j.ID); err != nil {
 			logger.Warnf(ctx, "[graph] register run for startup recovery: jobId=%s runId=%s err=%v", j.ID, j.GraphRunID, err)
 			continue
 		}
@@ -713,7 +718,7 @@ func jobAllSessionIDs(j *model.Job) []string {
 // interactive messages; the idle eviction will clean it up later.
 func (h *Handler) releaseJobAIProviders(j *model.Job) {
 	for _, sid := range j.SessionIDs {
-		h.acpAIProviderService.Delete(j.WorkspaceID, j.ID, sid)
+		h.acpAIProviderService.Delete(j.AgentID, j.ID, sid)
 	}
 }
 
@@ -771,9 +776,9 @@ func (h *Handler) reloadSessionByID(sessionID string) (*model.Session, bool) {
 		if !sessionBelongsToJob(j, sessionID) {
 			continue
 		}
-		ss, err := h.getOrCreateSessionService(j.WorkspaceID, j.ID)
+		ss, err := h.getOrCreateSessionService(j.AgentID, j.ID)
 		if err != nil {
-			logger.Error("[reloadSessionByID] getOrCreateSessionService failed: %v, sessionId=%s, jobId=%s, wsId=%s", err, sessionID, j.ID, j.WorkspaceID)
+			logger.Error("[reloadSessionByID] getOrCreateSessionService failed: %v, sessionId=%s, jobId=%s, wsId=%s", err, sessionID, j.ID, j.AgentID)
 			return nil, false
 		}
 		if s, ok := ss.Get(sessionID); ok {

@@ -30,20 +30,143 @@ extension View {
 }
 
 struct ChatComposerInput: View {
+    @EnvironmentObject private var appModel: AppModel
     let placeholder: LocalizedStringKey
     @Binding var text: String
     let focus: FocusState<Bool>.Binding
     var identifier = "chat-composer"
+    var workdir: String?
+    @State private var results: [ChatFileMatch] = []
+    @State private var resolvedSearch: FileSearch?
+    @State private var searchError: Error?
+
+    private struct FileSearch: Equatable {
+        let source: String
+        let workdir: String
+        let keyword: String
+        let generation: UInt64
+    }
+
+    private var search: FileSearch? {
+        guard focus.wrappedValue, appModel.can("file.read"), let workdir, !workdir.isEmpty,
+              let token = text.split(whereSeparator: \.isWhitespace).last,
+              text.last?.isWhitespace == false, token.first == "#" else { return nil }
+        return FileSearch(source: text, workdir: workdir, keyword: String(token.dropFirst()), generation: appModel.currentConnectionGeneration)
+    }
 
     var body: some View {
-        TextField(placeholder, text: $text, prompt: Text(placeholder).foregroundColor(QuartetTheme.secondaryText), axis: .vertical)
-            .font(.chat(.reading))
-            .lineLimit(1...6)
-            .focused(focus)
-            .padding(.horizontal, 15)
-            .padding(.vertical, 14)
-            .frame(minHeight: 54, alignment: .topLeading)
-            .accessibilityIdentifier(identifier)
+        VStack(spacing: 0) {
+            if let search, resolvedSearch == search {
+                if let searchError {
+                    Button("查看完整错误") { appModel.present(searchError) }
+                        .accessibilityIdentifier("\(identifier)-files-error")
+                } else if !results.isEmpty {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 0) {
+                            ForEach(results) { file in
+                                Button {
+                                    guard self.search == search else { return }
+                                    text = String(text.dropLast(search.keyword.count + 1)) + ChatFileReference.link(for: file) + " "
+                                } label: {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text("#\(file.name)").font(.chat(.reading))
+                                        Text(file.dir).font(.chat(.detail)).foregroundStyle(QuartetTheme.secondaryText)
+                                    }
+                                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityIdentifier("\(identifier)-file-\(file.path)")
+                            }
+                        }
+                        .padding(.horizontal, 15)
+                    }
+                    .frame(maxHeight: 160)
+                }
+            }
+            TextField(placeholder, text: Binding(
+                get: { ChatFileReference.display(text) },
+                set: { text = ChatFileReference.edit(text, display: $0) }
+            ), prompt: Text(placeholder).foregroundColor(QuartetTheme.secondaryText), axis: .vertical)
+                .font(.chat(.reading))
+                .lineLimit(1...6)
+                .focused(focus)
+                .padding(.horizontal, 15)
+                .padding(.vertical, 14)
+                .frame(minHeight: 54, alignment: .topLeading)
+                .accessibilityIdentifier(identifier)
+        }
+        .task(id: search) {
+            guard let search else { return }
+            do {
+                try await Task.sleep(for: .milliseconds(200))
+                let files = try await appModel.apiClient().searchChatFiles(keyword: search.keyword, workdir: search.workdir)
+                guard !Task.isCancelled, self.search == search else { return }
+                results = files
+                searchError = nil
+                resolvedSearch = search
+            } catch {
+                guard !Task.isCancelled, self.search == search else { return }
+                searchError = error
+                resolvedSearch = search
+            }
+        }
+    }
+}
+
+@MainActor
+enum ChatFileReference {
+    private static let pattern = /\[([#@](?:\\.|[^\[\]\\\n])*)\]\(file:\/\/(\/[^\s()]+)\)/
+
+    static func link(for file: ChatFileMatch) -> String {
+        let label = file.name.replacingOccurrences(of: #"([\\`*_[\]<>~&])"#, with: #"\\$1"#, options: .regularExpression)
+        var allowed = CharacterSet.urlPathAllowed
+        allowed.remove(charactersIn: "%()#?")
+        let path = file.path.addingPercentEncoding(withAllowedCharacters: allowed) ?? file.path
+        return "[#\(label)](file://\(path))"
+    }
+
+    private static func projection(_ source: String) -> (display: String, replacements: [(Range<Int>, String)]) {
+        var display = ""
+        var replacements: [(Range<Int>, String)] = []
+        var end = source.startIndex
+        for match in source.matches(of: pattern) {
+            display += source[end..<match.range.lowerBound]
+            let label = "#" + match.1.dropFirst().replacingOccurrences(of: #"\\(.)"#, with: "$1", options: .regularExpression)
+            replacements.append((display.count..<(display.count + label.count), String(match.0)))
+            display += label
+            end = match.range.upperBound
+        }
+        display += source[end...]
+        return (display, replacements)
+    }
+
+    static func display(_ source: String) -> String { projection(source).display }
+
+    static func paths(_ source: String) -> [String] {
+        source.matches(of: pattern).compactMap { $0.2.removingPercentEncoding }
+    }
+
+    static func edit(_ source: String, display: String) -> String {
+        let old = projection(source)
+        guard old.display != display else { return source }
+        let previous = Array(old.display)
+        let next = Array(display)
+        var prefix = 0
+        while prefix < min(previous.count, next.count), previous[prefix] == next[prefix] { prefix += 1 }
+        var suffix = 0
+        while suffix < min(previous.count, next.count) - prefix,
+              previous[previous.count - 1 - suffix] == next[next.count - 1 - suffix] { suffix += 1 }
+        var result = next.map(String.init)
+        for (range, link) in old.replacements.reversed() {
+            if range.upperBound <= prefix {
+                result.replaceSubrange(range, with: [link])
+            } else if range.lowerBound >= previous.count - suffix {
+                let shift = next.count - previous.count
+                result.replaceSubrange((range.lowerBound + shift)..<(range.upperBound + shift), with: [link])
+            }
+        }
+        return result.joined()
     }
 }
 
@@ -94,55 +217,45 @@ struct ChatComposerSendControls<Send: View>: View {
     }
 }
 
-struct ChatComposerAttachmentButton: View {
-    let hasAttachments: Bool
-    let dismissKeyboard: () -> Void
-    let onPhotoLibrary: () -> Void
-    let onCamera: () -> Void
-    let onFile: () -> Void
-    var identifier = "chat-attachment-menu"
-
-    @State private var isPresented = false
+struct ChatComposerHistoryButton: View {
+    var identifier = "chat-message-history"
+    let action: () -> Void
 
     var body: some View {
-        Button {
-            dismissKeyboard()
-            isPresented = true
-        } label: {
-            ChatComposerActionIcon(
-                icon: "plus",
-                foreground: hasAttachments ? QuartetTheme.accent : QuartetTheme.secondaryText,
-                weight: .bold
-            )
+        Button(action: action) {
+            ChatComposerActionIcon(icon: "clock.arrow.circlepath")
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("更多附件来源")
+        .accessibilityLabel("预置消息与历史")
+        .accessibilityHint("打开后可从分组列表中选择")
         .accessibilityIdentifier(identifier)
-        .popover(isPresented: $isPresented, attachmentAnchor: .rect(.bounds), arrowEdge: .bottom) {
-            AttachmentSourcePopover(
-                onPhotoLibrary: { select(onPhotoLibrary) },
-                onCamera: { select(onCamera) },
-                onFile: { select(onFile) }
-            )
-        }
     }
+}
 
-    private func select(_ action: @escaping () -> Void) {
-        isPresented = false
-        Task { @MainActor in
-            await Task.yield()
-            action()
+enum ChatLaunchConfigurationPicker: String, Identifiable {
+    case aiProvider
+    case model
+    case thoughtLevel
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .aiProvider: "选择 AI 提供商"
+        case .model: "选择模型"
+        case .thoughtLevel: "选择思考等级"
         }
     }
 }
 
-struct ChatComposerWorkspaceFooter: View {
-    @Environment(\.conversationWorkspacePickerRequest) private var workspacePickerRequest
+struct ChatComposerAgentFooter: View {
+    @Environment(\.conversationAgentPickerRequest) private var agentPickerRequest
 
-    let workspaceID: String?
+    let agentID: String?
     let name: String?
     let workdir: String?
     var avatarUrl: String?
+    var color: String? = nil
     var gitBranch = ""
     let dismissKeyboard: () -> Void
 
@@ -159,7 +272,7 @@ struct ChatComposerWorkspaceFooter: View {
         VStack(spacing: 0) {
             Divider()
                 .overlay(QuartetTheme.divider.opacity(0.7))
-            workspaceButton
+            agentButton
         }
     }
 
@@ -173,19 +286,19 @@ struct ChatComposerWorkspaceFooter: View {
         return "\(leadingSlash)\(first)/.../\(last)"
     }
 
-    private var workspaceButton: some View {
+    private var agentButton: some View {
         Button {
             dismissKeyboard()
-            if let workspacePickerRequest {
-                workspacePickerRequest.wrappedValue = ConversationWorkspacePickerRequest(selectedWorkspaceID: workspaceID)
+            if let agentPickerRequest {
+                agentPickerRequest.wrappedValue = ConversationAgentPickerRequest(selectedAgentID: agentID)
             } else {
                 showsPath = true
             }
         } label: {
             ViewThatFits(in: .horizontal) {
-                workspaceFooterLine(path: path ?? "未设置本机目录".localizedForApp)
+                agentFooterLine(path: path ?? "未设置本机目录".localizedForApp)
                     .fixedSize(horizontal: true, vertical: false)
-                workspaceFooterLine(path: abbreviatedPath)
+                agentFooterLine(path: abbreviatedPath)
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 7)
@@ -193,13 +306,13 @@ struct ChatComposerWorkspaceFooter: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(workspacePickerRequest == nil && path == nil)
+        .disabled(agentPickerRequest == nil && path == nil)
         .accessibilityLabel(AppLanguage.localizedFormat("Agent，当前为%@", name ?? "—"))
         .accessibilityValue([path ?? "", gitBranch].filter { !$0.isEmpty }.joined(separator: ", "))
         .accessibilityHint(
-            (workspacePickerRequest == nil ? "轻点查看完整路径" : "点按选择其他 Agent").localizedForApp
+            (agentPickerRequest == nil ? "轻点查看完整路径" : "点按选择其他 Agent").localizedForApp
         )
-        .accessibilityIdentifier("workspace-footer")
+        .accessibilityIdentifier("agent-footer")
         .popover(
             isPresented: $showsPath,
             attachmentAnchor: .rect(.bounds),
@@ -214,7 +327,7 @@ struct ChatComposerWorkspaceFooter: View {
                     .foregroundStyle(QuartetTheme.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
-                    .accessibilityIdentifier("workspace-full-path")
+                    .accessibilityIdentifier("agent-full-path")
             }
             .padding(12)
             .frame(width: 300, alignment: .leading)
@@ -224,9 +337,9 @@ struct ChatComposerWorkspaceFooter: View {
         }
     }
 
-    private func workspaceFooterLine(path: String) -> some View {
+    private func agentFooterLine(path: String) -> some View {
         HStack(spacing: 6) {
-            AgentAvatarView(name: name ?? "", url: avatarUrl, tint: QuartetTheme.workspaceTint(workspaceID), size: 20)
+            AgentAvatarView(name: name ?? "", url: avatarUrl, tint: QuartetTheme.agentTint(agentID ?? "", color: color), size: 20)
             Text(name ?? "—")
                 .font(.chat(.detail, weight: .semibold))
                 .foregroundStyle(QuartetTheme.primaryText)
@@ -247,7 +360,7 @@ struct ChatComposerWorkspaceFooter: View {
                     .frame(minHeight: 22)
                     .background(QuartetTheme.accent.opacity(0.1), in: Capsule())
             }
-            if workspacePickerRequest != nil {
+            if agentPickerRequest != nil {
                 Image(systemName: "chevron.down")
                     .font(.chat(.compact, weight: .bold))
                     .foregroundStyle(QuartetTheme.secondaryText)
@@ -321,7 +434,9 @@ struct ChatComposerTokenChip: View {
         ComposerMetadataChip(icon: tokenCountSourceIcon, text: tokenCountLabel, accessibilityLabel: tokenCountAccessibilityLabel)
     }
 
-    private var tokenCountLabel: String { "Tokens: \(Self.compactCount(totalTokens))" }
+    private var tokenCountLabel: String {
+        AppLanguage.localizedFormat("Tokens: %@", AIProviderUsageFormat.compactTokenCount(totalTokens))
+    }
     private var tokenCountSourceIcon: String { tokenUsageEstimated ? "desktopcomputer" : "cloud" }
     private var tokenCountAccessibilityLabel: String {
         String(
@@ -330,13 +445,6 @@ struct ChatComposerTokenChip: View {
             Int64(totalTokens),
             (tokenUsageEstimated ? "本地估算" : "厂商上报").localizedForApp
         )
-    }
-
-    private static func compactCount(_ value: Int) -> String {
-        guard value > 0 else { return "0" }
-        guard value >= 1_000 else { return String(value) }
-        guard value >= 1_000_000 else { return String(format: "%.2fK", Double(value) / 1_000) }
-        return String(format: "%.2fM", Double(value) / 1_000_000)
     }
 }
 
@@ -1092,6 +1200,8 @@ struct AIProviderUsageStrip: View {
 
     let command: String
     let displayName: String
+    var showsPercentages = false
+    var refreshKey: Int64? = nil
 
     @State private var usage: AIProviderUsageResponse?
     @State private var version = ""
@@ -1104,11 +1214,11 @@ struct AIProviderUsageStrip: View {
     }
 
     private var identity: String {
-        "\(appModel.serverAddress):\(provider?.rawValue ?? "version"):\(command):\(provider == .codex ? appModel.codexAccountGeneration : 0)"
+        "\(appModel.serverAddress):\(provider?.rawValue ?? "version"):\(command):\(provider == .codex ? appModel.codexAccountGeneration : 0):\(refreshKey ?? 0)"
     }
 
     var body: some View {
-        let layout = provider == .codex
+        let layout = provider == .codex || showsPercentages
             ? AnyLayout(WrappingHStack(spacing: 5, rowAlignment: .center))
             : AnyLayout(HStackLayout(spacing: 5))
         layout {
@@ -1209,7 +1319,7 @@ struct AIProviderUsageStrip: View {
                     .font(.chat(.compact))
                     .foregroundStyle(QuartetTheme.secondaryText)
             }
-            CodexUsageIndicators(usage: value, identifierPrefix: "chat-codex", spendIdentifier: "chat-codex-spend-limit")
+            CodexUsageIndicators(usage: value, identifierPrefix: "chat-codex", spendIdentifier: "chat-codex-spend-limit", showsPercentages: showsPercentages)
         }
     }
 
@@ -1526,19 +1636,23 @@ struct AIProviderUsageStrip: View {
 
     private func usageRing(label: String, percent: Double, color: Color, detail value: AIProviderUsageDetail) -> some View {
         Button { detail = value } label: {
-            ZStack {
-                Circle()
-                    .stroke(QuartetTheme.divider, lineWidth: 3)
-                Circle()
-                    .trim(from: 0, to: min(max(percent, 0), 100) / 100)
-                    .stroke(color, style: StrokeStyle(lineWidth: 3, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                Text(label)
-                    .font(.chat(.compact, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(color)
-                    .minimumScaleFactor(0.7)
+            HStack(spacing: 4) {
+                UsageRing(percent: percent, color: color, diameter: 22) {
+                    Text(label)
+                        .font(.chat(.compact, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(color)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                }
+                if showsPercentages {
+                    Text(AIProviderUsageFormat.percent(percent, locale: locale))
+                        .font(.chat(.compact))
+                        .foregroundStyle(QuartetTheme.secondaryText)
+                        .monospacedDigit()
+                }
             }
-            .frame(width: 22, height: 22)
+            .frame(minWidth: showsPercentages ? 44 : nil, minHeight: showsPercentages ? 44 : nil)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel("\(value.title)，\(value.lines.joined(separator: "，"))")

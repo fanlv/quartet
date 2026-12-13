@@ -10,30 +10,30 @@ import (
 	"github.com/cloudwego/hertz/pkg/common/config"
 	"github.com/cloudwego/hertz/pkg/common/ut"
 	"github.com/cloudwego/hertz/pkg/route"
+	"github.com/fanlv/quartet/backend/services/agent"
 	jobsvc "github.com/fanlv/quartet/backend/services/job"
-	"github.com/fanlv/quartet/backend/services/workspace"
 	"github.com/fanlv/quartet/backend/types/model"
 )
 
-type createJobWorkspaceService struct {
-	workspace.Service
-	workspace *model.Workspace
+type createJobAgentService struct {
+	agent.Catalog
+	agent *model.AgentSummary
 }
 
-func (s *createJobWorkspaceService) Get(id string) (*model.Workspace, bool) {
-	if s.workspace == nil || s.workspace.ID != id {
+func (s *createJobAgentService) Find(id string) (*model.AgentSummary, bool) {
+	if s.agent == nil || s.agent.ID != id {
 		return nil, false
 	}
-	copy := *s.workspace
+	copy := *s.agent
 	return &copy, true
 }
 
-func (s *createJobWorkspaceService) List() []*model.Workspace {
-	if s.workspace == nil {
+func (s *createJobAgentService) Summaries() []*model.AgentSummary {
+	if s.agent == nil {
 		return nil
 	}
-	copy := *s.workspace
-	return []*model.Workspace{&copy}
+	copy := *s.agent
+	return []*model.AgentSummary{&copy}
 }
 
 type captureCreateJobService struct {
@@ -47,21 +47,21 @@ func (s *captureCreateJobService) Create(job *model.Job) error {
 }
 
 type createJobRecentDirsService struct {
-	workspace.RecentDirsService
+	agent.RecentDirsService
 }
 
 func (createJobRecentDirsService) Add(context.Context, string) error { return nil }
 
 func TestJobCreateHTTPIdempotency(t *testing.T) {
 	t.Setenv("LOCAL_MEMORY", t.TempDir())
-	ws := &model.Workspace{ID: "ws-1", Workdir: t.TempDir()}
-	workspaces := &createJobWorkspaceService{workspace: ws}
-	jobs, err := jobsvc.NewService(workspaces)
+	ws := &model.AgentSummary{ID: "agent-1", Workdir: t.TempDir()}
+	agents := &createJobAgentService{agent: ws}
+	jobs, err := jobsvc.NewService()
 	if err != nil {
 		t.Fatalf("job.NewService: %v", err)
 	}
 	h := &Handler{
-		workspaceService:  workspaces,
+		agentService:      agents,
 		jobService:        jobs,
 		recentDirsService: createJobRecentDirsService{},
 	}
@@ -72,7 +72,7 @@ func TestJobCreateHTTPIdempotency(t *testing.T) {
 		AIProviderType:  "claude",
 		ModelID:         "sonnet",
 		Mode:            model.JobModeInteractive,
-		WorkspaceID:     ws.ID,
+		AgentID:         ws.ID,
 		Workdir:         ws.Workdir,
 	}
 	perform := func(req model.CreateJobRequest, wantStatus int) []byte {
@@ -109,7 +109,7 @@ func TestJobCreateHTTPIdempotency(t *testing.T) {
 
 	req.ModelID = "opus"
 	perform(req, http.StatusConflict)
-	listed, _, _, _ := jobs.ListByWorkspacePaged(ws.ID, "", 10, false)
+	listed, _, _, _ := jobs.ListByAgentPaged(ws.ID, "", 10, false)
 	if len(listed) != 1 || listed[0].ID != jobID {
 		t.Fatalf("listed Jobs = %+v, want only %q", listed, jobID)
 	}
@@ -119,8 +119,8 @@ func TestCreateJobPersistsInitialInteractiveConfiguration(t *testing.T) {
 	workdir := t.TempDir()
 	jobService := &captureCreateJobService{}
 	h := &Handler{
-		workspaceService: &createJobWorkspaceService{workspace: &model.Workspace{
-			ID:      "ws-ios",
+		agentService: &createJobAgentService{agent: &model.AgentSummary{
+			ID:      "agent-ios",
 			Workdir: workdir,
 		}},
 		jobService:        jobService,
@@ -132,7 +132,7 @@ func TestCreateJobPersistsInitialInteractiveConfiguration(t *testing.T) {
 		ACPMode:         "plan",
 		ACPThoughtLevel: "high",
 		Mode:            model.JobModeInteractive,
-		WorkspaceID:     "ws-ios",
+		AgentID:         "agent-ios",
 		Workdir:         workdir,
 	}
 

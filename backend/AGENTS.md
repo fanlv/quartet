@@ -29,10 +29,10 @@
 
 | 路径 | 内容 |
 | --- | --- |
-| `quartet/config/` | 认证、Prompt、工作流、定时器和消息预设 |
-| `quartet/data/` | 设置、AI 提供商目录、工作区、Job、Session、上传、IM 和分享数据 |
+| `quartet/config/` | 认证、Agent 配置、Prompt、工作流、定时器和消息预设 |
+| `quartet/data/` | 设置、AI 提供商目录、Job、Session、上传、IM 和分享数据 |
 | `quartet/usage-stats/` | 按月分片的统计，仅支持当前 schema。同版本的内容迁移与写入、刷盘串行 |
-| `var/quartet/state/` | 会话、定时器审批和执行记录等持久运行状态 |
+| `var/quartet/state/` | Agent 本机目录、会话、定时器审批和执行记录等持久运行状态 |
 | `var/quartet/cache/` | 可重建缓存 |
 | `var/quartet/tmp/` | 进程临时文件 |
 
@@ -41,7 +41,7 @@
 
 ## HTTP API 与事件流
 
-- Quartet 面向个人电脑或可信环境。账号共享工作区和业务数据，RBAC 控制功能权限。
+- Quartet 面向个人电脑或可信环境。账号共享 Agent和业务数据，RBAC 控制功能权限。
 - 在 `backend/cmd/web/api.go` 的 `registerRoutes` 注册路由。`GET /api/v1/health`、`POST /api/v1/auth/init`、`POST /api/v1/auth/login` 无需会话。health 返回服务状态、构建时间、实例 ID 与认证状态。
 - 私有 API 使用 `quartet_session` Cookie。除 `GET`、`HEAD`、`OPTIONS` 外还需登录响应中的 `X-CSRF-Token`。新增私有路由使用 `permit(...)`，优先复用已有权限。权限定义、中文说明和依赖在 `backend/services/auth`。
 - 公共分享只开放 `GET` 读取及 SSE。Job 分享用 `shareTokenMiddleware` 校验 `shareToken`，`/api/v1/public/file-preview/*` 由 handler 校验独立的 `fileShareToken`。动作、版本及接受调用方 URL 的服务端代理走私有鉴权。

@@ -2,7 +2,7 @@ import Charts
 import SwiftUI
 
 enum StatsDisplayMode: String, CaseIterable, Identifiable {
-    case cost, tokens, duration, turns, tools, cache, workspaces
+    case cost, tokens, duration, turns, tools, cache, agents
 
     var id: String { rawValue }
 
@@ -14,7 +14,7 @@ enum StatsDisplayMode: String, CaseIterable, Identifiable {
         case .turns: "Turn"
         case .tools: "工具调用"
         case .cache: "缓存"
-        case .workspaces: "工作区"
+        case .agents: "Agent"
         }
     }
 

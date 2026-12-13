@@ -118,39 +118,44 @@ export function GeneralSettings({ onSettingsChanged }: GeneralSettingsProps) {
       <section className="settings-section">
         <h3 className="settings-section-title">{t('settings.general.sectionTitle')}</h3>
 
-        <div className="settings-form-group">
-          <label className="settings-label">{t('settings.general.language')}</label>
-          <select
-            className="settings-input"
-            value={i18n.language.startsWith('zh') ? 'zh' : 'en'}
-            onChange={(e) => void handleLanguageChange(e.target.value)}
-            data-testid="settings-language-select"
-          >
-            <option value="en">English</option>
-            <option value="zh">中文</option>
-          </select>
-          <span className="settings-switch-desc">
-            {t('settings.general.languageDesc')}
-          </span>
+        <div className="form-fields general-options">
+          <div>
+            <label htmlFor="general-language" className="settings-label">{t('settings.general.language')}</label>
+            <select
+              id="general-language"
+              className="settings-input"
+              value={i18n.language.startsWith('zh') ? 'zh' : 'en'}
+              onChange={(e) => void handleLanguageChange(e.target.value)}
+              data-testid="settings-language-select"
+            >
+              <option value="en">English</option>
+              <option value="zh">中文</option>
+            </select>
+            <span className="settings-switch-desc">
+              {t('settings.general.languageDesc')}
+            </span>
+          </div>
+
+          <div>
+            <label htmlFor="general-avatar" className="settings-label">{t('settings.general.avatar')}</label>
+            <input
+              id="general-avatar" aria-describedby="general-avatar-hint"
+              type="text"
+              className="settings-input"
+              value={avatarUrl}
+              onChange={(e) => setAvatarUrl(e.target.value)}
+              placeholder="https://example.com/avatar.png"
+            />
+            <span className="settings-switch-desc" id="general-avatar-hint">
+              {t('settings.general.avatarDesc')}
+            </span>
+          </div>
         </div>
 
         <div className="settings-form-group">
-          <label className="settings-label">{t('settings.general.avatar')}</label>
-          <input
-            type="text"
-            className="settings-input"
-            value={avatarUrl}
-            onChange={(e) => setAvatarUrl(e.target.value)}
-            placeholder="https://example.com/avatar.png"
-          />
-          <span className="settings-switch-desc">
-            {t('settings.general.avatarDesc')}
-          </span>
-        </div>
-
-        <div className="settings-form-group">
-          <label className="settings-label">{t('settings.general.endHookScript')}</label>
+          <label htmlFor="general-endHookScript" className="settings-label">{t('settings.general.endHookScript')}</label>
           <textarea
+            id="general-endHookScript"
             className="settings-input"
             value={endHookScript}
             onChange={(e) => setEndHookScript(e.target.value)}
@@ -198,11 +203,9 @@ export function GeneralSettings({ onSettingsChanged }: GeneralSettingsProps) {
             </div>
           </div>
         </div>
-      </section>
 
-      <section className="settings-section">
         {message && (
-          <div className={`settings-message ${message.type}`}>
+          <div className={`settings-message ${message.type}`} role={message.type === 'error' ? 'alert' : 'status'}>
             {message.text}
           </div>
         )}

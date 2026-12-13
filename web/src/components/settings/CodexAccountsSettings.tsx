@@ -459,11 +459,11 @@ export function CodexAccountsSettings({ onChanged }: { onChanged?: () => void })
   const accountDetails = form && <>
     <label>
       {label('name')}{importing && ` ${label('optional')}`}
-      <input autoFocus={!importing} required={!importing} value={form.name} disabled={busy}
+      <input className="form-control" autoFocus={!importing} required={!importing} value={form.name} disabled={busy}
         placeholder={importing ? label('defaultNameHint') : undefined}
         onChange={(event) => setForm({ ...form, name: event.target.value })} />
     </label>
-    <label>{label('note')}<textarea value={form.note} disabled={busy} onChange={(event) => setForm({ ...form, note: event.target.value })} /></label>
+    <label>{label('note')}<textarea className="form-control" rows={3} value={form.note} disabled={busy} onChange={(event) => setForm({ ...form, note: event.target.value })} /></label>
   </>;
 
   const savedAccounts = [...(data?.accounts ?? [])].sort((left, right) =>

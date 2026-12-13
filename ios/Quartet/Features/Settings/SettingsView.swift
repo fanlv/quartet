@@ -19,7 +19,7 @@ struct SettingsView: View {
                 if model.can("ai-provider.read") {
                     aiProviderSection
                 }
-                workspaceResourcesSection
+                agentResourcesSection
                 if model.can("system.manage") {
                     systemSection
                 }
@@ -184,23 +184,22 @@ struct SettingsView: View {
     }
 
     @ViewBuilder
-    private var workspaceResourcesSection: some View {
-        let canReadWorkspaces = model.can("workspace.read")
-        let canReadAgents = model.can("config.read")
-        let canReadPresets = canReadWorkspaces || model.can("config.read")
+    private var agentResourcesSection: some View {
+        let canReadAgentSettings = model.can("config.read")
+        let canReadPresets = model.can("message-presets.read") || canReadAgentSettings
         let canReadSkills = model.can("skills.read")
 
-        if canReadAgents || canReadPresets || canReadSkills {
+        if canReadAgentSettings || canReadPresets || canReadSkills {
             settingsSection("Agent 与资源") {
-                if canReadAgents {
+                if canReadAgentSettings {
                     settingsLink(
                         title: "Agent",
                         icon: "folder.badge.gearshape",
-                        identifier: "settings-workspaces"
-                    ) { WorkspaceSettingsView() }
+                        identifier: "settings-agents"
+                    ) { AgentSettingsView() }
                 }
                 if canReadPresets {
-                    if canReadAgents { settingsDivider }
+                    if canReadAgentSettings { settingsDivider }
                     settingsLink(
                         title: "预置消息",
                         icon: "text.bubble",

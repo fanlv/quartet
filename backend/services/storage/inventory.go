@@ -44,7 +44,7 @@ func managedLocations() []location {
 	return []location{
 		{CacheID, typepath.QuartetCacheDir},
 		{"configuration", typepath.QuartetConfigDir},
-		{TasksID, func() (string, error) { return typepath.LocalWorkspacesDir(), nil }},
+		{TasksID, func() (string, error) { return typepath.LocalJobsDir(), nil }},
 		{UploadsID, typepath.UploadsDir},
 		{PushMessagesID, typepath.PushMessagesDir},
 		{"im", func() (string, error) { return filepath.Dir(typepath.IMJobMappingDir()), nil }},
@@ -158,7 +158,7 @@ func dependencyScans(items []model.StorageItem) []func(context.Context) {
 		if realPath == "" {
 			continue
 		}
-		// The default workspace points at the user's home. Walking that
+		// The default agent points at the user's home. Walking that
 		// folder or its ancestors would include unrelated personal files.
 		if isBroadStoragePath(realPath, homes) {
 			item.PathOnly = true

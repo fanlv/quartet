@@ -66,7 +66,7 @@ func TestStartRunCapturesSnapshotContent(t *testing.T) {
 	runner := snapshotRunner{
 		models: map[string]string{"10": "model-ten"},
 	}
-	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{JobID: "job-1", Config: &cfg}, runner, nil)
+	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{AgentID: "agent-1", JobID: "job-1", Config: &cfg}, runner, nil)
 	if err != nil {
 		t.Fatalf("StartRun failed: %v", err)
 	}
@@ -124,7 +124,7 @@ func TestStartRunDegradedSnapshotDoesNotBlock(t *testing.T) {
 		Edges: []model.GraphEdge{edge("s_a", "s", "a"), edge("a_e", "a", "e")},
 	}
 	runner := snapshotRunner{models: map[string]string{}}
-	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{JobID: "job-1", Config: &cfg}, runner, nil)
+	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{AgentID: "agent-1", JobID: "job-1", Config: &cfg}, runner, nil)
 	if err != nil {
 		t.Fatalf("StartRun must not fail on missing model: %v", err)
 	}

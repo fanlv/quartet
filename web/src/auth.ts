@@ -27,8 +27,8 @@ let currentPrincipal: AuthPrincipal | null = null;
 export function setAuthPrincipal(principal: AuthPrincipal | null) {
   if (currentPrincipal?.user.id !== principal?.user.id ||
       currentPrincipal?.csrfToken !== principal?.csrfToken ||
-      currentPrincipal?.permissions.includes('workspace.read') !== principal?.permissions.includes('workspace.read')) {
-    setMessagePresetCacheUser(principal?.permissions.includes('workspace.read') ? principal.user.id : undefined);
+      currentPrincipal?.permissions.includes('message-presets.read') !== principal?.permissions.includes('message-presets.read')) {
+    setMessagePresetCacheUser(principal?.permissions.includes('message-presets.read') ? principal.user.id : undefined);
   }
   currentPrincipal = principal;
   window.dispatchEvent(new CustomEvent(AUTH_CHANGED_EVENT, { detail: principal }));

@@ -64,44 +64,49 @@ var (
 type Permission string
 
 const (
-	PermissionWorkspaceRead    Permission = "workspace.read"
-	PermissionWorkspaceWrite   Permission = "workspace.write"
-	PermissionJobRead          Permission = "job.read"
-	PermissionJobExecute       Permission = "job.execute"
-	PermissionJobManage        Permission = "job.manage"
-	PermissionJobShare         Permission = "job.share"
-	PermissionWorkflowRead     Permission = "workflow.read"
-	PermissionWorkflowWrite    Permission = "workflow.write"
-	PermissionWorkflowExecute  Permission = "workflow.execute"
-	PermissionScheduleRead     Permission = "schedule.read"
-	PermissionScheduleWrite    Permission = "schedule.write"
-	PermissionScheduleExecute  Permission = "schedule.execute"
-	PermissionFileRead         Permission = "file.read"
-	PermissionFileWrite        Permission = "file.write"
-	PermissionFileShare        Permission = "file.share"
-	PermissionTerminalOpen     Permission = "terminal.open"
-	PermissionAIProviderRead   Permission = "ai-provider.read"
-	PermissionAIProviderManage Permission = "ai-provider.manage"
-	PermissionConfigRead       Permission = "config.read"
-	PermissionConfigWrite      Permission = "config.write"
-	PermissionIMRead           Permission = "im.read"
-	PermissionIMManage         Permission = "im.manage"
-	PermissionIMSend           Permission = "im.send"
-	PermissionStatsRead        Permission = "stats.read"
-	PermissionLogsRead         Permission = "logs.read"
-	PermissionLogsManage       Permission = "logs.manage"
-	PermissionLogsReport       Permission = "logs.report"
-	PermissionSkillsRead       Permission = "skills.read"
-	PermissionSkillsManage     Permission = "skills.manage"
-	PermissionSystemManage     Permission = "system.manage"
-	PermissionUsersRead        Permission = "users.read"
-	PermissionUsersManage      Permission = "users.manage"
-	PermissionRolesRead        Permission = "roles.read"
-	PermissionRolesManage      Permission = "roles.manage"
+	PermissionAgentRead           Permission = "agent.read"
+	PermissionMessagePresetsRead  Permission = "message-presets.read"
+	PermissionMessagePresetsWrite Permission = "message-presets.write"
+	PermissionRecentDirsRead      Permission = "recent-dirs.read"
+	PermissionRecentDirsWrite     Permission = "recent-dirs.write"
+	PermissionJobRead             Permission = "job.read"
+	PermissionJobExecute          Permission = "job.execute"
+	PermissionJobManage           Permission = "job.manage"
+	PermissionJobShare            Permission = "job.share"
+	PermissionWorkflowRead        Permission = "workflow.read"
+	PermissionWorkflowWrite       Permission = "workflow.write"
+	PermissionWorkflowExecute     Permission = "workflow.execute"
+	PermissionScheduleRead        Permission = "schedule.read"
+	PermissionScheduleWrite       Permission = "schedule.write"
+	PermissionScheduleExecute     Permission = "schedule.execute"
+	PermissionFileRead            Permission = "file.read"
+	PermissionFileWrite           Permission = "file.write"
+	PermissionFileShare           Permission = "file.share"
+	PermissionTerminalOpen        Permission = "terminal.open"
+	PermissionAIProviderRead      Permission = "ai-provider.read"
+	PermissionAIProviderManage    Permission = "ai-provider.manage"
+	PermissionConfigRead          Permission = "config.read"
+	PermissionConfigWrite         Permission = "config.write"
+	PermissionIMRead              Permission = "im.read"
+	PermissionIMManage            Permission = "im.manage"
+	PermissionIMSend              Permission = "im.send"
+	PermissionStatsRead           Permission = "stats.read"
+	PermissionLogsRead            Permission = "logs.read"
+	PermissionLogsManage          Permission = "logs.manage"
+	PermissionLogsReport          Permission = "logs.report"
+	PermissionSkillsRead          Permission = "skills.read"
+	PermissionSkillsManage        Permission = "skills.manage"
+	PermissionSystemManage        Permission = "system.manage"
+	PermissionUsersRead           Permission = "users.read"
+	PermissionUsersManage         Permission = "users.manage"
+	PermissionRolesRead           Permission = "roles.read"
+	PermissionRolesManage         Permission = "roles.manage"
 )
 
 var permissionDescriptions = map[Permission]string{
-	PermissionWorkspaceRead: "查看工作空间和最近目录", PermissionWorkspaceWrite: "管理工作空间和最近目录",
+	PermissionAgentRead:          "查看 Agent 摘要",
+	PermissionMessagePresetsRead: "查看消息预置", PermissionMessagePresetsWrite: "管理 Agent 消息预置",
+	PermissionRecentDirsRead: "查看最近目录", PermissionRecentDirsWrite: "记录最近目录",
 	PermissionJobRead: "查看 Job、会话和运行事件", PermissionJobExecute: "创建和控制 Job 运行", PermissionJobManage: "管理 Job", PermissionJobShare: "管理 Job 分享",
 	PermissionWorkflowRead: "查看和校验工作流", PermissionWorkflowWrite: "管理工作流", PermissionWorkflowExecute: "运行工作流",
 	PermissionScheduleRead: "查看定时任务", PermissionScheduleWrite: "管理定时任务", PermissionScheduleExecute: "立即运行定时任务",
@@ -115,25 +120,26 @@ var permissionDescriptions = map[Permission]string{
 }
 
 var permissionDependencies = map[Permission][]Permission{
-	PermissionWorkspaceWrite:   {PermissionWorkspaceRead},
-	PermissionJobExecute:       {PermissionJobRead, PermissionAIProviderRead, PermissionWorkspaceRead},
-	PermissionJobManage:        {PermissionJobRead},
-	PermissionJobShare:         {PermissionJobRead},
-	PermissionWorkflowWrite:    {PermissionWorkflowRead},
-	PermissionWorkflowExecute:  {PermissionWorkflowRead, PermissionJobExecute},
-	PermissionScheduleWrite:    {PermissionScheduleRead, PermissionWorkflowRead, PermissionWorkspaceRead},
-	PermissionScheduleExecute:  {PermissionScheduleRead, PermissionJobExecute},
-	PermissionFileWrite:        {PermissionFileRead},
-	PermissionFileShare:        {PermissionFileRead},
-	PermissionTerminalOpen:     {PermissionWorkspaceRead, PermissionJobRead},
-	PermissionAIProviderManage: {PermissionAIProviderRead},
-	PermissionConfigWrite:      {PermissionConfigRead},
-	PermissionIMManage:         {PermissionIMRead},
-	PermissionIMSend:           {PermissionIMRead},
-	PermissionLogsManage:       {PermissionLogsRead},
-	PermissionSkillsManage:     {PermissionSkillsRead},
-	PermissionUsersManage:      {PermissionUsersRead, PermissionRolesRead},
-	PermissionRolesManage:      {PermissionRolesRead},
+	PermissionMessagePresetsWrite: {PermissionMessagePresetsRead, PermissionAgentRead},
+	PermissionRecentDirsWrite:     {PermissionRecentDirsRead},
+	PermissionJobExecute:          {PermissionJobRead, PermissionAIProviderRead, PermissionAgentRead, PermissionMessagePresetsRead, PermissionRecentDirsRead},
+	PermissionJobManage:           {PermissionJobRead},
+	PermissionJobShare:            {PermissionJobRead},
+	PermissionWorkflowWrite:       {PermissionWorkflowRead},
+	PermissionWorkflowExecute:     {PermissionWorkflowRead, PermissionJobExecute},
+	PermissionScheduleWrite:       {PermissionScheduleRead, PermissionWorkflowRead, PermissionAgentRead},
+	PermissionScheduleExecute:     {PermissionScheduleRead, PermissionJobExecute},
+	PermissionFileWrite:           {PermissionFileRead},
+	PermissionFileShare:           {PermissionFileRead},
+	PermissionTerminalOpen:        {PermissionAgentRead, PermissionJobRead},
+	PermissionAIProviderManage:    {PermissionAIProviderRead},
+	PermissionConfigWrite:         {PermissionConfigRead},
+	PermissionIMManage:            {PermissionIMRead},
+	PermissionIMSend:              {PermissionIMRead},
+	PermissionLogsManage:          {PermissionLogsRead},
+	PermissionSkillsManage:        {PermissionSkillsRead},
+	PermissionUsersManage:         {PermissionUsersRead, PermissionRolesRead},
+	PermissionRolesManage:         {PermissionRolesRead},
 }
 
 type Service struct {
@@ -235,8 +241,6 @@ func (s *Service) load() {
 		}
 		for i, permission := range role.Permissions {
 			switch permission {
-			case "agent.read":
-				role.Permissions[i] = string(PermissionAIProviderRead)
 			case "agent.manage":
 				role.Permissions[i] = string(PermissionAIProviderManage)
 			}
@@ -288,14 +292,14 @@ func allPermissionIDs() []string {
 
 func memberPermissions() []string {
 	return []string{
-		"workspace.read", "workspace.write", "job.read", "job.execute", "job.manage", "job.share",
+		"agent.read", "agent.write", "job.read", "job.execute", "job.manage", "job.share",
 		"workflow.read", "workflow.write", "workflow.execute", "schedule.read", "schedule.write", "schedule.execute",
 		"file.read", "file.write", "file.share", "ai-provider.read", "config.read", "stats.read", "logs.report", "skills.read",
 	}
 }
 func viewerPermissions() []string {
 	return []string{
-		"workspace.read", "job.read", "workflow.read", "schedule.read", "file.read", "ai-provider.read", "config.read", "stats.read", "logs.report", "skills.read",
+		"agent.read", "job.read", "workflow.read", "schedule.read", "file.read", "ai-provider.read", "config.read", "stats.read", "logs.report", "skills.read",
 	}
 }
 

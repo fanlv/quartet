@@ -1,6 +1,278 @@
 {
   "sourceLanguage" : "zh-Hans",
   "strings" : {
+    "群聊": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Group chat"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "群聊"
+          }
+        }
+      }
+    },
+    "开始一段对话": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start a conversation"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开始一段对话"
+          }
+        }
+      }
+    },
+    "暂无群聊消息": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No messages yet"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂无群聊消息"
+          }
+        }
+      }
+    },
+    "发给主 Agent，输入 @ 可切换": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send to the main agent, or type @ to switch"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发给主 Agent，输入 @ 可切换"
+          }
+        }
+      }
+    },
+    "输入消息，用 # 引用文件": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Write a message or use # to reference a file"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入消息，用 # 引用文件"
+          }
+        }
+      }
+    },
+    "取消引用，改为新对话": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear the quote and start a new conversation"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消引用，改为新对话"
+          }
+        }
+      }
+    },
+    "查看更早的消息": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Load earlier messages"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看更早的消息"
+          }
+        }
+      }
+    },
+    "有新消息": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New messages"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有新消息"
+          }
+        }
+      }
+    },
+    "引用的消息": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quoted message"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "引用的消息"
+          }
+        }
+      }
+    },
+    "回复": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reply"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回复"
+          }
+        }
+      }
+    },
+    "正在回复": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Responding"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在回复"
+          }
+        }
+      }
+    },
+    "Agent 不可用": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent unavailable"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent 不可用"
+          }
+        }
+      }
+    },
+    "当前 Agent 缺少可用的工作目录或 AI 提供商。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This agent needs an available working directory and AI provider."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前 Agent 缺少可用的工作目录或 AI 提供商。"
+          }
+        }
+      }
+    },
+    "请重新引用文件": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select the files again"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请重新引用文件"
+          }
+        }
+      }
+    },
+    "排队中": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Queued"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "排队中"
+          }
+        }
+      }
+    },
+    "处理中": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Working"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "处理中"
+          }
+        }
+      }
+    },
+    "已暂停": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paused"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已暂停"
+          }
+        }
+      }
+    },
     "Agent": {
       "localizations": {
         "en": {
@@ -125,6 +397,118 @@
           "stringUnit": {
             "state": "translated",
             "value": "Agent，当前为%@"
+          }
+        }
+      }
+    },
+    "选择运行 Agent": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a Run Agent"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择运行 Agent"
+          }
+        }
+      }
+    },
+    "运行 Agent": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Run Agent"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "运行 Agent"
+          }
+        }
+      }
+    },
+    "运行目录": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Run Directory"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "运行目录"
+          }
+        }
+      }
+    },
+    "Agent 工作目录": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent Working Directory"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent 工作目录"
+          }
+        }
+      }
+    },
+    "未选择 Agent": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose an Agent"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未选择 Agent"
+          }
+        }
+      }
+    },
+    "从运行目录选择目录或文件": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a directory or file from the run directory"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从运行目录选择目录或文件"
+          }
+        }
+      }
+    },
+    "Code 和 Doc 可直接输入。当前运行没有可浏览的目录。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter Code and Doc directly. This run has no browsable directory."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Code 和 Doc 可直接输入。当前运行没有可浏览的目录。"
           }
         }
       }
@@ -417,20 +801,74 @@
         }
       }
     },
-    "这是主 Agent（ws-1）。": {
+    "设为主 Agent": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This is the main Agent (ws-1)."
+            "value": "Set as Main Agent"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "这是主 Agent（ws-1）。"
+            "value": "设为主 Agent"
           }
         }
+      }
+    },
+    "主 Agent 已更新": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Main Agent updated"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主 Agent 已更新"
+          }
+        }
+      }
+    },
+    "用于群聊直接发送和全局新建对话": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use for direct group messages and new conversations"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用于群聊直接发送和全局新建对话"
+          }
+        }
+      }
+    },
+    "请在设置中选择主 Agent，或用 @ 选择本次对话的 Agent。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a main Agent in Settings, or use @ to choose an Agent for this conversation."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在设置中选择主 Agent，或用 @ 选择本次对话的 Agent。"
+          }
+        }
+      }
+    },
+    "新建会话的节点必须选择 Agent。": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Choose an Agent for nodes that start a new session."}},
+        "zh-Hans": {"stringUnit": {"state": "translated", "value": "新建会话的节点必须选择 Agent。"}}
       }
     },
     "选择 Agent": {
@@ -481,19 +919,19 @@
         }
       }
     },
-    "执行过程": {
+    "执行已结束": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Execution details"
+            "value": "Execution ended"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "执行过程"
+            "value": "执行已结束"
           }
         }
       }
@@ -1677,18 +2115,18 @@
         }
       }
     },
-    "每小时工作区用量" : {
+    "每小时Agent用量" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hourly usage by workspace"
+            "value" : "Hourly usage by agent"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "每小时工作区用量"
+            "value" : "每小时Agent用量"
           }
         }
       }
@@ -1757,18 +2195,18 @@
         }
       }
     },
-    "每日工作区用量" : {
+    "每日Agent用量" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Daily usage by workspace"
+            "value" : "Daily usage by agent"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "每日工作区用量"
+            "value" : "每日Agent用量"
           }
         }
       }
@@ -1789,18 +2227,18 @@
         }
       }
     },
-    "活跃工作区" : {
+    "活跃Agent" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Active Workspaces"
+            "value" : "Active Agents"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "活跃工作区"
+            "value" : "活跃Agent"
           }
         }
       }
@@ -1917,18 +2355,18 @@
         }
       }
     },
-    "工作区汇总" : {
+    "Agent汇总" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Workspace totals"
+            "value" : "Agent totals"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "工作区汇总"
+            "value" : "Agent汇总"
           }
         }
       }
@@ -1970,12 +2408,14 @@
     "费用" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Cost"}}}},
     "Token" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Token"}}}},
     "活动" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Activity"}}}},
-    "所有工作区" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "All workspaces"}}}},
+    "所有Agent" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "All agents"}}}},
     "所有 AI 提供商" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "All AI Providers"}}}},
     "过去 24 小时" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Past 24 hours"}}}},
     "API 估算" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "API estimate"}}}},
     "按 AI 提供商提供的金额或公开 API 标准费率估算。" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Based on the AI Provider's API estimate or standard public API rates."}}}},
     "处理的 Token" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Tokens processed"}}}},
+    "Tokens: %@" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Tokens: %@"}}}},
+    "本轮 %@ Token" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "%@ tokens this turn"}}}},
     "模型价格表刷新失败" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Model price list refresh failed"}}}},
     "AI 提供商信息加载失败" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "AI Provider details could not be loaded"}}}},
     "所选范围暂无可计价用量。" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "No priced usage in this range."}}}},
@@ -2757,17 +3197,17 @@
         }
       }
     },
-    "占用按普通文件大小汇总。工作空间和工具目录单独统计。": {
+    "占用按普通文件大小汇总。Agent和工具目录单独统计。": {
       "localizations": {
         "en": {
-          "stringUnit": { "state": "translated", "value": "Totals use regular file sizes. Workspace and tool directories are measured separately." }
+          "stringUnit": { "state": "translated", "value": "Totals use regular file sizes. Agent and tool directories are measured separately." }
         }
       }
     },
-    "工作空间 · %@": {
+    "Agent · %@": {
       "localizations": {
         "en": {
-          "stringUnit": { "state": "translated", "value": "Workspace · %@" }
+          "stringUnit": { "state": "translated", "value": "Agent · %@" }
         }
       }
     },
@@ -2890,10 +3330,10 @@
         }
       }
     },
-    "任务、聊天记录、工作流执行记录和工作空间配置。": {
+    "任务、聊天记录、工作流执行记录和Agent配置。": {
       "localizations": {
         "en": {
-          "stringUnit": { "state": "translated", "value": "Tasks, chat history, workflow runs, and workspace configuration." }
+          "stringUnit": { "state": "translated", "value": "Tasks, chat history, workflow runs, and agent configuration." }
         }
       }
     },
@@ -3159,12 +3599,12 @@
         }
       }
     },
-    "工作区默认值": {
+    "Agent默认值": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Workspace default"
+            "value": "Agent default"
           }
         }
       }
@@ -3434,22 +3874,22 @@
         }
       }
     },
-    "AI 提供商 ID（可用工作区默认值）" : {
+    "AI 提供商 ID（可用Agent默认值）" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "AI Provider ID (workspace default available)"
+            "value" : "AI Provider ID (agent default available)"
           }
         }
       }
     },
-    "模型 ID（可用工作区默认值）" : {
+    "模型 ID（可用Agent默认值）" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Model ID (workspace default available)"
+            "value" : "Model ID (agent default available)"
           }
         }
       }
@@ -3521,12 +3961,12 @@
         }
       }
     },
-    "工作目录（留空使用工作区目录）" : {
+    "工作目录（留空使用Agent目录）" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Working directory (leave blank for workspace directory)"
+            "value" : "Working directory (leave blank for agent directory)"
           }
         }
       }
@@ -3561,22 +4001,12 @@
         }
       }
     },
-    "全部工作空间" : {
+    "全部Agent" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "All workspaces"
-          }
-        }
-      }
-    },
-    "全部工作区" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "All workspaces"
+            "value" : "All agents"
           }
         }
       }
@@ -6145,6 +6575,22 @@
         }
       }
     },
+    "上次运行中 %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Last seen running %lld"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上次运行中 %lld"
+          }
+        }
+      }
+    },
     "上移" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -6300,19 +6746,19 @@
         }
       }
     },
-    "不绑定（使用默认工作区）" : {
+    "不绑定（使用默认Agent）" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "None (Use Default Workspace)"
+            "value" : "None (Use Default Agent)"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "不绑定（使用默认工作区）"
+            "value" : "不绑定（使用默认Agent）"
           }
         }
       }
@@ -6505,19 +6951,19 @@
         }
       }
     },
-    "从当前工作空间选择目录或文件" : {
+    "从当前Agent选择目录或文件" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Choose a directory or file from the current workspace"
+            "value" : "Choose a directory or file from the current agent"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "从当前工作空间选择目录或文件"
+            "value" : "从当前Agent选择目录或文件"
           }
         }
       }
@@ -7007,19 +7453,19 @@
         }
       }
     },
-    "保存工作空间" : {
+    "保存Agent" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Save Workspace"
+            "value" : "Save Agent"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "保存工作空间"
+            "value" : "保存Agent"
           }
         }
       }
@@ -8110,19 +8556,19 @@
         }
       }
     },
-    "创建工作空间" : {
+    "创建Agent" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Create Workspace"
+            "value" : "Create Agent"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "创建工作空间"
+            "value" : "创建Agent"
           }
         }
       }
@@ -8291,18 +8737,18 @@
         }
       }
     },
-    "删除工作空间？" : {
+    "删除Agent？" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Delete Workspace?"
+            "value" : "Delete Agent?"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "删除工作空间？"
+            "value" : "删除Agent？"
           }
         }
       }
@@ -8823,19 +9269,19 @@
         }
       }
     },
-    "原工作空间 ID" : {
+    "原Agent ID" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Original Workspace ID"
+            "value" : "Original Agent ID"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "原工作空间 ID"
+            "value" : "原Agent ID"
           }
         }
       }
@@ -9173,19 +9619,19 @@
         }
       }
     },
-    "可输入任意文本，或从当前工作空间选择目录或文件。" : {
+    "可输入任意文本，或从当前Agent选择目录或文件。" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Enter any text, or choose a directory or file from the current workspace."
+            "value" : "Enter any text, or choose a directory or file from the current agent."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "可输入任意文本，或从当前工作空间选择目录或文件。"
+            "value" : "可输入任意文本，或从当前Agent选择目录或文件。"
           }
         }
       }
@@ -11004,23 +11450,6 @@
         }
       }
     },
-    "工作区" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Workspace"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "工作区"
-          }
-        }
-      }
-    },
     "工作流入口" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -11138,22 +11567,6 @@
         }
       }
     },
-    "工作空间" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Workspace"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "工作空间"
-          }
-        }
-      }
-    },
     "轻点查看完整路径" : {
       "localizations" : {
         "en" : {
@@ -11170,136 +11583,120 @@
         }
       }
     },
-    "工作空间 %@ 不存在，请选择可用空间。" : {
+    "Agent %@ 不存在，请选择可用空间。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Workspace %@ does not exist. Choose an available workspace."
+            "value" : "Agent %@ does not exist. Choose an available agent."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "工作空间 %@ 不存在，请选择可用空间。"
+            "value" : "Agent %@ 不存在，请选择可用空间。"
           }
         }
       }
     },
-    "工作空间，当前为%@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Workspace, currently %@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "工作空间，当前为%@"
-          }
-        }
-      }
-    },
-    "工作空间名称" : {
+    "Agent名称" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Workspace name"
+            "value" : "Agent name"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "工作空间名称"
+            "value" : "Agent名称"
           }
         }
       }
     },
-    "工作空间已保存" : {
+    "Agent已保存" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Workspace saved"
+            "value" : "Agent saved"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "工作空间已保存"
+            "value" : "Agent已保存"
           }
         }
       }
     },
-    "工作空间已删除" : {
+    "Agent已删除" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Workspace deleted"
+            "value" : "Agent deleted"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "工作空间已删除"
+            "value" : "Agent已删除"
           }
         }
       }
     },
-    "工作空间没有工作目录" : {
+    "Agent没有工作目录" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Workspace Has No Working Directory"
+            "value" : "Agent Has No Working Directory"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "工作空间没有工作目录"
+            "value" : "Agent没有工作目录"
           }
         }
       }
     },
-    "工作空间顺序已更新" : {
+    "Agent顺序已更新" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Workspace order updated"
+            "value" : "Agent order updated"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "工作空间顺序已更新"
+            "value" : "Agent顺序已更新"
           }
         }
       }
     },
-    "工作空间颜色已重新生成" : {
+    "Agent颜色已重新生成" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Workspace colors regenerated"
+            "value" : "Agent colors regenerated"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "工作空间颜色已重新生成"
+            "value" : "Agent颜色已重新生成"
           }
         }
       }
@@ -12047,36 +12444,36 @@
         }
       }
     },
-    "当前工作空间" : {
+    "当前Agent" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Current Workspace"
+            "value" : "Current Agent"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "当前工作空间"
+            "value" : "当前Agent"
           }
         }
       }
     },
-    "当前工作空间没有可浏览的目录。" : {
+    "当前Agent没有可浏览的目录。" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The current workspace does not have a directory to browse."
+            "value" : "The current agent does not have a directory to browse."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "当前工作空间没有可浏览的目录。"
+            "value" : "当前Agent没有可浏览的目录。"
           }
         }
       }
@@ -12115,19 +12512,19 @@
         }
       }
     },
-    "当前没有可用的 AI 提供商，仍可保存工作空间并使用系统默认值。" : {
+    "当前没有可用的 AI 提供商，仍可保存Agent并使用系统默认值。" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No AI Provider is currently available. You can still save the workspace and use the system default."
+            "value" : "No AI Provider is currently available. You can still save the agent and use the system default."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "当前没有可用的 AI 提供商，仍可保存工作空间并使用系统默认值。"
+            "value" : "当前没有可用的 AI 提供商，仍可保存Agent并使用系统默认值。"
           }
         }
       }
@@ -12412,19 +12809,19 @@
         }
       }
     },
-    "当前账号没有 config.read 或 workspace.read 权限，无法查看预置消息。" : {
+    "当前账号没有 config.read 或 agent.read 权限，无法查看预置消息。" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This account lacks the config.read and workspace.read permissions, so message presets cannot be viewed."
+            "value" : "This account lacks the config.read and agent.read permissions, so message presets cannot be viewed."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "当前账号没有 config.read 或 workspace.read 权限，无法查看预置消息。"
+            "value" : "当前账号没有 config.read 或 agent.read 权限，无法查看预置消息。"
           }
         }
       }
@@ -12565,36 +12962,36 @@
         }
       }
     },
-    "当前账号没有 workspace.write 权限，只能查看工作空间。" : {
+    "当前账号没有 agent.write 权限，只能查看Agent。" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The current account does not have workspace.write permission, so workspaces are read-only."
+            "value" : "The current account does not have agent.write permission, so agents are read-only."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "当前账号没有 workspace.write 权限，只能查看工作空间。"
+            "value" : "当前账号没有 agent.write 权限，只能查看Agent。"
           }
         }
       }
     },
-    "当前账号没有 workspace.write 权限，只能查看这个项目的预置消息。" : {
+    "当前账号没有 agent.write 权限，只能查看这个项目的预置消息。" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This account lacks the workspace.write permission and can only view this project's presets."
+            "value" : "This account lacks the agent.write permission and can only view this project's presets."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "当前账号没有 workspace.write 权限，只能查看这个项目的预置消息。"
+            "value" : "当前账号没有 agent.write 权限，只能查看这个项目的预置消息。"
           }
         }
       }
@@ -12616,19 +13013,19 @@
         }
       }
     },
-    "当前账号缺少 file.read 权限，无法读取工作空间目录。" : {
+    "当前账号缺少 file.read 权限，无法读取Agent目录。" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This account lacks the file.read permission, so workspace directories cannot be read."
+            "value" : "This account lacks the file.read permission, so agent directories cannot be read."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "当前账号缺少 file.read 权限，无法读取工作空间目录。"
+            "value" : "当前账号缺少 file.read 权限，无法读取Agent目录。"
           }
         }
       }
@@ -12650,19 +13047,19 @@
         }
       }
     },
-    "当前还没有可配置的项目，请先在 Web 端创建工作空间。" : {
+    "当前还没有可配置的项目，请先在 Web 端创建Agent。" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "There is no project to configure yet. Create a workspace on the web first."
+            "value" : "There is no project to configure yet. Create a agent on the web first."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "当前还没有可配置的项目，请先在 Web 端创建工作空间。"
+            "value" : "当前还没有可配置的项目，请先在 Web 端创建Agent。"
           }
         }
       }
@@ -13327,19 +13724,19 @@
         }
       }
     },
-    "技能是 AI 提供商可以按名字调用的能力包。全局技能对所有运行生效；项目技能装在工作区目录下，只有在该工作区运行的 AI 提供商才加载得到。" : {
+    "技能是 AI 提供商可以按名字调用的能力包。全局技能对所有运行生效；项目技能装在Agent目录下，只有在该Agent运行的 AI 提供商才加载得到。" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Skills are capability packs an AI Provider can invoke by name. Global skills apply to every run; project skills live in a workspace directory and are only loadable by AI Providers running in that workspace."
+            "value" : "Skills are capability packs an AI Provider can invoke by name. Global skills apply to every run; project skills live in a agent directory and are only loadable by AI Providers running in that agent."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "技能是 AI 提供商可以按名字调用的能力包。全局技能对所有运行生效；项目技能装在工作区目录下，只有在该工作区运行的 AI 提供商才加载得到。"
+            "value" : "技能是 AI 提供商可以按名字调用的能力包。全局技能对所有运行生效；项目技能装在Agent目录下，只有在该Agent运行的 AI 提供商才加载得到。"
           }
         }
       }
@@ -13463,19 +13860,19 @@
         }
       }
     },
-    "按工作区" : {
+    "按Agent" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "By Workspace"
+            "value" : "By Agent"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "按工作区"
+            "value" : "按Agent"
           }
         }
       }
@@ -13602,7 +13999,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Remember per Workspace"
+            "value" : "Remember per Agent"
           }
         },
         "zh-Hans" : {
@@ -14164,35 +14561,35 @@
         }
       }
     },
-    "新建对话选择这个工作空间时，默认使用这里的 AI 提供商和模型。Web 与 iOS 共用此配置。" : {
+    "新建对话选择这个Agent时，默认使用这里的 AI 提供商和模型。Web 与 iOS 共用此配置。" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "New conversations in this workspace use this AI Provider and model by default. Web and iOS share this configuration."
+            "value" : "New conversations in this agent use this AI Provider and model by default. Web and iOS share this configuration."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "新建对话选择这个工作空间时，默认使用这里的 AI 提供商和模型。Web 与 iOS 共用此配置。"
+            "value" : "新建对话选择这个Agent时，默认使用这里的 AI 提供商和模型。Web 与 iOS 共用此配置。"
           }
         }
       }
     },
-    "新建工作空间" : {
+    "新建Agent" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "New Workspace"
+            "value" : "New Agent"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "新建工作空间"
+            "value" : "新建Agent"
           }
         }
       }
@@ -14499,18 +14896,18 @@
         }
       }
     },
-    "暂无工作空间" : {
+    "暂无Agent" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No workspaces"
+            "value" : "No agents"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "暂无工作空间"
+            "value" : "暂无Agent"
           }
         }
       }
@@ -14562,6 +14959,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "暂无进行中的 Job"
+          }
+        }
+      }
+    },
+    "暂无运行中的会话" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No conversations are running"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暂无运行中的会话"
           }
         }
       }
@@ -15011,18 +15424,18 @@
         }
       }
     },
-    "工作空间与资源" : {
+    "Agent与资源" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Workspaces & Resources"
+            "value" : "Agents & Resources"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "工作空间与资源"
+            "value" : "Agent与资源"
           }
         }
       }
@@ -15043,19 +15456,19 @@
         }
       }
     },
-    "未关联工作空间" : {
+    "未关联Agent" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No Linked Workspace"
+            "value" : "No Linked Agent"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "未关联工作空间"
+            "value" : "未关联Agent"
           }
         }
       }
@@ -15073,6 +15486,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "未命名 Job"
+          }
+        }
+      }
+    },
+    "未命名会话" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Untitled conversation"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未命名会话"
           }
         }
       }
@@ -15398,19 +15827,19 @@
         }
       }
     },
-    "未选择工作空间" : {
+    "未选择Agent" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No workspace selected"
+            "value" : "No agent selected"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "未选择工作空间"
+            "value" : "未选择Agent"
           }
         }
       }
@@ -15421,7 +15850,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No Workspace Selected"
+            "value" : "No Agent Selected"
           }
         },
         "zh-Hans" : {
@@ -15657,6 +16086,22 @@
         }
       }
     },
+    "查看全部" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "View all"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "查看全部"
+          }
+        }
+      }
+    },
     "查看全部任务" : {
       "localizations" : {
         "en" : {
@@ -15673,18 +16118,18 @@
         }
       }
     },
-    "查看全部工作空间" : {
+    "查看全部Agent" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "View All Workspaces"
+            "value" : "View All Agents"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "查看全部工作空间"
+            "value" : "查看全部Agent"
           }
         }
       }
@@ -15739,19 +16184,19 @@
         }
       }
     },
-    "查看当前工作空间目录" : {
+    "查看当前Agent目录" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Browse Current Workspace"
+            "value" : "Browse Current Agent"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "查看当前工作空间目录"
+            "value" : "查看当前Agent目录"
           }
         }
       }
@@ -16271,19 +16716,19 @@
         }
       }
     },
-    "正在加载工作空间…" : {
+    "正在加载Agent…" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Loading workspaces…"
+            "value" : "Loading agents…"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正在加载工作空间…"
+            "value" : "正在加载Agent…"
           }
         }
       }
@@ -16783,7 +17228,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Loading workspaces and AI Provider configuration…"
+            "value" : "Loading agents and AI Provider configuration…"
           }
         },
         "zh-Hans" : {
@@ -17124,18 +17569,18 @@
         }
       }
     },
-    "没有可用的工作空间" : {
+    "没有可用的Agent" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No Workspaces Available"
+            "value" : "No Agents Available"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "没有可用的工作空间"
+            "value" : "没有可用的Agent"
           }
         }
       }
@@ -17565,18 +18010,18 @@
         }
       }
     },
-    "点按弹出工作空间列表" : {
+    "点按弹出Agent列表" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tap to show workspaces"
+            "value" : "Tap to show agents"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "点按弹出工作空间列表"
+            "value" : "点按弹出Agent列表"
           }
         }
       }
@@ -17630,18 +18075,18 @@
         }
       }
     },
-    "点按选择其他工作空间" : {
+    "点按选择其他Agent" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tap to choose another workspace"
+            "value" : "Tap to choose another agent"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "点按选择其他工作空间"
+            "value" : "点按选择其他Agent"
           }
         }
       }
@@ -18914,19 +19359,19 @@
         }
       }
     },
-    "统计工作区" : {
+    "统计Agent" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Workspaces"
+            "value" : "Agents"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "工作区"
+            "value" : "Agent"
           }
         }
       }
@@ -19234,19 +19679,19 @@
         }
       }
     },
-    "编辑工作空间" : {
+    "编辑Agent" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Edit Workspace"
+            "value" : "Edit Agent"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "编辑工作空间"
+            "value" : "编辑Agent"
           }
         }
       }
@@ -19828,18 +20273,18 @@
         }
       }
     },
-    "请先在 Web 端创建工作空间。" : {
+    "请先在 Web 端创建Agent。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Create a workspace on the web first."
+            "value" : "Create a agent on the web first."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "请先在 Web 端创建工作空间。"
+            "value" : "请先在 Web 端创建Agent。"
           }
         }
       }
@@ -20545,6 +20990,22 @@
         }
       }
     },
+    "运行中 %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Running %lld"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "运行中 %lld"
+          }
+        }
+      }
+    },
     "运行中的任务会先停止，随后删除相关会话。此操作无法撤销。" : {
       "localizations" : {
         "en" : {
@@ -20557,6 +21018,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "运行中的任务会先停止，随后删除相关会话。此操作无法撤销。"
+          }
+        }
+      }
+    },
+    "运行中的会话" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Running conversations"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "运行中的会话"
           }
         }
       }
@@ -20635,7 +21112,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Run Workspace"
+            "value" : "Run Agent"
           }
         },
         "zh-Hans" : {
@@ -20651,7 +21128,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Run workspace, currently %@"
+            "value" : "Run agent, currently %@"
           }
         },
         "zh-Hans" : {
@@ -20901,36 +21378,36 @@
     "这个 Loop 已经开始执行，只能修改固定次数；新值会在下一轮边界生效。" : {
 
     },
-    "这个工作空间在当前筛选下还没有任务。" : {
+    "这个Agent在当前筛选下还没有任务。" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No tasks in this workspace match the current filters."
+            "value" : "No tasks in this agent match the current filters."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "这个工作空间在当前筛选下还没有任务。"
+            "value" : "这个Agent在当前筛选下还没有任务。"
           }
         }
       }
     },
-    "这个工作空间还没有配置工作目录，换一个工作空间再浏览。" : {
+    "这个Agent还没有配置工作目录，换一个Agent再浏览。" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This workspace has no working directory configured. Switch to another workspace to browse files."
+            "value" : "This agent has no working directory configured. Switch to another agent to browse files."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "这个工作空间还没有配置工作目录，换一个工作空间再浏览。"
+            "value" : "这个Agent还没有配置工作目录，换一个Agent再浏览。"
           }
         }
       }
@@ -20972,19 +21449,19 @@
         }
       }
     },
-    "这份配置对应的工作空间已经不存在，只能删除或重新绑定到现有项目，不能直接编辑。" : {
+    "这份配置对应的Agent已经不存在，只能删除或重新绑定到现有项目，不能直接编辑。" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The workspace for this configuration no longer exists; it can only be deleted or rebound to an existing project, not edited."
+            "value" : "The agent for this configuration no longer exists; it can only be deleted or rebound to an existing project, not edited."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "这份配置对应的工作空间已经不存在，只能删除或重新绑定到现有项目，不能直接编辑。"
+            "value" : "这份配置对应的Agent已经不存在，只能删除或重新绑定到现有项目，不能直接编辑。"
           }
         }
       }
@@ -21111,7 +21588,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Connect to Your Workspace"
+            "value" : "Connect to Your Agent"
           }
         },
         "zh-Hans" : {
@@ -21322,18 +21799,18 @@
         }
       }
     },
-    "选择工作空间" : {
+    "选择Agent" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Choose Workspace"
+            "value" : "Choose Agent"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "选择工作空间"
+            "value" : "选择Agent"
           }
         }
       }
@@ -21454,18 +21931,18 @@
         }
       }
     },
-    "选择此工作空间并关闭弹窗" : {
+    "选择此Agent并关闭弹窗" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Choose this workspace and close the sheet"
+            "value" : "Choose this agent and close the sheet"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "选择此工作空间并关闭弹窗"
+            "value" : "选择此Agent并关闭弹窗"
           }
         }
       }
@@ -21493,7 +21970,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Choose Run Workspace"
+            "value" : "Choose Run Agent"
           }
         },
         "zh-Hans" : {
@@ -22291,39 +22768,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "默认参数"
-          }
-        }
-      }
-    },
-    "默认工作空间 ID 为 ws-1，可以改名和修改路径，但不能删除。" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The default workspace ID is ws-1. You can rename it or change its path, but cannot delete it."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "默认工作空间 ID 为 ws-1，可以改名和修改路径，但不能删除。"
-          }
-        }
-      }
-    },
-    "默认工作空间 ws-1 应由后端自动创建，请检查后端状态。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The backend should create the default workspace ws-1 automatically. Check the backend status."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "默认工作空间 ws-1 应由后端自动创建，请检查后端状态。"
           }
         }
       }

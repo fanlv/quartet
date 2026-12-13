@@ -78,12 +78,12 @@ func (r *fakeMediaReplier) ReplyMedia(_ context.Context, messageID string, media
 
 type imTaskSettings struct {
 	config.SettingsService
-	workspaceID string
-	aiProvider  *model.IMSessionAIProviderConfig
+	agentID    string
+	aiProvider *model.IMSessionAIProviderConfig
 }
 
 func (s *imTaskSettings) GetIMConfig() (string, *model.IMSessionAIProviderConfig) {
-	return s.workspaceID, s.aiProvider
+	return s.agentID, s.aiProvider
 }
 
 type imTaskStore struct {
@@ -202,8 +202,8 @@ func TestIMClientMessageIDHasSafeFixedLengthFormat(t *testing.T) {
 
 func TestBuildQueuedJobTaskWiresIMClientMessageID(t *testing.T) {
 	const (
-		workspaceID = "workspace-existing"
-		jobID       = "job-existing"
+		agentID = "agent-existing"
+		jobID   = "job-existing"
 	)
 	msg := &messaging.Message{
 		Platform:  messaging.PlatformWeChat,
@@ -212,10 +212,10 @@ func TestBuildQueuedJobTaskWiresIMClientMessageID(t *testing.T) {
 		Content:   "hello from IM",
 	}
 	mapping := &model.IMJobMapping{
-		Platform:    string(msg.Platform),
-		ChatID:      msg.ChatID,
-		WorkspaceID: workspaceID,
-		JobID:       jobID,
+		Platform: string(msg.Platform),
+		ChatID:   msg.ChatID,
+		AgentID:  agentID,
+		JobID:    jobID,
 	}
 	g := &imGateway{
 		h: &Handler{

@@ -525,7 +525,7 @@ func (g *imGateway) dispatchMessage(ctx context.Context, msg *messaging.Message)
 	// "真实用户输入" 窄口径流：到此处意味着 P2P + admin 配置 + 发送者是 admin +
 	// 非命令消息。把这类条目额外写到 user_input/YYYY-MM-DD.jsonl，不影响
 	// HandleMessage 里已落的全量 IM 流水（见 docs/feature-2026-05-03-user-input-logging.md §4）。
-	// jobId/workspaceId 尽量从已有 IM->Job mapping 里读出来回填；首次建 job 前
+	// jobId/agentId 尽量从已有 IM->Job mapping 里读出来回填；首次建 job 前
 	// 的第一条消息这两个字段为空（文档 §3.3 允许）。映射指向的 Job 已被删除时
 	// 当作"首次"处理，避免把旧 jobId 写进落盘条目。
 	if msg.ChatType == messaging.ChatTypeP2P && g.h.userInputService != nil {
@@ -556,7 +556,7 @@ func (g *imGateway) dispatchMessage(ctx context.Context, msg *messaging.Message)
 	g.routeToJob(ctx, msg)
 }
 
-// lookupMappingIDs returns (jobID, workspaceID) from the existing IM->Job
+// lookupMappingIDs returns (jobID, agentID) from the existing IM->Job
 // mapping for this chat. Both are empty when no mapping exists yet (the
 // chat's first message before a job is created), and also when the mapping
 // still points to a Job that has already been deleted — otherwise we'd
@@ -565,7 +565,7 @@ func (g *imGateway) dispatchMessage(ctx context.Context, msg *messaging.Message)
 // leaving the log inconsistent with the Job that actually processes it.
 // Errors are swallowed: the user_input logger is best-effort and must not
 // fail the message path.
-func (g *imGateway) lookupMappingIDs(ctx context.Context, msg *messaging.Message) (jobID, workspaceID string) {
+func (g *imGateway) lookupMappingIDs(ctx context.Context, msg *messaging.Message) (jobID, agentID string) {
 	if g.store == nil || msg == nil {
 		return "", ""
 	}
@@ -582,7 +582,7 @@ func (g *imGateway) lookupMappingIDs(ctx context.Context, msg *messaging.Message
 			return "", ""
 		}
 	}
-	return mapping.JobID, mapping.WorkspaceID
+	return mapping.JobID, mapping.AgentID
 }
 
 // imJobQueueMaxDepth caps per-job queued messages. A chatty / abusive
@@ -706,15 +706,15 @@ func imSourceID(kind string, msg *messaging.Message) string {
 }
 
 func (g *imGateway) saveJobMapping(ctx context.Context, msg *messaging.Message, mapping *model.IMJobMapping, wsID, jobID string) error {
-	if mapping != nil && mapping.JobID == jobID && mapping.WorkspaceID == wsID {
+	if mapping != nil && mapping.JobID == jobID && mapping.AgentID == wsID {
 		return nil
 	}
 
 	updated := &model.IMJobMapping{
-		Platform:    string(msg.Platform),
-		ChatID:      msg.ChatID,
-		WorkspaceID: wsID,
-		JobID:       jobID,
+		Platform: string(msg.Platform),
+		ChatID:   msg.ChatID,
+		AgentID:  wsID,
+		JobID:    jobID,
 	}
 	if err := g.store.SaveJobMapping(updated); err != nil {
 		return err
@@ -1136,44 +1136,47 @@ func (g *imGateway) runAsync(fn func(context.Context)) {
 
 func (g *imGateway) handleCommand(ctx context.Context, msg *messaging.Message, cmd, args string) {
 	// Build the platform-agnostic context from the IM mapping. /status and
-	// /workspace/list work even without a mapping.
+	// /agent/list work even without a mapping.
 	mapping, err := g.store.GetJobMapping(string(msg.Platform), msg.ChatID)
 	if err != nil {
 		logger.Errorf(ctx, "[im] handleCommand: get mapping failed: chat=%s err=%v", msg.ChatID, err)
 		g.replyToMessage(ctx, msg.Platform, msg.MessageID, "操作失败，请重试。")
 		return
 	}
-	wsID := g.resolveWorkspaceID(mapping)
+	wsID, err := g.resolveAgentID(mapping)
+	if err != nil {
+		logger.Errorf(ctx, "[im] resolve default Agent: %v", err)
+	}
 	jobID := ""
 	if mapping != nil {
 		jobID = mapping.JobID
 	}
 
 	// Preserve legacy IM strict-mode for /new and /job: before the refactor
-	// these commands required an explicit `/ws use` (mapping.WorkspaceID != "")
-	// and would NOT auto-fall-back to the IM-config / first workspace like
+	// these commands required an explicit `/ws use` (mapping.AgentID != "")
+	// and would NOT auto-fall-back to the IM-config / first agent like
 	// regular message routing does. The shared command module, however,
 	// receives the resolved wsID unconditionally. For IM we explicitly null
-	// out CurrentWorkspaceID on /new and /job when the mapping has no
-	// workspace bound, so the command module's "当前未选择工作空间" error path
+	// out CurrentAgentID on /new and /job when the mapping has no
+	// agent bound, so the command module's "当前未选择Agent" error path
 	// triggers just like before.
 	canonical := command.ResolveName(cmd)
 	execWsID := wsID
 	if canonical == "/new" || canonical == "/job" {
-		if mapping == nil || mapping.WorkspaceID == "" {
+		if mapping == nil || mapping.AgentID == "" {
 			execWsID = ""
 		} else {
-			execWsID = mapping.WorkspaceID
+			execWsID = mapping.AgentID
 		}
 	}
 
 	ec := &command.ExecCtx{
-		Ctx:                ctx,
-		WorkspaceService:   g.h.workspaceService,
-		JobService:         g.h.jobService,
-		CurrentWorkspaceID: execWsID,
-		CurrentJobID:       jobID,
-		Platform:           command.PlatformIM,
+		Ctx:            ctx,
+		AgentService:   g.h.agentService,
+		JobService:     g.h.jobService,
+		CurrentAgentID: execWsID,
+		CurrentJobID:   jobID,
+		Platform:       command.PlatformIM,
 	}
 	result, ok := command.Execute(cmd, args, ec)
 	if !ok {
@@ -1184,12 +1187,12 @@ func (g *imGateway) handleCommand(ctx context.Context, msg *messaging.Message, c
 	// Apply the Action in IM-land: each action type translates to an
 	// IMJobMapping write. Text feedback still gets delivered via Replier.
 	switch result.Action.Type {
-	case command.ActionSwitchWorkspace:
+	case command.ActionSwitchAgent:
 		newMapping := &model.IMJobMapping{
-			Platform:    string(msg.Platform),
-			ChatID:      msg.ChatID,
-			WorkspaceID: result.Action.WorkspaceID,
-			JobID:       "",
+			Platform: string(msg.Platform),
+			ChatID:   msg.ChatID,
+			AgentID:  result.Action.AgentID,
+			JobID:    "",
 		}
 		if err := g.store.SaveJobMapping(newMapping); err != nil {
 			logger.Errorf(ctx, "[im] handleCommand: save mapping failed: chat=%s err=%v", msg.ChatID, err)
@@ -1197,13 +1200,13 @@ func (g *imGateway) handleCommand(ctx context.Context, msg *messaging.Message, c
 			return
 		}
 	case command.ActionBindJob:
-		// The action already carries both the job's workspace and its id;
-		// copy them verbatim so a cross-workspace bind also updates the ws.
+		// The action already carries both the job's agent and its id;
+		// copy them verbatim so a cross-agent bind also updates the ws.
 		newMapping := &model.IMJobMapping{
-			Platform:    string(msg.Platform),
-			ChatID:      msg.ChatID,
-			WorkspaceID: result.Action.WorkspaceID,
-			JobID:       result.Action.JobID,
+			Platform: string(msg.Platform),
+			ChatID:   msg.ChatID,
+			AgentID:  result.Action.AgentID,
+			JobID:    result.Action.JobID,
 		}
 		if err := g.store.SaveJobMapping(newMapping); err != nil {
 			logger.Errorf(ctx, "[im] handleCommand: save mapping failed: chat=%s job=%s err=%v", msg.ChatID, result.Action.JobID, err)
@@ -1212,10 +1215,10 @@ func (g *imGateway) handleCommand(ctx context.Context, msg *messaging.Message, c
 		}
 	case command.ActionNewJob:
 		newMapping := &model.IMJobMapping{
-			Platform:    string(msg.Platform),
-			ChatID:      msg.ChatID,
-			WorkspaceID: result.Action.WorkspaceID,
-			JobID:       "",
+			Platform: string(msg.Platform),
+			ChatID:   msg.ChatID,
+			AgentID:  result.Action.AgentID,
+			JobID:    "",
 		}
 		if err := g.store.SaveJobMapping(newMapping); err != nil {
 			logger.Errorf(ctx, "[im] handleCommand: save mapping failed: chat=%s err=%v", msg.ChatID, err)
@@ -1224,12 +1227,12 @@ func (g *imGateway) handleCommand(ctx context.Context, msg *messaging.Message, c
 		}
 	}
 
-	// /status: the command layer only knows workspace/job IDs — add the
-	// IM-specific detail about where the workspace came from (mapping vs
+	// /status: the command layer only knows agent/job IDs — add the
+	// IM-specific detail about where the agent came from (mapping vs
 	// settings fallback) to keep IM output unchanged from before.
 	reply := result.Message.Text
-	if canonical == "/status" && (mapping == nil || mapping.WorkspaceID == "") && wsID != "" {
-		reply = appendBeforeJobLine(reply, "工作空间来源: 默认配置")
+	if canonical == "/status" && (mapping == nil || mapping.AgentID == "") && wsID != "" {
+		reply = appendBeforeJobLine(reply, "Agent来源: 默认配置")
 	}
 	if reply != "" {
 		g.replyToMessage(ctx, msg.Platform, msg.MessageID, reply)
@@ -1345,18 +1348,21 @@ func (g *imGateway) resolveJob(
 ) (*model.Job, string, error) {
 	if mapping != nil && mapping.JobID != "" {
 		if j, ok := g.h.jobService.Get(mapping.JobID); ok {
-			return j, mapping.WorkspaceID, nil
+			return j, mapping.AgentID, nil
 		}
 	}
 
-	wsID := g.resolveWorkspaceID(mapping)
+	wsID, err := g.resolveAgentID(mapping)
+	if err != nil {
+		return nil, "", err
+	}
 	if wsID == "" {
-		return nil, "", fmt.Errorf("未配置 IM 工作空间，请在设置中配置 im_workspace_id 或使用 /workspace use <id>")
+		return nil, "", fmt.Errorf("未配置 IM Agent，请在设置中配置 im_agent_id 或使用 /agent use <id>")
 	}
 
-	ws, ok := g.h.workspaceService.Get(wsID)
+	ws, ok := g.h.agentService.Find(wsID)
 	if !ok {
-		return nil, "", fmt.Errorf("工作空间 %s 不存在", wsID)
+		return nil, "", fmt.Errorf("Agent %s 不存在", wsID)
 	}
 
 	req := &model.CreateJobRequest{
@@ -1366,7 +1372,7 @@ func (g *imGateway) resolveJob(
 		ACPThoughtLevel: msgAIProvider.ACPThoughtLevel,
 		Mode:            model.JobModeInteractive,
 		Workdir:         ws.Workdir,
-		WorkspaceID:     wsID,
+		AgentID:         wsID,
 		ClientMessageID: imCreateJobClientMessageID(msg),
 	}
 
@@ -1384,19 +1390,22 @@ func (g *imGateway) resolveJob(
 	return j, wsID, nil
 }
 
-func (g *imGateway) resolveWorkspaceID(mapping *model.IMJobMapping) string {
-	if mapping != nil && mapping.WorkspaceID != "" {
-		return mapping.WorkspaceID
+func (g *imGateway) resolveAgentID(mapping *model.IMJobMapping) (string, error) {
+	if mapping != nil && mapping.AgentID != "" {
+		return mapping.AgentID, nil
 	}
 	cfgWsID, _ := g.h.settingsService.GetIMConfig()
 	if cfgWsID != "" {
-		return cfgWsID
+		return cfgWsID, nil
 	}
-	wsList := g.h.workspaceService.List()
+	if g.h.agents != nil {
+		return g.h.agents.MainAgentID()
+	}
+	wsList := g.h.agentService.Summaries()
 	if len(wsList) > 0 {
-		return wsList[0].ID
+		return wsList[0].ID, nil
 	}
-	return ""
+	return "", nil
 }
 
 func (g *imGateway) collectReply(ctx context.Context, reader jobEventReader) string {

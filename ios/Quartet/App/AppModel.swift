@@ -119,14 +119,14 @@ final class AppModel: ObservableObject {
     @Published var username: String = ""
     @Published var password: String = ""
     @Published private(set) var health: HealthResponse?
-    @Published private(set) var workspaces: [WorkspaceSummary] = []
+    @Published private(set) var agents: [AgentSummary] = []
     @Published private(set) var jobs: [JobSummary] = []
     @Published private(set) var aiProviderCatalogSnapshot: [AIProviderSummary] = []
     @Published private(set) var messagePresetSnapshots: [String: MessagePresetSnapshot] = [:]
     @Published private(set) var globalMessagePresetSnapshot: [MessagePreset]?
     @Published private(set) var messagePresetsRevision: UInt64 = 0
     @Published private(set) var codexAccountGeneration: UInt64 = 0
-    @Published private(set) var selectedWorkspaceID: String?
+    @Published private(set) var selectedAgentID: String?
     @Published private(set) var hideScheduledJobs: Bool
     @Published private(set) var appLanguage: AppLanguage
     @Published private(set) var isRefreshing = false
@@ -186,9 +186,9 @@ final class AppModel: ObservableObject {
 #if DEBUG
     private var uiTestUpgradedAIProviderIDs: Set<String> = []
 #endif
-    /// UI 测试模式下的预置消息存档，键是配置范围（`global` 或 `workspace:<id>`）。
+    /// UI 测试模式下的预置消息存档，键是配置范围（`global` 或 `agent:<id>`）。
     private var uiTestMessagePresets: [String: (revision: String, messages: [MessagePreset])] = [:]
-    /// UI 测试模式下的技能存档，键同样是作用域（`global` 或 `workspace:<id>`）。
+    /// UI 测试模式下的技能存档，键同样是作用域（`global` 或 `agent:<id>`）。
     private var uiTestSkills: [String: [SkillInfo]] = [:]
     /// UI 测试模式下的用户配置存档。
     private var uiTestUserConfig: UserConfig?
@@ -222,6 +222,7 @@ final class AppModel: ObservableObject {
         } else {
             effectiveDefaults = defaults
         }
+        StorageKey.migrateAgentPreferences(in: effectiveDefaults)
         self.defaults = effectiveDefaults
         taskPush = TaskPushController(defaults: effectiveDefaults)
         pushArchive = PushArchive(directoryName: detectedUITestScenario == nil ? "Quartet" : "QuartetUITests")
@@ -266,7 +267,7 @@ final class AppModel: ObservableObject {
             try? KeychainStore.delete(account: StorageKey.legacyTokenAccount)
             try? KeychainStore.delete(account: StorageKey.legacyTokenAccount(for: storedServerAddress))
         }
-        selectedWorkspaceID = effectiveDefaults.string(forKey: StorageKey.selectedWorkspaceID)
+        selectedAgentID = effectiveDefaults.string(forKey: StorageKey.selectedAgentID)
         if let timestamp = effectiveDefaults.object(forKey: StorageKey.lastSuccessfulSyncAt) as? Double {
             lastSuccessfulSyncAt = Date(timeIntervalSince1970: timestamp)
         }
@@ -293,9 +294,13 @@ final class AppModel: ObservableObject {
         activeJobs.count
     }
 
-    var selectedWorkspace: WorkspaceSummary? {
-        guard let selectedWorkspaceID else { return nil }
-        return workspaces.first { $0.id == selectedWorkspaceID }
+    var selectedAgent: AgentSummary? {
+        guard let selectedAgentID else { return nil }
+        return agents.first { $0.id == selectedAgentID }
+    }
+
+    var mainAgent: AgentSummary? {
+        agents.first(where: \.isMainAgent)
     }
 
     var canPresentDashboard: Bool {
@@ -481,7 +486,7 @@ final class AppModel: ObservableObject {
                 lastSyncFailureMessage = nil
             }
             if changedUser {
-                workspaces = []
+                agents = []
                 jobs = []
                 aiProviderCatalogSnapshot = []
                 graphJobStates = [:]
@@ -496,7 +501,7 @@ final class AppModel: ObservableObject {
             csrfToken = principal.csrfToken
             permissions = Set(principal.permissions)
             signedInUserID = principal.user.id
-            setMessagePresetCacheAccount(permissions.contains("workspace.read")
+            setMessagePresetCacheAccount(permissions.contains("message-presets.read")
                 ? .init(serverAddress: client.baseURL.absoluteString, userID: principal.user.id)
                 : nil)
             username = principal.user.username
@@ -596,7 +601,7 @@ final class AppModel: ObservableObject {
         guard phase != .connecting || presentFailure else { return }
         guard phase != .disconnected, !isLeavingConnection else { return }
         let generation = beginDashboardRequest()
-        let workspaceID = selectedWorkspaceID
+        let agentID = selectedAgentID
         let excludeScheduled = hideScheduledJobs
         isRefreshing = true
         defer {
@@ -609,13 +614,13 @@ final class AppModel: ObservableObject {
             to: generation,
             clearingExistingCache: clearCachedSnapshot
         )
-        guard isCurrentDashboardRequest(generation: generation, workspaceID: workspaceID) else { return }
+        guard isCurrentDashboardRequest(generation: generation, agentID: agentID) else { return }
 
         let refreshTask = Task { @MainActor [weak self] in
             guard let self else { return }
             await self.performDashboardRefresh(
                 generation: generation,
-                workspaceID: workspaceID,
+                agentID: agentID,
                 excludeScheduled: excludeScheduled,
                 presentFailure: userInitiated || presentFailure,
                 disconnectOnFailure: disconnectOnFailure
@@ -632,42 +637,42 @@ final class AppModel: ObservableObject {
 
     private func performDashboardRefresh(
         generation: UInt64,
-        workspaceID: String?,
+        agentID: String?,
         excludeScheduled: Bool,
         presentFailure: Bool,
         disconnectOnFailure: Bool
     ) async {
-        var failureWorkspaceID = workspaceID
+        var failureAgentID = agentID
         do {
             let client = try makeClient()
-            async let workspaceRequest = client.workspaces()
+            async let agentRequest = client.agents()
             async let visibleJobsRequest = client.jobs(
-                workspaceID: workspaceID,
+                agentID: agentID,
                 limit: 100,
                 excludeScheduled: excludeScheduled
             )
-            let (workspaceResponse, requestedVisibleJobsResponse) = try await (
-                workspaceRequest,
+            let (agentResponse, requestedVisibleJobsResponse) = try await (
+                agentRequest,
                 visibleJobsRequest
             )
-            guard isCurrentDashboardRequest(generation: generation, workspaceID: workspaceID) else { return }
+            guard isCurrentDashboardRequest(generation: generation, agentID: agentID) else { return }
 
-            workspaces = workspaceResponse.workspaces
+            agents = agentResponse.agents
             var visibleJobsResponse = requestedVisibleJobsResponse
-            if let workspaceID, !workspaces.contains(where: { $0.id == workspaceID }) {
-                self.selectedWorkspaceID = nil
-                defaults.removeObject(forKey: StorageKey.selectedWorkspaceID)
+            if let agentID, !agents.contains(where: { $0.id == agentID }) {
+                self.selectedAgentID = nil
+                defaults.removeObject(forKey: StorageKey.selectedAgentID)
                 jobs = []
                 nextCursor = nil
                 hasMoreJobs = false
                 await cacheStore.clear()
-                failureWorkspaceID = nil
+                failureAgentID = nil
                 visibleJobsResponse = try await client.jobs(
-                    workspaceID: nil,
+                    agentID: nil,
                     limit: 100,
                     excludeScheduled: excludeScheduled
                 )
-                guard isCurrentDashboardRequest(generation: generation, workspaceID: nil) else { return }
+                guard isCurrentDashboardRequest(generation: generation, agentID: nil) else { return }
             }
             applyFirstPage(visibleJobsResponse)
             markSyncSucceeded()
@@ -677,7 +682,7 @@ final class AppModel: ObservableObject {
                 generation: generation
             )
         } catch {
-            guard isCurrentDashboardRequest(generation: generation, workspaceID: failureWorkspaceID),
+            guard isCurrentDashboardRequest(generation: generation, agentID: failureAgentID),
                   !Task.isCancelled else { return }
             handleSyncFailure(
                 error,
@@ -687,17 +692,17 @@ final class AppModel: ObservableObject {
         }
     }
 
-    func selectWorkspace(_ id: String?) async {
-        guard selectedWorkspaceID != id else { return }
-        selectedWorkspaceID = id
+    func selectAgent(_ id: String?) async {
+        guard selectedAgentID != id else { return }
+        selectedAgentID = id
         if isRunningUITests {
-            jobs = filteredUITestJobs(workspaceID: id)
+            jobs = filteredUITestJobs(agentID: id)
             return
         }
         if let id {
-            defaults.set(id, forKey: StorageKey.selectedWorkspaceID)
+            defaults.set(id, forKey: StorageKey.selectedAgentID)
         } else {
-            defaults.removeObject(forKey: StorageKey.selectedWorkspaceID)
+            defaults.removeObject(forKey: StorageKey.selectedAgentID)
         }
         jobs = []
         nextCursor = nil
@@ -710,7 +715,7 @@ final class AppModel: ObservableObject {
         hideScheduledJobs = hidden
         defaults.set(hidden, forKey: StorageKey.hideScheduledJobs)
         if isRunningUITests {
-            jobs = filteredUITestJobs(workspaceID: selectedWorkspaceID)
+            jobs = filteredUITestJobs(agentID: selectedAgentID)
             return
         }
         jobs = []
@@ -742,11 +747,11 @@ final class AppModel: ObservableObject {
               !isDashboardPolling else { return }
 
         let generation = dashboardGeneration
-        let workspaceID = selectedWorkspaceID
+        let agentID = selectedAgentID
         let excludeScheduled = hideScheduledJobs
         let scope = DashboardPollScope(
             connectionIdentity: StorageKey.connectionIdentity(for: serverAddress),
-            workspaceID: workspaceID,
+            agentID: agentID,
             excludeScheduled: excludeScheduled
         )
         let etag = dashboardPollScope == scope ? dashboardPollETag : nil
@@ -755,12 +760,12 @@ final class AppModel: ObservableObject {
 
         do {
             let result = try await makeClient().pollJobs(
-                workspaceID: workspaceID,
+                agentID: agentID,
                 limit: 100,
                 excludeScheduled: excludeScheduled,
                 etag: etag
             )
-            guard isCurrentDashboardRequest(generation: generation, workspaceID: workspaceID) else { return }
+            guard isCurrentDashboardRequest(generation: generation, agentID: agentID) else { return }
 
             dashboardPollScope = scope
             switch result {
@@ -774,7 +779,7 @@ final class AppModel: ObservableObject {
             }
             markSyncSucceeded()
         } catch {
-            guard isCurrentDashboardRequest(generation: generation, workspaceID: workspaceID),
+            guard isCurrentDashboardRequest(generation: generation, agentID: agentID),
                   !Task.isCancelled else { return }
             handleSyncFailure(error, presentToUser: false, disconnect: false)
         }
@@ -809,21 +814,21 @@ final class AppModel: ObservableObject {
         allTime: Bool,
         compareWithPrevious: Bool,
         dashboard: Bool = false,
-        workspaceId: String? = nil,
+        agentId: String? = nil,
         aiProviderId: String? = nil,
         pastDay: Bool = false
     ) async throws -> UsageStatsReport {
         if isRunningUITests {
             var report = uiTestUsageStats(from: from, to: to)
             if dashboard {
-                report.dashboard = uiTestUsageDashboard(report, workspaceId: workspaceId, pastDay: pastDay)
+                report.dashboard = uiTestUsageDashboard(report, agentId: agentId, pastDay: pastDay)
             } else {
-                report = uiTestActivityStats(report, workspaceId: workspaceId, aiProviderId: aiProviderId,
+                report = uiTestActivityStats(report, agentId: agentId, aiProviderId: aiProviderId,
                                              pastDay: pastDay, compare: compareWithPrevious)
             }
             report.aiProviders = ["codex": UsageDashboardAIProvider(displayName: "Codex", iconUrl: nil)]
             report.aiProviderIds = ["codex"]
-            report.workspaces = workspaces.map { UsageDashboardWorkspace(id: $0.id, title: $0.displayName) }
+            report.agents = agents.map { UsageDashboardAgent(id: $0.id, title: $0.displayName) }
             return report
         }
         return try await makeClient().usageStats(
@@ -832,7 +837,7 @@ final class AppModel: ObservableObject {
             allTime: allTime,
             compareWithPrevious: compareWithPrevious,
             dashboard: dashboard,
-            workspaceId: workspaceId,
+            agentId: agentId,
             aiProviderId: aiProviderId,
             pastDay: pastDay
         )
@@ -845,14 +850,14 @@ final class AppModel: ObservableObject {
               !isLoadingMore,
               let nextCursor else { return }
         let generation = dashboardGeneration
-        let workspaceID = selectedWorkspaceID
+        let agentID = selectedAgentID
         let excludeScheduled = hideScheduledJobs
         isLoadingMore = true
         let pageTask = Task { @MainActor [weak self] in
             guard let self else { return }
             await self.performLoadMoreJobs(
                 generation: generation,
-                workspaceID: workspaceID,
+                agentID: agentID,
                 cursor: nextCursor,
                 excludeScheduled: excludeScheduled
             )
@@ -863,7 +868,7 @@ final class AppModel: ObservableObject {
         } onCancel: {
             pageTask.cancel()
         }
-        if dashboardGeneration == generation, selectedWorkspaceID == workspaceID {
+        if dashboardGeneration == generation, selectedAgentID == agentID {
             loadMoreTask = nil
             isLoadingMore = false
         }
@@ -871,19 +876,19 @@ final class AppModel: ObservableObject {
 
     private func performLoadMoreJobs(
         generation: UInt64,
-        workspaceID: String?,
+        agentID: String?,
         cursor: String,
         excludeScheduled: Bool
     ) async {
         do {
             let response = try await makeClient().jobs(
-                workspaceID: workspaceID,
+                agentID: agentID,
                 cursor: cursor,
                 excludeScheduled: excludeScheduled
             )
             guard isCurrentPageRequest(
                 generation: generation,
-                workspaceID: workspaceID,
+                agentID: agentID,
                 cursor: cursor
             ) else { return }
 
@@ -897,15 +902,15 @@ final class AppModel: ObservableObject {
                 generation: generation
             )
         } catch {
-            guard isCurrentDashboardRequest(generation: generation, workspaceID: workspaceID),
+            guard isCurrentDashboardRequest(generation: generation, agentID: agentID),
                   !Task.isCancelled else { return }
             present(error)
         }
     }
 
-    func latestConversationJob(in workspaceID: String, excluding unavailableJobID: String?) async throws -> JobSummary? {
+    func latestConversationJob(in agentID: String, excluding unavailableJobID: String?) async throws -> JobSummary? {
         func isCandidate(_ job: JobSummary) -> Bool {
-            job.workspaceId == workspaceID && job.id != unavailableJobID && job.scheduleId?.isEmpty != false
+            job.agentId == agentID && job.id != unavailableJobID && job.scheduleId?.isEmpty != false
                 && (job.mode ?? "interactive") == "interactive" && job.sessionCount > 0
         }
         func isNewer(_ job: JobSummary, than other: JobSummary) -> Bool {
@@ -923,7 +928,7 @@ final class AppModel: ObservableObject {
 
         while true {
             try Task.checkCancellation()
-            let page = try await client.jobs(workspaceID: workspaceID, cursor: cursor, limit: 100, excludeScheduled: true)
+            let page = try await client.jobs(agentID: agentID, cursor: cursor, limit: 100, excludeScheduled: true)
             for job in page.jobs where isCandidate(job) {
                 if let best = latest {
                     if isNewer(job, than: best) { latest = job }
@@ -935,7 +940,7 @@ final class AppModel: ObservableObject {
             }
             guard page.hasMore else { return latest }
             guard let next = page.nextCursor, !next.isEmpty, cursors.insert(next).inserted else {
-                throw APIError(summary: "无法打开对话", detail: "GET /api/v1/job/list: invalid pagination cursor (workspaceId=\(workspaceID), cursor=\(cursor ?? ""), nextCursor=\(page.nextCursor ?? ""))")
+                throw APIError(summary: "无法打开对话", detail: "GET /api/v1/job/list: invalid pagination cursor (agentId=\(agentID), cursor=\(cursor ?? ""), nextCursor=\(page.nextCursor ?? ""))")
             }
             cursor = next
         }
@@ -1171,21 +1176,21 @@ final class AppModel: ObservableObject {
         !isLeavingConnection && (messagePresetCacheAccount != nil || isRunningUITests)
     }
 
-    func refreshMessagePresets(workspaceID: String?) {
-        guard canLoadMessagePresets, let workspaceID, !workspaceID.isEmpty,
-              messagePresetRequests[workspaceID] == nil else { return }
+    func refreshMessagePresets(agentID: String?) {
+        guard canLoadMessagePresets, let agentID, !agentID.isEmpty,
+              messagePresetRequests[agentID] == nil else { return }
         let account = messagePresetCacheAccount
-        let cached = messagePresetSnapshots[workspaceID] ?? MessagePresetSnapshot()
+        let cached = messagePresetSnapshots[agentID] ?? MessagePresetSnapshot()
         guard phase == .connected || !cached.hydrated else { return }
         let now = ContinuousClock.now
         if let refreshAfter = cached.refreshAfter, now < refreshAfter { return }
 
         let generation = connectionGeneration
         // 关闭弹窗时让请求继续完成，重新打开可复用同一个请求或结果。
-        messagePresetRequests[workspaceID] = Task { [weak self] in
+        messagePresetRequests[agentID] = Task { [weak self] in
             guard let self, !Task.isCancelled else { return }
             defer {
-                if !Task.isCancelled { messagePresetRequests[workspaceID] = nil }
+                if !Task.isCancelled { messagePresetRequests[agentID] = nil }
             }
             var snapshot = cached
             var localErrors: [String] = []
@@ -1193,7 +1198,7 @@ final class AppModel: ObservableObject {
                 var cachedGlobal: [MessagePreset]?
                 do {
                     if snapshot.project == nil {
-                        snapshot.project = try await messagePresetCacheStore.load(for: account, workspaceID: workspaceID)
+                        snapshot.project = try await messagePresetCacheStore.load(for: account, agentID: agentID)
                     }
                 } catch {
                     localErrors.append(String(reflecting: error))
@@ -1209,12 +1214,12 @@ final class AppModel: ObservableObject {
                 if globalMessagePresetSnapshot == nil { globalMessagePresetSnapshot = cachedGlobal }
                 snapshot.hydrated = true
                 snapshot.errors = localErrors
-                messagePresetSnapshots[workspaceID] = snapshot
+                messagePresetSnapshots[agentID] = snapshot
             }
             guard phase == .connected, isInForeground else { return }
 
             do {
-                let response = try await fetchEffectiveMessagePresets(workspaceID: workspaceID)
+                let response = try await fetchEffectiveMessagePresets(agentID: agentID)
                 guard generation == connectionGeneration, !Task.isCancelled else { return }
                 let errors = response.errors ?? []
                 let project = errors.contains { $0.scope == "project" } ? nil : response.project
@@ -1229,11 +1234,11 @@ final class AppModel: ObservableObject {
                 snapshot.unavailable = false
                 snapshot.refreshAfter = errors.isEmpty ? now.advanced(by: Self.messagePresetsRefreshInterval) : nil
                 if let account {
-                    let updates: [(String?, [MessagePreset]?)] = [(nil, global), (workspaceID, project)]
+                    let updates: [(String?, [MessagePreset]?)] = [(nil, global), (agentID, project)]
                     for (id, messages) in updates {
                         guard let messages else { continue }
                         do {
-                            try await messagePresetCacheStore.save(messages, for: account, workspaceID: id)
+                            try await messagePresetCacheStore.save(messages, for: account, agentID: id)
                         } catch {
                             localErrors.append(String(reflecting: error))
                         }
@@ -1249,7 +1254,7 @@ final class AppModel: ObservableObject {
                     let details = "\(error.summary)\n\n\(error.detail)"
                     if error.httpStatusCode == 403 {
                         setMessagePresetCacheAccount(nil)
-                        messagePresetSnapshots[workspaceID] = MessagePresetSnapshot(errors: [details], unavailable: true)
+                        messagePresetSnapshots[agentID] = MessagePresetSnapshot(errors: [details], unavailable: true)
                         return
                     }
                     if let status = error.httpStatusCode, [401, 404].contains(status) {
@@ -1259,7 +1264,7 @@ final class AppModel: ObservableObject {
                     snapshot.errors = [details]
                     if error.httpStatusCode == 404, let account {
                         do {
-                            try await messagePresetCacheStore.remove(for: account, workspaceID: workspaceID)
+                            try await messagePresetCacheStore.remove(for: account, agentID: agentID)
                         } catch {
                             localErrors.append(String(reflecting: error))
                         }
@@ -1271,21 +1276,21 @@ final class AppModel: ObservableObject {
             }
             guard generation == connectionGeneration, !Task.isCancelled else { return }
             snapshot.errors.append(contentsOf: localErrors)
-            messagePresetSnapshots[workspaceID] = snapshot
+            messagePresetSnapshots[agentID] = snapshot
         }
     }
 
-    private func fetchEffectiveMessagePresets(workspaceID: String) async throws -> EffectiveMessagePresetsResponse {
+    private func fetchEffectiveMessagePresets(agentID: String) async throws -> EffectiveMessagePresetsResponse {
         if isRunningUITests {
             return EffectiveMessagePresetsResponse(
                 code: 0,
-                workspaceId: workspaceID,
-                project: uiTestMessagePresetScope(key: "workspace:\(workspaceID)").config.messages ?? [],
+                agentId: agentID,
+                project: uiTestMessagePresetScope(key: "agent:\(agentID)").config.messages ?? [],
                 global: uiTestMessagePresetScope(key: "global").config.messages ?? [],
                 errors: []
             )
         }
-        return try await makeClient().effectiveMessagePresets(workspaceID: workspaceID)
+        return try await makeClient().effectiveMessagePresets(agentID: agentID)
     }
 
     private func cancelMessagePresetRequests() {
@@ -1304,18 +1309,18 @@ final class AppModel: ObservableObject {
         defaults.set(account?.userID, forKey: StorageKey.messagePresetCacheUserID)
     }
 
-    private func invalidateMessagePresets(workspaceID: String? = nil, savedMessages: [MessagePreset]? = nil) async {
+    private func invalidateMessagePresets(agentID: String? = nil, savedMessages: [MessagePreset]? = nil) async {
         guard canLoadMessagePresets else { return }
-        if let workspaceID {
-            messagePresetRequests.removeValue(forKey: workspaceID)?.cancel()
-            var snapshot = messagePresetSnapshots[workspaceID] ?? MessagePresetSnapshot()
+        if let agentID {
+            messagePresetRequests.removeValue(forKey: agentID)?.cancel()
+            var snapshot = messagePresetSnapshots[agentID] ?? MessagePresetSnapshot()
             snapshot.refreshAfter = nil
             if let savedMessages {
                 snapshot.project = savedMessages
                 snapshot.unavailable = false
                 snapshot.errors = []
             }
-            messagePresetSnapshots[workspaceID] = snapshot
+            messagePresetSnapshots[agentID] = snapshot
         } else {
             cancelMessagePresetRequests()
             for id in messagePresetSnapshots.keys {
@@ -1330,7 +1335,7 @@ final class AppModel: ObservableObject {
         guard let savedMessages, let account = messagePresetCacheAccount else { return }
         let generation = connectionGeneration
         do {
-            try await messagePresetCacheStore.save(savedMessages, for: account, workspaceID: workspaceID)
+            try await messagePresetCacheStore.save(savedMessages, for: account, agentID: agentID)
         } catch is CancellationError {
             return
         } catch {
@@ -1350,13 +1355,13 @@ final class AppModel: ObservableObject {
         return response
     }
 
-    func workspaceMessagePresets(workspaceID: String) async throws -> MessagePresetScopeResponse {
-        if isRunningUITests { return uiTestMessagePresetScope(key: "workspace:\(workspaceID)") }
-        let response = try await makeClient().workspaceMessagePresets(workspaceID: workspaceID)
+    func agentMessagePresets(agentID: String) async throws -> MessagePresetScopeResponse {
+        if isRunningUITests { return uiTestMessagePresetScope(key: "agent:\(agentID)") }
+        let response = try await makeClient().agentMessagePresets(agentID: agentID)
         guard response.code == 0 else {
             throw APIError(
                 summary: "无法读取项目预置消息",
-                detail: "GET /api/v1/config/message-presets/workspaces/\(workspaceID) 返回 code=\(response.code)。"
+                detail: "GET /api/v1/config/message-presets/agents/\(agentID) 返回 code=\(response.code)。"
             )
         }
         return response
@@ -1399,18 +1404,18 @@ final class AppModel: ObservableObject {
         return response
     }
 
-    func saveWorkspaceMessagePresets(
-        workspaceID: String,
+    func saveAgentMessagePresets(
+        agentID: String,
         revision: String,
         messages: [MessagePreset]
     ) async throws -> MessagePresetScopeResponse {
         let generation = connectionGeneration
         let response: MessagePresetScopeResponse
         if isRunningUITests {
-            response = uiTestSaveMessagePresets(key: "workspace:\(workspaceID)", messages: messages)
+            response = uiTestSaveMessagePresets(key: "agent:\(agentID)", messages: messages)
         } else {
-            response = try await makeClient().saveWorkspaceMessagePresets(
-                workspaceID: workspaceID,
+            response = try await makeClient().saveAgentMessagePresets(
+                agentID: agentID,
                 revision: revision,
                 messages: messages
             )
@@ -1418,48 +1423,48 @@ final class AppModel: ObservableObject {
         guard response.code == 0 else {
             throw APIError(
                 summary: "无法保存项目预置消息",
-                detail: "PUT /api/v1/config/message-presets/workspaces/\(workspaceID) 返回 code=\(response.code)。"
+                detail: "PUT /api/v1/config/message-presets/agents/\(agentID) 返回 code=\(response.code)。"
             )
         }
         if generation == connectionGeneration {
-            await invalidateMessagePresets(workspaceID: workspaceID, savedMessages: response.config.messages ?? [])
+            await invalidateMessagePresets(agentID: agentID, savedMessages: response.config.messages ?? [])
         }
         return response
     }
 
-    func deleteOrphanMessagePresets(workspaceID: String, revision: String) async throws {
+    func deleteOrphanMessagePresets(agentID: String, revision: String) async throws {
         if isRunningUITests { return }
         let response = try await makeClient().deleteOrphanMessagePresets(
-            workspaceID: workspaceID,
+            agentID: agentID,
             revision: revision
         )
         guard response.code == 0 else {
             throw APIError(
                 summary: "无法删除未绑定的预置消息配置",
-                detail: "DELETE /api/v1/config/message-presets/orphans/\(workspaceID) 返回 code=\(response.code)。"
+                detail: "DELETE /api/v1/config/message-presets/orphans/\(agentID) 返回 code=\(response.code)。"
             )
         }
     }
 
     func rebindOrphanMessagePresets(
-        workspaceID: String,
+        agentID: String,
         revision: String,
-        targetWorkspaceID: String
+        targetAgentID: String
     ) async throws {
         if isRunningUITests { return }
         let generation = connectionGeneration
         let response = try await makeClient().rebindOrphanMessagePresets(
-            workspaceID: workspaceID,
+            agentID: agentID,
             revision: revision,
-            targetWorkspaceID: targetWorkspaceID
+            targetAgentID: targetAgentID
         )
         guard response.code == 0 else {
             throw APIError(
                 summary: "无法重新绑定未绑定的预置消息配置",
-                detail: "POST /api/v1/config/message-presets/orphans/\(workspaceID)/rebind 返回 code=\(response.code)。"
+                detail: "POST /api/v1/config/message-presets/orphans/\(agentID)/rebind 返回 code=\(response.code)。"
             )
         }
-        if generation == connectionGeneration { await invalidateMessagePresets(workspaceID: targetWorkspaceID) }
+        if generation == connectionGeneration { await invalidateMessagePresets(agentID: targetAgentID) }
     }
 
     /// UI 测试模式下第一次读取某个配置范围时补一条示例数据，之后跟随本机保存结果。
@@ -1479,12 +1484,12 @@ final class AppModel: ObservableObject {
                 )
             } else {
                 uiTestMessagePresets[key] = (
-                    revision: "ui-test-workspace-1",
+                    revision: "ui-test-agent-1",
                     messages: [
                         MessagePreset(
                             id: "ios-ui-test-project-preset",
                             name: "检查当前改动",
-                            content: "请检查当前工作区的改动并给出风险清单。"
+                            content: "请检查当前Agent的改动并给出风险清单。"
                         )
                     ]
                 )
@@ -1496,9 +1501,9 @@ final class AppModel: ObservableObject {
             revision: stored?.revision ?? "missing",
             config: MessagePresetConfig(
                 schemaVersion: 1,
-                workspaceId: isGlobal ? nil : String(key.dropFirst("workspace:".count)),
-                workspaceTitle: nil,
-                workspaceWorkdir: nil,
+                agentId: isGlobal ? nil : String(key.dropFirst("agent:".count)),
+                agentTitle: nil,
+                agentWorkdir: nil,
                 messages: stored?.messages ?? []
             )
         )
@@ -1515,16 +1520,16 @@ final class AppModel: ObservableObject {
 
     // MARK: - 技能列表
 
-    func skills(global: Bool, workspaceID: String) async throws -> SkillListResponse {
+    func skills(global: Bool, agentID: String) async throws -> SkillListResponse {
         if isRunningUITests {
             return SkillListResponse(
                 code: 0,
-                skills: uiTestSkillList(global: global, workspaceID: workspaceID),
+                skills: uiTestSkillList(global: global, agentID: agentID),
                 ready: true,
                 error: nil
             )
         }
-        let response = try await makeClient().skills(global: global, workspaceID: workspaceID)
+        let response = try await makeClient().skills(global: global, agentID: agentID)
         guard response.code == 0 else {
             throw APIError(
                 summary: "无法读取技能列表",
@@ -1537,12 +1542,12 @@ final class AppModel: ObservableObject {
     func addSkill(
         package: String,
         global: Bool,
-        workspaceID: String,
+        agentID: String,
         aiProviders: [String]
     ) async throws -> String {
         if isRunningUITests {
-            let key = uiTestSkillKey(global: global, workspaceID: workspaceID)
-            var list = uiTestSkillList(global: global, workspaceID: workspaceID)
+            let key = uiTestSkillKey(global: global, agentID: agentID)
+            var list = uiTestSkillList(global: global, agentID: agentID)
             let name = package.split(separator: "@").last.map(String.init) ?? package
             list.append(SkillInfo(
                 name: name,
@@ -1559,30 +1564,30 @@ final class AppModel: ObservableObject {
         let response = try await makeClient().addSkill(
             package: package,
             global: global,
-            workspaceID: workspaceID,
+            agentID: agentID,
             aiProviders: aiProviders
         )
         return try skillCommandOutput(response, operation: "POST /api/v1/skills/add")
     }
 
-    func removeSkill(name: String, global: Bool, workspaceID: String) async throws -> String {
+    func removeSkill(name: String, global: Bool, agentID: String) async throws -> String {
         if isRunningUITests {
-            let key = uiTestSkillKey(global: global, workspaceID: workspaceID)
-            uiTestSkills[key] = uiTestSkillList(global: global, workspaceID: workspaceID)
+            let key = uiTestSkillKey(global: global, agentID: agentID)
+            uiTestSkills[key] = uiTestSkillList(global: global, agentID: agentID)
                 .filter { $0.name != name }
             return "ui test: removed \(name)"
         }
         let response = try await makeClient().removeSkill(
             name: name,
             global: global,
-            workspaceID: workspaceID
+            agentID: agentID
         )
         return try skillCommandOutput(response, operation: "POST /api/v1/skills/remove")
     }
 
-    func updateSkills(global: Bool, workspaceID: String) async throws -> String {
+    func updateSkills(global: Bool, agentID: String) async throws -> String {
         if isRunningUITests { return "ui test: updated 0 skill(s)" }
-        let response = try await makeClient().updateSkills(global: global, workspaceID: workspaceID)
+        let response = try await makeClient().updateSkills(global: global, agentID: agentID)
         return try skillCommandOutput(response, operation: "POST /api/v1/skills/update")
     }
 
@@ -1626,12 +1631,12 @@ final class AppModel: ObservableObject {
         return response.output ?? ""
     }
 
-    private func uiTestSkillKey(global: Bool, workspaceID: String) -> String {
-        global ? "global" : "workspace:\(workspaceID)"
+    private func uiTestSkillKey(global: Bool, agentID: String) -> String {
+        global ? "global" : "agent:\(agentID)"
     }
 
-    private func uiTestSkillList(global: Bool, workspaceID: String) -> [SkillInfo] {
-        let key = uiTestSkillKey(global: global, workspaceID: workspaceID)
+    private func uiTestSkillList(global: Bool, agentID: String) -> [SkillInfo] {
+        let key = uiTestSkillKey(global: global, agentID: agentID)
         if let stored = uiTestSkills[key] { return stored }
         let seeded: [SkillInfo] = global
             ? [SkillInfo(
@@ -1696,7 +1701,7 @@ final class AppModel: ObservableObject {
             endHookScript: "echo \"$QUARTET_JOB_TITLE 已完成\"",
             snapshot: [
                 "username": .string("User"),
-                "im_workspace_id": .string("ws-1"),
+                "im_agent_id": .string("agent-studio"),
             ]
         )
         uiTestUserConfig = config
@@ -1884,29 +1889,29 @@ final class AppModel: ObservableObject {
         return "\(filename)\n\(details)"
     }
 
-    var lastConversationHomeWorkspaceID: String? {
+    var lastConversationHomeAgentID: String? {
         guard let account = conversationHomeAccount else { return nil }
         return defaults.string(forKey: StorageKey.conversationHome(for: account))
     }
 
-    func rememberConversationHomeWorkspace(_ workspaceID: String) {
+    func rememberConversationHomeAgent(_ agentID: String) {
         guard let account = conversationHomeAccount else { return }
-        defaults.set(workspaceID, forKey: StorageKey.conversationHome(for: account))
+        defaults.set(agentID, forKey: StorageKey.conversationHome(for: account))
     }
 
-    func lastConversationHomeJobID(in workspaceID: String) -> String? {
+    func lastConversationHomeJobID(in agentID: String) -> String? {
         guard let account = conversationHomeAccount else { return nil }
-        return defaults.string(forKey: StorageKey.conversationHome(for: account, workspaceID: workspaceID))
+        return defaults.string(forKey: StorageKey.conversationHome(for: account, agentID: agentID))
     }
 
-    func rememberConversationHomeJob(_ jobID: String, in workspaceID: String) {
+    func rememberConversationHomeJob(_ jobID: String, in agentID: String) {
         guard let account = conversationHomeAccount else { return }
-        defaults.set(jobID, forKey: StorageKey.conversationHome(for: account, workspaceID: workspaceID))
+        defaults.set(jobID, forKey: StorageKey.conversationHome(for: account, agentID: agentID))
     }
 
-    func forgetConversationHomeJob(_ jobID: String, in workspaceID: String) {
-        guard let account = conversationHomeAccount, lastConversationHomeJobID(in: workspaceID) == jobID else { return }
-        defaults.removeObject(forKey: StorageKey.conversationHome(for: account, workspaceID: workspaceID))
+    func forgetConversationHomeJob(_ jobID: String, in agentID: String) {
+        guard let account = conversationHomeAccount, lastConversationHomeJobID(in: agentID) == jobID else { return }
+        defaults.removeObject(forKey: StorageKey.conversationHome(for: account, agentID: agentID))
     }
 
     func beginOptimisticJobExecution(id: String, fallback: JobSummary? = nil) {
@@ -1933,20 +1938,20 @@ final class AppModel: ObservableObject {
         hasPendingSync = isDataStale || !optimisticJobExecutions.isEmpty
     }
 
-    func sentMessageHistory(workspaceID: String?) throws -> [SentMessageHistoryItem] {
-        let scope = sentMessageHistoryScope(workspaceID: workspaceID)
+    func sentMessageHistory(agentID: String?) throws -> [SentMessageHistoryItem] {
+        let scope = sentMessageHistoryScope(agentID: agentID)
         do {
             return try sentMessageHistoryStore.items(scope: scope)
         } catch {
             throw APIError(
                 summary: "无法读取发送历史",
-                detail: "读取本地发送历史失败。\n服务：\(serverAddress)\n工作空间：\(workspaceID ?? "default")\n\n\(String(reflecting: error))"
+                detail: "读取本地发送历史失败。\n服务：\(serverAddress)\nAgent：\(agentID ?? "default")\n\n\(String(reflecting: error))"
             )
         }
     }
 
-    var lastSentMessageWorkspaceID: String? {
-        defaults.string(forKey: StorageKey.lastSentMessageWorkspaceID(for: serverAddress))
+    var lastSentMessageAgentID: String? {
+        defaults.string(forKey: StorageKey.lastSentMessageAgentID(for: serverAddress))
     }
 
     var lastNewConversationConfiguration: NewConversationConfiguration? {
@@ -1976,8 +1981,8 @@ final class AppModel: ObservableObject {
         )
     }
 
-    func restoreNewConversationDraft(in workspaceID: String) -> String {
-        let key = StorageKey.newConversationDraft(for: serverAddress, username: username, workspaceID: workspaceID)
+    func restoreNewConversationDraft(in agentID: String) -> String {
+        let key = StorageKey.newConversationDraft(for: serverAddress, username: username, agentID: agentID)
         if let content = defaults.string(forKey: key) { return content }
         let legacyKey = StorageKey.newConversationDraft(for: serverAddress, username: username)
         guard let content = defaults.string(forKey: legacyKey) else { return "" }
@@ -1986,8 +1991,8 @@ final class AppModel: ObservableObject {
         return content
     }
 
-    func saveNewConversationDraft(_ content: String, in workspaceID: String) {
-        let key = StorageKey.newConversationDraft(for: serverAddress, username: username, workspaceID: workspaceID)
+    func saveNewConversationDraft(_ content: String, in agentID: String) {
+        let key = StorageKey.newConversationDraft(for: serverAddress, username: username, agentID: agentID)
         if content.isEmpty {
             defaults.removeObject(forKey: key)
         } else {
@@ -2028,40 +2033,30 @@ final class AppModel: ObservableObject {
         )
     }
 
-    /// Graph 启动页记住的运行空间，和聊天页的最近发送空间分开：两条流程的空间选择互不影响。
-    var lastGraphWorkspaceID: String? {
-        defaults.string(forKey: StorageKey.lastGraphWorkspaceID(for: serverAddress))
-    }
-
-    func recordGraphWorkspace(_ workspaceID: String) {
-        guard !workspaceID.isEmpty else { return }
-        defaults.set(workspaceID, forKey: StorageKey.lastGraphWorkspaceID(for: serverAddress))
-    }
-
     @discardableResult
     func recordSentMessage(
         _ content: String,
         attachments: [PendingUpload] = [],
-        workspaceID: String?
+        agentID: String?
     ) throws -> [SentMessageHistoryItem] {
-        let scope = sentMessageHistoryScope(workspaceID: workspaceID)
+        let scope = sentMessageHistoryScope(agentID: agentID)
         do {
             let history = try sentMessageHistoryStore.append(
                 content: content,
                 attachments: attachments,
                 scope: scope
             )
-            if let workspaceID, !workspaceID.isEmpty {
+            if let agentID, !agentID.isEmpty {
                 defaults.set(
-                    workspaceID,
-                    forKey: StorageKey.lastSentMessageWorkspaceID(for: serverAddress)
+                    agentID,
+                    forKey: StorageKey.lastSentMessageAgentID(for: serverAddress)
                 )
             }
             return history
         } catch {
             throw APIError(
                 summary: "无法保存发送历史",
-                detail: "保存本地发送历史失败。\n服务：\(serverAddress)\n工作空间：\(workspaceID ?? "default")\n\n\(String(reflecting: error))"
+                detail: "保存本地发送历史失败。\n服务：\(serverAddress)\nAgent：\(agentID ?? "default")\n\n\(String(reflecting: error))"
             )
         }
     }
@@ -2195,7 +2190,7 @@ final class AppModel: ObservableObject {
             pathOnly: nil, cachedAt: nil, error: nil
         )
         let history = [
-            (StorageHistoryTarget.tasks, "/quartet/data/workspaces"),
+            (StorageHistoryTarget.tasks, "/quartet/data/agents"),
             (.uploads, "/quartet/data/uploads"),
             (.pushMessages, "/var/quartet/state/apns/messages")
         ].map { target, directory in
@@ -2207,7 +2202,7 @@ final class AppModel: ObservableObject {
         }
         return StorageOverview(
             code: 0, root: root, items: [cache] + history,
-            workspaces: workspaces.map { StorageCleanupWorkspace(id: $0.id, title: $0.displayName) },
+            agents: agents.map { StorageCleanupAgent(id: $0.id, title: $0.displayName) },
             scannedAt: ISO8601DateFormatter().string(from: Date()), refreshing: false, error: nil
         )
     }
@@ -2251,11 +2246,11 @@ final class AppModel: ObservableObject {
         isRunningUITests || permissions.contains(permission)
     }
 
-    func applyWorkspaceSnapshot(_ snapshot: [WorkspaceSummary]) {
-        workspaces = snapshot
-        if let selectedWorkspaceID, !snapshot.contains(where: { $0.id == selectedWorkspaceID }) {
-            self.selectedWorkspaceID = nil
-            defaults.removeObject(forKey: StorageKey.selectedWorkspaceID)
+    func applyAgentSnapshot(_ snapshot: [AgentSummary]) {
+        agents = snapshot
+        if let selectedAgentID, !snapshot.contains(where: { $0.id == selectedAgentID }) {
+            self.selectedAgentID = nil
+            defaults.removeObject(forKey: StorageKey.selectedAgentID)
             jobs = []
             nextCursor = nil
             hasMoreJobs = false
@@ -2267,10 +2262,10 @@ final class AppModel: ObservableObject {
         }
     }
 
-    func saveWorkspaceDefaults(workspaceID: String, aiProvider: String, model: String) async throws {
+    func saveAgentDefaults(agentID: String, aiProvider: String, model: String) async throws {
         if isRunningUITests { return }
-        guard let index = workspaces.firstIndex(where: { $0.id == workspaceID }) else {
-            throw APIError(summary: "工作空间不存在", detail: "未找到工作空间 \(workspaceID)")
+        guard let index = agents.firstIndex(where: { $0.id == agentID }) else {
+            throw APIError(summary: "Agent不存在", detail: "未找到Agent \(agentID)")
         }
         let available = try await makeClient().aiProviders().aiProviderList.first { candidate in
             candidate.available && (candidate.aiProviderId == aiProvider || candidate.type == aiProvider)
@@ -2282,12 +2277,12 @@ final class AppModel: ObservableObject {
         let validModel = available.models?.availableModels.contains(where: { $0.modelId == model }) == true
             ? model
             : ""
-        let saved = try await makeClient().updateWorkspaceDefaults(
-            workspaces[index],
+        let saved = try await makeClient().updateAgentDefaults(
+            agents[index],
             defaultAIProvider: canonicalAIProvider,
             defaultModel: validModel
         )
-        workspaces[index] = saved
+        agents[index] = saved
     }
 
     func stopJob(id: String) async throws {
@@ -2446,14 +2441,14 @@ final class AppModel: ObservableObject {
         hasResolvedServerAddress = false
         defaults.removeObject(forKey: StorageKey.resolvedServerAddress)
         defaults.removeObject(forKey: StorageKey.resolvedServerAddressEntryIdentity)
-        defaults.removeObject(forKey: StorageKey.selectedWorkspaceID)
+        defaults.removeObject(forKey: StorageKey.selectedAgentID)
         defaults.removeObject(forKey: StorageKey.lastSuccessfulSyncAt)
         health = nil
-        workspaces = []
+        agents = []
         jobs = []
         graphJobStates = [:]
         optimisticJobExecutions = [:]
-        selectedWorkspaceID = nil
+        selectedAgentID = nil
         nextCursor = nil
         hasMoreJobs = false
         isDataStale = false
@@ -2659,16 +2654,16 @@ final class AppModel: ObservableObject {
             authState: "ready",
             authError: nil
         )
-        workspaces = [
-            WorkspaceSummary(
-                id: "ws-studio", version: 1, title: "Quartet Studio",
-                description: "主工作空间", workdir: "/workspace/quartet",
+        agents = [
+            AgentSummary(
+                id: "agent-studio", version: 1, title: "Quartet Studio",
+                description: "主Agent", workdir: "/agent/quartet",
                 defaultAIProvider: "trae", defaultModel: "gpt-5.6", color: "18B8A7",
-                favorite: true, sortOrder: 0, createdAt: now - 86_400_000, updatedAt: now
+                favorite: true, sortOrder: 0, createdAt: now - 86_400_000, updatedAt: now, isMain: true
             ),
-            WorkspaceSummary(
-                id: "ws-lab", version: 1, title: "实验室",
-                description: "实验任务", workdir: "/workspace/lab",
+            AgentSummary(
+                id: "agent-lab", version: 1, title: "实验室",
+                description: "实验任务", workdir: "/agent/lab",
                 defaultAIProvider: "trae", defaultModel: "gpt-5.4", color: "F2A83B",
                 favorite: false, sortOrder: 1, createdAt: now - 43_200_000, updatedAt: now
             )
@@ -2676,21 +2671,21 @@ final class AppModel: ObservableObject {
         uiTestJobs = [
             JobSummary(
                 id: "job-chat-running", title: "优化 iOS 交互体验", modelId: "gpt-5.6",
-                status: "running", mode: "interactive", workspaceId: "ws-studio",
-                workdir: "/workspace/quartet", createdAt: now - 900_000, updatedAt: now - 15_000,
+                status: "running", mode: "interactive", agentId: "agent-studio",
+                workdir: "/agent/quartet", createdAt: now - 900_000, updatedAt: now - 15_000,
                 pinnedAt: now - 800_000, sessionCount: 2, scheduleId: nil, shareToken: nil,
                 aiProviderId: "trae", acpMode: "default", acpThoughtLevel: "medium"
             ),
             JobSummary(
                 id: "job-graph-waiting", title: "发布前检查流水线", modelId: nil,
-                status: "awaitingInput", mode: "graph", workspaceId: "ws-studio",
-                workdir: "/workspace/quartet", createdAt: now - 3_600_000, updatedAt: now - 120_000,
+                status: "awaitingInput", mode: "graph", agentId: "agent-studio",
+                workdir: "/agent/quartet", createdAt: now - 3_600_000, updatedAt: now - 120_000,
                 pinnedAt: nil, sessionCount: 3, scheduleId: nil, shareToken: nil
             ),
             JobSummary(
                 id: "job-lab-complete", title: "组件回归检查", modelId: "gpt-5.4",
-                status: "completed", mode: "interactive", workspaceId: "ws-lab",
-                workdir: "/workspace/lab", createdAt: now - 7_200_000, updatedAt: now - 1_800_000,
+                status: "completed", mode: "interactive", agentId: "agent-lab",
+                workdir: "/agent/lab", createdAt: now - 7_200_000, updatedAt: now - 1_800_000,
                 pinnedAt: nil, sessionCount: 1, scheduleId: "nightly-ui", shareToken: nil,
                 aiProviderId: "trae", acpMode: "default", acpThoughtLevel: "medium"
             )
@@ -2703,8 +2698,8 @@ final class AppModel: ObservableObject {
                     modelId: "gpt-5.6",
                     status: "completed",
                     mode: "interactive",
-                    workspaceId: "ws-studio",
-                    workdir: "/workspace/quartet",
+                    agentId: "agent-studio",
+                    workdir: "/agent/quartet",
                     createdAt: now - Int64(index) * 60_000,
                     updatedAt: now - Int64(index) * 60_000,
                     pinnedAt: nil,
@@ -2717,8 +2712,8 @@ final class AppModel: ObservableObject {
                 )
             })
         }
-        jobs = filteredUITestJobs(workspaceID: nil)
-        selectedWorkspaceID = nil
+        jobs = filteredUITestJobs(agentID: nil)
+        selectedAgentID = nil
         lastSuccessfulSyncAt = Date()
         lastSyncFailureMessage = nil
         isDataStale = false
@@ -2896,13 +2891,13 @@ final class AppModel: ObservableObject {
         ]
         return UsageStatsReport(
             range: UsageStatsRange(from: from ?? dateKey(-29), to: to ?? dateKey(0)),
-            byWorkspace: [
-                UsageStatsWorkspaceRow(
-                    workspaceId: "ws-studio", workspaceName: "Quartet Studio", deleted: false,
+            byAgent: [
+                UsageStatsAgentRow(
+                    agentId: "agent-studio", agentName: "Quartet Studio", deleted: false,
                     totalMs: 2_160_000, turnCount: 18, assistantCount: 18, thoughtCount: 13, toolCallCount: 34, tokens: tokens
                 ),
-                UsageStatsWorkspaceRow(
-                    workspaceId: "ws-lab", workspaceName: "实验室", deleted: false,
+                UsageStatsAgentRow(
+                    agentId: "agent-lab", agentName: "实验室", deleted: false,
                     totalMs: 960_000, turnCount: 8, assistantCount: 8, thoughtCount: 6, toolCallCount: 12, tokens: modelB.tokens
                 )
             ],
@@ -2923,14 +2918,14 @@ final class AppModel: ObservableObject {
             ],
             daily: daily,
             previous: UsageStatsPreviousTotals(
-                totalMs: 2_640_000, turnCount: 22, toolCallCount: 38, tokensTotal: 17_400, cacheHitRate: 0.21, workspaceCount: 2
+                totalMs: 2_640_000, turnCount: 22, toolCallCount: 38, tokensTotal: 17_400, cacheHitRate: 0.21, agentCount: 2
             ),
             note: "stats.tokensLocalEstimateNote", failed: false, error: nil
         )
     }
 
     private func uiTestActivityStats(
-        _ report: UsageStatsReport, workspaceId: String?, aiProviderId: String?, pastDay: Bool, compare: Bool
+        _ report: UsageStatsReport, agentId: String?, aiProviderId: String?, pastDay: Bool, compare: Bool
     ) -> UsageStatsReport {
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: Date())
@@ -2939,19 +2934,19 @@ final class AppModel: ObservableObject {
         let end = pastDay ? hour : StatsFormat.date(report.range.to) ?? today
         let unit: Calendar.Component = pastDay ? .hour : .day
         let steps = min(100, max(-1, calendar.dateComponents([unit], from: start, to: end).value(for: unit) ?? 0))
-        let scopedWorkspaces = report.byWorkspace.filter { row in
-            (workspaceId?.isEmpty != false || workspaceId == row.workspaceId) && (aiProviderId?.isEmpty != false || aiProviderId == "codex")
+        let scopedAgents = report.byAgent.filter { row in
+            (agentId?.isEmpty != false || agentId == row.agentId) && (aiProviderId?.isEmpty != false || aiProviderId == "codex")
         }
-        let workspaceIdForModel = ["gpt-5.6": "ws-studio", "gpt-5.4": "ws-lab"]
-        let allowed = Set(scopedWorkspaces.map(\.workspaceId))
-        let tools = scopedWorkspaces.isEmpty ? [] : report.byTool
+        let agentIdForModel = ["gpt-5.6": "agent-studio", "gpt-5.4": "agent-lab"]
+        let allowed = Set(scopedAgents.map(\.agentId))
+        let tools = scopedAgents.isEmpty ? [] : report.byTool
         let empty = UsageStatsSectionTotals(
             totalMs: 0, turnCount: 0, assistantCount: 0, thoughtCount: 0, toolCallCount: 0,
             tokens: UsageStatsTokenTotals(total: 0)
         )
-        func workspaceRow(_ workspace: UsageStatsWorkspaceRow, totals: UsageStatsSectionTotals) -> UsageStatsWorkspaceRow {
-            UsageStatsWorkspaceRow(
-                workspaceId: workspace.workspaceId, workspaceName: workspace.workspaceName, deleted: workspace.deleted,
+        func agentRow(_ agent: UsageStatsAgentRow, totals: UsageStatsSectionTotals) -> UsageStatsAgentRow {
+            UsageStatsAgentRow(
+                agentId: agent.agentId, agentName: agent.agentName, deleted: agent.deleted,
                 totalMs: totals.totalMs, turnCount: totals.turnCount, assistantCount: totals.assistantCount,
                 thoughtCount: totals.thoughtCount, toolCallCount: totals.toolCallCount, tokens: totals.tokens
             )
@@ -2960,32 +2955,32 @@ final class AppModel: ObservableObject {
             guard let date = calendar.date(byAdding: unit, value: index, to: start) else { return nil }
             let key = StatsFormat.dateKey(date)
             let day = (!pastDay || date == hour) ? report.daily.first { $0.date == key } : nil
-            let models = (day?.models ?? [:]).filter { allowed.contains(workspaceIdForModel[$0.key] ?? "") }
+            let models = (day?.models ?? [:]).filter { allowed.contains(agentIdForModel[$0.key] ?? "") }
             let totals = models.values.reduce(empty, mergeUITestActivity)
-            let workspaces = scopedWorkspaces.compactMap { workspace -> UsageStatsWorkspaceRow? in
-                let sections = models.filter { workspaceIdForModel[$0.key] == workspace.workspaceId }.values
+            let agents = scopedAgents.compactMap { agent -> UsageStatsAgentRow? in
+                let sections = models.filter { agentIdForModel[$0.key] == agent.agentId }.values
                 guard !sections.isEmpty else { return nil }
-                return workspaceRow(workspace, totals: sections.reduce(empty, mergeUITestActivity))
+                return agentRow(agent, totals: sections.reduce(empty, mergeUITestActivity))
             }
             return UsageActivityPeriod(
                 startAt: Int64(date.timeIntervalSince1970 * 1_000), date: key,
                 totals: totals, models: models, aiProviderTokens: ["codex": totals.tokens.total],
-                workspaces: workspaces, tools: workspaces.isEmpty ? [] : tools, detailedTurns: totals.turnCount
+                agents: agents, tools: agents.isEmpty ? [] : tools, detailedTurns: totals.turnCount
             )
         }
         let totals = periods.map(\.totals).reduce(empty, mergeUITestActivity)
-        let workspacePeriods = Dictionary(grouping: periods.flatMap { $0.workspaces ?? [] }, by: \.workspaceId)
-        let active = scopedWorkspaces.compactMap { workspace -> UsageStatsWorkspaceRow? in
-            guard let rows = workspacePeriods[workspace.workspaceId] else { return nil }
+        let agentPeriods = Dictionary(grouping: periods.flatMap { $0.agents ?? [] }, by: \.agentId)
+        let active = scopedAgents.compactMap { agent -> UsageStatsAgentRow? in
+            guard let rows = agentPeriods[agent.agentId] else { return nil }
             let totals = rows.reduce(empty) { mergeUITestActivity($0, $1) }
-            return workspaceRow(workspace, totals: totals)
+            return agentRow(agent, totals: totals)
         }
         let tracking = UsageActivityReport(
             hourly: pastDay, totals: totals, periods: periods, aiProviderTokens: ["codex": totals.tokens.total],
             sessions: totals.turnCount > 0 ? active.count : nil, detailedTurns: totals.turnCount
         )
         return UsageStatsReport(
-            range: report.range, byWorkspace: active,
+            range: report.range, byAgent: active,
             byModel: report.byModel.filter { row in periods.contains { $0.models?[row.modelId] != nil } },
             byTool: active.isEmpty ? [] : tools, daily: [], previous: compare ? report.previous : nil,
             note: report.note, failed: false, error: nil, activity: tracking
@@ -3011,7 +3006,7 @@ final class AppModel: ObservableObject {
     }
 
     private func uiTestUsageDashboard(
-        _ report: UsageStatsReport, workspaceId: String?, pastDay: Bool
+        _ report: UsageStatsReport, agentId: String?, pastDay: Bool
     ) -> UsageDashboardReport {
         let calendar = Calendar.current
         let now = Date()
@@ -3023,7 +3018,7 @@ final class AppModel: ObservableObject {
             : (StatsFormat.date(report.range.from) ?? end)
         let unit: Calendar.Component = pastDay ? .hour : .day
         let count = min(100, calendar.dateComponents([unit], from: start, to: end).value(for: unit) ?? 0)
-        let selected = workspaceId == nil || workspaceId == "" || workspaceId == "ws-studio"
+        let selected = agentId == nil || agentId == "" || agentId == "agent-studio"
         let usage = { (tokens: Int, sessions: Int) in
             let breakdown = UsageDashboardBreakdown(
                 input: tokens / 10, cacheRead: tokens * 8 / 10, cacheWrite: 0, output: tokens / 10
@@ -3066,8 +3061,8 @@ final class AppModel: ObservableObject {
           "title": "\(summary.displayTitle)",
           "status": "\(displayedStatus(for: summary))",
           "mode": "\(summary.mode ?? "interactive")",
-          "workspaceId": "\(summary.workspaceId ?? "ws-studio")",
-          "workdir": "\(summary.workdir ?? "/workspace/quartet")",
+          "agentId": "\(summary.agentId ?? "agent-studio")",
+          "workdir": "\(summary.workdir ?? "/agent/quartet")",
           "createdAt": "2026-08-22T10:00:00Z",
           "updatedAt": "2026-08-22T12:00:00Z",
           "sessionIds": ["session-1"],
@@ -3080,11 +3075,11 @@ final class AppModel: ObservableObject {
         return try JSONDecoder().decode(JobDetail.self, from: Data(json.utf8))
     }
 
-    private func filteredUITestJobs(workspaceID: String?) -> [JobSummary] {
+    private func filteredUITestJobs(agentID: String?) -> [JobSummary] {
         uiTestJobs.filter { job in
-            let matchesWorkspace = workspaceID == nil || job.workspaceId == workspaceID
+            let matchesAgent = agentID == nil || job.agentId == agentID
             let isScheduled = job.scheduleId?.isEmpty == false
-            return matchesWorkspace && (!hideScheduledJobs || !isScheduled)
+            return matchesAgent && (!hideScheduledJobs || !isScheduled)
         }
     }
 
@@ -3096,7 +3091,7 @@ final class AppModel: ObservableObject {
         return GraphRunStatusResponse(
             run: GraphRunSummary(
                 id: "run-e2e", workflowId: "release-check", jobId: jobID,
-                workspaceId: "ws-studio", status: "awaitingInput",
+                agentId: "agent-studio", status: "awaitingInput",
                 baseSnapshot: GraphRunSnapshot(
                     workflowId: "release-check", workflowName: "发布检查",
                     config: GraphConfig(nodes: [], edges: []), capturedAt: 0
@@ -3434,7 +3429,7 @@ final class AppModel: ObservableObject {
     }
 
     private func shouldDisplayJob(_ job: JobSummary) -> Bool {
-        if let selectedWorkspaceID, job.workspaceId != selectedWorkspaceID { return false }
+        if let selectedAgentID, job.agentId != selectedAgentID { return false }
         if hideScheduledJobs, job.scheduleId?.isEmpty == false { return false }
         return true
     }
@@ -3460,26 +3455,26 @@ final class AppModel: ObservableObject {
         generation == dashboardGeneration && !Task.isCancelled
     }
 
-    private func isCurrentDashboardRequest(generation: UInt64, workspaceID: String?) -> Bool {
-        isCurrentDashboardGeneration(generation) && selectedWorkspaceID == workspaceID
+    private func isCurrentDashboardRequest(generation: UInt64, agentID: String?) -> Bool {
+        isCurrentDashboardGeneration(generation) && selectedAgentID == agentID
     }
 
     private func isCurrentPageRequest(
         generation: UInt64,
-        workspaceID: String?,
+        agentID: String?,
         cursor: String
     ) -> Bool {
-        isCurrentDashboardRequest(generation: generation, workspaceID: workspaceID)
+        isCurrentDashboardRequest(generation: generation, agentID: agentID)
             && nextCursor == cursor
     }
 
     private func dashboardCacheSnapshot() -> DashboardCacheSnapshot {
         DashboardCacheSnapshot(
-            workspaces: workspaces,
+            agents: agents,
             jobs: jobs.map { job in
                 CachedJobSummary(optimisticJobExecutions[job.id]?.baseline ?? job)
             },
-            selectedWorkspaceID: selectedWorkspaceID,
+            selectedAgentID: selectedAgentID,
             serverAddress: serverAddress,
             credentialNamespace: credentialCacheNamespace,
             savedAt: lastSuccessfulSyncAt ?? Date()
@@ -3498,11 +3493,11 @@ final class AppModel: ObservableObject {
             await cacheStore.clear()
             return
         }
-        guard snapshot.selectedWorkspaceID == selectedWorkspaceID else {
+        guard snapshot.selectedAgentID == selectedAgentID else {
             await cacheStore.clear()
             return
         }
-        workspaces = snapshot.workspaces
+        agents = snapshot.agents
         let cachedJobs = snapshot.jobs.map(\.jobSummary)
         jobs = hideScheduledJobs
             ? cachedJobs.filter { $0.scheduleId?.isEmpty != false }
@@ -3617,12 +3612,12 @@ final class AppModel: ObservableObject {
     }
 
     private var hasDashboardContent: Bool {
-        !workspaces.isEmpty || !jobs.isEmpty
+        !agents.isEmpty || !jobs.isEmpty
     }
 
-    private func sentMessageHistoryScope(workspaceID: String?) -> String {
+    private func sentMessageHistoryScope(agentID: String?) -> String {
         let server = StorageKey.connectionIdentity(for: serverAddress) ?? serverAddress
-        return "\(server)|\(workspaceID ?? "default")"
+        return "\(server)|\(agentID ?? "default")"
     }
 
     private enum StorageKey {
@@ -3632,7 +3627,7 @@ final class AppModel: ObservableObject {
         static let username = "quartet.username"
         static let connectionValidated = "quartet.connectionValidated"
         static let pushArchiveAccount = "quartet.pushArchive.account"
-        static let selectedWorkspaceID = "quartet.selectedWorkspaceID"
+        static let selectedAgentID = "quartet.selectedAgentID"
         static let hideScheduledJobs = "quartet.hideScheduledJobs"
         static let appLanguage = "quartet.appLanguage"
         static let lastSuccessfulSyncAt = "quartet.lastSuccessfulSyncAt"
@@ -3640,26 +3635,65 @@ final class AppModel: ObservableObject {
         static let messagePresetCacheUserID = "quartet.messagePresetCache.userID"
         static let legacyTokenAccount = "ai-provider-auth-token"
 
-        static func conversationHome(for account: ConversationHomeAccount, workspaceID: String? = nil) -> String {
+        static func migrateAgentPreferences(in defaults: UserDefaults) {
+            let marker = "quartet.agentMigrationV1"
+            guard !defaults.bool(forKey: marker) else { return }
+            let saved = defaults.dictionaryRepresentation()
+            for (key, value) in saved {
+                var newKey = key
+                var newValue = value
+                if key == "quartet.selectedWorkspaceID" || key.hasPrefix("quartet.lastSentMessageWorkspaceID.") {
+                    newKey = key.replacingOccurrences(of: "WorkspaceID", with: "AgentID")
+                    if let id = value as? String { newValue = agentID(forLegacyID: id) }
+                } else if key.hasPrefix("quartet.conversationHome.") || key.hasPrefix("quartet.newConversationDraft.") {
+                    guard let separator = key.lastIndex(of: "."),
+                          let bytes = Data(base64Encoded: String(key[key.index(after: separator)...])),
+                          let id = String(data: bytes, encoding: .utf8) else { continue }
+                    if id.hasPrefix("ws-") {
+                        let encoded = Data(agentID(forLegacyID: id).utf8).base64EncodedString()
+                        newKey = "\(key[...separator])\(encoded)"
+                    } else if key.hasPrefix("quartet.conversationHome."), let current = value as? String, current.hasPrefix("ws-") {
+                        defaults.set(agentID(forLegacyID: current), forKey: key)
+                    }
+                } else if key.hasPrefix("quartet.sentMessageHistory."),
+                          let bytes = Data(base64Encoded: String(key.dropFirst("quartet.sentMessageHistory.".count))),
+                          let scope = String(data: bytes, encoding: .utf8), let separator = scope.lastIndex(of: "|") {
+                    let id = String(scope[scope.index(after: separator)...])
+                    guard id.hasPrefix("ws-") else { continue }
+                    let encoded = Data("\(scope[...separator])\(agentID(forLegacyID: id))".utf8).base64EncodedString()
+                    newKey = "quartet.sentMessageHistory.\(encoded)"
+                }
+                if newKey != key, defaults.object(forKey: newKey) == nil {
+                    defaults.set(newValue, forKey: newKey)
+                }
+            }
+            defaults.set(true, forKey: marker)
+        }
+
+        private static func agentID(forLegacyID id: String) -> String {
+            id.hasPrefix("ws-") ? "agent-\(id.dropFirst(3))" : id
+        }
+
+        static func conversationHome(for account: ConversationHomeAccount, agentID: String? = nil) -> String {
             let scope = "\(account.serverAddress)|\(account.userID)"
             let key = "quartet.conversationHome.\(Data(scope.utf8).base64EncodedString())"
-            guard let workspaceID else { return key }
-            return "\(key).\(Data(workspaceID.utf8).base64EncodedString())"
+            guard let agentID else { return key }
+            return "\(key).\(Data(agentID.utf8).base64EncodedString())"
         }
 
-        static func lastSentMessageWorkspaceID(for serverAddress: String) -> String {
+        static func lastSentMessageAgentID(for serverAddress: String) -> String {
             let server = connectionIdentity(for: serverAddress) ?? serverAddress
             let encodedServer = Data(server.utf8).base64EncodedString()
-            return "quartet.lastSentMessageWorkspaceID.\(encodedServer)"
+            return "quartet.lastSentMessageAgentID.\(encodedServer)"
         }
 
-        static func newConversationDraft(for serverAddress: String, username: String, workspaceID: String? = nil) -> String {
+        static func newConversationDraft(for serverAddress: String, username: String, agentID: String? = nil) -> String {
             let server = connectionIdentity(for: serverAddress) ?? serverAddress
             let scope = "\(server)|\(username)"
             let encodedScope = Data(scope.utf8).base64EncodedString()
             let key = "quartet.newConversationDraft.\(encodedScope)"
-            guard let workspaceID else { return key }
-            return "\(key).\(Data(workspaceID.utf8).base64EncodedString())"
+            guard let agentID else { return key }
+            return "\(key).\(Data(agentID.utf8).base64EncodedString())"
         }
 
         static func lastNewConversationConfiguration(for serverAddress: String, username: String) -> String {
@@ -3674,12 +3708,6 @@ final class AppModel: ObservableObject {
             let scope = "\(server)|\(username)|\(jobID)"
             let encodedScope = Data(scope.utf8).base64EncodedString()
             return "quartet.jobConversationDraft.\(encodedScope)"
-        }
-
-        static func lastGraphWorkspaceID(for serverAddress: String) -> String {
-            let server = connectionIdentity(for: serverAddress) ?? serverAddress
-            let encodedServer = Data(server.utf8).base64EncodedString()
-            return "quartet.lastGraphWorkspaceID.\(encodedServer)"
         }
 
         static func legacyTokenAccount(for serverAddress: String) -> String {
@@ -3697,7 +3725,7 @@ final class AppModel: ObservableObject {
 
     private struct DashboardPollScope: Equatable {
         let connectionIdentity: String?
-        let workspaceID: String?
+        let agentID: String?
         let excludeScheduled: Bool
     }
 }

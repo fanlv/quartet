@@ -330,10 +330,10 @@ func (c *client) createSchedule(ctx context.Context, req *model.CreateScheduleRe
 	return decode[model.CreateScheduleResponse](raw)
 }
 
-func (c *client) listSchedules(ctx context.Context, workspaceID string) (*model.ListSchedulesResponse, error) {
+func (c *client) listSchedules(ctx context.Context, agentID string) (*model.ListSchedulesResponse, error) {
 	q := url.Values{}
-	if workspaceID != "" {
-		q.Set("workspaceId", workspaceID)
+	if agentID != "" {
+		q.Set("agentId", agentID)
 	}
 	raw, err := c.get(ctx, "/api/v1/schedule/list", q)
 	if err != nil {
@@ -386,18 +386,18 @@ func (c *client) runSchedule(ctx context.Context, id, submission string) (*model
 	return decode[model.TimerExecution](raw)
 }
 
-func (c *client) listWorkspaces(ctx context.Context) (*model.ListWorkspacesResponse, error) {
-	raw, err := c.do(ctx, http.MethodGet, "/api/v1/workspace/list", nil)
+func (c *client) listAgents(ctx context.Context) (*model.ListAgentsResponse, error) {
+	raw, err := c.do(ctx, http.MethodGet, "/api/v1/agent/list", nil)
 	if err != nil {
 		return nil, err
 	}
-	return decode[model.ListWorkspacesResponse](raw)
+	return decode[model.ListAgentsResponse](raw)
 }
 
-func (c *client) listJobs(ctx context.Context, workspaceID string, limit int) (*model.ListJobsResponse, error) {
+func (c *client) listJobs(ctx context.Context, agentID string, limit int) (*model.ListJobsResponse, error) {
 	q := url.Values{}
-	if workspaceID != "" {
-		q.Set("workspaceId", workspaceID)
+	if agentID != "" {
+		q.Set("agentId", agentID)
 	}
 	if limit > 0 {
 		q.Set("limit", strconv.Itoa(limit))

@@ -7,13 +7,9 @@ import './ChatPage.css';
 import './JobChat.css';
 import './ChatInput.css';
 
-function toImagePreviewUrl(path: string): string {
-  if (path.startsWith('http://') || path.startsWith('https://') || path.startsWith('data:') || path.startsWith('blob:')) return path;
-  return `/api/v1/serve-file?path=${encodeURIComponent(path)}`;
-}
 import { DirPicker } from './DirPicker';
 import { AgentAvatar } from './AgentAvatar';
-import { type AIProviderInfo, type FileAttachment, type WorkspaceInfo } from '../types';
+import { type AIProviderInfo, type FileAttachment, type AgentSummary } from '../types';
 import { FileMention } from './FileMention';
 import { ComposerBackdrop, SlashFloater } from './SlashCompletion';
 import { fileMentionPrompt } from '../utils/fileMentions';
@@ -26,14 +22,15 @@ import { AIProviderPicker, ModelPicker } from './AIProviderModelPicker';
 import { ConfigurationIcon, SendIcon } from './ComposerIcons';
 import { HomeNavigation } from './HomeNavigation';
 import { TaskListButton, TaskListDialog } from './TaskListDialog';
-import { MessagePresetHistoryMenu, type SentMessageHistoryItem } from './MessagePresetHistoryMenu';
+import { MessagePresetHistoryMenu } from './MessagePresetHistoryMenu';
+import { appendLocalSentMessage, readLocalSentMessages, type SentMessageHistoryItem } from '../utils/sentMessageHistory';
 import { copyToClipboard } from '../utils/clipboard';
 import { useIsMobile } from '../hooks/useIsMobile';
 import { useGitBranch } from '../hooks/useGitBranch';
 import { uploadChatAttachment, usePendingAttachments, type UploadedAttachment } from '../hooks/usePendingAttachments';
-import { PendingAttachmentPreviews, UploadedFilePreviews } from './AttachmentPreviews';
+import { PendingAttachmentPreviews, UploadedFilePreviews, UploadedImagePreviews } from './AttachmentPreviews';
 import { useTaskList } from '../hooks/useTaskList';
-import { workspaceColor, loadWorkspacePrefs, migrateWorkspacePrefsToServer, registerWorkspaceColors, loadLastAIProviderType, LAST_AI_PROVIDER_TYPE_KEY } from '../utils/workspace';
+import { agentColor, loadAgentPrefs, migrateAgentPrefsToServer, registerAgentColors, loadLastAIProviderType, LAST_AI_PROVIDER_TYPE_KEY } from '../utils/agent';
 import { relinkACPThoughtLevels, setACPConfig, type ACPConfigState, type ACPConfigTarget } from '../utils/acpConfig';
 import { fetchAIProviderPrefs, resolveAIProviderDefaults, applyDefaultsToAIProvider, prefsForAIProvider, type AIProviderPrefsMap } from '../utils/aiProviderPrefs';
 import { isImeComposing } from '../utils/keyboard';
@@ -44,96 +41,18 @@ import { useFileMention } from '../hooks/useFileMention';
 import { useAutosizeTextarea } from '../hooks/useAutosizeTextarea';
 import { useAttachmentDrop } from '../hooks/useAttachmentDrop';
 
-type LocalSentMessage = SentMessageHistoryItem;
-
-interface LocalSentMessagePayload {
-  v: 1;
-  items: LocalSentMessage[];
-}
-
-const LOCAL_SENT_MESSAGE_LIMIT = 50;
-
-function safeJsonParse<T>(raw: string): T | null {
-  try {
-    return JSON.parse(raw) as T;
-  } catch {
-    return null;
-  }
-}
-
-function genLocalId(): string {
-  try {
-    return crypto.randomUUID();
-  } catch {
-    return `${Date.now()}_${Math.random().toString(16).slice(2)}`;
-  }
-}
-
-function readLocalSentMessages(storageKey: string): LocalSentMessage[] {
-  try {
-    const raw = localStorage.getItem(storageKey);
-    if (!raw) return [];
-    const parsed = safeJsonParse<LocalSentMessagePayload | LocalSentMessage[]>(raw);
-    if (!parsed) return [];
-    const items = Array.isArray(parsed)
-      ? parsed
-      : (parsed as LocalSentMessagePayload).v === 1 && Array.isArray((parsed as LocalSentMessagePayload).items)
-      ? (parsed as LocalSentMessagePayload).items
-      : [];
-    return items
-      .filter((it) => it && typeof it.content === 'string')
-      .map((it) => ({
-        id: typeof it.id === 'string' ? it.id : genLocalId(),
-        ts: typeof it.ts === 'number' ? it.ts : Date.now(),
-        content: String(it.content ?? ''),
-        imageUrls: Array.isArray((it as LocalSentMessage).imageUrls)
-          ? (it as LocalSentMessage).imageUrls!.filter((u) => typeof u === 'string')
-          : undefined,
-        fileAttachments: Array.isArray((it as LocalSentMessage).fileAttachments)
-          ? (it as LocalSentMessage).fileAttachments!.filter((file) => file && typeof file.path === 'string' && typeof file.name === 'string')
-          : undefined,
-      }))
-      .slice(0, LOCAL_SENT_MESSAGE_LIMIT);
-  } catch {
-    return [];
-  }
-}
-
-function writeLocalSentMessages(storageKey: string, items: LocalSentMessage[]) {
-  try {
-    const payload: LocalSentMessagePayload = { v: 1, items: items.slice(0, LOCAL_SENT_MESSAGE_LIMIT) };
-    localStorage.setItem(storageKey, JSON.stringify(payload));
-  } catch {
-    // ignore quota / private mode failures
-  }
-}
-
-function appendLocalSentMessage(storageKey: string, item: Omit<LocalSentMessage, 'id' | 'ts'> & { id?: string; ts?: number }): LocalSentMessage[] {
-  const nextItem: LocalSentMessage = {
-    id: item.id || genLocalId(),
-    ts: item.ts || Date.now(),
-    content: item.content,
-    imageUrls: item.imageUrls,
-    fileAttachments: item.fileAttachments,
-  };
-  const prev = readLocalSentMessages(storageKey);
-  const next = [nextItem, ...prev].slice(0, LOCAL_SENT_MESSAGE_LIMIT);
-  writeLocalSentMessages(storageKey, next);
-  return next;
-}
-
 interface ChatPageProps {
   onStartChat: (message: string, modelId: string, type: string, workdir?: string, imageUrls?: string[], fileAttachments?: FileAttachment[], acpThoughtLevel?: string) => Promise<boolean>;
   isInitializing?: boolean;
   refreshKey?: number;
-  workspaceWorkdir?: string;
-  workspaceId?: string;
-  workspaceTitle?: string;
-  // Switch the current workspace from the home page (clicking the Workspace
+  agentWorkdir?: string;
+  agentId?: string;
+  agentTitle?: string;
+  // Switch the current agent from the home page (clicking the Agent
   // tag or picking from the filter dropdown). The page itself doesn't build a
-  // new Job — it just updates the URL + currentWorkspace state via the parent.
-  onSelectWorkspace?: (ws: WorkspaceInfo) => void;
-  onSelectJob?: (jobId: string, workspaceId?: string) => void;
+  // new Job — it just updates the URL + currentAgent state via the parent.
+  onSelectAgent?: (ws: AgentSummary) => void;
+  onSelectJob?: (jobId: string, agentId?: string) => void;
   onOpenSettings?: () => void;
   onOpenAIProviderSettings?: () => void;
   onOpenStats?: () => void;
@@ -146,14 +65,14 @@ async function fetchAIProviderList(): Promise<{ aiProviders: AIProviderInfo[]; w
   return fetchAvailableAIProviderList();
 }
 
-async function migrateStoredAIProviderReferences(workspaceId?: string): Promise<void> {
+async function migrateStoredAIProviderReferences(agentId?: string): Promise<void> {
   try {
-    const [listRes, catalogRes, workspaceRes] = await Promise.all([
+    const [listRes, catalogRes, agentRes] = await Promise.all([
       fetch('/api/v1/ai-provider/list'),
       fetch('/api/v1/ai-provider/catalog'),
-      fetch('/api/v1/workspace/list'),
+      fetch('/api/v1/agent/list'),
     ]);
-    const [listData, catalogData, workspaceData] = await Promise.all([listRes.json(), catalogRes.json(), workspaceRes.json()]);
+    const [listData, catalogData, agentData] = await Promise.all([listRes.json(), catalogRes.json(), agentRes.json()]);
     const active = (Array.isArray(listData?.ai_provider_list) ? listData.ai_provider_list as AIProviderInfo[] : [])
       .filter((aiProvider) => aiProvider.available === true);
     const items = Array.isArray(catalogData?.aiProviders) ? catalogData.aiProviders as Array<{
@@ -191,20 +110,20 @@ async function migrateStoredAIProviderReferences(workspaceId?: string): Promise<
       if (migrated) localStorage.setItem(LAST_AI_PROVIDER_TYPE_KEY, migrated);
       else localStorage.removeItem(LAST_AI_PROVIDER_TYPE_KEY);
     }
-    const workspaceIds = new Set<string>();
-    if (workspaceId) workspaceIds.add(workspaceId);
-    for (const workspace of Array.isArray(workspaceData?.workspaces) ? workspaceData.workspaces : []) {
-      if (typeof workspace?.id === 'string' && workspace.id) workspaceIds.add(workspace.id);
+    const agentIds = new Set<string>();
+    if (agentId) agentIds.add(agentId);
+    for (const agent of Array.isArray(agentData?.agents) ? agentData.agents : []) {
+      if (typeof agent?.id === 'string' && agent.id) agentIds.add(agent.id);
     }
-    await Promise.all([...workspaceIds].map(async (id) => {
-      await migrateWorkspacePrefsToServer(id, resolve, modelBelongsToAIProvider);
+    await Promise.all([...agentIds].map(async (id) => {
+      await migrateAgentPrefsToServer(id, resolve, modelBelongsToAIProvider);
     }));
   } catch (err) {
     console.warn('[ai-provider-migration] stored reference migration failed:', err);
   }
 }
 
-export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWorkdir, workspaceId, workspaceTitle, onSelectWorkspace, onSelectJob, onOpenSettings, onOpenAIProviderSettings, onOpenStats, onOpenGraph, onOpenTimers, onOpenPushMessages }: ChatPageProps) {
+export function ChatPage({ onStartChat, isInitializing, refreshKey, agentWorkdir, agentId, agentTitle, onSelectAgent, onSelectJob, onOpenSettings, onOpenAIProviderSettings, onOpenStats, onOpenGraph, onOpenTimers, onOpenPushMessages }: ChatPageProps) {
   const principal = useAuthPrincipal();
   const canReadJobs = principal?.permissions.includes('job.read') ?? false;
   const canExecuteJobs = principal?.permissions.includes('job.execute') ?? false;
@@ -216,10 +135,10 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
   const { connected } = useConnectionStatus();
   const { t } = useTranslation();
   const localDraftStorageKey = principal
-    ? `quartet:composer_draft:home:${encodeURIComponent(principal.user.id)}:${encodeURIComponent(workspaceId || 'default')}`
+    ? `quartet:composer_draft:home:${encodeURIComponent(principal.user.id)}:${encodeURIComponent(agentId || 'default')}`
     : null;
   const [composerDraft, setComposerDraft, clearComposerDraft] = useLocalComposerDraft(localDraftStorageKey, {
-    // Each workspace still keeps its own draft. Switching onto a workspace with
+    // Each agent still keeps its own draft. Switching onto a agent with
     // nothing stored must not blank text the user already typed.
     keepDraftWhenStoredEmpty: true,
   });
@@ -269,13 +188,13 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
   );
   const isMobile = useIsMobile();
   // Local cache of "sent" messages (recorded on click send, regardless of server success/failure)
-  const localHistoryStorageKey = `quartet:sent_history:${workspaceId || 'default'}`;
-  const [historyItems, setHistoryItems] = useState<LocalSentMessage[]>(() => readLocalSentMessages(localHistoryStorageKey));
+  const localHistoryStorageKey = `quartet:sent_history:${agentId || 'default'}`;
+  const [historyItems, setHistoryItems] = useState<SentMessageHistoryItem[]>(() => readLocalSentMessages(localHistoryStorageKey));
   const historyCursorRef = useRef<number | null>(null);
   const historyDraftRef = useRef<{ input: string; pickedImageUrls: string[]; pickedFileAttachments: FileAttachment[] } | null>(null);
 
   useEffect(() => {
-    // When switching workspace, load the corresponding history.
+    // When switching agent, load the corresponding history.
     setHistoryItems(readLocalSentMessages(localHistoryStorageKey));
     historyCursorRef.current = null;
     historyDraftRef.current = null;
@@ -285,31 +204,31 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
     clearAttachments();
   }, [localDraftStorageKey, clearAttachments]);
 
-  const [allWorkspaces, setAllWorkspaces] = useState<WorkspaceInfo[]>([]);
+  const [allAgents, setAllAgents] = useState<AgentSummary[]>([]);
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
-        const res = await fetch('/api/v1/workspace/list');
+        const res = await fetch('/api/v1/agent/list');
         if (!res.ok) return;
         const data = await res.json();
         if (cancelled) return;
-        const list = (data?.workspaces || []) as WorkspaceInfo[];
-        registerWorkspaceColors(list);
-        setAllWorkspaces(list);
+        const list = (data?.agents || []) as AgentSummary[];
+        registerAgentColors(list);
+        setAllAgents(list);
       } catch { /* ignore */ }
     })();
     return () => { cancelled = true; };
   }, [refreshKey]);
-  // Keep the workspace list in sync with edits made in the Settings panel
+  // Keep the agent list in sync with edits made in the Settings panel
   // without relying on the refreshKey round-trip (Settings modal only bumps
   // the key through onSettingsChanged for general settings).
   useEffect(() => {
     const onUpdated = (e: Event) => {
-      const ws = (e as CustomEvent).detail as WorkspaceInfo | null;
+      const ws = (e as CustomEvent).detail as AgentSummary | null;
       if (!ws?.id) return;
-      registerWorkspaceColors([ws]);
-      setAllWorkspaces((prev) => {
+      registerAgentColors([ws]);
+      setAllAgents((prev) => {
         const idx = prev.findIndex((w) => w.id === ws.id);
         if (idx < 0) return [...prev, ws];
         const next = prev.slice();
@@ -320,26 +239,26 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
     const onDeleted = (e: Event) => {
       const detail = (e as CustomEvent).detail as { id?: string } | null;
       if (!detail?.id) return;
-      setAllWorkspaces((prev) => prev.filter((w) => w.id !== detail.id));
+      setAllAgents((prev) => prev.filter((w) => w.id !== detail.id));
     };
     const onListUpdated = (e: Event) => {
-      const list = (e as CustomEvent).detail as WorkspaceInfo[] | null;
+      const list = (e as CustomEvent).detail as AgentSummary[] | null;
       if (!Array.isArray(list)) return;
-      registerWorkspaceColors(list);
-      setAllWorkspaces(list);
+      registerAgentColors(list);
+      setAllAgents(list);
     };
-    window.addEventListener('quartet:workspace-updated', onUpdated);
-    window.addEventListener('quartet:workspace-deleted', onDeleted);
-    window.addEventListener('quartet:workspace-list-updated', onListUpdated);
+    window.addEventListener('quartet:agent-updated', onUpdated);
+    window.addEventListener('quartet:agent-deleted', onDeleted);
+    window.addEventListener('quartet:agent-list-updated', onListUpdated);
     return () => {
-      window.removeEventListener('quartet:workspace-updated', onUpdated);
-      window.removeEventListener('quartet:workspace-deleted', onDeleted);
-      window.removeEventListener('quartet:workspace-list-updated', onListUpdated);
+      window.removeEventListener('quartet:agent-updated', onUpdated);
+      window.removeEventListener('quartet:agent-deleted', onDeleted);
+      window.removeEventListener('quartet:agent-list-updated', onListUpdated);
     };
   }, []);
 
-  // Footer workspace-tag switcher state. Mirrors the chat-page ChatInput
-  // behavior so the "Workspace(name) : path" row in the home compose area is
+  // Footer agent-tag switcher state. Mirrors the chat-page ChatInput
+  // behavior so the "Agent(name) : path" row in the home compose area is
   // itself a clickable switcher (not just a viewer).
   const [wsSwitchOpen, setWsSwitchOpen] = useState(false);
   const wsSwitchRef = useRef<HTMLDivElement>(null);
@@ -351,10 +270,10 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
     document.addEventListener('mousedown', onDocClick);
     return () => document.removeEventListener('mousedown', onDocClick);
   }, [wsSwitchOpen]);
-  const canSwitchWorkspaceInFooter = !!(onSelectWorkspace && allWorkspaces.length > 0);
-  const activeAgent = allWorkspaces.find((item) => item.id === workspaceId);
-  const missingAgentDir = activeAgent?.agent === true && !activeAgent.workdir;
-  // Current git branch of the home compose workdir, shown in the workspace tag.
+  const canSwitchAgentInFooter = !!(onSelectAgent && allAgents.length > 0);
+  const activeAgent = allAgents.find((item) => item.id === agentId);
+  const missingAgentDir = !!activeAgent && !activeAgent.workdir;
+  // Current git branch of the home compose workdir, shown in the agent tag.
   const gitBranch = useGitBranch(workdir, canReadFiles);
 
   const composerLocked = isInitializing || !jobEnable || !connected;
@@ -367,7 +286,7 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
   useAutosizeTextarea(textareaRef, fileMention.text);
 
   // Slash ("/") completion on the home page: skills only (built-in commands
-  // like /workspace operate on an existing chat), plus the skill-name chip
+  // like /agent operate on an existing chat), plus the skill-name chip
   // highlight backdrop. Shared with ChatInput — see SlashCompletion.tsx.
   const {
     slashPrefix,
@@ -380,7 +299,7 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
     skillNameSet,
     imeComposing,
     compositionHandlers,
-  } = useSlashCompletion({ setInput, textareaRef, includeCommands: false, workspaceId });
+  } = useSlashCompletion({ setInput, textareaRef, includeCommands: false, agentId });
   const backdropRef = useRef<HTMLDivElement>(null);
   const handleImageSelect = useCallback(async (files: FileList | null) => {
     await addAttachments(files);
@@ -418,11 +337,11 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
       setJobEnable(false);
       return;
     }
-    const request = JSON.stringify([workspaceId, workspaceWorkdir, canReadConfig, refreshKey]);
+    const request = JSON.stringify([agentId, agentWorkdir, canReadConfig, refreshKey]);
     if (!connected || loadedAIProviderRequest.current === request) return;
     let cancelled = false;
     setAIProvidersLoaded(false);
-    void migrateStoredAIProviderReferences(workspaceId)
+    void migrateStoredAIProviderReferences(agentId)
       .then(() => Promise.all([fetchAIProviderList(), canReadConfig ? fetchAIProviderPrefs() : Promise.resolve({})]))
       .then(([{ aiProviders: list, workdir: wd, jobEnable: je }, prefsMap]) => {
       if (cancelled) return;
@@ -431,20 +350,20 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
       setAIProviderPrefs(prefsMap);
       setAcpConfigError(null);
 
-      // When a workspace is active, stick with its workdir (even if it hasn't
-      // been hydrated yet — the server fills it from the workspace record on
+      // When a agent is active, stick with its workdir (even if it hasn't
+      // been hydrated yet — the server fills it from the agent record on
       // Job create). Falling back to the API default here would display and
       // submit the wrong directory during the hydration window for
       // direct-link / cold-start navigations.
-      setWorkdir(workspaceId ? (workspaceWorkdir || '') : wd);
+      setWorkdir(agentId ? (agentWorkdir || '') : wd);
 
       if (list.length > 0) {
-        // Workspace-level default AI Provider/model takes priority over the last
+        // Agent-level default AI Provider/model takes priority over the last
         // globally-used AI Provider. This is the only path that creates a Job from
         // the home page, so we must consume prefs here — App.handleStartChat's
         // fallback never triggers because this surface always passes a
         // non-empty AI Provider/model down.
-        const prefs = loadWorkspacePrefs(workspaceId);
+        const prefs = loadAgentPrefs(agentId);
         const savedType = loadLastAIProviderType();
 
         const pickIdx = (id: string | undefined | null) => {
@@ -454,18 +373,18 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
 
         const defaultIdx = pickIdx(prefs.defaultAIProvider);
         let idx = defaultIdx;
-        if (idx < 0 && !prefs.agent) idx = pickIdx(savedType);
+        if (idx < 0 && !agentId) idx = pickIdx(savedType);
         if (idx < 0) idx = 0;
 
         // Resolve the picked AI Provider's starting model/mode/thought_level via the
-        // shared resolver: workspace default model > per-ai-provider default >
+        // shared resolver: agent default model > per-ai-provider default >
         // first available. Per-ai-provider defaults replace the old opus auto-pick;
         // a stale saved default falls back to the first entry. Does not persist
         // — per-ai-provider choice is reset each mount by design.
         const nextList = list.map((a, i) => {
           if (i !== idx) return a;
           const resolved = resolveAIProviderDefaults(a, prefsForAIProvider(prefsMap, a), {
-            workspaceDefaultModel: idx === defaultIdx ? prefs.defaultModel : undefined,
+            agentDefaultModel: idx === defaultIdx ? prefs.defaultModel : undefined,
           });
           return applyDefaultsToAIProvider(a, resolved);
         });
@@ -513,7 +432,7 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
     return () => {
       cancelled = true;
     };
-  }, [canExecuteJobs, canReadAIProviders, canReadConfig, connected, refreshKey, workspaceWorkdir, workspaceId]);
+  }, [canExecuteJobs, canReadAIProviders, canReadConfig, connected, refreshKey, agentWorkdir, agentId]);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -532,7 +451,7 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
   const selectedAIProvider = aiProviders[selectedIndex] ?? null;
 
   // Switch to an AI Provider and apply its per-ai-provider defaults (model/mode/thought).
-  // Manual switch uses per-ai-provider defaults only (no workspace-model override) so
+  // Manual switch uses per-ai-provider defaults only (no agent-model override) so
   // the user's explicit AI Provider choice drives the model; stale defaults fall back
   // to the first available entry via resolveAIProviderDefaults.
   const handleSelectAIProvider = (id: string) => {
@@ -836,8 +755,9 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
   return (
     <div className="home-page" data-testid="home-page">
       <HomeNavigation
-        workspaceId={workspaceId}
+        agentId={agentId}
         workdir={workdir}
+        instructionsWorkdir={agentWorkdir ?? ''}
         refreshKey={refreshKey}
         jobListCache={taskList.cache}
         onOpenSettings={onOpenSettings}
@@ -851,7 +771,7 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
       {taskList.isOpen && (
         <TaskListDialog
           taskList={taskList}
-          workspaces={allWorkspaces}
+          agents={allAgents}
           aiProviders={aiProviders}
           onSelectJob={onSelectJob}
         />
@@ -885,16 +805,7 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
             />
           )}
           <PendingAttachmentPreviews attachments={pendingAttachments} onRemove={removeAttachment} />
-          {pickedImageUrls.length > 0 && (
-            <div className="chat-image-preview-row">
-              {pickedImageUrls.map((url) => (
-                <div key={url} className="chat-image-preview-item">
-                  <img src={toImagePreviewUrl(url)} alt="" className="chat-image-preview-thumb" />
-                  <button className="chat-image-preview-remove" onClick={() => handleRemovePickedImage(url)}>×</button>
-                </div>
-              ))}
-            </div>
-          )}
+          <UploadedImagePreviews imageUrls={pickedImageUrls} onRemove={handleRemovePickedImage} />
           <UploadedFilePreviews attachments={pickedFileAttachments} onRemove={handleRemovePickedFile} />
           <SlashFloater items={slashItems} activeIdx={slashActiveIdx} onPick={applySlashItem} onActiveIdxChange={setSlashActiveIdx} />
           <div className={`chat-input-editor${imeComposing ? ' composing' : ''}`}>
@@ -1059,7 +970,7 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
             </div>
             <div className="chat-input-actions">
               <MessagePresetHistoryMenu
-                workspaceId={workspaceId}
+                agentId={agentId}
                 disabled={!jobEnable || isInitializing}
                 isMobile={isMobile}
                 currentInput={fileMention.text}
@@ -1127,35 +1038,35 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
           {selectedAIProvider && (
             <div
               ref={wsSwitchRef}
-              className={`workdir-row ${canSwitchWorkspaceInFooter ? 'switchable' : ''}`}
-              data-testid="workspace-footer"
+              className={`workdir-row ${canSwitchAgentInFooter ? 'switchable' : ''}`}
+              data-testid="agent-footer"
               title={
-                canSwitchWorkspaceInFooter
-                  ? '切换工作空间'
-                  : `${workspaceTitle || workspaceId || ''} : ${workdir}`
+                canSwitchAgentInFooter
+                  ? '切换Agent'
+                  : `${agentTitle || agentId || ''} : ${workdir}`
               }
-              onClick={canSwitchWorkspaceInFooter ? () => setWsSwitchOpen((v) => !v) : undefined}
+              onClick={canSwitchAgentInFooter ? () => setWsSwitchOpen((v) => !v) : undefined}
             >
-              {workspaceId && (
+              {agentId && (
                 <span
                   className="workdir-ws-strip"
-                  style={{ backgroundColor: workspaceColor(workspaceId) }}
+                  style={{ backgroundColor: agentColor(agentId) }}
                   aria-hidden
                 />
               )}
-              <AgentAvatar name={workspaceTitle || workspaceId || ''} avatarUrl={activeAgent?.avatarUrl} color={workspaceColor(workspaceId)} size={20} />
-              <span className="workdir-label">{workspaceTitle || workspaceId || '—'}</span>
+              <AgentAvatar name={agentTitle || agentId || ''} avatarUrl={activeAgent?.avatarUrl} color={agentColor(agentId)} size={20} />
+              <span className="workdir-label">{agentTitle || agentId || '—'}</span>
               <span className="workdir-path-branch">
                 <code
-                  className={`workdir-path${!canSwitchWorkspaceInFooter && jobEnable ? ' clickable' : ''}`}
+                  className={`workdir-path${!canSwitchAgentInFooter && jobEnable ? ' clickable' : ''}`}
                   onClick={
-                    !canSwitchWorkspaceInFooter && jobEnable
+                    !canSwitchAgentInFooter && jobEnable
                       ? (e) => { e.stopPropagation(); handleSelectDir(); }
                       : undefined
                   }
-                  style={!canSwitchWorkspaceInFooter && jobEnable ? { cursor: 'pointer' } : undefined}
+                  style={!canSwitchAgentInFooter && jobEnable ? { cursor: 'pointer' } : undefined}
                 >
-                  {workdir || (missingAgentDir ? t('settings.workspace.noWorkdir') : '—')}
+                  {workdir || (missingAgentDir ? t('settings.agent.noWorkdir') : '—')}
                 </code>
                 {gitBranch && (
                   <span className="workdir-branch" title={`git: ${gitBranch}`}>
@@ -1170,7 +1081,7 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
                   </span>
                 )}
               </span>
-              {canSwitchWorkspaceInFooter && (
+              {canSwitchAgentInFooter && (
                 <span className="dropdown-chevron workdir-switch-caret" data-open={wsSwitchOpen} aria-hidden="true" />
               )}
               <button className="workdir-copy" onClick={(e) => { e.stopPropagation(); copyToClipboard(workdir); }} title="Copy path">
@@ -1179,7 +1090,7 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
                   <path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1" />
                 </svg>
               </button>
-              {canSwitchWorkspaceInFooter && wsSwitchOpen && wsSwitchRef.current && createPortal(
+              {canSwitchAgentInFooter && wsSwitchOpen && wsSwitchRef.current && createPortal(
                 (() => {
                   const rect = wsSwitchRef.current.getBoundingClientRect();
                   return (
@@ -1194,19 +1105,19 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
                         zIndex: 9999,
                       }}
                     >
-                      {allWorkspaces.map((ws) => (
+                      {allAgents.map((ws) => (
                         <div
                           key={ws.id}
-                          className={`workdir-switch-item ${ws.id === workspaceId ? 'active' : ''}`}
+                          className={`workdir-switch-item ${ws.id === agentId ? 'active' : ''}`}
                           onClick={() => {
                             setWsSwitchOpen(false);
-                            if (ws.id !== workspaceId) onSelectWorkspace?.(ws);
+                            if (ws.id !== agentId) onSelectAgent?.(ws);
                           }}
                           title={ws.workdir}
                         >
-                          <AgentAvatar name={ws.title || ws.id} avatarUrl={ws.avatarUrl} color={workspaceColor(ws)} size={22} />
+                          <AgentAvatar name={ws.title || ws.id} avatarUrl={ws.avatarUrl} color={agentColor(ws)} size={22} />
                           <span className="workdir-switch-item-title">{ws.title || ws.id}</span>
-                          <span className="workdir-switch-item-path">{ws.workdir || t('settings.workspace.noWorkdir')}</span>
+                          <span className="workdir-switch-item-path">{ws.workdir || t('settings.agent.noWorkdir')}</span>
                         </div>
                       ))}
                     </div>
@@ -1222,7 +1133,7 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, workspaceWor
       {showDirPicker && (
         <DirPicker
           initialPath={workdir}
-          basePath={workspaceWorkdir}
+          basePath={agentWorkdir}
           onConfirm={handleDirConfirm}
           onCancel={() => setShowDirPicker(false)}
         />

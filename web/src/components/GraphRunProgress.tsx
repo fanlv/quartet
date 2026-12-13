@@ -22,8 +22,10 @@ import type {
   GraphRunStatus,
   GraphRunStatusResponse,
   GraphValidationError,
+  AgentSummary,
   AIProviderInfo,
 } from '../types';
+import { fetchAgentList } from '../api/agents';
 import { GraphCanvas, type GraphCanvasFocus } from './graph/GraphCanvas';
 import { GraphInspector } from './graph/GraphInspector';
 import {
@@ -100,7 +102,7 @@ interface GraphRunProgressProps {
   // /api/v1/* route. Action/version routes are never reachable here (all gated
   // by !readOnly), so they keep using the auth-only path.
   shareToken?: string;
-  // AI Provider list for the inline inspector's AI Provider/model selectors.
+  // Available AI Providers for the resume/continue availability check.
   aiProviders?: AIProviderInfo[];
   // When true the "Edit" button enters in-place run-version editing on this same
   // canvas (config-only; no navigation to the full Graph Workflows page).
@@ -231,6 +233,7 @@ export function GraphRunProgress({ jobId, runId, snapshot, streamError, onSnapsh
   // the inspector and the backend remains authoritative. Saved back through the
   // bound Job's graph-run version endpoint.
   const [editing, setEditing] = useState(false);
+  const [agents, setAgents] = useState<AgentSummary[]>([]);
   const [editNodes, setEditNodes] = useState<QuartetFlowNode[]>([]);
   const [editEdges, setEditEdges] = useState<QuartetFlowEdge[]>([]);
   const [editSnapshot, setEditSnapshot] = useState<GraphConfig | null>(null);
@@ -246,6 +249,19 @@ export function GraphRunProgress({ jobId, runId, snapshot, streamError, onSnapsh
   const [inspectorDrawerOpen, setInspectorDrawerOpen] = useState(() => !isMobile);
   const bindingRef = useRef(`${jobId || ''}:${runId || ''}`);
   useAIProviderDisplayVersion();
+
+  useEffect(() => {
+    if (!editing || readOnly) return;
+    const controller = new AbortController();
+    void fetchAgentList(controller.signal).then((items) => {
+      if (!controller.signal.aborted) setAgents(items);
+    }).catch((err) => {
+      if (!controller.signal.aborted) {
+        setError(t('graph.messages.agentListFailed', { detail: err instanceof Error ? err.message : String(err) }));
+      }
+    });
+    return () => controller.abort();
+  }, [editing, readOnly, t]);
 
   const graphAIProviderReferences = useMemo(() => {
     if (!run) return [];
@@ -283,7 +299,7 @@ export function GraphRunProgress({ jobId, runId, snapshot, streamError, onSnapsh
       if ((node.type !== 'prompt' && node.type !== 'clarify') || !nodeMayExecute(node)) {
         continue;
       }
-      if (node.config?.sessionStrategy === 'inherit') continue;
+      if (node.config?.sessionStrategy === 'inherit' || node.config?.agentId) continue;
       const ref = node.config?.aiProviderType?.trim();
       if (ref) refs.add(ref);
     }
@@ -1011,6 +1027,7 @@ export function GraphRunProgress({ jobId, runId, snapshot, streamError, onSnapsh
                 key="graph-run-edit"
                 nodes={editNodes}
                 edges={editEdges}
+                agents={agents}
                 readOnly={false}
                 showMiniMap={false}
                 isMobile={isMobile}
@@ -1035,7 +1052,7 @@ export function GraphRunProgress({ jobId, runId, snapshot, streamError, onSnapsh
               <GraphInspector
                 node={selectedGraphNode}
                 config={inspectorConfig}
-                aiProviders={aiProviders}
+                agents={agents}
                 frozenNodeIds={frozenNodeIds}
                 lockRunConfig
                 drawerOpen={!isMobile || inspectorDrawerOpen}

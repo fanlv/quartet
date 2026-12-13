@@ -6,8 +6,8 @@
   flex-direction: column;
   gap: 12px;
   padding: 16px;
-  background: #f8fbf8;
-  border: 1px solid #d5dfd7;
+  background: var(--canvas);
+  border: 1px solid var(--border);
   border-radius: 8px;
 }
 
@@ -20,14 +20,14 @@
 
 .wechat-account-label {
   flex: 0 0 100px;
-  color: #5d6c62;
+  color: var(--muted);
   font-size: var(--text-control);
 }
 
 .wechat-account-code {
   font-family: 'SF Mono', Menlo, Consolas, monospace;
   font-size: var(--text-control);
-  background: #e7eee9;
+  background: var(--elevated);
   padding: 2px 6px;
   border-radius: 4px;
   word-break: break-all;
@@ -39,11 +39,11 @@
 }
 
 .wechat-account-status.online {
-  color: #52c41a;
+  color: var(--accent-deep);
 }
 
 .wechat-account-status.expired {
-  color: #f5222d;
+  color: var(--danger);
   font-weight: 500;
 }
 
@@ -68,7 +68,7 @@
 }
 
 .wechat-qr-status {
-  color: #5d6c62;
+  color: var(--muted);
   font-size: var(--text-small);
   text-align: center;
 }
@@ -89,17 +89,17 @@
   justify-content: space-between;
   gap: 8px;
   padding: 8px 12px;
-  background: #f8fbf8;
-  border: 1px solid #d5dfd7;
+  background: var(--canvas);
+  border: 1px solid var(--border);
   border-radius: 6px;
   flex-wrap: wrap;
 }
 
 .wechat-admin-tag {
   font-size: var(--text-caption);
-  color: #87958b;
+  color: var(--muted);
   padding: 2px 8px;
-  background: #e7eee9;
+  background: var(--elevated);
   border-radius: 10px;
 }
 
@@ -109,8 +109,8 @@
   justify-content: space-between;
   gap: 12px;
   padding: 10px 12px;
-  background: #f8fbf8;
-  border: 1px solid #d5dfd7;
+  background: var(--canvas);
+  border: 1px solid var(--border);
   border-radius: 6px;
   flex-wrap: wrap;
 }
@@ -124,13 +124,13 @@
 }
 
 .wechat-pending-hint {
-  color: #29362d;
+  color: var(--fg);
   font-size: var(--text-control);
   word-break: break-all;
 }
 
 .wechat-pending-time {
-  color: #87958b;
+  color: var(--muted);
   font-size: var(--text-caption);
 }
 
@@ -141,16 +141,10 @@
 }
 
 .wechat-empty {
-  color: #87958b;
+  color: var(--muted);
   font-style: italic;
   font-size: var(--text-control);
   margin: 0;
-}
-
-.settings-btn-small {
-  padding: 4px 10px !important;
-  font-size: var(--text-caption) !important;
-  min-height: 28px !important;
 }
 
 /* Mobile / iPad adaptations — ensure the QR stays scannable and the admin /

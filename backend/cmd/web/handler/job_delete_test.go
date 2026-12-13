@@ -11,11 +11,11 @@ import (
 
 	"github.com/cloudwego/hertz/pkg/app"
 	"github.com/cloudwego/hertz/pkg/route/param"
+	agentsvc "github.com/fanlv/quartet/backend/services/agent"
 	"github.com/fanlv/quartet/backend/services/aiprovider/acp"
 	graphsvc "github.com/fanlv/quartet/backend/services/graph"
 	jobsvc "github.com/fanlv/quartet/backend/services/job"
 	"github.com/fanlv/quartet/backend/services/session"
-	workspacesvc "github.com/fanlv/quartet/backend/services/workspace"
 	"github.com/fanlv/quartet/backend/types/agui"
 	"github.com/fanlv/quartet/backend/types/chatmessage"
 	"github.com/fanlv/quartet/backend/types/model"
@@ -57,10 +57,10 @@ func (s *deleteJobService) Get(jobID string) (*model.Job, bool) {
 	return s.job.DeepCopy(), true
 }
 
-func (s *deleteJobService) ListByWorkspace(workspaceID string) []*model.Job {
+func (s *deleteJobService) ListByAgent(agentID string) []*model.Job {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.job == nil || s.job.WorkspaceID != workspaceID {
+	if s.job == nil || s.job.AgentID != agentID {
 		return nil
 	}
 	return []*model.Job{s.job.DeepCopy()}
@@ -164,35 +164,10 @@ func (s *deleteGraphService) DeleteRun(context.Context, string, graphsvc.JobStat
 	return nil
 }
 
-type deleteWorkspaceService struct {
-	workspacesvc.Service
-	workspace *model.Workspace
-	log       *deleteCallLog
-	markErr   error
-}
-
-func (s *deleteWorkspaceService) Get(id string) (*model.Workspace, bool) {
-	if s.workspace == nil || s.workspace.ID != id {
-		return nil, false
-	}
-	copy := *s.workspace
-	return &copy, true
-}
-
-func (s *deleteWorkspaceService) MarkDeleted(string) error {
-	s.log.add("workspace.mark-deleted")
-	return s.markErr
-}
-
-func (s *deleteWorkspaceService) Delete(string) error {
-	s.log.add("workspace.delete")
-	return nil
-}
-
 func TestDeleteMarkedJob_GraphWaitsBeforeDestructiveCleanup(t *testing.T) {
 	log := &deleteCallLog{}
 	job := &model.Job{
-		ID: "graph-job", WorkspaceID: "ws-delete", Mode: model.JobModeGraph,
+		ID: "graph-job", AgentID: "agent-delete", Mode: model.JobModeGraph,
 		GraphRunID: "graph-run", Status: model.JobStatusRunning, Deleted: true,
 	}
 	jobs := &deleteJobService{job: job, log: log}
@@ -238,9 +213,9 @@ func TestDeleteMarkedJob_GraphWaitsBeforeDestructiveCleanup(t *testing.T) {
 func TestDeleteMarkedJob_RefreshesGraphBindingAfterTombstone(t *testing.T) {
 	log := &deleteCallLog{}
 	// The caller's pre-tombstone snapshot predates StartRun binding the graph.
-	stale := &model.Job{ID: "graph-race", WorkspaceID: "ws-delete", Mode: model.JobModeInteractive}
+	stale := &model.Job{ID: "graph-race", AgentID: "agent-delete", Mode: model.JobModeInteractive}
 	current := &model.Job{
-		ID: stale.ID, WorkspaceID: stale.WorkspaceID, Mode: model.JobModeGraph,
+		ID: stale.ID, AgentID: stale.AgentID, Mode: model.JobModeGraph,
 		GraphRunID: "graph-run", Status: model.JobStatusRunning, Deleted: true,
 	}
 	h := &Handler{
@@ -261,11 +236,11 @@ func TestDeleteMarkedJob_CleansSessionCreatedByConcurrentResume(t *testing.T) {
 	t.Setenv("LOCAL_MEMORY", t.TempDir())
 	log := &deleteCallLog{}
 	job := &model.Job{
-		ID: "graph-resume-race", WorkspaceID: "ws-delete", Mode: model.JobModeGraph,
+		ID: "graph-resume-race", AgentID: "agent-delete", Mode: model.JobModeGraph,
 		GraphRunID: "graph-run", Status: model.JobStatusRunning, Deleted: true,
 	}
 	jobs := &deleteJobService{job: job, log: log}
-	sessions, err := session.NewService(job.WorkspaceID, job.ID)
+	sessions, err := session.NewService(job.AgentID, job.ID)
 	if err != nil {
 		t.Fatalf("create session service: %v", err)
 	}
@@ -273,7 +248,7 @@ func TestDeleteMarkedJob_CleansSessionCreatedByConcurrentResume(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create late session fixture: %v", err)
 	}
-	if err := sessions.SetInitFields(lateSession.ID, job.ID, job.WorkspaceID); err != nil {
+	if err := sessions.SetInitFields(lateSession.ID, job.ID, job.AgentID, nil); err != nil {
 		t.Fatalf("bind late session fixture: %v", err)
 	}
 	graphs := &deleteGraphService{
@@ -317,7 +292,7 @@ func TestDeleteMarkedJob_CleansSessionCreatedByConcurrentResume(t *testing.T) {
 func TestDeleteMarkedJob_InteractiveStillUsesJobJoin(t *testing.T) {
 	log := &deleteCallLog{}
 	job := &model.Job{
-		ID: "interactive-job", WorkspaceID: "ws-delete",
+		ID: "interactive-job", AgentID: "agent-delete",
 		Mode: model.JobModeInteractive, Status: model.JobStatusRunning, Deleted: true,
 	}
 	h := &Handler{
@@ -336,7 +311,7 @@ func TestDeleteMarkedJob_InteractiveStillUsesJobJoin(t *testing.T) {
 func TestJobDelete_MarkDeletedFailureStopsLifecycle(t *testing.T) {
 	log := &deleteCallLog{}
 	markErr := errors.New("persist tombstone failed")
-	job := &model.Job{ID: "job-mark-fails", WorkspaceID: "ws-delete"}
+	job := &model.Job{ID: "job-mark-fails", AgentID: "agent-delete"}
 	h := &Handler{jobService: &deleteJobService{job: job, markErr: markErr, log: log}}
 	c := requestContextWithParam("jobId", job.ID)
 
@@ -354,7 +329,7 @@ func TestJobDelete_MarkDeletedFailureStopsLifecycle(t *testing.T) {
 func TestJobDelete_PhysicalDeleteFailureIsReturned(t *testing.T) {
 	log := &deleteCallLog{}
 	deleteErr := errors.New("remove job directory failed")
-	job := &model.Job{ID: "job-delete-fails", WorkspaceID: "ws-delete"}
+	job := &model.Job{ID: "job-delete-fails", AgentID: "agent-delete"}
 	h := &Handler{
 		jobService:      &deleteJobService{job: job, deleteErr: deleteErr, log: log},
 		sessionServices: map[string]*sessionEntry{},
@@ -385,7 +360,7 @@ func TestJobStop_GraphControlErrorsAreNotReportedAsSuccess(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			log := &deleteCallLog{}
 			job := &model.Job{
-				ID: "job-stop-error", WorkspaceID: "ws-delete", Mode: model.JobModeGraph,
+				ID: "job-stop-error", AgentID: "agent-delete", Mode: model.JobModeGraph,
 				GraphRunID: "graph-run", Status: model.JobStatusRunning,
 			}
 			h := &Handler{
@@ -406,84 +381,35 @@ func TestJobStop_GraphControlErrorsAreNotReportedAsSuccess(t *testing.T) {
 	}
 }
 
-func TestWorkspaceDelete_UsesGraphJoinBeforeCascadeDelete(t *testing.T) {
-	log := &deleteCallLog{}
-	workspace := &model.Workspace{ID: "ws-delete"}
-	job := &model.Job{
-		ID: "graph-job", WorkspaceID: workspace.ID, Mode: model.JobModeGraph,
-		GraphRunID: "graph-run", Status: model.JobStatusRunning,
+func TestAgentDeleteKeepsItsJobs(t *testing.T) {
+	t.Setenv("LOCAL_MEMORY", t.TempDir())
+	ctx := context.Background()
+	agents, err := agentsvc.NewService(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
 	}
-	jobs := &deleteJobService{job: job, log: log}
-	graphs := &deleteGraphService{
-		log: log, waitEntered: make(chan struct{}), waitRelease: make(chan struct{}),
+	title := "Archived Agent"
+	entry, err := agents.Create(model.AgentSettingsRequest{Title: &title})
+	if err != nil {
+		t.Fatal(err)
 	}
-	h := &Handler{
-		jobService: jobs, graphService: graphs,
-		workspaceService: &deleteWorkspaceService{workspace: workspace, log: log},
-		sessionServices:  map[string]*sessionEntry{},
+	jobs, err := jobsvc.NewService()
+	if err != nil {
+		t.Fatal(err)
 	}
-	c := requestContextWithParam("id", workspace.ID)
-	done := make(chan struct{})
-	go func() {
-		h.WorkspaceDelete(context.Background(), c)
-		close(done)
-	}()
-
-	select {
-	case <-graphs.waitEntered:
-	case <-time.After(time.Second):
-		t.Fatal("workspace cascade did not enter graph stop-and-wait")
+	job := model.NewJob(t.TempDir(), entry.Config.ID)
+	job.Agent = entry.Identity()
+	if err := jobs.Create(job); err != nil {
+		t.Fatal(err)
 	}
-	if got := log.snapshot(); containsDeleteCall(got, "job.delete") || containsDeleteCall(got, "graph.delete.done") || containsDeleteCall(got, "workspace.delete") {
-		t.Fatalf("cascade delete ran before graph join: calls=%v", got)
+	h := &Handler{agents: agents, jobService: jobs}
+	c := requestContextWithParam("id", entry.Config.ID)
+	h.AgentDelete(ctx, c)
+	if c.Response.StatusCode() != http.StatusOK {
+		t.Fatalf("delete Agent: HTTP %d: %s", c.Response.StatusCode(), c.Response.Body())
 	}
-
-	close(graphs.waitRelease)
-	select {
-	case <-done:
-	case <-time.After(time.Second):
-		t.Fatal("WorkspaceDelete did not finish after graph scheduler joined")
-	}
-	if got := c.Response.StatusCode(); got != http.StatusOK {
-		t.Fatalf("status = %d, want %d; body=%s", got, http.StatusOK, c.Response.Body())
-	}
-	want := []string{
-		"workspace.mark-deleted",
-		"job.mark-deleted",
-		"job.stop-and-wait",
-		"graph.register",
-		"graph.stop-and-wait.enter",
-		"graph.stop-and-wait.exit",
-		"graph.delete.attempt",
-		"graph.delete.done",
-		"job.delete",
-		"workspace.delete",
-	}
-	if got := log.snapshot(); !equalDeleteCalls(got, want) {
-		t.Fatalf("workspace delete calls = %v, want %v", got, want)
-	}
-}
-
-func TestWorkspaceDelete_JobTombstoneFailureStopsCascade(t *testing.T) {
-	log := &deleteCallLog{}
-	workspace := &model.Workspace{ID: "ws-delete"}
-	job := &model.Job{ID: "job-mark-fails", WorkspaceID: workspace.ID}
-	h := &Handler{
-		jobService: &deleteJobService{
-			job: job, markErr: errors.New("persist job tombstone failed"), log: log,
-		},
-		workspaceService: &deleteWorkspaceService{workspace: workspace, log: log},
-	}
-	c := requestContextWithParam("id", workspace.ID)
-
-	h.WorkspaceDelete(context.Background(), c)
-
-	if got := c.Response.StatusCode(); got != http.StatusInternalServerError {
-		t.Fatalf("status = %d, want %d; body=%s", got, http.StatusInternalServerError, c.Response.Body())
-	}
-	want := []string{"workspace.mark-deleted", "job.mark-deleted"}
-	if got := log.snapshot(); !equalDeleteCalls(got, want) {
-		t.Fatalf("calls after Job MarkDeleted failure = %v, want %v", got, want)
+	if saved, exists := jobs.Get(job.ID); !exists || saved.AgentID != entry.Config.ID || saved.Deleted {
+		t.Fatalf("Job %q must remain accessible after deleting Agent %q", job.ID, entry.Config.ID)
 	}
 }
 
@@ -522,16 +448,9 @@ func (*graphDeleteBlockingRunner) ResolveModelSnapshot(context.Context, string) 
 func TestJobDelete_RunningGraphJoinsSchedulerBeforeRemovingDirectory(t *testing.T) {
 	t.Setenv("LOCAL_MEMORY", t.TempDir())
 	ctx := context.Background()
-	workspaces, err := workspacesvc.NewService()
-	if err != nil {
-		t.Fatalf("create workspace service: %v", err)
-	}
-	workspace := model.NewWorkspace("Graph delete", "", t.TempDir())
-	workspace.ID = "ws-graph-delete"
-	if err := workspaces.Create(workspace); err != nil {
-		t.Fatalf("create workspace: %v", err)
-	}
-	jobs, err := jobsvc.NewService(workspaces)
+	agent := &model.AgentSummary{ID: "agent-graph-delete", Title: "Graph delete", Workdir: t.TempDir()}
+	agent.ID = "agent-graph-delete"
+	jobs, err := jobsvc.NewService()
 	if err != nil {
 		t.Fatalf("create job service: %v", err)
 	}
@@ -539,20 +458,20 @@ func TestJobDelete_RunningGraphJoinsSchedulerBeforeRemovingDirectory(t *testing.
 	if err != nil {
 		t.Fatalf("create graph service: %v", err)
 	}
-	job := model.NewJob(workspace.Workdir, workspace.ID)
+	job := model.NewJob(agent.Workdir, agent.ID)
 	job.ID = "job-running-graph-delete"
 	if err := jobs.Create(job); err != nil {
 		t.Fatalf("create job: %v", err)
 	}
-	sessions, err := session.NewService(workspace.ID, job.ID)
+	sessions, err := session.NewService(agent.ID, job.ID)
 	if err != nil {
 		t.Fatalf("create session service: %v", err)
 	}
-	graphSession, err := sessions.New("", "test", workspace.Workdir, nil)
+	graphSession, err := sessions.New("", "test", agent.Workdir, nil)
 	if err != nil {
 		t.Fatalf("create graph session: %v", err)
 	}
-	if err := sessions.SetInitFields(graphSession.ID, job.ID, workspace.ID); err != nil {
+	if err := sessions.SetInitFields(graphSession.ID, job.ID, agent.ID, nil); err != nil {
 		t.Fatalf("bind graph session: %v", err)
 	}
 	if err := jobs.AttachGraphSession(ctx, job.ID, graphSession.ID); err != nil {
@@ -566,8 +485,7 @@ func TestJobDelete_RunningGraphJoinsSchedulerBeforeRemovingDirectory(t *testing.
 		sessionID:      graphSession.ID,
 	}
 	cfg := model.GraphConfig{
-		WorkspaceID: workspace.ID,
-		Workdir:     workspace.Workdir,
+		Workdir: agent.Workdir,
 		Nodes: []model.GraphNode{
 			{ID: "start", Type: model.GraphNodeTypeStart},
 			{ID: "aiProvider", Type: model.GraphNodeTypePrompt, Config: model.GraphNodeConfig{Prompt: "wait", AIProviderType: "test"}},
@@ -579,7 +497,7 @@ func TestJobDelete_RunningGraphJoinsSchedulerBeforeRemovingDirectory(t *testing.
 		},
 	}
 	run, err := graphs.StartRun(ctx, &model.StartGraphRunRequest{
-		JobID: job.ID, WorkspaceID: workspace.ID, Workdir: workspace.Workdir, Config: &cfg,
+		JobID: job.ID, AgentID: agent.ID, Workdir: agent.Workdir, Config: &cfg,
 	}, runner, jobs)
 	if err != nil {
 		t.Fatalf("start graph run: %v", err)
@@ -594,7 +512,7 @@ func TestJobDelete_RunningGraphJoinsSchedulerBeforeRemovingDirectory(t *testing.
 		t.Fatal("graph worker did not start")
 	}
 	h := &Handler{
-		jobService: jobs, graphService: graphs, workspaceService: workspaces,
+		jobService: jobs, graphService: graphs,
 		acpAIProviderService: acp.NewACPService(),
 		sessionServices:      map[string]*sessionEntry{job.ID: newSessionEntry(sessions)},
 	}
@@ -630,7 +548,7 @@ func TestJobDelete_RunningGraphJoinsSchedulerBeforeRemovingDirectory(t *testing.
 	if _, ok := sessions.Get(graphSession.ID); ok {
 		t.Fatal("graph session still exists after DELETE returned")
 	}
-	jobDir := typepath.LocalJobDirInWorkspace(workspace.ID, job.ID)
+	jobDir := typepath.LocalJobDir(job.ID)
 	if _, err := os.Stat(jobDir); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("job directory stat after DELETE = %v, want not-exist", err)
 	}
@@ -646,16 +564,9 @@ func TestJobDelete_RunningGraphJoinsSchedulerBeforeRemovingDirectory(t *testing.
 func TestJobDelete_RunningScheduledGraphSignalsDoneExactlyOnce(t *testing.T) {
 	t.Setenv("LOCAL_MEMORY", t.TempDir())
 	ctx := context.Background()
-	workspaces, err := workspacesvc.NewService()
-	if err != nil {
-		t.Fatalf("create workspace service: %v", err)
-	}
-	workspace := model.NewWorkspace("Scheduled graph delete", "", t.TempDir())
-	workspace.ID = "ws-scheduled-graph-delete"
-	if err := workspaces.Create(workspace); err != nil {
-		t.Fatalf("create workspace: %v", err)
-	}
-	jobs, err := jobsvc.NewService(workspaces)
+	agent := &model.AgentSummary{ID: "agent-graph-delete", Title: "Scheduled graph delete", Workdir: t.TempDir()}
+	agent.ID = "agent-scheduled-graph-delete"
+	jobs, err := jobsvc.NewService()
 	if err != nil {
 		t.Fatalf("create job service: %v", err)
 	}
@@ -663,7 +574,7 @@ func TestJobDelete_RunningScheduledGraphSignalsDoneExactlyOnce(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create graph service: %v", err)
 	}
-	job := model.NewJob(workspace.Workdir, workspace.ID)
+	job := model.NewJob(agent.Workdir, agent.ID)
 	job.ID = "job-scheduled-graph-delete"
 	job.ScheduleID = "schedule-delete"
 	if err := jobs.Create(job); err != nil {
@@ -682,7 +593,7 @@ func TestJobDelete_RunningScheduledGraphSignalsDoneExactlyOnce(t *testing.T) {
 		release: make(chan struct{}), sessionID: "scheduled-session",
 	}
 	cfg := model.GraphConfig{
-		WorkspaceID: workspace.ID, Workdir: workspace.Workdir,
+		Workdir: agent.Workdir,
 		Nodes: []model.GraphNode{
 			{ID: "start", Type: model.GraphNodeTypeStart},
 			{ID: "aiProvider", Type: model.GraphNodeTypePrompt, Config: model.GraphNodeConfig{Prompt: "wait", AIProviderType: "test"}},
@@ -694,7 +605,7 @@ func TestJobDelete_RunningScheduledGraphSignalsDoneExactlyOnce(t *testing.T) {
 		},
 	}
 	_, err = graphs.StartRun(ctx, &model.StartGraphRunRequest{
-		JobID: job.ID, WorkspaceID: workspace.ID, Workdir: workspace.Workdir, Config: &cfg,
+		JobID: job.ID, AgentID: agent.ID, Workdir: agent.Workdir, Config: &cfg,
 	}, runner, jobs)
 	if err != nil {
 		t.Fatalf("start graph run: %v", err)
@@ -706,7 +617,7 @@ func TestJobDelete_RunningScheduledGraphSignalsDoneExactlyOnce(t *testing.T) {
 	}
 
 	h := &Handler{
-		jobService: jobs, graphService: graphs, workspaceService: workspaces,
+		jobService: jobs, graphService: graphs,
 		acpAIProviderService: acp.NewACPService(), sessionServices: map[string]*sessionEntry{},
 	}
 	c := requestContextWithParam("jobId", job.ID)
@@ -740,20 +651,13 @@ func TestJobDelete_RunningScheduledGraphSignalsDoneExactlyOnce(t *testing.T) {
 func TestDeleteJobGraphRun_UnlinkFailureIsRetryable(t *testing.T) {
 	t.Setenv("LOCAL_MEMORY", t.TempDir())
 	ctx := context.Background()
-	workspaces, err := workspacesvc.NewService()
+	agent := &model.AgentSummary{ID: "agent-graph-delete", Title: "unlink retry", Workdir: t.TempDir()}
+	agent.ID = "agent-unlink-retry"
+	jobs, err := jobsvc.NewService()
 	if err != nil {
 		t.Fatal(err)
 	}
-	workspace := model.NewWorkspace("unlink retry", "", t.TempDir())
-	workspace.ID = "ws-unlink-retry"
-	if err := workspaces.Create(workspace); err != nil {
-		t.Fatal(err)
-	}
-	jobs, err := jobsvc.NewService(workspaces)
-	if err != nil {
-		t.Fatal(err)
-	}
-	job := model.NewJob(workspace.Workdir, workspace.ID)
+	job := model.NewJob(agent.Workdir, agent.ID)
 	job.ID = "job-unlink-retry"
 	if err := jobs.Create(job); err != nil {
 		t.Fatal(err)
@@ -763,7 +667,7 @@ func TestDeleteJobGraphRun_UnlinkFailureIsRetryable(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg := model.GraphConfig{
-		WorkspaceID: workspace.ID, Workdir: workspace.Workdir,
+		Workdir: agent.Workdir,
 		Nodes: []model.GraphNode{
 			{ID: "start", Type: model.GraphNodeTypeStart},
 			{ID: "shell", Type: model.GraphNodeTypeShell, Config: model.GraphNodeConfig{Script: "true"}},
@@ -775,7 +679,7 @@ func TestDeleteJobGraphRun_UnlinkFailureIsRetryable(t *testing.T) {
 		},
 	}
 	run, err := graphs.StartRun(ctx, &model.StartGraphRunRequest{
-		JobID: job.ID, WorkspaceID: workspace.ID, Workdir: workspace.Workdir, Config: &cfg,
+		JobID: job.ID, AgentID: agent.ID, Workdir: agent.Workdir, Config: &cfg,
 	}, &graphDeleteBlockingRunner{
 		started: make(chan struct{}), cancelObserved: make(chan struct{}), release: make(chan struct{}), sessionID: "unused",
 	}, jobs)

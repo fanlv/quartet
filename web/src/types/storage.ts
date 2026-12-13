@@ -18,10 +18,10 @@ export interface StorageOverview {
   scannedAt?: string;
   refreshing?: boolean;
   error?: string;
-  workspaces?: StorageCleanupWorkspace[];
+  agents?: StorageCleanupAgent[];
 }
 
-export interface StorageCleanupWorkspace {
+export interface StorageCleanupAgent {
   id: string;
   title: string;
 }
@@ -37,7 +37,7 @@ export type StorageHistoryTarget = 'tasks' | 'uploads' | 'push-messages';
 
 export interface StorageHistoryFilter {
   target: StorageHistoryTarget;
-  workspaceId?: string;
+  agentId?: string;
   beforeDate: string;
 }
 

@@ -1,5 +1,5 @@
 /* Shared file viewer chrome: header + notice + body + footer.
-   Used by the chat message viewer (portal modal), the workspace file
+   Used by the chat message viewer (portal modal), the agent file
    browser (panel modal / mobile inline) and any future surface. The outer
    container class is supplied by the caller so each surface keeps its own
    framing. */

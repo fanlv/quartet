@@ -135,7 +135,7 @@ func (m *TimerManager) Create(ctx context.Context, req *model.CreateScheduleRequ
 		return nil, fmt.Errorf("%w: single execution time must be in the future", ErrTimerInvalid)
 	}
 	ledger := &model.TimerLedger{ID: task.ID, CheckedThrough: now.Truncate(time.Minute)}
-	task.WorkspaceID, task.Workdir = target.Task.WorkspaceID, target.Task.Workdir
+	task.AgentID, task.Workdir = target.Task.AgentID, target.Task.Workdir
 	task.AIProviderID, task.ModelID = target.Task.AIProviderID, target.Task.ModelID
 	if err := m.validateTarget(ctx, target); err != nil {
 		return nil, err
@@ -231,7 +231,7 @@ func (m *TimerManager) Update(ctx context.Context, id string, req *model.UpdateS
 		if err := m.validateTarget(ctx, target); err != nil {
 			return nil, err
 		}
-		task.WorkspaceID, task.Workdir = target.Task.WorkspaceID, target.Task.Workdir
+		task.AgentID, task.Workdir = target.Task.AgentID, target.Task.Workdir
 		task.AIProviderID, task.ModelID = target.Task.AIProviderID, target.Task.ModelID
 		if enable || ledger.Enabled && ledger.PendingReason == "" && changed && req.Enabled == nil {
 			if err := m.checkApproval(preview, ledger, req.ExpectedApproval, now); err != nil {
@@ -281,7 +281,7 @@ func (m *TimerManager) Get(ctx context.Context, id string) (*model.ScheduledTask
 	return m.present(task, ledger, preview, now), nil
 }
 
-func (m *TimerManager) List(ctx context.Context, workspace string) ([]*model.ScheduledTask, error) {
+func (m *TimerManager) List(ctx context.Context, agent string) ([]*model.ScheduledTask, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	now := time.Now()
@@ -304,7 +304,7 @@ func (m *TimerManager) List(ctx context.Context, workspace string) ([]*model.Sch
 			return nil, err
 		}
 		task = m.present(task, ledger, preview, now)
-		if workspace == "" || task.WorkspaceID == workspace {
+		if agent == "" || task.AgentID == agent {
 			out = append(out, task)
 		}
 	}
@@ -362,8 +362,11 @@ func (m *TimerManager) load(ctx context.Context, id string, now time.Time) (*mod
 
 func (m *TimerManager) loadLedger(ctx context.Context, task *model.ScheduledTask, now time.Time) (*model.TimerLedger, error) {
 	ledger, err := m.history.Load(task.ID)
-	if err != nil || ledger != nil {
+	if err != nil {
 		return ledger, err
+	}
+	if ledger != nil {
+		return ledger, nil
 	}
 	ledger = &model.TimerLedger{ID: task.ID, CheckedThrough: now.Truncate(time.Minute)}
 	if task.Kind != "" {
@@ -388,7 +391,7 @@ func (m *TimerManager) loadLedger(ctx context.Context, task *model.ScheduledTask
 		trigger := job.CreatedAt
 		ledger.Entries = append(ledger.Entries, model.TimerEntry{TimerExecution: model.TimerExecution{
 			ID: job.ID, ScheduleID: task.ID, Name: task.Name, Kind: model.TimerGraph, WorkflowID: task.GraphWorkflowID,
-			WorkspaceID: job.WorkspaceID, JobID: job.ID, Trigger: "legacy", TriggeredAt: &trigger, Status: model.TimerLaunched,
+			AgentID: job.AgentID, JobID: job.ID, Trigger: "legacy", TriggeredAt: &trigger, Status: model.TimerLaunched,
 		}})
 	}
 	if legacy.LastTriggerError != "" && legacy.LastRunAt != nil {
@@ -405,7 +408,7 @@ func (m *TimerManager) loadLedger(ctx context.Context, task *model.ScheduledTask
 		if !found {
 			ledger.Entries = append(ledger.Entries, model.TimerEntry{TimerExecution: model.TimerExecution{
 				ID: task.ID + "-legacy-failure", ScheduleID: task.ID, Name: task.Name, Kind: model.TimerGraph,
-				WorkflowID: task.GraphWorkflowID, WorkspaceID: task.WorkspaceID, Trigger: "legacy",
+				WorkflowID: task.GraphWorkflowID, AgentID: task.AgentID, Trigger: "legacy",
 				TriggeredAt: legacy.LastRunAt, Status: string(model.JobStatusFailed), Error: legacy.LastTriggerError,
 			}})
 		}
@@ -456,7 +459,7 @@ func (m *TimerManager) inspect(ctx context.Context, task *model.ScheduledTask, l
 }
 
 func useApprovedDefaults(task *model.ScheduledTask, approval model.ScheduledTask) {
-	task.WorkspaceID, task.Workdir = approval.WorkspaceID, approval.Workdir
+	task.AgentID, task.Workdir = approval.AgentID, approval.Workdir
 	task.AIProviderID, task.ModelID = approval.AIProviderID, approval.ModelID
 }
 
@@ -467,13 +470,13 @@ func (m *TimerManager) present(task *model.ScheduledTask, ledger *model.TimerLed
 	}
 	if preview != nil {
 		out.ApprovalPreview, out.WorkflowVersion = preview.ApprovalPreview, preview.WorkflowVersion
-		out.WorkspaceID, out.Workdir, out.AIProviderID, out.ModelID = preview.WorkspaceID, preview.Workdir, preview.AIProviderID, preview.ModelID
+		out.AgentID, out.Workdir, out.AIProviderID, out.ModelID = preview.AgentID, preview.Workdir, preview.AIProviderID, preview.ModelID
 	} else if ledger.ApprovedTarget != nil && ledger.ApprovedTarget.Workflow != nil {
 		out.WorkflowVersion = ledger.ApprovedTarget.Workflow.UpdatedAt.UTC().Format(time.RFC3339Nano)
 	}
 	if ledger.ApprovedTarget != nil && ledger.Enabled && ledger.PendingReason == "" {
 		approved := ledger.ApprovedTarget.Task
-		out.WorkspaceID, out.Workdir, out.AIProviderID, out.ModelID = approved.WorkspaceID, approved.Workdir, approved.AIProviderID, approved.ModelID
+		out.AgentID, out.Workdir, out.AIProviderID, out.ModelID = approved.AgentID, approved.Workdir, approved.AIProviderID, approved.ModelID
 	}
 	out.Enabled, out.NextRunAt, out.PlanState = false, nil, model.TimerDisabled
 	out.RunCount = timerRunCount(ledger)
@@ -504,7 +507,7 @@ func (m *TimerManager) present(task *model.ScheduledTask, ledger *model.TimerLed
 		}
 		if job, ok := m.jobs.Find(entry.JobID); ok && !job.Deleted {
 			latestJobAt = entry.TriggeredAt
-			out.LatestJob = &model.TimerJobReference{JobID: job.ID, ExecutionID: entry.ID, WorkspaceID: job.WorkspaceID}
+			out.LatestJob = &model.TimerJobReference{JobID: job.ID, ExecutionID: entry.ID, AgentID: job.AgentID}
 		}
 	}
 	if lastRun != nil && (out.LastRunAt == nil || !out.LastRunAt.After(*lastRun.TriggeredAt)) {

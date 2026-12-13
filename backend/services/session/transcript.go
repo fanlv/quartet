@@ -10,9 +10,9 @@ import (
 // TranscriptStore exposes session transcript operations to application
 // adapters while keeping repository construction inside the service layer.
 type TranscriptStore interface {
-	Load(ctx context.Context, workspaceID, jobID, sessionID string) ([]*chatmessage.Message, error)
-	LoadPage(ctx context.Context, workspaceID, jobID, sessionID string, beforeOffset, boundaryEndOffset int64, boundaryHash string, limit int) (*repository.MessagePage, error)
-	Append(ctx context.Context, workspaceID, jobID, sessionID string, messages []*chatmessage.Message) error
+	Load(ctx context.Context, agentID, jobID, sessionID string) ([]*chatmessage.Message, error)
+	LoadPage(ctx context.Context, agentID, jobID, sessionID string, beforeOffset, boundaryEndOffset int64, boundaryHash string, limit int) (*repository.MessagePage, error)
+	Append(ctx context.Context, agentID, jobID, sessionID string, messages []*chatmessage.Message) error
 }
 
 type transcriptStore struct{}
@@ -23,9 +23,9 @@ func NewTranscriptStore() TranscriptStore {
 
 func (transcriptStore) Load(
 	ctx context.Context,
-	workspaceID, jobID, sessionID string,
+	agentID, jobID, sessionID string,
 ) ([]*chatmessage.Message, error) {
-	repo, err := repository.NewChatContextRepo(workspaceID, jobID, sessionID)
+	repo, err := repository.NewChatContextRepo(agentID, jobID, sessionID)
 	if err != nil {
 		return nil, err
 	}
@@ -33,10 +33,10 @@ func (transcriptStore) Load(
 }
 
 func (transcriptStore) LoadPage(
-	ctx context.Context, workspaceID, jobID, sessionID string,
+	ctx context.Context, agentID, jobID, sessionID string,
 	beforeOffset, boundaryEndOffset int64, boundaryHash string, limit int,
 ) (*repository.MessagePage, error) {
-	repo, err := repository.NewChatContextRepo(workspaceID, jobID, sessionID)
+	repo, err := repository.NewChatContextRepo(agentID, jobID, sessionID)
 	if err != nil {
 		return nil, err
 	}
@@ -45,10 +45,10 @@ func (transcriptStore) LoadPage(
 
 func (transcriptStore) Append(
 	ctx context.Context,
-	workspaceID, jobID, sessionID string,
+	agentID, jobID, sessionID string,
 	messages []*chatmessage.Message,
 ) error {
-	repo, err := repository.NewChatContextRepo(workspaceID, jobID, sessionID)
+	repo, err := repository.NewChatContextRepo(agentID, jobID, sessionID)
 	if err != nil {
 		return err
 	}

@@ -295,7 +295,7 @@ export function AIProviderAuthenticationPanel({ aiProviderId, name, request, onC
         </div>
         {needsLogin && info && info.methods.length > 1 && <label className="ai-provider-auth-method">
           <span>{t('settings.aiProviders.auth.method')}</span>
-          <select value={selectedId} onChange={(event) => setSelectedId(event.target.value)} disabled={pending || active}>
+          <select className="settings-input" value={selectedId} onChange={(event) => setSelectedId(event.target.value)} disabled={pending || active}>
             {info.methods.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
           </select>
         </label>}

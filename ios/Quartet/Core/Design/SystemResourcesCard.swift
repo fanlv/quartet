@@ -21,6 +21,7 @@ struct SystemResourcesCard: View {
 
     var parentRefreshRevision = 0
     var placement: Placement = .card
+    var showsPercentages = false
 
     @State private var report: SystemStatsReport?
     @State private var isLoading = false
@@ -155,12 +156,20 @@ struct SystemResourcesCard: View {
             HStack(spacing: 4) {
                 ForEach(metrics, id: \.icon) { metric in
                     let usage = metric.usage ?? 0
-                    UsageRing(percent: usage, color: usageColor(usage), diameter: 20) {
-                        Image(systemName: metric.icon)
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: 10, height: 10)
-                            .foregroundStyle(QuartetTheme.secondaryText)
+                    HStack(spacing: 3) {
+                        UsageRing(percent: usage, color: usageColor(usage), diameter: 20) {
+                            Image(systemName: metric.icon)
+                                .resizable()
+                                .scaledToFit()
+                                .frame(width: 10, height: 10)
+                                .foregroundStyle(QuartetTheme.secondaryText)
+                        }
+                        if showsPercentages {
+                            Text(metric.usage.map { percent($0) } ?? "—")
+                                .font(.chat(.compact))
+                                .monospacedDigit()
+                                .foregroundStyle(QuartetTheme.secondaryText)
+                        }
                     }
                 }
                 if collectionError != nil {
@@ -169,8 +178,8 @@ struct SystemResourcesCard: View {
                         .foregroundStyle(QuartetTheme.failed)
                 }
             }
-            .frame(minWidth: 44, minHeight: placement == .composer ? 30 : 44)
-            .contentShape(.interaction, Rectangle().inset(by: placement == .composer ? -7 : 0))
+            .frame(minWidth: 44, minHeight: placement == .composer && !showsPercentages ? 30 : 44)
+            .contentShape(.interaction, Rectangle().inset(by: placement == .composer && !showsPercentages ? -7 : 0))
         }
         .buttonStyle(.plain)
         .accessibilityLabel("机器资源")

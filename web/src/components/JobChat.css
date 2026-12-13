@@ -552,20 +552,6 @@
   color: var(--accent);
 }
 
-.chatbot-main {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  min-width: 0;
-  max-width: 1360px;
-  width: 100%;
-  margin: 0 auto;
-  padding: 0;
-  overflow: hidden;
-  position: relative;
-}
-
 /*
  * Timeline viewport: the message list plus its floating overlay. It owns the
  * positioning context so the overlay tracks the list's bottom edge instead of
@@ -775,10 +761,6 @@
 @media (max-width: 1024px) {
   .chatbot-header {
     padding: calc(env(safe-area-inset-top) + 8px) 14px 8px;
-  }
-
-  .chatbot-main {
-    max-width: 100%;
   }
 
   .header-left {

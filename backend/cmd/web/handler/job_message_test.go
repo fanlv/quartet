@@ -161,7 +161,7 @@ func TestPrepareJobSend_RunningJobRejectedBeforeSideEffects(t *testing.T) {
 	h := &Handler{jobService: fjs, settingsService: &fakeSettings{}}
 	// Default title + first user message: the buggy path would push a title
 	// update before SendMessage rejected the send.
-	j := &model.Job{ID: "j1", WorkspaceID: "ws1", Status: model.JobStatusRunning}
+	j := &model.Job{ID: "j1", AgentID: "ws1", Status: model.JobStatusRunning}
 	req := &model.JobMessageRequest{Messages: []model.RequestMessage{{Content: "hello"}}}
 
 	runner, opts, err := h.prepareJobSend(context.Background(), j, req)
@@ -181,7 +181,7 @@ func TestPrepareJobSend_RunningJobRejectedBeforeSideEffects(t *testing.T) {
 func TestPrepareJobSend_DeletedJobRejectedBeforeSideEffects(t *testing.T) {
 	fjs := &fakeJobService{}
 	h := &Handler{jobService: fjs, settingsService: &fakeSettings{}}
-	j := &model.Job{ID: "j2", WorkspaceID: "ws1", Deleted: true}
+	j := &model.Job{ID: "j2", AgentID: "ws1", Deleted: true}
 	req := &model.JobMessageRequest{Messages: []model.RequestMessage{{Content: "hello"}}}
 
 	_, _, err := h.prepareJobSend(context.Background(), j, req)
@@ -198,7 +198,7 @@ func TestPrepareJobSend_DeletedJobRejectedBeforeSideEffects(t *testing.T) {
 func TestPrepareJobSend_DefersSideEffectsUntilAccepted(t *testing.T) {
 	fjs := &fakeJobService{}
 	h := &Handler{jobService: fjs, settingsService: &fakeSettings{}}
-	j := &model.Job{ID: "j3", WorkspaceID: "ws1", Status: model.JobStatusCompleted}
+	j := &model.Job{ID: "j3", AgentID: "ws1", Status: model.JobStatusCompleted}
 	req := &model.JobMessageRequest{Messages: []model.RequestMessage{{Content: "hello"}}}
 
 	runner, opts, err := h.prepareJobSend(context.Background(), j, req)
@@ -226,10 +226,10 @@ func TestPrepareJobSend_DefersSideEffectsUntilAccepted(t *testing.T) {
 func TestJobMessage_RetrySameClientMessageIDAcknowledgesDuplicate(t *testing.T) {
 	fjs := &fakeJobService{
 		job: &model.Job{
-			ID:          "job-1",
-			WorkspaceID: "ws-1",
-			Title:       "existing title",
-			Status:      model.JobStatusCompleted,
+			ID:      "job-1",
+			AgentID: "agent-1",
+			Title:   "existing title",
+			Status:  model.JobStatusCompleted,
 		},
 		receipts: make(map[string]job.MessageReceipt),
 	}
@@ -284,12 +284,12 @@ func TestJobMessage_RetrySameClientMessageIDAcknowledgesDuplicate(t *testing.T) 
 
 func TestJobMessage_CommandRetryReturnsStoredResultWithoutRedispatch(t *testing.T) {
 	fjs := &fakeJobService{
-		job: &model.Job{ID: "job-command", WorkspaceID: "ws-1", Title: "existing title"},
+		job: &model.Job{ID: "job-command", AgentID: "agent-1", Title: "existing title"},
 	}
 	h := &Handler{
 		jobService: fjs,
-		workspaceService: &createJobWorkspaceService{workspace: &model.Workspace{
-			ID: "ws-1", Workdir: t.TempDir(),
+		agentService: &createJobAgentService{agent: &model.AgentSummary{
+			ID: "agent-1", Workdir: t.TempDir(),
 		}},
 	}
 	engine := route.NewEngine(config.NewOptions(nil))
@@ -335,7 +335,7 @@ func TestJobMessage_CommandRetryReturnsStoredResultWithoutRedispatch(t *testing.
 
 func TestJobMessage_CommandReceiptFailureDoesNotPublishAction(t *testing.T) {
 	fjs := &fakeJobService{
-		job:        &model.Job{ID: "job-command-fail", WorkspaceID: "ws-1", Title: "existing title"},
+		job:        &model.Job{ID: "job-command-fail", AgentID: "agent-1", Title: "existing title"},
 		commandErr: errors.New("persist command receipt failed"),
 	}
 	h := &Handler{jobService: fjs}
@@ -356,7 +356,7 @@ func TestJobMessage_CommandReceiptFailureDoesNotPublishAction(t *testing.T) {
 
 func TestJobMessage_ConcurrentDifferentPayloadLoserHasNoPreClaimSideEffects(t *testing.T) {
 	fjs := &fakeJobService{
-		job: &model.Job{ID: "job-conflict", WorkspaceID: "ws-1", Status: model.JobStatusCompleted},
+		job: &model.Job{ID: "job-conflict", AgentID: "agent-1", Status: model.JobStatusCompleted},
 	}
 	h := &Handler{jobService: fjs, settingsService: &fakeSettings{}}
 	firstReq := &model.JobMessageRequest{

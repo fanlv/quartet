@@ -8,26 +8,26 @@ private struct MessagePresetRow: Identifiable, Equatable {
     var content: String
 }
 
-/// 配置范围：全部项目、某个工作空间，或工作空间已删除后残留的未绑定配置。
+/// 配置范围：全部项目、某个Agent，或Agent已删除后残留的未绑定配置。
 private enum MessagePresetScope: Equatable {
     case global
-    case workspace(String)
+    case agent(String)
     case orphan(String)
 
-    static let workspacePrefix = "workspace:"
+    static let agentPrefix = "agent:"
     static let orphanPrefix = "orphan:"
 
     var key: String {
         switch self {
         case .global: "global"
-        case .workspace(let id): Self.workspacePrefix + id
+        case .agent(let id): Self.agentPrefix + id
         case .orphan(let id): Self.orphanPrefix + id
         }
     }
 
     init(key: String) {
-        if key.hasPrefix(Self.workspacePrefix) {
-            self = .workspace(String(key.dropFirst(Self.workspacePrefix.count)))
+        if key.hasPrefix(Self.agentPrefix) {
+            self = .agent(String(key.dropFirst(Self.agentPrefix.count)))
         } else if key.hasPrefix(Self.orphanPrefix) {
             self = .orphan(String(key.dropFirst(Self.orphanPrefix.count)))
         } else {
@@ -36,7 +36,7 @@ private enum MessagePresetScope: Equatable {
     }
 }
 
-/// 需要弹窗选择的两件事：切换配置范围，以及把未绑定配置重新绑定到某个工作空间。
+/// 需要弹窗选择的两件事：切换配置范围，以及把未绑定配置重新绑定到某个Agent。
 private enum MessagePresetPicker: String, Identifiable {
     case scope
     case rebindTarget
@@ -44,7 +44,7 @@ private enum MessagePresetPicker: String, Identifiable {
     var id: String { rawValue }
 }
 
-/// 配置范围弹窗的一行。颜色与首页工作空间选择器使用同一套工作空间标识规则。
+/// 配置范围弹窗的一行。颜色与首页Agent选择器使用同一套Agent标识规则。
 private struct MessagePresetScopeChoice: Identifiable {
     let id: String
     let title: String
@@ -52,7 +52,7 @@ private struct MessagePresetScopeChoice: Identifiable {
     let tint: Color
 }
 
-/// 配置范围与首页“选择工作空间”保持同一套标题、容器、行高、标识和选中态。
+/// 配置范围与首页“选择Agent”保持同一套标题、容器、行高、标识和选中态。
 private struct MessagePresetScopePickerSheet: View {
     @Environment(\.dismiss) private var dismiss
 
@@ -150,7 +150,7 @@ private struct MessagePresetScopePickerSheet: View {
 }
 
 /// 与 Web 端“预置消息”设置一致：维护全部项目或单个项目可复用的消息文本，
-/// 并处理工作空间删除后残留的未绑定配置。
+/// 并处理Agent删除后残留的未绑定配置。
 @MainActor
 struct MessagePresetSettingsView: View {
     /// 与后端 `maxMessagesPerScope` 对齐，超出后后端会直接拒绝保存。
@@ -176,15 +176,15 @@ struct MessagePresetSettingsView: View {
 
     private var canReadGlobal: Bool { model.can("config.read") }
     private var canWriteGlobal: Bool { model.can("config.write") }
-    private var canReadWorkspace: Bool { model.can("workspace.read") }
-    private var canWriteWorkspace: Bool { model.can("workspace.write") }
+    private var canReadAgent: Bool { model.can("message-presets.read") }
+    private var canWriteAgent: Bool { model.can("message-presets.write") }
 
     private var activeScope: MessagePresetScope { MessagePresetScope(key: scopeKey) }
 
     private var canWriteScope: Bool {
         switch activeScope {
         case .global: canWriteGlobal
-        case .workspace: canWriteWorkspace
+        case .agent: canWriteAgent
         case .orphan: false
         }
     }
@@ -196,7 +196,7 @@ struct MessagePresetSettingsView: View {
 
     private var activeOrphan: OrphanMessagePreset? {
         guard case .orphan(let id) = activeScope else { return nil }
-        return orphans.first { ($0.config.workspaceId ?? "") == id }
+        return orphans.first { ($0.config.agentId ?? "") == id }
     }
 
     var body: some View {
@@ -215,8 +215,8 @@ struct MessagePresetSettingsView: View {
             guard !key.isEmpty else { return }
             Task { await load(scopeKey: key) }
         }
-        // 首页还没拉到工作空间列表时进设置页，等列表到达后再选中默认范围。
-        .onChange(of: model.workspaces.map(\.id)) { _, _ in
+        // 首页还没拉到Agent列表时进设置页，等列表到达后再选中默认范围。
+        .onChange(of: model.agents.map(\.id)) { _, _ in
             guard scopeKey.isEmpty else { return }
             scopeKey = defaultScopeKey()
         }
@@ -248,9 +248,9 @@ struct MessagePresetSettingsView: View {
         ScrollView {
             AIProviderSettingsCard("预置消息", systemImage: "text.bubble") {
                 aiProviderSettingsHint("维护全部项目或指定项目可复用的消息文本。选择后只填入输入框，不会自动发送。")
-                aiProviderSettingsHint(canReadGlobal || canReadWorkspace
-                    ? "当前还没有可配置的项目，请先在 Web 端创建工作空间。"
-                    : "当前账号没有 config.read 或 workspace.read 权限，无法查看预置消息。")
+                aiProviderSettingsHint(canReadGlobal || canReadAgent
+                    ? "当前还没有可配置的项目，请先在 Web 端创建Agent。"
+                    : "当前账号没有 config.read 或 message-presets.read 权限，无法查看预置消息。")
                 if !loadError.isEmpty {
                     AIProviderSettingsMessageView(kind: .failure, text: loadError)
                 }
@@ -327,8 +327,8 @@ struct MessagePresetSettingsView: View {
 
     private func orphanActionsCard(_ orphan: OrphanMessagePreset) -> some View {
         AIProviderSettingsCard("未绑定配置", systemImage: "questionmark.folder") {
-            aiProviderSettingsHint("这份配置对应的工作空间已经不存在，只能删除或重新绑定到现有项目，不能直接编辑。")
-            if canWriteGlobal && canWriteWorkspace {
+            aiProviderSettingsHint("这份配置对应的Agent已经不存在，只能删除或重新绑定到现有项目，不能直接编辑。")
+            if canWriteGlobal && canWriteAgent {
                 Button {
                     quartetDismissKeyboard()
                     message = nil
@@ -374,7 +374,7 @@ struct MessagePresetSettingsView: View {
             } else {
                 aiProviderSettingsHint("当前账号没有 config.write 权限，不能删除或重新绑定这份配置。")
             }
-            AIProviderSettingsMonoRow(label: "原工作空间 ID", value: orphan.config.workspaceId ?? "")
+            AIProviderSettingsMonoRow(label: "原Agent ID", value: orphan.config.agentId ?? "")
         }
     }
 
@@ -450,9 +450,7 @@ struct MessagePresetSettingsView: View {
                 .font(.quartet(.control))
                 .autocorrectionDisabled()
                 .disabled(!canWriteScope)
-                .padding(.horizontal, 14)
-                .frame(height: 48)
-                .background(QuartetTheme.elevated, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .quartetSettingsField()
                 .accessibilityIdentifier("message-preset-name-field")
             contentEditor(binding.content)
         }
@@ -503,7 +501,7 @@ struct MessagePresetSettingsView: View {
                 .padding(10)
                 .frame(minHeight: 120)
         }
-        .background(QuartetTheme.elevated, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .quartetSettingsFieldSurface()
         .accessibilityLabel("消息正文".localizedForApp)
         .accessibilityIdentifier("message-preset-content-field")
     }
@@ -524,8 +522,8 @@ struct MessagePresetSettingsView: View {
         case .rebindTarget:
             QuartetChoiceSheet(
                 title: "重新绑定到项目",
-                choices: rebindTargets.map { workspace in
-                    QuartetChoice(id: workspace.id, title: workspace.displayName, detail: workspace.workdir)
+                choices: rebindTargets.map { agent in
+                    QuartetChoice(id: agent.id, title: agent.displayName, detail: agent.workdir)
                 },
                 selection: Binding(get: { "" }, set: { rebind(to: $0) }),
                 accessibilityPrefix: "message-preset-rebind-target"
@@ -554,23 +552,23 @@ struct MessagePresetSettingsView: View {
                 tint: QuartetTheme.accent
             ))
         }
-        if canReadWorkspace {
-            for workspace in model.workspaces {
+        if canReadAgent {
+            for agent in model.agents {
                 choices.append(MessagePresetScopeChoice(
-                    id: MessagePresetScope.workspace(workspace.id).key,
-                    title: workspace.displayName,
-                    detail: workspace.workdir,
-                    tint: QuartetTheme.workspaceTint(workspace)
+                    id: MessagePresetScope.agent(agent.id).key,
+                    title: agent.displayName,
+                    detail: agent.workdir,
+                    tint: QuartetTheme.agentTint(agent)
                 ))
             }
         }
         if canReadGlobal {
             for orphan in orphans {
-                let id = orphan.config.workspaceId ?? ""
+                let id = orphan.config.agentId ?? ""
                 choices.append(MessagePresetScopeChoice(
                     id: MessagePresetScope.orphan(id).key,
                     title: orphanTitle(orphan),
-                    detail: orphan.config.workspaceWorkdir,
+                    detail: orphan.config.agentWorkdir,
                     tint: QuartetTheme.warning
                 ))
             }
@@ -578,9 +576,9 @@ struct MessagePresetSettingsView: View {
         return choices
     }
 
-    private var rebindTargets: [WorkspaceSummary] {
-        model.workspaces.filter { workspace in
-            !orphans.contains { ($0.config.workspaceId ?? "") == workspace.id }
+    private var rebindTargets: [AgentSummary] {
+        model.agents.filter { agent in
+            !orphans.contains { ($0.config.agentId ?? "") == agent.id }
         }
     }
 
@@ -588,8 +586,8 @@ struct MessagePresetSettingsView: View {
         switch activeScope {
         case .global:
             return "全部项目"
-        case .workspace(let id):
-            return model.workspaces.first { $0.id == id }?.displayName ?? id
+        case .agent(let id):
+            return model.agents.first { $0.id == id }?.displayName ?? id
         case .orphan:
             guard let activeOrphan else { return scopeKey }
             return orphanTitle(activeOrphan)
@@ -600,10 +598,10 @@ struct MessagePresetSettingsView: View {
         switch activeScope {
         case .global:
             return ""
-        case .workspace(let id):
-            return model.workspaces.first { $0.id == id }?.workdir ?? ""
+        case .agent(let id):
+            return model.agents.first { $0.id == id }?.workdir ?? ""
         case .orphan:
-            return activeOrphan?.config.workspaceWorkdir ?? ""
+            return activeOrphan?.config.agentWorkdir ?? ""
         }
     }
 
@@ -611,19 +609,19 @@ struct MessagePresetSettingsView: View {
         if case .global = activeScope {
             return "当前账号没有 config.write 权限，只能查看全部项目的预置消息。"
         }
-        return "当前账号没有 workspace.write 权限，只能查看这个项目的预置消息。"
+        return "当前账号没有 message-presets.write 权限，只能查看这个项目的预置消息。"
     }
 
     private func orphanTitle(_ orphan: OrphanMessagePreset) -> String {
-        let id = orphan.config.workspaceId ?? ""
-        let title = orphan.config.workspaceTitle?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let id = orphan.config.agentId ?? ""
+        let title = orphan.config.agentTitle?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return AppLanguage.localizedFormat("未绑定：%@", title.isEmpty ? id : title)
     }
 
     private func defaultScopeKey() -> String {
         if canReadGlobal { return MessagePresetScope.global.key }
-        if canReadWorkspace, let first = model.workspaces.first {
-            return MessagePresetScope.workspace(first.id).key
+        if canReadAgent, let first = model.agents.first {
+            return MessagePresetScope.agent(first.id).key
         }
         return ""
     }
@@ -687,15 +685,15 @@ struct MessagePresetSettingsView: View {
                 let response = try await model.globalMessagePresets()
                 guard sequence == loadSequence else { return }
                 apply(response.revision, messages: response.config.messages ?? [])
-            case .workspace(let id):
-                let response = try await model.workspaceMessagePresets(workspaceID: id)
+            case .agent(let id):
+                let response = try await model.agentMessagePresets(agentID: id)
                 guard sequence == loadSequence else { return }
                 apply(response.revision, messages: response.config.messages ?? [])
             case .orphan(let id):
-                guard let orphan = orphans.first(where: { ($0.config.workspaceId ?? "") == id }) else {
+                guard let orphan = orphans.first(where: { ($0.config.agentId ?? "") == id }) else {
                     throw APIError(
                         summary: "未绑定配置不存在",
-                        detail: "未绑定配置不存在或已被修改，请刷新后重试。\n工作空间 ID：\(id)"
+                        detail: "未绑定配置不存在或已被修改，请刷新后重试。\nAgent ID：\(id)"
                     )
                 }
                 apply(orphan.revision, messages: orphan.config.messages ?? [])
@@ -742,9 +740,9 @@ struct MessagePresetSettingsView: View {
                         revision: savedRevision,
                         messages: messages
                     )
-                case .workspace(let id):
-                    response = try await model.saveWorkspaceMessagePresets(
-                        workspaceID: id,
+                case .agent(let id):
+                    response = try await model.saveAgentMessagePresets(
+                        agentID: id,
                         revision: savedRevision,
                         messages: messages
                     )
@@ -771,7 +769,7 @@ struct MessagePresetSettingsView: View {
         message = nil
         Task { @MainActor in
             do {
-                try await model.deleteOrphanMessagePresets(workspaceID: id, revision: orphan.revision)
+                try await model.deleteOrphanMessagePresets(agentID: id, revision: orphan.revision)
                 isDirty = false
                 await loadOrphans()
                 message = .success("未绑定配置已删除".localizedForApp)
@@ -790,29 +788,29 @@ struct MessagePresetSettingsView: View {
         }
     }
 
-    private func rebind(to targetWorkspaceID: String) {
-        guard canWriteGlobal, canWriteWorkspace, !targetWorkspaceID.isEmpty,
+    private func rebind(to targetAgentID: String) {
+        guard canWriteGlobal, canWriteAgent, !targetAgentID.isEmpty,
               case .orphan(let id) = activeScope, let orphan = activeOrphan else { return }
         isSaving = true
         message = nil
         Task { @MainActor in
             do {
                 // 后端只接受目标项目还没有预置消息的情况，先探一次避免把用户的配置覆盖掉。
-                let target = try await model.workspaceMessagePresets(workspaceID: targetWorkspaceID)
+                let target = try await model.agentMessagePresets(agentID: targetAgentID)
                 guard target.revision == "missing" else {
                     message = .failure("目标项目已经有预置消息，请先处理目标配置后再重新绑定。".localizedForApp)
                     isSaving = false
                     return
                 }
                 try await model.rebindOrphanMessagePresets(
-                    workspaceID: id,
+                    agentID: id,
                     revision: orphan.revision,
-                    targetWorkspaceID: targetWorkspaceID
+                    targetAgentID: targetAgentID
                 )
                 isDirty = false
                 await loadOrphans()
                 message = .success("未绑定配置已重新绑定".localizedForApp)
-                scopeKey = MessagePresetScope.workspace(targetWorkspaceID).key
+                scopeKey = MessagePresetScope.agent(targetAgentID).key
             } catch {
                 message = .failure(aiProviderSettingsErrorDetail(error))
             }

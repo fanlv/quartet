@@ -78,12 +78,13 @@ export function useFileMention({
     if (nextCaret !== caret) pendingCaret.current = nextCaret;
     setSource(nextSource);
 
-    const match = /@([^\s@]*)$/.exec(next.text.slice(0, nextCaret));
-    if (!workdir || !match || next.mentions.some(({ start, end }) => match.index >= start && match.index < end)) {
+    const match = /(?:^|\s)(#[^\s#]*)$/.exec(next.text.slice(0, nextCaret));
+    const start = match ? nextCaret - match[1].length : -1;
+    if (!workdir || !match || next.mentions.some((mention) => start >= mention.start && start < mention.end)) {
       close();
       return false;
     }
-    setSearch({ keyword: match[1], start: match.index, end: nextCaret, source: nextSource, workdir });
+    setSearch({ keyword: match[1].slice(1), start, end: nextCaret, source: nextSource, workdir });
     setActiveIndex(-1);
     return true;
   };

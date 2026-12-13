@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 
 /**
  * useGitBranch resolves the current git branch for a directory via the backend
- * (`/api/v1/git-branch`) so the composer's workspace tag can show it next to
+ * (`/api/v1/git-branch`) so the composer's agent tag can show it next to
  * the path. Returns '' when the directory is not a git repo, is on a detached
  * HEAD, the request fails, or `enabled` is false.
  *

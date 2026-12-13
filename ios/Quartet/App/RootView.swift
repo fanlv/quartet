@@ -5,6 +5,7 @@ struct RootView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.scenePhase) private var scenePhase
     @State private var presentsTaskList = false
+    @State private var groupChatSession: GroupChatSessionPage?
 
     var body: some View {
         ZStack {
@@ -18,6 +19,7 @@ struct RootView: View {
             case .connected:
                 MainView(
                     presentsTaskList: $presentsTaskList,
+                    groupChatSession: $groupChatSession,
                     taskPushDestination: model.taskPushDestination
                 )
             }
@@ -42,8 +44,25 @@ struct RootView: View {
         .onChange(of: model.canPresentDashboard) { _, canPresentDashboard in
             if !canPresentDashboard { presentsTaskList = false }
         }
+        .onChange(of: model.currentConnectionGeneration) { _, _ in
+            groupChatSession = nil
+        }
+        .onChange(of: model.taskPushDestination?.id) { _, id in
+            if id != nil { groupChatSession = nil }
+        }
+        .fullScreenCover(item: $groupChatSession) { session in
+            NavigationStack {
+                JobChatView(route: session.route, initialDetail: session.detail, onClose: { groupChatSession = nil })
+                    .toolbarBackground(QuartetTheme.canvas, for: .navigationBar)
+                    .toolbarBackground(.visible, for: .navigationBar)
+            }
+            .quartetSheetStyle()
+            .sheet(item: $model.presentedError) { error in
+                ErrorDetailView(error: error)
+            }
+        }
         .sheet(item: Binding(
-            get: { presentsTaskList && model.canPresentDashboard ? nil : model.presentedError },
+            get: { groupChatSession != nil || (presentsTaskList && model.canPresentDashboard) ? nil : model.presentedError },
             set: { model.presentedError = $0 }
         )) { error in
             ErrorDetailView(error: error)
@@ -122,32 +141,34 @@ private struct QuartetKeyboardDismissInstaller: UIViewRepresentable {
     }
 }
 
-struct ConversationWorkspacePickerRequest: Identifiable {
+struct ConversationAgentPickerRequest: Identifiable {
     let id = UUID()
-    let selectedWorkspaceID: String?
+    let selectedAgentID: String?
 }
 
 extension EnvironmentValues {
-    @Entry var conversationWorkspacePickerRequest: Binding<ConversationWorkspacePickerRequest?>? = nil
+    @Entry var conversationAgentPickerRequest: Binding<ConversationAgentPickerRequest?>? = nil
 }
 
 private struct MainView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.scenePhase) private var scenePhase
     @Binding var presentsTaskList: Bool
+    @Binding var groupChatSession: GroupChatSessionPage?
     let taskPushDestination: TaskPushDestination?
     @State private var jobsPath: [JobsView.Destination]
     @State private var homeSelection: JobsView.HomeSelection?
-    @State private var homeWorkspaceOverride: JobsView.HomeScope?
+    @State private var homeAgentOverride: JobsView.HomeScope?
     @State private var homeRestoreAttempt: UInt = 0
-    @State private var workspacePickerRequest: ConversationWorkspacePickerRequest?
+    @State private var agentPickerRequest: ConversationAgentPickerRequest?
     @State private var returningDirectlyHome = false
     @State private var taskListSelection: (job: JobSummary, connectionRevision: UInt64)?
     @State private var taskListChatID: String?
     @State private var showsOnlyActiveJobs = false
 
-    init(presentsTaskList: Binding<Bool>, taskPushDestination: TaskPushDestination?) {
+    init(presentsTaskList: Binding<Bool>, groupChatSession: Binding<GroupChatSessionPage?>, taskPushDestination: TaskPushDestination?) {
         _presentsTaskList = presentsTaskList
+        _groupChatSession = groupChatSession
         self.taskPushDestination = taskPushDestination
         _jobsPath = State(initialValue: taskPushDestination.map { [.taskPush($0)] } ?? [])
     }
@@ -158,24 +179,25 @@ private struct MainView: View {
             homeSelection: $homeSelection,
             presentsTaskList: $presentsTaskList,
             returningDirectlyHome: $returningDirectlyHome,
-            homeWorkspaceOverride: $homeWorkspaceOverride,
+            homeAgentOverride: $homeAgentOverride,
             homeRestoreAttempt: $homeRestoreAttempt,
-            onOpenStatsWorkspace: openStatsWorkspace
+            groupChatSession: $groupChatSession,
+            onOpenStatsAgent: openStatsAgent
         )
         .environment(\.taskListChatID, $taskListChatID)
-        .environment(\.conversationWorkspacePickerRequest, canChooseConversationWorkspace ? $workspacePickerRequest : nil)
+        .environment(\.conversationAgentPickerRequest, canChooseConversationAgent ? $agentPickerRequest : nil)
         .onChange(of: taskListChatID) { _, jobID in
             if jobID != nil { presentsTaskList = true }
         }
-        .sheet(item: $workspacePickerRequest) { request in
-            WorkspaceLaunchPicker(
-                workspaces: model.workspaces,
-                selectedWorkspaceID: request.selectedWorkspaceID,
-                accessibilityIdentifierPrefix: "home-workspace-"
-            ) { workspaceID in
-                guard workspacePickerRequest?.id == request.id, canChooseConversationWorkspace, let workspaceID,
-                      workspaceID != request.selectedWorkspaceID else { return }
-                openWorkspaceHome(workspaceID)
+        .sheet(item: $agentPickerRequest) { request in
+            AgentLaunchPicker(
+                agents: model.agents,
+                selectedAgentID: request.selectedAgentID,
+                accessibilityIdentifierPrefix: "home-agent-"
+            ) { agentID in
+                guard agentPickerRequest?.id == request.id, canChooseConversationAgent, let agentID,
+                      agentID != request.selectedAgentID else { return }
+                openAgentHome(agentID)
             }
             .presentationDetents([.medium, .large])
             .quartetSheetStyle()
@@ -209,14 +231,14 @@ private struct MainView: View {
             if let destination {
                 taskListSelection = nil
                 presentsTaskList = false
-                workspacePickerRequest = nil
+                agentPickerRequest = nil
                 jobsPath = [.taskPush(destination)]
             } else if case .taskPush = jobsPath.first {
                 jobsPath = []
             }
         }
         .onChange(of: model.connectionRevision) { _, _ in
-            workspacePickerRequest = nil
+            agentPickerRequest = nil
         }
         .onChange(of: model.chatFileImportRevision, initial: true) { _, _ in
             guard !model.importedChatAttachments.isEmpty else { return }
@@ -234,23 +256,23 @@ private struct MainView: View {
         }
         return DashboardPollingConfiguration(
             isActive: scenePhase == .active && (showsJobs || presentsTaskList),
-            workspaceID: model.selectedWorkspaceID,
+            agentID: model.selectedAgentID,
             hidesScheduledJobs: model.hideScheduledJobs
         )
     }
 
-    private var canChooseConversationWorkspace: Bool {
+    private var canChooseConversationAgent: Bool {
         guard let account = model.conversationHomeAccount,
-              model.can("workspace.read"), !model.workspaces.isEmpty else { return false }
+              model.can("agent.read"), !model.agents.isEmpty else { return false }
         return homeSelection?.scope.account != account || homeSelection?.isCreating != true
     }
 
-    private func openWorkspaceHome(_ workspaceID: String) {
+    private func openAgentHome(_ agentID: String) {
         guard let account = model.conversationHomeAccount,
-              model.workspaces.contains(where: { $0.id == workspaceID }) else { return }
-        let scope = JobsView.HomeScope(account: account, workspaceID: workspaceID)
-        model.rememberConversationHomeWorkspace(workspaceID)
-        homeWorkspaceOverride = scope
+              model.agents.contains(where: { $0.id == agentID }) else { return }
+        let scope = JobsView.HomeScope(account: account, agentID: agentID)
+        model.rememberConversationHomeAgent(agentID)
+        homeAgentOverride = scope
         if homeSelection?.scope != scope { homeSelection = nil }
         openJobsPath([])
     }
@@ -273,12 +295,12 @@ private struct MainView: View {
         let job = selection.job
         let route = JobsView.chatRoute(for: job)
         if (job.mode == "interactive" || job.mode == nil),
-           let workspaceID = job.workspaceId, model.workspaces.contains(where: { $0.id == workspaceID }),
+           let agentID = job.agentId, model.agents.contains(where: { $0.id == agentID }),
            let account = model.conversationHomeAccount {
-            let scope = JobsView.HomeScope(account: account, workspaceID: workspaceID)
+            let scope = JobsView.HomeScope(account: account, agentID: agentID)
             if homeSelection?.scope != scope || homeSelection?.jobID != job.id {
-                model.rememberConversationHomeWorkspace(workspaceID)
-                homeWorkspaceOverride = scope
+                model.rememberConversationHomeAgent(agentID)
+                homeAgentOverride = scope
                 homeSelection = JobsView.homeChatSelection(route, in: scope, model: model)
             }
             openJobsPath([])
@@ -295,16 +317,16 @@ private struct MainView: View {
         if case .taskPush(let destination) = previous { model.dismissTaskPushDestination(destination) }
     }
 
-    private func openStatsWorkspace(_ workspaceID: String) {
+    private func openStatsAgent(_ agentID: String) {
         openJobsPath([])
         presentsTaskList = true
-        Task { await model.selectWorkspace(workspaceID) }
+        Task { await model.selectAgent(agentID) }
     }
 
     private func taskListJobDeleted(_ job: JobSummary) {
-        if let workspaceID = job.workspaceId {
-            model.forgetConversationHomeJob(job.id, in: workspaceID)
-            if homeSelection?.scope.workspaceID == workspaceID, homeSelection?.jobID == job.id {
+        if let agentID = job.agentId {
+            model.forgetConversationHomeJob(job.id, in: agentID)
+            if homeSelection?.scope.agentID == agentID, homeSelection?.jobID == job.id {
                 homeSelection = nil
                 homeRestoreAttempt &+= 1
             }
@@ -321,7 +343,7 @@ private struct MainView: View {
 
 private struct DashboardPollingConfiguration: Equatable {
     let isActive: Bool
-    let workspaceID: String?
+    let agentID: String?
     let hidesScheduledJobs: Bool
 }
 

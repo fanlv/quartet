@@ -9,26 +9,24 @@ import (
 	"github.com/fanlv/quartet/backend/types/model"
 )
 
-// createSession creates a new AI Provider session used by the Job runner.
-func (h *Handler) createSession(ctx context.Context, modelID string, aiProviderType, workdir, wsID, jobID string) (*model.Session, error) {
-	return h.createSessionWithBinding(ctx, modelID, aiProviderType, workdir, wsID, jobID, nil)
-}
-
-func (h *Handler) createSessionWithBinding(
+// createSession creates a Job session using the supplied execution settings.
+func (h *Handler) createSession(
 	ctx context.Context,
-	modelID string,
-	aiProviderType string,
+	overrides *model.SessionOverrides,
 	workdir string,
 	wsID string,
 	jobID string,
-	pinned *model.AIProviderRuntimeBinding,
 ) (*model.Session, error) {
 	ss, err := h.getOrCreateSessionService(wsID, jobID)
 	if err != nil {
 		return nil, fmt.Errorf("get session service for job %s: %w", jobID, err)
 	}
 
-	binding := pinned
+	if overrides == nil {
+		overrides = &model.SessionOverrides{}
+	}
+	aiProviderType := overrides.AIProviderType
+	binding := overrides.AIProviderBinding
 	if binding == nil && aiProviderType != "" && aiProviderType != shellSessionType {
 		resolved, found, resolveErr := h.aiProviderCatalog.Resolve(ctx, aiProviderType)
 		if resolveErr != nil {
@@ -83,11 +81,11 @@ func (h *Handler) createSessionWithBinding(
 			return nil, err
 		}
 	}
-	s, err := ss.New(modelID, aiProviderType, workdir, binding)
+	s, err := ss.New(overrides.ModelID, aiProviderType, workdir, binding)
 	if err != nil {
 		return nil, fmt.Errorf("create session: %w", err)
 	}
-	if err := ss.SetInitFields(s.ID, jobID, wsID); err != nil {
+	if err := ss.SetInitFields(s.ID, jobID, wsID, overrides); err != nil {
 		return nil, fmt.Errorf("save session: %w", err)
 	}
 	return s, nil

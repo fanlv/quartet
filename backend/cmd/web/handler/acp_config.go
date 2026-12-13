@@ -54,7 +54,7 @@ func (h *Handler) setACPConfigForSession(ctx context.Context, req *model.SetACPC
 	if !ok {
 		return nil, fmt.Errorf("session not found: %s", req.SessionID)
 	}
-	ss, err := h.getOrCreateSessionService(s.WorkspaceID, s.JobID)
+	ss, err := h.getOrCreateSessionService(s.AgentID, s.JobID)
 	if err != nil {
 		return nil, fmt.Errorf("get session service: %w", err)
 	}
@@ -71,7 +71,7 @@ func (h *Handler) setACPConfigForSession(ctx context.Context, req *model.SetACPC
 
 	switch req.Target {
 	case model.ACPConfigTargetModel:
-		state, err := h.acpAIProviderService.SetModel(ctx, ss, s.WorkspaceID, s.JobID, s.ID, runtimeKey, s.Workdir, req.Model)
+		state, err := h.acpAIProviderService.SetModel(ctx, ss, s.AgentID, s.JobID, s.ID, runtimeKey, s.Workdir, req.Model)
 		if err != nil {
 			return nil, err
 		}
@@ -81,7 +81,7 @@ func (h *Handler) setACPConfigForSession(ctx context.Context, req *model.SetACPC
 		}
 		return state, nil
 	case model.ACPConfigTargetMode:
-		state, err := h.acpAIProviderService.SetMode(ctx, ss, s.WorkspaceID, s.JobID, s.ID, runtimeKey, s.Workdir, req.Mode)
+		state, err := h.acpAIProviderService.SetMode(ctx, ss, s.AgentID, s.JobID, s.ID, runtimeKey, s.Workdir, req.Mode)
 		if err != nil {
 			return nil, err
 		}
@@ -91,7 +91,7 @@ func (h *Handler) setACPConfigForSession(ctx context.Context, req *model.SetACPC
 		}
 		return state, nil
 	case model.ACPConfigTargetThoughtLevel:
-		state, err := h.acpAIProviderService.SetThoughtLevel(ctx, ss, s.WorkspaceID, s.JobID, s.ID, runtimeKey, s.Workdir, req.ThoughtLevel)
+		state, err := h.acpAIProviderService.SetThoughtLevel(ctx, ss, s.AgentID, s.JobID, s.ID, runtimeKey, s.Workdir, req.ThoughtLevel)
 		if err != nil {
 			return nil, err
 		}

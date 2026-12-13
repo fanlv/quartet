@@ -21,9 +21,9 @@ type Session struct {
 	AIProviderRevision         string                      `json:"ai_provider_revision,omitempty"`
 	AIProviderRuntimeKey       string                      `json:"ai_provider_runtime_key,omitempty"`
 	AIProviderDefinition       AIProviderRuntimeDefinition `json:"ai_provider_definition,omitempty"`
-	Workdir                    string                      `json:"workdir,omitempty"`      // working directory for ACP AI Providers
-	JobID                      string                      `json:"job_id,omitempty"`       // associated job
-	WorkspaceID                string                      `json:"workspace_id,omitempty"` // associated workspace
+	Workdir                    string                      `json:"workdir,omitempty"`  // working directory for ACP AI Providers
+	JobID                      string                      `json:"job_id,omitempty"`   // associated job
+	AgentID                    string                      `json:"agent_id,omitempty"` // associated agent
 	ACPSessionID               string                      `json:"acp_session_id,omitempty"`
 	AgentInstructionsSessionID string                      `json:"agent_instructions_session_id,omitempty"`
 	ACPMode                    string                      `json:"acp_mode,omitempty"`
@@ -31,6 +31,9 @@ type Session struct {
 	// last applied to the ACP subprocess session. Like ACPMode it is
 	// persisted so a Run re-applies it after reconnect / restart.
 	ACPThoughtLevel string `json:"acp_thought_level,omitempty"`
+	// NodeAgentID identifies the Agent selected by a Graph node. The Job owns the session.
+	NodeAgentID                string `json:"node_agent_id,omitempty"`
+	NodeAgentInstructionsAsset string `json:"node_agent_instructions_asset,omitempty"`
 	// ACPLastSyncedMessageCount and ACPLastSyncedMessageHash record the
 	// state of messages.jsonl at the end of the most recent ACP Run on
 	// this session. Used by the ACP AI Provider to detect cross-path drift —

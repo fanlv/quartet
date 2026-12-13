@@ -216,10 +216,9 @@ func (m *serviceImpl) snapshot(sid string) (model.Session, bool) {
 	return *s, true
 }
 
-// SetInitFields is called once right after New() to stamp JobID / WorkspaceID
-// onto the freshly-created session. Persists first, then commits the new
-// fields to memory only on Save success — see commit() for rationale.
-func (m *serviceImpl) SetInitFields(sid, jobID, wsID string) error {
+// SetInitFields is called once after New and publishes the settings only
+// after they have been saved.
+func (m *serviceImpl) SetInitFields(sid, jobID, agentID string, overrides *model.SessionOverrides) error {
 	state := m.persistState(sid)
 	state.mu.Lock()
 	defer state.mu.Unlock()
@@ -231,17 +230,22 @@ func (m *serviceImpl) SetInitFields(sid, jobID, wsID string) error {
 		return nil
 	}
 	now := time.Now()
-	cp.JobID = jobID
-	cp.WorkspaceID = wsID
-	cp.UpdatedAt = now
+	apply := func(s *model.Session) {
+		s.JobID = jobID
+		s.AgentID = agentID
+		s.UpdatedAt = now
+		if overrides != nil {
+			s.NodeAgentID = overrides.NodeAgentID
+			s.NodeAgentInstructionsAsset = overrides.NodeAgentInstructionsAsset
+			s.ACPMode = overrides.ACPMode
+			s.ACPThoughtLevel = overrides.ACPThoughtLevel
+		}
+	}
+	apply(&cp)
 	if err := m.repo.Save(cp.ID, &cp); err != nil {
 		return err
 	}
-	m.commit(sid, func(s *model.Session) {
-		s.JobID = jobID
-		s.WorkspaceID = wsID
-		s.UpdatedAt = now
-	})
+	m.commit(sid, apply)
 	return nil
 }
 

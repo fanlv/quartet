@@ -23,15 +23,12 @@ import (
 
 	"github.com/fanlv/quartet/backend/pkg/fileserver"
 	fsmodel "github.com/fanlv/quartet/backend/pkg/fileserver/model"
+	"github.com/fanlv/quartet/backend/pkg/logger"
 	"github.com/fanlv/quartet/backend/repository"
-	"github.com/fanlv/quartet/backend/types/consts"
 	"github.com/fanlv/quartet/backend/types/model"
 	"github.com/google/uuid"
 	_ "golang.org/x/image/webp"
 )
-
-// Reuse the scope IDs already used by Job, Session, GraphRun and client drafts.
-const MainID = consts.DefaultWorkspaceID
 
 var (
 	ErrNotFound = errors.New("Agent not found")
@@ -42,16 +39,17 @@ var (
 type Entry struct {
 	Config    model.AgentConfig
 	Directory model.AgentDirectory
+	IsMain    bool
 }
 
-func (a Entry) Workspace() *model.Workspace {
-	return &model.Workspace{
+func (a Entry) Summary() model.AgentSummary {
+	return model.AgentSummary{
 		ID: a.Config.ID, Title: a.Config.Name, Description: a.Config.Description,
 		Version: a.Config.Version + a.Directory.Version, Workdir: a.Directory.Workdir,
 		DefaultAIProvider: a.Config.DefaultAIProvider, DefaultModel: a.Config.DefaultModel,
 		Color: a.Config.Color, Favorite: a.Config.Favorite, SortOrder: a.Config.SortOrder,
-		CreatedAt: a.Config.CreatedAt, UpdatedAt: a.Config.UpdatedAt, Deleted: a.Config.Deleted,
-		Agent: true, DefaultThoughtLevel: a.Config.DefaultThoughtLevel, AvatarURL: a.avatarURL(),
+		CreatedAt: a.Config.CreatedAt.UnixMilli(), UpdatedAt: a.Config.UpdatedAt.UnixMilli(),
+		IsMain: a.IsMain, DefaultThoughtLevel: a.Config.DefaultThoughtLevel, AvatarURL: a.avatarURL(),
 	}
 }
 
@@ -70,104 +68,101 @@ func (a Entry) avatarURL() string {
 }
 
 type Service struct {
-	repo         *repository.AgentRepo
-	mu           sync.RWMutex
-	revision     atomic.Uint64
-	warnings     []string
-	legacyScopes []string
+	repo     *repository.AgentRepo
+	mu       sync.RWMutex
+	revision atomic.Uint64
+	warnings []string
 }
 
-func NewService(ctx context.Context, defaultWorkdir string, resolveProvider func(context.Context, string) (string, error)) (*Service, error) {
+func NewService(ctx context.Context, resolveProvider func(context.Context, string) (string, error)) (*Service, error) {
 	repo, err := repository.NewAgentRepo()
 	if err != nil {
 		return nil, err
 	}
-	legacy, err := repository.NewWorkspaceRepo()
+	s := &Service{repo: repo}
+	warnings, err := repository.MigrateAgentProfiles(ctx, repo, resolveProvider)
 	if err != nil {
 		return nil, err
 	}
-	s := &Service{repo: repo}
-	ids, err := legacy.ListIDs()
-	if err != nil {
-		return nil, fmt.Errorf("enumerate Workspaces for Agent migration: %w", err)
-	}
-	for _, id := range ids {
-		ws, err := legacy.Load(id)
-		if err == nil && ws.ID != id {
-			err = fmt.Errorf("stored Workspace ID %q does not match directory %q", ws.ID, id)
-		}
-		if err == nil && !ws.Deleted {
-			s.legacyScopes = append(s.legacyScopes, id)
-			err = s.migrate(ctx, ws, resolveProvider)
-		}
-		if err != nil {
-			s.warnings = append(s.warnings, fmt.Sprintf("migrate Workspace %q: %v", id, err))
-			if id == MainID {
-				// Keep an existing migrated main Agent available when an
-				// obsolete source record cannot be read.
-				if _, loadErr := s.repo.Load(MainID); loadErr != nil {
-					return nil, errors.New(s.warnings[len(s.warnings)-1])
-				}
-			}
-		}
-	}
-	main, err := s.repo.Load(MainID)
-	if errors.Is(err, os.ErrNotExist) {
-		ws := model.NewWorkspace("Main Agent", "", defaultWorkdir)
-		ws.ID = MainID
-		err = s.migrate(ctx, ws, nil)
-	}
-	if err != nil {
+	s.warnings = warnings
+	if err := s.initializeMain(); err != nil {
 		return nil, fmt.Errorf("initialize main Agent: %w", err)
-	}
-	if main != nil && main.Deleted {
-		main.Deleted = false
-		main.Version++
-		if err := s.repo.Save(*main); err != nil {
-			return nil, fmt.Errorf("restore main Agent: %w", err)
-		}
 	}
 	return s, nil
 }
 
-func (s *Service) migrate(ctx context.Context, ws *model.Workspace, resolveProvider func(context.Context, string) (string, error)) error {
-	config, err := s.repo.Load(ws.ID)
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
+func (s *Service) initializeMain() error {
+	mainID, err := s.repo.MainAgentID()
+	if err != nil || mainID != "" {
 		return err
 	}
-	if config != nil && config.Deleted {
+	ids, err := s.repo.ListIDs()
+	if err != nil {
+		return err
+	}
+	var activeIDs []string
+	for _, id := range ids {
+		config, err := s.repo.Load(id)
+		if err != nil {
+			return fmt.Errorf("read Agent %q: %w", id, err)
+		}
+		if !config.Deleted {
+			activeIDs = append(activeIDs, id)
+		}
+	}
+	switch len(activeIDs) {
+	case 0:
+	case 1:
+		// This also recovers an initialization interrupted after saving the Agent.
+		return s.repo.SaveMainAgentID(activeIDs[0])
+	default:
 		return nil
 	}
-	if config == nil {
-		name := ws.Title
-		if strings.TrimSpace(name) == "" {
-			name = ws.ID
-		}
-		config = &model.AgentConfig{
-			ID: ws.ID, Name: name, Description: ws.Description,
-			DefaultAIProvider: ws.DefaultAIProvider, DefaultModel: ws.DefaultModel,
-			Color: ws.Color, Favorite: ws.Favorite, SortOrder: ws.SortOrder,
-			Version: max(ws.Version, 1), CreatedAt: ws.CreatedAt, UpdatedAt: ws.UpdatedAt,
-		}
-		if config.DefaultAIProvider != "" && resolveProvider != nil {
-			provider, err := resolveProvider(ctx, config.DefaultAIProvider)
-			if err != nil {
-				s.warnings = append(s.warnings, fmt.Sprintf("Agent %q default AI Provider: %v", ws.ID, err))
-			} else {
-				config.DefaultAIProvider = provider
-			}
-		}
-		if err := s.repo.Save(*config); err != nil {
-			return err
-		}
+
+	title := "Main Agent"
+	request := model.AgentSettingsRequest{Title: &title}
+	home, err := os.UserHomeDir()
+	if err == nil {
+		err = ValidateDirectory(home)
 	}
-	// A present empty binding is a deliberate local choice. Preserve it
-	// and any other previously saved binding when the migration reruns.
-	if _, err := s.repo.Directory(ws.ID); errors.Is(err, os.ErrNotExist) {
-		return s.repo.SaveDirectory(ws.ID, model.AgentDirectory{Workdir: ws.Workdir})
+	if err != nil {
+		s.warnings = append(s.warnings, fmt.Sprintf("default main Agent directory: %v", err))
 	} else {
+		request.Workdir = &home
+	}
+	entry, err := s.Create(request)
+	if err != nil {
 		return err
 	}
+	return s.repo.SaveMainAgentID(entry.Config.ID)
+}
+
+type Catalog interface {
+	Find(id string) (*model.AgentSummary, bool)
+	Summaries() []*model.AgentSummary
+	MainAgentID() (string, error)
+}
+
+func (s *Service) Find(id string) (*model.AgentSummary, bool) {
+	entry, err := s.Get(id)
+	if err != nil {
+		if !errors.Is(err, ErrNotFound) {
+			logger.Error("[Agent] read %q: %v", id, err)
+		}
+		return nil, false
+	}
+	summary := entry.Summary()
+	return &summary, true
+}
+
+func (s *Service) Summaries() []*model.AgentSummary {
+	entries, _ := s.List()
+	summaries := make([]*model.AgentSummary, 0, len(entries))
+	for _, entry := range entries {
+		summary := entry.Summary()
+		summaries = append(summaries, &summary)
+	}
+	return summaries
 }
 
 func (s *Service) Revision() uint64 { return s.revision.Load() }
@@ -175,10 +170,17 @@ func (s *Service) Revision() uint64 { return s.revision.Load() }
 func (s *Service) Read(id string) (Entry, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return s.read(id)
+	mainID, err := s.repo.MainAgentID()
+	if err != nil {
+		return Entry{}, err
+	}
+	return s.read(id, mainID)
 }
 
-func (s *Service) read(id string) (Entry, error) {
+func (s *Service) read(id, mainID string) (Entry, error) {
+	if !strings.HasPrefix(id, "agent-") {
+		return Entry{}, fmt.Errorf("%w: %q", ErrNotFound, id)
+	}
 	config, err := s.repo.Load(id)
 	if errors.Is(err, os.ErrNotExist) {
 		return Entry{}, fmt.Errorf("%w: %q", ErrNotFound, id)
@@ -192,7 +194,7 @@ func (s *Service) read(id string) (Entry, error) {
 	} else if err != nil {
 		return Entry{}, err
 	}
-	return Entry{Config: *config, Directory: *directory}, nil
+	return Entry{Config: *config, Directory: *directory, IsMain: id == mainID && !config.Deleted}, nil
 }
 
 func (s *Service) Get(id string) (Entry, error) {
@@ -209,30 +211,76 @@ func (s *Service) List() ([]Entry, []string) {
 	return s.list()
 }
 
+func (s *Service) MainAgentID() (string, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	id, err := s.repo.MainAgentID()
+	if err != nil {
+		return "", err
+	}
+	if id == "" {
+		return "", fmt.Errorf("%w: set a main Agent in Settings → Agent", ErrInvalid)
+	}
+	if _, err := s.activeEntry(id, id); err != nil {
+		return "", fmt.Errorf("load main Agent: %w", err)
+	}
+	return id, nil
+}
+
+func (s *Service) SetMain(id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, err := s.activeEntry(id, ""); err != nil {
+		return err
+	}
+	return s.repo.SaveMainAgentID(id)
+}
+
+func (s *Service) activeEntry(id, mainID string) (Entry, error) {
+	entry, err := s.read(id, mainID)
+	if err == nil && entry.Config.Deleted {
+		err = fmt.Errorf("%w: %q has been deleted", ErrNotFound, id)
+	}
+	return entry, err
+}
+
 func (s *Service) list() ([]Entry, []string) {
 	warnings := slices.Clone(s.warnings)
 	ids, err := s.repo.ListIDs()
 	if err != nil {
 		return nil, append(warnings, err.Error())
 	}
+	mainID, mainErr := s.repo.MainAgentID()
+	if mainErr != nil {
+		warnings = append(warnings, mainErr.Error())
+	}
 	entries := make([]Entry, 0, len(ids))
+	foundMain := false
 	for _, id := range ids {
-		entry, err := s.read(id)
+		entry, err := s.read(id, mainID)
 		if err != nil {
 			warnings = append(warnings, fmt.Sprintf("read Agent %q: %v", id, err))
 			continue
 		}
 		if !entry.Config.Deleted {
+			foundMain = foundMain || entry.IsMain
 			entries = append(entries, entry)
+		}
+	}
+	if !foundMain && mainErr == nil {
+		if mainID == "" {
+			warnings = append(warnings, "Set a main Agent in Settings → Agent.")
+		} else {
+			warnings = append(warnings, fmt.Sprintf("Main Agent %q is unavailable. Check Memory sync or choose an Agent in Settings → Agent.", mainID))
 		}
 	}
 	slices.SortFunc(entries, func(a, b Entry) int {
 		switch {
 		case a.Config.ID == b.Config.ID:
 			return 0
-		case a.Config.ID == MainID:
+		case a.IsMain:
 			return -1
-		case b.Config.ID == MainID:
+		case b.IsMain:
 			return 1
 		case a.Config.Favorite != b.Config.Favorite:
 			if a.Config.Favorite {
@@ -251,15 +299,6 @@ func (s *Service) list() ([]Entry, []string) {
 		}
 	})
 	return entries, warnings
-}
-
-func (s *Service) DirectoryIDs() ([]string, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	ids, err := s.repo.ListDirectoryIDs()
-	ids = append(ids, s.legacyScopes...)
-	slices.Sort(ids)
-	return slices.Compact(ids), err
 }
 
 func (s *Service) LocalRoots() ([]string, error) {
@@ -294,6 +333,9 @@ func (s *Service) Instructions(id, asset string) (string, error) {
 }
 
 func (s *Service) Avatar(id, asset string) ([]byte, string, error) {
+	if !strings.HasPrefix(id, "agent-") {
+		return nil, "", fmt.Errorf("%w: %q", ErrNotFound, id)
+	}
 	data, err := s.repo.ReadAsset(id, "avatar", asset)
 	if err != nil {
 		return nil, "", err
@@ -303,28 +345,22 @@ func (s *Service) Avatar(id, asset string) ([]byte, string, error) {
 }
 
 func (s *Service) Create(req model.AgentSettingsRequest) (Entry, error) {
-	ws := model.NewWorkspace("", "", "")
-	ws.ID = "agent-" + uuid.NewString()
-	return s.CreateFromWorkspace(ws, req)
+	return s.create(Entry{Config: model.AgentConfig{
+		ID:        "agent-" + uuid.NewString(),
+		Color:     model.RandomAgentColor(),
+		CreatedAt: time.Now(),
+	}}, req)
 }
 
-func (s *Service) CreateFromWorkspace(ws *model.Workspace, req model.AgentSettingsRequest) (Entry, error) {
+func (s *Service) create(next Entry, req model.AgentSettingsRequest) (Entry, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if _, err := s.repo.Load(ws.ID); !errors.Is(err, os.ErrNotExist) {
+	id := next.Config.ID
+	if _, err := s.repo.Load(id); !errors.Is(err, os.ErrNotExist) {
 		if err != nil {
 			return Entry{}, err
 		}
-		return Entry{}, fmt.Errorf("%w: Agent %q already exists", ErrConflict, ws.ID)
-	}
-	original := Entry{Config: model.AgentConfig{ID: ws.ID}}
-	next := Entry{
-		Config: model.AgentConfig{
-			ID: ws.ID, Name: ws.Title, Description: ws.Description,
-			DefaultAIProvider: ws.DefaultAIProvider, DefaultModel: ws.DefaultModel,
-			Color: ws.Color, CreatedAt: ws.CreatedAt, UpdatedAt: time.Now(),
-		},
-		Directory: model.AgentDirectory{Workdir: ws.Workdir},
+		return Entry{}, fmt.Errorf("%w: Agent %q already exists", ErrConflict, id)
 	}
 	if filepath.IsAbs(next.Directory.Workdir) {
 		if err := ValidateDirectory(next.Directory.Workdir); err != nil {
@@ -345,6 +381,7 @@ func (s *Service) CreateFromWorkspace(ws *model.Workspace, req model.AgentSettin
 	if err := s.apply(&next, req); err != nil {
 		return Entry{}, err
 	}
+	original := Entry{Config: model.AgentConfig{ID: id}}
 	return s.save(original, next, false)
 }
 
@@ -396,7 +433,7 @@ func (s *Service) RegenerateColors() error {
 	for _, entry := range entries {
 		config := entry.Config
 		originals = append(originals, config)
-		config.Color = model.RandomWorkspaceColor()
+		config.Color = model.RandomAgentColor()
 		updates = append(updates, config)
 	}
 	return s.saveConfigs(originals, updates)
@@ -421,10 +458,10 @@ func (s *Service) saveConfigs(originals, updates []model.AgentConfig) error {
 }
 
 func (s *Service) Delete(id string) error {
-	if id == MainID {
-		return fmt.Errorf("%w: the main Agent cannot be deleted", ErrInvalid)
-	}
 	_, err := s.change(id, 0, func(entry *Entry) error {
+		if entry.IsMain {
+			return fmt.Errorf("%w: select another main Agent before deleting %q", ErrInvalid, id)
+		}
 		entry.Config.Deleted = true
 		return nil
 	})
@@ -434,14 +471,15 @@ func (s *Service) Delete(id string) error {
 func (s *Service) change(id string, expectedVersion uint64, edit func(*Entry) error) (Entry, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	current, err := s.read(id)
+	mainID, err := s.repo.MainAgentID()
 	if err != nil {
 		return Entry{}, err
 	}
-	if current.Config.Deleted {
-		return Entry{}, fmt.Errorf("%w: %q has been deleted", ErrNotFound, id)
+	current, err := s.activeEntry(id, mainID)
+	if err != nil {
+		return Entry{}, err
 	}
-	if expectedVersion != 0 && expectedVersion != current.Workspace().Version {
+	if expectedVersion != 0 && expectedVersion != current.Summary().Version {
 		return Entry{}, fmt.Errorf("%w: Agent %q, reload its current settings", ErrConflict, id)
 	}
 	next := current

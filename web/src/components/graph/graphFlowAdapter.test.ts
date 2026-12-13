@@ -40,7 +40,6 @@ const sampleConfig: GraphConfig = {
   variables: { foo: 'bar' },
   disabledVars: ['baz'],
   runConfig: { concurrencyLimit: 4 },
-  workspaceId: 'ws-1',
   workdir: '/tmp/work',
 };
 
@@ -162,7 +161,6 @@ describe('flowToConfig', () => {
     expect(rebuilt.variables).toEqual({ foo: 'bar' });
     expect(rebuilt.disabledVars).toEqual(['baz']);
     expect(rebuilt.runConfig).toEqual({ concurrencyLimit: 4 });
-    expect(rebuilt.workspaceId).toBe('ws-1');
     expect(rebuilt.workdir).toBe('/tmp/work');
 
     const shell = rebuilt.nodes.find((n) => n.id === 'shell')!;

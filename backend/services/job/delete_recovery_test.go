@@ -5,29 +5,19 @@ import (
 	"os"
 	"testing"
 
-	"github.com/fanlv/quartet/backend/services/workspace"
 	"github.com/fanlv/quartet/backend/types/model"
 	typepath "github.com/fanlv/quartet/backend/types/path"
 )
 
 func TestStartupSweepsDurableDeletedJob(t *testing.T) {
 	t.Setenv("LOCAL_MEMORY", t.TempDir())
-	wsSvc, err := workspace.NewService()
-	if err != nil {
-		t.Fatalf("create workspace service: %v", err)
-	}
-	ws := model.NewWorkspace("delete recovery", "", t.TempDir())
-	ws.ID = "ws-job-delete-recovery"
-	if err := wsSvc.Create(ws); err != nil {
-		t.Fatalf("create workspace: %v", err)
-	}
 
-	firstAPI, err := NewService(wsSvc)
+	firstAPI, err := NewService()
 	if err != nil {
 		t.Fatalf("create initial job service: %v", err)
 	}
 	first := firstAPI.(*serviceImpl)
-	job := model.NewJob(ws.Workdir, ws.ID)
+	job := model.NewJob(t.TempDir(), "agent-delete-test")
 	job.ID = "job-delete-recovery"
 	if err := first.Create(job); err != nil {
 		t.Fatalf("create job: %v", err)
@@ -36,12 +26,12 @@ func TestStartupSweepsDurableDeletedJob(t *testing.T) {
 		t.Fatalf("persist deleted tombstone: %v", err)
 	}
 
-	jobDir := typepath.LocalJobDirInWorkspace(ws.ID, job.ID)
+	jobDir := typepath.LocalJobDir(job.ID)
 	if _, err := os.Stat(jobDir); err != nil {
 		t.Fatalf("job dir must remain before restart sweep: %v", err)
 	}
 
-	restarted, err := NewService(wsSvc)
+	restarted, err := NewService()
 	if err != nil {
 		t.Fatalf("restart job service: %v", err)
 	}

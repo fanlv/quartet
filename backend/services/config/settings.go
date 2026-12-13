@@ -34,7 +34,7 @@ type SettingsService interface {
 	GetACPEnvVersion(aiProviderType string) int64
 	GetLarkConfig() (appID, appSecret string)
 	GetLarkIMSenderIDs() (adminSenderID, sophiaSenderID string)
-	GetIMConfig() (workspaceID string, aiProvider *model.IMSessionAIProviderConfig)
+	GetIMConfig() (agentID string, aiProvider *model.IMSessionAIProviderConfig)
 	GetGroupReplyAIProvider() *model.AIProviderRoleConfig
 
 	// WeChat admin whitelist — populated via scan-to-login + first-contact
@@ -822,13 +822,13 @@ func (s *settingsServiceImpl) GetLarkIMSenderIDs() (adminSenderID, sophiaSenderI
 	return settings.LarkIMAdminSenderID, settings.LarkIMSophiaSenderID
 }
 
-func (s *settingsServiceImpl) GetIMConfig() (workspaceID string, aiProvider *model.IMSessionAIProviderConfig) {
+func (s *settingsServiceImpl) GetIMConfig() (agentID string, aiProvider *model.IMSessionAIProviderConfig) {
 	settings, err := s.GetSettings()
 	if err != nil {
 		logger.Error("[settings] GetIMConfig: read failed: %v", err)
 		return "", nil
 	}
-	return settings.IMWorkspaceID, cloneIMSessionAIProviderConfig(settings.IMSessionAIProvider)
+	return settings.IMAgentID, cloneIMSessionAIProviderConfig(settings.IMSessionAIProvider)
 }
 
 func (s *settingsServiceImpl) GetGroupReplyAIProvider() *model.AIProviderRoleConfig {

@@ -31,7 +31,7 @@ var (
 )
 
 type HistoryJobs interface {
-	HistoryCleanupCandidates(workspaceID string, before time.Time) ([]*model.Job, int)
+	HistoryCleanupCandidates(agentID string, before time.Time) ([]*model.Job, int)
 	MarkHistoryDeleted(preview *model.Job, before time.Time) (bool, error)
 }
 
@@ -108,8 +108,8 @@ func (s *Service) CleanupHistory(
 func planHistory(ctx context.Context, filter model.StorageHistoryFilter, jobs HistoryJobs, messages HistoryPushMessages) (historyPlan, error) {
 	var plan historyPlan
 	if (filter.Target != TasksID && filter.Target != UploadsID && filter.Target != PushMessagesID) ||
-		(filter.WorkspaceID != "" && (filter.Target != TasksID || !storageID(filter.WorkspaceID))) {
-		return plan, fmt.Errorf("%w: %s workspace %q", ErrInvalidHistoryFilter, filter.Target, filter.WorkspaceID)
+		(filter.AgentID != "" && (filter.Target != TasksID || !storageID(filter.AgentID))) {
+		return plan, fmt.Errorf("%w: %s agent %q", ErrInvalidHistoryFilter, filter.Target, filter.AgentID)
 	}
 	before, err := time.Parse(time.DateOnly, filter.BeforeDate)
 	if err != nil {
@@ -126,7 +126,7 @@ func planHistory(ctx context.Context, filter model.StorageHistoryFilter, jobs Hi
 
 	switch filter.Target {
 	case TasksID:
-		err = plan.scanJobs(ctx, filter.WorkspaceID, jobs)
+		err = plan.scanJobs(ctx, filter.AgentID, jobs)
 	case UploadsID:
 		err = plan.scanAttachments(ctx)
 	case PushMessagesID:
@@ -139,10 +139,10 @@ func planHistory(ctx context.Context, filter model.StorageHistoryFilter, jobs Hi
 	// Bind the destructive request to the exact previewed candidates and
 	// cutoff. Reordering or retrying a request cannot add new deletions.
 	hash := sha256.New()
-	fmt.Fprintf(hash, "%q %q %s %d\n", filter.Target, filter.WorkspaceID, before.Format(time.RFC3339), plan.preview.SkippedCount)
+	fmt.Fprintf(hash, "%q %q %s %d\n", filter.Target, filter.AgentID, before.Format(time.RFC3339), plan.preview.SkippedCount)
 	for _, entry := range plan.jobs {
 		j := entry.job
-		fmt.Fprintf(hash, "%q %q %s %s %t %d\n", j.WorkspaceID, j.ID, j.CreatedAt.UTC().Format(time.RFC3339Nano),
+		fmt.Fprintf(hash, "%q %q %s %s %t %d\n", j.AgentID, j.ID, j.CreatedAt.UTC().Format(time.RFC3339Nano),
 			j.UpdatedAt.UTC().Format(time.RFC3339Nano), j.Deleted, entry.size)
 		plan.preview.Bytes += entry.size
 	}
@@ -184,8 +184,8 @@ func storageID(id string) bool {
 	return filepath.IsLocal(id) && id != "." && !strings.ContainsAny(id, "/\\\x00")
 }
 
-func (p *historyPlan) scanJobs(ctx context.Context, workspaceID string, jobs HistoryJobs) error {
-	candidates, skipped := jobs.HistoryCleanupCandidates(workspaceID, p.before)
+func (p *historyPlan) scanJobs(ctx context.Context, agentID string, jobs HistoryJobs) error {
+	candidates, skipped := jobs.HistoryCleanupCandidates(agentID, p.before)
 	p.preview.SkippedCount = skipped
 	slices.SortFunc(candidates, func(a, b *model.Job) int { return strings.Compare(a.ID, b.ID) })
 	for _, job := range candidates {
@@ -195,11 +195,11 @@ func (p *historyPlan) scanJobs(ctx context.Context, workspaceID string, jobs His
 		if !storageID(job.ID) {
 			return fmt.Errorf("invalid job storage ID %q", job.ID)
 		}
-		if !storageID(job.WorkspaceID) {
-			return fmt.Errorf("invalid workspace storage ID %q for job %q", job.WorkspaceID, job.ID)
+		if !storageID(job.AgentID) {
+			return fmt.Errorf("invalid agent storage ID %q for job %q", job.AgentID, job.ID)
 		}
 		entry := historyJob{job: job}
-		dir := typepath.LocalJobDirInWorkspace(job.WorkspaceID, job.ID)
+		dir := typepath.LocalJobDir(job.ID)
 		root, err := openStorageRoot(p.memory, dir)
 		if errors.Is(err, fs.ErrNotExist) {
 			p.jobs = append(p.jobs, entry)
@@ -270,7 +270,7 @@ func (p *historyPlan) removeJobs(ctx context.Context, jobs HistoryJobs, deleteMa
 
 func (p *historyPlan) markJob(jobs HistoryJobs, entry historyJob) (bool, error) {
 	job := entry.job
-	dir := typepath.LocalJobDirInWorkspace(job.WorkspaceID, job.ID)
+	dir := typepath.LocalJobDir(job.ID)
 	root, err := openStorageRoot(p.memory, dir)
 	if errors.Is(err, fs.ErrNotExist) {
 		if entry.dir != nil {

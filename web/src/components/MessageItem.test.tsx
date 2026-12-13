@@ -10,7 +10,7 @@ function wsListMessage(): SystemMessage {
   return {
     id: 'sys-1',
     role: MessageRoleEnum.SYSTEM,
-    content: '可用工作空间：\n1. ws-alpha\n*2. ws-beta',
+    content: '可用Agent：\n1. agent-alpha\n*2. agent-beta',
     status: MessageStatusEnum.Finished,
     createdAt: Date.now(),
     commandSource: '/ws',
@@ -26,7 +26,7 @@ function stubCommandFetch(handler: (url: string) => Response) {
 }
 
 describe('MessageItem system command bubble', () => {
-  it('clicking a /ws list row applies the inline command event: action dispatch + text toast', async () => {
+  it('clicking a /agent list row applies the inline command event: action dispatch + text toast', async () => {
     const actionEvents: Array<Record<string, unknown>> = []
     window.addEventListener('quartet:command-action', ((e: CustomEvent) => {
       actionEvents.push(e.detail as Record<string, unknown>)
@@ -37,22 +37,22 @@ describe('MessageItem system command bubble', () => {
       status: 'command_dispatched',
       event: {
         type: 'command_system_message',
-        command: '/workspace',
-        text: '已切换到工作空间: ws-alpha',
+        command: '/agent',
+        text: '已切换到Agent: agent-alpha',
         present: 'toast',
-        action: { type: 'switch_workspace', workspaceId: 'ws-alpha' },
+        action: { type: 'switch_agent', agentId: 'agent-alpha' },
       },
     }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
 
     render(<MessageItem message={wsListMessage()} jobId={JOB_ID} />)
-    fireEvent.click(screen.getByTitle('运行 /ws 1'))
+    fireEvent.click(screen.getByTitle('运行 /agent 1'))
 
     // The inline event's action must reach App.tsx's listener — a terminal
     // job's SSE is torn down by design, so the transient broadcast alone
     // would land on no reader and the click would look dead.
     await waitFor(() => expect(actionEvents).toHaveLength(1))
-    expect(actionEvents[0]).toMatchObject({ type: 'switch_workspace', workspaceId: 'ws-alpha' })
-    await waitFor(() => expect(document.querySelector('.copy-toast')?.textContent).toContain('已切换到工作空间'))
+    expect(actionEvents[0]).toMatchObject({ type: 'switch_agent', agentId: 'agent-alpha' })
+    await waitFor(() => expect(document.querySelector('.copy-toast')?.textContent).toContain('已切换到Agent'))
   })
 
   it('surfaces the server error when the command POST fails', async () => {
@@ -62,7 +62,7 @@ describe('MessageItem system command bubble', () => {
     }))
 
     render(<MessageItem message={wsListMessage()} jobId={JOB_ID} />)
-    fireEvent.click(screen.getByTitle('运行 /ws 1'))
+    fireEvent.click(screen.getByTitle('运行 /agent 1'))
 
     await waitFor(() => expect(document.querySelector('.copy-toast')?.textContent).toContain('job is deleted'))
   })

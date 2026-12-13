@@ -1,15 +1,15 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatStatsCount as count, formatStatsDuration as duration, usagePeriodFormatter } from '../../utils/statsFormat';
-import { workspaceColor } from '../../utils/workspace';
+import { agentColor } from '../../utils/agent';
 import { UsageAIProviderIcon, type UsageAIProvider } from './UsageDashboard';
 import { UsageTrendChart } from './UsageTrendChart';
 
-export type ActivityMode = 'tokens' | 'duration' | 'turns' | 'tools' | 'cache' | 'workspaces';
-const WORKSPACE_METRICS = ['turns', 'tokens', 'tools'] as const;
-export type WorkspaceMetric = (typeof WORKSPACE_METRICS)[number];
-type WorkspaceColumn = WorkspaceMetric | 'duration';
-type Group = 'models' | 'workspaces' | 'tools' | 'periods';
+export type ActivityMode = 'tokens' | 'duration' | 'turns' | 'tools' | 'cache' | 'agents';
+const AGENT_METRICS = ['turns', 'tokens', 'tools'] as const;
+export type AgentMetric = (typeof AGENT_METRICS)[number];
+type AgentColumn = AgentMetric | 'duration';
+type Group = 'models' | 'agents' | 'tools' | 'periods';
 
 interface TokenTotals {
   total: number;
@@ -32,13 +32,13 @@ interface Totals {
   tokens: TokenTotals;
 }
 
-interface Workspace extends Totals {
-  workspaceId: string;
-  workspaceName?: string;
+interface Agent extends Totals {
+  agentId: string;
+  agentName?: string;
   deleted?: boolean;
 }
 
-type WorkspaceIdentity = Pick<Workspace, 'workspaceId' | 'workspaceName' | 'deleted'>;
+type AgentIdentity = Pick<Agent, 'agentId' | 'agentName' | 'deleted'>;
 
 interface Model extends Totals {
   modelId: string;
@@ -57,7 +57,7 @@ interface ActivityPeriod {
   totals: Totals;
   models?: Record<string, Totals>;
   aiProviderTokens?: Record<string, number>;
-  workspaces?: Workspace[];
+  agents?: Agent[];
   tools?: Tool[];
   partial?: boolean;
   detailedTurns: number;
@@ -74,7 +74,7 @@ export interface Activity {
 }
 
 export interface ActivityRows {
-  byWorkspace: Workspace[];
+  byAgent: Agent[];
   byModel: Model[];
   byTool: Tool[];
   previous?: {
@@ -83,7 +83,7 @@ export interface ActivityRows {
     tokensTotal: number;
     toolCallCount: number;
     cacheHitRate?: number | null;
-    workspaceCount: number;
+    agentCount: number;
     partial?: boolean;
   };
 }
@@ -92,11 +92,11 @@ const COLORS = ['var(--chart-blue)', 'var(--chart-orange)', 'var(--chart-violet)
 const GROUPED_COLORS = [...COLORS, 'var(--chart-graphite)', 'var(--accent-deep)', 'var(--danger)', 'var(--chart-lime)'];
 const GROUPS: Record<ActivityMode, Group[]> = {
   tokens: ['models', 'periods'],
-  duration: ['models', 'workspaces'],
-  turns: ['workspaces', 'models'],
+  duration: ['models', 'agents'],
+  turns: ['agents', 'models'],
   tools: ['tools'],
   cache: ['models'],
-  workspaces: ['workspaces'],
+  agents: ['agents'],
 };
 
 function providerInput(tokens: TokenTotals) {
@@ -109,14 +109,14 @@ function cacheRate(tokens: TokenTotals) {
   return input > 0 ? Math.min(1, Math.max(0, tokens.cachedRead ?? 0) / input) : null;
 }
 
-function metric(totals: Totals, mode: ActivityMode, workspaceCount = 0): number | null {
+function metric(totals: Totals, mode: ActivityMode, agentCount = 0): number | null {
   switch (mode) {
     case 'tokens': return totals.tokens.total;
     case 'duration': return totals.totalMs;
     case 'turns': return totals.turnCount;
     case 'tools': return totals.toolCallCount;
     case 'cache': return cacheRate(totals.tokens);
-    case 'workspaces': return workspaceCount;
+    case 'agents': return agentCount;
   }
 }
 
@@ -129,35 +129,35 @@ function needsTiming(mode: ActivityMode) {
 }
 
 function periodValue(period: ActivityPeriod, mode: ActivityMode) {
-  if (period.partial && !period.workspaces?.length) return null;
+  if (period.partial && !period.agents?.length) return null;
   if (needsTiming(mode) && !hasTiming(period)) return null;
   return metric(period.totals, mode);
 }
 
-function groupWorkspaceUsage(periods: ActivityPeriod[], summary: Workspace[]) {
-  const byId = new Map(summary.map((row) => [row.workspaceId, row]));
-  const byName = new Map(summary.filter((row) => row.workspaceName).map((row) => [row.workspaceName, row]));
-  const identities = new Map<string, WorkspaceIdentity>();
+function groupAgentUsage(periods: ActivityPeriod[], summary: Agent[]) {
+  const byId = new Map(summary.map((row) => [row.agentId, row]));
+  const byName = new Map(summary.filter((row) => row.agentName).map((row) => [row.agentName, row]));
+  const identities = new Map<string, AgentIdentity>();
   const byPeriod = periods.map((period) => {
-    const grouped = new Map<string, Workspace[]>();
-    for (const workspace of period.workspaces ?? []) {
-      // The range summary can bind historical IDs to a current workspace by name.
-      const row = byId.get(workspace.workspaceId) ?? byName.get(workspace.workspaceName);
-      const id = row?.workspaceId ?? workspace.workspaceId;
+    const grouped = new Map<string, Agent[]>();
+    for (const agent of period.agents ?? []) {
+      // The range summary can bind historical IDs to a current agent by name.
+      const row = byId.get(agent.agentId) ?? byName.get(agent.agentName);
+      const id = row?.agentId ?? agent.agentId;
       identities.set(id, {
-        workspaceId: id, workspaceName: row?.workspaceName || workspace.workspaceName || identities.get(id)?.workspaceName,
+        agentId: id, agentName: row?.agentName || agent.agentName || identities.get(id)?.agentName,
         deleted: row ? row.deleted : true,
       });
       const entries = grouped.get(id);
-      if (entries) entries.push(workspace);
-      else grouped.set(id, [workspace]);
+      if (entries) entries.push(agent);
+      else grouped.set(id, [agent]);
     }
     return grouped;
   });
   return { identities, byPeriod };
 }
 
-function workspaceValue(entries: Workspace[], key: ActivityMode) {
+function agentValue(entries: Agent[], key: ActivityMode) {
   return entries.reduce((sum, entry) => sum + (metric(entry, key) ?? 0), 0);
 }
 
@@ -240,20 +240,20 @@ interface DetailRow {
   value: number | null;
   totals?: Totals;
   toolMs?: number;
-  workspace?: WorkspaceIdentity;
-  workspaceEntries?: Workspace[];
+  agent?: AgentIdentity;
+  agentEntries?: Agent[];
 }
 
-export function ActivityDashboard({ activity, rows, mode, workspaceMetric, onWorkspaceMetricChange, aiProviders, showIcons, currentWorkspaceId, onOpenWorkspace }: {
+export function ActivityDashboard({ activity, rows, mode, agentMetric, onAgentMetricChange, aiProviders, showIcons, currentAgentId, onOpenAgent }: {
   activity: Activity;
   rows: ActivityRows;
   mode: ActivityMode;
-  workspaceMetric: WorkspaceMetric;
-  onWorkspaceMetricChange: (metric: WorkspaceMetric) => void;
+  agentMetric: AgentMetric;
+  onAgentMetricChange: (metric: AgentMetric) => void;
   aiProviders?: Record<string, UsageAIProvider>;
   showIcons: boolean;
-  currentWorkspaceId?: string;
-  onOpenWorkspace?: (id: string) => void;
+  currentAgentId?: string;
+  onOpenAgent?: (id: string) => void;
 }) {
   const { t, i18n } = useTranslation();
   const [group, setGroup] = useState<Group>(GROUPS[mode][0]);
@@ -263,8 +263,8 @@ export function ActivityDashboard({ activity, rows, mode, workspaceMetric, onWor
   const [periodOnly, setPeriodOnly] = useState(false);
   const [allTools, setAllTools] = useState(false);
   const { periods, hourly, totals, partial } = activity;
-  const workspaceUsage = useMemo(() => GROUPS[mode].includes('workspaces') ? groupWorkspaceUsage(periods, rows.byWorkspace) : undefined,
-    [mode, periods, rows.byWorkspace]);
+  const agentUsage = useMemo(() => GROUPS[mode].includes('agents') ? groupAgentUsage(periods, rows.byAgent) : undefined,
+    [mode, periods, rows.byAgent]);
   const locale = i18n.resolvedLanguage || i18n.language;
   const percent = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1 });
   const deltaPercent = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1, signDisplay: 'exceptZero' });
@@ -272,22 +272,22 @@ export function ActivityDashboard({ activity, rows, mode, workspaceMetric, onWor
   const tickDate = usagePeriodFormatter(hourly, locale);
   const fullDate = usagePeriodFormatter(hourly, locale, true);
   const metricLabel = t(`stats.activity.metric.${mode}`);
-  const trendMode = mode === 'workspaces' ? workspaceMetric : mode;
+  const trendMode = mode === 'agents' ? agentMetric : mode;
   const tokensMode = mode === 'tokens';
-  const dailyGrouped = !hourly && !tokensMode && mode !== 'workspaces';
+  const dailyGrouped = !hourly && !tokensMode && mode !== 'agents';
   const trendMetricLabel = t(`stats.activity.metric.${trendMode}`);
   const chartTitle = t(`stats.activity.${hourly ? 'hourly' : 'daily'}.${mode}`);
   const timeLabel = t(hourly ? 'stats.dashboard.hours' : 'stats.dashboard.periods');
   const groupLabel = (key: Group) => key === 'periods' ? timeLabel : t(`stats.activity.group.${key}`);
   const format = (value: number | null, as = mode) => value == null ? '—'
     : as === 'cache' ? percent.format(value) : as === 'duration' ? duration(value) : count(value);
-  const rangeValue = (key: ActivityMode) => (partial && !rows.byWorkspace.length) || (needsTiming(key) && !hasTiming(activity))
-    ? null : metric(totals, key, rows.byWorkspace.length);
+  const rangeValue = (key: ActivityMode) => (partial && !rows.byAgent.length) || (needsTiming(key) && !hasTiming(activity))
+    ? null : metric(totals, key, rows.byAgent.length);
   const total = rangeValue(mode);
   const prior = rows.previous;
   const previous = prior ? {
     tokens: prior.tokensTotal, duration: prior.totalMs, turns: prior.turnCount,
-    tools: prior.toolCallCount, cache: prior.cacheHitRate, workspaces: prior.workspaceCount,
+    tools: prior.toolCallCount, cache: prior.cacheHitRate, agents: prior.agentCount,
   }[mode] : undefined;
   const delta = total != null && previous != null && !partial && !prior?.partial
     ? mode === 'cache' ? t('stats.activity.points', { value: deltaPoints.format((total - previous) * 100) })
@@ -297,13 +297,13 @@ export function ActivityDashboard({ activity, rows, mode, workspaceMetric, onWor
   const nameForModel = (id: string) => modelName(id, t('stats.unknownModel'));
   const modelNames = new Map(rows.byModel.map((row) => [row.modelId, row.modelName || row.modelId]));
   const trendSeries = (): ActivitySeries[] => {
-    if (workspaceUsage && (mode === 'workspaces' || (dailyGrouped && mode === 'turns'))) {
-      return Array.from(workspaceUsage.identities, ([id, workspace]) => ({
-        id, title: workspace.workspaceName || id, color: workspaceColor(id),
+    if (agentUsage && (mode === 'agents' || (dailyGrouped && mode === 'turns'))) {
+      return Array.from(agentUsage.identities, ([id, agent]) => ({
+        id, title: agent.agentName || id, color: agentColor(id),
         values: periods.map((period, index) => {
-          const entries = workspaceUsage.byPeriod[index].get(id);
+          const entries = agentUsage.byPeriod[index].get(id);
           if (period.partial && (!entries || (needsTiming(trendMode) && !hasTiming(period)))) return null;
-          return entries ? workspaceValue(entries, trendMode) : 0;
+          return entries ? agentValue(entries, trendMode) : 0;
         }),
       })).sort((a, b) => a.title.localeCompare(b.title, locale));
     }
@@ -320,7 +320,7 @@ export function ActivityDashboard({ activity, rows, mode, workspaceMetric, onWor
       id: `${byAIProvider ? 'aiProvider' : 'model'}:${id}`, title: byAIProvider ? aiProviderName(id) : nameForModel(id),
       color: COLORS[index % COLORS.length],
       values: periods.map((period) => {
-        if (period.partial && !period.workspaces?.length) return null;
+        if (period.partial && !period.agents?.length) return null;
         if (byAIProvider) return period.aiProviderTokens?.[id] ?? 0;
         return period.models?.[id]?.tokens.total ?? 0;
       }),
@@ -341,12 +341,12 @@ export function ActivityDashboard({ activity, rows, mode, workspaceMetric, onWor
     return next;
   });
 
-  const workspaceMeasure = (entries: Workspace[], key: ActivityMode) => needsTiming(key) && !hasTiming(detailScope)
-    ? null : workspaceValue(entries, key);
-  const workspaceRow = (workspace: WorkspaceIdentity, entries: Workspace[]): DetailRow => ({
-    id: JSON.stringify([workspace.workspaceId, workspace.workspaceName]), title: workspace.workspaceName || workspace.workspaceId,
-    value: workspaceMeasure(entries, trendMode),
-    workspace, workspaceEntries: entries,
+  const agentMeasure = (entries: Agent[], key: ActivityMode) => needsTiming(key) && !hasTiming(detailScope)
+    ? null : agentValue(entries, key);
+  const agentRow = (agent: AgentIdentity, entries: Agent[]): DetailRow => ({
+    id: JSON.stringify([agent.agentId, agent.agentName]), title: agent.agentName || agent.agentId,
+    value: agentMeasure(entries, trendMode),
+    agent, agentEntries: entries,
   });
   const toolRow = (tool: Tool): DetailRow => ({
     id: tool.toolKey, title: tool.toolKey, value: hasTiming(detailScope) ? tool.count : null,
@@ -360,17 +360,17 @@ export function ActivityDashboard({ activity, rows, mode, workspaceMetric, onWor
     switch (group) {
       case 'tools':
         return (detailPeriod ? detailPeriod.tools ?? [] : rows.byTool).map(toolRow);
-      case 'workspaces':
-        if (detailPeriod && workspaceUsage) {
-          return Array.from(workspaceUsage.byPeriod[selectedIndex], ([id, entries]) => workspaceRow(workspaceUsage.identities.get(id)!, entries));
+      case 'agents':
+        if (detailPeriod && agentUsage) {
+          return Array.from(agentUsage.byPeriod[selectedIndex], ([id, entries]) => agentRow(agentUsage.identities.get(id)!, entries));
         }
-        return rows.byWorkspace.map((workspace) => workspaceRow(workspace, [workspace]));
+        return rows.byAgent.map((agent) => agentRow(agent, [agent]));
       case 'models': {
         if (!detailPeriod) return rows.byModel.map((row) => modelRow(row.modelId, row, row.modelName || row.modelId));
         return Object.entries(detailPeriod.models ?? {}).map(([id, values]) => modelRow(id, values, modelNames.get(id)));
       }
       case 'periods':
-        return periods.filter((period) => period.workspaces?.length || period.partial).reverse().map((period) => ({
+        return periods.filter((period) => period.agents?.length || period.partial).reverse().map((period) => ({
           id: period.startAt, title: fullDate(period), value: periodValue(period, mode),
         }));
     }
@@ -378,14 +378,14 @@ export function ActivityDashboard({ activity, rows, mode, workspaceMetric, onWor
   const details = rowsForGroup();
   if (group !== 'periods') details.sort((a, b) => (b.value ?? -1) - (a.value ?? -1) || a.title.localeCompare(b.title, locale));
   const cap = group === 'tools' && !allTools ? 8 : details.length;
-  const showShare = mode !== 'cache' && mode !== 'workspaces';
-  const workspaceColumns: WorkspaceColumn[] = mode === 'workspaces' ? [...WORKSPACE_METRICS.filter((key) => key !== workspaceMetric), 'duration'] : [];
+  const showShare = mode !== 'cache' && mode !== 'agents';
+  const agentColumns: AgentColumn[] = mode === 'agents' ? [...AGENT_METRICS.filter((key) => key !== agentMetric), 'duration'] : [];
   const detailTotal = scopeValue(trendMode);
   const share = (value: number | null, sum: number | null) => sum != null && sum > 0 && value != null ? percent.format(value / sum) : '—';
   const selectedDate = selected && fullDate(selected);
-  const detailTitle = t(mode === 'workspaces' ? 'stats.activity.workspaceTotals' : 'stats.dashboard.details');
+  const detailTitle = t(mode === 'agents' ? 'stats.activity.agentTotals' : 'stats.dashboard.details');
 
-  if (!rows.byWorkspace.length && !partial) return <div className="stats-empty">
+  if (!rows.byAgent.length && !partial) return <div className="stats-empty">
     <div className="stats-empty-title">{t('stats.noDataInRange')}</div>
     <div className="stats-empty-hint">{t('stats.emptyHint')}</div>
   </div>;
@@ -421,10 +421,10 @@ export function ActivityDashboard({ activity, rows, mode, workspaceMetric, onWor
               className={`stats-segmented-btn ${tokenTrend === key ? 'active' : ''}`} aria-pressed={tokenTrend === key}
               onClick={() => { setTokenTrend(key); setHidden(new Set()); }}>{t(`stats.activity.group.${key}`)}</button>)}
           </div>}
-          {mode === 'workspaces' && <div className="stats-segmented usage-segmented" role="group" aria-label={t('stats.metric.selectorLabel')}>
-            {WORKSPACE_METRICS.map((key) => <button key={key} type="button"
-              className={`stats-segmented-btn ${workspaceMetric === key ? 'active' : ''}`} aria-pressed={workspaceMetric === key}
-              onClick={() => onWorkspaceMetricChange(key)}>{t(`stats.activity.metric.${key}`)}</button>)}
+          {mode === 'agents' && <div className="stats-segmented usage-segmented" role="group" aria-label={t('stats.metric.selectorLabel')}>
+            {AGENT_METRICS.map((key) => <button key={key} type="button"
+              className={`stats-segmented-btn ${agentMetric === key ? 'active' : ''}`} aria-pressed={agentMetric === key}
+              onClick={() => onAgentMetricChange(key)}>{t(`stats.activity.metric.${key}`)}</button>)}
           </div>}
         </div>
         {series.length > 0 ? <UsageTrendChart
@@ -446,7 +446,7 @@ export function ActivityDashboard({ activity, rows, mode, workspaceMetric, onWor
           showArea={!dailyGrouped}
         /> : <p className="usage-chart-empty usage-muted">{t(mode === 'cache' ? 'stats.tokens.cacheUnavailable'
           : mode === 'tools' ? 'stats.tools.noToolsInRange' : 'stats.noDataInRange')}</p>}
-        {series.length > 0 && (series.length > 1 || dailyGrouped || mode === 'workspaces') && <div className="stats-trend-legend">
+        {series.length > 0 && (series.length > 1 || dailyGrouped || mode === 'agents') && <div className="stats-trend-legend">
           {series.map(({ id, title, color, values }) => {
             const shown = !hidden.has(id) || visible.length === 0;
             const value = dailyGrouped && shown && selectedIndex >= 0 ? format(values[selectedIndex], trendMode) : undefined;
@@ -482,36 +482,36 @@ export function ActivityDashboard({ activity, rows, mode, workspaceMetric, onWor
       {details.length ? <div className="usage-detail-scroll"><table className="usage-details">
         <thead><tr>
           <th scope="col">{groupLabel(group)}</th>
-          <th scope="col" aria-sort={mode === 'workspaces' ? 'descending' : undefined}>{trendMetricLabel}</th>
+          <th scope="col" aria-sort={mode === 'agents' ? 'descending' : undefined}>{trendMetricLabel}</th>
           {showShare && <th scope="col">{t('stats.dashboard.share')}</th>}
           {mode === 'tools' && <th scope="col">{t('stats.activity.toolDuration')}</th>}
           {mode === 'cache' && ['cachedRead', 'cachedWrite', 'input'].map((key) => <th key={key} scope="col">{t(`stats.tokens.${key}`)}</th>)}
-          {workspaceColumns.map((key) => <th key={key} scope="col">{t(`stats.activity.metric.${key}`)}</th>)}
+          {agentColumns.map((key) => <th key={key} scope="col">{t(`stats.activity.metric.${key}`)}</th>)}
         </tr></thead>
         <tbody>{details.slice(0, cap).map((row) => <tr key={row.id}>
-          <th scope="row"><span className={row.workspace ? 'usage-detail-label' : undefined}>
-            {mode === 'workspaces' && row.workspace && <span className="usage-dot" aria-hidden="true"
-              style={{ backgroundColor: workspaceColor(row.workspace.workspaceId) }} />}
-            {row.workspace?.workspaceId && !row.workspace.deleted && onOpenWorkspace
-              ? <button type="button" className="usage-workspace-link" aria-current={row.workspace.workspaceId === currentWorkspaceId || undefined}
-                onClick={() => onOpenWorkspace(row.workspace!.workspaceId)}>{row.title}</button> : row.title}
-            {row.workspace?.deleted && <small className="usage-muted"> {t('stats.table.deletedSuffix')}</small>}
+          <th scope="row"><span className={row.agent ? 'usage-detail-label' : undefined}>
+            {mode === 'agents' && row.agent && <span className="usage-dot" aria-hidden="true"
+              style={{ backgroundColor: agentColor(row.agent.agentId) }} />}
+            {row.agent?.agentId && !row.agent.deleted && onOpenAgent
+              ? <button type="button" className="usage-agent-link" aria-current={row.agent.agentId === currentAgentId || undefined}
+                onClick={() => onOpenAgent(row.agent!.agentId)}>{row.title}</button> : row.title}
+            {row.agent?.deleted && <small className="usage-muted"> {t('stats.table.deletedSuffix')}</small>}
           </span></th>
-          <td className={mode === 'workspaces' ? 'usage-primary-metric' : undefined}>{format(row.value, trendMode)}</td>
+          <td className={mode === 'agents' ? 'usage-primary-metric' : undefined}>{format(row.value, trendMode)}</td>
           {showShare && <td>{share(row.value, detailTotal)}</td>}
           {mode === 'tools' && <td>{format(row.toolMs ?? null, 'duration')}</td>}
           {mode === 'cache' && <>
             <td>{count(row.totals?.tokens.cachedRead ?? 0)}</td><td>{count(row.totals?.tokens.cachedWrite ?? 0)}</td>
             <td>{count(providerInput(row.totals!.tokens))}</td>
           </>}
-          {workspaceColumns.map((key) => <td key={key}>
-            {format(workspaceMeasure(row.workspaceEntries ?? [], key), key)}
+          {agentColumns.map((key) => <td key={key}>
+            {format(agentMeasure(row.agentEntries ?? [], key), key)}
           </td>)}
         </tr>)}</tbody>
-        {mode === 'workspaces' && <tfoot><tr>
+        {mode === 'agents' && <tfoot><tr>
           <th scope="row">{t('stats.chart.totalLabel')}</th>
           <td>{format(detailTotal, trendMode)}</td>
-          {workspaceColumns.map((key) => <td key={key}>{format(scopeValue(key), key)}</td>)}
+          {agentColumns.map((key) => <td key={key}>{format(scopeValue(key), key)}</td>)}
         </tr></tfoot>}
       </table></div> : <p className="usage-muted usage-note">{t(mode === 'tools' ? 'stats.tools.noToolsInRange' : 'stats.noDataInRange')}</p>}
       {group === 'tools' && details.length > 8 && <button type="button" className="usage-show-all" aria-expanded={allTools}

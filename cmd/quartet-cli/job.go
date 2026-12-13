@@ -13,7 +13,7 @@ Usage:
   quartet-cli job <command> [flags]
 
 Commands:
-  list       List job summaries (optionally scoped to a workspace)
+  list       List job summaries (optionally scoped to a agent)
   get        Print one job's full snapshot as JSON
   stop       Stop a running job
 
@@ -48,16 +48,16 @@ func runJobGroup(args []string) error {
 // tasks show up here, so this is how a script finds a run it started earlier.
 func cmdJobList(args []string) error {
 	fs := flag.NewFlagSet("list", flag.ContinueOnError)
-	workspace := fs.String("workspace", "", "only list jobs of this workspace ID")
+	agent := fs.String("agent", "", "only list jobs of this agent ID")
 	limit := fs.Int("limit", 0, "max jobs to return (backend default 50, max 500)")
 	asJSON := fs.Bool("json", false, "print the raw summary list as JSON")
-	fs.Usage = usageFor("job", fs, "list [--workspace <id>] [--limit N] [--json]",
+	fs.Usage = usageFor("job", fs, "list [--agent <id>] [--limit N] [--json]",
 		"List job summaries, most recently updated first.")
 	if err := parseFlagsNoArgs(fs, args); err != nil {
 		return err
 	}
 
-	resp, err := newClient().listJobs(context.Background(), *workspace, *limit)
+	resp, err := newClient().listJobs(context.Background(), *agent, *limit)
 	if err != nil {
 		return err
 	}

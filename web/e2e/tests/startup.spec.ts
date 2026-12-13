@@ -11,6 +11,8 @@ import {
   e2eModelID,
   e2ePagedHistoryJobID,
   e2ePagedHistoryLastAnswer,
+  e2ePagedHistorySessionID,
+  e2ePagedHistoryShareToken,
   e2ePassword,
   e2eUsername,
   installE2EAuthCookie,
@@ -31,7 +33,7 @@ type E2EGraphConfig = {
   variables?: Record<string, string>
   disabledVars?: string[]
   runConfig?: Record<string, unknown>
-  workspaceId?: string
+  agentId?: string
   workdir?: string
 }
 
@@ -48,8 +50,8 @@ async function expectHomeReady(page: Page) {
   await expect(page.getByRole('textbox', { name: /ask anything/i })).toBeVisible()
 }
 
-async function expectWorkspaceReady(page: Page) {
-  await expect(page.getByTestId('home-page').or(page.getByTestId('job-chat'))).toBeVisible()
+async function expectAgentReady(page: Page) {
+  await expect(page.getByTestId('group-chat-home')).toBeVisible()
 }
 
 async function getE2ERunInfo(): Promise<E2ERunInfo> {
@@ -70,11 +72,11 @@ async function pathExists(filePath: string) {
 }
 
 // createInteractiveJob creates an interactive job through the public API.
-async function createInteractiveJob(request: APIRequestContext, workspaceId = 'ws-1', title?: string) {
+async function createInteractiveJob(request: APIRequestContext, agentId = 'agent-1', title?: string) {
   const headers = e2eAuthHeaders()
   const res = await request.post('/api/v1/job/create', {
     headers,
-    data: { aiProviderType: e2eAIProviderType, modelId: MODEL_ID, workspaceId, mode: 'interactive' },
+    data: { aiProviderType: e2eAIProviderType, modelId: MODEL_ID, agentId, mode: 'interactive' },
   })
   expect(res.ok(), `job create failed: ${res.status()} ${await res.text()}`).toBeTruthy()
   const created = await res.json()
@@ -86,16 +88,16 @@ async function createInteractiveJob(request: APIRequestContext, workspaceId = 'w
   return { jobId: created.jobId as string, headers }
 }
 
-async function createWorkspace(request: APIRequestContext, title: string, workdir: string) {
+async function createAgent(request: APIRequestContext, title: string, workdir: string) {
   const headers = e2eAuthHeaders()
-  const res = await request.post('/api/v1/workspace/create', {
+  const res = await request.post('/api/v1/agent/create', {
     headers,
-    data: { title, description: 'E2E workspace', workdir },
+    data: { title, description: 'E2E agent', workdir },
   })
-  expect(res.ok(), `workspace create failed: ${res.status()} ${await res.text()}`).toBeTruthy()
+  expect(res.ok(), `agent create failed: ${res.status()} ${await res.text()}`).toBeTruthy()
   const created = await res.json()
-  expect(created.id).toMatch(/^ws-/)
-  return { workspaceId: created.id as string, headers }
+  expect(created.id).toMatch(/^agent-/)
+  return { agentId: created.id as string, headers }
 }
 
 async function waitForJobStatus(request: APIRequestContext, jobId: string, headers: Record<string, string>, expected: string) {
@@ -120,12 +122,12 @@ type E2EJobSummary = {
   pinnedAt?: number
 }
 
-async function getJobSummaryFromList(request: APIRequestContext, workspaceId: string, jobId: string, headers: Record<string, string>) {
-  const res = await request.get(`/api/v1/job/list?workspaceId=${encodeURIComponent(workspaceId)}&limit=100`, { headers })
+async function getJobSummaryFromList(request: APIRequestContext, agentId: string, jobId: string, headers: Record<string, string>) {
+  const res = await request.get(`/api/v1/job/list?agentId=${encodeURIComponent(agentId)}&limit=100`, { headers })
   expect(res.ok(), `job list failed: ${res.status()} ${await res.text()}`).toBeTruthy()
   const list = await res.json()
   const summary = (list.jobs as E2EJobSummary[]).find((j) => j.id === jobId)
-  expect(summary, `job ${jobId} missing from workspace ${workspaceId} list`).toBeTruthy()
+  expect(summary, `job ${jobId} missing from agent ${agentId} list`).toBeTruthy()
   return summary!
 }
 
@@ -135,7 +137,62 @@ function waitForTimestampTick() {
 
 test('boots isolated backend and frontend with a user session', async ({ page }) => {
   await openAppWithAuth(page)
-  await expect(page.getByTestId('job-chat')).toBeVisible()
+  await expectAgentReady(page)
+  const groupChat = page.getByTestId('group-chat-home')
+  await expect(groupChat.getByRole('button', { name: 'All agents', exact: true })).toHaveCount(0)
+  await expect(groupChat.getByRole('button', { name: 'New conversation', exact: true })).toHaveCount(0)
+  const picker = groupChat.getByRole('group', { name: 'Select an agent' })
+  const mainAgent = picker.getByRole('button', { name: 'Main Agent', exact: true })
+  const composer = groupChat.getByRole('textbox', { name: 'Message' })
+  await groupChat.getByRole('button', { name: 'Select an agent' }).click()
+  await expect(mainAgent).toBeVisible()
+  await expect(picker.getByRole('searchbox')).toHaveCount(0)
+  await picker.getByRole('button', { name: 'Close' }).click()
+  await expect(composer).toBeFocused()
+
+  await composer.fill('Draft @')
+  await expect(mainAgent).toBeVisible()
+  await composer.pressSequentially('sample')
+  await expect(picker).toHaveCount(0)
+  await expect(composer).toHaveValue('Draft @sample')
+
+  await composer.fill('Draft @')
+  await composer.press('ArrowDown')
+  await expect(mainAgent).toBeFocused()
+  await mainAgent.press('Enter')
+  await expect(composer).toHaveValue('Draft ')
+  await expect(groupChat.getByText('@Main Agent', { exact: true })).toBeVisible()
+})
+
+test('group chat opens a job session using only its job and session IDs', async ({ page }) => {
+  const session = {
+    jobId: e2ePagedHistoryJobID,
+    sessionId: e2ePagedHistorySessionID,
+    agentId: 'agent-1',
+    agent: { id: 'agent-1', name: 'Main Agent' },
+    title: 'E2E Group Session',
+    startedAt: Date.now(),
+  }
+  await page.route(url => url.pathname === '/api/v1/job/group-chat', route => route.fulfill({ json: {
+    messages: [{ ...session, id: 'group-chat-link-fixture', role: 'user', content: 'Group chat link fixture', timestamp: session.startedAt }],
+    runningSessions: [session],
+    nextCursor: '',
+    revision: 'group-chat-link-fixture',
+  } }))
+
+  await openAppWithAuth(page)
+  const url = new URL(`/?jobId=${session.jobId}&sessionId=${session.sessionId}`, page.url()).href
+  await expect(page.getByRole('link', { name: 'Open conversation' })).toHaveAttribute('href', url)
+  await page.getByTestId('running-chat-sessions').getByRole('button', { name: /E2E Group Session/ }).click()
+  await expect(page).toHaveURL(url)
+  await expect(page.getByText(e2ePagedHistoryLastAnswer, { exact: true })).toBeVisible()
+  await expect(page.getByTestId('agent-footer').locator('.workdir-label')).toHaveText('Main Agent')
+
+  await page.reload()
+  await expect(page).toHaveURL(url)
+  await expect(page.getByText(e2ePagedHistoryLastAnswer, { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Back to home' }).click()
+  await expectAgentReady(page)
 })
 
 test('auth gate asks for credentials when the session cookie is absent', async ({ page }) => {
@@ -150,7 +207,7 @@ test('auth gate asks for credentials when the session cookie is absent', async (
   await expect(page.getByTestId('auth-gate-submit-button')).toBeEnabled()
   await page.getByTestId('auth-gate-submit-button').click()
 
-  await expectWorkspaceReady(page)
+  await expectAgentReady(page)
   await expect.poll(async () => (await page.context().cookies()).some((cookie) => cookie.name === 'quartet_session')).toBe(true)
 })
 
@@ -164,7 +221,7 @@ test('auth gate rejects a wrong password and recovers with valid credentials', a
   await expect(page.getByText(/invalid username or password/)).toBeVisible()
   await page.getByTestId('auth-gate-password').fill(e2ePassword)
   await page.getByTestId('auth-gate-submit-button').click()
-  await expectWorkspaceReady(page)
+  await expectAgentReady(page)
   await installE2EAuthCookie(page)
 })
 
@@ -191,7 +248,7 @@ test('legacy Loop job creation and control routes stay removed', async ({ reques
   const headers = e2eAuthHeaders()
   const create = await request.post('/api/v1/job/create', {
     headers,
-    data: { aiProviderType: e2eAIProviderType, modelId: MODEL_ID, workspaceId: 'ws-1', mode: 'loop' },
+    data: { aiProviderType: e2eAIProviderType, modelId: MODEL_ID, agentId: 'agent-1', mode: 'loop' },
   })
   expect(create.status()).toBe(400)
   expect(await create.text()).toContain('mode must be interactive')
@@ -212,9 +269,9 @@ test('RBAC applies immediately through forced password change and logout', async
 
   const createRole = await request.post('/api/v1/roles', {
     data: {
-      name: `Workspace reader ${suffix}`,
-      description: 'E2E workspace-only role',
-      permissions: ['workspace.read'],
+      name: `Agent reader ${suffix}`,
+      description: 'E2E agent-only role',
+      permissions: ['agent.read'],
     },
   })
   expect(createRole.ok(), await createRole.text()).toBeTruthy()
@@ -240,7 +297,7 @@ test('RBAC applies immediately through forced password change and logout', async
     Cookie: `quartet_session=${loginCookie}`,
     'X-CSRF-Token': loginPrincipal.csrfToken,
   }
-  const blockedBeforePasswordChange = await request.get('/api/v1/workspace/list', { headers: temporaryHeaders })
+  const blockedBeforePasswordChange = await request.get('/api/v1/agent/list', { headers: temporaryHeaders })
   expect(blockedBeforePasswordChange.status()).toBe(403)
   expect(await blockedBeforePasswordChange.text()).toContain('password change required')
 
@@ -255,7 +312,7 @@ test('RBAC applies immediately through forced password change and logout', async
   expect(sessionCookie).toBeTruthy()
   const userHeaders = { Cookie: `quartet_session=${sessionCookie}`, 'X-CSRF-Token': principal.csrfToken }
 
-  expect((await request.get('/api/v1/workspace/list', { headers: userHeaders })).ok()).toBe(true)
+  expect((await request.get('/api/v1/agent/list', { headers: userHeaders })).ok()).toBe(true)
   const deniedJobs = await request.get('/api/v1/job/list', { headers: userHeaders })
   expect(deniedJobs.status()).toBe(403)
   expect(await deniedJobs.text()).toContain('job.read is required')
@@ -263,9 +320,9 @@ test('RBAC applies immediately through forced password change and logout', async
   const updateRole = await request.put(`/api/v1/roles/${roleID}`, {
     data: {
       version: createdRole.version,
-      name: `Workspace reader ${suffix}`,
-      description: 'E2E workspace and job reader role',
-      permissions: ['job.read', 'workspace.read'],
+      name: `Agent reader ${suffix}`,
+      description: 'E2E agent and job reader role',
+      permissions: ['job.read', 'agent.read'],
     },
   })
   expect(updateRole.ok(), await updateRole.text()).toBeTruthy()
@@ -313,7 +370,7 @@ test('admin can create a role and user in the UI and the user completes forced p
   await expect(page.locator('[data-settings-subtab="users"]')).toBeVisible()
   await page.locator('[data-settings-subtab="roles"]').click()
   await page.getByTestId('role-name-input').fill(roleName)
-  await page.locator('[data-permission-id="workspace.read"]').check()
+  await page.locator('[data-permission-id="agent.read"]').check()
   const roleCreated = page.waitForResponse((response) =>
     response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/v1/roles',
   )
@@ -352,7 +409,7 @@ test('admin can create a role and user in the UI and the user completes forced p
   await page.getByTestId('auth-gate-current-password').fill(temporaryPassword)
   await page.getByTestId('auth-gate-new-password').fill(permanentPassword)
   await page.getByTestId('auth-gate-change-password').click()
-  await expectHomeReady(page)
+  await expectAgentReady(page)
 
   await page.getByTestId('settings-open-button').click()
   await expect(page.locator('[data-settings-tab="account"]')).toBeVisible()
@@ -420,10 +477,10 @@ test('auth gate shows probe failure and retry can recover in a real browser', as
 
   await page.getByTestId('auth-gate-retry-button').click()
 
-  await expectWorkspaceReady(page)
+  await expectAgentReady(page)
 })
 
-test('settings opens without resizing the workspace while its content loads', async ({ page }) => {
+test('settings opens without resizing the agent while its content loads', async ({ page }) => {
   const { promise: settingsModuleReady, resolve: releaseSettingsModule } = Promise.withResolvers<void>()
   await page.route(url => url.pathname.endsWith('/settings/GeneralSettings.tsx'), async (route) => {
     await settingsModuleReady
@@ -433,14 +490,14 @@ test('settings opens without resizing the workspace while its content loads', as
   await openAppWithAuth(page)
   const settingsButton = page.getByTestId('settings-open-button')
   const modal = page.getByTestId('settings-modal')
-  const workspace = page.locator('.app-main')
+  const agent = page.locator('.app-main')
   await expect(settingsButton).toBeVisible()
-  const workspaceBounds = await workspace.boundingBox()
+  const agentBounds = await agent.boundingBox()
 
   try {
     await settingsButton.click()
     await expect(modal.getByRole('status')).toHaveText('Loading...')
-    expect(await workspace.boundingBox()).toEqual(workspaceBounds)
+    expect(await agent.boundingBox()).toEqual(agentBounds)
 
     await modal.getByTestId('settings-close-button').click()
     await expect(modal).toHaveCount(0)
@@ -450,22 +507,23 @@ test('settings opens without resizing the workspace while its content loads', as
 
   await settingsButton.click()
   await expect(modal.getByTestId('settings-language-select')).toBeVisible()
-  expect(await workspace.boundingBox()).toEqual(workspaceBounds)
+  expect(await agent.boundingBox()).toEqual(agentBounds)
 })
 
 test('switches language from settings in real browser', async ({ page }) => {
   await openAppWithAuth(page)
 
   await page.getByTestId('settings-open-button').click()
-  await expect(page.getByTestId('settings-modal')).toBeVisible()
-  await expect(page.getByRole('button', { name: 'AI Providers', exact: true })).toBeVisible()
+  const settings = page.getByTestId('settings-modal')
+  await expect(settings).toBeVisible()
+  await expect(settings.getByRole('button', { name: 'AI Providers', exact: true })).toBeVisible()
   await expect(page.getByTestId('settings-content')).toHaveAttribute('data-active-tab', 'general')
   await expect(page.getByTestId('settings-language-select')).toHaveValue('en')
 
   await page.getByTestId('settings-language-select').selectOption('zh')
 
   await expect(page.getByTestId('settings-modal')).toContainText('设置')
-  await expect(page.getByRole('button', { name: 'AI 提供商', exact: true })).toBeVisible()
+  await expect(settings.getByRole('button', { name: 'AI 提供商', exact: true })).toBeVisible()
   await expect(page.getByTestId('settings-content')).toContainText('用户配置')
   await expect(page.getByTestId('settings-language-select')).toHaveValue('zh')
   await expect(page.locator('html')).toHaveAttribute('lang', 'zh')
@@ -514,14 +572,14 @@ test('keeps composing text and does not send when Enter is pressed during IME co
 
 test('task list switches between jobs from home and chat', async ({ page, request }, testInfo) => {
   // Create real jobs through the business API; ordering is by creation time.
-  const first = await createInteractiveJob(request, 'ws-1', 'E2E Real Job One')
-  const second = await createInteractiveJob(request, 'ws-1', 'E2E Real Job Two')
-  const workdir = testInfo.outputPath('task-list-workspace')
+  const first = await createInteractiveJob(request, 'agent-1', 'E2E Real Job One')
+  const second = await createInteractiveJob(request, 'agent-1', 'E2E Real Job Two')
+  const workdir = testInfo.outputPath('task-list-agent')
   await fs.mkdir(workdir, { recursive: true })
-  const workspace = await createWorkspace(request, 'E2E Task List Workspace', workdir)
-  const other = await createInteractiveJob(request, workspace.workspaceId, 'E2E Other Workspace Job')
+  const agent = await createAgent(request, 'E2E Task List Agent', workdir)
+  const other = await createInteractiveJob(request, agent.agentId, 'E2E Other Agent Job')
 
-  await openAppWithAuth(page, '/?workspaceId=ws-1')
+  await openAppWithAuth(page, '/?agentId=agent-1')
   await showNewConversation(page)
   const trigger = page.getByTestId('task-list-button')
   const dialog = page.getByRole('dialog', { name: 'Task list' })
@@ -533,7 +591,7 @@ test('task list switches between jobs from home and chat', async ({ page, reques
   await expect(dialog).toBeHidden()
   await expect(trigger).toBeFocused()
   await trigger.click()
-  await dialog.getByRole('combobox', { name: 'Filter by workspace' }).selectOption('ws-1')
+  await dialog.getByRole('combobox', { name: 'Filter by agent' }).selectOption('agent-1')
   const history = page.getByTestId('home-job-history')
   await expect(history).toBeVisible()
   const rows = history.locator('.home-job-history-rows').first()
@@ -543,6 +601,7 @@ test('task list switches between jobs from home and chat', async ({ page, reques
     const item = page.locator(`[data-testid="home-job-history-row"][data-job-id="${job.jobId}"]`)
     await expect(item).toBeVisible()
     await expect(item.getByRole('link')).toHaveAttribute('href', new RegExp(`jobId=${job.jobId}(?:&|$)`))
+    await expect(item.getByRole('link')).not.toHaveAttribute('href', /[?&]agentId=/)
     await expect(item.locator('.home-job-history-row-status-icon')).toBeVisible()
   }
 
@@ -562,53 +621,55 @@ test('task list switches between jobs from home and chat', async ({ page, reques
 
   await chatTrigger.click()
   const filter = dialog.getByRole('combobox', { name: 'Filter', exact: true })
-  await expect(filter).toHaveValue('ws-1')
-  await filter.selectOption(workspace.workspaceId)
-  await dialog.getByRole('link', { name: 'E2E Other Workspace Job' }).click()
+  await expect(filter).toHaveValue('agent-1')
+  await filter.selectOption(agent.agentId)
+  await dialog.getByRole('link', { name: 'E2E Other Agent Job' }).click()
   await expect(dialog).toBeHidden()
   await expect(page.getByTestId('job-chat')).toHaveAttribute('data-job-id', other.jobId)
-  await expect(page).toHaveURL(url => url.searchParams.get('workspaceId') === workspace.workspaceId)
+  await expect(page).toHaveURL(url => url.searchParams.get('jobId') === other.jobId && !url.searchParams.has('agentId'))
   await page.goBack()
   await expect(page.getByTestId('job-chat')).toHaveAttribute('data-job-id', second.jobId)
 })
 
-test('home resumes the last opened conversation in each workspace', async ({ page, request }, testInfo) => {
+test('home resumes the last opened conversation in each agent', async ({ page, request }, testInfo) => {
   const studioPath = testInfo.outputPath('studio')
   const labPath = testInfo.outputPath('lab')
   await Promise.all([fs.mkdir(studioPath, { recursive: true }), fs.mkdir(labPath, { recursive: true })])
-  const studio = await createWorkspace(request, 'E2E Conversation Studio', studioPath)
-  const lab = await createWorkspace(request, 'E2E Conversation Lab', labPath)
-  const studioChat = await createInteractiveJob(request, studio.workspaceId, 'E2E Studio Conversation')
-  await createInteractiveJob(request, studio.workspaceId, 'E2E Unopened Studio Conversation')
-  const labChat = await createInteractiveJob(request, lab.workspaceId, 'E2E Lab Conversation')
+  const studio = await createAgent(request, 'E2E Conversation Studio', studioPath)
+  const lab = await createAgent(request, 'E2E Conversation Lab', labPath)
+  const studioChat = await createInteractiveJob(request, studio.agentId, 'E2E Studio Conversation')
+  await createInteractiveJob(request, studio.agentId, 'E2E Unopened Studio Conversation')
+  const labChat = await createInteractiveJob(request, lab.agentId, 'E2E Lab Conversation')
 
-  await openAppWithAuth(page, `/?workspaceId=${studio.workspaceId}`)
+  await openAppWithAuth(page, `/?agentId=${studio.agentId}`)
   await page.getByTestId('task-list-button').click()
-  await page.getByRole('combobox', { name: 'Filter by workspace' }).selectOption(studio.workspaceId)
+  await page.getByRole('combobox', { name: 'Filter by agent' }).selectOption(studio.agentId)
   await page.locator(`[data-testid="home-job-history-row"][data-job-id="${studioChat.jobId}"]`).click()
   const header = page.getByTestId('job-chat-header')
   await expect(header).toContainText('E2E Studio Conversation')
 
-  await page.goto('/')
+  await page.goto(`/?agentId=${studio.agentId}`)
   await expect(header).toContainText('E2E Studio Conversation')
 
-  const switchWorkspace = async (workspaceId: string) => {
-    const footer = page.getByTestId('workspace-footer')
+  const switchAgent = async (agentId: string) => {
+    const footer = page.getByTestId('agent-footer')
     await expect(footer).toHaveClass(/\bswitchable\b/)
     await expect(footer).not.toHaveClass(/\bdisabled\b/)
     await footer.click()
-    await page.locator(`[data-testid="workspace-switch-item"][data-workspace-id="${workspaceId}"]`).click()
+    await page.locator(`[data-testid="agent-switch-item"][data-agent-id="${agentId}"]`).click()
   }
-  await switchWorkspace(lab.workspaceId)
+  await switchAgent(lab.agentId)
   await expectHomeReady(page)
-  await expect(page.getByTestId('workspace-footer')).toContainText('E2E Conversation Lab')
+  await expect(page.getByTestId('agent-footer')).toContainText('E2E Conversation Lab')
   await expect(page.getByTestId('home-header')).not.toContainText('E2E Conversation Lab')
 
-  await page.goto(`/?workspaceId=${lab.workspaceId}&jobId=${labChat.jobId}`)
+  await page.goto(`/?agentId=${studio.agentId}&jobId=${labChat.jobId}`)
   await expect(header).toContainText('E2E Lab Conversation')
-  await switchWorkspace(studio.workspaceId)
+  await expect(page.getByTestId('agent-footer')).toHaveAttribute('data-agent-id', lab.agentId)
+  await expect(page).toHaveURL(url => url.searchParams.get('jobId') === labChat.jobId && !url.searchParams.has('agentId'))
+  await switchAgent(studio.agentId)
   await expect(header).toContainText('E2E Studio Conversation')
-  await switchWorkspace(lab.workspaceId)
+  await switchAgent(lab.agentId)
   await expect(header).toContainText('E2E Lab Conversation')
 
   const creates: string[] = []
@@ -616,7 +677,7 @@ test('home resumes the last opened conversation in each workspace', async ({ pag
     if (req.method() === 'POST' && new URL(req.url()).pathname === '/api/v1/job/create') creates.push(req.url())
   })
   await page.getByRole('button', { name: 'New Chat', exact: true }).click()
-  await expect(page).toHaveURL(url => url.searchParams.get('workspaceId') === lab.workspaceId
+  await expect(page).toHaveURL(url => url.searchParams.get('agentId') === lab.agentId
     && url.searchParams.get('view') === 'newConversation' && !url.searchParams.has('jobId'))
   const provider = page.getByRole('button', { name: 'Select AI Provider', exact: true })
   await provider.click()
@@ -633,7 +694,7 @@ test('home resumes the last opened conversation in each workspace', async ({ pag
 
   const deleted = await request.delete(`/api/v1/job/${labChat.jobId}`, { headers: labChat.headers })
   expect(deleted.ok(), await deleted.text()).toBeTruthy()
-  await page.goto('/')
+  await page.goto(`/?agentId=${lab.agentId}`)
   await expect(page.getByTestId('job-missing-notice')).toContainText('HTTP 404')
   await expectHomeReady(page)
   await page.reload()
@@ -641,11 +702,11 @@ test('home resumes the last opened conversation in each workspace', async ({ pag
   await expect(page.getByTestId('job-missing-notice')).toHaveCount(0)
 })
 
-test('workspace link loads a Session when the browser has no conversation history', async ({ page, request }) => {
-  const stale = await createInteractiveJob(request, 'ws-1', 'E2E Deleted Home Conversation')
-  const template = { workspaceId: 'ws-1', mode: 'interactive', sessionCount: 1 }
+test('agent link loads a Session when the browser has no conversation history', async ({ page, request }) => {
+  const stale = await createInteractiveJob(request, 'agent-1', 'E2E Deleted Home Conversation')
+  const template = { agentId: 'agent-1', mode: 'interactive', sessionCount: 1 }
   const latest = { ...template, id: e2ePagedHistoryJobID, updatedAt: 100 }
-  await page.route(url => url.pathname === '/api/v1/job/list' && url.searchParams.get('workspaceId') === 'ws-1', route => {
+  await page.route(url => url.pathname === '/api/v1/job/list' && url.searchParams.get('agentId') === 'agent-1', route => {
     expect(route.request().url()).toContain('excludeScheduled=true')
     const cursor = new URL(route.request().url()).searchParams.get('cursor')
     return route.fulfill({ json: cursor === 'next-page' ? { jobs: [latest] } : {
@@ -660,16 +721,16 @@ test('workspace link loads a Session when the browser has no conversation histor
     } })
   })
 
-  const workspaceLink = '/?workspaceId=ws-1'
+  const agentLink = '/?agentId=agent-1'
   const chat = page.getByTestId('job-chat')
-  await openAppWithAuth(page, workspaceLink)
+  await openAppWithAuth(page, '/?workspaceId=ws-1')
   await expect(chat).toHaveAttribute('data-job-id', latest.id)
   await expect(page.getByText(e2ePagedHistoryLastAnswer, { exact: true })).toBeVisible()
 
-  // Older clients used this same workspace URL for the empty composer.
+  // Older clients used this same agent URL for the empty composer.
   await page.getByRole('button', { name: 'Back to home' }).click()
   await expectHomeReady(page)
-  await page.evaluate(link => history.replaceState({ newConversation: true }, '', link), workspaceLink)
+  await page.evaluate(link => history.replaceState({ newConversation: true }, '', link), agentLink)
   await page.reload()
   await expect(page.getByText(e2ePagedHistoryLastAnswer, { exact: true })).toBeVisible()
 
@@ -678,18 +739,30 @@ test('workspace link loads a Session when the browser has no conversation histor
   await page.evaluate(link => {
     history.replaceState({ newConversation: true }, '', link)
     history.pushState({}, '', link + '&view=newConversation')
-  }, workspaceLink)
+  }, agentLink)
   await page.goBack()
   await expect(chat).toHaveAttribute('data-job-id', latest.id)
   await expect(page.getByText(e2ePagedHistoryLastAnswer, { exact: true })).toBeVisible()
 
-  await page.goto(`${workspaceLink}&jobId=${stale.jobId}`)
+  await page.goto(`${agentLink}&jobId=${stale.jobId}`)
   await expect(page.getByTestId('job-chat-header')).toContainText('E2E Deleted Home Conversation')
   const deleted = await request.delete(`/api/v1/job/${stale.jobId}`, { headers: stale.headers })
   expect(deleted.ok(), await deleted.text()).toBeTruthy()
-  await page.goto(workspaceLink)
+  await page.goto(agentLink)
   await expect(page.getByTestId('job-missing-notice')).toContainText('HTTP 404')
   await expect(chat).toHaveAttribute('data-job-id', latest.id)
+  await expect(page.getByText(e2ePagedHistoryLastAnswer, { exact: true })).toBeVisible()
+
+  await page.goto(`/?workspaceId=ws-1&jobId=${latest.id}&sessionId=${e2ePagedHistorySessionID}`)
+  await expect(page).toHaveURL(url => url.searchParams.get('jobId') === latest.id &&
+    url.searchParams.get('sessionId') === e2ePagedHistorySessionID && !url.searchParams.has('agentId') && !url.searchParams.has('workspaceId'))
+  await expect(page.getByText(e2ePagedHistoryLastAnswer, { exact: true })).toBeVisible()
+
+  await page.context().clearCookies()
+  await page.goto(`/?workspaceId=ws-1&jobId=${latest.id}&shareToken=${e2ePagedHistoryShareToken}`)
+  await expect(page).toHaveURL(url => url.searchParams.get('shareToken') === e2ePagedHistoryShareToken &&
+    url.searchParams.get('jobId') === latest.id && !url.searchParams.has('workspaceId'))
+  await expect(page.getByText('From Main Agent', { exact: true })).toBeVisible()
   await expect(page.getByText(e2ePagedHistoryLastAnswer, { exact: true })).toBeVisible()
 })
 
@@ -699,7 +772,7 @@ test('startup load backfills legacy job FirstModelID into job list summaries', a
   const detail = await getJobSnapshot(request, e2eLegacyFirstModelJobID, headers)
   expect(detail.firstModelId).toBe(e2eLegacyFirstModelID)
 
-  const listRes = await request.get('/api/v1/job/list?workspaceId=ws-1&limit=100', { headers })
+  const listRes = await request.get('/api/v1/job/list?agentId=agent-1&limit=100', { headers })
   expect(listRes.ok(), `job list failed: ${listRes.status()} ${await listRes.text()}`).toBeTruthy()
   const list = await listRes.json()
   const summary = (list.jobs as Array<{ id: string; modelId?: string; sessionCount?: number }>)
@@ -719,7 +792,7 @@ test('startup load reconciles interrupted running jobs and persists the repair',
 
   const { localMemory } = await getE2ERunInfo()
   const raw = await fs.readFile(
-    path.join(localMemory, 'quartet', 'data', 'workspaces', 'ws-1', 'jobs', e2eInterruptedRunningJobID, '.meta', 'job.json'),
+    path.join(localMemory, 'quartet', 'data', 'jobs', e2eInterruptedRunningJobID, '.meta', 'job.json'),
     'utf8',
   )
   const persisted = JSON.parse(raw)
@@ -729,9 +802,9 @@ test('startup load reconciles interrupted running jobs and persists the repair',
 
 test('home job history rename persists through the real API', async ({ page, request }) => {
   const headers = e2eAuthHeaders()
-  const job = await createInteractiveJob(request, 'ws-1', 'E2E Rename Source')
+  const job = await createInteractiveJob(request, 'agent-1', 'E2E Rename Source')
 
-  await openAppWithAuth(page, '/?workspaceId=ws-1')
+  await openAppWithAuth(page, '/?agentId=agent-1')
   await showNewConversation(page)
   await page.getByTestId('task-list-button').click()
   const item = page.locator(`[data-testid="home-job-history-row"][data-job-id="${job.jobId}"]`)
@@ -747,7 +820,7 @@ test('home job history rename persists through the real API', async ({ page, req
   await renameInput.press('Enter')
   await expect(page.getByTestId('job-chat-header')).toContainText(renamedTitle)
 
-  const listRes = await request.get('/api/v1/job/list?workspaceId=ws-1&limit=10', { headers })
+  const listRes = await request.get('/api/v1/job/list?agentId=agent-1&limit=10', { headers })
   expect(listRes.ok()).toBeTruthy()
   const list = await listRes.json()
   expect(list.jobs.find((j: { id: string }) => j.id === job.jobId)?.title).toBe(renamedTitle)
@@ -764,9 +837,9 @@ test('home job history rename persists through the real API', async ({ page, req
 
 test('job list ETag changes after list-affecting mutations', async ({ request }) => {
   const headers = e2eAuthHeaders()
-  const job = await createInteractiveJob(request, 'ws-1', 'E2E List Version Source')
+  const job = await createInteractiveJob(request, 'agent-1', 'E2E List Version Source')
 
-  const firstList = await request.get('/api/v1/job/list?workspaceId=ws-1&limit=25', { headers })
+  const firstList = await request.get('/api/v1/job/list?agentId=agent-1&limit=25', { headers })
   expect(firstList.ok(), `initial job list failed: ${firstList.status()} ${await firstList.text()}`).toBeTruthy()
   const firstETag = firstList.headers()['etag']
   expect(firstETag).toBeTruthy()
@@ -774,7 +847,7 @@ test('job list ETag changes after list-affecting mutations', async ({ request })
   const firstVersion = firstBody.version as number
   expect(firstBody.jobs.find((j: { id: string }) => j.id === job.jobId)?.title).toBe('E2E List Version Source')
 
-  const cachedList = await request.get('/api/v1/job/list?workspaceId=ws-1&limit=25', {
+  const cachedList = await request.get('/api/v1/job/list?agentId=agent-1&limit=25', {
     headers: { ...headers, 'If-None-Match': firstETag },
   })
   expect(cachedList.status()).toBe(304)
@@ -783,7 +856,7 @@ test('job list ETag changes after list-affecting mutations', async ({ request })
   const renameRes = await request.put(`/api/v1/job/${job.jobId}/title`, { headers, data: { title: renamedTitle } })
   expect(renameRes.ok(), `rename failed: ${renameRes.status()} ${await renameRes.text()}`).toBeTruthy()
 
-  const staleCachedList = await request.get('/api/v1/job/list?workspaceId=ws-1&limit=25', {
+  const staleCachedList = await request.get('/api/v1/job/list?agentId=agent-1&limit=25', {
     headers: { ...headers, 'If-None-Match': firstETag },
   })
   expect(staleCachedList.ok(), `stale ETag should revalidate: ${staleCachedList.status()} ${await staleCachedList.text()}`).toBeTruthy()
@@ -794,7 +867,7 @@ test('job list ETag changes after list-affecting mutations', async ({ request })
   expect(secondBody.version).toBeGreaterThan(firstVersion)
   expect(secondBody.jobs.find((j: { id: string }) => j.id === job.jobId)?.title).toBe(renamedTitle)
 
-  const freshCachedList = await request.get('/api/v1/job/list?workspaceId=ws-1&limit=25', {
+  const freshCachedList = await request.get('/api/v1/job/list?agentId=agent-1&limit=25', {
     headers: { ...headers, 'If-None-Match': secondETag },
   })
   expect(freshCachedList.status()).toBe(304)
@@ -805,9 +878,9 @@ test('pinning a job updates UpdatedAt and invalidates the real job list cache', 
   const { localMemory } = await getE2ERunInfo()
   const workdir = path.join(localMemory, `e2e-pin-api-${Date.now()}`)
   await fs.mkdir(workdir, { recursive: true })
-  const workspace = await createWorkspace(request, 'E2E Pin API Workspace', workdir)
-  const job = await createInteractiveJob(request, workspace.workspaceId, 'E2E Pin API Target')
-  const listURL = `/api/v1/job/list?workspaceId=${encodeURIComponent(workspace.workspaceId)}&limit=100`
+  const agent = await createAgent(request, 'E2E Pin API Agent', workdir)
+  const job = await createInteractiveJob(request, agent.agentId, 'E2E Pin API Target')
+  const listURL = `/api/v1/job/list?agentId=${encodeURIComponent(agent.agentId)}&limit=100`
 
   const firstList = await request.get(listURL, { headers })
   expect(firstList.ok(), `initial job list failed: ${firstList.status()} ${await firstList.text()}`).toBeTruthy()
@@ -830,7 +903,7 @@ test('pinning a job updates UpdatedAt and invalidates the real job list cache', 
   expect(staleCachedList.ok(), `pin should invalidate list ETag: ${staleCachedList.status()} ${await staleCachedList.text()}`).toBeTruthy()
   expect(staleCachedList.headers()['etag']).not.toBe(firstETag)
 
-  const afterPin = await getJobSummaryFromList(request, workspace.workspaceId, job.jobId, headers)
+  const afterPin = await getJobSummaryFromList(request, agent.agentId, job.jobId, headers)
   expect(afterPin.pinnedAt).toBe(pinBody.pinnedAt)
   expect(afterPin.updatedAt).toBe(pinBody.updatedAt)
 
@@ -842,7 +915,7 @@ test('pinning a job updates UpdatedAt and invalidates the real job list cache', 
   expect(unpinBody.pinnedAt).toBe(0)
   expect(unpinBody.updatedAt).toBeGreaterThan(afterPin.updatedAt)
 
-  const afterUnpin = await getJobSummaryFromList(request, workspace.workspaceId, job.jobId, headers)
+  const afterUnpin = await getJobSummaryFromList(request, agent.agentId, job.jobId, headers)
   expect(afterUnpin.pinnedAt || 0).toBe(0)
   expect(afterUnpin.updatedAt).toBe(unpinBody.updatedAt)
 })
@@ -851,10 +924,10 @@ test('home job history uses pin response UpdatedAt when a job is unpinned', asyn
   const { localMemory } = await getE2ERunInfo()
   const workdir = path.join(localMemory, `e2e-pin-ui-${Date.now()}`)
   await fs.mkdir(workdir, { recursive: true })
-  const workspace = await createWorkspace(request, 'E2E Pin UI Workspace', workdir)
-  const older = await createInteractiveJob(request, workspace.workspaceId, 'E2E Pin UI Older')
+  const agent = await createAgent(request, 'E2E Pin UI Agent', workdir)
+  const older = await createInteractiveJob(request, agent.agentId, 'E2E Pin UI Older')
   await waitForTimestampTick()
-  const newer = await createInteractiveJob(request, workspace.workspaceId, 'E2E Pin UI Newer')
+  const newer = await createInteractiveJob(request, agent.agentId, 'E2E Pin UI Newer')
 
   const allowedJobIds = new Set([older.jobId, newer.jobId])
   await page.route('**/api/v1/job/list**', async (route) => {
@@ -901,17 +974,17 @@ test('home job history uses pin response UpdatedAt when a job is unpinned', asyn
   await expect(olderRow).toHaveAttribute('data-pinned', 'false')
   await expect.poll(rowIds).toEqual([older.jobId, newer.jobId])
 
-  const afterUnpin = await getJobSummaryFromList(request, workspace.workspaceId, older.jobId, older.headers)
-  const untouchedNewer = await getJobSummaryFromList(request, workspace.workspaceId, newer.jobId, newer.headers)
+  const afterUnpin = await getJobSummaryFromList(request, agent.agentId, older.jobId, older.headers)
+  const untouchedNewer = await getJobSummaryFromList(request, agent.agentId, newer.jobId, newer.headers)
   expect(afterUnpin.updatedAt).toBeGreaterThan(untouchedNewer.updatedAt)
 })
 
 test('home job history delete requires confirmation and persists removal', async ({ page, request }) => {
   const headers = e2eAuthHeaders()
-  const keep = await createInteractiveJob(request, 'ws-1', 'E2E Delete Keep')
-  const remove = await createInteractiveJob(request, 'ws-1', 'E2E Delete Target')
+  const keep = await createInteractiveJob(request, 'agent-1', 'E2E Delete Keep')
+  const remove = await createInteractiveJob(request, 'agent-1', 'E2E Delete Target')
 
-  await openAppWithAuth(page, '/?workspaceId=ws-1')
+  await openAppWithAuth(page, '/?agentId=agent-1')
   await showNewConversation(page)
   await page.getByTestId('task-list-button').click()
   await expect(page.getByTestId('home-job-history')).toBeVisible()
@@ -934,19 +1007,19 @@ test('home job history delete requires confirmation and persists removal', async
   await expect(deleteItem).toHaveCount(0)
   await expect(page.locator(`[data-testid="home-job-history-row"][data-job-id="${keep.jobId}"]`)).toBeVisible()
 
-  const listRes = await request.get('/api/v1/job/list?workspaceId=ws-1&limit=10', { headers })
+  const listRes = await request.get('/api/v1/job/list?agentId=agent-1&limit=10', { headers })
   expect(listRes.ok()).toBeTruthy()
   const list = await listRes.json()
   expect(list.jobs.find((j: { id: string }) => j.id === remove.jobId)).toBeUndefined()
 
   const { localMemory } = await getE2ERunInfo()
   await expect.poll(async () => {
-    return await pathExists(path.join(localMemory, 'quartet', 'data', 'workspaces', 'ws-1', 'jobs', remove.jobId))
+    return await pathExists(path.join(localMemory, 'quartet', 'data', 'jobs', remove.jobId))
   }).toBe(false)
 })
 
 test('streams a real assistant reply through the chat UI', async ({ page }) => {
-  await openAppWithAuth(page, '/?workspaceId=ws-1')
+  await openAppWithAuth(page, '/?agentId=agent-1')
 
   await showNewConversation(page)
   const input = page.getByRole('textbox', { name: /ask anything/i })
@@ -967,7 +1040,7 @@ test('streams a real assistant reply through the chat UI', async ({ page }) => {
 
 const scheduleHeaders = e2eAuthHeaders()
 
-function validShellGraphConfig(marker: string, workspaceId: string, workdir: string): E2EGraphConfig {
+function validShellGraphConfig(marker: string, agentId: string, workdir: string): E2EGraphConfig {
   return {
     nodes: [
       { id: 'start', type: 'start', title: 'Start', layout: { x: 80, y: 160 } },
@@ -981,7 +1054,7 @@ function validShellGraphConfig(marker: string, workspaceId: string, workdir: str
     variables: {},
     disabledVars: [],
     runConfig: { concurrencyLimit: 1 },
-    workspaceId,
+    agentId,
     workdir,
   }
 }
@@ -1012,7 +1085,7 @@ test('scheduled graph workflow triggers, releases concurrency, and records missi
   const { localMemory } = await getE2ERunInfo()
   const workdir = path.join(localMemory, `e2e-graph-schedule-${Date.now()}`)
   await fs.mkdir(workdir, { recursive: true })
-  const workspace = await createWorkspace(request, 'E2E Graph Schedule Workspace', workdir)
+  const agent = await createAgent(request, 'E2E Graph Schedule Agent', workdir)
   const marker = `graph-schedule-${Date.now()}`
   const workflowNamePrefix = `E2E Graph Schedule Workflow ${Date.now()}`
 
@@ -1020,8 +1093,8 @@ test('scheduled graph workflow triggers, releases concurrency, and records missi
     headers: scheduleHeaders,
     data: {
       name: `${workflowNamePrefix} A`,
-      workspaceId: workspace.workspaceId,
-      config: validShellGraphConfig(marker, workspace.workspaceId, workdir),
+      agentId: agent.agentId,
+      config: validShellGraphConfig(marker, agent.agentId, workdir),
     },
   })
   expect(createWorkflowRes.ok(), `graph workflow create failed: ${createWorkflowRes.status()} ${await createWorkflowRes.text()}`).toBeTruthy()
@@ -1033,7 +1106,7 @@ test('scheduled graph workflow triggers, releases concurrency, and records missi
       name: `E2E Graph Schedule ${Date.now()}`,
       cronExpr: '0 0 1 1 *',
       graphWorkflowId: workflow.id,
-      workspaceId: workspace.workspaceId,
+      agentId: agent.agentId,
       enabled: false,
       maxConcurrent: 1,
     },
@@ -1094,7 +1167,7 @@ test('scheduled graph workflow triggers, releases concurrency, and records missi
   const failedSchedule = await failedScheduleRes.json()
   expect(failedSchedule.lastStatus).toBe('failed')
   expect(failedSchedule.lastRunJobID).toBeUndefined()
-  expect(failedSchedule.latestJob).toEqual({ jobId: secondJobID, executionId: secondExecutionID, workspaceId: workspace.workspaceId })
+  expect(failedSchedule.latestJob).toEqual({ jobId: secondJobID, executionId: secondExecutionID, agentId: agent.agentId })
   expect(failedSchedule.lastTriggerError).toContain(workflow.id)
   expect(failedSchedule.lastTriggerError).toContain('workflow')
   expect(failedSchedule.runCount).toBe(afterSecond.runCount + 1)
@@ -1107,8 +1180,8 @@ test('scheduled graph workflow triggers, releases concurrency, and records missi
     headers: scheduleHeaders,
     data: {
       name: `${workflowNamePrefix} B`,
-      workspaceId: workspace.workspaceId,
-      config: validShellGraphConfig(`${marker}-replacement`, workspace.workspaceId, workdir),
+      agentId: agent.agentId,
+      config: validShellGraphConfig(`${marker}-replacement`, agent.agentId, workdir),
     },
   })
   expect(replacementWorkflowRes.ok(), `replacement graph workflow create failed: ${replacementWorkflowRes.status()} ${await replacementWorkflowRes.text()}`).toBeTruthy()

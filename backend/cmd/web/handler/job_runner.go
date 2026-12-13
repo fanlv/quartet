@@ -38,7 +38,7 @@ func newJobRunner(h *Handler, j *model.Job) *jobRunnerImpl {
 	return &jobRunnerImpl{
 		h:       h,
 		workdir: j.Workdir,
-		wsID:    j.WorkspaceID,
+		wsID:    j.AgentID,
 	}
 }
 
@@ -61,38 +61,10 @@ func (r *jobRunnerImpl) PrepareAcceptedMessage(ctx context.Context, jobID string
 }
 
 func (r *jobRunnerImpl) InitSession(ctx context.Context, jobID string, overrides *model.SessionOverrides) (string, error) {
-	var aiProviderType string
-	var modelID string
-	var acpMode string
-	var acpThoughtLevel string
-	var aiProviderBinding *model.AIProviderRuntimeBinding
-	if overrides != nil {
-		aiProviderType = overrides.AIProviderType
-		aiProviderBinding = overrides.AIProviderBinding
-		modelID = overrides.ModelID
-		acpMode = overrides.ACPMode
-		acpThoughtLevel = overrides.ACPThoughtLevel
-	}
-
-	s, err := r.h.createSessionWithBinding(ctx, modelID, aiProviderType, r.workdir, r.wsID, jobID, aiProviderBinding)
+	s, err := r.h.createSession(ctx, overrides, r.workdir, r.wsID, jobID)
 	if err != nil {
 		r.ReleasePreparedExecution()
 		return "", err
-	}
-	if acpMode != "" || acpThoughtLevel != "" {
-		ss, err := r.h.getOrCreateSessionService(r.wsID, jobID)
-		if err == nil {
-			if acpMode != "" {
-				if err := ss.UpdateACPMode(s.ID, acpMode); err != nil {
-					logger.Errorf(ctx, "[InitSession] save session ACP mode failed: %v, sessionId=%s", err, s.ID)
-				}
-			}
-			if acpThoughtLevel != "" {
-				if err := ss.UpdateACPThoughtLevel(s.ID, acpThoughtLevel); err != nil {
-					logger.Errorf(ctx, "[InitSession] save session ACP thought_level failed: %v, sessionId=%s", err, s.ID)
-				}
-			}
-		}
 	}
 	return s.ID, nil
 }
@@ -130,7 +102,7 @@ func (r *jobRunnerImpl) BeginShellSession(ctx context.Context, jobID, script str
 	// Shell sessions are plain transcripts with no live AI Provider behind them; type
 	// them with a dedicated marker so history loads/renders through the standard
 	// session path without matching any live ACP AI Provider selector on the frontend.
-	s, err := r.h.createSession(ctx, "", shellSessionType, r.workdir, r.wsID, jobID)
+	s, err := r.h.createSession(ctx, &model.SessionOverrides{AIProviderType: shellSessionType}, r.workdir, r.wsID, jobID)
 	if err != nil {
 		return "", err
 	}

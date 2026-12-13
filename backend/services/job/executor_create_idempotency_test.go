@@ -20,8 +20,8 @@ func newCreateIdempotencyJob(clientMessageID, payloadHash string) *model.Job {
 		UpdatedAt:               createdAt,
 		Status:                  model.JobStatusPending,
 		Mode:                    model.JobModeInteractive,
-		WorkspaceID:             "",
-		Workdir:                 "/workspace",
+		AgentID:                 "",
+		Workdir:                 "/agent",
 		CreationClientMessageID: clientMessageID,
 		CreationPayloadHash:     payloadHash,
 	}

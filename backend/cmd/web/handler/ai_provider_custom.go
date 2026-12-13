@@ -736,11 +736,6 @@ func (h *Handler) DeleteCustomAIProvider(ctx context.Context, c *app.RequestCont
 		httputil.InternalErrorLog(ctx, c, "aiProvider.custom.clear-settings", err)
 		return
 	}
-	if err := h.workspaceService.ClearAIProviderDefaults(aiProviderID); err != nil {
-		h.recordAIProviderDeleteError(ctx, aiProviderID, err)
-		httputil.InternalErrorLog(ctx, c, "aiProvider.custom.clear-workspace-defaults", err)
-		return
-	}
 	if err := h.acpProbeCache.InvalidateAIProviderAndPersist(ctx, aiProviderID); err != nil {
 		h.recordAIProviderDeleteError(ctx, aiProviderID, err)
 		httputil.InternalErrorLog(ctx, c, "aiProvider.custom.persist-cleared-cache", err)
@@ -988,11 +983,6 @@ func (h *Handler) reconcileOrphanedAIProviderSettings(ctx context.Context) error
 			return fmt.Errorf("clear orphaned AI Provider settings for AIProviderID %q failed: %w", aiProviderID, err)
 		}
 	}
-	for aiProviderID := range retired {
-		if err := h.workspaceService.ClearAIProviderDefaults(aiProviderID); err != nil {
-			return err
-		}
-	}
 	return nil
 }
 
@@ -1033,11 +1023,6 @@ func (h *Handler) reconcileDeletingAIProviders(ctx context.Context) {
 		}
 		endDelete, _ := h.aiProviderExecutions.beginDelete(aiProvider.AIProviderID)
 		if err := h.settingsService.ClearAIProviderSettings(aiProvider.AIProviderID); err != nil {
-			h.recordAIProviderDeleteError(ctx, aiProvider.AIProviderID, err)
-			endDelete(true)
-			continue
-		}
-		if err := h.workspaceService.ClearAIProviderDefaults(aiProvider.AIProviderID); err != nil {
 			h.recordAIProviderDeleteError(ctx, aiProvider.AIProviderID, err)
 			endDelete(true)
 			continue

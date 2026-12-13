@@ -70,11 +70,11 @@ type lifecycleFailOnceDeleteRepo struct {
 
 type lifecyclePartialDeleteRepo struct {
 	repository.GraphRunRepo
-	workspaceID string
-	jobID       string
-	deleteErr   error
-	mu          sync.Mutex
-	calls       int
+	agentID   string
+	jobID     string
+	deleteErr error
+	mu        sync.Mutex
+	calls     int
 }
 
 func (r *lifecyclePartialDeleteRepo) DeleteRun(ctx context.Context, runID string) error {
@@ -83,7 +83,7 @@ func (r *lifecyclePartialDeleteRepo) DeleteRun(ctx context.Context, runID string
 	call := r.calls
 	r.mu.Unlock()
 	if call == 1 {
-		if err := os.Remove(typepath.GraphRunFile(r.workspaceID, r.jobID)); err != nil {
+		if err := os.Remove(typepath.GraphRunFile(r.jobID)); err != nil {
 			return err
 		}
 		return r.deleteErr
@@ -225,7 +225,7 @@ func lifecycleFailedRun(t *testing.T, svc *serviceImpl, jobID string) *model.Gra
 	}
 	runner := newCountingRunner()
 	runner.failNode["do p"] = true
-	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{JobID: jobID, Config: &cfg}, runner, nil)
+	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{AgentID: "agent-1", JobID: jobID, Config: &cfg}, runner, nil)
 	if err != nil {
 		t.Fatalf("StartRun failed: %v", err)
 	}
@@ -320,7 +320,7 @@ func TestDeleteRunWinsAgainstSchedulerlessStopCommit(t *testing.T) {
 	}
 	svc := api.(*serviceImpl)
 	run := &model.GraphRun{
-		ID: model.NewGraphRunID(), JobID: "job-orphan-stop-delete", WorkspaceID: "ws-1",
+		ID: model.NewGraphRunID(), JobID: "job-orphan-stop-delete", AgentID: "agent-1",
 		Status: model.GraphRunStatusPending, Progress: &model.GraphProgress{}, Resume: &model.GraphResumeState{},
 		CreatedAt: time.Now(), UpdatedAt: time.Now(),
 	}
@@ -360,7 +360,7 @@ func TestDeleteRunWinsAgainstPreparedStaticVersionCommit(t *testing.T) {
 	// Use a fresh static run with no frozen instances so adding an AI Provider node is
 	// a legal edit that reaches snapshot resolution.
 	staticRun := &model.GraphRun{
-		ID: model.NewGraphRunID(), JobID: "job-static-version-delete", WorkspaceID: "ws-1",
+		ID: model.NewGraphRunID(), JobID: "job-static-version-delete", AgentID: "agent-1",
 		Status: model.GraphRunStatusStopped, Progress: &model.GraphProgress{}, Resume: &model.GraphResumeState{},
 		CurrentVersion: 1, CreatedAt: time.Now(), UpdatedAt: time.Now(),
 	}
@@ -394,7 +394,7 @@ func TestDeleteRunWinsAgainstPreparedStaticVersionCommit(t *testing.T) {
 	if err := svc.DeleteRun(context.Background(), staticRun.ID, nil); err != nil {
 		t.Fatalf("DeleteRun failed: %v", err)
 	}
-	jobDir := typepath.LocalJobDirInWorkspace(stale.WorkspaceID, stale.JobID)
+	jobDir := typepath.LocalJobDir(stale.JobID)
 	if err := os.RemoveAll(jobDir); err != nil {
 		t.Fatal(err)
 	}
@@ -402,7 +402,7 @@ func TestDeleteRunWinsAgainstPreparedStaticVersionCommit(t *testing.T) {
 	if err := <-updateDone; !errors.Is(err, ErrGraphRunNotFound) {
 		t.Fatalf("UpdateRunVersion error = %v, want ErrGraphRunNotFound", err)
 	}
-	if _, err := os.Stat(typepath.GraphRunFile(stale.WorkspaceID, stale.JobID)); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(typepath.GraphRunFile(stale.JobID)); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("deleted run file was recreated: %v", err)
 	}
 	if _, err := os.Stat(jobDir); !errors.Is(err, os.ErrNotExist) {
@@ -418,7 +418,7 @@ func TestDeleteRun_ArtifactFailureKeepsLinkAndRetryState(t *testing.T) {
 	}
 	svc := api.(*serviceImpl)
 	run := &model.GraphRun{
-		ID: model.NewGraphRunID(), JobID: "job-artifact-retry", WorkspaceID: "ws-1",
+		ID: model.NewGraphRunID(), JobID: "job-artifact-retry", AgentID: "agent-1",
 		Status: model.GraphRunStatusStopped, Progress: &model.GraphProgress{}, Resume: &model.GraphResumeState{},
 		CreatedAt: time.Now(), UpdatedAt: time.Now(),
 	}
@@ -468,7 +468,7 @@ func TestDeleteRun_RetryFinishesPartiallyDeletedArtifactsBeforeUnlink(t *testing
 	}
 	svc := api.(*serviceImpl)
 	run := &model.GraphRun{
-		ID: model.NewGraphRunID(), JobID: "job-partial-artifact-retry", WorkspaceID: "ws-1",
+		ID: model.NewGraphRunID(), JobID: "job-partial-artifact-retry", AgentID: "agent-1",
 		Status: model.GraphRunStatusStopped, Progress: &model.GraphProgress{}, Resume: &model.GraphResumeState{},
 		CreatedAt: time.Now(), UpdatedAt: time.Now(),
 	}
@@ -480,7 +480,7 @@ func TestDeleteRun_RetryFinishesPartiallyDeletedArtifactsBeforeUnlink(t *testing
 	}
 	wantErr := errors.New("forced partial graph delete failure")
 	repo := &lifecyclePartialDeleteRepo{
-		GraphRunRepo: svc.runRepo, workspaceID: run.WorkspaceID, jobID: run.JobID, deleteErr: wantErr,
+		GraphRunRepo: svc.runRepo, agentID: run.AgentID, jobID: run.JobID, deleteErr: wantErr,
 	}
 	svc.runRepo = repo
 	sink := &retryableUnlinkSink{}
@@ -491,7 +491,7 @@ func TestDeleteRun_RetryFinishesPartiallyDeletedArtifactsBeforeUnlink(t *testing
 	if sink.calls != 0 {
 		t.Fatalf("unlink calls after partial artifact failure = %d, want 0", sink.calls)
 	}
-	if _, err := os.Stat(typepath.GraphRunFile(run.WorkspaceID, run.JobID)); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(typepath.GraphRunFile(run.JobID)); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("fixture did not remove run.json: %v", err)
 	}
 
@@ -504,7 +504,7 @@ func TestDeleteRun_RetryFinishesPartiallyDeletedArtifactsBeforeUnlink(t *testing
 	if repo.calls != 2 {
 		t.Fatalf("artifact delete calls = %d, want 2", repo.calls)
 	}
-	if _, err := os.Stat(typepath.GraphRunDir(run.WorkspaceID, run.JobID)); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(typepath.GraphRunDir(run.JobID)); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("partial graph artifacts survived retry: %v", err)
 	}
 }
@@ -518,7 +518,7 @@ func TestOrdinaryControlsRejectPersistedTerminalWithLiveHandle(t *testing.T) {
 	svc := api.(*serviceImpl)
 	sink := &lifecycleTerminalGateSink{terminalEntered: make(chan struct{}), releaseTerminal: make(chan struct{})}
 	cfg := linearShellCfg(t)
-	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{JobID: "job-terminal-control", Config: &cfg}, stubGraphRunner{}, sink)
+	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{AgentID: "agent-1", JobID: "job-terminal-control", Config: &cfg}, stubGraphRunner{}, sink)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -567,7 +567,7 @@ func TestQueuedVersionUpdateReturnsWhenDestructiveStopRetiresGeneration(t *testi
 		},
 		Edges: []model.GraphEdge{edge("s_p", "s", "p"), edge("p_e", "p", "e")},
 	}
-	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{JobID: "job-update-stop", Config: &cfg}, stubGraphRunner{}, sink)
+	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{AgentID: "agent-1", JobID: "job-update-stop", Config: &cfg}, stubGraphRunner{}, sink)
 	if err != nil {
 		t.Fatal(err)
 	}

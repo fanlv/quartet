@@ -64,7 +64,6 @@ const (
 
 type GraphWorkflow struct {
 	ID          string            `json:"id"`
-	WorkspaceID string            `json:"workspaceId,omitempty"`
 	Name        string            `json:"name"`
 	Description string            `json:"description,omitempty"`
 	Type        GraphWorkflowType `json:"type,omitempty"`
@@ -81,7 +80,6 @@ type GraphConfig struct {
 	DisabledVars []string          `json:"disabledVars,omitempty"`
 	Canvas       GraphCanvasState  `json:"canvas,omitempty"`
 	RunConfig    GraphRunConfig    `json:"runConfig,omitempty"`
-	WorkspaceID  string            `json:"workspaceId,omitempty"`
 	Workdir      string            `json:"workdir,omitempty"`
 }
 
@@ -96,8 +94,10 @@ type GraphNode struct {
 }
 
 type GraphNodeConfig struct {
-	Script             string               `json:"script,omitempty"`
-	Prompt             string               `json:"prompt,omitempty"`
+	Script  string `json:"script,omitempty"`
+	Prompt  string `json:"prompt,omitempty"`
+	AgentID string `json:"agentId,omitempty"`
+	// The provider fields preserve workflows saved before nodes could select an Agent.
 	AIProviderType     string               `json:"aiProviderType,omitempty"`
 	ModelID            string               `json:"modelId,omitempty"`
 	ACPMode            string               `json:"acpMode,omitempty"`
@@ -185,7 +185,7 @@ type GraphRun struct {
 	ID             string             `json:"id"`
 	WorkflowID     string             `json:"workflowId,omitempty"`
 	JobID          string             `json:"jobId"`
-	WorkspaceID    string             `json:"workspaceId,omitempty"`
+	AgentID        string             `json:"agentId,omitempty"`
 	Status         GraphRunStatus     `json:"status"`
 	BaseSnapshot   GraphRunSnapshot   `json:"baseSnapshot"`
 	Versions       []GraphRunVersion  `json:"versions,omitempty"`
@@ -225,14 +225,16 @@ type GraphRunSnapshot struct {
 }
 
 type GraphAIProviderSnapshot struct {
-	AIProviderType  string                      `json:"aiProviderType"`
-	AIProviderID    string                      `json:"aiProviderId,omitempty"`
-	Revision        string                      `json:"revision,omitempty"`
-	RuntimeKey      string                      `json:"runtimeKey,omitempty"`
-	Definition      AIProviderRuntimeDefinition `json:"definition,omitempty"`
-	ModelID         string                      `json:"modelId,omitempty"`
-	ACPMode         string                      `json:"acpMode,omitempty"`
-	ACPThoughtLevel string                      `json:"acpThoughtLevel,omitempty"`
+	AgentID                string                      `json:"agentId,omitempty"`
+	AgentInstructionsAsset string                      `json:"agentInstructionsAsset,omitempty"`
+	AIProviderType         string                      `json:"aiProviderType"`
+	AIProviderID           string                      `json:"aiProviderId,omitempty"`
+	Revision               string                      `json:"revision,omitempty"`
+	RuntimeKey             string                      `json:"runtimeKey,omitempty"`
+	Definition             AIProviderRuntimeDefinition `json:"definition,omitempty"`
+	ModelID                string                      `json:"modelId,omitempty"`
+	ACPMode                string                      `json:"acpMode,omitempty"`
+	ACPThoughtLevel        string                      `json:"acpThoughtLevel,omitempty"`
 }
 
 type GraphRunVersion struct {
@@ -456,14 +458,12 @@ type CreateGraphWorkflowRequest struct {
 	Name        string            `json:"name"`
 	Description string            `json:"description,omitempty"`
 	Type        GraphWorkflowType `json:"type,omitempty"`
-	WorkspaceID string            `json:"workspaceId,omitempty"`
 	Config      GraphConfig       `json:"config"`
 }
 
 type UpdateGraphWorkflowRequest struct {
 	Name        *string      `json:"name,omitempty"`
 	Description *string      `json:"description,omitempty"`
-	WorkspaceID *string      `json:"workspaceId,omitempty"`
 	Config      *GraphConfig `json:"config,omitempty"`
 	UpdatedAt   *time.Time   `json:"updatedAt,omitempty"`
 }
@@ -485,7 +485,7 @@ type StartGraphRunRequest struct {
 	// new value after changing any launch input.
 	ClientMessageID string       `json:"clientMessageId,omitempty"`
 	JobID           string       `json:"jobId,omitempty"`
-	WorkspaceID     string       `json:"workspaceId,omitempty"`
+	AgentID         string       `json:"agentId,omitempty"`
 	Workdir         string       `json:"workdir,omitempty"`
 	Config          *GraphConfig `json:"config,omitempty"`
 }
@@ -511,7 +511,6 @@ type GraphListWorkflowsResponse struct {
 
 type GraphWorkflowSummary struct {
 	ID          string            `json:"id"`
-	WorkspaceID string            `json:"workspaceId,omitempty"`
 	Name        string            `json:"name"`
 	Description string            `json:"description,omitempty"`
 	Type        GraphWorkflowType `json:"type,omitempty"`

@@ -12,17 +12,14 @@ import (
 	"sync"
 	"time"
 
-	"github.com/fanlv/quartet/backend/pkg/fileserver"
-	fsmodel "github.com/fanlv/quartet/backend/pkg/fileserver/model"
 	"github.com/fanlv/quartet/backend/pkg/logger"
 	"github.com/fanlv/quartet/backend/repository"
+	"github.com/fanlv/quartet/backend/services/agent"
 	"github.com/fanlv/quartet/backend/services/aiprovider/catalog"
 	jobsvc "github.com/fanlv/quartet/backend/services/job"
 	"github.com/fanlv/quartet/backend/services/usagestats"
-	workspacesvc "github.com/fanlv/quartet/backend/services/workspace"
 	"github.com/fanlv/quartet/backend/types/agui"
 	"github.com/fanlv/quartet/backend/types/chatmessage"
-	"github.com/fanlv/quartet/backend/types/consts"
 	"github.com/fanlv/quartet/backend/types/model"
 )
 
@@ -54,22 +51,6 @@ func (e *ValidationError) Error() string {
 
 func (e *ValidationError) Is(target error) bool { return target == ErrInvalidGraphConfig }
 
-func normalizeWorkflowWorkspace(wf *model.GraphWorkflow, fallback string) {
-	if wf == nil {
-		return
-	}
-	wsID := workflowWorkspaceID(wf, fallback)
-	wf.WorkspaceID = wsID
-	wf.Config.WorkspaceID = wsID
-}
-
-func workflowWorkspaceID(wf *model.GraphWorkflow, fallback string) string {
-	if wf == nil {
-		return fallback
-	}
-	return firstNonEmpty(wf.WorkspaceID, wf.Config.WorkspaceID, fallback)
-}
-
 // Service exposes Graph workflow config management. Runtime concerns (GraphRun
 // execution, scheduling, sessions) live in other modules.
 type Service interface {
@@ -78,11 +59,12 @@ type Service interface {
 	ListWorkflows(ctx context.Context) ([]*model.GraphWorkflow, []model.GraphWorkflowWarning, error)
 	UpdateWorkflow(ctx context.Context, id string, req *model.UpdateGraphWorkflowRequest) (*model.GraphWorkflow, error)
 	DeleteWorkflow(ctx context.Context, id string, expectedUpdatedAt *time.Time) error
-	CreateRunJob(ctx context.Context, req *model.StartGraphRunRequest, jobs jobsvc.Service, workspaces workspacesvc.Service) (*model.Job, error)
+	CreateRunJob(ctx context.Context, req *model.StartGraphRunRequest, jobs jobsvc.Service, agents *agent.Service) (*model.Job, error)
 	// ValidateConfig runs the full static legality check without persisting.
 	ValidateConfig(ctx context.Context, cfg *model.GraphConfig) []model.GraphValidationError
+	SetAgentService(agents *agent.Service)
 	StartRun(ctx context.Context, req *model.StartGraphRunRequest, runner Runner, jobs JobStateSink) (*model.GraphRun, error)
-	RegisterRunLocation(ctx context.Context, runID, workspaceID, jobID string) error
+	RegisterRunLocation(ctx context.Context, runID, agentID, jobID string) error
 	GetRunStatus(ctx context.Context, runID string) (*model.GraphRunStatusResponse, error)
 	ListRunEvents(ctx context.Context, runID string, startLine int, count *int) (*model.GraphRunEventsResponse, error)
 	// ListReplayEvents reads at most limit persistable structural events from
@@ -215,6 +197,7 @@ type serviceImpl struct {
 	repo                    repository.GraphWorkflowRepo
 	runRepo                 repository.GraphRunRepo
 	aiProviderCatalog       *catalog.Service
+	agents                  *agent.Service
 	transientRetryDelay     time.Duration
 	rateLimitRetryBaseDelay time.Duration
 
@@ -497,6 +480,10 @@ func sendControlToHandle(handle *runControl, sig controlSignal) error {
 	}
 }
 
+func (s *serviceImpl) SetAgentService(agents *agent.Service) {
+	s.agents = agents
+}
+
 func (s *serviceImpl) ValidateConfig(_ context.Context, cfg *model.GraphConfig) []model.GraphValidationError {
 	if cfg == nil {
 		return []model.GraphValidationError{{
@@ -504,7 +491,34 @@ func (s *serviceImpl) ValidateConfig(_ context.Context, cfg *model.GraphConfig) 
 			Message: "config is required",
 		}}
 	}
-	return validateConfig(cfg)
+	errs := validateConfig(cfg)
+	for _, node := range cfg.Nodes {
+		if !isAIProvider(node.Type) || node.Config.SessionStrategy == model.GraphSessionStrategyInherit ||
+			strings.TrimSpace(node.Config.AgentID) == "" {
+			continue
+		}
+		if _, err := s.nodeAgent(node.Config.AgentID); err != nil {
+			errs = append(errs, model.GraphValidationError{
+				Type: model.GraphValidationErrorTypeNode, NodeID: node.ID, Message: err.Error(),
+			})
+		}
+	}
+	return errs
+}
+
+func (s *serviceImpl) nodeAgent(id string) (model.AgentConfig, error) {
+	id = strings.TrimSpace(id)
+	if s.agents == nil {
+		return model.AgentConfig{}, fmt.Errorf("cannot resolve Agent %q: Agent service is unavailable", id)
+	}
+	entry, err := s.agents.Get(id)
+	if err != nil {
+		return model.AgentConfig{}, fmt.Errorf("resolve Agent %q: %w", id, err)
+	}
+	if strings.TrimSpace(entry.Config.DefaultAIProvider) == "" {
+		return model.AgentConfig{}, fmt.Errorf("Agent %q has no default AI Provider", entry.Config.Name)
+	}
+	return entry.Config, nil
 }
 
 func (s *serviceImpl) migrateWorkflowAIProviderReferences(ctx context.Context) error {
@@ -604,7 +618,7 @@ func (s *serviceImpl) normalizeWorkflowAIProviderReferences(
 	changed := false
 	for index := range config.Nodes {
 		node := &config.Nodes[index]
-		if !isAIProvider(node.Type) {
+		if !isAIProvider(node.Type) || strings.TrimSpace(node.Config.AgentID) != "" {
 			continue
 		}
 		identifier := strings.TrimSpace(node.Config.AIProviderType)
@@ -666,7 +680,7 @@ func (s *serviceImpl) CreateWorkflow(ctx context.Context, req *model.CreateGraph
 	if wfType != model.GraphWorkflowTypeUser && wfType != model.GraphWorkflowTypeCLI {
 		return nil, fmt.Errorf("%w: invalid type %q (must be %q or %q)", ErrWorkflowBadRequest, req.Type, model.GraphWorkflowTypeUser, model.GraphWorkflowTypeCLI)
 	}
-	if errs := validateConfig(&req.Config); len(errs) > 0 {
+	if errs := s.ValidateConfig(ctx, &req.Config); len(errs) > 0 {
 		return nil, &ValidationError{Errors: errs}
 	}
 	now := time.Now()
@@ -674,11 +688,8 @@ func (s *serviceImpl) CreateWorkflow(ctx context.Context, req *model.CreateGraph
 	if _, err := s.normalizeWorkflowAIProviderReferences(ctx, &config); err != nil {
 		return nil, err
 	}
-	workspaceID := firstNonEmpty(req.WorkspaceID, config.WorkspaceID)
-	config.WorkspaceID = workspaceID
 	wf := &model.GraphWorkflow{
 		ID:          model.NewGraphWorkflowID(),
-		WorkspaceID: workspaceID,
 		Name:        name,
 		Description: req.Description,
 		Type:        wfType,
@@ -686,7 +697,6 @@ func (s *serviceImpl) CreateWorkflow(ctx context.Context, req *model.CreateGraph
 		CreatedAt:   now,
 		UpdatedAt:   now,
 	}
-	normalizeWorkflowWorkspace(wf, "")
 	if err := s.repo.Save(ctx, wf); err != nil {
 		return nil, err
 	}
@@ -752,23 +762,16 @@ func (s *serviceImpl) UpdateWorkflow(ctx context.Context, id string, req *model.
 	if req.UpdatedAt != nil && !wf.UpdatedAt.Equal(*req.UpdatedAt) {
 		return nil, fmt.Errorf("%w: current updatedAt=%s, request updatedAt=%s", ErrWorkflowConflict, wf.UpdatedAt.Format(time.RFC3339Nano), req.UpdatedAt.Format(time.RFC3339Nano))
 	}
-	workspaceID := workflowWorkspaceID(wf, "")
-	if req.WorkspaceID != nil {
-		workspaceID = strings.TrimSpace(*req.WorkspaceID)
-		wf.WorkspaceID = workspaceID
-	}
 	if req.Config != nil {
-		if errs := validateConfig(req.Config); len(errs) > 0 {
+		if errs := s.ValidateConfig(ctx, req.Config); len(errs) > 0 {
 			return nil, &ValidationError{Errors: errs}
 		}
 		config := *req.Config
 		if _, err := s.normalizeWorkflowAIProviderReferences(ctx, &config); err != nil {
 			return nil, err
 		}
-		config.WorkspaceID = workspaceID
 		wf.Config = config
 	}
-	normalizeWorkflowWorkspace(wf, "")
 	// Type is a create-time, immutable library tag — UpdateGraphWorkflowRequest
 	// carries no Type, so it stays as loaded. repo.Get already normalizes an
 	// empty (legacy) type to "user"; guard once more so the persisted value is
@@ -834,7 +837,7 @@ func (s *serviceImpl) DeleteWorkflow(ctx context.Context, id string, expectedUpd
 	return nil
 }
 
-func (s *serviceImpl) CreateRunJob(ctx context.Context, req *model.StartGraphRunRequest, jobs jobsvc.Service, workspaces workspacesvc.Service) (*model.Job, error) {
+func (s *serviceImpl) CreateRunJob(ctx context.Context, req *model.StartGraphRunRequest, jobs jobsvc.Service, agents *agent.Service) (*model.Job, error) {
 	if req == nil {
 		return nil, fmt.Errorf("request is required")
 	}
@@ -847,10 +850,10 @@ func (s *serviceImpl) CreateRunJob(ctx context.Context, req *model.StartGraphRun
 		data, err := model.MarshalProviderFingerprint(struct {
 			WorkflowID        string             `json:"workflowId,omitempty"`
 			WorkflowUpdatedAt *time.Time         `json:"workflowUpdatedAt,omitempty"`
-			WorkspaceID       string             `json:"workspaceId,omitempty"`
+			AgentID           string             `json:"agentId,omitempty"`
 			Workdir           string             `json:"workdir,omitempty"`
 			Config            *model.GraphConfig `json:"config,omitempty"`
-		}{req.WorkflowID, req.WorkflowUpdatedAt, req.WorkspaceID, req.Workdir, req.Config})
+		}{req.WorkflowID, req.WorkflowUpdatedAt, req.AgentID, req.Workdir, req.Config})
 		if err != nil {
 			return nil, fmt.Errorf("hash graph run creation payload: %w", err)
 		}
@@ -861,7 +864,7 @@ func (s *serviceImpl) CreateRunJob(ctx context.Context, req *model.StartGraphRun
 			if existing.CreationClientMessageID != req.ClientMessageID || existing.CreationPayloadHash != creationPayloadHash {
 				return nil, fmt.Errorf("create graph job failed: %w: %q", jobsvc.ErrClientMessageIDConflict, req.ClientMessageID)
 			}
-			req.WorkspaceID = existing.WorkspaceID
+			req.AgentID = existing.AgentID
 			req.Workdir = existing.Workdir
 			return existing, nil
 		}
@@ -870,11 +873,12 @@ func (s *serviceImpl) CreateRunJob(ctx context.Context, req *model.StartGraphRun
 	if err != nil {
 		return nil, err
 	}
-	wsID, workdir, err := resolveGraphRunWorkspace(firstNonEmpty(req.WorkspaceID, cfg.WorkspaceID), firstNonEmpty(req.Workdir, cfg.Workdir), workspaces)
+	entry, workdir, err := resolveGraphRunAgent(req.AgentID, firstNonEmpty(req.Workdir, cfg.Workdir), agents)
 	if err != nil {
 		return nil, err
 	}
-	j := model.NewJob(workdir, wsID)
+	j := model.NewJob(workdir, entry.Config.ID)
+	j.Agent = entry.Identity()
 	j.Mode = model.JobModeGraph
 	j.Title = "Graph Run"
 	duplicate := false
@@ -891,9 +895,9 @@ func (s *serviceImpl) CreateRunJob(ctx context.Context, req *model.StartGraphRun
 			return nil, fmt.Errorf("create graph job failed: %w", err)
 		}
 	}
-	req.WorkspaceID = j.WorkspaceID
+	req.AgentID = j.AgentID
 	req.Workdir = j.Workdir
-	logger.Infof(ctx, "[graph] graph job resolved: jobId=%s workspaceId=%s workdir=%s duplicate=%t", j.ID, j.WorkspaceID, j.Workdir, duplicate)
+	logger.Infof(ctx, "[graph] graph job resolved: jobId=%s agentId=%s workdir=%s duplicate=%t", j.ID, req.AgentID, j.Workdir, duplicate)
 	return j, nil
 }
 
@@ -901,72 +905,49 @@ func isInvalidIDError(err error) bool {
 	return errors.Is(err, os.ErrInvalid) || errors.Is(err, os.ErrPermission)
 }
 
-func resolveGraphRunWorkspace(requestedWorkspaceID, requestedWorkdir string, workspaces workspacesvc.Service) (wsID, workdir string, err error) {
-	if workspaces == nil {
-		return "", "", fmt.Errorf("workspace service is required")
+func resolveGraphRunAgent(agentID, workdir string, agents *agent.Service) (agent.Entry, string, error) {
+	if agents == nil {
+		return agent.Entry{}, "", fmt.Errorf("Agent service is required")
 	}
-	wsID = requestedWorkspaceID
-	workdir = requestedWorkdir
-	if wsID == "" {
-		wsID = consts.DefaultWorkspaceID
-	}
-	ws, ok := workspaces.Get(wsID)
-	if !ok {
-		return "", "", fmt.Errorf("%w: workspace %s not found", ErrWorkflowBadRequest, wsID)
-	}
-	if ws != nil && ws.Agent && ws.Workdir == "" {
-		return "", "", fmt.Errorf("%w: Agent %q has no local working directory", ErrWorkflowBadRequest, ws.Title)
-	}
-	if workdir == "" && ws != nil {
-		workdir = ws.Workdir
-	}
-	if err := validateGraphWorkdir(workdir); err != nil {
-		return "", "", fmt.Errorf("%w: %v", ErrWorkflowBadRequest, err)
-	}
-	if ws != nil {
-		if err := ensureGraphWorkdirWithinWorkspace(workdir, ws.Workdir); err != nil {
-			return "", "", fmt.Errorf("%w: %v", ErrWorkflowBadRequest, err)
+	if strings.TrimSpace(agentID) == "" {
+		var err error
+		agentID, err = agents.MainAgentID()
+		if err != nil {
+			return agent.Entry{}, "", fmt.Errorf("%w: %v", ErrWorkflowBadRequest, err)
 		}
 	}
-	return wsID, workdir, nil
+	entry, err := agents.Get(strings.TrimSpace(agentID))
+	if err != nil {
+		return agent.Entry{}, "", fmt.Errorf("%w: %v", ErrWorkflowBadRequest, err)
+	}
+	if entry.Directory.Workdir == "" {
+		return agent.Entry{}, "", fmt.Errorf("%w: Agent %q has no local working directory", ErrWorkflowBadRequest, entry.Config.Name)
+	}
+	workdir = firstNonEmpty(workdir, entry.Directory.Workdir)
+	if err := agent.ValidateDirectory(workdir); err != nil {
+		return agent.Entry{}, "", fmt.Errorf("%w: %v", ErrWorkflowBadRequest, err)
+	}
+	if err := ensureGraphWorkdirWithinAgent(workdir, entry.Directory.Workdir); err != nil {
+		return agent.Entry{}, "", fmt.Errorf("%w: %v", ErrWorkflowBadRequest, err)
+	}
+	return entry, workdir, nil
 }
 
-func validateGraphWorkdir(workdir string) error {
-	if workdir == "" {
-		return nil
-	}
-	sb := fileserver.GetFileManager()
-	stat, err := sb.FileStat(&fsmodel.FileStatRequest{Path: workdir})
+func ensureGraphWorkdirWithinAgent(workdir, agentWorkdir string) error {
+	realRoot, err := resolveGraphPathForContainment(agentWorkdir)
 	if err != nil {
-		return fmt.Errorf("failed to check workdir: %w", err)
-	}
-	if !stat.Exists {
-		return fmt.Errorf("workdir does not exist: %s", workdir)
-	}
-	if !stat.IsDir {
-		return fmt.Errorf("workdir is not a directory: %s", workdir)
-	}
-	return nil
-}
-
-func ensureGraphWorkdirWithinWorkspace(workdir, wsWorkdir string) error {
-	if workdir == "" || wsWorkdir == "" {
-		return nil
-	}
-	realWs, err := resolveGraphPathForContainment(wsWorkdir)
-	if err != nil {
-		return fmt.Errorf("resolve workspace dir %s: %w", wsWorkdir, err)
+		return fmt.Errorf("resolve Agent directory %s: %w", agentWorkdir, err)
 	}
 	realWd, err := resolveGraphPathForContainment(workdir)
 	if err != nil {
 		return fmt.Errorf("resolve workdir %s: %w", workdir, err)
 	}
-	if realWd == realWs {
+	if realWd == realRoot {
 		return nil
 	}
-	rel, err := filepath.Rel(realWs, realWd)
+	rel, err := filepath.Rel(realRoot, realWd)
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) || filepath.IsAbs(rel) {
-		return fmt.Errorf("workdir %s is outside workspace directory %s", workdir, wsWorkdir)
+		return fmt.Errorf("workdir %s is outside the Agent directory %s", workdir, agentWorkdir)
 	}
 	return nil
 }

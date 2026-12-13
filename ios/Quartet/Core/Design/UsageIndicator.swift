@@ -158,6 +158,7 @@ struct CodexUsageIndicators: View {
     let identifierPrefix: String
     var spendIdentifier: String? = nil
     var style: UsageIndicator.Style = .ring
+    var showsPercentages = false
 
     @Environment(\.locale) private var locale
 
@@ -186,7 +187,8 @@ struct CodexUsageIndicators: View {
     private func windowIndicator(_ window: AIProviderUsageWindow, key: String) -> some View {
         let label = style == .bar ? AIProviderUsageFormat.codexWindowLabel(window.limitWindowSeconds, locale: locale) : window.durationLabel
         let title = label.isEmpty ? "额度窗口".localized(in: locale) : label
-        let used = AIProviderUsageFormat.usedLabel(AIProviderUsageFormat.percent(window.usedPercent, locale: locale), locale: locale)
+        let amount = AIProviderUsageFormat.percent(window.usedPercent, locale: locale)
+        let used = AIProviderUsageFormat.usedLabel(amount, locale: locale)
         let reset = window.resetTimestamp.map {
             let date = AIProviderUsageFormat.quotaDate($0, includesDate: window.limitWindowSeconds >= 86_400)
             return String(format: "%@ 重置".localized(in: locale), locale: locale, date)
@@ -196,6 +198,7 @@ struct CodexUsageIndicators: View {
             percent: window.usedPercent,
             title: title,
             value: used,
+            caption: showsPercentages && style == .ring ? amount : nil,
             lines: [used, reset].compactMap { $0 },
             identifier: "\(identifierPrefix)-\(key)",
             style: style

@@ -29,7 +29,7 @@ func (h *Handler) SetStorageTLSFiles(cert, key string) {
 
 func (h *Handler) StartStorageInventory(ctx context.Context) error {
 	return h.storage.StartInventory(ctx, func() []model.StorageItem {
-		return h.storageDependencies(h.workspaceService.List())
+		return h.storageDependencies(h.agentService.Summaries())
 	})
 }
 
@@ -51,10 +51,10 @@ func (h *Handler) StorageRefresh(ctx context.Context, c *app.RequestContext) {
 
 func (h *Handler) storageReport() model.StorageOverview {
 	report := h.storage.Inventory()
-	workspaces := h.workspaceService.List()
-	report.Workspaces = make([]model.StorageCleanupWorkspace, 0, len(workspaces))
-	for _, ws := range workspaces {
-		report.Workspaces = append(report.Workspaces, model.StorageCleanupWorkspace{ID: ws.ID, Title: ws.Title})
+	agents := h.agentService.Summaries()
+	report.Agents = make([]model.StorageCleanupAgent, 0, len(agents))
+	for _, ws := range agents {
+		report.Agents = append(report.Agents, model.StorageCleanupAgent{ID: ws.ID, Title: ws.Title})
 	}
 	return report
 }
@@ -117,8 +117,8 @@ func (h *Handler) StorageHistoryCleanup(ctx context.Context, c *app.RequestConte
 		return
 	}
 	principal, _ := CurrentPrincipal(c)
-	logger.Infof(ctx, "[storage] history cleanup target=%s workspace=%q before=%s actor=%s removed=%d bytes=%d skipped=%d",
-		request.Target, request.WorkspaceID, request.BeforeDate, principal.User.ID,
+	logger.Infof(ctx, "[storage] history cleanup target=%s agent=%q before=%s actor=%s removed=%d bytes=%d skipped=%d",
+		request.Target, request.AgentID, request.BeforeDate, principal.User.ID,
 		result.RemovedCount, result.RemovedBytes, result.SkippedCount)
 	if result.Error != "" {
 		logger.Warnf(ctx, "[storage] history cleanup %s: %s", request.Target, result.Error)
@@ -151,16 +151,16 @@ func (h *Handler) authorizeStorageHistory(c *app.RequestContext, filter model.St
 		c.JSON(http.StatusForbidden, httputil.ErrResponse{Code: -1, Msg: "permission required: " + string(permission)})
 		return false
 	}
-	if filter.Target == storage.TasksID && filter.WorkspaceID != "" {
-		if _, ok := h.workspaceService.Get(filter.WorkspaceID); !ok {
-			httputil.NotFound(c, "workspace not found: "+filter.WorkspaceID)
+	if filter.Target == storage.TasksID && filter.AgentID != "" {
+		if _, ok := h.agentService.Find(filter.AgentID); !ok {
+			httputil.NotFound(c, "agent not found: "+filter.AgentID)
 			return false
 		}
 	}
 	return true
 }
 
-func (h *Handler) storageDependencies(workspaces []*model.Workspace) []model.StorageItem {
+func (h *Handler) storageDependencies(agents []*model.AgentSummary) []model.StorageItem {
 	items := append([]model.StorageItem(nil), h.storageTLSFiles...)
 	if h.taskPush != nil {
 		key := h.taskPush.KeyFile()
@@ -169,9 +169,9 @@ func (h *Handler) storageDependencies(workspaces []*model.Workspace) []model.Sto
 			items = append(items, model.StorageItem{ID: "push-key", Path: key})
 		}
 	}
-	for _, ws := range workspaces {
+	for _, ws := range agents {
 		if ws.Workdir != "" {
-			items = append(items, model.StorageItem{ID: "workspace-" + ws.ID, Path: ws.Workdir, Name: ws.Title})
+			items = append(items, model.StorageItem{ID: "agent-" + ws.ID, Path: ws.Workdir, Name: ws.Title})
 		}
 	}
 

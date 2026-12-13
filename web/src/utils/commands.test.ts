@@ -3,7 +3,7 @@ import { ALL_COMMAND_NAMES, COMMANDS, isKnownCommand, resolveCommandName } from 
 
 describe('commands utils', () => {
   it('exports canonical command names and aliases in a flat list', () => {
-    expect(ALL_COMMAND_NAMES).toEqual(['/help', '/workspace', '/ws', '/job', '/new', '/status', '/info']);
+    expect(ALL_COMMAND_NAMES).toEqual(['/help', '/agent', '/job', '/new', '/status', '/info']);
     expect(ALL_COMMAND_NAMES).toHaveLength(
       COMMANDS.reduce((count, command) => count + 1 + (command.aliases?.length ?? 0), 0),
     );
@@ -18,10 +18,10 @@ describe('commands utils', () => {
   });
 
   it('resolves aliases and canonical names to canonical command names', () => {
-    expect(resolveCommandName('/workspace')).toBe('/workspace');
-    expect(resolveCommandName(' /ws ')).toBe('/workspace');
+    expect(resolveCommandName('/agent')).toBe('/agent');
+    expect(resolveCommandName(' /ws ')).toBe('');
     expect(resolveCommandName('/INFO')).toBe('/status');
-    expect(resolveCommandName('/workspace list')).toBe('');
+    expect(resolveCommandName('/agent list')).toBe('');
     expect(resolveCommandName('')).toBe('');
   });
 });

@@ -44,6 +44,29 @@ function writeIntents(intents: IntentMap): void {
   }
 }
 
+export function migrateJobCreateIntents(mapAgentID: (id: string) => string): void {
+  const intents = readIntents();
+  let changed = false;
+  for (const [scope, intent] of Object.entries(intents)) {
+    try {
+      const body = JSON.parse(intent.fingerprint) as { agentId?: string; workspaceId?: string } | null;
+      const id = body?.agentId || body?.workspaceId;
+      if (!body || typeof id !== 'string') continue;
+      body.agentId = mapAgentID(id);
+      delete body.workspaceId;
+      const nextFingerprint = fingerprint(body);
+      const newScope = scope.startsWith('workspace:') ? `agent:${mapAgentID(scope.slice('workspace:'.length))}` : scope;
+      if (newScope === scope && nextFingerprint === intent.fingerprint) continue;
+      if (newScope === scope || !intents[newScope]) {
+        intents[newScope] = { ...intent, fingerprint: nextFingerprint };
+      }
+      if (newScope !== scope) delete intents[scope];
+      changed = true;
+    } catch { /* ignore malformed stored intents */ }
+  }
+  if (changed) writeIntents(intents);
+}
+
 function newIntentID(): string {
   const id = crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2, 11)}`;
   return `web-create-v1-${id}`;

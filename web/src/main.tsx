@@ -9,6 +9,8 @@ import { AuthGate } from './components/AuthGate'
 import { BootComplete } from './components/BootComplete'
 import { markBootStage, reportBootFailure } from './utils/boot'
 import { installFrontendLogForwarder } from './utils/frontend-log'
+import { normalizeAgentUrl } from './utils/appRoute'
+import { migrateAgentStorage } from './utils/agentMigration'
 import { AUTH_EXPIRED_EVENT, getCSRFToken, setAuthPrincipal } from './auth'
 
 markBootStage('main-module-executing')
@@ -345,6 +347,8 @@ function handleAuthResponse(response: Response): Response {
 }
 
 markBootStage('react-render-start')
+normalizeAgentUrl()
+migrateAgentStorage()
 const view = new URLSearchParams(window.location.search).get('view')
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

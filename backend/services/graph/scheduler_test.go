@@ -63,7 +63,7 @@ func TestSchedulerDiamondJoin(t *testing.T) {
 			edge("j_e", "j", "e"),
 		},
 	}
-	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{JobID: "job-1", Config: &cfg}, stubGraphRunner{}, nil)
+	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{AgentID: "agent-1", JobID: "job-1", Config: &cfg}, stubGraphRunner{}, nil)
 	if err != nil {
 		t.Fatalf("StartRun failed: %v", err)
 	}
@@ -111,7 +111,7 @@ func TestSchedulerIfElsePrunesAndJoinResolves(t *testing.T) {
 			edge("no_e", "no", "e"),
 		},
 	}
-	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{JobID: "job-1", Config: &cfg}, stubGraphRunner{}, nil)
+	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{AgentID: "agent-1", JobID: "job-1", Config: &cfg}, stubGraphRunner{}, nil)
 	if err != nil {
 		t.Fatalf("StartRun failed: %v", err)
 	}
@@ -152,7 +152,7 @@ func TestSchedulerConcurrencyBound(t *testing.T) {
 		RunConfig: model.GraphRunConfig{ConcurrencyLimit: 2},
 	}
 	gate := &gatedRunner{release: make(chan struct{})}
-	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{JobID: "job-1", Config: &cfg}, gate, nil)
+	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{AgentID: "agent-1", JobID: "job-1", Config: &cfg}, gate, nil)
 	if err != nil {
 		t.Fatalf("StartRun failed: %v", err)
 	}
@@ -191,7 +191,7 @@ func TestSchedulerBranchFailurePropagates(t *testing.T) {
 			edge("bad_e", "bad", "e"),
 		},
 	}
-	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{JobID: "job-1", Config: &cfg}, stubGraphRunner{}, nil)
+	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{AgentID: "agent-1", JobID: "job-1", Config: &cfg}, stubGraphRunner{}, nil)
 	if err != nil {
 		t.Fatalf("StartRun failed: %v", err)
 	}
@@ -232,7 +232,7 @@ func TestSchedulerInstanceLimitFailsRun(t *testing.T) {
 			edge("b_e", "b", "e"),
 		},
 	}
-	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{JobID: "job-1", Config: &cfg}, stubGraphRunner{}, nil)
+	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{AgentID: "agent-1", JobID: "job-1", Config: &cfg}, stubGraphRunner{}, nil)
 	if err != nil {
 		t.Fatalf("StartRun failed: %v", err)
 	}
@@ -271,7 +271,7 @@ func TestSchedulerSnapshotByteLimitFailsRun(t *testing.T) {
 			edge("big_e", "big", "e"),
 		},
 	}
-	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{JobID: "job-1", Config: &cfg}, stubGraphRunner{}, nil)
+	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{AgentID: "agent-1", JobID: "job-1", Config: &cfg}, stubGraphRunner{}, nil)
 	if err != nil {
 		t.Fatalf("StartRun failed: %v", err)
 	}
@@ -308,7 +308,7 @@ func TestSchedulerNodeTimeoutFailsInstance(t *testing.T) {
 			edge("slow_e", "slow", "e"),
 		},
 	}
-	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{JobID: "job-timeout-node", Config: &cfg}, stubGraphRunner{}, nil)
+	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{AgentID: "agent-1", JobID: "job-timeout-node", Config: &cfg}, stubGraphRunner{}, nil)
 	if err != nil {
 		t.Fatalf("StartRun failed: %v", err)
 	}
@@ -344,7 +344,7 @@ func TestSchedulerJobTimeoutCancelsRunningInstances(t *testing.T) {
 		},
 	}
 	sink := &recordingSink{}
-	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{JobID: "job-timeout-run", Config: &cfg}, blockingGraphRunner{}, sink)
+	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{AgentID: "agent-1", JobID: "job-timeout-run", Config: &cfg}, blockingGraphRunner{}, sink)
 	if err != nil {
 		t.Fatalf("StartRun failed: %v", err)
 	}
@@ -393,7 +393,7 @@ func TestPromptTransientRetryRecovers(t *testing.T) {
 		},
 	}
 	runner := &sequenceGraphRunner{errs: []error{io.EOF, nil}, outputs: []string{"", "ok"}}
-	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{JobID: "job-retry-transient", Config: &cfg}, runner, nil)
+	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{AgentID: "agent-1", JobID: "job-retry-transient", Config: &cfg}, runner, nil)
 	if err != nil {
 		t.Fatalf("StartRun failed: %v", err)
 	}
@@ -432,7 +432,7 @@ func TestPromptRateLimitRetriesExhausted(t *testing.T) {
 		errors.New("too many requests"),
 		errors.New("rate_limit_exceeded"),
 	}}
-	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{JobID: "job-retry-rate", Config: &cfg}, runner, nil)
+	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{AgentID: "agent-1", JobID: "job-retry-rate", Config: &cfg}, runner, nil)
 	if err != nil {
 		t.Fatalf("StartRun failed: %v", err)
 	}
@@ -573,7 +573,7 @@ quartet_set out done`
 			edge("sh_e", "sh", "e"),
 		},
 	}
-	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{JobID: "job-shell-transient", Config: &cfg}, stubGraphRunner{}, nil)
+	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{AgentID: "agent-1", JobID: "job-shell-transient", Config: &cfg}, stubGraphRunner{}, nil)
 	if err != nil {
 		t.Fatalf("StartRun failed: %v", err)
 	}
@@ -617,7 +617,7 @@ exit 7`
 			edge("sh_e", "sh", "e"),
 		},
 	}
-	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{JobID: "job-shell-rate", Config: &cfg}, stubGraphRunner{}, nil)
+	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{AgentID: "agent-1", JobID: "job-shell-rate", Config: &cfg}, stubGraphRunner{}, nil)
 	if err != nil {
 		t.Fatalf("StartRun failed: %v", err)
 	}
@@ -664,7 +664,7 @@ func TestShellDeterministicFailureNotRetried(t *testing.T) {
 			edge("sh_e", "sh", "e"),
 		},
 	}
-	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{JobID: "job-shell-fail", Config: &cfg}, stubGraphRunner{}, nil)
+	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{AgentID: "agent-1", JobID: "job-shell-fail", Config: &cfg}, stubGraphRunner{}, nil)
 	if err != nil {
 		t.Fatalf("StartRun failed: %v", err)
 	}

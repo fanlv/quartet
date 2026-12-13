@@ -17,7 +17,7 @@ func newTestChatRepo(t *testing.T) ChatContextRepo {
 		t.Fatalf("mkdir memory root: %v", err)
 	}
 	t.Setenv("LOCAL_MEMORY", root)
-	repo, err := NewChatContextRepo("ws-test", "job-test", "session-test")
+	repo, err := NewChatContextRepo("agent-test", "job-test", "session-test")
 	if err != nil {
 		t.Fatalf("NewChatContextRepo: %v", err)
 	}

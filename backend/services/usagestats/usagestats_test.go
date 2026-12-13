@@ -88,7 +88,7 @@ func TestRecorderRoundTrip(t *testing.T) {
 		acc.OnToolCallArgsDelta(callID, `{"command":"ls -la"}`)
 		acc.OnToolCallEnd(nil, callID, now.UnixMilli()+500)
 		acc.OnTokenUsage(42)
-		snap := acc.SnapshotWithEventID("evt-"+strconv.Itoa(i), "ws-test", "claude", now.UnixMilli(), 200)
+		snap := acc.SnapshotWithEventID("evt-"+strconv.Itoa(i), "agent-test", "claude", now.UnixMilli(), 200)
 		svc.Record(snap)
 	}
 	svc.Flush(nil)
@@ -98,11 +98,11 @@ func TestRecorderRoundTrip(t *testing.T) {
 		t.Fatalf("GetUsage() error = %v", err)
 	}
 
-	if got := totalTurnCount(report.ByWorkspace, "ws-test"); got != 3 {
-		t.Errorf("workspace turn count = %d, want 3", got)
+	if got := totalTurnCount(report.ByAgent, "agent-test"); got != 3 {
+		t.Errorf("agent turn count = %d, want 3", got)
 	}
-	if got := totalTurnCount(report.ByWorkspace, "ws-test"); got != 3 {
-		t.Errorf("workspace turns = %d, want 3", got)
+	if got := totalTurnCount(report.ByAgent, "agent-test"); got != 3 {
+		t.Errorf("agent turns = %d, want 3", got)
 	}
 	if got := totalToolCount(report.ByTool, "LS"); got != 3 {
 		t.Errorf("LS tool calls = %d, want 3", got)
@@ -154,7 +154,7 @@ func TestModelAggregatesSurfaceUnattributedResidual(t *testing.T) {
 
 	svc.Record(Snapshot{
 		EventID:        "evt-attributed",
-		WorkspaceID:    "ws-test",
+		AgentID:        "agent-test",
 		ModelID:        "claude",
 		FinishedAtMs:   now.UnixMilli(),
 		DurationMs:     100,
@@ -163,7 +163,7 @@ func TestModelAggregatesSurfaceUnattributedResidual(t *testing.T) {
 	})
 	svc.Record(Snapshot{
 		EventID:        "evt-unattributed",
-		WorkspaceID:    "ws-test",
+		AgentID:        "agent-test",
 		FinishedAtMs:   now.UnixMilli(),
 		DurationMs:     50,
 		AssistantCount: 1,
@@ -191,9 +191,9 @@ func TestModelAggregatesSurfaceUnattributedResidual(t *testing.T) {
 	}
 }
 
-func totalTurnCount(rows []WorkspaceAggregate, ws string) int {
+func totalTurnCount(rows []AgentAggregate, ws string) int {
 	for _, r := range rows {
-		if r.WorkspaceID == ws {
+		if r.AgentID == ws {
 			return r.TurnCount
 		}
 	}

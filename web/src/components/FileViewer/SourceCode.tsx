@@ -97,7 +97,7 @@ const SourceBlock = memo(function SourceBlock({
         return (
           <div
             key={lineNumber}
-            className={`${rowClass}${highlighted ? ' file-viewer-line-highlight' : ''}`}
+            className={highlighted ? `${rowClass} ${classPrefix}-line-highlight` : rowClass}
             role="row"
             aria-rowindex={lineNumber}
           >
@@ -201,11 +201,16 @@ export function SourceCode({ lines, path, classPrefix, scrollClassName, wrapText
     if (scrolledTargetRef.current === targetKey) return;
     const target = codeRef.current?.querySelector<HTMLElement>(`[aria-rowindex="${line}"]`);
     const root = scrollRef.current;
-    if (!target || !root) return;
-    root.scrollTop += target.getBoundingClientRect().top - root.getBoundingClientRect().top
-      - (root.clientHeight - target.getBoundingClientRect().height) / 2;
+    if (!target || !root?.offsetHeight) return;
+    const viewport = root.getBoundingClientRect();
+    const scale = viewport.height / root.offsetHeight;
+    if (scale <= 0) return;
+    // Bounds include the modal's entrance animation scale. scrollTop uses layout pixels.
+    root.scrollTop += (target.getBoundingClientRect().top - viewport.top) / scale
+      - (root.clientHeight - target.offsetHeight) / 2;
     scrolledTargetRef.current = targetKey;
-  }, [measured, path, line, metrics]);
+    captureAnchor();
+  }, [measured, path, line, metrics, captureAnchor]);
 
   const columns = useMemo(() => lines.map((source) => source.length
     + (source.match(/\t/g)?.length || 0) * (metrics.tabSize - 1)

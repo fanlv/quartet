@@ -9,11 +9,11 @@ type MessagePreset struct {
 }
 
 type MessagePresetConfig struct {
-	SchemaVersion    int             `json:"schemaVersion"`
-	WorkspaceID      string          `json:"workspaceId,omitempty"`
-	WorkspaceTitle   string          `json:"workspaceTitle,omitempty"`
-	WorkspaceWorkdir string          `json:"workspaceWorkdir,omitempty"`
-	Messages         []MessagePreset `json:"messages"`
+	SchemaVersion int             `json:"schemaVersion"`
+	AgentID       string          `json:"agentId,omitempty"`
+	AgentTitle    string          `json:"agentTitle,omitempty"`
+	AgentWorkdir  string          `json:"agentWorkdir,omitempty"`
+	Messages      []MessagePreset `json:"messages"`
 }
 
 type MessagePresetScopeResponse struct {
@@ -29,11 +29,11 @@ type MessagePresetLoadError struct {
 }
 
 type EffectiveMessagePresetsResponse struct {
-	Code        int                      `json:"code"`
-	WorkspaceID string                   `json:"workspaceId"`
-	Project     []MessagePreset          `json:"project"`
-	Global      []MessagePreset          `json:"global"`
-	Errors      []MessagePresetLoadError `json:"errors,omitempty"`
+	Code    int                      `json:"code"`
+	AgentID string                   `json:"agentId"`
+	Project []MessagePreset          `json:"project"`
+	Global  []MessagePreset          `json:"global"`
+	Errors  []MessagePresetLoadError `json:"errors,omitempty"`
 }
 
 type SaveMessagePresetScopeRequest struct {
@@ -53,6 +53,6 @@ type ListOrphanMessagePresetsResponse struct {
 }
 
 type RebindMessagePresetRequest struct {
-	Revision          string `json:"revision"`
-	TargetWorkspaceID string `json:"targetWorkspaceId"`
+	Revision      string `json:"revision"`
+	TargetAgentID string `json:"targetAgentId"`
 }

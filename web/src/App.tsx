@@ -1,7 +1,7 @@
 import { lazy, Suspense, useState, useCallback, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HomeNavigation } from './components/HomeNavigation';
-import type { CommandAction, FileAttachment, WorkspaceInfo } from './types';
+import type { CommandAction, FileAttachment, AgentSummary } from './types';
 import { Settings, type SettingsTab } from './components/settings/Settings';
 import { ConnectionStatusProvider } from './contexts/ConnectionStatus';
 import { markBootStage, reportBootFailure } from './utils/boot';
@@ -11,27 +11,29 @@ import { fetchLatestConversationJobId } from './api/jobs';
 import type { JobSnapshotIdentity } from './hooks/useJobChat';
 import { claimJobCreateIntent, clearJobCreateIntent, clearJobCreateIntentScope } from './utils/jobCreateIntent';
 import {
-  DEFAULT_WORKSPACE_ID,
+  findMainAgent,
   forgetConversationJob,
   getLastConversationJobId,
-  getLastUsedWorkspaceId,
-  loadWorkspacePrefs,
-  registerWorkspaceColors,
+  getLastUsedAgentId,
+  loadAgentPrefs,
+  registerAgentColors,
   rememberConversationJob,
-  setLastUsedWorkspaceId,
-} from './utils/workspace';
+  setLastUsedAgentId,
+} from './utils/agent';
 import {
   getJobIdFromUrl,
   getSessionIdFromUrl,
   getShareTokenFromUrl,
-  getWorkspaceIdFromUrl,
-  getWorkspaceViewFromUrl,
-  isWorkspaceHomeUrl,
+  getAgentIdFromUrl,
+  getAgentViewFromUrl,
+  isAgentHomeUrl,
+  isGroupChatHomeUrl,
   jobListEntryUrl,
+  normalizeAgentUrl,
   updateUrlWithJobId,
-  updateUrlWithWorkspaceId,
-  updateUrlWithWorkspaceView,
-  type WorkspaceView,
+  updateUrlWithAgentId,
+  updateUrlWithAgentView,
+  type AgentView,
 } from './utils/appRoute';
 import './App.css';
 
@@ -40,6 +42,9 @@ const JobChat = lazy(() =>
 );
 const ChatPage = lazy(() =>
   import('./components/ChatPage').then((module) => ({ default: module.ChatPage })),
+);
+const GroupChatHome = lazy(() =>
+  import('./components/GroupChatHome').then((module) => ({ default: module.GroupChatHome })),
 );
 const GraphWorkflowPage = lazy(() =>
   import('./components/GraphWorkflowPage').then((module) => ({ default: module.GraphWorkflowPage })),
@@ -51,19 +56,31 @@ const StatsPage = lazy(() =>
 const TimerManagement = lazy(() => import('./components/TimerManagement'));
 const PushMessagesPage = lazy(() => import('./components/PushMessagesPage'));
 
-const workspaceViewPermissions = {
+const agentViewPermissions = {
   stats: 'stats.read',
   timers: 'schedule.read',
   graph: 'workflow.read',
   pushMessages: 'job.read',
-} satisfies Record<WorkspaceView, string>;
+} satisfies Record<AgentView, string>;
 
 function LazyPageFallback() {
   const { t } = useTranslation();
   return <div className="app-lazy-loading" role="status">{t('common.loading')}</div>;
 }
 
-function WorkspaceApp() {
+function agentFromCache(id?: string): AgentSummary | undefined {
+  if (!id) return undefined;
+  try {
+    const saved = localStorage.getItem(`agent_${id}`);
+    if (saved) {
+      const agent = JSON.parse(saved) as AgentSummary | null;
+      if (agent?.id === id) return agent;
+    }
+  } catch { /* ignore */ }
+  return { id, title: '', description: '', workdir: '' };
+}
+
+function AgentApp() {
   const { t } = useTranslation();
   const principal = useAuthPrincipal();
   const userId = principal?.user.id;
@@ -78,14 +95,7 @@ function WorkspaceApp() {
   const [initialSessionId, setInitialSessionId] = useState<string | undefined>(() => getSessionIdFromUrl());
   const [shareToken] = useState<string | undefined>(() => getShareTokenFromUrl());
   const isReadonly = !!shareToken;
-  const canRestoreHomeConversation = !isReadonly && canReadJobs && !!principal?.permissions.includes('workspace.read');
-  useEffect(() => {
-    if (!isReadonly) return;
-    const url = new URL(window.location.href);
-    if (!url.searchParams.has('workspaceId')) return;
-    url.searchParams.delete('workspaceId');
-    window.history.replaceState({}, '', url.toString());
-  }, [isReadonly]);
+  const canRestoreHomeConversation = !isReadonly && canReadJobs && !!principal?.permissions.includes('agent.read');
   const [isInitializing, setIsInitializing] = useState(false);
   const [initialWorkdir, setInitialWorkdir] = useState<string | undefined>();
   const [initialModelId, setInitialModelId] = useState<string | undefined>();
@@ -93,8 +103,10 @@ function WorkspaceApp() {
   const [initialAcpThoughtLevel, setInitialAcpThoughtLevel] = useState<string | undefined>();
   const [showSettings, setShowSettings] = useState(false);
   const [settingsInitialTab, setSettingsInitialTab] = useState<SettingsTab>('general');
-  const [workspaceView, setWorkspaceView] = useState(getWorkspaceViewFromUrl);
-  const [workspaceInitializing, setWorkspaceInitializing] = useState(true);
+  const [agentView, setAgentView] = useState(getAgentViewFromUrl);
+  const [graphAgentId, setGraphAgentId] = useState(getAgentIdFromUrl);
+  const graphPageUrl = agentView === 'graph' ? window.location.href : undefined;
+  const [agentInitializing, setAgentInitializing] = useState(true);
   const homeJobLookupRef = useRef<AbortController | null>(null);
   const [loadingHomeJob, setLoadingHomeJob] = useState(false);
   const [homeJobLookupError, setHomeJobLookupError] = useState<string | null>(null);
@@ -102,41 +114,22 @@ function WorkspaceApp() {
   const [homeRefreshKey, setHomeRefreshKey] = useState(0);
   const [missingJobNotice, setMissingJobNotice] = useState<{ id: string; detail: string } | null>(null);
 
-  // Workspace state. On first load:
-  //   1. Try URL `?workspaceId=...`.
-  //   2. Fall back to the last-used workspace from localStorage.
-  //   3. Fall back to the default workspace (ws-1).
-  // localStorage holds per-workspace cached metadata so the UI has something
-  // to show before the async /workspace/list round-trip completes.
-  const [currentWorkspace, setCurrentWorkspace] = useState<WorkspaceInfo | undefined>(() => {
-    // A public share derives its optional source label exclusively from the
-    // server's share projection. Never consult the viewer's private cache:
-    // it may be stale or belong to an unrelated Quartet installation.
-    if (isReadonly) return undefined;
-    const wsId = getWorkspaceIdFromUrl() || getLastUsedWorkspaceId();
-    if (wsId) {
-      const saved = localStorage.getItem(`workspace_${wsId}`);
-      if (saved) {
-        try { return JSON.parse(saved); } catch { /* ignore */ }
-      }
-      // We know the ID even if the metadata cache isn't there yet — populate
-      // a stub so routing stays consistent; handleSelectWorkspace will replace
-      // this once the real workspace is fetched.
-      return { id: wsId, title: '', description: '', workdir: '' };
-    }
-    return undefined;
+  // An existing conversation gets its agent from the Job snapshot.
+  const [currentAgent, setCurrentAgent] = useState<AgentSummary | undefined>(() => {
+    if (isReadonly || getJobIdFromUrl()) return undefined;
+    return agentFromCache(getAgentIdFromUrl() || getLastUsedAgentId());
   });
 
-  // Warm the "/" completion skill list. Keyed on the active workspace: the
-  // project scope belongs to that workspace's workdir, so switching workspace
+  // Warm the "/" completion skill list. Keyed on the active agent: the
+  // project scope belongs to that agent's workdir, so switching agent
   // warms a different list.
   useEffect(() => {
-    if (!isReadonly && principal?.permissions.includes('skills.read')) prefetchSkills(currentWorkspace?.id);
-  }, [isReadonly, principal, currentWorkspace?.id]);
+    if (!isReadonly && principal?.permissions.includes('skills.read')) prefetchSkills(currentAgent?.id);
+  }, [isReadonly, principal, currentAgent?.id]);
 
-  const canLeaveWorkspaceView = useCallback(() => (
-    workspaceView !== 'graph' || !graphDirtyRef.current || window.confirm(t('graph.messages.discardUnsavedConfirm'))
-  ), [workspaceView, t]);
+  const canLeaveAgentView = useCallback(() => (
+    agentView !== 'graph' || !graphDirtyRef.current || window.confirm(t('graph.messages.discardUnsavedConfirm'))
+  ), [agentView, t]);
 
   const resetInitialChat = useCallback(() => {
     setInitialMessage(null);
@@ -160,20 +153,21 @@ function WorkspaceApp() {
 
   useEffect(() => () => homeJobLookupRef.current?.abort(), [canRestoreHomeConversation, userId]);
 
-  const showWorkspaceHome = useCallback((workspaceId?: string, unavailableJobId?: string) => {
+  const showAgentHome = useCallback((agentId?: string, unavailableJobId?: string) => {
     cancelHomeJobLookup();
     resetInitialChat();
     setCurrentJobId(undefined);
     setShowChat(false);
     if (!unavailableJobId) setMissingJobNotice(null);
-    if (!canRestoreHomeConversation || !userId || !workspaceId) return;
+    if (isGroupChatHomeUrl()) return;
+    if (!canRestoreHomeConversation || !userId || !agentId) return;
 
     const openConversation = (jobId: string) => {
-      updateUrlWithJobId(jobId, { homeWorkspaceId: workspaceId });
+      updateUrlWithJobId(jobId, { homeAgentId: agentId });
       setCurrentJobId(jobId);
       setShowChat(true);
     };
-    const remembered = getLastConversationJobId(userId, workspaceId);
+    const remembered = getLastConversationJobId(userId, agentId);
     if (remembered && remembered !== unavailableJobId) {
       openConversation(remembered);
       return;
@@ -183,10 +177,10 @@ function WorkspaceApp() {
     const homeUrl = window.location.href;
     homeJobLookupRef.current = controller;
     setLoadingHomeJob(true);
-    // A workspace switch, history navigation, or an explicit Job can take
+    // A agent switch, history navigation, or an explicit Job can take
     // over the current entry while the list is loading.
     const isCurrentEntry = () => !controller.signal.aborted && window.location.href === homeUrl;
-    void fetchLatestConversationJobId(workspaceId, controller.signal, unavailableJobId)
+    void fetchLatestConversationJobId(agentId, controller.signal, unavailableJobId)
       .then((jobId) => {
         if (jobId && isCurrentEntry()) openConversation(jobId);
       })
@@ -202,137 +196,119 @@ function WorkspaceApp() {
 
   useEffect(() => {
     const handlePopState = () => {
-      const nextView = getWorkspaceViewFromUrl();
-      if (workspaceView !== nextView && !canLeaveWorkspaceView()) {
-        updateUrlWithWorkspaceView('graph', { workspaceId: currentWorkspace?.id });
+      const nextView = getAgentViewFromUrl();
+      if (graphPageUrl && nextView !== 'graph' && !canLeaveAgentView()) {
+        window.history.pushState({}, '', graphPageUrl);
         return;
       }
       cancelHomeJobLookup();
+      normalizeAgentUrl();
       const jobId = getJobIdFromUrl();
-      const isHome = isWorkspaceHomeUrl();
-      const wsId = getWorkspaceIdFromUrl() || (isHome ? getLastUsedWorkspaceId() || DEFAULT_WORKSPACE_ID : undefined);
+      const isHome = isAgentHomeUrl();
+      const wsId = jobId ? undefined : getAgentIdFromUrl() || (isHome ? getLastUsedAgentId() : undefined);
       const sid = getSessionIdFromUrl();
       if (!jobId || jobId !== currentJobId) resetInitialChat();
       setMissingJobNotice(null);
-      setWorkspaceView(nextView);
+      setAgentView(nextView);
+      if (nextView === 'graph') setGraphAgentId(getAgentIdFromUrl());
       setCurrentJobId(jobId);
       setInitialSessionId(sid);
       setShowChat(nextView !== 'graph' && !!jobId);
-      if (!wsId) {
-        setCurrentWorkspace(undefined);
-      } else if (!currentWorkspace || currentWorkspace.id !== wsId) {
-        const saved = localStorage.getItem(`workspace_${wsId}`);
-        let ws: WorkspaceInfo | undefined;
-        if (saved) {
-          try { ws = JSON.parse(saved); } catch { /* ignore */ }
-        }
-        // Cache miss (or parse failure): keep the workspace ID in sync with the
-        // URL so routing + new-job creation don't keep using a stale workspace.
-        if (!ws) {
-          ws = { id: wsId, title: '', description: '', workdir: '' };
-        }
-        setCurrentWorkspace(ws);
+      if (!jobId || jobId !== currentJobId) {
+        setCurrentAgent(ws => ws?.id === wsId ? ws : agentFromCache(wsId));
       }
-      if (isHome) showWorkspaceHome(wsId);
+      if (isHome) showAgentHome(wsId);
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
-  }, [cancelHomeJobLookup, canLeaveWorkspaceView, currentJobId, currentWorkspace, resetInitialChat, showWorkspaceHome, workspaceView]);
+  }, [cancelHomeJobLookup, canLeaveAgentView, currentJobId, graphPageUrl, resetInitialChat, showAgentHome]);
 
-  const handleSelectWorkspace = useCallback((ws: WorkspaceInfo) => {
-    setCurrentWorkspace(ws);
-    localStorage.setItem(`workspace_${ws.id}`, JSON.stringify(ws));
-    setLastUsedWorkspaceId(ws.id);
-    updateUrlWithWorkspaceId(ws.id);
+  const handleSelectAgent = useCallback((ws: AgentSummary) => {
+    setCurrentAgent(ws);
+    localStorage.setItem(`agent_${ws.id}`, JSON.stringify(ws));
+    setLastUsedAgentId(ws.id);
+    updateUrlWithAgentId(ws.id);
   }, []);
 
-  const handleOpenWorkspaceHome = useCallback((ws: WorkspaceInfo) => {
-    handleSelectWorkspace(ws);
-    setWorkspaceView(undefined);
-    showWorkspaceHome(ws.id);
-  }, [handleSelectWorkspace, showWorkspaceHome]);
+  const handleOpenAgentHome = useCallback((ws: AgentSummary) => {
+    handleSelectAgent(ws);
+    setAgentView(undefined);
+    showAgentHome(ws.id);
+  }, [handleSelectAgent, showAgentHome]);
 
-  // First-boot workspace bootstrap. Resolves the current workspace against
-  // the real list from the server:
-  //   - URL workspace missing in list → fall back to ws-1
-  //   - Stub metadata (title/workdir empty) → fill in from the server
-  //   - No workspace selected at all → fall back to ws-1
-  // This also guarantees the UI has a real workspace object for first-time
-  // users (the server creates ws-1 on boot; we just need to fetch it).
+  // Resolve the current agent against the server list. The selected main
+  // Agent is the fallback for first visits and for retired selections.
   useEffect(() => {
     if (isReadonly) {
-      markBootStage('workspace-initialization-skipped', 'public-share');
+      markBootStage('agent-initialization-skipped', 'public-share');
       return;
     }
-    if (!principal?.permissions.includes('workspace.read')) {
-      markBootStage('workspace-initialization-skipped', 'permission');
+    if (!principal?.permissions.includes('agent.read')) {
+      markBootStage('agent-initialization-skipped', 'permission');
       return;
     }
     let cancelled = false;
-    const isHomeEntry = isWorkspaceHomeUrl();
-    markBootStage('workspace-initialization-start');
+    const isHomeEntry = isAgentHomeUrl();
+    markBootStage('agent-initialization-start');
     (async () => {
       try {
-        const res = await fetch('/api/v1/workspace/list');
+        const res = await fetch('/api/v1/agent/list');
         const rawBody = await res.text();
         if (!res.ok) {
           const status = `${res.status}${res.statusText ? ` ${res.statusText}` : ''}`;
-          throw new Error(`GET /api/v1/workspace/list returned HTTP ${status}${rawBody ? `\n${rawBody}` : ''}`);
+          throw new Error(`GET /api/v1/agent/list returned HTTP ${status}${rawBody ? `\n${rawBody}` : ''}`);
         }
-        let data: { workspaces?: WorkspaceInfo[] };
+        let data: { agents?: AgentSummary[] };
         try {
-          data = JSON.parse(rawBody) as { workspaces?: WorkspaceInfo[] };
+          data = JSON.parse(rawBody) as { agents?: AgentSummary[] };
         } catch (error) {
-          throw new Error(`GET /api/v1/workspace/list returned invalid JSON\n${rawBody}`, { cause: error });
+          throw new Error(`GET /api/v1/agent/list returned invalid JSON\n${rawBody}`, { cause: error });
         }
-        const list: WorkspaceInfo[] = data?.workspaces || [];
+        const list: AgentSummary[] = data?.agents || [];
         if (cancelled) return;
-        if (list.length === 0) throw new Error('GET /api/v1/workspace/list returned an empty workspace list');
+        if (list.length === 0) throw new Error('GET /api/v1/agent/list returned an empty agent list');
 
-        registerWorkspaceColors(list);
+        registerAgentColors(list);
 
-        // Cache every workspace so later lookups (e.g. workspace tags on Job
+        // Cache every agent so later lookups (e.g. agent tags on Job
         // rows) have something to show synchronously.
         for (const ws of list) {
-          localStorage.setItem(`workspace_${ws.id}`, JSON.stringify(ws));
+          localStorage.setItem(`agent_${ws.id}`, JSON.stringify(ws));
         }
 
-        const urlId = getWorkspaceIdFromUrl();
-        const currentId = currentWorkspace?.id;
-        const targetId = urlId || currentId || getLastUsedWorkspaceId() || DEFAULT_WORKSPACE_ID;
-        const found = list.find((ws) => ws.id === targetId)
-          ?? list.find((ws) => ws.id === DEFAULT_WORKSPACE_ID)
-          ?? list[0];
+        if (getJobIdFromUrl()) {
+          setCurrentAgent(ws => list.find(item => item.id === ws?.id) ?? ws);
+          return;
+        }
+        const urlId = getAgentIdFromUrl();
+        const found = list.find((ws) => ws.id === urlId) ?? findMainAgent(list);
+        setCurrentAgent(found);
         if (!found) return;
 
-        // Keep the resolved workspace in the URL when first opening the app.
-        if (!urlId) {
+        // Keep the resolved agent in the URL when first opening the app.
+        if (!urlId && !isGroupChatHomeUrl() && getAgentViewFromUrl() !== 'graph') {
           const url = new URL(window.location.href);
-          url.searchParams.set('workspaceId', found.id);
+          url.searchParams.set('agentId', found.id);
           window.history.replaceState(window.history.state, '', url.toString());
         }
 
-        setCurrentWorkspace(found);
-        localStorage.setItem(`workspace_${found.id}`, JSON.stringify(found));
-        setLastUsedWorkspaceId(found.id);
-        if (isHomeEntry && isWorkspaceHomeUrl()) {
-          showWorkspaceHome(found.id);
+        localStorage.setItem(`agent_${found.id}`, JSON.stringify(found));
+        setLastUsedAgentId(found.id);
+        if (isHomeEntry && isAgentHomeUrl()) {
+          showAgentHome(found.id);
         }
       } catch (error) {
         const detail = error instanceof Error ? error.stack || error.message : String(error);
-        markBootStage('workspace-initialization-failed', detail);
-        reportBootFailure('WORKSPACE_INITIALIZATION_ERROR', detail);
-        console.error('[App] workspace initialization failed', error);
+        markBootStage('agent-initialization-failed', detail);
+        reportBootFailure('AGENT_INITIALIZATION_ERROR', detail);
+        console.error('[App] agent initialization failed', error);
       } finally {
-        if (!cancelled) setWorkspaceInitializing(false);
-        markBootStage('workspace-initialization-finished');
+        if (!cancelled) setAgentInitializing(false);
+        markBootStage('agent-initialization-finished');
       }
     })();
     return () => { cancelled = true; };
-    // Only runs once at mount — intentionally no deps on currentWorkspace to
-    // avoid re-running when user switches workspaces.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isReadonly, principal, showWorkspaceHome]);
+  }, [isReadonly, principal, showAgentHome]);
 
 
   // Normal chat: create job then navigate
@@ -340,11 +316,12 @@ function WorkspaceApp() {
     setMissingJobNotice(null);
     setIsInitializing(true);
     try {
-      // Web-only: workspace-level default AI Provider/model takes priority over the
+      if (!currentAgent) throw new Error(t('settings.agent.selectMain'));
+      // Web-only: agent-level default AI Provider/model takes priority over the
       // explicit selection only when the caller didn't pick anything. In this
       // handler the caller always passes AI Provider/model from the UI dropdown, so
-      // workspace prefs only fill in when the UI hasn't made a choice.
-      const prefs = loadWorkspacePrefs(currentWorkspace?.id);
+      // agent prefs only fill in when the UI hasn't made a choice.
+      const prefs = loadAgentPrefs(currentAgent.id);
       const effectiveType = type || prefs.defaultAIProvider || '';
       const effectiveModel = modelId || prefs.defaultModel || '';
       const body: Record<string, unknown> = {
@@ -353,12 +330,7 @@ function WorkspaceApp() {
         mode: 'interactive',
       };
       if (workdir) body.workdir = workdir;
-      // Fallback to the default workspace when currentWorkspace hasn't been
-      // resolved yet (first-time users whose URL + localStorage are empty
-      // while /workspace/list is still in flight). Mirrors the bootstrap
-      // fallback in the workspace-list effect, so job creation never fires
-      // an empty workspaceId and trips the server's strict validation.
-      body.workspaceId = currentWorkspace?.id ?? DEFAULT_WORKSPACE_ID;
+      body.agentId = currentAgent.id;
       if (acpThoughtLevel) body.acpThoughtLevel = acpThoughtLevel;
       const createIntentID = claimJobCreateIntent('start-chat', body);
       body.clientMessageId = createIntentID;
@@ -400,7 +372,7 @@ function WorkspaceApp() {
     } finally {
       setIsInitializing(false);
     }
-  }, [currentWorkspace]);
+  }, [currentAgent, t]);
 
   // The home page hands the first message to JobChat after creating the Job.
   // Consume that one-shot handoff only after the message endpoint acknowledges
@@ -417,19 +389,27 @@ function WorkspaceApp() {
   }, []);
 
   const handleStartNewChat = useCallback(() => {
-    updateUrlWithWorkspaceView('newConversation', { workspaceId: currentWorkspace?.id ?? DEFAULT_WORKSPACE_ID });
+    updateUrlWithAgentView('newConversation', { agentId: currentAgent?.id });
     cancelHomeJobLookup();
     setMissingJobNotice(null);
-    setWorkspaceView(undefined);
+    setAgentView(undefined);
     resetInitialChat();
     setCurrentJobId(undefined);
     setShowChat(false);
-  }, [cancelHomeJobLookup, currentWorkspace?.id, resetInitialChat]);
+    setHomeRefreshKey(key => key + 1);
+  }, [cancelHomeJobLookup, currentAgent?.id, resetInitialChat]);
 
   const handleBackFromChat = useCallback(() => {
     const url = new URL(window.location.href);
     if (!url.searchParams.has('timerExecutionId')) {
-      handleStartNewChat();
+      if (!window.history.state?.fromGroupChat && canRestoreHomeConversation && currentAgent?.id) {
+        handleStartNewChat();
+        return;
+      }
+      for (const name of ['view', 'agentId', 'jobId', 'sessionId']) url.searchParams.delete(name);
+      window.history.pushState({}, '', url);
+      setAgentView(undefined);
+      showAgentHome();
       return;
     }
     url.searchParams.delete('jobId');
@@ -437,41 +417,34 @@ function WorkspaceApp() {
     url.searchParams.set('view', 'timers');
     window.history.pushState({}, '', url.toString());
     setMissingJobNotice(null);
-    setWorkspaceView('timers');
+    setAgentView('timers');
     resetInitialChat();
     setCurrentJobId(undefined);
     setShowChat(false);
-  }, [handleStartNewChat, resetInitialChat]);
+  }, [canRestoreHomeConversation, currentAgent?.id, handleStartNewChat, showAgentHome, resetInitialChat]);
 
-  // The task list spans workspaces. Use the selected job's workspace
-  // ID when available to keep currentWorkspace and the URL in sync.
-  const handleSelectJob = useCallback((jobId: string, jobWorkspaceId?: string) => {
+  const handleSelectJob = useCallback((jobId: string, jobAgentId?: string, sessionId?: string) => {
+    const fromGroupChat = isGroupChatHomeUrl();
     setMissingJobNotice(null);
-    if (jobWorkspaceId && jobWorkspaceId !== currentWorkspace?.id) {
-      // Resolve workspace metadata from the localStorage cache populated by
-      // the bootstrap fetch; fall back to a stub so routing stays consistent
-      // while the real record loads.
-      const saved = localStorage.getItem(`workspace_${jobWorkspaceId}`);
-      let ws: WorkspaceInfo | undefined;
-      if (saved) {
-        try { ws = JSON.parse(saved); } catch { /* ignore */ }
-      }
-      if (!ws) {
-        ws = { id: jobWorkspaceId, title: '', description: '', workdir: '' };
-      }
-      setCurrentWorkspace(ws);
-      setLastUsedWorkspaceId(ws.id);
+    if (jobAgentId !== currentAgent?.id) {
+      setCurrentAgent(agentFromCache(jobAgentId));
     }
-    window.history.pushState({}, '', jobListEntryUrl(jobId, jobWorkspaceId).href);
+    const url = jobListEntryUrl(jobId, sessionId);
+    window.history.pushState({ fromGroupChat }, '', url.href);
     resetInitialChat();
+    setInitialSessionId(sessionId);
     setCurrentJobId(jobId);
     setShowChat(true);
-  }, [currentWorkspace, resetInitialChat]);
+  }, [currentAgent, resetInitialChat]);
 
-  const clearUnavailableJob = useCallback(() => {
+  const clearUnavailableJob = useCallback((homeAgentId?: string) => {
     const url = new URL(window.location.href);
     url.searchParams.delete('jobId');
     url.searchParams.delete('sessionId');
+    if (homeAgentId) {
+      url.searchParams.set('agentId', homeAgentId);
+      setCurrentAgent(agentFromCache(homeAgentId));
+    }
     window.history.replaceState({}, '', url.toString());
     resetInitialChat();
     setCurrentJobId(undefined);
@@ -479,25 +452,29 @@ function WorkspaceApp() {
   }, [resetInitialChat]);
 
   const forgetUnavailableJob = useCallback((jobId: string) => {
-    const homeWorkspaceId = window.history.state?.homeWorkspaceId as string | undefined;
-    const workspaceId = homeWorkspaceId || getWorkspaceIdFromUrl() || currentWorkspace?.id;
-    const wasRemembered = userId && workspaceId && getLastConversationJobId(userId, workspaceId) === jobId;
-    if (userId && workspaceId) forgetConversationJob(userId, workspaceId, jobId);
-    clearUnavailableJob();
-    if (homeWorkspaceId && wasRemembered) showWorkspaceHome(homeWorkspaceId, jobId);
-  }, [clearUnavailableJob, currentWorkspace?.id, showWorkspaceHome, userId]);
+    const homeAgentId = window.history.state?.homeAgentId as string | undefined;
+    const agentId = homeAgentId || currentAgent?.id;
+    const wasRemembered = userId && agentId && getLastConversationJobId(userId, agentId) === jobId;
+    if (userId && agentId) forgetConversationJob(userId, agentId, jobId);
+    clearUnavailableJob(homeAgentId);
+    if (homeAgentId && wasRemembered) showAgentHome(homeAgentId, jobId);
+  }, [clearUnavailableJob, currentAgent?.id, showAgentHome, userId]);
 
   const handleJobLoaded = useCallback((jobId: string, job: JobSnapshotIdentity) => {
     if (getJobIdFromUrl() !== jobId) return false;
-    if (!canRestoreHomeConversation || !userId) return;
-    const homeWorkspaceId = window.history.state?.homeWorkspaceId as string | undefined;
+    const homeAgentId = window.history.state?.homeAgentId as string | undefined;
     const isConversation = (job.mode ?? 'interactive') === 'interactive' && !job.scheduleId;
-    if (homeWorkspaceId && (job.id !== jobId || job.workspaceId !== homeWorkspaceId || !isConversation)) {
+    if (canRestoreHomeConversation && homeAgentId && (job.id !== jobId || job.agentId !== homeAgentId || !isConversation)) {
       forgetUnavailableJob(jobId);
       return false;
     }
-    if (job.id === jobId && isConversation && job.workspaceId) {
-      rememberConversationJob(userId, job.workspaceId, job.id);
+    if (job.id === jobId) {
+      const { agentId } = job;
+      setCurrentAgent(ws => ws?.id === agentId ? ws : agentFromCache(agentId));
+      if (agentId) {
+        setLastUsedAgentId(agentId);
+        if (canRestoreHomeConversation && userId && isConversation) rememberConversationJob(userId, agentId, job.id);
+      }
     }
   }, [canRestoreHomeConversation, userId, forgetUnavailableJob]);
 
@@ -511,18 +488,18 @@ function WorkspaceApp() {
     if (getJobIdFromUrl() === jobId) forgetUnavailableJob(jobId);
   }, [forgetUnavailableJob]);
 
-  // The `/ws` command switches workspace and reuses or creates an empty Job.
+  // The `/ws` command switches agent and reuses or creates an empty Job.
   // Empty Job = sessionCount === 0 (an existing job becomes non-empty
   // as soon as the first message creates a session).
   //
-  // New-job AI Provider/model resolution uses workspace-level preferences.
-  // Workdir comes from the target workspace.
+  // New-job AI Provider/model resolution uses agent-level preferences.
+  // Workdir comes from the target agent.
   //
   // Returns the target jobId when we successfully land on a Job (reused or
   // created), or null on failure. On null the caller falls back to dropping
-  // the user on the workspace home.
-  const reuseOrCreateJobInWorkspace = useCallback(async (ws: WorkspaceInfo): Promise<string | null> => {
-    // 1. Look for the latest empty Job in the target workspace.
+  // the user on the agent home.
+  const reuseOrCreateJobInAgent = useCallback(async (ws: AgentSummary): Promise<string | null> => {
+    // 1. Look for the latest empty Job in the target agent.
     //    Filters:
     //      - excludeScheduled=true: skip scheduled-task-triggered Jobs; users
     //        don't want /ws to drop them into a cron-owned chat
@@ -531,7 +508,7 @@ function WorkspaceApp() {
     //        messages yet". This approximates an empty message list closely
     //        enough for the reuse-or-create flow.
     try {
-      const res = await fetch(`/api/v1/job/list?workspaceId=${encodeURIComponent(ws.id)}&limit=50&excludeScheduled=true`);
+      const res = await fetch(`/api/v1/job/list?agentId=${encodeURIComponent(ws.id)}&limit=50&excludeScheduled=true`);
       if (res.ok) {
         const data = await res.json();
         const jobs = (data?.jobs || []) as Array<{ id: string; sessionCount: number; updatedAt: number; mode?: string; scheduleId?: string }>;
@@ -539,7 +516,7 @@ function WorkspaceApp() {
           .filter((j) => !j.scheduleId && (j.mode ?? 'interactive') === 'interactive' && (j.sessionCount || 0) === 0)
           .sort((a, b) => b.updatedAt - a.updatedAt);
         if (empty.length > 0) {
-          clearJobCreateIntentScope(`workspace:${ws.id}`);
+          clearJobCreateIntentScope(`agent:${ws.id}`);
           return empty[0].id;
         }
       }
@@ -547,15 +524,15 @@ function WorkspaceApp() {
       console.error('[reuseOrCreateJob] list failed:', err);
     }
 
-    // 2. No empty Job — create one from workspace-level preferences.
+    // 2. No empty Job — create one from agent-level preferences.
     let aiProviderType = '';
     let modelId = '';
     const acpThoughtLevel = '';
-    const prefs = loadWorkspacePrefs(ws.id);
+    const prefs = loadAgentPrefs(ws.id);
     if (prefs.defaultAIProvider) aiProviderType = prefs.defaultAIProvider;
     if (prefs.defaultModel) modelId = prefs.defaultModel;
     if (!aiProviderType) {
-      console.error('[reuseOrCreateJob] no ai_provider_type available; configure a workspace default');
+      console.error('[reuseOrCreateJob] no ai_provider_type available; configure a agent default');
       return null;
     }
 
@@ -563,11 +540,11 @@ function WorkspaceApp() {
       modelId,
       aiProviderType,
       mode: 'interactive',
-      workspaceId: ws.id,
+      agentId: ws.id,
     };
     if (ws.workdir) body.workdir = ws.workdir;
     if (acpThoughtLevel) body.acpThoughtLevel = acpThoughtLevel;
-    const createIntentID = claimJobCreateIntent(`workspace:${ws.id}`, body);
+    const createIntentID = claimJobCreateIntent(`agent:${ws.id}`, body);
     body.clientMessageId = createIntentID;
 
     try {
@@ -577,12 +554,12 @@ function WorkspaceApp() {
         body: JSON.stringify(body),
       });
       if (!createRes.ok) {
-        clearJobCreateIntent(`workspace:${ws.id}`, createIntentID);
+        clearJobCreateIntent(`agent:${ws.id}`, createIntentID);
         return null;
       }
       const created = await createRes.json();
       const createdJobID = created?.jobId || null;
-      clearJobCreateIntent(`workspace:${ws.id}`, createIntentID);
+      clearJobCreateIntent(`agent:${ws.id}`, createIntentID);
       return createdJobID;
     } catch (err) {
       console.error('[reuseOrCreateJob] create failed:', err);
@@ -591,15 +568,15 @@ function WorkspaceApp() {
   }, []);
 
   // Switch from `/ws` and prepare an empty Job for the next message.
-  const handleSwitchWorkspaceChat = useCallback(async (ws: WorkspaceInfo) => {
+  const handleSwitchAgentChat = useCallback(async (ws: AgentSummary) => {
     setIsInitializing(true);
     // Hide the current JobChat immediately. Otherwise, during the await gap the
-    // old chat stays mounted while workspaceId prop switches → confusing UI.
+    // old chat stays mounted while agentId prop switches → confusing UI.
     setCurrentJobId(undefined);
     setShowChat(false);
     try {
-      handleSelectWorkspace(ws);
-      const jobId = await reuseOrCreateJobInWorkspace(ws);
+      handleSelectAgent(ws);
+      const jobId = await reuseOrCreateJobInAgent(ws);
       if (jobId) {
         updateUrlWithJobId(jobId);
         setCurrentJobId(jobId);
@@ -611,33 +588,33 @@ function WorkspaceApp() {
         setInitialAIProviderType(undefined);
         setInitialSessionId(undefined);
       } else {
-        // Fallback: land on the workspace home (no Job).
+        // Fallback: land on the agent home (no Job).
         const url = new URL(window.location.href);
         url.searchParams.delete('jobId');
         url.searchParams.delete('sessionId');
-        // Avoid pushing a duplicate entry: handleSelectWorkspace already
-        // pushed the workspace URL.
+        // Avoid pushing a duplicate entry: handleSelectAgent already
+        // pushed the agent URL.
         window.history.replaceState({}, '', url.toString());
 
         // Make the failure visible; otherwise the user sees the command toast
         // but doesn't understand why the chat didn't switch.
         try {
-          alert('切换工作空间成功，但无法创建/复用 Job，已返回首页。请稍后重试或检查服务状态。');
+          alert('切换Agent成功，但无法创建/复用 Job，已返回首页。请稍后重试或检查服务状态。');
         } catch { /* ignore */ }
       }
     } finally {
       setIsInitializing(false);
     }
-  }, [handleSelectWorkspace, reuseOrCreateJobInWorkspace]);
+  }, [handleSelectAgent, reuseOrCreateJobInAgent]);
 
   // Listen for slash-command actions dispatched from the SSE handler
   // (useJobChat) and translate them into the shared public entry functions:
-  //   - switch_workspace → chat-page flow: switch to the workspace and reuse
+  //   - switch_agent → chat-page flow: switch to the agent and reuse
   //     its latest empty Job (or create one) so the next message continues in
-  //     that workspace's context.
-  //   - bind_job        → switch to the given Job (and its workspace).
+  //     that agent's context.
+  //   - bind_job        → switch to the given Job (and its agent).
   //   - new_job         → immediately create a new Job in the current
-  //     workspace inheriting the current Job's AI Provider/model, and navigate to
+  //     agent inheriting the current Job's AI Provider/model, and navigate to
   //     it.
   useEffect(() => {
     const notifyError = (msg: string, err?: unknown) => {
@@ -648,62 +625,56 @@ function WorkspaceApp() {
       const action = (e as CustomEvent).detail as CommandAction | null;
       if (!action?.type) return;
       try {
-        if (action.type === 'switch_workspace' && action.workspaceId) {
-          const res = await fetch('/api/v1/workspace/list');
+        if (action.type === 'switch_agent' && action.agentId) {
+          const res = await fetch('/api/v1/agent/list');
           if (!res.ok) {
-            notifyError(`切换工作空间失败：获取工作空间列表失败（HTTP ${res.status}）`);
+            notifyError(`切换Agent失败：获取Agent列表失败（HTTP ${res.status}）`);
             return;
           }
           const data = await res.json();
-          const list = (data?.workspaces || []) as WorkspaceInfo[];
-          registerWorkspaceColors(list);
-          const ws = list.find((w) => w.id === action.workspaceId);
+          const list = (data?.agents || []) as AgentSummary[];
+          registerAgentColors(list);
+          const ws = list.find((w) => w.id === action.agentId);
           if (!ws) {
-            notifyError(`切换工作空间失败：未找到工作空间 ${action.workspaceId}`);
+            notifyError(`切换Agent失败：未找到Agent ${action.agentId}`);
             return;
           }
-          await handleSwitchWorkspaceChat(ws);
+          await handleSwitchAgentChat(ws);
         } else if (action.type === 'bind_job' && action.jobId) {
-          // A cross-workspace `/job <raw-id>` will carry a workspaceId
-          // different from the current one. Resolve the target workspace
+          // A cross-agent `/job <raw-id>` will carry a agentId
+          // different from the current one. Resolve the target agent
           // BEFORE touching URL / state — if resolution fails, abort the
-          // whole switch so URL + currentWorkspace + localStorage cache
+          // whole switch so URL + currentAgent + localStorage cache
           // stay in sync. (Previously the URL was updated unconditionally
-          // which left the footer showing the old workspace name while
+          // which left the footer showing the old agent name while
           // the URL pointed at a new one.)
-          const crossWs = !!action.workspaceId && action.workspaceId !== currentWorkspace?.id;
-          let targetWs: WorkspaceInfo | undefined;
+          const crossWs = !!action.agentId && action.agentId !== currentAgent?.id;
+          let targetWs: AgentSummary | undefined;
           if (crossWs) {
-            const saved = localStorage.getItem(`workspace_${action.workspaceId}`);
+            const saved = localStorage.getItem(`agent_${action.agentId}`);
             if (saved) {
               try { targetWs = JSON.parse(saved); } catch { /* ignore */ }
             }
             if (!targetWs) {
               try {
-                const res = await fetch('/api/v1/workspace/list');
+                const res = await fetch('/api/v1/agent/list');
                 const data = await res.json();
-                const list = (data?.workspaces || []) as WorkspaceInfo[];
-                registerWorkspaceColors(list);
-                targetWs = list.find((w) => w.id === action.workspaceId);
+                const list = (data?.agents || []) as AgentSummary[];
+                registerAgentColors(list);
+                targetWs = list.find((w) => w.id === action.agentId);
                 if (targetWs) {
-                  localStorage.setItem(`workspace_${targetWs.id}`, JSON.stringify(targetWs));
+                  localStorage.setItem(`agent_${targetWs.id}`, JSON.stringify(targetWs));
                 }
               } catch { /* ignore */ }
             }
             if (!targetWs) {
-              notifyError(`切换 Job 失败：无法解析目标工作空间 ${action.workspaceId}，已取消切换。`);
+              notifyError(`切换 Job 失败：无法解析目标Agent ${action.agentId}，已取消切换。`);
               return;
             }
-            setCurrentWorkspace(targetWs);
-            setLastUsedWorkspaceId(targetWs.id);
+            setCurrentAgent(targetWs);
+            setLastUsedAgentId(targetWs.id);
           }
-          const url = new URL(window.location.href);
-          url.searchParams.delete('sessionId');
-          url.searchParams.set('jobId', action.jobId);
-          if (action.workspaceId) {
-            url.searchParams.set('workspaceId', action.workspaceId);
-          }
-          window.history.pushState({}, '', url.toString());
+          updateUrlWithJobId(action.jobId);
           setCurrentJobId(action.jobId);
           setShowChat(true);
           // Clear per-session initial bundle so JobChat does a fresh load.
@@ -714,12 +685,12 @@ function WorkspaceApp() {
           setInitialAIProviderType(undefined);
           setInitialSessionId(undefined);
         } else if (action.type === 'new_job') {
-          // Immediately create a new Job in the current workspace, inheriting
+          // Immediately create a new Job in the current agent, inheriting
           // AI Provider/model/workdir from the current Job so the user can continue
           // doing the same kind of work in a clean conversation.
-          const targetWsId = action.workspaceId || currentWorkspace?.id;
+          const targetWsId = action.agentId || currentAgent?.id;
           if (!targetWsId) {
-            notifyError('创建新对话失败：当前没有可用的工作空间上下文。');
+            notifyError('创建新对话失败：当前没有可用的Agent上下文。');
             return;
           }
           // 1. Read the current Job so we can inherit AI Provider/model/workdir.
@@ -733,7 +704,7 @@ function WorkspaceApp() {
                 const j = await jobRes.json();
                 // The first session's modelId is denormalized onto
                 // job.firstModelId. The Job payload has no aiProviderType field,
-                // so the AI Provider falls back to workspace preferences below.
+                // so the AI Provider falls back to agent preferences below.
                 if (j?.firstModelId) inheritedModel = j.firstModelId;
                 if (j?.workdir) inheritedWorkdir = j.workdir;
               }
@@ -741,22 +712,22 @@ function WorkspaceApp() {
               console.error('[command-action] new_job: read current job failed:', err);
             }
           }
-          // 2. Fall back to workspace-level preferences if the current Job
+          // 2. Fall back to agent-level preferences if the current Job
           //    didn't surface an AI Provider (e.g. /new from a fresh empty Job).
           if (!inheritedAIProvider) {
-            const prefs = loadWorkspacePrefs(targetWsId);
+            const prefs = loadAgentPrefs(targetWsId);
             if (prefs.defaultAIProvider) inheritedAIProvider = prefs.defaultAIProvider;
             if (!inheritedModel && prefs.defaultModel) inheritedModel = prefs.defaultModel;
           }
           const inheritedAcpThoughtLevel = '';
           if (!inheritedAIProvider) {
-            notifyError('创建新对话失败：未配置默认 AI 提供商（请在设置或工作空间偏好中选择默认 AI 提供商）。');
+            notifyError('创建新对话失败：未配置默认 AI 提供商（请在设置或Agent偏好中选择默认 AI 提供商）。');
             return;
           }
-          // 3. Fall back workdir to the workspace workdir if the current Job
+          // 3. Fall back workdir to the agent workdir if the current Job
           //    didn't carry one.
           if (!inheritedWorkdir) {
-            const saved = localStorage.getItem(`workspace_${targetWsId}`);
+            const saved = localStorage.getItem(`agent_${targetWsId}`);
             if (saved) {
               try { inheritedWorkdir = JSON.parse(saved)?.workdir || ''; } catch { /* ignore */ }
             }
@@ -766,7 +737,7 @@ function WorkspaceApp() {
             modelId: inheritedModel,
             aiProviderType: inheritedAIProvider,
             mode: 'interactive',
-            workspaceId: targetWsId,
+            agentId: targetWsId,
           };
           if (inheritedWorkdir) body.workdir = inheritedWorkdir;
           if (inheritedAcpThoughtLevel) body.acpThoughtLevel = inheritedAcpThoughtLevel;
@@ -809,80 +780,78 @@ function WorkspaceApp() {
     };
     window.addEventListener('quartet:command-action', handler);
     return () => window.removeEventListener('quartet:command-action', handler);
-  }, [handleSelectWorkspace, handleSwitchWorkspaceChat, currentWorkspace, currentJobId]);
+  }, [handleSelectAgent, handleSwitchAgentChat, currentAgent, currentJobId]);
 
-  // Listen for workspace CRUD events from the Settings panel so the
-  // currently-displayed workspace metadata (title / workdir in the chat tag)
-  // updates without requiring a page reload. Delete events fall back to the
-  // default workspace if the deleted one was currently active.
+  // Synchronize metadata after Settings changes. Routes without a agent
+  // or conversation use the current main Agent as their default target.
   useEffect(() => {
     const onUpdated = (e: Event) => {
-      const ws = (e as CustomEvent).detail as WorkspaceInfo | null;
+      const ws = (e as CustomEvent).detail as AgentSummary | null;
       if (!ws?.id) return;
-      if (currentWorkspace?.id === ws.id) {
-        setCurrentWorkspace(ws);
+      if (currentAgent?.id === ws.id) {
+        setCurrentAgent(ws);
       }
     };
-    // Reseed currentWorkspace after the active workspace is deleted. Prefer
-    // the localStorage cache (fast, synchronous) but fall back to fetching
-    // /workspace/list when the cache is missing — otherwise the UI stays
-    // wedged on the deleted workspace's metadata.
-    const fallbackToDefaultWorkspace = async () => {
-      const applyWs = (ws: WorkspaceInfo) => {
-        setCurrentWorkspace(ws);
-        setLastUsedWorkspaceId(ws.id);
+    const onListUpdated = (e: Event) => {
+      const list = (e as CustomEvent<AgentSummary[]>).detail;
+      if (getAgentIdFromUrl() || getJobIdFromUrl()) {
+        const current = list.find(agent => agent.id === currentAgent?.id);
+        if (current) setCurrentAgent(current);
+      } else {
+        setCurrentAgent(findMainAgent(list));
+      }
+    };
+    const fallbackToMainAgent = async () => {
+      const applyWs = (ws: AgentSummary) => {
+        setCurrentAgent(ws);
+        setLastUsedAgentId(ws.id);
         const url = new URL(window.location.href);
-        url.searchParams.set('workspaceId', ws.id);
+        url.searchParams.set('agentId', ws.id);
         url.searchParams.delete('jobId');
         url.searchParams.delete('sessionId');
-        if (!getWorkspaceViewFromUrl()) url.searchParams.delete('view');
+        if (!getAgentViewFromUrl()) url.searchParams.delete('view');
         window.history.replaceState({}, '', url.toString());
-        if (getWorkspaceViewFromUrl()) {
+        if (getAgentViewFromUrl()) {
           resetInitialChat();
           setCurrentJobId(undefined);
           setShowChat(false);
         } else {
-          showWorkspaceHome(ws.id);
+          showAgentHome(ws.id);
         }
       };
-      const saved = localStorage.getItem(`workspace_${DEFAULT_WORKSPACE_ID}`);
-      if (saved) {
-        try {
-          applyWs(JSON.parse(saved) as WorkspaceInfo);
-          return;
-        } catch { /* fall through to remote fetch */ }
-      }
       try {
-        const res = await fetch('/api/v1/workspace/list');
+        const res = await fetch('/api/v1/agent/list');
         if (!res.ok) return;
         const data = await res.json();
-        const list: WorkspaceInfo[] = data?.workspaces || [];
-        registerWorkspaceColors(list);
-        const found = list.find((w) => w.id === DEFAULT_WORKSPACE_ID) ?? list[0];
+        const list: AgentSummary[] = data?.agents || [];
+        registerAgentColors(list);
+        const found = findMainAgent(list);
         if (!found) return;
         for (const w of list) {
-          localStorage.setItem(`workspace_${w.id}`, JSON.stringify(w));
+          localStorage.setItem(`agent_${w.id}`, JSON.stringify(w));
         }
         applyWs(found);
       } catch (err) {
-        console.error('[workspace-deleted] fallback fetch failed:', err);
+        console.error('[agent-deleted] fallback fetch failed:', err);
       }
     };
     const onDeleted = (e: Event) => {
       const detail = (e as CustomEvent).detail as { id?: string } | null;
       const deletedId = detail?.id;
       if (!deletedId) return;
-      if (currentWorkspace?.id === deletedId) {
-        void fallbackToDefaultWorkspace();
+      if (currentAgent?.id === deletedId) {
+        void fallbackToMainAgent();
       }
     };
-    window.addEventListener('quartet:workspace-updated', onUpdated);
-    window.addEventListener('quartet:workspace-deleted', onDeleted);
+    window.addEventListener('quartet:agent-updated', onUpdated);
+    window.addEventListener('quartet:agent-list-updated', onListUpdated);
+    window.addEventListener('quartet:agent-deleted', onDeleted);
     return () => {
-      window.removeEventListener('quartet:workspace-updated', onUpdated);
-      window.removeEventListener('quartet:workspace-deleted', onDeleted);
+      window.removeEventListener('quartet:agent-updated', onUpdated);
+      window.removeEventListener('quartet:agent-list-updated', onListUpdated);
+      window.removeEventListener('quartet:agent-deleted', onDeleted);
     };
-  }, [currentWorkspace, resetInitialChat, showWorkspaceHome]);
+  }, [currentAgent, resetInitialChat, showAgentHome]);
 
   const handleOpenSettings = useCallback(() => {
     setSettingsInitialTab('general');
@@ -896,17 +865,18 @@ function WorkspaceApp() {
     setShowSettings(false);
     setHomeRefreshKey((key) => key + 1);
   }, []);
-  const handleChangeWorkspaceView = useCallback((view?: WorkspaceView) => {
-    if (workspaceView === view || !canLeaveWorkspaceView()) return;
+  const handleChangeAgentView = useCallback((view?: AgentView) => {
+    if (agentView === view || !canLeaveAgentView()) return;
     cancelHomeJobLookup();
 
     // Statistics can also be opened from a conversation and return to it.
-    const keepJob = (view ?? workspaceView) === 'stats' && showChat && !!currentJobId;
-    updateUrlWithWorkspaceView(view, { keepJob });
-    setWorkspaceView(view);
+    const keepJob = (view ?? agentView) === 'stats' && showChat && !!currentJobId;
+    updateUrlWithAgentView(view, { keepJob });
+    if (view === 'graph') setGraphAgentId(getAgentIdFromUrl());
+    setAgentView(view);
     setMissingJobNotice(null);
     if (!view && !keepJob) {
-      showWorkspaceHome(currentWorkspace?.id);
+      showAgentHome(currentAgent?.id);
       return;
     }
     if (!keepJob) {
@@ -914,7 +884,7 @@ function WorkspaceApp() {
       setCurrentJobId(undefined);
       setInitialSessionId(undefined);
     }
-  }, [cancelHomeJobLookup, canLeaveWorkspaceView, currentJobId, currentWorkspace?.id, showChat, showWorkspaceHome, workspaceView]);
+  }, [cancelHomeJobLookup, canLeaveAgentView, currentJobId, currentAgent?.id, showChat, showAgentHome, agentView]);
   const handleGraphDirtyChange = useCallback((dirty: boolean) => {
     graphDirtyRef.current = dirty;
   }, []);
@@ -923,31 +893,32 @@ function WorkspaceApp() {
   // only flip views + URL here.
   const handleGraphRunStarted = useCallback((jobId: string) => {
     setMissingJobNotice(null);
-    setWorkspaceView(undefined);
+    setAgentView(undefined);
     setInitialMessage(null);
     setInitialImageUrls(undefined);
     setInitialFileAttachments(undefined);
     setInitialSessionId(undefined);
     updateUrlWithJobId(jobId);
+    setCurrentAgent(undefined);
     setCurrentJobId(jobId);
     setShowChat(true);
   }, []);
-  // Jump from the Stats page's "By Workspace" rows back to the matching
-  // workspace's home view. We resolve the workspace from the localStorage
+  // Jump from the Stats page's "By Agent" rows back to the matching
+  // agent's home view. We resolve the agent from the localStorage
   // cache populated by the boot fetch — falling back to a stub when it's
   // not cached yet so the URL still updates and the next page loads it.
-  const handleJumpToWorkspace = useCallback((wsId: string) => {
+  const handleJumpToAgent = useCallback((wsId: string) => {
     if (!wsId) return;
-    let target: WorkspaceInfo | undefined;
+    let target: AgentSummary | undefined;
     try {
-      const cached = localStorage.getItem(`workspace_${wsId}`);
+      const cached = localStorage.getItem(`agent_${wsId}`);
       if (cached) target = JSON.parse(cached);
     } catch { /* ignore */ }
     if (!target) {
       target = { id: wsId, title: '', description: '', workdir: '' };
     }
-    handleOpenWorkspaceHome(target);
-  }, [handleOpenWorkspaceHome]);
+    handleOpenAgentHome(target);
+  }, [handleOpenAgentHome]);
   const handleSettingsChanged = useCallback(() => {
     setHomeRefreshKey((k) => k + 1);
   }, []);
@@ -958,14 +929,14 @@ function WorkspaceApp() {
       // JobChat will manage its own title
       return;
     }
-    if (currentWorkspace) {
-      document.title = currentWorkspace.title;
+    if (currentAgent) {
+      document.title = currentAgent.title;
     } else {
-      document.title = 'Workspace';
+      document.title = 'Agent';
     }
-  }, [showChat, currentJobId, currentWorkspace]);
+  }, [showChat, currentJobId, currentAgent]);
 
-  // Share mode: skip workspace check, go straight to job view
+  // Share mode: skip agent check, go straight to job view
   if (isReadonly && currentJobId) {
     return (
       <ConnectionStatusProvider>
@@ -988,15 +959,22 @@ function WorkspaceApp() {
 
   const navigation = {
     onOpenSettings: handleOpenSettings,
-    onOpenStats: principal?.permissions.includes(workspaceViewPermissions.stats) ? () => handleChangeWorkspaceView('stats') : undefined,
-    onOpenGraph: principal?.permissions.includes(workspaceViewPermissions.graph) ? () => handleChangeWorkspaceView('graph') : undefined,
-    onOpenTimers: principal?.permissions.includes(workspaceViewPermissions.timers) ? () => handleChangeWorkspaceView('timers') : undefined,
-    onOpenPushMessages: principal?.permissions.includes(workspaceViewPermissions.pushMessages) ? () => handleChangeWorkspaceView('pushMessages') : undefined,
+    onOpenStats: principal?.permissions.includes(agentViewPermissions.stats) ? () => handleChangeAgentView('stats') : undefined,
+    onOpenGraph: principal?.permissions.includes(agentViewPermissions.graph) ? () => handleChangeAgentView('graph') : undefined,
+    onOpenTimers: principal?.permissions.includes(agentViewPermissions.timers) ? () => handleChangeAgentView('timers') : undefined,
+    onOpenPushMessages: principal?.permissions.includes(agentViewPermissions.pushMessages) ? () => handleChangeAgentView('pushMessages') : undefined,
   };
+  const groupChatVisible = !agentView && !showChat && isGroupChatHomeUrl();
 
   return (
     <ConnectionStatusProvider>
     <div className="app-layout">
+      <div className={groupChatVisible ? 'app-main' : undefined} hidden={!groupChatVisible}>
+        <Suspense fallback={<LazyPageFallback />}>
+          <GroupChatHome active={groupChatVisible} onOpenConversation={handleSelectJob}
+            refreshKey={homeRefreshKey} {...navigation} />
+        </Suspense>
+      </div>
       {(missingJobNotice || homeJobLookupError) && (
         <div className="app-missing-job-notice" role={homeJobLookupError ? 'alert' : 'status'}>
           <div className="app-job-notice-detail">
@@ -1023,31 +1001,29 @@ function WorkspaceApp() {
           </button>
         </div>
       )}
-      {workspaceView && principal?.permissions.includes(workspaceViewPermissions[workspaceView]) ? (
+      {agentView && principal?.permissions.includes(agentViewPermissions[agentView]) ? (
         <div className="app-main">
           <HomeNavigation
-            activeView={workspaceView}
-            workspaceId={currentWorkspace?.id}
-            workdir={currentWorkspace?.workdir}
-            onBack={() => handleChangeWorkspaceView()}
-            backLabel={workspaceView === 'stats' && showChat && currentJobId ? t('chat.headerActions.backToChat') : undefined}
+            activeView={agentView}
+            agentId={agentView === 'graph' ? undefined : currentAgent?.id}
+            workdir={agentView === 'graph' ? undefined : currentAgent?.workdir}
+            onBack={() => handleChangeAgentView()}
+            backLabel={agentView === 'stats' && showChat && currentJobId ? t('chat.headerActions.backToChat') : undefined}
             {...navigation}
           />
           <Suspense fallback={<LazyPageFallback />}>
-            {workspaceView === 'stats' && (
+            {agentView === 'stats' && (
               <StatsPage
-                currentWorkspaceId={currentWorkspace?.id}
-                onJumpToWorkspace={handleJumpToWorkspace}
+                currentAgentId={currentAgent?.id}
+                onJumpToAgent={handleJumpToAgent}
                 canReadAIProviders={principal.permissions.includes('ai-provider.read')}
               />
             )}
-            {workspaceView === 'timers' && <TimerManagement permissions={principal.permissions} />}
-            {workspaceView === 'pushMessages' && <PushMessagesPage key={principal.user.id} refreshKey={homeRefreshKey} />}
-            {workspaceView === 'graph' && (
+            {agentView === 'timers' && <TimerManagement permissions={principal.permissions} />}
+            {agentView === 'pushMessages' && <PushMessagesPage key={principal.user.id} refreshKey={homeRefreshKey} />}
+            {agentView === 'graph' && (
               <GraphWorkflowPage
-                workspaceId={currentWorkspace?.id}
-                workspaceTitle={currentWorkspace?.title}
-                workspaceWorkdir={currentWorkspace?.workdir}
+                defaultAgentId={graphAgentId}
                 onDirtyChange={handleGraphDirtyChange}
                 onRunStarted={handleGraphRunStarted}
               />
@@ -1069,7 +1045,8 @@ function WorkspaceApp() {
               initialModelId={initialModelId}
               initialAIProviderType={initialAIProviderType}
               initialAcpThoughtLevel={initialAcpThoughtLevel}
-              workspaceId={currentWorkspace?.id}
+              agentId={currentAgent?.id}
+              agentTitle={currentAgent?.title}
               shareToken={shareToken}
               isReadonly={isReadonly}
               onBack={handleBackFromChat}
@@ -1081,12 +1058,12 @@ function WorkspaceApp() {
               onSelectJob={handleSelectJob}
               onDeleteJob={handleTaskListJobDeleted}
               onStartNewChat={handleStartNewChat}
-              onSwitchWorkspaceChat={handleOpenWorkspaceHome}
+              onSwitchAgentChat={handleOpenAgentHome}
               onJobNotFound={handleJobNotFound}
             />
           </Suspense>
         </div>
-      ) : loadingHomeJob || (workspaceInitializing && canRestoreHomeConversation && isWorkspaceHomeUrl()) ? (
+      ) : groupChatVisible ? null : loadingHomeJob || (agentInitializing && canRestoreHomeConversation && isAgentHomeUrl()) ? (
         <div className="app-main"><LazyPageFallback /></div>
       ) : (
         <div className="app-main">
@@ -1095,10 +1072,10 @@ function WorkspaceApp() {
               onStartChat={handleStartChat}
               isInitializing={isInitializing}
               refreshKey={homeRefreshKey}
-              workspaceWorkdir={currentWorkspace?.workdir}
-              workspaceId={currentWorkspace?.id}
-              workspaceTitle={currentWorkspace?.title}
-              onSelectWorkspace={handleOpenWorkspaceHome}
+              agentWorkdir={currentAgent?.workdir}
+              agentId={currentAgent?.id}
+              agentTitle={currentAgent?.title}
+              onSelectAgent={handleOpenAgentHome}
               onSelectJob={handleSelectJob}
               onOpenAIProviderSettings={principal?.permissions.includes('ai-provider.manage') ? handleOpenAIProviderSettings : undefined}
               {...navigation}
@@ -1109,7 +1086,7 @@ function WorkspaceApp() {
       {showSettings && (
         <Settings
           initialTab={settingsInitialTab}
-          workspaceId={currentWorkspace?.id}
+          agentId={currentAgent?.id}
           onClose={handleCloseSettings}
           onSettingsChanged={handleSettingsChanged}
         />
@@ -1123,9 +1100,9 @@ function App() {
   const principal = useAuthPrincipal();
   const isPublicShare = !!getShareTokenFromUrl();
   const params = new URLSearchParams(window.location.search);
-  const requestedView = getWorkspaceViewFromUrl();
-  const canOpenRequestedView = principal?.permissions.includes('workspace.read')
-    || (requestedView && principal?.permissions.includes(workspaceViewPermissions[requestedView]))
+  const requestedView = getAgentViewFromUrl();
+  const canOpenRequestedView = principal?.permissions.includes('agent.read')
+    || (requestedView && principal?.permissions.includes(agentViewPermissions[requestedView]))
     || (!!params.get('jobId') && principal?.permissions.includes('job.read'));
   if (!isPublicShare && principal && !canOpenRequestedView) {
     const initialTab: SettingsTab = principal.permissions.includes('users.read')
@@ -1137,7 +1114,7 @@ function App() {
       </div>
     );
   }
-  return <WorkspaceApp />;
+  return <AgentApp />;
 }
 
 export default App;

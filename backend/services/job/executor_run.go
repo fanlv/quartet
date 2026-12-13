@@ -11,6 +11,7 @@ import (
 	"github.com/fanlv/quartet/backend/pkg/safe"
 	"github.com/fanlv/quartet/backend/types/chatmessage"
 	"github.com/fanlv/quartet/backend/types/model"
+	"github.com/fanlv/quartet/backend/types/msgextra"
 )
 
 // SendMessage starts a turn in an existing job. Interactive jobs take the
@@ -207,11 +208,13 @@ func clientMessagePayloadHash(opts *SendMessageOptions) (string, error) {
 			payload.Messages = append(payload.Messages, clientMessagePayloadPart{})
 			continue
 		}
+		replyTo, _ := message.Extra[msgextra.KeyReplyTo].(string)
 		payload.Messages = append(payload.Messages, clientMessagePayloadPart{
 			Role:                  message.Role,
 			Content:               message.Content,
 			MultiContent:          message.MultiContent,
 			UserInputMultiContent: message.UserInputMultiContent,
+			ReplyTo:               replyTo,
 		})
 	}
 	data, err := model.MarshalProviderFingerprint(payload)
@@ -227,6 +230,7 @@ type clientMessagePayloadPart struct {
 	Content               string                  `json:"content,omitempty"`
 	MultiContent          []json.RawMessage       `json:"multiContent,omitempty"`
 	UserInputMultiContent []chatmessage.InputPart `json:"userInputMultiContent,omitempty"`
+	ReplyTo               string                  `json:"replyTo,omitempty"`
 }
 
 func newMessageReceipt(clientMessageID string, receipt model.ClientMessageReceipt) MessageReceipt {

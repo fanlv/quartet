@@ -280,13 +280,14 @@ func (s *serviceImpl) prepareRunVersion(ctx context.Context, run *model.GraphRun
 		oldNode, oldExists := oldNodes[nodeID]
 		newNode, newExists := nextNodes[nodeID]
 		if !oldExists || !newExists ||
+			oldNode.Config.AgentID != newNode.Config.AgentID ||
 			oldNode.Config.AIProviderType != newNode.Config.AIProviderType ||
 			updateRevisionNodes[nodeID] {
 			continue
 		}
 		inheritedAIProviders[nodeID] = previous
 	}
-	models, aiProviders, releaseAIProviderLeases, err := buildSnapshotContent(
+	models, aiProviders, releaseAIProviderLeases, err := s.buildSnapshotContent(
 		ctx,
 		newCfg,
 		src,
@@ -387,6 +388,7 @@ func executionConfigEqual(a, b model.GraphNode) bool {
 	ca, cb := a.Config, b.Config
 	if ca.Script != cb.Script ||
 		ca.Prompt != cb.Prompt ||
+		ca.AgentID != cb.AgentID ||
 		ca.AIProviderType != cb.AIProviderType ||
 		ca.ModelID != cb.ModelID ||
 		ca.ACPMode != cb.ACPMode ||

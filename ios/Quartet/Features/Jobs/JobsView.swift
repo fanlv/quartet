@@ -15,7 +15,7 @@ struct JobsView: View {
 
     struct HomeScope: Equatable {
         let account: AppModel.ConversationHomeAccount
-        let workspaceID: String
+        let agentID: String
     }
 
     fileprivate struct HomeChat {
@@ -54,14 +54,15 @@ struct JobsView: View {
     @Binding var homeSelection: HomeSelection?
     @Binding var presentsTaskList: Bool
     @Binding var returningDirectlyHome: Bool
-    @Binding var homeWorkspaceOverride: HomeScope?
+    @Binding var homeAgentOverride: HomeScope?
     @Binding var homeRestoreAttempt: UInt
-    let onOpenStatsWorkspace: (String) -> Void
+    @Binding var groupChatSession: GroupChatSessionPage?
+    let onOpenStatsAgent: (String) -> Void
 
     @State private var homeRestoreFailure: (request: HomeRestoreRequest, error: Error)?
     @State private var presentsConnectionStatus = false
-    @State private var directoryWorkspace: WorkspaceSummary?
-    @State private var terminalWorkspace: WorkspaceSummary?
+    @State private var directoryAgent: AgentSummary?
+    @State private var terminalAgent: AgentSummary?
     @State private var scheduledTasksSelection = ScheduledTasksView.Selection()
     @State private var timerJobRequest: TimerJobRequest?
 
@@ -90,7 +91,7 @@ struct JobsView: View {
                             }
                         )
                     case .stats:
-                        StatsView(onOpenWorkspace: onOpenStatsWorkspace)
+                        StatsView(onOpenAgent: onOpenStatsAgent)
                     case .settings:
                         SettingsView()
                     case .graphLaunch:
@@ -151,12 +152,12 @@ struct JobsView: View {
         let request = homeRestoreRequest
         return homeContent
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if activeHomeSelection == nil, let workspace = homeWorkspace {
+                if activeHomeSelection == nil, homeAgentOverride != nil, let agent = homeAgent {
                     ChatComposerCard {
-                        ChatComposerWorkspaceFooter(
-                            workspaceID: workspace.id,
-                            name: workspace.displayName,
-                            workdir: workspace.workdir,
+                        ChatComposerAgentFooter(
+                            agentID: agent.id,
+                            name: agent.displayName,
+                            workdir: agent.workdir,
                             dismissKeyboard: quartetDismissKeyboard
                         )
                     }
@@ -180,20 +181,20 @@ struct JobsView: View {
                 }
                 .sharedBackgroundVisibility(.hidden)
             }
-            .sheet(item: $directoryWorkspace) { workspace in
-                WorkspaceDirectoryBrowserView(
-                    workspaceTitle: workspace.displayName,
-                    workspaceRoot: workspace.workdir
+            .sheet(item: $directoryAgent) { agent in
+                AgentDirectoryBrowserView(
+                    agentTitle: agent.displayName,
+                    agentRoot: agent.workdir
                 )
                 .quartetSheetStyle()
             }
-            .fullScreenCover(item: $terminalWorkspace) { workspace in
-                TerminalView(target: .workspace(id: workspace.id))
+            .fullScreenCover(item: $terminalAgent) { agent in
+                TerminalView(target: .agent(id: agent.id))
                     .quartetSheetStyle()
             }
             .onChange(of: activeHomeSelection?.id) { _, _ in
-                directoryWorkspace = nil
-                terminalWorkspace = nil
+                directoryAgent = nil
+                terminalAgent = nil
             }
             .task(id: request) {
                 guard let request else { return }
@@ -212,10 +213,9 @@ struct JobsView: View {
                 onJobUnavailable: { error in
                     forgetHomeChat(jobID: chat.route.summary.id, in: selection.scope)
                     model.present(error)
-                }
-            ) {
-                homeActions
-            }
+                },
+                homeActions: { homeActions }
+            )
             .id(selection.id)
             .onAppear {
                 if homeSelection?.id == selection.id {
@@ -223,15 +223,13 @@ struct JobsView: View {
                 }
             }
         } else {
-            homeWithoutConversation
-                .safeAreaInset(edge: .top, spacing: 0) {
-                    WrappingHStack(spacing: 0, rowAlignment: .center) {
-                        homeActions
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 8)
+            VStack(spacing: 0) {
+                HomeActionBar {
+                    homeActions
                 }
-                .quartetNavigationTitle("对话")
+                homeWithoutConversation
+            }
+            .quartetNavigationTitle(activeHomeSelection == nil && homeAgentOverride == nil ? "群聊" : "对话")
         }
     }
 
@@ -239,7 +237,7 @@ struct JobsView: View {
     private var homeWithoutConversation: some View {
         if let selection = activeHomeSelection {
             NewConversationView(
-                workspaceID: selection.scope.workspaceID,
+                agentID: selection.scope.agentID,
                 creating: homeSelectionBinding(for: selection, at: \.isCreating),
                 createIntent: homeSelectionBinding(for: selection, at: \.createIntent),
                 onCreated: { route in
@@ -249,6 +247,11 @@ struct JobsView: View {
                 }
             )
             .id(selection.id)
+        } else if homeAgentOverride == nil {
+            GroupChatHomeView(isVisible: path.isEmpty, sessionPage: $groupChatSession) { route in
+                quartetDismissKeyboard()
+                path.append(.job(route))
+            }
         } else if let failure = homeRestoreFailure, failure.request == homeRestoreRequest {
             ContentUnavailableView {
                 Label("无法打开对话", systemImage: "bubble.left")
@@ -258,8 +261,8 @@ struct JobsView: View {
                 Button("详情") { model.present(failure.error) }
                     .accessibilityIdentifier("home-conversation-error")
             }
-        } else if homeWorkspace == nil, model.connectionState.isConnected, !model.isRefreshing {
-            ContentUnavailableView("暂无工作空间", systemImage: "square.stack.3d.up")
+        } else if homeAgent == nil, model.connectionState.isConnected, !model.isRefreshing {
+            ContentUnavailableView("暂无Agent", systemImage: "square.stack.3d.up")
         } else {
             ProgressView()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -276,19 +279,19 @@ struct JobsView: View {
         }
     }
 
-    private var homeWorkspace: WorkspaceSummary? {
+    private var homeAgent: AgentSummary? {
         let account = model.conversationHomeAccount
-        let preferred = homeWorkspaceOverride?.account == account ? homeWorkspaceOverride?.workspaceID : nil
-        let candidates = [preferred, model.lastConversationHomeWorkspaceID, model.selectedWorkspaceID, model.lastSentMessageWorkspaceID]
+        let preferred = homeAgentOverride?.account == account ? homeAgentOverride?.agentID : nil
+        let candidates = [preferred, model.lastConversationHomeAgentID, model.selectedAgentID, model.lastSentMessageAgentID]
         for id in candidates.compactMap({ $0 }) {
-            if let workspace = model.workspaces.first(where: { $0.id == id }) { return workspace }
+            if let agent = model.agents.first(where: { $0.id == id }) { return agent }
         }
-        return model.workspaces.first
+        return model.mainAgent
     }
 
     private var homeScope: HomeScope? {
-        guard let account = model.conversationHomeAccount, let workspaceID = homeWorkspace?.id else { return nil }
-        return HomeScope(account: account, workspaceID: workspaceID)
+        guard let account = model.conversationHomeAccount, let agentID = homeAgent?.id else { return nil }
+        return HomeScope(account: account, agentID: agentID)
     }
 
     private var activeHomeSelection: HomeSelection? {
@@ -297,7 +300,7 @@ struct JobsView: View {
     }
 
     private var homeRestoreRequest: HomeRestoreRequest? {
-        guard path.isEmpty, scenePhase == .active, model.connectionState.isConnected,
+        guard homeAgentOverride != nil, path.isEmpty, scenePhase == .active, model.connectionState.isConnected,
               let scope = homeScope else { return nil }
         return HomeRestoreRequest(scope: scope, connectionRevision: model.connectionRevision, attempt: homeRestoreAttempt)
     }
@@ -306,7 +309,7 @@ struct JobsView: View {
         guard request == homeRestoreRequest, activeHomeSelection == nil else { return }
         homeRestoreFailure = nil
         let scope = request.scope
-        model.rememberConversationHomeWorkspace(scope.workspaceID)
+        model.rememberConversationHomeAgent(scope.agentID)
         guard model.can("job.read") else {
             homeSelection = HomeSelection(scope: scope)
             return
@@ -316,11 +319,11 @@ struct JobsView: View {
             !Task.isCancelled && request == homeRestoreRequest && activeHomeSelection == nil
         }
         func matchesConversation(_ detail: JobDetail, jobID: String) -> Bool {
-            detail.id == jobID && detail.workspaceId == scope.workspaceID
+            detail.id == jobID && detail.agentId == scope.agentID
                 && detail.mode == "interactive" && detail.scheduleId?.isEmpty != false
         }
 
-        let rememberedID = model.lastConversationHomeJobID(in: scope.workspaceID)
+        let rememberedID = model.lastConversationHomeJobID(in: scope.agentID)
         do {
             if let rememberedID {
                 do {
@@ -335,10 +338,10 @@ struct JobsView: View {
                     guard isCurrentRequest() else { return }
                     model.present(error)
                 }
-                model.forgetConversationHomeJob(rememberedID, in: scope.workspaceID)
+                model.forgetConversationHomeJob(rememberedID, in: scope.agentID)
             }
 
-            let latest = try await model.latestConversationJob(in: scope.workspaceID, excluding: rememberedID)
+            let latest = try await model.latestConversationJob(in: scope.agentID, excluding: rememberedID)
             guard isCurrentRequest() else { return }
             guard let latest else {
                 homeSelection = HomeSelection(scope: scope)
@@ -364,7 +367,7 @@ struct JobsView: View {
         initialDetail: JobDetail? = nil
     ) -> HomeSelection {
         if route.summary.scheduleId?.isEmpty != false {
-            model.rememberConversationHomeJob(route.summary.id, in: scope.workspaceID)
+            model.rememberConversationHomeJob(route.summary.id, in: scope.agentID)
         }
         let chat = HomeChat(route: route, initialDetail: initialDetail, viewModel: ChatViewModel())
         return HomeSelection(scope: scope, chat: chat)
@@ -372,7 +375,7 @@ struct JobsView: View {
 
     private func forgetHomeChat(jobID: String, in scope: HomeScope) {
         guard scope.account == model.conversationHomeAccount else { return }
-        model.forgetConversationHomeJob(jobID, in: scope.workspaceID)
+        model.forgetConversationHomeJob(jobID, in: scope.agentID)
         guard scope == homeScope, activeHomeSelection?.chat?.route.summary.id == jobID else { return }
         homeSelection = nil
         homeRestoreAttempt &+= 1
@@ -415,19 +418,28 @@ struct JobsView: View {
         }
         .disabled(activeHomeSelection?.isCreating == true)
 
-        if let selection = activeHomeSelection, selection.chat == nil, let workspace = homeWorkspace {
+        if activeHomeSelection != nil || homeAgentOverride != nil {
+            toolbarButton("群聊", icon: "bubble.left.and.bubble.right", identifier: "group-chat-home-button") {
+                quartetDismissKeyboard()
+                homeAgentOverride = nil
+                homeSelection = nil
+            }
+            .disabled(activeHomeSelection?.isCreating == true)
+        }
+
+        if let selection = activeHomeSelection, selection.chat == nil, let agent = homeAgent {
             Group {
                 if model.can("file.read") {
-                    toolbarButton("查看目录", icon: "folder", identifier: "new-task-workspace-files") {
+                    toolbarButton("查看目录", icon: "folder", identifier: "new-task-agent-files") {
                         quartetDismissKeyboard()
-                        directoryWorkspace = workspace
+                        directoryAgent = agent
                     }
                 }
 
                 if model.can("terminal.open") {
                     toolbarButton("打开终端", icon: "terminal", identifier: "new-task-terminal") {
                         quartetDismissKeyboard()
-                        terminalWorkspace = workspace
+                        terminalAgent = agent
                     }
                 }
             }
@@ -490,6 +502,19 @@ extension EnvironmentValues {
     @Entry var taskListChatID: Binding<String?>? = nil
 }
 
+struct HomeActionBar<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        WrappingHStack(spacing: 0, rowAlignment: .center) {
+            content
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 8)
+        .background(QuartetTheme.canvas)
+    }
+}
+
 struct TaskListToolbarButton: View {
     let action: () -> Void
 
@@ -525,7 +550,7 @@ private func toolbarIcon(_ name: String) -> some View {
 }
 
 @MainActor
-private func workspaceSelector(title: String, identifier: String, action: @escaping () -> Void) -> some View {
+private func agentSelector(title: String, identifier: String, action: @escaping () -> Void) -> some View {
     Button(action: action) {
         HStack(spacing: 6) {
             Text(title)
@@ -541,8 +566,8 @@ private func workspaceSelector(title: String, identifier: String, action: @escap
         .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
-    .accessibilityLabel("工作空间，当前为\(title)")
-    .accessibilityHint("点按选择其他工作空间")
+    .accessibilityLabel("Agent，当前为\(title)")
+    .accessibilityHint("点按选择其他Agent")
     .accessibilityIdentifier(identifier)
 }
 
@@ -554,7 +579,7 @@ struct TaskListSheet: View {
     let onJobDeleted: (JobSummary) -> Void
 
     @State private var actionPresentation: JobActionPresentation?
-    @State private var presentsListWorkspaceSelector = false
+    @State private var presentsListAgentSelector = false
 
     var body: some View {
         NavigationStack {
@@ -567,14 +592,14 @@ struct TaskListSheet: View {
         .sheet(item: $model.presentedError) { error in
             ErrorDetailView(error: error)
         }
-        .sheet(isPresented: $presentsListWorkspaceSelector) {
-            WorkspaceLaunchPicker(
-                workspaces: model.workspaces,
-                selectedWorkspaceID: model.selectedWorkspaceID,
+        .sheet(isPresented: $presentsListAgentSelector) {
+            AgentLaunchPicker(
+                agents: model.agents,
+                selectedAgentID: model.selectedAgentID,
                 includesAllOption: true,
-                accessibilityIdentifierPrefix: "workspace-filter-",
-                onSelect: { workspaceID in
-                    Task { await model.selectWorkspace(workspaceID) }
+                accessibilityIdentifierPrefix: "agent-filter-",
+                onSelect: { agentID in
+                    Task { await model.selectAgent(agentID) }
                 }
             )
             .presentationDetents([.medium, .large])
@@ -646,9 +671,9 @@ struct TaskListSheet: View {
             } description: {
                 Text((showsOnlyActiveJobs
                     ? "当前没有进行中的任务。"
-                    : model.selectedWorkspace == nil
+                    : model.selectedAgent == nil
                         ? "当前筛选下还没有任务。"
-                        : "这个工作空间在当前筛选下还没有任务。").localizedForApp)
+                        : "这个Agent在当前筛选下还没有任务。").localizedForApp)
             } actions: {
                 if showsOnlyActiveJobs {
                     Button("查看全部任务") {
@@ -657,9 +682,9 @@ struct TaskListSheet: View {
                         }
                     }
                 } else {
-                    if model.selectedWorkspace != nil {
-                        Button("查看全部工作空间") {
-                            Task { await model.selectWorkspace(nil) }
+                    if model.selectedAgent != nil {
+                        Button("查看全部Agent") {
+                            Task { await model.selectAgent(nil) }
                         }
                     }
                     if model.hideScheduledJobs {
@@ -685,7 +710,7 @@ struct TaskListSheet: View {
                 VStack(spacing: 0) {
                     JobRow(
                         job: job,
-                        workspace: workspace(for: job),
+                        agent: agent(for: job),
                         displayedStatus: model.displayedStatus(for: job),
                         statusLabel: model.displayedStatusLabel(for: job),
                         aiProviderName: aiProviderName(for: job.aiProviderId),
@@ -734,7 +759,7 @@ struct TaskListSheet: View {
     private var sectionHeader: some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 10) {
-                listWorkspaceSelector
+                listAgentSelector
                 scheduledJobsToggle
                 Spacer(minLength: 0)
                 activeJobsFilter
@@ -742,7 +767,7 @@ struct TaskListSheet: View {
 
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 10) {
-                    listWorkspaceSelector
+                    listAgentSelector
                     Spacer(minLength: 8)
                     activeJobsFilter
                 }
@@ -754,9 +779,9 @@ struct TaskListSheet: View {
         .padding(.bottom, 10)
     }
 
-    private var listWorkspaceSelector: some View {
-        workspaceSelector(title: selectedWorkspaceTitle, identifier: "workspace-selector") {
-            presentsListWorkspaceSelector = true
+    private var listAgentSelector: some View {
+        agentSelector(title: selectedAgentTitle, identifier: "agent-selector") {
+            presentsListAgentSelector = true
         }
     }
 
@@ -818,8 +843,8 @@ struct TaskListSheet: View {
         }
     }
 
-    private var selectedWorkspaceTitle: String {
-        model.selectedWorkspace?.displayName ?? "ALL"
+    private var selectedAgentTitle: String {
+        model.selectedAgent?.displayName ?? "ALL"
     }
 
     private var visibleJobs: [JobSummary] {
@@ -832,8 +857,8 @@ struct TaskListSheet: View {
         model.hasMoreJobs && !showsOnlyActiveJobs
     }
 
-    private func workspace(for job: JobSummary) -> WorkspaceSummary? {
-        model.workspaces.first { $0.id == job.workspaceId }
+    private func agent(for job: JobSummary) -> AgentSummary? {
+        model.agents.first { $0.id == job.agentId }
     }
 
     private func aiProviderName(for reference: String?) -> String? {
@@ -1267,7 +1292,7 @@ private struct JobActionsSheet: View {
 private struct JobRow: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let job: JobSummary
-    let workspace: WorkspaceSummary?
+    let agent: AgentSummary?
     let displayedStatus: String
     let statusLabel: String
     let aiProviderName: String?
@@ -1339,13 +1364,13 @@ private struct JobRow: View {
         Group {
             if dynamicTypeSize.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: 4) {
-                    workspaceMetadata
+                    agentMetadata
                     aiProviderMetadata(showSeparator: false)
                     metadataBottomLine
                 }
             } else {
                 HStack(spacing: 6) {
-                    workspaceMetadata
+                    agentMetadata
                     aiProviderMetadata(showSeparator: true)
                     metadataSeparator
                     metadataBottomLine
@@ -1384,12 +1409,12 @@ private struct JobRow: View {
             .foregroundStyle(QuartetTheme.secondaryText)
     }
 
-    private var workspaceMetadata: some View {
+    private var agentMetadata: some View {
         JobMetadataLabel(
-            text: workspaceName,
+            text: agentName,
             systemImage: nil,
-            color: workspaceColor,
-            accessibilityLabel: "工作空间，\(workspaceName)"
+            color: agentColor,
+            accessibilityLabel: "Agent，\(agentName)"
         )
     }
 
@@ -1435,17 +1460,17 @@ private struct JobRow: View {
         job.mode == "graph" ? "图工作流" : "交互任务"
     }
 
-    private var workspaceName: String {
-        if let workspace {
-            return workspace.displayName
+    private var agentName: String {
+        if let agent {
+            return agent.displayName
         }
-        if let workspaceID = job.workspaceId, !workspaceID.isEmpty {
-            return workspaceID
+        if let agentID = job.agentId, !agentID.isEmpty {
+            return agentID
         }
         if let workdir = job.workdir, !workdir.isEmpty {
             return URL(fileURLWithPath: workdir).lastPathComponent
         }
-        return "未关联工作空间"
+        return "未关联Agent"
     }
 
     private var fallbackModelName: String {
@@ -1472,8 +1497,8 @@ private struct JobRow: View {
         return nil
     }
 
-    private var workspaceColor: Color {
-        workspace.map(QuartetTheme.workspaceTint) ?? QuartetTheme.accent
+    private var agentColor: Color {
+        agent.map(QuartetTheme.agentTint) ?? QuartetTheme.accent
     }
 
     private var isRunning: Bool {

@@ -101,16 +101,15 @@ describe('ChatInput keyboard behavior', () => {
     const user = userEvent.setup()
     const { textarea, onSend } = renderChatInput()
 
-    await user.type(textarea, '/w')
-    expect(screen.getByText('/workspace')).toBeTruthy()
-    expect(screen.getByText('/ws')).toBeTruthy()
+    await user.type(textarea, '/a')
+    expect(screen.getByText('/agent')).toBeTruthy()
 
     await user.keyboard('{ArrowDown}')
     await user.keyboard('{Enter}')
 
-    expect(textarea).toHaveValue('/ws ')
-    expect(textarea.selectionStart).toBe('/ws '.length)
-    expect(screen.queryByText('/workspace')).toBeNull()
+    expect(textarea).toHaveValue('/agent ')
+    expect(textarea.selectionStart).toBe('/agent '.length)
+    expect(screen.queryByText('/agent', { selector: '.chat-slash-item-name' })).toBeNull()
     expect(onSend).not.toHaveBeenCalled()
   })
 

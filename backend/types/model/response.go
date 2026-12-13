@@ -1,5 +1,7 @@
 package model
 
+import "github.com/fanlv/quartet/backend/types/chatmessage"
+
 type HistoryMessage struct {
 	ID               string           `json:"id"`
 	Role             MessageRole      `json:"role"`
@@ -28,10 +30,11 @@ type HistoryMessage struct {
 	Placeholder       bool   `json:"placeholder,omitempty"`
 	PlaceholderReason string `json:"placeholderReason,omitempty"`
 	// Duration tracking timestamps (unix millis)
-	StartedAt         int64 `json:"startedAt,omitempty"`
-	FinishedAt        int64 `json:"finishedAt,omitempty"`
-	ThoughtStartedAt  int64 `json:"thoughtStartedAt,omitempty"`
-	ThoughtFinishedAt int64 `json:"thoughtFinishedAt,omitempty"`
+	StartedAt         int64                   `json:"startedAt,omitempty"`
+	FinishedAt        int64                   `json:"finishedAt,omitempty"`
+	ThoughtStartedAt  int64                   `json:"thoughtStartedAt,omitempty"`
+	ThoughtFinishedAt int64                   `json:"thoughtFinishedAt,omitempty"`
+	RoundUsage        *chatmessage.RoundUsage `json:"roundUsage,omitempty"`
 }
 
 type ToolCallInfo struct {
@@ -116,16 +119,16 @@ type PublicJobProgress struct {
 }
 
 type PublicShareContext struct {
-	WorkspaceName string `json:"workspaceName,omitempty"`
+	AgentName string `json:"agentName,omitempty"`
 }
 
 type ConfigureJobShareRequest struct {
-	ShowWorkspaceName *bool `json:"showWorkspaceName,omitempty"`
+	ShowAgentName *bool `json:"showAgentName,omitempty"`
 }
 
 type ConfigureJobShareResponse struct {
-	ShareToken        string `json:"shareToken"`
-	ShowWorkspaceName bool   `json:"showWorkspaceName"`
+	ShareToken    string `json:"shareToken"`
+	ShowAgentName bool   `json:"showAgentName"`
 }
 
 type GetPromptResponse struct {
@@ -277,7 +280,7 @@ type JobSummary struct {
 	ACPThoughtLevel string    `json:"acpThoughtLevel,omitempty"`
 	Status          JobStatus `json:"status"`
 	Mode            JobMode   `json:"mode"`
-	WorkspaceID     string    `json:"workspaceId,omitempty"`
+	AgentID         string    `json:"agentId,omitempty"`
 	Workdir         string    `json:"workdir,omitempty"`
 	CreatedAt       int64     `json:"createdAt"`
 	UpdatedAt       int64     `json:"updatedAt"`
@@ -293,11 +296,20 @@ type ListJobsResponse struct {
 	HasMore    bool         `json:"hasMore"`
 	Version    int64        `json:"version,omitempty"`
 	// DailyStats is keyed by YYYY-MM-DD and carries the per-day total of
-	// duration (ms) and turn count for the workspace this list belongs
+	// duration (ms) and turn count for the agent this list belongs
 	// to. Only the days that appear in the current page are populated;
 	// days with no data are absent (the frontend treats absence as "no
 	// statistics").
 	DailyStats map[string]DailyStatsEntry `json:"dailyStats,omitempty"`
+}
+
+type RunningChatSession struct {
+	JobID     string           `json:"jobId"`
+	AgentID   string           `json:"agentId"`
+	SessionID string           `json:"sessionId"`
+	Title     string           `json:"title"`
+	Agent     JobAgentIdentity `json:"agent"`
+	StartedAt int64            `json:"startedAt"`
 }
 
 // DailyStatsEntry is the per-day total exposed alongside the job list.
@@ -308,26 +320,23 @@ type DailyStatsEntry struct {
 	TurnCount int   `json:"turnCount"`
 }
 
-type WorkspaceInfo struct {
-	ID                  string `json:"id"`
-	Version             uint64 `json:"version"`
-	Title               string `json:"title"`
-	Description         string `json:"description"`
-	Workdir             string `json:"workdir"`
-	DefaultAIProvider   string `json:"defaultAIProvider"`
-	DefaultModel        string `json:"defaultModel"`
-	Color               string `json:"color,omitempty"`
-	Favorite            bool   `json:"favorite"`
-	SortOrder           int    `json:"sortOrder"`
-	CreatedAt           int64  `json:"createdAt"`
-	UpdatedAt           int64  `json:"updatedAt"`
-	Agent               bool   `json:"agent,omitempty"`
+type AgentSummary struct {
+	ID                string `json:"id"`
+	Version           uint64 `json:"version"`
+	Title             string `json:"title"`
+	Description       string `json:"description"`
+	Workdir           string `json:"workdir"`
+	DefaultAIProvider string `json:"defaultAIProvider"`
+	DefaultModel      string `json:"defaultModel"`
+	Color             string `json:"color,omitempty"`
+	Favorite          bool   `json:"favorite"`
+	SortOrder         int    `json:"sortOrder"`
+	CreatedAt         int64  `json:"createdAt"`
+	UpdatedAt         int64  `json:"updatedAt"`
+
+	IsMain              bool   `json:"isMain"`
 	DefaultThoughtLevel string `json:"defaultThoughtLevel,omitempty"`
 	AvatarURL           string `json:"avatarUrl,omitempty"`
-}
-
-type ListWorkspacesResponse struct {
-	Workspaces []WorkspaceInfo `json:"workspaces"`
 }
 
 // ---- Scheduled Task responses ----
@@ -344,7 +353,7 @@ type ScheduleInfo struct {
 	Enabled          bool      `json:"enabled"`
 	CronExpr         string    `json:"cronExpr"`
 	GraphWorkflowID  string    `json:"graphWorkflowId,omitempty"`
-	WorkspaceID      string    `json:"workspaceId,omitempty"`
+	AgentID          string    `json:"agentId,omitempty"`
 	Workdir          string    `json:"workdir,omitempty"`
 	MaxConcurrent    int       `json:"maxConcurrent,omitempty"`
 	Timeout          int       `json:"timeout,omitempty"`

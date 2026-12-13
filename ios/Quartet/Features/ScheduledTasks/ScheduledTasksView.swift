@@ -133,7 +133,7 @@ struct ScheduledTasksView: View {
                     VStack(alignment: .leading, spacing: 12) {
                         Text(schedule.name).font(.quartet(.regular, weight: .semibold))
                         Text(schedule.prompt ?? [workflowName(for: schedule), schedule.workflowVersion].compactMap { $0 }.joined(separator: " · "))
-                        Text([schedule.workspaceId, schedule.workdir, schedule.aiProviderId, schedule.modelId].compactMap { $0 }.joined(separator: " · "))
+                        Text([schedule.agentId, schedule.workdir, schedule.aiProviderId, schedule.modelId].compactMap { $0 }.joined(separator: " · "))
                         Text([schedule.runAt ?? schedule.cronExpr, schedule.timeZone, schedule.endDate].compactMap { $0 }.joined(separator: " · "))
                         Button("确认并启用") { pendingEnable = nil; toggle(schedule) }
                             .accessibilityIdentifier("schedule-confirm-enable")
@@ -250,7 +250,7 @@ struct ScheduledTasksView: View {
             schedule: schedule,
             workflows: workflows,
             warnings: warnings,
-            workspaces: model.workspaces,
+            agents: model.agents,
             aiProviders: aiProviders,
             canExecute: canExecute,
             onPreview: { request in try await model.apiClient().previewSchedule(id: schedule?.id, body: request) },
@@ -610,7 +610,7 @@ private struct ScheduleActionsSheet: View {
                     LabeledContent("创建时间", value: scheduleDate(schedule.createdAt, zone: schedule.timeZone))
                     LabeledContent("更新时间", value: scheduleDate(schedule.updatedAt, zone: schedule.timeZone))
                     if let workdir = schedule.workdir { LabeledContent("工作目录", value: workdir) }
-                    if let workspace = schedule.workspaceId { LabeledContent("工作区", value: workspace) }
+                    if let agent = schedule.agentId { LabeledContent("Agent", value: agent) }
                     if let workflow = schedule.graphWorkflowId { LabeledContent("Graph Workflow", value: workflow) }
                     if let aiProvider = schedule.aiProviderId { LabeledContent("提供商", value: aiProvider) }
                     if let model = schedule.modelId { LabeledContent("模型", value: model) }
@@ -739,7 +739,7 @@ private struct ScheduleEditorView: View {
     let schedule: ScheduleInfo?
     let workflows: [GraphWorkflowSummary]
     let warnings: [GraphWorkflowWarning]
-    let workspaces: [WorkspaceSummary]
+    let agents: [AgentSummary]
     let aiProviders: [AIProviderSummary]
     let canExecute: (String?) -> Bool
     let onPreview: (ScheduleMutationRequest) async throws -> ScheduleInfo
@@ -762,7 +762,7 @@ private struct ScheduleEditorView: View {
     @State private var maxRuns: String
     @State private var preview: ScheduleInfo?
     @State private var pendingRequest: ScheduleMutationRequest?
-    @State private var workspaceId: String
+    @State private var agentId: String
     @State private var maxConcurrent: Int
     @State private var timeout: Int
     @State private var isSaving = false
@@ -773,7 +773,7 @@ private struct ScheduleEditorView: View {
         schedule: ScheduleInfo?,
         workflows: [GraphWorkflowSummary],
         warnings: [GraphWorkflowWarning],
-        workspaces: [WorkspaceSummary],
+        agents: [AgentSummary],
         aiProviders: [AIProviderSummary],
         canExecute: @escaping (String?) -> Bool,
         onPreview: @escaping (ScheduleMutationRequest) async throws -> ScheduleInfo,
@@ -782,7 +782,7 @@ private struct ScheduleEditorView: View {
         self.schedule = schedule
         self.workflows = workflows
         self.warnings = warnings
-        self.workspaces = workspaces
+        self.agents = agents
         self.aiProviders = aiProviders
         self.canExecute = canExecute
         self.onPreview = onPreview
@@ -803,7 +803,7 @@ private struct ScheduleEditorView: View {
         _timeZone = State(initialValue: schedule?.timeZone ?? "")
         _endDate = State(initialValue: schedule?.endDate ?? "")
         _maxRuns = State(initialValue: schedule?.maxRuns.map(String.init) ?? "")
-        _workspaceId = State(initialValue: schedule?.workspaceId ?? "")
+        _agentId = State(initialValue: schedule?.agentId ?? "")
         _maxConcurrent = State(initialValue: max(schedule?.maxConcurrent ?? 1, 1))
         _timeout = State(initialValue: max(schedule?.timeout ?? 0, 0))
     }
@@ -816,7 +816,7 @@ private struct ScheduleEditorView: View {
                         editorCard("确认执行配置", systemImage: "checkmark.circle") {
                             Text(preview.name)
                             Text(preview.prompt ?? [selectedWorkflow?.name ?? preview.graphWorkflowId, preview.workflowVersion].compactMap { $0 }.joined(separator: " · "))
-                            Text([preview.workspaceId, preview.workdir, preview.aiProviderId, preview.modelId].compactMap { $0 }.joined(separator: " · "))
+                            Text([preview.agentId, preview.workdir, preview.aiProviderId, preview.modelId].compactMap { $0 }.joined(separator: " · "))
                             Text([timerPlan(preview), preview.timeZone, preview.endDate].compactMap { $0 }.joined(separator: " · "))
                             LabeledContent("最大并发", value: String(preview.maxConcurrent ?? 1))
                             LabeledContent("最大执行次数", value: String(preview.maxRuns ?? 0))
@@ -842,13 +842,13 @@ private struct ScheduleEditorView: View {
                                     .padding(12)
                                     .background(QuartetTheme.elevated, in: RoundedRectangle(cornerRadius: 12))
                                     .accessibilityIdentifier("schedule-prompt")
-                                selectionField(title: "提供商", value: selectedAIProvider?.displayName ?? (aiProviderId.isEmpty ? "工作区默认值" : aiProviderId),
+                                selectionField(title: "提供商", value: selectedAIProvider?.displayName ?? (aiProviderId.isEmpty ? "Agent默认值" : aiProviderId),
                                                identifier: "schedule-ai-provider") { picker = .aiProvider }
                                 if selectedAIProvider?.models?.availableModels.isEmpty == false {
-                                    selectionField(title: "模型", value: modelId.isEmpty ? "工作区默认值" : modelId,
+                                    selectionField(title: "模型", value: modelId.isEmpty ? "Agent默认值" : modelId,
                                                    identifier: "schedule-model") { picker = .model }
                                 } else {
-                                    editorTextField("模型 ID（可用工作区默认值）", text: $modelId, identifier: "schedule-model")
+                                    editorTextField("模型 ID（可用Agent默认值）", text: $modelId, identifier: "schedule-model")
                                 }
                             }
                             cardDivider
@@ -902,10 +902,10 @@ private struct ScheduleEditorView: View {
                         }
 
                         editorCard("运行空间", systemImage: "folder") {
-                            selectionField(title: "绑定工作区",
-                                           value: selectedWorkspace?.displayName ?? "不绑定（使用默认工作区）",
-                                           identifier: "schedule-workspace-picker") { picker = .workspace }
-                            editorTextField("工作目录（留空使用工作区目录）", text: $workdir, identifier: "schedule-workdir")
+                            selectionField(title: "绑定Agent",
+                                           value: selectedAgent?.displayName ?? "不绑定（使用默认Agent）",
+                                           identifier: "schedule-agent-picker") { picker = .agent }
+                            editorTextField("工作目录（留空使用Agent目录）", text: $workdir, identifier: "schedule-workdir")
                         }
 
                         editorCard("执行策略", systemImage: "slider.horizontal.3") {
@@ -957,7 +957,7 @@ private struct ScheduleEditorView: View {
                 .presentationDetents([.medium, .large])
                 .quartetSheetStyle()
         }
-        .onChange(of: workspaceId) { _, _ in workdir = "" }
+        .onChange(of: agentId) { _, _ in workdir = "" }
         .onChange(of: kind) { _, newKind in
             if schedule == nil { enabled = canExecute(newKind) }
         }
@@ -985,12 +985,12 @@ private struct ScheduleEditorView: View {
                 )
                 .presentationDetents([.medium, .large])
                 .quartetSheetStyle()
-            case .workspace:
+            case .agent:
                 ScheduleChoiceSheet(
                     title: "选择运行空间",
-                    choices: [ScheduleChoice(id: "", title: "不绑定（使用默认工作区）", detail: nil)] + workspaces.map { ScheduleChoice(id: $0.id, title: $0.displayName, detail: $0.workdir) },
-                    selection: $workspaceId,
-                    accessibilityPrefix: "schedule-workspace-option"
+                    choices: [ScheduleChoice(id: "", title: "不绑定（使用默认Agent）", detail: nil)] + agents.map { ScheduleChoice(id: $0.id, title: $0.displayName, detail: $0.workdir) },
+                    selection: $agentId,
+                    accessibilityPrefix: "schedule-agent-option"
                 )
                 .presentationDetents([.medium, .large])
                 .quartetSheetStyle()
@@ -999,11 +999,11 @@ private struct ScheduleEditorView: View {
     }
 
     private var defaultChoice: [ScheduleChoice] {
-        [ScheduleChoice(id: "", title: "工作区默认值".localizedForApp, detail: nil)]
+        [ScheduleChoice(id: "", title: "Agent默认值".localizedForApp, detail: nil)]
     }
     private var selectedAIProvider: AIProviderSummary? { aiProviders.first { $0.id == aiProviderId } }
     private var selectedWorkflow: GraphWorkflowSummary? { workflows.first { $0.id == graphWorkflowId } }
-    private var selectedWorkspace: WorkspaceSummary? { workspaces.first { $0.id == workspaceId } }
+    private var selectedAgent: AgentSummary? { agents.first { $0.id == agentId } }
     private var scheduleTimeZone: TimeZone { TimeZone(identifier: timeZone) ?? .current }
 
     private var isValid: Bool {
@@ -1206,7 +1206,7 @@ private struct ScheduleEditorView: View {
             cronExpr: single ? "" : cronExpr.trimmingCharacters(in: .whitespacesAndNewlines),
             enabled: enabled,
             graphWorkflowId: graphWorkflowId,
-            workspaceId: workspaceId,
+            agentId: agentId,
             workdir: workdir,
             maxConcurrent: maxConcurrent,
             timeout: timeout,
@@ -1246,7 +1246,7 @@ private enum SchedulePickerTarget: String, Identifiable {
     case aiProvider
     case model
     case workflow
-    case workspace
+    case agent
     var id: String { rawValue }
 }
 
@@ -1395,7 +1395,7 @@ private func timerPlanStatus(_ schedule: ScheduleInfo) -> String {
 
 struct TimerHistoryFilters: Equatable {
     var scheduleID = ""
-    var workspaceID = ""
+    var agentID = ""
     var status = ""
 }
 
@@ -1497,10 +1497,10 @@ private struct TimerHistoryView: View {
                 field: .schedule, isActive: !filters.scheduleID.isEmpty
             )
             filterButton(
-                filters.workspaceID.isEmpty
-                    ? "全部工作区".localizedForApp
-                    : model.workspaces.first { $0.id == filters.workspaceID }?.displayName ?? filters.workspaceID,
-                field: .workspace, isActive: !filters.workspaceID.isEmpty
+                filters.agentID.isEmpty
+                    ? "全部Agent".localizedForApp
+                    : model.agents.first { $0.id == filters.agentID }?.displayName ?? filters.agentID,
+                field: .agent, isActive: !filters.agentID.isEmpty
             )
             filterButton(
                 filters.status.isEmpty ? "全部状态".localizedForApp : timerExecutionStatus(filters.status),
@@ -1539,7 +1539,7 @@ private struct TimerHistoryView: View {
         let all = QuartetChoice(id: "", title: "全部".localizedForApp)
         switch field {
         case .schedule: return [all] + schedules.map { QuartetChoice(id: $0.id, title: $0.name) }
-        case .workspace: return [all] + model.workspaces.map { QuartetChoice(id: $0.id, title: $0.displayName) }
+        case .agent: return [all] + model.agents.map { QuartetChoice(id: $0.id, title: $0.displayName) }
         case .status:
             let values = [
                 "accepted", "dispatching", "pending", "running", "awaitingInput", "recovering",
@@ -1552,7 +1552,7 @@ private struct TimerHistoryView: View {
     private func binding(_ field: TimerHistoryFilter) -> Binding<String> {
         switch field {
         case .schedule: return $filters.scheduleID
-        case .workspace: return $filters.workspaceID
+        case .agent: return $filters.agentID
         case .status: return $filters.status
         }
     }
@@ -1587,7 +1587,7 @@ private struct TimerHistoryView: View {
         do {
             let client = try model.apiClient()
             let page = try await client.timerExecutions(
-                scheduleId: requestedQuery.filters.scheduleID, workspaceId: requestedQuery.filters.workspaceID,
+                scheduleId: requestedQuery.filters.scheduleID, agentId: requestedQuery.filters.agentID,
                 status: requestedQuery.filters.status, cursor: reset ? "" : nextCursor
             )
             guard requestID == id, query == requestedQuery, !Task.isCancelled else { return }
@@ -1640,7 +1640,7 @@ private struct TimerExecutionRow: View {
                             .font(.quartet(.compact, weight: .semibold).monospacedDigit())
                             .foregroundStyle(QuartetTheme.primaryText)
                             .fixedSize(horizontal: false, vertical: true)
-                        Text(execution.metadata(workspaces: model.workspaces))
+                        Text(execution.metadata(agents: model.agents))
                             .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                     }
                     .font(.quartet(.compact))
@@ -1739,7 +1739,7 @@ struct TimerExecutionDetailView: View {
                             .accessibilityAddTraits(.isHeader)
                         TimerExecutionBadge(status: execution.status)
                     }
-                    Text([execution.metadata(workspaces: model.workspaces), execution.triggerTitle].joined(separator: " · "))
+                    Text([execution.metadata(agents: model.agents), execution.triggerTitle].joined(separator: " · "))
                         .font(.quartet(.detail))
                         .foregroundStyle(QuartetTheme.secondaryText)
                 }
@@ -1865,10 +1865,10 @@ private extension TimerExecution {
         (trigger == "manual" ? "立即运行" : "自动运行").localizedForApp
     }
 
-    func metadata(workspaces: [WorkspaceSummary]) -> String {
+    func metadata(agents: [AgentSummary]) -> String {
         let kindTitle = kind == "prompt" ? "Prompt" : "Graph Workflow"
-        let workspaceName = workspaces.first { $0.id == workspaceId }?.displayName ?? workspaceId
-        return [kindTitle, workspaceName].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+        let agentName = agents.first { $0.id == agentId }?.displayName ?? agentId
+        return [kindTitle, agentName].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 }
 
@@ -1877,12 +1877,12 @@ private func formattedTimerDate(_ value: String, zone: String?, timeStyle: DateF
 }
 
 private enum TimerHistoryFilter: String, Identifiable {
-    case schedule, workspace, status
+    case schedule, agent, status
     var id: String { rawValue }
     var title: String {
         switch self {
         case .schedule: "选择定时器"
-        case .workspace: "选择运行空间"
+        case .agent: "选择运行空间"
         case .status: "选择执行状态"
         }
     }

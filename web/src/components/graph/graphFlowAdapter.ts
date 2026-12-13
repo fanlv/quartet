@@ -95,6 +95,7 @@ const NO_COLOR = '#f85149';
 export interface QuartetNodeData {
   kind: GraphNodeType;
   graphNode: GraphNode;
+  agentName?: string;
   /** Live run status injected during run replay / live highlight. */
   runStatus?: GraphInstanceStatus;
   /** True when a validation error points at this node. */
@@ -260,7 +261,7 @@ function portFromHandle(handle: string | null | undefined): GraphEdgePort | unde
 /**
  * Rebuild a GraphConfig from the current canvas state, preserving everything
  * that the canvas does not own: per-node config/title/metadata, top-level
- * variables/disabledVars/runConfig/workspace fields, and edge metadata. Only
+ * variables/disabledVars/runConfig/agent fields, and edge metadata. Only
  * layout, parentId and edge source ports come from the visual state.
  *
  * Node and edge ordering follows prevConfig first (stable diffs across

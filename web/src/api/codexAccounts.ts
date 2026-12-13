@@ -8,7 +8,7 @@ export interface CodexAccount {
   auth_type: 'chatgpt' | 'api_key';
   email?: string;
   account_id?: string;
-  workspace_id?: string;
+  agent_id?: string;
   has_config: boolean;
   model?: string;
   provider?: string;

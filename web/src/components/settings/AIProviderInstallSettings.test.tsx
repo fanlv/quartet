@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { clearDeletedAIProviderLocalPreferences } from '../../utils/workspace';
+import { clearDeletedAIProviderLocalPreferences } from '../../utils/agent';
 import { AIProviderInstallSettings } from './AIProviderInstallSettings';
 
 interface Deferred<T> {
@@ -104,25 +104,25 @@ function expandAIProviderCard(aiProviderName: string): HTMLElement {
 }
 
 describe('clearDeletedAIProviderLocalPreferences', () => {
-  it('clears every adjacent workspace preference for the deleted AI Provider', () => {
-    localStorage.setItem('workspacePrefs_ws-a', JSON.stringify({
+  it('clears every adjacent agent preference for the deleted AI Provider', () => {
+    localStorage.setItem('agentPrefs_agent-a', JSON.stringify({
       defaultAIProvider: 'custom-deleted',
       defaultModel: 'model-a',
     }));
-    localStorage.setItem('workspacePrefs_ws-b', JSON.stringify({
+    localStorage.setItem('agentPrefs_agent-b', JSON.stringify({
       defaultAIProvider: 'custom-deleted',
       defaultModel: 'model-b',
     }));
-    localStorage.setItem('workspacePrefs_ws-c', JSON.stringify({
+    localStorage.setItem('agentPrefs_agent-c', JSON.stringify({
       defaultAIProvider: 'custom-kept',
       defaultModel: 'model-c',
     }));
 
     clearDeletedAIProviderLocalPreferences('custom-deleted');
 
-    expect(localStorage.getItem('workspacePrefs_ws-a')).toBeNull();
-    expect(localStorage.getItem('workspacePrefs_ws-b')).toBeNull();
-    expect(localStorage.getItem('workspacePrefs_ws-c')).toBe(JSON.stringify({
+    expect(localStorage.getItem('agentPrefs_agent-a')).toBeNull();
+    expect(localStorage.getItem('agentPrefs_agent-b')).toBeNull();
+    expect(localStorage.getItem('agentPrefs_agent-c')).toBe(JSON.stringify({
       defaultAIProvider: 'custom-kept',
       defaultModel: 'model-c',
     }));

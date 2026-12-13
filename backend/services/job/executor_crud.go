@@ -59,16 +59,16 @@ func (s *serviceImpl) Create(job *model.Job) error {
 		return ErrJobDeleted
 	}
 
-	repo, err := s.getOrCreateRepo(cp.WorkspaceID)
+	repo, err := s.getRepo()
 	if err != nil {
-		return fmt.Errorf("get repo for workspace %s failed: %w", cp.WorkspaceID, err)
+		return fmt.Errorf("get repo for agent %s failed: %w", cp.AgentID, err)
 	}
 	if err := repo.Save(cp.ID, cp); err != nil {
 		return err
 	}
 	observationCopy := cp.DeepCopy()
 	s.store(cp.ID, cp)
-	s.bumpListVersion(cp.WorkspaceID)
+	s.bumpListVersion(cp.AgentID)
 	s.recordJobObservation(observationCopy, "")
 	return nil
 }
@@ -110,9 +110,9 @@ func (s *serviceImpl) CreateIdempotent(job *model.Job) (*model.Job, bool, error)
 	s.mu.RUnlock()
 
 	cp := job.DeepCopy()
-	repo, err := s.getOrCreateRepo(cp.WorkspaceID)
+	repo, err := s.getRepo()
 	if err != nil {
-		return nil, false, fmt.Errorf("get repo for workspace %s failed: %w", cp.WorkspaceID, err)
+		return nil, false, fmt.Errorf("get repo for agent %s failed: %w", cp.AgentID, err)
 	}
 	// A process restart may load the deterministic job ID after this service
 	// instance was constructed. Consult disk before creating so retries remain
@@ -156,7 +156,7 @@ func (s *serviceImpl) CreateIdempotent(job *model.Job) (*model.Job, bool, error)
 	}
 	s.jobs[cp.ID] = cp
 	s.mu.Unlock()
-	s.bumpListVersion(cp.WorkspaceID)
+	s.bumpListVersion(cp.AgentID)
 	s.recordJobObservation(observationCopy, "")
 	return cp.DeepCopy(), false, nil
 }
@@ -236,16 +236,58 @@ func (s *serviceImpl) List() []*model.Job {
 	return jobs
 }
 
-func (s *serviceImpl) ListByWorkspace(wsID string) []*model.Job {
+func (s *serviceImpl) ListByAgent(wsID string) []*model.Job {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	var jobs []*model.Job
 	for _, j := range s.jobs {
-		if !j.Deleted && j.WorkspaceID == wsID {
+		if !j.Deleted && j.AgentID == wsID {
 			jobs = append(jobs, j.DeepCopy())
 		}
 	}
 	return jobs
+}
+
+func (s *serviceImpl) ListGroupChatJobs() []*model.Job {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	var jobs []*model.Job
+	for _, job := range s.jobs {
+		if !job.Deleted && job.GroupChat {
+			jobs = append(jobs, job.DeepCopy())
+		}
+	}
+	return jobs
+}
+
+func (s *serviceImpl) ListRunningChatSessions() []model.RunningChatSession {
+	sessions := make([]model.RunningChatSession, 0)
+	s.mu.RLock()
+	for _, job := range s.jobs {
+		if job.Deleted || job.Mode != model.JobModeInteractive || job.Status != model.JobStatusRunning {
+			continue
+		}
+		buffer := s.bus.get(job.ID)
+		if buffer == nil {
+			continue
+		}
+		sessionID, startedAt := buffer.openRoundSession()
+		if sessionID == "" {
+			continue
+		}
+		sessions = append(sessions, model.RunningChatSession{
+			JobID: job.ID, AgentID: job.AgentID, SessionID: sessionID,
+			Title: job.Title, Agent: job.Agent, StartedAt: startedAt,
+		})
+	}
+	s.mu.RUnlock()
+	sort.Slice(sessions, func(i, j int) bool {
+		if sessions[i].StartedAt != sessions[j].StartedAt {
+			return sessions[i].StartedAt < sessions[j].StartedAt
+		}
+		return sessions[i].SessionID < sessions[j].SessionID
+	})
+	return sessions
 }
 
 type jobCursor struct {
@@ -316,7 +358,7 @@ func summarize(j *model.Job) model.JobSummary {
 		ACPThoughtLevel: j.InitialACPThoughtLevel,
 		Status:          j.Status,
 		Mode:            j.Mode,
-		WorkspaceID:     j.WorkspaceID,
+		AgentID:         j.AgentID,
 		Workdir:         j.Workdir,
 		CreatedAt:       j.CreatedAt.UnixMilli(),
 		UpdatedAt:       j.UpdatedAt.UnixMilli(),
@@ -328,8 +370,8 @@ func summarize(j *model.Job) model.JobSummary {
 	return sum
 }
 
-// ListByWorkspacePaged returns a page of summaries for the given workspace (or
-// all workspaces when wsID is empty), sorted by pinned jobs first, then
+// ListByAgentPaged returns a page of summaries for the given agent (or
+// all agents when wsID is empty), sorted by pinned jobs first, then
 // UpdatedAt DESC with ID as the tiebreaker. This is the canonical endpoint
 // used by the HTTP list handler.
 //
@@ -337,9 +379,9 @@ func summarize(j *model.Job) model.JobSummary {
 // fields only) then sorts outside the lock to minimize lock-hold time.
 //
 // When excludeScheduled is true, jobs with a non-empty ScheduleID are dropped
-// before pagination so the caller's page stays full even when the workspace
+// before pagination so the caller's page stays full even when the agent
 // has a large tail of scheduled-task jobs.
-func (s *serviceImpl) ListByWorkspacePaged(wsID, cursor string, limit int, excludeScheduled bool) ([]model.JobSummary, string, bool, int64) {
+func (s *serviceImpl) ListByAgentPaged(wsID, cursor string, limit int, excludeScheduled bool) ([]model.JobSummary, string, bool, int64) {
 	start := time.Now()
 	if limit <= 0 {
 		limit = 50
@@ -361,13 +403,13 @@ func (s *serviceImpl) ListByWorkspacePaged(wsID, cursor string, limit int, exclu
 		if j.Deleted {
 			continue
 		}
-		// Skip orphan jobs (no workspace binding). Physical files are kept on
+		// Skip orphan jobs (no agent binding). Physical files are kept on
 		// disk; they just never surface in any list view.
-		if j.WorkspaceID == "" {
+		if j.AgentID == "" {
 			orphanSkipped++
 			continue
 		}
-		if wsID != "" && j.WorkspaceID != wsID {
+		if wsID != "" && j.AgentID != wsID {
 			continue
 		}
 		if excludeScheduled && j.ScheduleID != "" {
@@ -378,7 +420,7 @@ func (s *serviceImpl) ListByWorkspacePaged(wsID, cursor string, limit int, exclu
 	}
 	s.mu.RUnlock()
 
-	version := s.WorkspaceListVersion(wsID)
+	version := s.AgentListVersion(wsID)
 
 	// Sort pinned jobs first, then UpdatedAt DESC, ID ASC as tiebreaker for stable cursor pagination.
 	// UpdatedAt is preferred over CreatedAt so recently-active jobs float to
@@ -436,9 +478,9 @@ func (s *serviceImpl) ListByWorkspacePaged(wsID, cursor string, limit int, exclu
 	// 100ms as an early signal that the in-memory scan is getting expensive.
 	durMs := time.Since(start).Milliseconds()
 	if durMs >= 100 {
-		logger.Warnf(context.Background(), "[job.Service] ListByWorkspacePaged slow: wsID=%q totalJobs=%d orphanSkipped=%d scheduledSkipped=%d matched=%d returned=%d durMs=%d", wsID, totalJobs, orphanSkipped, scheduledSkipped, len(summaries), len(page), durMs)
+		logger.Warnf(context.Background(), "[job.Service] ListByAgentPaged slow: wsID=%q totalJobs=%d orphanSkipped=%d scheduledSkipped=%d matched=%d returned=%d durMs=%d", wsID, totalJobs, orphanSkipped, scheduledSkipped, len(summaries), len(page), durMs)
 	} else {
-		logger.Debugf(context.Background(), "[job.Service] ListByWorkspacePaged: wsID=%q totalJobs=%d orphanSkipped=%d scheduledSkipped=%d matched=%d returned=%d durMs=%d", wsID, totalJobs, orphanSkipped, scheduledSkipped, len(summaries), len(page), durMs)
+		logger.Debugf(context.Background(), "[job.Service] ListByAgentPaged: wsID=%q totalJobs=%d orphanSkipped=%d scheduledSkipped=%d matched=%d returned=%d durMs=%d", wsID, totalJobs, orphanSkipped, scheduledSkipped, len(summaries), len(page), durMs)
 	}
 
 	return page, nextCursor, hasMore, version
@@ -478,7 +520,7 @@ func (s *serviceImpl) Delete(jobID string) error {
 		return fmt.Errorf("delete job %s without durable tombstone", jobID)
 	}
 
-	jobDir := typepath.LocalJobDirInWorkspace(cp.WorkspaceID, cp.ID)
+	jobDir := typepath.LocalJobDir(cp.ID)
 	if err := s.fileManager.FileDelete(&fsmodel.FileDeleteRequest{Path: jobDir}); err != nil {
 		// Keep the in-memory tombstone on failure. Get can still retrieve it for
 		// the same DELETE request to retry, while List and every writer continue
@@ -493,7 +535,7 @@ func (s *serviceImpl) Delete(jobID string) error {
 	}
 	s.mu.Unlock()
 	s.clearJobDoneNotified(jobID)
-	s.bumpListVersion(cp.WorkspaceID)
+	s.bumpListVersion(cp.AgentID)
 	// Close and remove the per-job event buffer only after durable removal
 	// succeeds, so a failed Delete preserves a fully retryable tombstone.
 	s.bus.remove(jobID)

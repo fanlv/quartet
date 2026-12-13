@@ -9,14 +9,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/fanlv/quartet/backend/services/agent"
 	jobsvc "github.com/fanlv/quartet/backend/services/job"
 	"github.com/fanlv/quartet/backend/services/usagestats"
-	"github.com/fanlv/quartet/backend/services/workspace"
 	"github.com/fanlv/quartet/backend/types/agui"
 	"github.com/fanlv/quartet/backend/types/chatmessage"
-	"github.com/fanlv/quartet/backend/types/consts"
 	"github.com/fanlv/quartet/backend/types/model"
-	typepath "github.com/fanlv/quartet/backend/types/path"
 )
 
 type stubGraphRunner struct{ stubSnapshotSource }
@@ -90,7 +88,7 @@ func TestStartRunMissingWorkflowAndConfigIsBadRequest(t *testing.T) {
 	if err != nil {
 		t.Fatalf("graph service failed: %v", err)
 	}
-	_, err = svc.StartRun(context.Background(), &model.StartGraphRunRequest{JobID: "job-1"}, stubGraphRunner{}, nil)
+	_, err = svc.StartRun(context.Background(), &model.StartGraphRunRequest{AgentID: "agent-1", JobID: "job-1"}, stubGraphRunner{}, nil)
 	if !errors.Is(err, ErrWorkflowBadRequest) {
 		t.Fatalf("StartRun err = %v, want ErrWorkflowBadRequest", err)
 	}
@@ -99,27 +97,22 @@ func TestStartRunMissingWorkflowAndConfigIsBadRequest(t *testing.T) {
 	}
 }
 
-func TestCreateRunJobResolvesWorkflowWorkspaceBeforeDefaulting(t *testing.T) {
+func TestCreateRunJobUsesSelectedAgentWithSavedDirectory(t *testing.T) {
 	uniqueMemoryRoot(t)
-	defaultWorkdir := filepath.Join(typepath.LocalWorkspaceDir(consts.DefaultWorkspaceID), "files")
-	if err := os.MkdirAll(defaultWorkdir, 0755); err != nil {
-		t.Fatalf("mkdir default workdir failed: %v", err)
-	}
 	workflowWorkdir := filepath.Join(t.TempDir(), "workflow-workdir")
 	if err := os.MkdirAll(workflowWorkdir, 0755); err != nil {
 		t.Fatalf("mkdir workflow workdir failed: %v", err)
 	}
-	wsSvc, err := workspace.NewService()
+	agents, err := agent.NewService(context.Background(), nil)
 	if err != nil {
-		t.Fatalf("workspace service failed: %v", err)
+		t.Fatalf("Agent service failed: %v", err)
 	}
-	workflowWS := model.NewWorkspace("Workflow", "", workflowWorkdir)
-	workflowWS.ID = "ws-workflow"
-	workflowWS.Workdir = workflowWorkdir
-	if err := wsSvc.Create(workflowWS); err != nil {
-		t.Fatalf("create workflow workspace failed: %v", err)
+	title := "Workflow Agent"
+	entry, err := agents.Create(model.AgentSettingsRequest{Title: &title, Workdir: &workflowWorkdir})
+	if err != nil {
+		t.Fatalf("create Agent failed: %v", err)
 	}
-	jobs, err := jobsvc.NewService(wsSvc)
+	jobs, err := jobsvc.NewService()
 	if err != nil {
 		t.Fatalf("job service failed: %v", err)
 	}
@@ -128,11 +121,9 @@ func TestCreateRunJobResolvesWorkflowWorkspaceBeforeDefaulting(t *testing.T) {
 		t.Fatalf("graph service failed: %v", err)
 	}
 	created, err := svc.CreateWorkflow(context.Background(), &model.CreateGraphWorkflowRequest{
-		Name:        "workflow workspace",
-		WorkspaceID: workflowWS.ID,
+		Name: "global workflow",
 		Config: model.GraphConfig{
-			WorkspaceID: workflowWS.ID,
-			Workdir:     workflowWorkdir,
+			Workdir: workflowWorkdir,
 			Nodes: []model.GraphNode{
 				node("s", model.GraphNodeTypeStart),
 				{ID: "sh", Type: model.GraphNodeTypeShell, Config: model.GraphNodeConfig{Script: "echo ok"}},
@@ -147,13 +138,13 @@ func TestCreateRunJobResolvesWorkflowWorkspaceBeforeDefaulting(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create workflow failed: %v", err)
 	}
-	req := &model.StartGraphRunRequest{WorkflowID: created.ID}
-	j, err := svc.CreateRunJob(context.Background(), req, jobs, wsSvc)
+	req := &model.StartGraphRunRequest{WorkflowID: created.ID, AgentID: entry.Config.ID}
+	j, err := svc.CreateRunJob(context.Background(), req, jobs, agents)
 	if err != nil {
 		t.Fatalf("CreateRunJob failed: %v", err)
 	}
-	if j.WorkspaceID != workflowWS.ID || req.WorkspaceID != workflowWS.ID {
-		t.Fatalf("workspace = job %q req %q, want %q", j.WorkspaceID, req.WorkspaceID, workflowWS.ID)
+	if j.Agent.ID != entry.Config.ID || req.AgentID != entry.Config.ID {
+		t.Fatalf("Agent = job %q req %q, want %q", j.Agent.ID, req.AgentID, entry.Config.ID)
 	}
 	if j.Workdir != workflowWorkdir || req.Workdir != workflowWorkdir {
 		t.Fatalf("workdir = job %q req %q, want %q", j.Workdir, req.Workdir, workflowWorkdir)
@@ -181,13 +172,13 @@ func TestStartRunCleansArtifactsWhenExplicitJobBindFails(t *testing.T) {
 	}
 	bindErr := errors.New("bind failed")
 	_, err = svc.StartRun(context.Background(), &model.StartGraphRunRequest{
-		JobID:  "job-explicit",
+		AgentID: "agent-1", JobID: "job-explicit",
 		Config: &cfg,
 	}, stubGraphRunner{}, failingGraphJobSink{err: bindErr})
 	if !errors.Is(err, bindErr) {
 		t.Fatalf("StartRun err = %v, want bind error", err)
 	}
-	if _, statErr := os.Stat(filepath.Join(root, "quartet", "data", "workspaces", consts.DefaultWorkspaceID, "jobs", "job-explicit", "graph_run")); !errors.Is(statErr, os.ErrNotExist) {
+	if _, statErr := os.Stat(filepath.Join(root, "quartet", "data", "jobs", "job-explicit", "graph_run")); !errors.Is(statErr, os.ErrNotExist) {
 		t.Fatalf("graph_run dir stat err = %v, want not exist", statErr)
 	}
 }
@@ -217,7 +208,7 @@ func TestStartRunLinearShellCompletes(t *testing.T) {
 	}
 	sink := &stubGraphJobSink{updates: make(chan graphJobUpdate, 8)}
 	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{
-		JobID:  "job-1",
+		AgentID: "agent-1", JobID: "job-1",
 		Config: &cfg,
 	}, stubGraphRunner{}, sink)
 	if err != nil {
@@ -244,7 +235,7 @@ func TestStartRunLinearShellCompletes(t *testing.T) {
 	if !waitSinkStatus(sink.updates, run.ID, model.JobStatusCompleted) {
 		t.Fatalf("job sink did not see completed update for %s", run.ID)
 	}
-	if _, err := os.Stat(filepath.Join(root, "quartet", "data", "workspaces", run.WorkspaceID, "jobs", run.JobID, "graph_run", "run.json")); err != nil {
+	if _, err := os.Stat(filepath.Join(root, "quartet", "data", "jobs", run.JobID, "graph_run", "run.json")); err != nil {
 		t.Fatalf("run.json not persisted: %v", err)
 	}
 }
@@ -298,8 +289,7 @@ func TestPromptNodeStreamsAIProviderEventsAndRecordsUsage(t *testing.T) {
 	recorder := &recordingUsageRecorder{ch: make(chan usagestats.Snapshot, 1)}
 	svc.SetUsageRecorder(recorder)
 	cfg := model.GraphConfig{
-		WorkspaceID: "ws-graph",
-		Workdir:     t.TempDir(),
+		Workdir: t.TempDir(),
 		Nodes: []model.GraphNode{
 			node("s", model.GraphNodeTypeStart),
 			{ID: "p", Type: model.GraphNodeTypePrompt, Title: "Prompt", Config: model.GraphNodeConfig{Prompt: "say hi", AIProviderType: "tester"}},
@@ -311,7 +301,7 @@ func TestPromptNodeStreamsAIProviderEventsAndRecordsUsage(t *testing.T) {
 		},
 	}
 	gate := make(chan struct{})
-	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{JobID: "job-stream", Config: &cfg}, streamingGraphRunner{gate: gate}, nil)
+	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{AgentID: "agent-graph", JobID: "job-stream", Config: &cfg}, streamingGraphRunner{gate: gate}, nil)
 	if err != nil {
 		t.Fatalf("StartRun failed: %v", err)
 	}
@@ -430,8 +420,8 @@ func TestPromptNodeStreamsAIProviderEventsAndRecordsUsage(t *testing.T) {
 
 	select {
 	case snap := <-recorder.ch:
-		if snap.WorkspaceID != "ws-graph" || snap.ModelID != "model-stream" {
-			t.Fatalf("snapshot attribution = workspace %q model %q", snap.WorkspaceID, snap.ModelID)
+		if snap.AgentID != "agent-graph" || snap.ModelID != "model-stream" {
+			t.Fatalf("snapshot attribution = agent %q model %q", snap.AgentID, snap.ModelID)
 		}
 		if snap.AssistantCount != 1 || snap.ThoughtCount != 1 || snap.ToolCallCount != 1 {
 			t.Fatalf("snapshot counts = assistant %d thought %d tool %d", snap.AssistantCount, snap.ThoughtCount, snap.ToolCallCount)

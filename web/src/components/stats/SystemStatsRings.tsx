@@ -5,7 +5,7 @@ import { formatCompactCapacity } from '../../utils/bytes';
 import { UsageErrorTip, UsageRing } from '../UsageRing';
 import './SystemStatsRings.css';
 
-export function SystemStatsRings() {
+export function SystemStatsRings({ showPercentages = false }: { showPercentages?: boolean }) {
   const { t, i18n } = useTranslation();
   const { data, errors, loading } = useSystemStats();
   const locale = i18n.resolvedLanguage || i18n.language;
@@ -52,15 +52,17 @@ export function SystemStatsRings() {
   ];
 
   return (
-    <div className="system-stats-rings" role="group" aria-label={t('stats.system.title')} aria-busy={loading && !data}>
+    <div className={`system-stats-rings${showPercentages ? ' show-percentages' : ''}`} role="group" aria-label={t('stats.system.title')} aria-busy={loading && !data}>
       {metrics.map(({ id, label, usage, detail, icon }) => {
-        const status = usage == null ? unavailable : percent.format(usage / 100);
+        const displayedPercent = usage == null ? undefined : percent.format(usage / 100);
+        const status = displayedPercent ?? unavailable;
         const used = usage ?? 0;
         return (
           <UsageRing
             key={id}
             icon={icon}
             percent={usage}
+            caption={showPercentages ? displayedPercent ?? '—' : undefined}
             tone={used >= 90 ? 'pct-hi' : used >= 75 ? 'pct-mid' : 'pct-lo'}
             ariaLabel={[label, status, detail].filter(Boolean).join(' · ')}
             title={<>

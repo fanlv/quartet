@@ -92,7 +92,7 @@ func NewACPService() ACPService {
 }
 
 // aiProviderCacheKey composes the cache key from the full identity tuple
-// (workspace, job, session). Using sessionID alone here used to allow
+// (agent, job, session). Using sessionID alone here used to allow
 // two different jobs that happened to mint the same microsecond-precision
 // sessionID to alias to one another's cached AI Provider — including the wrong
 // ChatContextRepo and ACP subprocess.

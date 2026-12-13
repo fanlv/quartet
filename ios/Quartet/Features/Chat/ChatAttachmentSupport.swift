@@ -1,3 +1,5 @@
+import AVFoundation
+import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
 import UIKit
@@ -194,6 +196,176 @@ struct ChatDraftAttachments {
             return true
         }
         return model.replaceImportedChatAttachment(id: id, with: replacement)
+    }
+}
+
+struct ChatComposerAttachmentButton: View {
+    @EnvironmentObject private var model: AppModel
+
+    let hasAttachments: Bool
+    let dismissKeyboard: () -> Void
+    @Binding var uploads: [PendingUpload]
+    @Binding var importCount: Int
+    let presentError: (Error) -> Void
+    var identifier = "chat-attachment-menu"
+
+    @State private var showsSources = false
+    @State private var showsPhotoPicker = false
+    @State private var showsCameraPicker = false
+    @State private var showsDocumentPicker = false
+    @State private var selectedPhotos: [PhotosPickerItem] = []
+
+    var body: some View {
+        Button {
+            dismissKeyboard()
+            showsSources = true
+        } label: {
+            ChatComposerActionIcon(
+                icon: "plus",
+                foreground: hasAttachments ? QuartetTheme.accent : QuartetTheme.secondaryText,
+                weight: .bold
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("更多附件来源")
+        .accessibilityIdentifier(identifier)
+        .popover(isPresented: $showsSources, attachmentAnchor: .rect(.bounds), arrowEdge: .bottom) {
+            AttachmentSourcePopover(
+                onPhotoLibrary: { select { showsPhotoPicker = true } },
+                onCamera: { select(requestCameraAccess) },
+                onFile: { select { showsDocumentPicker = true } }
+            )
+        }
+        .photosPicker(isPresented: $showsPhotoPicker, selection: $selectedPhotos, maxSelectionCount: nil, matching: .images)
+        .onChange(of: selectedPhotos) { _, items in
+            guard !items.isEmpty else { return }
+            selectedPhotos = []
+            importAttachments(Array(items.enumerated()), label: { "第 \($0.offset + 1) 张图片" }) { item in
+                guard let data = try await item.element.loadTransferable(type: Data.self) else {
+                    throw APIError(summary: "图片为空", detail: "照片选择器没有返回图片数据。")
+                }
+                let contentType = item.element.supportedContentTypes.first
+                return try ChatAttachmentProcessor.prepareImageUpload(
+                    data: data,
+                    suggestedFilename: "ios-\(UUID().uuidString).\(contentType?.preferredFilenameExtension ?? "jpg")",
+                    contentType: contentType
+                )
+            }
+        }
+        .sheet(isPresented: $showsCameraPicker) {
+            CameraImagePicker(
+                onImagePicked: { image in
+                    showsCameraPicker = false
+                    do {
+                        uploads.append(try ChatAttachmentProcessor.prepareImageUpload(
+                            image: image, suggestedFilename: "camera-\(UUID().uuidString).jpg"
+                        ))
+                    } catch {
+                        presentError(error)
+                    }
+                },
+                onCancel: { showsCameraPicker = false }
+            )
+            .quartetSheetStyle()
+        }
+        .sheet(isPresented: $showsDocumentPicker) {
+            DocumentAttachmentPicker(
+                onDocumentsPicked: { urls in
+                    showsDocumentPicker = false
+                    importAttachments(urls, label: \.lastPathComponent) { url in
+                        try await ChatAttachmentProcessor.readDocumentUpload(url, isLocalCopy: true)
+                    }
+                },
+                onCancel: { showsDocumentPicker = false }
+            )
+            .quartetSheetStyle()
+        }
+        .onChange(of: model.currentConnectionGeneration) { _, _ in
+            showsSources = false
+            showsPhotoPicker = false
+            showsCameraPicker = false
+            showsDocumentPicker = false
+            selectedPhotos = []
+        }
+    }
+
+    private func select(_ action: @escaping () -> Void) {
+        showsSources = false
+        Task { @MainActor in
+            await Task.yield()
+            action()
+        }
+    }
+
+    private func importAttachments<Item>(
+        _ items: [Item],
+        label: @escaping (Item) -> String,
+        load: @escaping @MainActor (Item) async throws -> PendingUpload
+    ) {
+        let generation = model.currentConnectionGeneration
+        importCount += 1
+        Task {
+            defer { importCount -= 1 }
+            var imported: [PendingUpload] = []
+            var failures: [String] = []
+            for item in items {
+                guard generation == model.currentConnectionGeneration else { return }
+                do {
+                    imported.append(try await load(item))
+                } catch let error as APIError {
+                    failures.append("\(label(item))：\(error.summary)\n\(error.detail)")
+                } catch {
+                    failures.append("\(label(item))：\(String(describing: error))")
+                }
+            }
+            guard generation == model.currentConnectionGeneration else { return }
+            uploads.append(contentsOf: imported)
+            if !failures.isEmpty {
+                presentError(APIError(summary: "部分附件读取失败", detail: failures.joined(separator: "\n\n")))
+            }
+        }
+    }
+
+    private func requestCameraAccess() {
+        guard UIImagePickerController.isSourceTypeAvailable(.camera) else {
+            presentError(APIError(summary: "相机不可用", detail: "当前设备没有可用相机。"))
+            return
+        }
+        switch AVCaptureDevice.authorizationStatus(for: .video) {
+        case .authorized:
+            showsCameraPicker = true
+        case .notDetermined:
+            let generation = model.currentConnectionGeneration
+            Task {
+                let granted = await AVCaptureDevice.requestAccess(for: .video)
+                guard generation == model.currentConnectionGeneration else { return }
+                if granted { showsCameraPicker = true }
+                else { presentError(cameraPermissionError) }
+            }
+        case .denied, .restricted:
+            presentError(cameraPermissionError)
+        @unknown default:
+            presentError(APIError(summary: "相机权限状态未知", detail: "系统返回了未知的相机权限状态。"))
+        }
+    }
+
+    private var cameraPermissionError: APIError {
+        APIError(summary: "没有相机权限", detail: "请在系统设置中允许 Sophia 访问相机后重试。")
+    }
+}
+
+struct ChatComposerAttachmentProgress: View {
+    var body: some View {
+        HStack(spacing: 8) {
+            ProgressView()
+            Text("正在处理附件…")
+        }
+        .font(.chat(.detail))
+        .foregroundStyle(QuartetTheme.secondaryText)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 15)
+        .padding(.top, 10)
+        .accessibilityElement(children: .combine)
     }
 }
 

@@ -10,7 +10,7 @@ export interface TimerExecution {
   name: string;
   kind: string;
   workflowId?: string;
-  workspaceId?: string;
+  agentId?: string;
   trigger: string;
   status: string;
   jobId?: string;
@@ -71,9 +71,9 @@ function RecordCell({ label, children, className = '' }: { label: string; childr
   );
 }
 
-export function TimerPlanRow({ timer, workspaceName, workflowName, canReadJobs, expanded, onToggle, actions }: {
+export function TimerPlanRow({ timer, agentName, workflowName, canReadJobs, expanded, onToggle, actions }: {
   timer: ScheduleInfo;
-  workspaceName?: string;
+  agentName?: string;
   workflowName?: string;
   canReadJobs: boolean;
   expanded: boolean;
@@ -90,7 +90,7 @@ export function TimerPlanRow({ timer, workspaceName, workflowName, canReadJobs, 
     <article className="timer-record">
       <div className="timer-entry record-list-row record-list-grid">
         <button type="button" className="record-list-row-target" aria-labelledby={titleId} aria-controls={expanded ? detailId : undefined} aria-expanded={expanded} onClick={onToggle} />
-        <RecordTitle title={timer.name} meta={[t(`timers.${kind}`), workspaceName].filter(Boolean).join(' · ')} icon={kind} labelId={titleId} />
+        <RecordTitle title={timer.name} meta={[t(`timers.${kind}`), agentName].filter(Boolean).join(' · ')} icon={kind} labelId={titleId} />
         <RecordCell label={t('timers.nextRun')} className="timer-next-run"><TimerTime value={timer.nextRunAt} zone={timer.timeZone} /></RecordCell>
         <RecordCell label={t('timers.plan')}>
           <TimerSchedule timer={timer} />
@@ -124,7 +124,7 @@ export function TimerPlanRow({ timer, workspaceName, workflowName, canReadJobs, 
           {timer.lastTriggerError && <pre className="timer-feedback timer-feedback-error">{timer.lastTriggerError}</pre>}
           <section className="timer-detail-section">
             <h3>{t('timers.configuration')}</h3>
-            <TimerConfiguration timer={timer} workspaceName={workspaceName} workflowName={workflowName}>
+            <TimerConfiguration timer={timer} agentName={agentName} workflowName={workflowName}>
               <TimerField label={t('timers.runCount')}>{timer.runCount}</TimerField>
               <TimerField label={t('timers.created')}><TimerTime value={timer.createdAt} zone={timer.timeZone} /></TimerField>
               <TimerField label={t('timers.updated')}><TimerTime value={timer.updatedAt} zone={timer.timeZone} /></TimerField>
@@ -137,9 +137,9 @@ export function TimerPlanRow({ timer, workspaceName, workflowName, canReadJobs, 
   );
 }
 
-function timerJobHref({ jobId, executionId, workspaceId }: TimerJobReference, scheduleId: string) {
+function timerJobHref({ jobId, executionId, agentId }: TimerJobReference, scheduleId: string) {
   const query = new URLSearchParams({ jobId, timerScheduleId: scheduleId, timerExecutionId: executionId, timerTab: 'executions' });
-  if (workspaceId) query.set('workspaceId', workspaceId);
+  if (agentId) query.set('agentId', agentId);
   return `/?${query}`;
 }
 
@@ -152,13 +152,13 @@ export function TimerJobAction({ record, primary = false }: { record: TimerExecu
     return <button type="button" className={className} disabled title={record.detailsError || t('timers.jobNotCreated')}>{label}</button>;
   }
 
-  const href = timerJobHref({ jobId: record.jobId, executionId: record.id, workspaceId: record.workspaceId }, record.scheduleId);
+  const href = timerJobHref({ jobId: record.jobId, executionId: record.id, agentId: record.agentId }, record.scheduleId);
   return <a className={className} href={href} target="_blank" rel="noopener noreferrer">{label}</a>;
 }
 
-export function TimerExecutionRow({ record, workspaceName, onOpen, canReadJobs }: {
+export function TimerExecutionRow({ record, agentName, onOpen, canReadJobs }: {
   record: TimerExecution;
-  workspaceName?: string;
+  agentName?: string;
   onOpen: () => void;
   canReadJobs: boolean;
 }) {
@@ -168,7 +168,7 @@ export function TimerExecutionRow({ record, workspaceName, onOpen, canReadJobs }
   return (
     <article className="timer-record timer-entry timer-execution-row record-list-row record-list-grid">
       <button type="button" className="record-list-row-target" aria-labelledby={titleId} onClick={onOpen} />
-      <RecordTitle title={record.name} meta={[t(`timers.${record.kind}`, { defaultValue: record.kind }), workspaceName].filter(Boolean).join(' · ')} icon={record.kind === 'prompt' ? 'prompt' : 'graph'} labelId={titleId} />
+      <RecordTitle title={record.name} meta={[t(`timers.${record.kind}`, { defaultValue: record.kind }), agentName].filter(Boolean).join(' · ')} icon={record.kind === 'prompt' ? 'prompt' : 'graph'} labelId={titleId} />
       {canReadJobs && <TimerJobAction record={record} />}
       <RecordCell label={t('timers.triggered')}><TimerTime value={record.triggeredAt || record.scheduledAt} zone={record.configuration?.timeZone} /></RecordCell>
       <RecordCell label={t('timers.trigger')}>{t(`timers.${record.trigger}`, { defaultValue: record.trigger })}</RecordCell>
@@ -178,15 +178,15 @@ export function TimerExecutionRow({ record, workspaceName, onOpen, canReadJobs }
   );
 }
 
-export function TimerExecutionDetail({ record, workspaceName, workflowName, actions }: {
+export function TimerExecutionDetail({ record, agentName, workflowName, actions }: {
   record: TimerExecution;
-  workspaceName?: string;
+  agentName?: string;
   workflowName?: string;
   actions: ReactNode;
 }) {
   const { t } = useTranslation();
   const zone = record.configuration?.timeZone;
-  const meta = [t(`timers.${record.kind}`, { defaultValue: record.kind }), t(`timers.${record.trigger}`, { defaultValue: record.trigger }), workspaceName].filter(Boolean).join(' · ');
+  const meta = [t(`timers.${record.kind}`, { defaultValue: record.kind }), t(`timers.${record.trigger}`, { defaultValue: record.trigger }), agentName].filter(Boolean).join(' · ');
 
   return (
     <article className="timer-execution-detail record-list-surface">
@@ -221,7 +221,7 @@ export function TimerExecutionDetail({ record, workspaceName, workflowName, acti
           <section className="timer-detail-section">
             <h3>{t('timers.configuration')}</h3>
             {record.configuration ? (
-              <TimerConfiguration timer={record.configuration} workspaceName={workspaceName} workflowName={workflowName} />
+              <TimerConfiguration timer={record.configuration} agentName={agentName} workflowName={workflowName} />
             ) : (
               <dl className="timer-details"><TimerField label={t('timers.graph')}>{workflowName}</TimerField></dl>
             )}

@@ -1,6 +1,6 @@
 .apns-settings {
   display: grid;
-  gap: 16px;
+  gap: 12px;
 }
 
 .apns-header,
@@ -47,7 +47,7 @@
   display: grid;
   gap: 12px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-card);
   padding: 14px;
   background: var(--surface);
 }
@@ -126,7 +126,7 @@ strong.apns-card-heading {
   font-size: var(--text-control);
 }
 
-.timer-fields.apns-upload-fields {
+.form-fields.apns-upload-fields {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
@@ -134,12 +134,8 @@ strong.apns-card-heading {
   grid-column: 1 / -1;
 }
 
-.apns-file-field input {
-  padding-block: 4px;
-}
-
 @media (max-width: 560px) {
-  .timer-fields.apns-upload-fields {
+  .form-fields.apns-upload-fields {
     grid-template-columns: minmax(0, 1fr);
   }
 }

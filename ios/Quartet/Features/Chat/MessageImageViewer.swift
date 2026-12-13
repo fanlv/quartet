@@ -58,6 +58,7 @@ struct AuthenticatedMessageImage: View {
     @EnvironmentObject private var appModel: AppModel
 
     let path: String
+    var alt = ""
     var typography: Typography = .chat
 
     @State private var image: UIImage?
@@ -110,7 +111,7 @@ struct AuthenticatedMessageImage: View {
                         }
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("查看图片".localizedForApp)
+                .accessibilityLabel(alt.isEmpty ? "查看图片".localizedForApp : "\("查看图片".localizedForApp): \(alt)")
                 .accessibilityHint("打开支持缩放的图片查看器".localizedForApp)
                 .fullScreenCover(isPresented: $presentsViewer) {
                     MessageImageViewer(path: path, thumbnail: displayed)

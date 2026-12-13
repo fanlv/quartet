@@ -6,6 +6,12 @@ import { setAuthPrincipal } from './src/auth'
 
 const DEFAULT_TEST_LANGUAGE = 'en'
 
+// jsdom exposes dialog.open, but does not implement the modal methods.
+if (!HTMLDialogElement.prototype.showModal) {
+  HTMLDialogElement.prototype.showModal = function () { this.open = true }
+  HTMLDialogElement.prototype.close = function () { this.open = false }
+}
+
 function unexpectedFetch(input: RequestInfo | URL): Promise<Response> {
   const target = input instanceof Request ? input.url : String(input)
   return Promise.reject(new Error(`Unexpected fetch in test: ${target}`))

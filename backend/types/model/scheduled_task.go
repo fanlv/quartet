@@ -26,12 +26,12 @@ type ScheduledTask struct {
 	// keep no config snapshot.
 	GraphWorkflowID string `json:"graphWorkflowId,omitempty"`
 
-	// Workspace & working directory. WorkspaceID is optional: scheduled tasks
+	// Agent & working directory. AgentID is optional: scheduled tasks
 	// are conceptually independent automation rules and do not have to belong
-	// to a workspace. Empty means the trigger falls back to the default
-	// workspace at run time.
-	WorkspaceID string `json:"workspaceId,omitempty"`
-	Workdir     string `json:"workdir,omitempty"`
+	// to a agent. Empty means the trigger falls back to the default
+	// agent at run time.
+	AgentID string `json:"agentId,omitempty"`
+	Workdir string `json:"workdir,omitempty"`
 
 	// Execution policy
 	MaxConcurrent int `json:"maxConcurrent,omitempty"` // default 1: skip trigger if previous run still active
@@ -62,7 +62,7 @@ type ScheduleDefinition struct {
 	CreatedAt       time.Time `json:"createdAt"`
 	UpdatedAt       time.Time `json:"updatedAt"`
 	GraphWorkflowID string    `json:"graphWorkflowId,omitempty"`
-	WorkspaceID     string    `json:"workspaceId,omitempty"`
+	AgentID         string    `json:"agentId,omitempty"`
 	Workdir         string    `json:"workdir,omitempty"`
 	MaxConcurrent   int       `json:"maxConcurrent,omitempty"`
 	Timeout         int       `json:"timeout,omitempty"`

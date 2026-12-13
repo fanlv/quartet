@@ -14,7 +14,6 @@ export type GraphWorkflowType = 'user' | 'cli';
 
 export interface GraphWorkflow {
   id: string;
-  workspaceId?: string;
   name: string;
   description?: string;
   type?: GraphWorkflowType;
@@ -26,7 +25,6 @@ export interface GraphWorkflow {
 
 export interface GraphWorkflowSummary {
   id: string;
-  workspaceId?: string;
   name: string;
   description?: string;
   type?: GraphWorkflowType;
@@ -43,7 +41,6 @@ export interface GraphConfig {
   disabledVars?: string[];
   canvas?: GraphCanvasState;
   runConfig?: GraphRunConfig;
-  workspaceId?: string;
   workdir?: string;
 }
 
@@ -60,6 +57,7 @@ export interface GraphNode {
 export interface GraphNodeConfig {
   script?: string;
   prompt?: string;
+  agentId?: string;
   aiProviderType?: string;
   modelId?: string;
   acpMode?: string;
@@ -192,7 +190,7 @@ export interface GraphRun {
   id: string;
   workflowId?: string;
   jobId: string;
-  workspaceId?: string;
+  agentId?: string;
   status: GraphRunStatus;
   baseSnapshot: GraphRunSnapshot;
   versions?: GraphRunVersion[];

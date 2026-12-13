@@ -107,7 +107,7 @@ func TestUpdateRunVersionInFlightAppliesToFutureNode(t *testing.T) {
 	}
 	runner := newRecordingPromptRunner()
 	releaseA := runner.blockOn("do a")
-	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{JobID: "job-1", Config: &cfg}, runner, nil)
+	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{AgentID: "agent-1", JobID: "job-1", Config: &cfg}, runner, nil)
 	if err != nil {
 		t.Fatalf("StartRun failed: %v", err)
 	}
@@ -181,7 +181,7 @@ func TestUpdateRunVersionKeepsAlreadyQueuedLoopInstanceVersion(t *testing.T) {
 	}
 	runner := newRecordingPromptRunner()
 	releaseA := runner.blockOn("do a")
-	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{JobID: "job-loop-ready", Config: &cfg}, runner, nil)
+	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{AgentID: "agent-1", JobID: "job-loop-ready", Config: &cfg}, runner, nil)
 	if err != nil {
 		t.Fatalf("StartRun failed: %v", err)
 	}
@@ -231,7 +231,7 @@ func TestUpdateRunVersionInFlightVariablesApplyToFutureNode(t *testing.T) {
 		},
 		Edges: []model.GraphEdge{edge("s_a", "s", "a"), edge("a_b", "a", "b"), edge("b_e", "b", "e")},
 	}
-	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{JobID: "job-vars-live", Config: &cfg}, stubGraphRunner{}, nil)
+	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{AgentID: "agent-1", JobID: "job-vars-live", Config: &cfg}, stubGraphRunner{}, nil)
 	if err != nil {
 		t.Fatalf("StartRun failed: %v", err)
 	}
@@ -272,7 +272,7 @@ func TestUpdateRunVersionDoesNotOverrideWrittenVariable(t *testing.T) {
 		},
 		Edges: []model.GraphEdge{edge("s_a", "s", "a"), edge("a_b", "a", "b"), edge("b_e", "b", "e")},
 	}
-	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{JobID: "job-vars-written", Config: &cfg}, stubGraphRunner{}, nil)
+	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{AgentID: "agent-1", JobID: "job-vars-written", Config: &cfg}, stubGraphRunner{}, nil)
 	if err != nil {
 		t.Fatalf("StartRun failed: %v", err)
 	}
@@ -316,7 +316,7 @@ func TestUpdateRunVersionNoOpDoesNotAppend(t *testing.T) {
 	}
 	runner := newRecordingPromptRunner()
 	runner.failContent["do a"] = true
-	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{JobID: "job-1", Config: &cfg}, runner, nil)
+	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{AgentID: "agent-1", JobID: "job-1", Config: &cfg}, runner, nil)
 	if err != nil {
 		t.Fatalf("StartRun failed: %v", err)
 	}
@@ -374,7 +374,7 @@ func TestUpdateRunVersionAppendsAndApplies(t *testing.T) {
 	// b fails the first run so a succeeds but b is resettable; then we edit b and resume.
 	runner := newRecordingPromptRunner()
 	runner.failContent["do b"] = true
-	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{JobID: "job-1", Config: &cfg}, runner, nil)
+	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{AgentID: "agent-1", JobID: "job-1", Config: &cfg}, runner, nil)
 	if err != nil {
 		t.Fatalf("StartRun failed: %v", err)
 	}
@@ -437,7 +437,7 @@ func TestUpdateRunVersionRejectsFrozenNodeEdit(t *testing.T) {
 	}
 	runner := newRecordingPromptRunner()
 	runner.failContent["do b"] = true // a succeeds, b fails
-	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{JobID: "job-1", Config: &cfg}, runner, nil)
+	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{AgentID: "agent-1", JobID: "job-1", Config: &cfg}, runner, nil)
 	if err != nil {
 		t.Fatalf("StartRun failed: %v", err)
 	}

@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { invalidateSkillsCache, type SkillInfo } from '../../utils/skills';
 import { useAuthPrincipal } from '../../auth';
+import '../TimerControls.css';
 import './SkillSettings.css';
 
 interface SkillFindResult {
@@ -14,7 +15,7 @@ interface ProjectToolsInstallResult {
   output: string;
 }
 
-interface WorkspaceOption {
+interface AgentOption {
   id: string;
   title?: string;
   workdir?: string;
@@ -57,7 +58,7 @@ function normalizeAIProvider(value: string): string {
   return value.toLowerCase().replace(/[^a-z0-9]/g, '');
 }
 
-function workspaceLabel(ws: WorkspaceOption): string {
+function agentLabel(ws: AgentOption): string {
   const title = ws.title?.trim();
   if (title && ws.workdir) return `${title} — ${ws.workdir}`;
   return title || ws.workdir || ws.id;
@@ -88,7 +89,7 @@ function SkillAIProviderTags({ aiProviders }: { aiProviders: string[] }) {
   );
 }
 
-export function SkillSettings({ workspaceId }: { workspaceId?: string }) {
+export function SkillSettings({ agentId }: { agentId?: string }) {
   const { t } = useTranslation();
   const principal = useAuthPrincipal();
   const canManage = !!principal?.permissions.includes('skills.manage');
@@ -99,11 +100,11 @@ export function SkillSettings({ workspaceId }: { workspaceId?: string }) {
   const [error, setError] = useState<string | null>(null);
   const [filterText, setFilterText] = useState('');
 
-  // Project scope belongs to one workspace directory: ACP AI Providers run with the
-  // workspace workdir as their cwd, so those are the only project skills they
-  // can load. The backend refuses project-scope calls without a workspace.
-  const [workspaces, setWorkspaces] = useState<WorkspaceOption[]>([]);
-  const [projectWorkspaceId, setProjectWorkspaceId] = useState(workspaceId || '');
+  // Project scope belongs to one agent directory: ACP AI Providers run with the
+  // agent workdir as their cwd, so those are the only project skills they
+  // can load. The backend refuses project-scope calls without a agent.
+  const [agents, setAgents] = useState<AgentOption[]>([]);
+  const [projectAgentId, setProjectAgentId] = useState(agentId || '');
 
   // Add modal state
   const [showAddModal, setShowAddModal] = useState(false);
@@ -188,23 +189,23 @@ export function SkillSettings({ workspaceId }: { workspaceId?: string }) {
     let cancelled = false;
     (async () => {
       try {
-        const resp = await fetch('/api/v1/workspace/list');
+        const resp = await fetch('/api/v1/agent/list');
         const data = await resp.json();
         if (cancelled) return;
-        const list: WorkspaceOption[] = Array.isArray(data?.workspaces) ? data.workspaces : [];
-        setWorkspaces(list);
-        setProjectWorkspaceId((prev) => {
+        const list: AgentOption[] = Array.isArray(data?.agents) ? data.agents : [];
+        setAgents(list);
+        setProjectAgentId((prev) => {
           if (prev && list.some((ws) => ws.id === prev)) return prev;
-          if (workspaceId && list.some((ws) => ws.id === workspaceId)) return workspaceId;
+          if (agentId && list.some((ws) => ws.id === agentId)) return agentId;
           return list[0]?.id ?? '';
         });
       } catch {
-        // The global scope stays fully usable without the workspace list; the
+        // The global scope stays fully usable without the agent list; the
         // project tab reports the missing selection on its own.
       }
     })();
     return () => { cancelled = true; };
-  }, [workspaceId]);
+  }, [agentId]);
 
   const filteredSkills = useMemo(() => {
     if (!filterText.trim()) return skills;
@@ -219,24 +220,24 @@ export function SkillSettings({ workspaceId }: { workspaceId?: string }) {
     );
   }, [skills, filterText]);
 
-  // Sequence guard: fast scope/workspace switching would otherwise let a slow
+  // Sequence guard: fast scope/agent switching would otherwise let a slow
   // earlier response overwrite the list belonging to the current selection.
   const loadSeqRef = useRef(0);
 
   const loadSkills = useCallback(async () => {
     const seq = ++loadSeqRef.current;
     const global = scope === 'global';
-    if (!global && !projectWorkspaceId) {
+    if (!global && !projectAgentId) {
       setSkills([]);
       setLoading(false);
-      setError(workspaces.length === 0 ? t('settings.skill.noWorkspace') : t('settings.skill.selectWorkspace'));
+      setError(agents.length === 0 ? t('settings.skill.noAgent') : t('settings.skill.selectAgent'));
       return;
     }
 
     setLoading(true);
     setError(null);
     const params = new URLSearchParams({ global: String(global) });
-    if (!global) params.set('workspaceId', projectWorkspaceId);
+    if (!global) params.set('agentId', projectAgentId);
 
     // The backend builds its listing by shelling out to the skills CLI. Until
     // that first attempt finishes it answers ready=false, which must not be
@@ -268,7 +269,7 @@ export function SkillSettings({ workspaceId }: { workspaceId?: string }) {
     }
     setLoading(false);
     setError(t('settings.skill.listNotReady'));
-  }, [scope, projectWorkspaceId, workspaces.length, t]);
+  }, [scope, projectAgentId, agents.length, t]);
 
   useEffect(() => {
     loadSkills();
@@ -282,12 +283,12 @@ export function SkillSettings({ workspaceId }: { workspaceId?: string }) {
   }, [message]);
 
   /** Scope payload for the mutation endpoints, or null when project scope has
-   *  no workspace selected. */
+   *  no agent selected. */
   const scopePayload = useCallback((global: boolean) => {
     if (global) return { global: true };
-    if (!projectWorkspaceId) return null;
-    return { global: false, workspaceId: projectWorkspaceId };
-  }, [projectWorkspaceId]);
+    if (!projectAgentId) return null;
+    return { global: false, agentId: projectAgentId };
+  }, [projectAgentId]);
 
   /** Read a mutation reply, raising the backend's full error text on failure. */
   const readCommandResult = async (resp: Response, fallbackKey: string) => {
@@ -316,7 +317,7 @@ export function SkillSettings({ workspaceId }: { workspaceId?: string }) {
     // Uninstall in the scope the skill itself reports, not the visible tab.
     const payload = scopePayload(skill.scope === 'global');
     if (!payload) {
-      setMessage({ type: 'error', text: t('settings.skill.selectWorkspace') });
+      setMessage({ type: 'error', text: t('settings.skill.selectAgent') });
       return;
     }
     try {
@@ -354,7 +355,7 @@ export function SkillSettings({ workspaceId }: { workspaceId?: string }) {
   const installPackage = async (pkgName: string) => {
     const payload = scopePayload(addGlobal);
     if (!payload) {
-      setMessage({ type: 'error', text: t('settings.skill.selectWorkspace') });
+      setMessage({ type: 'error', text: t('settings.skill.selectAgent') });
       return false;
     }
     try {
@@ -395,7 +396,7 @@ export function SkillSettings({ workspaceId }: { workspaceId?: string }) {
   const handleUpdateAll = async () => {
     const payload = scopePayload(scope === 'global');
     if (!payload) {
-      setMessage({ type: 'error', text: t('settings.skill.selectWorkspace') });
+      setMessage({ type: 'error', text: t('settings.skill.selectAgent') });
       return;
     }
     const scopeName = scope === 'global' ? t('settings.skill.scopeGlobal') : t('settings.skill.scopeProject');
@@ -517,23 +518,23 @@ export function SkillSettings({ workspaceId }: { workspaceId?: string }) {
         </div>
 
         {scope === 'project' && (
-          <div className="skill-workspace-picker">
-            <label className="skill-workspace-label" htmlFor="skillProjectWorkspace">
-              {t('settings.skill.workspaceLabel')}
+          <div className="skill-agent-picker">
+            <label className="skill-agent-label" htmlFor="skillProjectAgent">
+              {t('settings.skill.agentLabel')}
             </label>
             <select
-              id="skillProjectWorkspace"
-              className="form-input skill-workspace-select"
-              value={projectWorkspaceId}
-              onChange={(e) => setProjectWorkspaceId(e.target.value)}
-              disabled={workspaces.length === 0}
+              id="skillProjectAgent"
+              className="form-control skill-agent-select"
+              value={projectAgentId}
+              onChange={(e) => setProjectAgentId(e.target.value)}
+              disabled={agents.length === 0}
             >
-              {workspaces.length === 0 && <option value="">{t('settings.skill.noWorkspace')}</option>}
-              {workspaces.map((ws) => (
-                <option key={ws.id} value={ws.id}>{workspaceLabel(ws)}</option>
+              {agents.length === 0 && <option value="">{t('settings.skill.noAgent')}</option>}
+              {agents.map((ws) => (
+                <option key={ws.id} value={ws.id}>{agentLabel(ws)}</option>
               ))}
             </select>
-            <span className="skill-workspace-hint">{t('settings.skill.workspaceHint')}</span>
+            <span className="skill-agent-hint">{t('settings.skill.agentHint')}</span>
           </div>
         )}
 
@@ -559,7 +560,8 @@ export function SkillSettings({ workspaceId }: { workspaceId?: string }) {
         <div className="skill-filter">
           <input
             type="text"
-            className="form-input skill-filter-input"
+            className="form-control skill-filter-input"
+            aria-label={t('settings.skill.searchPlaceholder')}
             value={filterText}
             onChange={(e) => setFilterText(e.target.value)}
             placeholder={t('settings.skill.searchPlaceholder')}
@@ -567,6 +569,7 @@ export function SkillSettings({ workspaceId }: { workspaceId?: string }) {
           {filterText && (
             <button
               className="skill-filter-clear"
+              aria-label={t('common.clearSearch')}
               onClick={() => setFilterText('')}
             >
               &times;
@@ -633,7 +636,8 @@ export function SkillSettings({ workspaceId }: { workspaceId?: string }) {
                       {skill.scope === 'global' ? t('settings.skill.scopeGlobal') : t('settings.skill.scopeProject')}
                     </span>
                     <button
-                      className="model-action-btn model-action-btn-danger"
+                      type="button"
+                      className="timer-button timer-button-danger"
                       onClick={() => handleRemove(skill)}
                       disabled={!canManage || busy}
                       title={canManage ? undefined : t('settings.skill.manageDenied')}
@@ -685,7 +689,7 @@ export function SkillSettings({ workspaceId }: { workspaceId?: string }) {
                 <div className="skill-add-input-row">
                   <input
                     type="text"
-                    className="form-input"
+                    className="form-control"
                     value={addPackage}
                     onChange={(e) => setAddPackage(e.target.value)}
                     placeholder={t('settings.skill.installModal.packagePlaceholder')}
@@ -715,22 +719,22 @@ export function SkillSettings({ workspaceId }: { workspaceId?: string }) {
 
               {!addGlobal && (
                 <div className="form-group">
-                  <label className="form-label" htmlFor="addWorkspace">
-                    {t('settings.skill.workspaceLabel')} <span className="required">*</span>
+                  <label className="form-label" htmlFor="addAgent">
+                    {t('settings.skill.agentLabel')} <span className="required">*</span>
                   </label>
                   <select
-                    id="addWorkspace"
-                    className="form-input"
-                    value={projectWorkspaceId}
-                    onChange={(e) => setProjectWorkspaceId(e.target.value)}
-                    disabled={workspaces.length === 0}
+                    id="addAgent"
+                    className="form-control"
+                    value={projectAgentId}
+                    onChange={(e) => setProjectAgentId(e.target.value)}
+                    disabled={agents.length === 0}
                   >
-                    {workspaces.length === 0 && <option value="">{t('settings.skill.noWorkspace')}</option>}
-                    {workspaces.map((ws) => (
-                      <option key={ws.id} value={ws.id}>{workspaceLabel(ws)}</option>
+                    {agents.length === 0 && <option value="">{t('settings.skill.noAgent')}</option>}
+                    {agents.map((ws) => (
+                      <option key={ws.id} value={ws.id}>{agentLabel(ws)}</option>
                     ))}
                   </select>
-                  <p className="skill-workspace-hint">{t('settings.skill.workspaceHint')}</p>
+                  <p className="skill-agent-hint">{t('settings.skill.agentHint')}</p>
                 </div>
               )}
 
@@ -765,7 +769,7 @@ export function SkillSettings({ workspaceId }: { workspaceId?: string }) {
                 <div className="skill-add-input-row">
                   <input
                     type="text"
-                    className="form-input"
+                    className="form-control"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder={t('settings.skill.installModal.searchPlaceholder')}

@@ -31,14 +31,18 @@ func timerJobID(executionID string) string {
 func (h *Handler) resolveTimerTarget(ctx context.Context, task *model.ScheduledTask) (*model.TimerTarget, error) {
 	target := &model.TimerTarget{Task: *task}
 	t := &target.Task
-	if t.WorkspaceID == "" {
-		t.WorkspaceID = consts.DefaultWorkspaceID
+	if t.AgentID == "" {
+		id, err := h.agentService.MainAgentID()
+		if err != nil {
+			return nil, err
+		}
+		t.AgentID = id
 	}
-	ws, found := h.workspaceService.Get(t.WorkspaceID)
+	ws, found := h.agentService.Find(t.AgentID)
 	if !found {
-		return nil, fmt.Errorf("workspace %s not found", t.WorkspaceID)
+		return nil, fmt.Errorf("agent %s not found", t.AgentID)
 	}
-	if ws.Agent && ws.Workdir == "" {
+	if ws.Workdir == "" {
 		return nil, fmt.Errorf("Agent %q has no local working directory", ws.Title)
 	}
 	if t.Workdir == "" {
@@ -47,7 +51,7 @@ func (h *Handler) resolveTimerTarget(ctx context.Context, task *model.ScheduledT
 	if err := validateWorkdir(t.Workdir); err != nil {
 		return nil, err
 	}
-	if err := ensureWorkdirWithinWorkspace(t.Workdir, ws.Workdir); err != nil {
+	if err := ensureWorkdirWithinAgent(t.Workdir, ws.Workdir); err != nil {
 		return nil, err
 	}
 	if t.Kind == model.TimerGraph {
@@ -65,7 +69,7 @@ func (h *Handler) resolveTimerTarget(ctx context.Context, task *model.ScheduledT
 		t.ModelID = ws.DefaultModel
 	}
 	if t.AIProviderID == "" || t.ModelID == "" {
-		return nil, fmt.Errorf("timer requires an AI Provider and model or usable workspace defaults")
+		return nil, fmt.Errorf("timer requires an AI Provider and model or usable agent defaults")
 	}
 	binding, found, err := h.aiProviderCatalog.ResolveBinding(ctx, t.AIProviderID, "")
 	if err != nil {
@@ -84,7 +88,7 @@ func (h *Handler) resolveTimerTarget(ctx context.Context, task *model.ScheduledT
 func (h *Handler) validateTimerTarget(ctx context.Context, target *model.TimerTarget) error {
 	if workflow := target.Workflow; workflow != nil {
 		cfg := workflow.Config
-		cfg.WorkspaceID, cfg.Workdir = target.Task.WorkspaceID, target.Task.Workdir
+		cfg.Workdir = target.Task.Workdir
 		if errs := h.graphService.ValidateConfig(ctx, &cfg); len(errs) != 0 {
 			return fmt.Errorf("invalid workflow %s: %s", workflow.ID, formatGraphValidationErrors(errs))
 		}
@@ -110,17 +114,17 @@ func (h *Handler) prepareTimerJob(ctx context.Context, entry *model.TimerEntry) 
 	if err := h.validateTimerTarget(ctx, entry.Target); err != nil {
 		return nil, err
 	}
-	ws, found := h.workspaceService.Get(t.WorkspaceID)
+	ws, found := h.agentService.Find(t.AgentID)
 	if !found {
-		return nil, fmt.Errorf("workspace %s not found", t.WorkspaceID)
+		return nil, fmt.Errorf("agent %s not found", t.AgentID)
 	}
-	if ws.Agent && ws.Workdir == "" {
+	if ws.Workdir == "" {
 		return nil, fmt.Errorf("Agent %q has no local working directory", ws.Title)
 	}
 	if err := validateWorkdir(t.Workdir); err != nil {
 		return nil, err
 	}
-	if err := ensureWorkdirWithinWorkspace(t.Workdir, ws.Workdir); err != nil {
+	if err := ensureWorkdirWithinAgent(t.Workdir, ws.Workdir); err != nil {
 		return nil, err
 	}
 	id := timerJobID(entry.ID)
@@ -130,7 +134,7 @@ func (h *Handler) prepareTimerJob(ctx context.Context, entry *model.TimerEntry) 
 		}
 		return existing, nil
 	}
-	j := model.NewJob(t.Workdir, t.WorkspaceID)
+	j := model.NewJob(t.Workdir, t.AgentID)
 	j.ID, j.ScheduleID, j.CreationClientMessageID, j.CreationPayloadHash = id, entry.ScheduleID, entry.ID, entry.ID
 	j.Title = consts.ScheduleJobTitlePrefix + t.Name
 	j.InitialAIProviderID, j.FirstModelID = t.AIProviderID, t.ModelID
@@ -148,7 +152,7 @@ func (h *Handler) launchTimerJob(ctx context.Context, entry *model.TimerEntry, j
 			return nil
 		}
 		_, err := h.graphService.StartRun(model.WithTaskPushActor(ctx, entry.ActorID), &model.StartGraphRunRequest{
-			JobID: j.ID, WorkspaceID: j.WorkspaceID, Workdir: j.Workdir, ScheduledWorkflow: entry.Target.Workflow,
+			JobID: j.ID, AgentID: j.AgentID, Workdir: j.Workdir, ScheduledWorkflow: entry.Target.Workflow,
 		}, newJobRunner(h, j), h.jobService)
 		if err != nil {
 			if failErr := h.jobService.FailGraphJob(ctx, j.ID, err.Error()); failErr != nil {

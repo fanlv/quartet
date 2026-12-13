@@ -58,7 +58,7 @@ func (r *stubJobRepo) SweepDeleted() error                     { return nil }
 func newStateTestService() *serviceImpl {
 	return &serviceImpl{
 		jobs:                   make(map[string]*model.Job),
-		repos:                  map[string]repository.JobRepo{"": &stubJobRepo{}},
+		repo:                   &stubJobRepo{},
 		fileManager:            fileserver.GetFileManager(),
 		bus:                    newBusOwner(),
 		cancels:                make(map[string]*cancelEntry),
@@ -101,7 +101,7 @@ func TestTerminalEventsReusePersistedFinishedAt(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			svc := newStateTestService()
-			job := &model.Job{ID: tt.name, WorkspaceID: "", Progress: &model.JobProgress{}}
+			job := &model.Job{ID: tt.name, AgentID: "", Progress: &model.JobProgress{}}
 
 			ev := captureTerminalEvent(t, svc, job.ID, func() {
 				tt.run(svc, job)
@@ -207,7 +207,7 @@ func captureSinglePublish(t *testing.T, svc *serviceImpl, jobID string, fn func(
 
 func TestFinishJobReusesPrepopulatedFinishedAt(t *testing.T) {
 	svc := newStateTestService()
-	job := &model.Job{ID: "job-prepopulated", WorkspaceID: "", FinishedAt: 987654321, Progress: &model.JobProgress{}}
+	job := &model.Job{ID: "job-prepopulated", AgentID: "", FinishedAt: 987654321, Progress: &model.JobProgress{}}
 
 	ev := captureTerminalEvent(t, svc, job.ID, func() {
 		svc.finishJob(context.Background(), job)

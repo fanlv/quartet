@@ -26,7 +26,7 @@ func TestPersistedJobRoundTripKeepsPrivateMessageReceipts(t *testing.T) {
 				Event: &model.CommandSystemMessageEvent{
 					Command: "/new",
 					Text:    "created",
-					Action:  &model.CommandAction{Type: "new_job", WorkspaceID: "ws-1"},
+					Action:  &model.CommandAction{Type: "new_job", AgentID: "agent-1"},
 				},
 			},
 		},
@@ -54,7 +54,7 @@ func TestPersistedJobRoundTripKeepsPrivateMessageReceipts(t *testing.T) {
 	if got := loaded.ClientMessageReceipts["client-1"]; got != original.ClientMessageReceipts["client-1"] {
 		t.Fatalf("receipt = %#v, want %#v", got, original.ClientMessageReceipts["client-1"])
 	}
-	if got := loaded.CommandReceipts["command-1"]; got.Event == nil || got.Event.Command != "/new" || got.Event.Action == nil || got.Event.Action.WorkspaceID != "ws-1" {
+	if got := loaded.CommandReceipts["command-1"]; got.Event == nil || got.Event.Command != "/new" || got.Event.Action == nil || got.Event.Action.AgentID != "agent-1" {
 		t.Fatalf("command receipt did not round-trip: %#v", got)
 	}
 	if loaded.CreationClientMessageID != "creation-1" || loaded.CreationPayloadHash != "creation-hash-1" {

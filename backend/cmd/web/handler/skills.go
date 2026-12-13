@@ -14,31 +14,31 @@ import (
 )
 
 // resolveSkillScope maps the request's scope selection onto a skills service
-// scope. Project scope is resolved through the workspace record rather than the
-// backend's own working directory: ACP AI Providers run with the workspace workdir as
+// scope. Project scope is resolved through the agent record rather than the
+// backend's own working directory: ACP AI Providers run with the agent workdir as
 // their cwd, so that directory is the only one whose project skills an AI Provider can
 // actually load.
-func (h *Handler) resolveSkillScope(global bool, workspaceID string) (skills.Scope, error) {
+func (h *Handler) resolveSkillScope(global bool, agentID string) (skills.Scope, error) {
 	if global {
 		return skills.Scope{Global: true}, nil
 	}
-	workspaceID = strings.TrimSpace(workspaceID)
-	if workspaceID == "" {
-		return skills.Scope{}, fmt.Errorf("workspaceId is required for project-scope skill operations")
+	agentID = strings.TrimSpace(agentID)
+	if agentID == "" {
+		return skills.Scope{}, fmt.Errorf("agentId is required for project-scope skill operations")
 	}
-	ws, ok := h.workspaceService.Get(workspaceID)
+	ws, ok := h.agentService.Find(agentID)
 	if !ok || ws == nil {
-		return skills.Scope{}, fmt.Errorf("workspace not found: %s", workspaceID)
+		return skills.Scope{}, fmt.Errorf("agent not found: %s", agentID)
 	}
 	if strings.TrimSpace(ws.Workdir) == "" {
-		return skills.Scope{}, fmt.Errorf("workspace %s has no workdir configured", workspaceID)
+		return skills.Scope{}, fmt.Errorf("agent %s has no workdir configured", agentID)
 	}
 	return skills.Scope{Dir: ws.Workdir}, nil
 }
 
 // SkillList returns installed skills for one scope from cache.
 func (h *Handler) SkillList(ctx context.Context, c *app.RequestContext) {
-	scope, err := h.resolveSkillScope(string(c.Query("global")) == "true", string(c.Query("workspaceId")))
+	scope, err := h.resolveSkillScope(string(c.Query("global")) == "true", string(c.Query("agentId")))
 	if err != nil {
 		httputil.BadRequest(c, err.Error())
 		return
@@ -66,7 +66,7 @@ func (h *Handler) SkillAdd(ctx context.Context, c *app.RequestContext) {
 		httputil.BadRequest(c, "invalid request: "+err.Error())
 		return
 	}
-	scope, err := h.resolveSkillScope(req.Global, req.WorkspaceID)
+	scope, err := h.resolveSkillScope(req.Global, req.AgentID)
 	if err != nil {
 		httputil.BadRequest(c, err.Error())
 		return
@@ -87,7 +87,7 @@ func (h *Handler) SkillRemove(ctx context.Context, c *app.RequestContext) {
 		httputil.BadRequest(c, "invalid request: "+err.Error())
 		return
 	}
-	scope, err := h.resolveSkillScope(req.Global, req.WorkspaceID)
+	scope, err := h.resolveSkillScope(req.Global, req.AgentID)
 	if err != nil {
 		httputil.BadRequest(c, err.Error())
 		return
@@ -112,7 +112,7 @@ func (h *Handler) SkillUpdate(ctx context.Context, c *app.RequestContext) {
 		httputil.BadRequest(c, "invalid request: "+err.Error())
 		return
 	}
-	scope, err := h.resolveSkillScope(req.Global, req.WorkspaceID)
+	scope, err := h.resolveSkillScope(req.Global, req.AgentID)
 	if err != nil {
 		httputil.BadRequest(c, err.Error())
 		return

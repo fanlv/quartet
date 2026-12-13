@@ -36,8 +36,7 @@ import type {
   GraphWorkflowSummary,
   GraphWorkflowType,
   GraphWorkflowWarning,
-  AIProviderInfo,
-  WorkspaceInfo,
+  AgentSummary,
 } from '../types';
 import { GraphSSEClient } from '../utils/graph-sse-client';
 import { useIsMobile } from '../hooks/useIsMobile';
@@ -58,17 +57,14 @@ import { createEditorNode, filterNodeRemoveChanges, isNodeDeletable, markEditabl
 import { GraphCanvas, type GraphCanvasFocus } from './graph/GraphCanvas';
 import { GraphInspector, BUILTIN_VARS } from './graph/GraphInspector';
 import { GraphRunInspector } from './graph/GraphRunInspector';
-import { registerWorkspaceColors, workspaceColor } from '../utils/workspace';
+import { DirPicker } from './DirPicker';
+import { ConfirmDialog } from './ConfirmDialog';
 import { useAuthPrincipal } from '../auth';
-import { fetchAvailableAIProviderList } from '../api/aiProviders';
+import { fetchAgentList } from '../api/agents';
 import './GraphWorkflowPage.css';
 
-type WorkspaceItem = WorkspaceInfo;
-
 interface GraphWorkflowPageProps {
-  workspaceId?: string;
-  workspaceTitle?: string;
-  workspaceWorkdir?: string;
+  defaultAgentId?: string;
   onDirtyChange?: (dirty: boolean) => void;
   // Called after a run is started so the app can jump into the Chat page for the
   // bound Graph Job, mirroring the normal Graph run launch flow.
@@ -84,7 +80,6 @@ interface ConfigMeta {
   variables: Record<string, string>;
   disabledVars: string[];
   runConfig: GraphRunConfig;
-  workspaceId?: string;
   workdir?: string;
   canvas?: GraphConfig['canvas'];
 }
@@ -120,11 +115,9 @@ const EMPTY_CONFIG: GraphConfig = {
   runConfig: { concurrencyLimit: 8 },
 };
 
-function cloneDefaultConfig(t: TFunction, workspaceId?: string, workdir?: string): GraphConfig {
+function cloneDefaultConfig(t: TFunction): GraphConfig {
   return {
     ...EMPTY_CONFIG,
-    workspaceId,
-    workdir,
     nodes: EMPTY_CONFIG.nodes.map((node) => ({
       ...node,
       title: node.type === 'start' ? t('graph.nodeTitle.start') : node.type === 'end' ? t('graph.nodeTitle.end') : node.title,
@@ -155,17 +148,8 @@ function metaFromConfig(config: GraphConfig): ConfigMeta {
     variables: withBuiltinVars(config.variables),
     disabledVars: [...(config.disabledVars || [])],
     runConfig: { ...(config.runConfig || {}) },
-    workspaceId: config.workspaceId,
     workdir: config.workdir,
     canvas: config.canvas,
-  };
-}
-
-function canonicalWorkflowConfig(workflow: GraphWorkflow): GraphConfig {
-  return {
-    ...workflow.config,
-    // Legacy workflow records may only carry workspaceId at the record level.
-    workspaceId: workflow.config.workspaceId || workflow.workspaceId,
   };
 }
 
@@ -570,7 +554,6 @@ function workflowToSummary(workflow: GraphWorkflow | GraphWorkflowSummary): Grap
   if (!('config' in workflow)) return workflow;
   return {
     id: workflow.id,
-    workspaceId: workflow.workspaceId || workflow.config?.workspaceId,
     name: workflow.name,
     description: workflow.description,
     type: workflow.type,
@@ -589,19 +572,17 @@ function upsertWorkflow(list: GraphWorkflowSummary[], workflow: GraphWorkflow | 
 }
 
 export function GraphWorkflowPage({
-  workspaceId,
-  workspaceTitle,
-  workspaceWorkdir,
+  defaultAgentId,
   onDirtyChange,
   onRunStarted,
 }: GraphWorkflowPageProps) {
   const { t } = useTranslation();
   const principal = useAuthPrincipal();
+  const canReadWorkflows = principal?.permissions.includes('workflow.read') ?? false;
   const canWriteWorkflows = principal?.permissions.includes('workflow.write') ?? false;
   const canExecuteWorkflows = principal?.permissions.includes('workflow.execute') ?? false;
   const canExecuteJobs = principal?.permissions.includes('job.execute') ?? false;
-  const canReadAIProviders = principal?.permissions.includes('ai-provider.read') ?? false;
-  const canReadWorkspaces = principal?.permissions.includes('workspace.read') ?? false;
+  const canReadFiles = principal?.permissions.includes('file.read') ?? false;
   const isMobile = useIsMobile();
   const [workflows, setWorkflows] = useState<GraphWorkflowSummary[]>([]);
   // Which library tab is active: 'user' = workflows authored in this UI,
@@ -626,13 +607,11 @@ export function GraphWorkflowPage({
   const [startingRun, setStartingRun] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<GraphWorkflowSummary | null>(null);
   const [deleting, setDeleting] = useState(false);
-  const [aiProviders, setAIProviders] = useState<AIProviderInfo[]>([]);
-  const [aiProviderListError, setAIProviderListError] = useState('');
   const [viewMode, setViewMode] = useState<ViewMode>('canvas');
   const [jsonText, setJsonText] = useState('');
 
   // Canvas (editor) state — the structural source of truth.
-  const initialConfig = useMemo(() => cloneDefaultConfig(t, workspaceId, workspaceWorkdir), [t, workspaceId, workspaceWorkdir]);
+  const initialConfig = useMemo(() => cloneDefaultConfig(t), [t]);
   const [nodes, setNodes] = useState<QuartetFlowNode[]>(() => markEditableNodes(configToFlow(initialConfig).nodes));
   const [edges, setEdges] = useState<QuartetFlowEdge[]>(() => configToFlow(initialConfig).edges);
   const [meta, setMeta] = useState<ConfigMeta>(() => metaFromConfig(initialConfig));
@@ -696,13 +675,14 @@ export function GraphWorkflowPage({
   const [canUndo, setCanUndo] = useState(false);
   const [canRedo, setCanRedo] = useState(false);
 
-  // Workspace selector: the full list (for the dropdown) plus open/close state.
-  // The selected workspace lives in `meta.workspaceId` (persisted into config),
-  // so there is no separate selection state to keep in sync.
-  const [allWorkspaces, setAllWorkspaces] = useState<WorkspaceItem[]>([]);
-  const [wsDropdownOpen, setWsDropdownOpen] = useState(false);
-  const [workspaceListError, setWorkspaceListError] = useState('');
-  const wsDropdownRef = useRef<HTMLDivElement>(null);
+  const [agents, setAgents] = useState<AgentSummary[]>([]);
+  const [agentListError, setAgentListError] = useState('');
+  const [runAgentId, setRunAgentId] = useState('');
+  const [runDirectory, setRunDirectory] = useState('');
+  const [runDirectoryPickerOpen, setRunDirectoryPickerOpen] = useState(false);
+  const selectedAgentId = runAgentId || defaultAgentId;
+  const runAgent = selectedAgentId ? agents.find(agent => agent.id === selectedAgentId) : agents.find(agent => agent.isMain);
+  const launchDirectory = runDirectory || meta.workdir || runAgent?.workdir || '';
 
   // Secondary editor actions (validate/reset/delete/save-as) live in an
   // overflow menu on narrow screens; on desktop the wrapper is display:contents
@@ -766,19 +746,6 @@ export function GraphWorkflowPage({
 
   const selectedWorkflow = useMemo(() => workflows.find((wf) => wf.id === selectedId) ?? null, [workflows, selectedId]);
   const selectedWorkflowRef = useRef<GraphWorkflowSummary | null>(null);
-  const workspaceNameById = useMemo(() => {
-    const names = new Map<string, string>();
-    allWorkspaces.forEach((ws) => names.set(ws.id, ws.title || ws.id));
-    return names;
-  }, [allWorkspaces]);
-  const workflowWorkspaceLabel = useCallback(
-    (wf: GraphWorkflowSummary): string => {
-      const wfWorkspaceId = wf.workspaceId || '';
-      if (!wfWorkspaceId) return t('graph.sidebar.workspaceUnbound');
-      return workspaceNameById.get(wfWorkspaceId) || wfWorkspaceId;
-    },
-    [t, workspaceNameById],
-  );
   const sortedWorkflows = useMemo(
     () =>
       [...workflows]
@@ -999,15 +966,11 @@ export function GraphWorkflowPage({
   // (upstream outputs, loop iteration vars). Build from the current canvas so a
   // node moved into/out of a loop body updates its available variables.
   const inspectorConfig = useMemo<GraphConfig>(
-    () => flowToConfig(nodes, edges, { nodes: [], edges: [], ...meta }),
-    [nodes, edges, meta],
+    () => flowToConfig(nodes, edges, { nodes: [], edges: [], ...meta, workdir: viewingRun ? meta.workdir : launchDirectory || undefined }),
+    [nodes, edges, meta, viewingRun, launchDirectory],
   );
 
   // ---- Data loading ----
-  // Workflows are global — the library lists every workflow regardless of the
-  // active workspace. A workflow's workspaceId is just a display hint and the
-  // default workspace pre-selected when launching a run; any workflow can run
-  // in any workspace via the canvas workspace selector.
   const loadWorkflows = useCallback(async (options?: { preserveMessage?: boolean; keepSelected?: boolean }) => {
     setLoading(true);
     if (!options?.preserveMessage) setMessage('');
@@ -1031,43 +994,17 @@ export function GraphWorkflowPage({
   }, [loadWorkflows]);
 
   useEffect(() => {
-    // Load AI Providers for the inspector's AI Provider/model selectors.
-    if (canReadAIProviders) void (async () => {
-      try {
-        const data = await fetchAvailableAIProviderList();
-        setAIProviders(data.aiProviders);
-        setAIProviderListError('');
-      } catch (err) {
-        setAIProviderListError(err instanceof Error ? err.message : String(err));
-      }
-    })();
-    // Load the workspace list for the workspace selector (mirrors ChatPage).
-    if (canReadWorkspaces) void (async () => {
-      try {
-        const res = await fetch('/api/v1/workspace/list');
-        if (!res.ok) throw new Error(await readError(res));
-        const data = await res.json().catch(() => null);
-        const list = (data?.workspaces || []) as WorkspaceItem[];
-        registerWorkspaceColors(list);
-        setAllWorkspaces(list);
-        setWorkspaceListError('');
-      } catch (err) {
-        setWorkspaceListError(err instanceof Error ? err.message : String(err));
-      }
-    })();
-  }, [canReadAIProviders, canReadWorkspaces, t]);
-
-  // Close the workspace dropdown on outside click (mirrors the former editor).
-  useEffect(() => {
-    if (!wsDropdownOpen) return;
-    const handler = (e: MouseEvent) => {
-      if (wsDropdownRef.current && !wsDropdownRef.current.contains(e.target as Node)) {
-        setWsDropdownOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
-  }, [wsDropdownOpen]);
+    if (!canReadWorkflows) return;
+    const controller = new AbortController();
+    void fetchAgentList(controller.signal).then((items) => {
+      if (controller.signal.aborted) return;
+      setAgents(items);
+      setAgentListError('');
+    }).catch((err) => {
+      if (!controller.signal.aborted) setAgentListError(err instanceof Error ? err.message : String(err));
+    });
+    return () => controller.abort();
+  }, [canReadWorkflows]);
 
   // Same outside-click close for the mobile actions overflow menu.
   useEffect(() => {
@@ -1291,7 +1228,8 @@ export function GraphWorkflowPage({
         setSelectedWorkflowUpdatedAt(data.workflow.updatedAt);
         setName(data.workflow.name);
         setDescription(data.workflow.description || '');
-        const loaded = canonicalWorkflowConfig(data.workflow);
+        const loaded = data.workflow.config;
+        setRunDirectory('');
         loadConfigIntoCanvas(loaded);
         // The JSON draft belongs to the document it was seeded from: drop it
         // when loading another workflow, or "Apply to canvas" would push the
@@ -1315,7 +1253,8 @@ export function GraphWorkflowPage({
 
   const startNew = useCallback(() => {
     workflowLoadSeqRef.current += 1;
-    const config = cloneDefaultConfig(t, workspaceId, workspaceWorkdir);
+    const config = cloneDefaultConfig(t);
+    setRunDirectory('');
     exitRunView();
     // The UI only ever creates 'user'-library workflows, so switch to that tab
     // — otherwise a new workflow saved while the 'cli' tab is active would be
@@ -1333,7 +1272,7 @@ export function GraphWorkflowPage({
     setJsonText('');
     setSavedConfig(config);
     setSavedFingerprint(fingerprint({ name: t('graph.defaultName'), description: '', config }));
-  }, [exitRunView, loadConfigIntoCanvas, t, workspaceId, workspaceWorkdir]);
+  }, [exitRunView, loadConfigIntoCanvas, t]);
 
   const resetChanges = useCallback(() => {
     if (selectedWorkflowRef.current && selectedWorkflowRef.current.id === selectedId) {
@@ -1408,8 +1347,8 @@ export function GraphWorkflowPage({
         const method = mode === 'create' ? 'POST' : 'PUT';
         const body =
           mode === 'create'
-            ? { name: trimmedName, description, workspaceId: config.workspaceId || workspaceId, config }
-            : { name: trimmedName, description, workspaceId: config.workspaceId || workspaceId, config, updatedAt: selectedWorkflowUpdatedAt };
+            ? { name: trimmedName, description, config }
+            : { name: trimmedName, description, config, updatedAt: selectedWorkflowUpdatedAt };
         const res = await fetch(url, {
           method,
           headers: { 'Content-Type': 'application/json' },
@@ -1472,7 +1411,7 @@ export function GraphWorkflowPage({
         if (seq === saveSeqRef.current) setSaving(false);
       }
     },
-    [buildConfig, description, loadConfigIntoCanvas, loadWorkflows, name, selectedId, selectedWorkflowUpdatedAt, t, workspaceId],
+    [buildConfig, description, loadConfigIntoCanvas, loadWorkflows, name, selectedId, selectedWorkflowUpdatedAt, t],
   );
 
   const confirmDelete = useCallback(async () => {
@@ -1514,7 +1453,7 @@ export function GraphWorkflowPage({
       if (dirty && selectedId && canWriteWorkflows) {
         const savedWorkflow = await save('update');
         if (!savedWorkflow) return;
-        config = canonicalWorkflowConfig(savedWorkflow);
+        config = savedWorkflow.config;
         workflowUpdatedAt = savedWorkflow.updatedAt;
       }
       setMessage('');
@@ -1524,8 +1463,8 @@ export function GraphWorkflowPage({
         body: JSON.stringify({
           workflowId: selectedId || undefined,
           workflowUpdatedAt: selectedId ? workflowUpdatedAt : undefined,
-          workspaceId: config.workspaceId || workspaceId,
-          workdir: config.workdir || workspaceWorkdir,
+          agentId: selectedAgentId || runAgent?.id,
+          workdir: runDirectory || config.workdir || runAgent?.workdir || undefined,
           config,
         }),
       });
@@ -1543,7 +1482,7 @@ export function GraphWorkflowPage({
     } finally {
       setStartingRun(false);
     }
-  }, [canWriteWorkflows, dirty, onRunStarted, save, selectedId, selectedWorkflowUpdatedAt, startingRun, t, validate, workspaceId, workspaceWorkdir]);
+  }, [canWriteWorkflows, dirty, onRunStarted, save, selectedId, selectedWorkflowUpdatedAt, startingRun, t, validate, selectedAgentId, runAgent, runDirectory]);
 
   // ---- Run-time version editing (§4 运行配置与版本化编辑) ----
   // Enter an editable canvas seeded from the selected run's current effective
@@ -2138,16 +2077,6 @@ export function GraphWorkflowPage({
     }
   }, [jsonText, loadConfigIntoCanvas, t, validateConfigValue]);
 
-  const selectWorkspace = useCallback(
-    (ws: WorkspaceItem) => {
-      commitHistory('workspace');
-      clearValidationState();
-      setMeta((prev) => ({ ...prev, workspaceId: ws.id, workdir: ws.workdir }));
-      setWsDropdownOpen(false);
-    },
-    [clearValidationState, commitHistory],
-  );
-
   // In replay the canvas shows the run's frozen topology (replayFlow); otherwise
   // it shows the live editable nodes. markEditableNodes mints new node objects,
   // so memoize it on replayFlow (rebuilt only per run version) to keep node
@@ -2169,7 +2098,6 @@ export function GraphWorkflowPage({
         >
           <div className="graph-sidebar-top">
             <div>
-              <div className="graph-kicker">{workspaceTitle || workspaceId || t('graph.sidebar.workspace')}</div>
               <h2>{t('graph.sidebar.library')}</h2>
             </div>
             <div className="graph-sidebar-top-actions">
@@ -2250,13 +2178,6 @@ export function GraphWorkflowPage({
                 >
                   <span className="graph-workflow-row-title">{wf.name}</span>
                   <span className="graph-workflow-row-date">{formatDate(wf.updatedAt)}</span>
-                  <span className="graph-workflow-row-workspace">
-                    <span
-                      className="graph-workflow-row-dot"
-                      style={{ background: workspaceColor(wf.workspaceId || '') }}
-                    />
-                    {workflowWorkspaceLabel(wf)}
-                  </span>
                 </button>
               ))
             )}
@@ -2287,45 +2208,6 @@ export function GraphWorkflowPage({
                     <path d="M3 6h18M3 12h18M3 18h18" />
                   </svg>
                 </button>
-              )}
-              {!viewingRun && allWorkspaces.length > 0 && (
-                <div className="graph-ws-selector" ref={wsDropdownRef}>
-                  <button
-                    className="graph-ws-trigger"
-                    type="button"
-                    data-testid="graph-workspace-trigger"
-                    title={t('graph.workspace.label')}
-                    onClick={() => setWsDropdownOpen((v) => !v)}
-                    aria-expanded={wsDropdownOpen}
-                  >
-                    <span
-                      className="graph-ws-dot"
-                      style={{ background: workspaceColor(allWorkspaces.find((w) => w.id === meta.workspaceId) ?? meta.workspaceId) }}
-                    />
-                    <span className="graph-ws-label">
-                      {allWorkspaces.find((w) => w.id === meta.workspaceId)?.title || t('graph.workspace.label')}
-                    </span>
-                    <span className="dropdown-chevron" aria-hidden="true" />
-                  </button>
-                  {wsDropdownOpen && (
-                    <div className="graph-ws-dropdown">
-                      {allWorkspaces.map((ws) => (
-                        <button
-                          key={ws.id}
-                          type="button"
-                          className={`graph-ws-item${meta.workspaceId === ws.id ? ' active' : ''}`}
-                          data-testid="graph-workspace-item"
-                          data-workspace-id={ws.id}
-                          onClick={() => selectWorkspace(ws)}
-                        >
-                          <span className="graph-ws-item-dot" style={{ background: workspaceColor(ws) }} />
-                          <span className="graph-ws-item-title">{ws.title || ws.id}</span>
-                          <span className="graph-ws-item-path">{ws.workdir}</span>
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
               )}
               {hasJsonDraft ? (
                 <span className="graph-dirty-badge" data-testid="graph-dirty-badge">{t('graph.editor.jsonDraft')}</span>
@@ -2446,6 +2328,30 @@ export function GraphWorkflowPage({
                     <GraphButtonIcon name="save" />
                     {selectedWorkflow ? t('graph.editor.save') : t('graph.editor.create')}
                   </button>}
+                  {canExecuteWorkflows && agents.length > 0 && (
+                    <select
+                      className="graph-launch-agent"
+                      data-testid="graph-launch-agent"
+                      aria-label={t('graph.launch.agent')}
+                      value={runAgentId || runAgent?.id || ''}
+                      onChange={(event) => {
+                        const nextId = event.target.value;
+                        setRunAgentId(nextId);
+                        setRunDirectory(agents.find(agent => agent.id === nextId)?.workdir || '');
+                      }}
+                      disabled={editingLocked}
+                    >
+                      <option value="" disabled>{t('graph.launch.agent')}</option>
+                      {agents.map(agent => <option key={agent.id} value={agent.id}>{agent.title || agent.id}</option>)}
+                    </select>
+                  )}
+                  {canExecuteWorkflows && canReadFiles && runAgent?.workdir && (
+                    <button type="button" className="graph-secondary-btn graph-launch-dir" data-testid="graph-launch-directory"
+                      onClick={() => setRunDirectoryPickerOpen(true)} disabled={editingLocked} title={launchDirectory}
+                      aria-label={t('graph.launch.directory')}>
+                      {launchDirectory}
+                    </button>
+                  )}
                   {canExecuteWorkflows && <button className="graph-run-btn" data-testid="graph-run" onClick={() => void startRun()} disabled={editingLocked || viewMode === 'json'} title={viewMode === 'json' ? t('graph.editor.applyJsonFirst') : undefined}>
                     <GraphButtonIcon name="play" />
                     {startingRun ? t('graph.editor.starting') : t('graph.editor.run')}
@@ -2487,6 +2393,7 @@ export function GraphWorkflowPage({
                   key={canvasKey}
                   nodes={canvasNodes}
                   edges={canvasEdges}
+                  agents={agents}
                   readOnly={!canWriteWorkflows || (viewingRun && !editingRun) || editingLocked}
                   allowNodeDrag={editingRun && !editingLocked}
                   showMiniMap={!isMobile}
@@ -2527,7 +2434,7 @@ export function GraphWorkflowPage({
                   <GraphInspector
                     node={selectedGraphNode}
                     config={inspectorConfig}
-                    aiProviders={aiProviders}
+                    agents={agents}
                     readOnly={!canWriteWorkflows || editingLocked}
                     drawerOpen={!isMobile || inspectorDrawerOpen}
                     frozenNodeIds={frozenRunNodeIds}
@@ -2555,12 +2462,11 @@ export function GraphWorkflowPage({
             )}
           </div>
 
-          {(message || runMessage || aiProviderListError || workspaceListError || listWarnings.length > 0 || errors.length > 0) && (
+          {(message || runMessage || agentListError || listWarnings.length > 0 || errors.length > 0) && (
             <div className={`graph-status ${errors.length > 0 ? 'error' : ''}`} data-testid="graph-status" role="status" aria-live="polite">
               {message && <div data-testid="graph-message">{message}</div>}
               {!viewingRun && runMessage && <div data-testid="graph-run-message">{runMessage}</div>}
-              {aiProviderListError && <div data-testid="graph-ai-provider-list-error">{t('graph.messages.aiProviderListFailed', { detail: aiProviderListError })}</div>}
-              {workspaceListError && <div data-testid="graph-workspace-list-error">{t('graph.messages.workspaceListFailed', { detail: workspaceListError })}</div>}
+              {agentListError && <div data-testid="graph-agent-list-error">{t('graph.messages.agentListFailed', { detail: agentListError })}</div>}
               {listWarnings.length > 0 && (
                 <div data-testid="graph-workflow-warnings">
                   <div>{t('graph.messages.workflowFilesSkipped', { count: listWarnings.length })}</div>
@@ -2587,23 +2493,30 @@ export function GraphWorkflowPage({
         </section>
       </main>
 
+      {runDirectoryPickerOpen && runAgent?.workdir && (
+        <DirPicker
+          initialPath={launchDirectory}
+          basePath={runAgent.workdir}
+          title={t('graph.launch.directory')}
+          onCancel={() => setRunDirectoryPickerOpen(false)}
+          onConfirm={(path) => {
+            setRunDirectory(path);
+            setRunDirectoryPickerOpen(false);
+          }}
+        />
+      )}
+
       {deleteTarget && (
-        <div className="delete-confirm-overlay" onClick={() => { if (!deleting) setDeleteTarget(null); }}>
-          <div className="delete-confirm-dialog" onClick={(e) => e.stopPropagation()}>
-            <h3>{t('graph.dialogs.deleteWorkflowTitle')}</h3>
-            <p>{t('graph.dialogs.deleteWorkflowBody', { name: deleteTarget.name })}</p>
-            <div className="delete-confirm-actions">
-              <button className="delete-confirm-cancel" onClick={() => setDeleteTarget(null)} disabled={deleting}>
-                <GraphButtonIcon name="cancel" />
-                {t('graph.dialogs.cancel')}
-              </button>
-              <button className="delete-confirm-ok" onClick={() => void confirmDelete()} disabled={deleting}>
-                <GraphButtonIcon name="trash" />
-                {t('graph.dialogs.delete')}
-              </button>
-            </div>
-          </div>
-        </div>
+        <ConfirmDialog
+          title={t('graph.dialogs.deleteWorkflowTitle')}
+          message={t('graph.dialogs.deleteWorkflowBody', { name: deleteTarget.name })}
+          cancelLabel={t('graph.dialogs.cancel')}
+          confirmLabel={t('graph.dialogs.delete')}
+          destructive
+          busy={deleting}
+          onClose={() => setDeleteTarget(null)}
+          onConfirm={confirmDelete}
+        />
       )}
 
     </div>

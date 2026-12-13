@@ -1,6 +1,6 @@
 // Slash-command metadata shared between ChatInput's autocomplete overlay and
 // MessageItem's system bubble (which uses `commandSource` to decide whether
-// to turn /ws list / /job list rows into clickable links).
+// to turn /agent list / /job list rows into clickable links).
 //
 // NOTE: this must stay in sync with backend/services/command/command.go's
 // Definitions() on the backend. Adding a command means editing both places.
@@ -9,9 +9,9 @@
 // autocomplete and list-row click-ability — both degrade gracefully.
 
 export interface CommandDef {
-  // Canonical name, e.g. "/workspace".
+  // Canonical name, e.g. "/agent".
   name: string;
-  // Alternate forms the user may type, e.g. ["/ws"].
+  // Alternate forms the user may type, e.g. ["/info"].
   aliases?: string[];
   // Shown next to the name in the autocomplete overlay.
   description: string;
@@ -19,9 +19,9 @@ export interface CommandDef {
 
 export const COMMANDS: CommandDef[] = [
   { name: '/help', description: '查看可用命令' },
-  { name: '/workspace', aliases: ['/ws'], description: '查看/切换工作空间' },
+  { name: '/agent', description: '查看和切换 Agent' },
   { name: '/job', description: '查看/绑定 Job' },
-  { name: '/new', description: '在当前工作空间创建新对话' },
+  { name: '/new', description: '在当前Agent创建新对话' },
   { name: '/status', aliases: ['/info'], description: '查看当前聊天状态' },
 ];
 
@@ -45,16 +45,17 @@ export function isKnownCommand(text: string): boolean {
   const trimmed = text.trim();
   if (!trimmed.startsWith('/')) return false;
   const head = trimmed.split(/\s+/, 1)[0].toLowerCase();
-  return ALL_COMMAND_NAMES.includes(head);
+  return ALL_COMMAND_NAMES.includes(head) || head === '/ws' || head === '/workspace';
 }
 
 export function isReadOnlyCommand(text: string): boolean {
   const trimmed = text.trim();
   const [rawHead = '', rawSub = ''] = trimmed.split(/\s+/, 2);
+  if (rawHead.toLowerCase() === '/ws' || rawHead.toLowerCase() === '/workspace') return true;
   const name = resolveCommandName(rawHead);
   const sub = rawSub.toLowerCase();
   if (name === '/help' || name === '/status') return true;
-  if (name === '/workspace' || name === '/job') return !sub || sub === 'list' || sub === 'ls';
+  if (name === '/agent' || name === '/job') return !sub || sub === 'list' || sub === 'ls';
   return false;
 }
 

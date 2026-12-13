@@ -18,6 +18,7 @@ import {
   type GraphRunStatusResponse,
   type GraphEvent,
   type JobAgentIdentity,
+  type RoundUsage,
 } from '../types';
 import { SSEClient } from '../utils/sse-client';
 import { GraphSSEClient } from '../utils/graph-sse-client';
@@ -243,6 +244,7 @@ export interface QueuedMessage {
 
 interface MessageQueueItem {
   id: string;
+  sessionId?: string;
   messages?: Array<{ content?: string; imageUrls?: string[]; fileAttachments?: FileAttachment[] }>;
   modelId?: string;
   acpThoughtLevel?: string;
@@ -271,7 +273,7 @@ export interface GraphSessionEntry {
   startedAt?: number;
 }
 
-export type JobSnapshotIdentity = Pick<JobSummary, 'id' | 'workspaceId' | 'mode' | 'scheduleId'>;
+export type JobSnapshotIdentity = Pick<JobSummary, 'id' | 'agentId' | 'mode' | 'scheduleId'>;
 
 interface UseJobChatOptions {
   existingJobId?: string;
@@ -280,11 +282,11 @@ interface UseJobChatOptions {
   /** Optimistic first message created by the home page. It is rendered while
    * job history, aiProviders and the SSE connection are still initializing. */
   initialUserMessage?: UserMessage;
-  /** Return false to discard a snapshot when a restored Job no longer belongs to the workspace. */
+  /** Return false to discard a snapshot when a restored Job no longer belongs to the agent. */
   onJobLoaded?: (jobId: string, job: JobSnapshotIdentity) => boolean | void;
   /** Fired when the backend returns 404 for the existing Job (deleted / never
    *  existed). Lets the parent clear the stale jobId from URL + state and
-   *  route back to the workspace home, instead of leaving the user stuck on
+   *  route back to the agent home, instead of leaving the user stuck on
    *  an empty chat page. */
   onJobNotFound?: (jobId: string, detail: string) => void;
 }
@@ -354,8 +356,8 @@ export function useJobChat(options: UseJobChatOptions = {}) {
   const [jobTitle, setJobTitle] = useState('');
   const [jobAgent, setJobAgent] = useState<JobAgentIdentity>();
   const [jobShareTokenState, setJobShareTokenState] = useState<string | null>(null);
-  const [jobShareShowWorkspaceName, setJobShareShowWorkspaceName] = useState(false);
-  const [publicWorkspaceName, setPublicWorkspaceName] = useState<string | null>(null);
+  const [jobShareShowAgentName, setJobShareShowAgentName] = useState(false);
+  const [publicAgentName, setPublicAgentName] = useState<string | null>(null);
   // Set when /job/:id returns 404. Gates the SSE auto-connect (no point
   // hammering /events for a job that doesn't exist) and lets JobChat surface
   // a dedicated "job not found" banner instead of an empty chat.
@@ -440,7 +442,7 @@ export function useJobChat(options: UseJobChatOptions = {}) {
       ]);
     }
     // Fire a custom DOM event so the parent (App.tsx) can apply the action
-    // (switch workspace / bind job / new job) via the shared public entry
+    // (switch agent / bind job / new job) via the shared public entry
     // functions.
     if (event.action?.type) {
       window.dispatchEvent(new CustomEvent('quartet:command-action', { detail: event.action }));
@@ -470,6 +472,7 @@ export function useJobChat(options: UseJobChatOptions = {}) {
   // know whether the loaded window still has history above it).
   const hasMoreEarlierMessagesRef = useRef(false);
   const activeClientMessageIdRef = useRef<string | null>(null);
+  const activeSessionIdRef = useRef<string | null>(null);
 
   const applyMessageQueueSnapshot = useCallback((snapshot: MessageQueueSnapshot | null | undefined) => {
     if (!snapshot || typeof snapshot.version !== 'number' || snapshot.version < messageQueueVersionRef.current) return;
@@ -512,11 +515,15 @@ export function useJobChat(options: UseJobChatOptions = {}) {
       knownQueuedMessagesRef.current.set(active.id, active);
       activeClientMessageIdRef.current = active.id;
       const activeCreatedAt = snapshot.active.createdAt || Date.now();
+      const selectedSessionId = activeSessionIdRef.current;
+      const queuedSessionId = snapshot.active.sessionId;
       setMessages((prev) => {
+        if (selectedSessionId && queuedSessionId !== selectedSessionId) return prev;
         if (prev.some((message) => message.id === active.id)) return prev;
         const bubble = {
           id: active.id, role: MessageRoleEnum.USER, content: active.content,
           createdAt: activeCreatedAt, status: MessageStatusEnum.Finished,
+          sessionId: selectedSessionId ?? undefined,
           clientMessageId: active.id, pending: true, deliveryStatus: 'sent', imageUrls: active.imageUrls, fileAttachments: active.fileAttachments,
         } as Message;
         // `active` is the message the backend is running right now, and the run
@@ -589,19 +596,9 @@ export function useJobChat(options: UseJobChatOptions = {}) {
   const graphRunLive = !!isGraph && !!graphRunStatus && GRAPH_LIVE_STATUSES.has(graphRunStatus);
   const [graphSessionStatus, setGraphSessionStatus] = useState<'idle' | 'running' | 'completed' | 'stopped' | 'failed'>('idle');
 
-  // Job-level timing for total duration display
+  // Server boundaries for the active conversation turn.
   const [jobStartedAt, setJobStartedAt] = useState<number | undefined>(undefined);
   const [jobFinishedAt, setJobFinishedAt] = useState<number | undefined>(undefined);
-
-  // Interactive mode: accumulated duration across all completed turns (ms).
-  // Each time a new turn starts, the previous turn's duration is added here.
-  const [interactiveAccumulatedMs, setInteractiveAccumulatedMs] = useState(0);
-  // Refs to capture current timing values inside callbacks without stale closures
-  const jobStartedAtRef = useRef<number | undefined>(undefined);
-  const jobFinishedAtRef = useRef<number | undefined>(undefined);
-  // Keep refs in sync with state
-  jobStartedAtRef.current = jobStartedAt;
-  jobFinishedAtRef.current = jobFinishedAt;
 
   // Graph node session tracking
   const [graphSessions, setGraphSessionsState] = useState<GraphSessionEntry[]>([]);
@@ -761,7 +758,6 @@ export function useJobChat(options: UseJobChatOptions = {}) {
   // Buffer SSE events that arrive before history is loaded so they are not lost.
   const pendingEventsRef = useRef<AIProviderEvent[]>([]);
   const graphSessionsRef = useRef<GraphSessionEntry[]>([]);
-  const activeSessionIdRef = useRef<string | null>(null);
   const followLatestSessionRef = useRef(true);
   // Wall-clock timestamp of the last SSE event received (any type, including
   // keep-alive surrogates). Used by the idle-watchdog inside the SSE
@@ -797,9 +793,8 @@ export function useJobChat(options: UseJobChatOptions = {}) {
   }, [applyActiveSessionSelection]);
 
   // Record a session's context size and promote it to the composer badge when
-  // that session is the one on screen. `activeSessionIdRef` is only set in
-  // Graph mode, so a null active session means single-conversation mode
-  // where every usage report belongs to the session being displayed.
+  // that session is the one on screen. A null selection follows the Job's
+  // interactive conversation across sessions.
   //
   // 0 is a legal value (a freshly created session has an empty context), so the
   // caller-side checks are `!= null`, not truthiness — otherwise switching to a
@@ -892,8 +887,8 @@ export function useJobChat(options: UseJobChatOptions = {}) {
     setJobId(existingJobId || null);
     setJobTitle('');
     setJobAgent(undefined);
-    setJobShareShowWorkspaceName(false);
-    setPublicWorkspaceName(null);
+    setJobShareShowAgentName(false);
+    setPublicAgentName(null);
     setMessages(initialUserMessage ? [initialUserMessage] : []);
     setQueuedMessages([]);
     queuedMessagesRef.current = [];
@@ -931,14 +926,10 @@ export function useJobChat(options: UseJobChatOptions = {}) {
     setIsLoading(false);
     setIsLoadingHistory(false);
     setHasMoreEarlierMessages(false);
-    // Clear round timestamps so the previous job's "total duration" badge
-    // doesn't leak into the newly selected job. Both the hydration fetch
-    // and the JOB_STARTED replay use `prev ?? ...`, which cannot overwrite
-    // stale values — they must start undefined on every job switch.
+    // Hydration and replay fill in the round timestamps for the new job.
     setJobStartedAt(undefined);
     setJobFinishedAt(undefined);
     setLastJobFinishedAt(0);
-    setInteractiveAccumulatedMs(0);
   }, [existingJobId, initialUserMessage, applyActiveSessionSelection, markEventStreamReady, setGraphSessions, settleEventStreamReadyWaiters]);
 
   const handleEventRef = useRef<(event: AIProviderEvent) => void>(() => {});
@@ -1061,6 +1052,8 @@ export function useJobChat(options: UseJobChatOptions = {}) {
       pendingEventsRef.current.push(event);
       return;
     }
+    const selectedSessionId = activeSessionIdRef.current;
+    if (!isGraph && selectedSessionId && event.sessionId && event.sessionId !== selectedSessionId) return;
 
     switch (event.type) {
       // Job-level events
@@ -1474,6 +1467,21 @@ export function useJobChat(options: UseJobChatOptions = {}) {
             recordSessionTokens(event.sessionId, usage.totalTokens, usage.estimated ?? true);
           }
         }
+        if (event.name === 'round_usage') {
+          const usage = (event.value as { roundUsage?: RoundUsage } | undefined)?.roundUsage;
+          if (usage?.id) {
+            setMessages((previous) => previous.some((message) => message.id === usage.id) ? previous : [...previous, {
+              id: usage.id,
+              role: MessageRoleEnum.ASSISTANT,
+              status: MessageStatusEnum.Finished,
+              content: '',
+              createdAt: usage.finishedAt,
+              sessionId: event.sessionId,
+              roundUsage: usage,
+            }]);
+          }
+          break;
+        }
         if (event.name === 'job_title_updated') {
           const payload = event.value as { title?: string } | string | null;
           const nextTitle = typeof payload === 'string' ? payload : payload?.title;
@@ -1501,7 +1509,7 @@ export function useJobChat(options: UseJobChatOptions = {}) {
       default:
         break;
     }
-  }, [applyCommandEvent, finalizeInFlightMessages, recordJobFinishedAt, recordSessionTokens, refreshMessageQueue, updateServerClock]);
+  }, [applyCommandEvent, finalizeInFlightMessages, isGraph, recordJobFinishedAt, recordSessionTokens, refreshMessageQueue, updateServerClock]);
 
   // Keep ref in sync so the SSE effect always uses the latest handler
   handleEventRef.current = handleEvent;
@@ -1577,6 +1585,7 @@ export function useJobChat(options: UseJobChatOptions = {}) {
       }
 
       const historyMessages = data.messages || [];
+      const messageSessionId = tagSessionId ?? (activeSessionIdRef.current === sid ? sid : undefined);
       const converted: Message[] = [];
       // Tool results reference an earlier assistant tool call. Keep the first
       // converted index for each call ID so matching thousands of persisted
@@ -1607,7 +1616,7 @@ export function useJobChat(options: UseJobChatOptions = {}) {
         const msg = historyMessages[messageIndex];
         const messageStartedAt = msg.startedAt || startedAtFallbacks[messageIndex];
         if (msg.role === 'user') {
-          converted.push({ id: msg.id, role: MessageRoleEnum.USER, content: msg.content, createdAt: messageStartedAt, status: MessageStatusEnum.Finished, sessionId: tagSessionId, pending: false, failed: false, imageUrls: msg.imageUrls || undefined, fileAttachments: msg.fileAttachments || undefined, isShellOutput: msg.isShellOutput || false });
+          converted.push({ id: msg.id, role: MessageRoleEnum.USER, content: msg.content, createdAt: messageStartedAt, status: MessageStatusEnum.Finished, sessionId: messageSessionId, pending: false, failed: false, imageUrls: msg.imageUrls || undefined, fileAttachments: msg.fileAttachments || undefined, isShellOutput: msg.isShellOutput || false });
         } else if (msg.role === 'assistant') {
           converted.push({
             id: msg.id,
@@ -1618,10 +1627,11 @@ export function useJobChat(options: UseJobChatOptions = {}) {
             thinkingContent: msg.reasoningContent || (msg.isThinking ? msg.content : ''),
             isThinking: false,
             isShellOutput: !msg.isThinking && !!msg.isShellOutput,
-            sessionId: tagSessionId,
+            sessionId: messageSessionId,
             startedAt: msg.startedAt || msg.thoughtStartedAt || undefined,
             finishedAt: msg.finishedAt || undefined,
             thinkingFinishedAt: msg.thoughtFinishedAt || undefined,
+            roundUsage: msg.roundUsage,
           });
           if (msg.toolCalls) {
             // Legacy history may not carry per-tool `startedAt`. In that case,
@@ -1937,10 +1947,10 @@ export function useJobChat(options: UseJobChatOptions = {}) {
       if (!isPublic) setJobAgent(job.agent);
       if (isPublic) {
         primeAIProviderDisplays(job.aiProviders);
-        const sharedWorkspaceName = typeof job.shareContext?.workspaceName === 'string'
-          ? job.shareContext.workspaceName.trim()
+        const sharedAgentName = typeof job.shareContext?.agentName === 'string'
+          ? job.shareContext.agentName.trim()
           : '';
-        setPublicWorkspaceName(sharedWorkspaceName || null);
+        setPublicAgentName(sharedAgentName || null);
       }
       setTitleGenerationError(
         typeof job.titleGenerationError === 'string' && job.titleGenerationError
@@ -2032,7 +2042,8 @@ export function useJobChat(options: UseJobChatOptions = {}) {
       const skipMessages = forceSkipMessages || isInitialSync || (metadataOnly && !isTerminal);
       console.debug(`[JobEvents] syncJobState: jobId=${id} status=${status} isInitialSync=${isInitialSync} metadataOnly=${metadataOnly} isTerminal=${isTerminal} skipMessages=${skipMessages}`);
       if (!skipMessages && job.mode !== 'graph') {
-        const sessionIds: string[] = (job.sessionIds || []).filter(Boolean);
+        const selectedSessionId = activeSessionIdRef.current;
+        const sessionIds: string[] = selectedSessionId ? [selectedSessionId] : (job.sessionIds || []).filter(Boolean);
         if (sessionIds.length > 0) {
           const newestSid = sessionIds[sessionIds.length - 1];
           const latestPage = await loadHistoryPage(newestSid);
@@ -2174,7 +2185,9 @@ export function useJobChat(options: UseJobChatOptions = {}) {
       const job = await res.json();
       if (cancelled) return;
 
-      const sessionIds: string[] = Array.isArray(job?.sessionIds) ? job.sessionIds : [];
+      const selectedSessionId = job.mode === 'graph' ? null : activeSessionIdRef.current;
+      const jobSessionIds: string[] = Array.isArray(job.sessionIds) ? job.sessionIds : [];
+      const sessionIds = selectedSessionId ? [selectedSessionId] : jobSessionIds;
       // Drop any SSE events buffered before the reload — they pre-date the
       // disk-side message list we're about to install.
       pendingEventsRef.current = [];
@@ -2753,14 +2766,7 @@ export function useJobChat(options: UseJobChatOptions = {}) {
     setBackendPhase(null);
     setIsLoading(true);
     setError(null);
-    // Accumulate previous turn's duration before resetting (interactive mode).
-    if (jobStartedAtRef.current != null && jobFinishedAtRef.current != null) {
-      setInteractiveAccumulatedMs((prev) => prev + (jobFinishedAtRef.current! - jobStartedAtRef.current!));
-    }
-    // Clear the previous round's timestamps so the footer "total duration"
-    // badge doesn't briefly flash the prior round's value before RUN_STARTED
-    // arrives. RUN_STARTED still sets the authoritative start; this only
-    // closes the gap between setIsLoading(true) and the first SSE event.
+    // Wait for RUN_STARTED to supply the next round's timing.
     setJobStartedAt(undefined);
     setJobFinishedAt(undefined);
 
@@ -2914,7 +2920,7 @@ export function useJobChat(options: UseJobChatOptions = {}) {
 
   const queueMessage = useCallback((msg: Omit<QueuedMessage, 'id'>) => {
     if (isGraph) return;
-    void sendMessage(msg.content, msg.modelId ?? null, null, msg.imageUrls, msg.fileAttachments, msg.aiProviderType, msg.acpThoughtLevel, { presentAsQueued: true });
+    void sendMessage(msg.content, msg.modelId ?? null, activeSessionIdRef.current, msg.imageUrls, msg.fileAttachments, msg.aiProviderType, msg.acpThoughtLevel, { presentAsQueued: true });
   }, [isGraph, sendMessage]);
 
   const cancelQueuedMessage = useCallback(async (id: string) => {
@@ -3037,14 +3043,14 @@ export function useJobChat(options: UseJobChatOptions = {}) {
         if (!isPublic) setJobAgent(job.agent);
         if (isPublic) {
           primeAIProviderDisplays(job.aiProviders);
-          const sharedWorkspaceName = typeof job.shareContext?.workspaceName === 'string'
-            ? job.shareContext.workspaceName.trim()
+          const sharedAgentName = typeof job.shareContext?.agentName === 'string'
+            ? job.shareContext.agentName.trim()
             : '';
-          setPublicWorkspaceName(sharedWorkspaceName || null);
+          setPublicAgentName(sharedAgentName || null);
         } else {
           setJobInitialAIProviderId(job.initialAIProviderId || null);
           if (job.shareToken) setJobShareTokenState(job.shareToken);
-          setJobShareShowWorkspaceName(job.shareShowWorkspaceName === true);
+          setJobShareShowAgentName(job.shareShowAgentName === true);
         }
         // Hydrate base job metadata on refresh.
         if (job.workdir) setSessionWorkdir(job.workdir);
@@ -3126,11 +3132,13 @@ export function useJobChat(options: UseJobChatOptions = {}) {
         } else {
           setIsGraph(false);
           setGraphRunId(null);
-          // Interactive job: load only the newest session's latest two
-          // viewport-sized pages. Older history and prior sessions are pulled
-          // backwards as the user scrolls.
+          // A session link scopes the conversation to that session. Job links
+          // start at the newest session and can page across earlier sessions.
           if (!cancelled && job.sessionIds?.length > 0) {
-            const sessionIds = (job.sessionIds as string[]).filter(Boolean);
+            const allSessionIds = (job.sessionIds as string[]).filter(Boolean);
+            const selectedSessionId = initialSessionId && allSessionIds.includes(initialSessionId) ? initialSessionId : null;
+            const sessionIds = selectedSessionId ? [selectedSessionId] : allSessionIds;
+            if (selectedSessionId) applyActiveSessionSelection(selectedSessionId, false);
             historySessionIdsRef.current = sessionIds;
             const newestIndex = sessionIds.length - 1;
             oldestLoadedSessionIndexRef.current = newestIndex;
@@ -3186,7 +3194,7 @@ export function useJobChat(options: UseJobChatOptions = {}) {
         if (status === 404) {
           // Stale jobId from URL / localStorage — the Job has been deleted
           // (or never existed). Surface a dedicated state so the parent can
-          // clear the URL and route back to the workspace home, instead of
+          // clear the URL and route back to the agent home, instead of
           // letting the user sit on an empty chat with no feedback.
           console.warn(`[JobChat] job not found: jobId=${existingJobId}`);
           setJobNotFound(true);
@@ -3406,8 +3414,8 @@ export function useJobChat(options: UseJobChatOptions = {}) {
     jobAgent,
     setJobTitle,
     jobShareToken: jobShareTokenState,
-    jobShareShowWorkspaceName,
-    publicWorkspaceName,
+    jobShareShowAgentName,
+    publicAgentName,
     messages: isGraph ? filteredMessages : dedupedMessages,
     allMessages: dedupedMessages,
     isLoading,
@@ -3423,7 +3431,6 @@ export function useJobChat(options: UseJobChatOptions = {}) {
     roundStartedAt: jobStartedAt,
     roundFinishedAt: jobFinishedAt,
     lastJobFinishedAt,
-    interactiveAccumulatedMs,
     // Returns the best estimate of current server wall-clock time (in ms).
     // Consumers should wrap their duration-rendering subtree in
     // ServerClockProvider with this function so DurationBadge live ticks

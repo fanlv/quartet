@@ -1,5 +1,5 @@
 // Shared file-reading helpers used by every file viewer surface: the chat
-// message viewer, the workspace file browser and the standalone preview
+// message viewer, the agent file browser and the standalone preview
 // page. Errors carry the full server response — callers surface it verbatim
 // instead of collapsing it to "load failed".
 
@@ -52,7 +52,7 @@ export function decodePathTarget(target: string): string {
 // size cap. Headers are checked first so a JSON error is shown in full;
 // the body of a successful response is cancelled and the browser then saves
 // the file itself, instead of buffering it in the page.
-export async function downloadWorkspaceFile(path: string, fileName: string): Promise<void> {
+export async function downloadAgentFile(path: string, fileName: string): Promise<void> {
   const name = fileName || 'download';
   const params = new URLSearchParams({ path, download: '1', name });
   const endpoint = `/api/v1/serve-file?${params.toString()}`;
@@ -82,18 +82,28 @@ export function formatFileSize(bytes: number): string {
 }
 
 // URL of the standalone preview page for `path`. Built from the current
-// location so workspace/job query params survive; `jobId` is only appended
+// location so agent/job query params survive; `jobId` is only appended
 // when given (the preview page itself already carries one).
-export function buildFilePreviewUrl(path: string, jobId?: string): string {
+export function buildFilePreviewUrl(path: string, jobId?: string, location?: { line?: number; endLine?: number }): string {
   const url = new URL(window.location.href);
   url.searchParams.set('view', 'file-preview');
   url.searchParams.set('path', path);
   if (jobId) url.searchParams.set('jobId', jobId);
+  url.searchParams.delete('line');
+  url.searchParams.delete('endLine');
+  if (location?.line !== undefined) {
+    url.searchParams.set('line', String(location.line));
+    if (location.endLine !== undefined) url.searchParams.set('endLine', String(location.endLine));
+  }
   url.hash = '';
   return url.toString();
 }
 
-export async function readFile(path: string, jobId?: string, options?: { preview?: boolean; signal?: AbortSignal }): Promise<FileContent> {
+export async function readFile(path: string, jobId?: string, options?: {
+  preview?: boolean;
+  missingAsEmpty?: boolean;
+  signal?: AbortSignal;
+}): Promise<FileContent> {
   const endpoint = '/api/v1/read-file';
   const response = await fetch(endpoint, {
     method: 'POST',
@@ -102,6 +112,9 @@ export async function readFile(path: string, jobId?: string, options?: { preview
     signal: options?.signal,
   });
   const rawBody = await response.text();
+  if (options?.missingAsEmpty && response.status === 404) {
+    return { content: '', size: 0, truncated: false, binary: false };
+  }
   if (!response.ok) {
     const status = `${response.status}${response.statusText ? ` ${response.statusText}` : ''}`;
     throw new Error(`POST ${endpoint} returned HTTP ${status}${rawBody ? `\n${rawBody}` : ''}`);

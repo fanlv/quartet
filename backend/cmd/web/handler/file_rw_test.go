@@ -7,14 +7,14 @@ import (
 	"testing"
 )
 
-// resetWorkspaceRootsProvider clears the package-level provider installed by
+// resetAgentRootsProvider clears the package-level provider installed by
 // other tests / real wiring so each test starts from a known blank slate.
-// Tests that exercise workspaceRootsProvider set it explicitly.
-func resetWorkspaceRootsProvider(t *testing.T) {
+// Tests that exercise agentRootsProvider set it explicitly.
+func resetAgentRootsProvider(t *testing.T) {
 	t.Helper()
-	prev, _ := workspaceRootsProvider.Load().(workspaceRootsProviderFn)
-	SetWorkspaceRootsProvider(nil)
-	t.Cleanup(func() { SetWorkspaceRootsProvider(prev) })
+	prev, _ := agentRootsProvider.Load().(agentRootsProviderFn)
+	SetAgentRootsProvider(nil)
+	t.Cleanup(func() { SetAgentRootsProvider(prev) })
 }
 
 func TestHasPathPrefix(t *testing.T) {
@@ -78,7 +78,7 @@ func TestHasPathPrefix(t *testing.T) {
 }
 
 func TestIsPathInAllowedRegion(t *testing.T) {
-	resetWorkspaceRootsProvider(t)
+	resetAgentRootsProvider(t)
 
 	memoryRoot := t.TempDir()
 	uploadsDir := filepath.Join(memoryRoot, "quartet", "data", "uploads")
@@ -92,7 +92,7 @@ func TestIsPathInAllowedRegion(t *testing.T) {
 	t.Setenv("LOCAL_MEMORY", memoryRoot)
 	t.Setenv("HOME", homeRoot)
 
-	SetWorkspaceRootsProvider(func() []string { return []string{wsRoot} })
+	SetAgentRootsProvider(func() []string { return []string{wsRoot} })
 
 	cases := []struct {
 		name string
@@ -102,7 +102,7 @@ func TestIsPathInAllowedRegion(t *testing.T) {
 		{"empty rejected", "", false},
 		{"under LOCAL_MEMORY accepted", filepath.Join(memoryRoot, "notes.md"), true},
 		{"under uploads accepted", filepath.Join(uploadsDir, "a.bin"), true},
-		{"under workspace root accepted", filepath.Join(wsRoot, "src", "main.go"), true},
+		{"under agent root accepted", filepath.Join(wsRoot, "src", "main.go"), true},
 		{"under HOME accepted", filepath.Join(homeRoot, "code", "main.go"), true},
 		{"outside every root rejected", filepath.Join(stranger, "secret"), false},
 	}
@@ -224,7 +224,7 @@ func TestBuildAttachmentDisposition(t *testing.T) {
 }
 
 func TestIsPathInAllowedRegionProviderRefreshes(t *testing.T) {
-	resetWorkspaceRootsProvider(t)
+	resetAgentRootsProvider(t)
 
 	t.Setenv("LOCAL_MEMORY", "")
 	t.Setenv("HOME", t.TempDir())
@@ -235,7 +235,7 @@ func TestIsPathInAllowedRegionProviderRefreshes(t *testing.T) {
 	fileB := filepath.Join(wsB, "b.txt")
 
 	roots := []string{wsA}
-	SetWorkspaceRootsProvider(func() []string { return roots })
+	SetAgentRootsProvider(func() []string { return roots })
 
 	if !isPathInAllowedRegion(fileA) {
 		t.Fatalf("fileA should be allowed when wsA is registered")
@@ -246,6 +246,6 @@ func TestIsPathInAllowedRegionProviderRefreshes(t *testing.T) {
 
 	roots = []string{wsA, wsB}
 	if !isPathInAllowedRegion(fileB) {
-		t.Fatalf("fileB should be allowed after workspace provider returns wsB")
+		t.Fatalf("fileB should be allowed after agent provider returns wsB")
 	}
 }

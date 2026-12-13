@@ -22,32 +22,24 @@ function extractVars(cfg: GraphNodeConfig | undefined): string[] {
   return [...set];
 }
 
-function bodyContent(t: TFunction, kind: string, cfg: GraphNodeConfig | undefined) {
+function bodyContent(t: TFunction, kind: string, cfg: GraphNodeConfig | undefined, agentName: string | undefined) {
   switch (kind) {
     case 'shell':
       return cfg?.script ? <span className="qg-mono">$ {truncate(cfg.script)}</span> : <i>{t('graph.node.noCommand')}</i>;
     case 'prompt':
+    case 'clarify': {
+      const sessionLabel = cfg?.agentId ? agentName : cfg?.aiProviderType;
       return (
         <span>
-          {cfg?.aiProviderType ? (
+          {cfg?.sessionStrategy !== 'inherit' && sessionLabel && (
             <>
-              <span className="qg-mono">{cfg.aiProviderType}</span> ·{' '}
+              <span>{sessionLabel}</span> ·{' '}
             </>
-          ) : null}
-          {truncate(cfg?.prompt) || <i>{t('graph.node.noPrompt')}</i>}
+          )}
+          {truncate(cfg?.prompt) || <i>{t(kind === 'prompt' ? 'graph.node.noPrompt' : 'graph.node.noClarifyPrompt')}</i>}
         </span>
       );
-    case 'clarify':
-      return (
-        <span>
-          {cfg?.aiProviderType ? (
-            <>
-              <span className="qg-mono">{cfg.aiProviderType}</span> ·{' '}
-            </>
-          ) : null}
-          {truncate(cfg?.prompt) || <i>{t('graph.node.noClarifyPrompt')}</i>}
-        </span>
-      );
+    }
     case 'ifElse':
       return cfg?.condition ? (
         <span>
@@ -67,7 +59,7 @@ function bodyContent(t: TFunction, kind: string, cfg: GraphNodeConfig | undefine
 
 function QuartetNodeImpl({ data, selected }: NodeProps<QuartetFlowNode>) {
   const { t } = useTranslation();
-  const { kind, graphNode, runStatus, hasError } = data;
+  const { kind, graphNode, runStatus, hasError, agentName } = data;
   const cfg = graphNode.config;
   const k = kindOf(kind);
 
@@ -110,7 +102,7 @@ function QuartetNodeImpl({ data, selected }: NodeProps<QuartetFlowNode>) {
   const inVars = extractVars(cfg);
   const outVars = cfg?.outputVariables || [];
   const alias = cfg?.lastAssistantAlias;
-  const body = bodyContent(t, kind, cfg);
+  const body = bodyContent(t, kind, cfg, agentName);
 
   const className = [
     'qg-node',
@@ -174,6 +166,7 @@ function quartetNodePropsEqual(a: NodeProps<QuartetFlowNode>, b: NodeProps<Quart
     a.selected === b.selected &&
     a.data.graphNode === b.data.graphNode &&
     a.data.kind === b.data.kind &&
+    a.data.agentName === b.data.agentName &&
     a.data.runStatus === b.data.runStatus &&
     a.data.hasError === b.data.hasError
   );

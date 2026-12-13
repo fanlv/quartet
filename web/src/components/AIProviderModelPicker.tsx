@@ -1,16 +1,19 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useIsMobile } from '../hooks/useIsMobile';
-import type { AIProviderInfo, ModelInfoACP } from '../types';
+import type { ACPThoughtLevel, AIProviderInfo, ModelInfoACP } from '../types';
 import { splitFavoriteModels } from '../utils/aiProviderPrefs';
 import { isImageUrl, resolveIconSrc } from '../utils/url';
 import { ConfigurationIcon } from './ComposerIcons';
 
 interface SelectionProps {
+  id?: string;
   label: string;
   value: string;
   onChange: (value: string) => void;
   disabled?: boolean;
+  emptyLabel?: string;
+  valueLabel?: string;
 }
 
 interface PickerOption {
@@ -33,14 +36,17 @@ function PickerAIProviderIcon({ url, inMenu = false }: { url?: string; inMenu?: 
     : <span className={`${prefix}-emoji`} aria-hidden="true">{url}</span>;
 }
 
-function ConfigurationPicker({ label, value, onChange, disabled, kind, groups, valueLabel }: SelectionProps & {
-  kind: 'aiProvider' | 'model';
+function ConfigurationPicker({ id, label, value, onChange, disabled, kind, groups, emptyLabel, valueLabel }: SelectionProps & {
+  kind: 'aiProvider' | 'model' | 'thought';
   groups: PickerGroup[];
-  valueLabel?: string;
 }) {
   const [open, setOpen] = useState(false);
   const options = groups.flatMap(group => group.options);
-  const canChoose = !disabled && options.length > 0;
+  const selected = options.find(item => item.value === value);
+  const defaults = emptyLabel !== undefined ? [{ value: '', label: emptyLabel }] : [];
+  if (defaults.length && value && !selected) defaults.push({ value, label: valueLabel || value });
+  const optionGroups: PickerGroup[] = defaults.length ? [{ options: defaults }, ...groups] : groups;
+  const canChoose = !disabled && (options.length > 0 || defaults.length > 0);
   const isOpen = open && canChoose;
   const isMobile = useIsMobile();
   const menuId = useId();
@@ -48,8 +54,8 @@ function ConfigurationPicker({ label, value, onChange, disabled, kind, groups, v
   const pickerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
-  const selected = options.find(item => item.value === value);
-  const displayValue = valueLabel || selected?.label || value || label;
+  const focusMenuOnOpen = useRef(false);
+  const displayValue = valueLabel || selected?.label || value || emptyLabel || label;
 
   const closeAndFocus = () => {
     setOpen(false);
@@ -63,14 +69,17 @@ function ConfigurationPicker({ label, value, onChange, disabled, kind, groups, v
     const menu = menuRef.current;
 
     const positionMenu = () => {
-      if (!trigger || !menu) return;
+      if (!trigger || !menu || isMobile) return;
       // Fixed positioning lets the same menu open inside scrollable dialogs.
-      const { left, top, bottom } = trigger.getBoundingClientRect();
+      const { left, top, bottom, width } = trigger.getBoundingClientRect();
       const gap = 8;
       const viewportMargin = 12;
       const above = top - gap - viewportMargin;
       const below = window.innerHeight - bottom - gap - viewportMargin;
-      const openAbove = above >= Math.min(320, menu.scrollHeight) || above >= below;
+      const formField = trigger.closest('.form-picker-field');
+      if (formField) menu.style.width = `${Math.min(Math.max(width, 220), window.innerWidth - viewportMargin * 2)}px`;
+      const menuHeight = Math.min(320, menu.scrollHeight);
+      const openAbove = formField ? below < menuHeight && above > below : above >= menuHeight || above >= below;
       menu.style.left = `${Math.max(viewportMargin, Math.min(left, window.innerWidth - menu.offsetWidth - viewportMargin))}px`;
       menu.style.top = openAbove ? 'auto' : `${bottom + gap}px`;
       menu.style.bottom = openAbove ? `${window.innerHeight - top + gap}px` : 'auto';
@@ -92,6 +101,11 @@ function ConfigurationPicker({ label, value, onChange, disabled, kind, groups, v
     };
 
     positionMenu();
+    if (focusMenuOnOpen.current) {
+      focusMenuOnOpen.current = false;
+      const active = menu?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]');
+      (active ?? menu?.querySelector('button'))?.focus();
+    }
     window.addEventListener('resize', positionMenu);
     document.addEventListener('pointerdown', dismissOutside);
     if (!isMobile) document.addEventListener('scroll', dismissOnScroll, true);
@@ -103,6 +117,22 @@ function ConfigurationPicker({ label, value, onChange, disabled, kind, groups, v
       document.removeEventListener('keydown', handleEscape, true);
     };
   }, [isOpen, isMobile]);
+
+  const moveOptionFocus = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+    const items = Array.from(event.currentTarget.querySelectorAll('button'));
+    const index = items.findIndex(item => item === event.target);
+    const last = items.length - 1;
+    let next: number;
+    switch (event.key) {
+      case 'Home': next = 0; break;
+      case 'End': next = last; break;
+      case 'ArrowUp': next = index <= 0 ? last : index - 1; break;
+      default: next = index === last ? 0 : index + 1;
+    }
+    event.preventDefault();
+    items[next]?.focus();
+  };
 
   const renderOption = (option: PickerOption) => {
     const active = value === option.value;
@@ -128,8 +158,8 @@ function ConfigurationPicker({ label, value, onChange, disabled, kind, groups, v
     );
   };
 
-  const items = isOpen && groups.map(group => (
-    <div key={group.label ?? ''}>
+  const items = isOpen && optionGroups.filter(group => group.options.length > 0).map(group => (
+    <div key={group.label ?? group.options[0].value}>
       {group.label && <div className="model-dropdown-group-label">{group.label}</div>}
       {group.options.map(renderOption)}
     </div>
@@ -142,6 +172,7 @@ function ConfigurationPicker({ label, value, onChange, disabled, kind, groups, v
       onBlur={event => { if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}
     >
       <button
+        id={id}
         ref={triggerRef}
         type="button"
         className="model-tag"
@@ -149,25 +180,39 @@ function ConfigurationPicker({ label, value, onChange, disabled, kind, groups, v
         aria-describedby={valueId}
         aria-expanded={isOpen}
         aria-controls={isOpen ? menuId : undefined}
+        data-placeholder={(!value && emptyLabel !== undefined) || undefined}
         disabled={!canChoose}
-        onClick={() => setOpen(current => !current)}
+        onClick={event => {
+          focusMenuOnOpen.current = event.detail === 0;
+          setOpen(current => !current);
+        }}
+        onKeyDown={event => {
+          if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+          event.preventDefault();
+          if (isOpen) {
+            menuRef.current?.querySelector('button')?.focus();
+          } else {
+            focusMenuOnOpen.current = true;
+            setOpen(true);
+          }
+        }}
       >
-        {kind === 'model' ? <ConfigurationIcon kind="model" /> : <PickerAIProviderIcon url={selected?.iconUrl} />}
+        {kind === 'aiProvider' ? <PickerAIProviderIcon url={selected?.iconUrl} /> : <ConfigurationIcon kind={kind} />}
         <span id={valueId}>{displayValue}</span>
         <span className="dropdown-chevron" aria-hidden="true" />
       </button>
       {isOpen && (isMobile ? (
         <div className="mobile-dropdown-overlay" onClick={event => { if (event.target === event.currentTarget) closeAndFocus(); }}>
-          <div className="mobile-dropdown-sheet" id={menuId}>{items}</div>
+          <div className="mobile-dropdown-sheet" ref={menuRef} id={menuId} onKeyDown={moveOptionFocus}>{items}</div>
         </div>
       ) : (
-        <div className="model-dropdown configuration-picker-menu" ref={menuRef} id={menuId}>{items}</div>
+        <div className="model-dropdown configuration-picker-menu" ref={menuRef} id={menuId} onKeyDown={moveOptionFocus}>{items}</div>
       ))}
     </div>
   );
 }
 
-export function AIProviderPicker({ aiProviders, ...props }: SelectionProps & { aiProviders: AIProviderInfo[]; valueLabel?: string }) {
+export function AIProviderPicker({ aiProviders, ...props }: SelectionProps & { aiProviders: AIProviderInfo[] }) {
   const options = aiProviders.map(aiProvider => ({
     value: aiProvider.ai_provider_id || aiProvider.type,
     label: aiProvider.display_name || aiProvider.ai_provider_id || aiProvider.type,
@@ -187,4 +232,10 @@ export function ModelPicker({ models, favoriteIds, ...props }: SelectionProps & 
   const groups: PickerGroup[] = favorites.length ? [{ label: t('chat.favoriteModels'), options: favorites.map(toOption) }] : [];
   if (rest.length) groups.push({ label: favorites.length ? t('chat.otherModels') : undefined, options: rest.map(toOption) });
   return <ConfigurationPicker {...props} kind="model" groups={groups} />;
+}
+
+export function ThoughtLevelPicker({ levels, emptyLabel, ...props }: SelectionProps & { levels: ACPThoughtLevel[] }) {
+  const { t } = useTranslation();
+  const options = levels.map(level => ({ value: level.id, label: level.name || level.id, description: level.description }));
+  return <ConfigurationPicker {...props} emptyLabel={emptyLabel ?? t('common.default')} kind="thought" groups={[{ options }]} />;
 }

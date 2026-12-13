@@ -1,6 +1,6 @@
 import { decodePathTarget, fileNameFromPath } from './file';
 
-const mentionLink = /\[(@(?:\\.|[^[\]\\\n])*)\]\(file:\/\/(\/[^\s()]+)\)/g;
+const mentionLink = /\[([#@](?:\\.|[^[\]\\\n])*)\]\(file:\/\/(\/[^\s()]+)\)/g;
 const bareMentionPath = /^\/(?:[\p{L}\p{M}\p{N}._+-]+\/)*[\p{L}\p{M}\p{N}._+-]+\.[a-zA-Z]\w*$/u;
 
 export interface FileMentionRange {
@@ -12,7 +12,7 @@ export interface FileMentionRange {
 }
 
 export function fileMentionLabel(path: string): string {
-  return '@' + fileNameFromPath(path).replace(/[\r\n\t]/g, ' ');
+  return '#' + fileNameFromPath(path).replace(/[\r\n\t]/g, ' ');
 }
 
 function escapeMentionLabel(label: string): string {
@@ -34,7 +34,8 @@ export function projectFileMentions(source: string) {
   for (const match of source.matchAll(mentionLink)) {
     const path = decodePathTarget(match[2]);
     const label = fileMentionLabel(path);
-    if (path.startsWith('//') || match[1] !== escapeMentionLabel(label)) continue;
+    const expected = escapeMentionLabel(label);
+    if (path.startsWith('//') || (match[1] !== expected && match[1] !== '@' + expected.slice(1))) continue;
     const sourceStart = match.index;
     const sourceEnd = sourceStart + match[0].length;
     text += source.slice(offset, sourceStart);
@@ -85,6 +86,7 @@ export function fileMentionPrompt(source: string, mentions: FileMentionRange[]):
   let result = '';
   let offset = 0;
   for (const { path, sourceStart, sourceEnd } of mentions) {
+    if (!source.startsWith('[@', sourceStart)) continue;
     const after = source[sourceEnd];
     if (after && !/\s/.test(after)) continue;
     if (!bareMentionPath.test(path) || /\/_|_\//.test(path)) continue;

@@ -1,24 +1,24 @@
 import SwiftUI
 import UIKit
 
-/// 技能作用域。全局技能对所有运行生效；项目技能装在某个工作区目录下，
-/// 只有以该目录为 cwd 启动的 AI 提供商才加载得到，所以项目作用域必须绑定工作区。
+/// 技能作用域。全局技能对所有运行生效；项目技能装在某个Agent目录下，
+/// 只有以该目录为 cwd 启动的 AI 提供商才加载得到，所以项目作用域必须绑定Agent。
 private enum SkillScope: Equatable {
     case global
-    case workspace(String)
+    case agent(String)
 
-    static let workspacePrefix = "workspace:"
+    static let agentPrefix = "agent:"
 
     var key: String {
         switch self {
         case .global: "global"
-        case .workspace(let id): Self.workspacePrefix + id
+        case .agent(let id): Self.agentPrefix + id
         }
     }
 
     init(key: String) {
-        if key.hasPrefix(Self.workspacePrefix) {
-            self = .workspace(String(key.dropFirst(Self.workspacePrefix.count)))
+        if key.hasPrefix(Self.agentPrefix) {
+            self = .agent(String(key.dropFirst(Self.agentPrefix.count)))
         } else {
             self = .global
         }
@@ -29,8 +29,8 @@ private enum SkillScope: Equatable {
         return false
     }
 
-    var workspaceID: String {
-        if case .workspace(let id) = self { return id }
+    var agentID: String {
+        if case .agent(let id) = self { return id }
         return ""
     }
 }
@@ -146,10 +146,10 @@ struct SkillSettingsView: View {
             message = nil
             Task { await load() }
         }
-        // 首页还没拉到工作空间列表时进设置页，列表到达后补上作用域选项。
-        .onChange(of: model.workspaces.map(\.id)) { _, _ in
-            guard case .workspace(let id) = activeScope,
-                  !model.workspaces.contains(where: { $0.id == id }) else { return }
+        // 首页还没拉到Agent列表时进设置页，列表到达后补上作用域选项。
+        .onChange(of: model.agents.map(\.id)) { _, _ in
+            guard case .agent(let id) = activeScope,
+                  !model.agents.contains(where: { $0.id == id }) else { return }
             scopeKey = SkillScope.global.key
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -195,7 +195,7 @@ struct SkillSettingsView: View {
 
     private var scopeCard: some View {
         AIProviderSettingsCard("技能列表", systemImage: "puzzlepiece.extension") {
-            aiProviderSettingsHint("技能是 AI 提供商可以按名字调用的能力包。全局技能对所有运行生效；项目技能装在工作区目录下，只有在该工作区运行的 AI 提供商才加载得到。")
+            aiProviderSettingsHint("技能是 AI 提供商可以按名字调用的能力包。全局技能对所有运行生效；项目技能装在Agent目录下，只有在该Agent运行的 AI 提供商才加载得到。")
             AIProviderSettingsSelectionRow(
                 title: "作用域",
                 value: activeScopeTitle,
@@ -486,12 +486,12 @@ struct SkillSettingsView: View {
             title: "全局级",
             detail: "所有运行都能用到的技能"
         )]
-        guard model.can("workspace.read") else { return choices }
-        for workspace in model.workspaces {
+        guard model.can("agent.read") else { return choices }
+        for agent in model.agents {
             choices.append(QuartetChoice(
-                id: SkillScope.workspace(workspace.id).key,
-                title: workspace.displayName,
-                detail: workspace.workdir
+                id: SkillScope.agent(agent.id).key,
+                title: agent.displayName,
+                detail: agent.workdir
             ))
         }
         return choices
@@ -501,14 +501,14 @@ struct SkillSettingsView: View {
         switch activeScope {
         case .global:
             return "全局级".localizedForApp
-        case .workspace(let id):
-            return model.workspaces.first { $0.id == id }?.displayName ?? id
+        case .agent(let id):
+            return model.agents.first { $0.id == id }?.displayName ?? id
         }
     }
 
     private var activeScopeWorkdir: String {
-        guard case .workspace(let id) = activeScope else { return "" }
-        return model.workspaces.first { $0.id == id }?.workdir ?? ""
+        guard case .agent(let id) = activeScope else { return "" }
+        return model.agents.first { $0.id == id }?.workdir ?? ""
     }
 
     // MARK: - 列表筛选
@@ -545,7 +545,7 @@ struct SkillSettingsView: View {
             do {
                 let response = try await model.skills(
                     global: scope.isGlobal,
-                    workspaceID: scope.workspaceID
+                    agentID: scope.agentID
                 )
                 guard sequence == loadSequence else { return }
                 // ready=false 表示后端还在跑首次 `skills ls`，此时的空列表不是
@@ -587,7 +587,7 @@ struct SkillSettingsView: View {
                 try await model.addSkill(
                     package: trimmed,
                     global: scope.isGlobal,
-                    workspaceID: scope.workspaceID,
+                    agentID: scope.agentID,
                     aiProviders: aiProviders
                 )
             },
@@ -603,7 +603,7 @@ struct SkillSettingsView: View {
     private func remove(_ skill: SkillInfo) {
         guard canManage, !isMutating else { return }
         // 按技能自己回报的作用域卸载，而不是当前选中的作用域。
-        let workspaceID = skill.isGlobal ? "" : activeScope.workspaceID
+        let agentID = skill.isGlobal ? "" : activeScope.agentID
         run(
             title: AppLanguage.localizedFormat("卸载 %@", skill.name),
             success: AppLanguage.localizedFormat("已卸载 %@", skill.name),
@@ -611,7 +611,7 @@ struct SkillSettingsView: View {
                 try await model.removeSkill(
                     name: skill.name,
                     global: skill.isGlobal,
-                    workspaceID: workspaceID
+                    agentID: agentID
                 )
             }
         )
@@ -624,7 +624,7 @@ struct SkillSettingsView: View {
             title: "更新全部技能",
             success: "所有技能已更新到最新版本",
             operation: {
-                try await model.updateSkills(global: scope.isGlobal, workspaceID: scope.workspaceID)
+                try await model.updateSkills(global: scope.isGlobal, agentID: scope.agentID)
             }
         )
     }

@@ -7,20 +7,20 @@ import (
 	"time"
 )
 
-type workspaceAccumulator struct {
-	WorkspaceName string
-	WorkspaceIDs  map[string]struct{}
+type agentAccumulator struct {
+	AgentName string
+	AgentIDs  map[string]struct{}
 	SectionTotals
 }
 
 // GetDailyTotals returns the totals (totalMs, turnCount) for the given
-// workspace on each requested day. Days with no data are omitted.
+// agent on each requested day. Days with no data are omitted.
 //
-// An empty workspaceID aggregates across ALL workspaces present on disk
+// An empty agentID aggregates across ALL agents present on disk
 // for the requested days. The Job List header uses this branch when the
-// "all workspaces" filter is active so the per-day pill still reflects
+// "all agents" filter is active so the per-day pill still reflects
 // reality instead of disappearing.
-func (s *service) GetDailyTotals(workspaceID string, days []time.Time) (map[string]DailyTotals, error) {
+func (s *service) GetDailyTotals(agentID string, days []time.Time) (map[string]DailyTotals, error) {
 	if len(days) == 0 {
 		return nil, nil
 	}
@@ -39,8 +39,8 @@ func (s *service) GetDailyTotals(workspaceID string, days []time.Time) (map[stri
 		if err != nil && firstErr == nil {
 			firstErr = fmt.Errorf("load usage stats month %s: %w", mk, err)
 		}
-		if workspaceID != "" {
-			wsDays, ok := mf.Workspaces[workspaceID]
+		if agentID != "" {
+			wsDays, ok := mf.Agents[agentID]
 			if !ok {
 				continue
 			}
@@ -54,11 +54,11 @@ func (s *service) GetDailyTotals(workspaceID string, days []time.Time) (map[stri
 			}
 			continue
 		}
-		// Cross-workspace aggregation.
+		// Cross-agent aggregation.
 		for _, dk := range dks {
 			var agg DailyTotals
 			seen := false
-			for _, wsDays := range mf.Workspaces {
+			for _, wsDays := range mf.Agents {
 				day, ok := wsDays[dk]
 				if !ok || day == nil {
 					continue
@@ -82,13 +82,13 @@ func (s *service) GetUsage(from, to time.Time) (UsageReport, error) {
 	return s.getUsage(from, to, nil)
 }
 
-// GetUsageForWorkspaces is the filtered variant used by the stats page when
-// workspace metadata is available. It keeps all report sections consistent by
-// filtering before accumulation, so deleted workspaces do not leak into model,
+// GetUsageForAgents is the filtered variant used by the stats page when
+// agent metadata is available. It keeps all report sections consistent by
+// filtering before accumulation, so deleted agents do not leak into model,
 // tool, or trend totals.
-func (s *service) GetUsageForWorkspaces(from, to time.Time, workspaceIDs []string) (UsageReport, error) {
-	allowed := make(map[string]struct{}, len(workspaceIDs))
-	for _, id := range workspaceIDs {
+func (s *service) GetUsageForAgents(from, to time.Time, agentIDs []string) (UsageReport, error) {
+	allowed := make(map[string]struct{}, len(agentIDs))
+	for _, id := range agentIDs {
 		if id == "" {
 			continue
 		}
@@ -97,7 +97,7 @@ func (s *service) GetUsageForWorkspaces(from, to time.Time, workspaceIDs []strin
 	return s.getUsage(from, to, allowed)
 }
 
-func (s *service) getUsage(from, to time.Time, allowedWorkspaces map[string]struct{}) (UsageReport, error) {
+func (s *service) getUsage(from, to time.Time, allowedAgents map[string]struct{}) (UsageReport, error) {
 	from, to, rangeErr := s.normalizeRange(from, to)
 
 	report := UsageReport{
@@ -114,11 +114,11 @@ func (s *service) getUsage(from, to time.Time, allowedWorkspaces map[string]stru
 	keys := listMonthKeysInRange(from, to)
 
 	// Per-(ws/model/tool) accumulators.
-	byWS := map[string]*workspaceAccumulator{}
+	byWS := map[string]*agentAccumulator{}
 	byModel := map[string]*SectionTotals{}
 	byTool := map[string]*ToolAggregate{}
 	dailyMap := map[string]*DailyAggregate{}
-	resolvedWorkspaceNames := map[string]string{}
+	resolvedAgentNames := map[string]string{}
 
 	var firstErr error
 	for _, mk := range keys {
@@ -126,9 +126,9 @@ func (s *service) getUsage(from, to time.Time, allowedWorkspaces map[string]stru
 		if err != nil && firstErr == nil {
 			firstErr = fmt.Errorf("load usage stats month %s: %w", mk, err)
 		}
-		for wsID, wsDays := range mf.Workspaces {
-			if allowedWorkspaces != nil {
-				if _, ok := allowedWorkspaces[wsID]; !ok {
+		for wsID, wsDays := range mf.Agents {
+			if allowedAgents != nil {
+				if _, ok := allowedAgents[wsID]; !ok {
 					continue
 				}
 			}
@@ -139,16 +139,16 @@ func (s *service) getUsage(from, to time.Time, allowedWorkspaces map[string]stru
 				if !inRange(dk, from, to) {
 					continue
 				}
-				workspaceName := strings.TrimSpace(day.WorkspaceName)
-				if workspaceName == "" && s.workspaceName != nil {
+				agentName := strings.TrimSpace(day.AgentName)
+				if agentName == "" && s.agentName != nil {
 					var resolved bool
-					workspaceName, resolved = resolvedWorkspaceNames[wsID]
+					agentName, resolved = resolvedAgentNames[wsID]
 					if !resolved {
-						workspaceName = strings.TrimSpace(s.workspaceName(wsID))
-						resolvedWorkspaceNames[wsID] = workspaceName
+						agentName = strings.TrimSpace(s.agentName(wsID))
+						resolvedAgentNames[wsID] = agentName
 					}
 				}
-				accumulateWorkspace(byWS, wsID, workspaceName, &day.SectionTotals)
+				accumulateAgent(byWS, wsID, agentName, &day.SectionTotals)
 				accumulateModelsFromDay(byModel, day)
 				accumulateToolsFromDay(byTool, day)
 				accumulateDaily(dailyMap, dk, day)
@@ -156,7 +156,7 @@ func (s *service) getUsage(from, to time.Time, allowedWorkspaces map[string]stru
 		}
 	}
 
-	report.ByWorkspace = sortedWorkspaceAggregates(byWS)
+	report.ByAgent = sortedAgentAggregates(byWS)
 	report.ByModel = sortedModelAggregates(byModel)
 	report.ByTool = sortedToolAggregates(byTool)
 	report.Daily = sortedDailyAggregates(dailyMap)
@@ -229,7 +229,7 @@ func monthFileHasData(mf *MonthFile) bool {
 	if mf == nil {
 		return false
 	}
-	for _, wsDays := range mf.Workspaces {
+	for _, wsDays := range mf.Agents {
 		for _, day := range wsDays {
 			if day != nil && hasSectionValue(&day.SectionTotals) {
 				return true
@@ -258,21 +258,21 @@ func inRange(dk string, from, to time.Time) bool {
 	return true
 }
 
-func accumulateWorkspace(dst map[string]*workspaceAccumulator, wsID, workspaceName string, src *SectionTotals) {
-	workspaceName = strings.TrimSpace(workspaceName)
-	key := "name:" + workspaceName
-	if workspaceName == "" {
+func accumulateAgent(dst map[string]*agentAccumulator, wsID, agentName string, src *SectionTotals) {
+	agentName = strings.TrimSpace(agentName)
+	key := "name:" + agentName
+	if agentName == "" {
 		key = "id:" + wsID
 	}
 	t, ok := dst[key]
 	if !ok {
-		t = &workspaceAccumulator{
-			WorkspaceName: workspaceName,
-			WorkspaceIDs:  make(map[string]struct{}),
+		t = &agentAccumulator{
+			AgentName: agentName,
+			AgentIDs:  make(map[string]struct{}),
 		}
 		dst[key] = t
 	}
-	t.WorkspaceIDs[wsID] = struct{}{}
+	t.AgentIDs[wsID] = struct{}{}
 	addSection(&t.SectionTotals, src)
 }
 
@@ -416,22 +416,22 @@ func hasSectionValue(s *SectionTotals) bool {
 		s.Tokens.Assistant > 0 || s.Tokens.Thought > 0 || s.Tokens.ToolCall > 0
 }
 
-func sortedWorkspaceAggregates(in map[string]*workspaceAccumulator) []WorkspaceAggregate {
-	out := make([]WorkspaceAggregate, 0, len(in))
+func sortedAgentAggregates(in map[string]*agentAccumulator) []AgentAggregate {
+	out := make([]AgentAggregate, 0, len(in))
 	for _, v := range in {
-		ids := make([]string, 0, len(v.WorkspaceIDs))
-		for id := range v.WorkspaceIDs {
+		ids := make([]string, 0, len(v.AgentIDs))
+		for id := range v.AgentIDs {
 			ids = append(ids, id)
 		}
 		sort.Strings(ids)
-		workspaceID := ""
+		agentID := ""
 		if len(ids) > 0 {
-			workspaceID = ids[0]
+			agentID = ids[0]
 		}
-		out = append(out, WorkspaceAggregate{
-			WorkspaceID:   workspaceID,
-			WorkspaceName: v.WorkspaceName,
-			WorkspaceIDs:  ids,
+		out = append(out, AgentAggregate{
+			AgentID:       agentID,
+			AgentName:     v.AgentName,
+			AgentIDs:      ids,
 			SectionTotals: v.SectionTotals,
 		})
 	}
@@ -439,10 +439,10 @@ func sortedWorkspaceAggregates(in map[string]*workspaceAccumulator) []WorkspaceA
 		if out[i].TotalMs != out[j].TotalMs {
 			return out[i].TotalMs > out[j].TotalMs
 		}
-		if out[i].WorkspaceName != out[j].WorkspaceName {
-			return out[i].WorkspaceName < out[j].WorkspaceName
+		if out[i].AgentName != out[j].AgentName {
+			return out[i].AgentName < out[j].AgentName
 		}
-		return out[i].WorkspaceID < out[j].WorkspaceID
+		return out[i].AgentID < out[j].AgentID
 	})
 	return out
 }

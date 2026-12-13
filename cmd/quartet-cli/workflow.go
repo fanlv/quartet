@@ -28,9 +28,8 @@ func cmdCreate(args []string) error {
 	fs := flag.NewFlagSet("create", flag.ContinueOnError)
 	name := fs.String("name", "", "workflow name (required)")
 	desc := fs.String("description", "", "workflow description")
-	workspace := fs.String("workspace", "", "workspace ID to bind (optional)")
 	configFile := fs.String("config-file", "", "path to GraphConfig JSON; reads stdin when omitted or '-'")
-	fs.Usage = usageFor("workflow", fs, "create --name <name> [--description <d>] [--workspace <id>] [--config-file <path>]",
+	fs.Usage = usageFor("workflow", fs, "create --name <name> [--description <d>] [--config-file <path>]",
 		"Create a workflow in the CLI-managed library. The config JSON may be a bare GraphConfig or a {\"config\": {...}} wrapper.")
 	if err := parseFlagsNoArgs(fs, args); err != nil {
 		return err
@@ -49,7 +48,6 @@ func cmdCreate(args []string) error {
 		Name:        *name,
 		Description: *desc,
 		Type:        cliWorkflowType,
-		WorkspaceID: *workspace,
 		Config:      *cfg,
 	})
 	if err != nil {
@@ -240,13 +238,12 @@ func cmdValidate(args []string) error {
 // cmdRun launches a graph run for a saved workflow. Running is read-only with
 // respect to the workflow itself (it creates a new job), so the CLI-managed library
 // boundary does not apply: both user and AI Provider workflows may be launched.
-// Workspace and workdir default to whatever the workflow config binds, then
-// the backend's default workspace.
+// The backend selects the current main Agent when --agent is omitted.
 func cmdRun(args []string) error {
 	fs := flag.NewFlagSet("run", flag.ContinueOnError)
-	workspace := fs.String("workspace", "", "workspace ID to run in (default: the workflow's binding, else the default workspace)")
-	workdir := fs.String("workdir", "", "working directory override (default: the workflow's binding)")
-	fs.Usage = usageFor("workflow", fs, "run <workflowId> [--workspace <id>] [--workdir <dir>]",
+	agentID := fs.String("agent", "", "Agent ID for this run (default: main Agent)")
+	workdir := fs.String("workdir", "", "working directory override (default: saved workflow directory or Agent directory)")
+	fs.Usage = usageFor("workflow", fs, "run <workflowId> [--agent <id>] [--workdir <dir>]",
 		"Start a graph run of a saved workflow. Prints the new runId/jobId as JSON.")
 	id, err := parseIDAndFlags(fs, args, "workflowId")
 	if err != nil {
@@ -254,9 +251,9 @@ func cmdRun(args []string) error {
 	}
 
 	resp, err := newClient().startGraphRun(context.Background(), &model.StartGraphRunRequest{
-		WorkflowID:  id,
-		WorkspaceID: strings.TrimSpace(*workspace),
-		Workdir:     strings.TrimSpace(*workdir),
+		WorkflowID: id,
+		AgentID:    strings.TrimSpace(*agentID),
+		Workdir:    strings.TrimSpace(*workdir),
 	})
 	if err != nil {
 		return err
@@ -268,6 +265,7 @@ func cmdRun(args []string) error {
 	return printJSON(map[string]string{
 		"runId":      resp.Run.ID,
 		"jobId":      resp.Run.JobID,
+		"agentId":    resp.Run.AgentID,
 		"workflowId": resp.Run.WorkflowID,
 		"status":     string(resp.Run.Status),
 	})

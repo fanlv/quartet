@@ -14,6 +14,7 @@ import {
   type Viewport,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
+import type { AgentSummary } from '../../types';
 import type { GraphInstanceStatus, GraphNodeType } from '../../types/graph';
 import type { QuartetFlowEdge, QuartetFlowNode } from './graphFlowAdapter';
 import { edgeRunDisplay } from './graphFlowAdapter';
@@ -58,6 +59,7 @@ export interface GraphCanvasFocus {
 interface GraphCanvasProps {
   nodes: QuartetFlowNode[];
   edges: QuartetFlowEdge[];
+  agents?: AgentSummary[];
   readOnly?: boolean;
   // When read-only, still allow nodes to be dragged around (view-only reposition,
   // no structural edits). onNodesChange receives the position changes so the
@@ -111,6 +113,7 @@ interface GraphCanvasProps {
 function CanvasInner({
   nodes,
   edges,
+  agents,
   readOnly,
   allowNodeDrag,
   showMiniMap = true,
@@ -192,6 +195,7 @@ function CanvasInner({
   // QuartetNode / LoopGroupNode) and bails out when its own visible inputs are
   // unchanged, so a live-run status reconcile only re-renders the nodes that
   // actually changed rather than all of them.
+  const agentNames = useMemo(() => new Map(agents?.map((agent) => [agent.id, agent.title])), [agents]);
   const displayNodes = useMemo(
     () =>
       nodes.map((n) => ({
@@ -203,12 +207,13 @@ function CanvasInner({
         ].filter(Boolean).join(' '),
         data: {
           ...n.data,
+          agentName: agentNames.get(n.data.graphNode.config?.agentId || ''),
           runStatus: runStatusByNodeId?.[n.id],
           hasError: errorNodeIds?.has(n.id) ?? false,
           editable: !readOnly,
         },
       })),
-    [connectSource, nodes, runStatusByNodeId, errorNodeIds, tapConnect, readOnly],
+    [agentNames, connectSource, nodes, runStatusByNodeId, errorNodeIds, tapConnect, readOnly],
   );
 
   const displayEdges = useMemo(

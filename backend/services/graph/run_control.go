@@ -627,15 +627,17 @@ func validateResumableAIProviderBindings(
 			versions[run.CurrentVersion] = true
 		}
 		for version := range versions {
-			binding := aiProviderBindingForNodeVersion(run, node.ID, version)
+			snapshot := aiProviderSnapshotForNodeVersion(run, node.ID, version)
+			provider := firstNonEmpty(snapshot.AIProviderType, node.Config.AIProviderType)
+			binding := bindingFromGraphSnapshot(snapshot)
 			if binding == nil && hasLegacyResolver {
-				legacy, err := legacyResolver.ResolveLegacyAIProviderBinding(ctx, node.Config.AIProviderType)
+				legacy, err := legacyResolver.ResolveLegacyAIProviderBinding(ctx, provider)
 				if err != nil {
 					releaseAll()
 					return func() {}, fmt.Errorf(
 						"Graph node %q AI Provider %q cannot resume version %d: %w",
 						node.ID,
-						node.Config.AIProviderType,
+						provider,
 						version,
 						err,
 					)
@@ -647,7 +649,7 @@ func validateResumableAIProviderBindings(
 				return func() {}, fmt.Errorf(
 					"Graph node %q AI Provider %q cannot resume version %d: runtime binding is missing",
 					node.ID,
-					node.Config.AIProviderType,
+					provider,
 					version,
 				)
 			}
@@ -767,19 +769,17 @@ func retryInstanceNodeID(key string) string {
 	return key
 }
 
-func aiProviderBindingForNodeVersion(run *model.GraphRun, nodeID string, targetVersion int) *model.AIProviderRuntimeBinding {
+func aiProviderSnapshotForNodeVersion(run *model.GraphRun, nodeID string, targetVersion int) model.GraphAIProviderSnapshot {
 	if run == nil {
-		return nil
+		return model.GraphAIProviderSnapshot{}
 	}
 	for _, candidate := range run.Versions {
 		if candidate.Version != targetVersion {
 			continue
 		}
-		if binding := bindingFromGraphSnapshot(candidate.AIProviderSnapshots[nodeID]); binding != nil {
-			return binding
-		}
+		return candidate.AIProviderSnapshots[nodeID]
 	}
-	return bindingFromGraphSnapshot(run.BaseSnapshot.AIProviderSnapshots[nodeID])
+	return run.BaseSnapshot.AIProviderSnapshots[nodeID]
 }
 
 func bindingFromGraphSnapshot(snapshot model.GraphAIProviderSnapshot) *model.AIProviderRuntimeBinding {

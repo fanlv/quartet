@@ -49,7 +49,7 @@ func MessagesImageTokenCounter(_ context.Context, msgs []*chatmessage.Message) i
 }
 
 func MessageTokenCounter(ctx context.Context, msg *chatmessage.Message) int {
-	if msg == nil {
+	if msg == nil || msg.RoundUsage != nil {
 		return 0
 	}
 

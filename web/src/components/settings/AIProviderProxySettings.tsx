@@ -6,7 +6,7 @@ import {
 import type { AIProviderProxyBinding, AIProviderProxyStatus, ProxyAction, ProxyNode, ProxySubscription } from '../../api/aiProviderProxy';
 import { formatBytes, formatCompactCapacity } from '../../utils/bytes';
 import { ChatActivityIcon } from '../ComposerIcons';
-import { TimerDialog } from '../TimerDialog';
+import { FormDialog } from '../FormDialog';
 import { TimerIcon } from '../TimerPresentation';
 import './AIProviderProxySettings.css';
 
@@ -674,7 +674,7 @@ export function AIProviderProxySettings() {
         </section>
       )}
       {dialog && (
-        <TimerDialog compact busy={false}
+        <FormDialog compact busy={false}
           title={dialogTitle ?? ''}
           onClose={() => setDialog(undefined)}
           onSubmit={event => {
@@ -703,13 +703,13 @@ export function AIProviderProxySettings() {
           {dialog.kind === 'details' ? (
             <pre className="ai-provider-proxy-detail">{dialog.error}</pre>
           ) : (
-            <p className="timer-dialog-message">
+            <p className="form-dialog-message">
               {dialog.kind === 'delete' ? t('deleteConfirm', { name: dialog.name }) :
                 t(dialog.kind === 'warp-uninstall' ? 'warp.uninstallConfirm' :
                   dialog.kind === 'warp-logout' ? 'warp.logoutConfirm' : 'uninstallConfirm')}
             </p>
           )}
-        </TimerDialog>
+        </FormDialog>
       )}
     </div>
   );

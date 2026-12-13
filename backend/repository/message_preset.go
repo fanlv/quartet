@@ -28,18 +28,18 @@ type StoredMessagePresetConfig struct {
 
 type MessagePresetRepo interface {
 	GetGlobal() (*StoredMessagePresetConfig, error)
-	GetWorkspace(workspaceID string) (*StoredMessagePresetConfig, error)
-	ListWorkspaceFiles() ([]string, error)
+	GetAgent(agentID string) (*StoredMessagePresetConfig, error)
+	ListAgentFiles() ([]string, error)
 	SaveGlobal(expectedRevision string, config *model.MessagePresetConfig) (*StoredMessagePresetConfig, error)
-	SaveWorkspace(workspaceID, expectedRevision string, config *model.MessagePresetConfig) (*StoredMessagePresetConfig, error)
-	DeleteWorkspace(workspaceID, expectedRevision string) error
-	RebindWorkspace(sourceID, targetID, expectedRevision string, config *model.MessagePresetConfig) error
+	SaveAgent(agentID, expectedRevision string, config *model.MessagePresetConfig) (*StoredMessagePresetConfig, error)
+	DeleteAgent(agentID, expectedRevision string) error
+	RebindAgent(sourceID, targetID, expectedRevision string, config *model.MessagePresetConfig) error
 }
 
 type fileMessagePresetRepo struct {
-	globalFile    string
-	workspacesDir string
-	mu            sync.Mutex
+	globalFile string
+	agentsDir  string
+	mu         sync.Mutex
 }
 
 func NewMessagePresetRepo() (MessagePresetRepo, error) {
@@ -47,11 +47,11 @@ func NewMessagePresetRepo() (MessagePresetRepo, error) {
 	if err != nil {
 		return nil, fmt.Errorf("resolve global message presets file: %w", err)
 	}
-	workspacesDir, err := typepath.WorkspaceMessagePresetsDir()
+	agentsDir, err := typepath.AgentMessagePresetsDir()
 	if err != nil {
-		return nil, fmt.Errorf("resolve workspace message presets directory: %w", err)
+		return nil, fmt.Errorf("resolve agent message presets directory: %w", err)
 	}
-	return &fileMessagePresetRepo{globalFile: globalFile, workspacesDir: workspacesDir}, nil
+	return &fileMessagePresetRepo{globalFile: globalFile, agentsDir: agentsDir}, nil
 }
 
 func messagePresetRevision(raw []byte) string {
@@ -129,31 +129,31 @@ func (r *fileMessagePresetRepo) GetGlobal() (*StoredMessagePresetConfig, error) 
 	return readMessagePresetConfig(r.globalFile)
 }
 
-func (r *fileMessagePresetRepo) GetWorkspace(workspaceID string) (*StoredMessagePresetConfig, error) {
-	if err := validateID(workspaceID); err != nil {
-		return nil, fmt.Errorf("invalid workspace id: %w", err)
+func (r *fileMessagePresetRepo) GetAgent(agentID string) (*StoredMessagePresetConfig, error) {
+	if err := validateID(agentID); err != nil {
+		return nil, fmt.Errorf("invalid agent id: %w", err)
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return readMessagePresetConfig(filepath.Join(r.workspacesDir, workspaceID+".json"))
+	return readMessagePresetConfig(filepath.Join(r.agentsDir, agentID+".json"))
 }
 
-func (r *fileMessagePresetRepo) ListWorkspaceFiles() ([]string, error) {
+func (r *fileMessagePresetRepo) ListAgentFiles() ([]string, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	entries, err := os.ReadDir(r.workspacesDir)
+	entries, err := os.ReadDir(r.agentsDir)
 	if errors.Is(err, os.ErrNotExist) {
 		return []string{}, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("list workspace message preset configurations %s: %w", r.workspacesDir, err)
+		return nil, fmt.Errorf("list agent message preset configurations %s: %w", r.agentsDir, err)
 	}
 	files := make([]string, 0, len(entries))
 	for _, entry := range entries {
 		if entry.IsDir() || strings.ToLower(filepath.Ext(entry.Name())) != ".json" {
 			continue
 		}
-		files = append(files, filepath.Join(r.workspacesDir, entry.Name()))
+		files = append(files, filepath.Join(r.agentsDir, entry.Name()))
 	}
 	sort.Strings(files)
 	return files, nil
@@ -165,22 +165,22 @@ func (r *fileMessagePresetRepo) SaveGlobal(expectedRevision string, config *mode
 	return saveMessagePresetConfig(r.globalFile, expectedRevision, config)
 }
 
-func (r *fileMessagePresetRepo) SaveWorkspace(workspaceID, expectedRevision string, config *model.MessagePresetConfig) (*StoredMessagePresetConfig, error) {
-	if err := validateID(workspaceID); err != nil {
-		return nil, fmt.Errorf("invalid workspace id: %w", err)
+func (r *fileMessagePresetRepo) SaveAgent(agentID, expectedRevision string, config *model.MessagePresetConfig) (*StoredMessagePresetConfig, error) {
+	if err := validateID(agentID); err != nil {
+		return nil, fmt.Errorf("invalid agent id: %w", err)
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return saveMessagePresetConfig(filepath.Join(r.workspacesDir, workspaceID+".json"), expectedRevision, config)
+	return saveMessagePresetConfig(filepath.Join(r.agentsDir, agentID+".json"), expectedRevision, config)
 }
 
-func (r *fileMessagePresetRepo) DeleteWorkspace(workspaceID, expectedRevision string) error {
-	if err := validateID(workspaceID); err != nil {
-		return fmt.Errorf("invalid workspace id: %w", err)
+func (r *fileMessagePresetRepo) DeleteAgent(agentID, expectedRevision string) error {
+	if err := validateID(agentID); err != nil {
+		return fmt.Errorf("invalid agent id: %w", err)
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	file := filepath.Join(r.workspacesDir, workspaceID+".json")
+	file := filepath.Join(r.agentsDir, agentID+".json")
 	if err := checkMessagePresetRevision(file, expectedRevision); err != nil {
 		return err
 	}
@@ -190,17 +190,17 @@ func (r *fileMessagePresetRepo) DeleteWorkspace(workspaceID, expectedRevision st
 	return nil
 }
 
-func (r *fileMessagePresetRepo) RebindWorkspace(sourceID, targetID, expectedRevision string, config *model.MessagePresetConfig) error {
+func (r *fileMessagePresetRepo) RebindAgent(sourceID, targetID, expectedRevision string, config *model.MessagePresetConfig) error {
 	if err := validateID(sourceID); err != nil {
-		return fmt.Errorf("invalid source workspace id: %w", err)
+		return fmt.Errorf("invalid source agent id: %w", err)
 	}
 	if err := validateID(targetID); err != nil {
-		return fmt.Errorf("invalid target workspace id: %w", err)
+		return fmt.Errorf("invalid target agent id: %w", err)
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	sourceFile := filepath.Join(r.workspacesDir, sourceID+".json")
-	targetFile := filepath.Join(r.workspacesDir, targetID+".json")
+	sourceFile := filepath.Join(r.agentsDir, sourceID+".json")
+	targetFile := filepath.Join(r.agentsDir, targetID+".json")
 	if err := checkMessagePresetRevision(sourceFile, expectedRevision); err != nil {
 		return err
 	}
@@ -209,7 +209,7 @@ func (r *fileMessagePresetRepo) RebindWorkspace(sourceID, targetID, expectedRevi
 		return err
 	}
 	if target.Revision != missingMessagePresetRevision {
-		return fmt.Errorf("%w: target workspace %q already has message presets in %s", ErrMessagePresetConflict, targetID, targetFile)
+		return fmt.Errorf("%w: target agent %q already has message presets in %s", ErrMessagePresetConflict, targetID, targetFile)
 	}
 	raw, err := marshalMessagePresetConfig(targetFile, config)
 	if err != nil {

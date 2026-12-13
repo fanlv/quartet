@@ -23,9 +23,10 @@ var agentErrorMappings = []httputil.ErrorMapping{
 func (h *Handler) AgentList(_ context.Context, c *app.RequestContext) {
 	principal, _ := CurrentPrincipal(c)
 	if !h.authService.HasPermission(principal, auth.PermissionConfigRead) &&
+		!h.authService.HasPermission(principal, auth.PermissionAgentRead) &&
 		!h.authService.HasPermission(principal, auth.PermissionJobExecute) &&
 		!h.authService.HasPermission(principal, auth.PermissionWorkflowRead) {
-		c.JSON(http.StatusForbidden, httputil.ErrResponse{Code: -1, Msg: "Agent list requires configuration, task execution, or workflow access"})
+		c.JSON(http.StatusForbidden, httputil.ErrResponse{Code: -1, Msg: "Agent list requires Agent, configuration, task execution, or workflow access"})
 		return
 	}
 	h.writeAgentList(c)
@@ -37,9 +38,9 @@ func (h *Handler) writeAgentList(c *app.RequestContext) {
 	if !h.authService.HasPermission(principal, auth.PermissionConfigRead) {
 		warnings = nil
 	}
-	infos := make([]model.WorkspaceInfo, 0, len(entries))
+	infos := make([]model.AgentSummary, 0, len(entries))
 	for _, entry := range entries {
-		infos = append(infos, toWorkspaceInfo(entry.Workspace()))
+		infos = append(infos, entry.Summary())
 	}
 	c.JSON(http.StatusOK, model.ListAgentsResponse{Agents: infos, Warnings: warnings})
 }
@@ -60,8 +61,8 @@ func (h *Handler) writeAgentSettings(c *app.RequestContext, entry agent.Entry) {
 		return
 	}
 	c.JSON(http.StatusOK, model.AgentSettingsResponse{
-		WorkspaceInfo: toWorkspaceInfo(entry.Workspace()),
-		Instructions:  instructions,
+		AgentSummary: entry.Summary(),
+		Instructions: instructions,
 	})
 }
 
@@ -112,7 +113,7 @@ func (h *Handler) saveAgent(ctx context.Context, c *app.RequestContext, id strin
 			return
 		}
 		defer release()
-		if err := h.validateWorkspaceDefaults(ctx, provider, modelID); err != nil {
+		if err := h.validateAgentDefaults(ctx, provider, modelID); err != nil {
 			httputil.BadRequest(c, err.Error())
 			return
 		}
@@ -140,8 +141,16 @@ func (h *Handler) AgentDelete(_ context.Context, c *app.RequestContext) {
 	c.JSON(http.StatusOK, map[string]any{"code": 0, "status": "ok"})
 }
 
+func (h *Handler) AgentSetMain(_ context.Context, c *app.RequestContext) {
+	if err := h.agents.SetMain(c.Param("id")); err != nil {
+		httputil.MapError(c, err, agentErrorMappings)
+		return
+	}
+	h.writeAgentList(c)
+}
+
 func (h *Handler) AgentFavorite(_ context.Context, c *app.RequestContext) {
-	var req model.UpdateWorkspaceFavoriteRequest
+	var req model.UpdateAgentFavoriteRequest
 	if err := c.BindJSON(&req); err != nil {
 		httputil.BadRequest(c, err.Error())
 		return
@@ -179,6 +188,7 @@ func (h *Handler) AgentRegenerateColors(_ context.Context, c *app.RequestContext
 func (h *Handler) AgentAvatar(_ context.Context, c *app.RequestContext) {
 	principal, _ := CurrentPrincipal(c)
 	if !h.authService.HasPermission(principal, auth.PermissionJobRead) &&
+		!h.authService.HasPermission(principal, auth.PermissionAgentRead) &&
 		!h.authService.HasPermission(principal, auth.PermissionConfigRead) &&
 		!h.authService.HasPermission(principal, auth.PermissionWorkflowRead) {
 		c.JSON(http.StatusForbidden, httputil.ErrResponse{Code: -1, Msg: "Agent avatar requires access to tasks, configuration, or workflows"})

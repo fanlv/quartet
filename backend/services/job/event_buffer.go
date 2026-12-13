@@ -20,10 +20,12 @@ var ErrSeqGone = errors.New("event buffer: requested sequence has been garbage-c
 // RUN_STARTED to RUN_FINISHED / RUN_ERROR; while open, all
 // non-boundary events published belong to it.
 type roundInfo struct {
-	id       string
-	startSeq uint64
-	endSeq   uint64 // 0 while open
-	closed   bool
+	id        string
+	startSeq  uint64
+	endSeq    uint64 // 0 while open
+	closed    bool
+	sessionID string
+	startedAt int64
 }
 
 type bufferedEvent struct {
@@ -142,7 +144,10 @@ func (b *jobEventBuffer) appendClassified(event any, cls eventClassification) ui
 		// need to be human-readable.
 		roundID = roundIDFor(seq)
 		b.openRoundID = roundID
-		b.rounds[roundID] = &roundInfo{id: roundID, startSeq: seq}
+		start := event.(*model.RunStartedEvent)
+		b.rounds[roundID] = &roundInfo{
+			id: roundID, startSeq: seq, sessionID: start.SessionID, startedAt: start.Timestamp,
+		}
 		b.roundOrder = append(b.roundOrder, roundID)
 	}
 
@@ -227,9 +232,6 @@ func classifyEvent(event any) eventClassification {
 	case *model.JobFailedEvent:
 		return eventClassification{typ: ev.Type, known: true, classB: true, isTerminal: true}
 	case *model.CustomEvent:
-		// CustomEvent currently only carries token_usage and
-		// job_title_updated. Treat as B-class either way; both have
-		// their truth in job.json.
 		return eventClassification{typ: ev.Type, known: true, classB: true}
 
 	default:
@@ -291,6 +293,15 @@ func (b *jobEventBuffer) HasOpenRound() bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.openRoundID != ""
+}
+
+func (b *jobEventBuffer) openRoundSession() (string, int64) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if round := b.rounds[b.openRoundID]; round != nil && !b.terminal && !b.closed {
+		return round.sessionID, round.startedAt
+	}
+	return "", 0
 }
 
 // ResumeGC flips a previously terminal buffer back into "GC active" mode.

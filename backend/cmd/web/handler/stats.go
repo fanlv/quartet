@@ -26,16 +26,16 @@ func (h *Handler) StatsSystem(ctx context.Context, c *app.RequestContext) {
 }
 
 // statsResponse is the JSON shape returned by GET /api/v1/stats/usage.
-// Mirrors usagestats.UsageReport but enriches Workspace / Model rows and
+// Mirrors usagestats.UsageReport but enriches Agent / Model rows and
 // daily model buckets with human-readable labels while keeping model ids as
 // stable aggregation keys so the UI can render them directly without merging
 // same-display-name models.
 type statsResponse struct {
-	Range       statsRange                 `json:"range"`
-	ByWorkspace []statsWorkspaceRow        `json:"byWorkspace"`
-	ByModel     []statsModelRow            `json:"byModel"`
-	ByTool      []usagestats.ToolAggregate `json:"byTool"`
-	Daily       []statsDailyRow            `json:"daily"`
+	Range   statsRange                 `json:"range"`
+	ByAgent []statsAgentRow            `json:"byAgent"`
+	ByModel []statsModelRow            `json:"byModel"`
+	ByTool  []usagestats.ToolAggregate `json:"byTool"`
+	Daily   []statsDailyRow            `json:"daily"`
 	// Previous holds the equal-length preceding period's KPI totals so the
 	// frontend can render period-over-period deltas on the overview cards.
 	// Only populated when the caller passes compare=1 and the range is not
@@ -46,14 +46,14 @@ type statsResponse struct {
 	Error           string                                 `json:"error,omitempty"`
 	Dashboard       *usagestats.UsageDashboard             `json:"dashboard,omitempty"`
 	Activity        *usagestats.ActivityReport             `json:"activity,omitempty"`
-	Workspaces      []statsWorkspaceOption                 `json:"workspaces,omitempty"`
+	Agents          []statsAgentOption                     `json:"agents,omitempty"`
 	AIProviderIDs   []string                               `json:"aiProviderIds,omitempty"`
 	AIProviders     map[string]model.AIProviderDisplayInfo `json:"aiProviders,omitempty"`
 	AIProviderError string                                 `json:"aiProviderError,omitempty"`
 	ComparisonError string                                 `json:"comparisonError,omitempty"`
 }
 
-type statsWorkspaceOption struct {
+type statsAgentOption struct {
 	ID    string `json:"id"`
 	Title string `json:"title"`
 }
@@ -62,13 +62,13 @@ type statsWorkspaceOption struct {
 // cards' deltas. It carries only the six headline metrics, never the full
 // breakdown sections, to keep the response small.
 type statsKPITotals struct {
-	TotalMs        int64    `json:"totalMs"`
-	TurnCount      int      `json:"turnCount"`
-	ToolCallCount  int      `json:"toolCallCount"`
-	TokensTotal    int      `json:"tokensTotal"`
-	CacheHitRate   *float64 `json:"cacheHitRate"`
-	WorkspaceCount int      `json:"workspaceCount"`
-	Partial        bool     `json:"partial,omitempty"`
+	TotalMs       int64    `json:"totalMs"`
+	TurnCount     int      `json:"turnCount"`
+	ToolCallCount int      `json:"toolCallCount"`
+	TokensTotal   int      `json:"tokensTotal"`
+	CacheHitRate  *float64 `json:"cacheHitRate"`
+	AgentCount    int      `json:"agentCount"`
+	Partial       bool     `json:"partial,omitempty"`
 }
 
 // statsRange echoes the inclusive date range that was actually used to
@@ -80,10 +80,10 @@ type statsRange struct {
 	To   string `json:"to"`
 }
 
-type statsWorkspaceRow struct {
-	WorkspaceID   string `json:"workspaceId"`
-	WorkspaceName string `json:"workspaceName"`
-	Deleted       bool   `json:"deleted,omitempty"`
+type statsAgentRow struct {
+	AgentID   string `json:"agentId"`
+	AgentName string `json:"agentName"`
+	Deleted   bool   `json:"deleted,omitempty"`
 	usagestats.SectionTotals
 }
 
@@ -154,21 +154,21 @@ func (h *Handler) StatsUsage(ctx context.Context, c *app.RequestContext) {
 		// Should not happen — the service is wired in NewHandler. Return
 		// an empty report rather than 500 so the UI stays usable.
 		c.JSON(http.StatusOK, statsResponse{
-			Range:       statsRange{From: dateOrEmpty(from), To: dateOrEmpty(to)},
-			ByWorkspace: []statsWorkspaceRow{},
-			ByModel:     []statsModelRow{},
-			ByTool:      []usagestats.ToolAggregate{},
-			Daily:       []statsDailyRow{},
-			Note:        noteText,
+			Range:   statsRange{From: dateOrEmpty(from), To: dateOrEmpty(to)},
+			ByAgent: []statsAgentRow{},
+			ByModel: []statsModelRow{},
+			ByTool:  []usagestats.ToolAggregate{},
+			Daily:   []statsDailyRow{},
+			Note:    noteText,
 		})
 		return
 	}
 
-	workspaceID := strings.TrimSpace(string(c.Query("workspaceId")))
+	agentID := strings.TrimSpace(string(c.Query("agentId")))
 	pastDay := string(c.Query("hours")) == "24"
 	if string(c.Query("activity")) == "1" {
 		query := usagestats.ActivityQuery{
-			From: from, To: to, WorkspaceID: workspaceID,
+			From: from, To: to, AgentID: agentID,
 			AIProviderID: strings.TrimSpace(string(c.Query("aiProviderId"))), Hourly: pastDay,
 		}
 		if pastDay {
@@ -179,14 +179,14 @@ func (h *Handler) StatsUsage(ctx context.Context, c *app.RequestContext) {
 		return
 	}
 	if string(c.Query("dashboard")) == "1" {
-		h.statsUsageDashboard(ctx, c, from, to, workspaceID, pastDay)
+		h.statsUsageDashboard(ctx, c, from, to, agentID, pastDay)
 		return
 	}
 
 	getUsage := h.usageStats.GetUsage
-	if workspaceID != "" {
+	if agentID != "" {
 		getUsage = func(from, to time.Time) (usagestats.UsageReport, error) {
-			return h.usageStats.GetUsageForWorkspaces(from, to, []string{workspaceID})
+			return h.usageStats.GetUsageForAgents(from, to, []string{agentID})
 		}
 	}
 	report, err := getUsage(from, to)
@@ -196,7 +196,7 @@ func (h *Handler) StatsUsage(ctx context.Context, c *app.RequestContext) {
 		Daily:  h.enrichDailyRows(report.Daily),
 		Note:   noteText,
 	}
-	resp.ByWorkspace = h.enrichWorkspaceRows(report.ByWorkspace)
+	resp.ByAgent = h.enrichAgentRows(report.ByAgent)
 	resp.ByModel = h.enrichModelRows(report.ByModel)
 	if err != nil {
 		resp.Failed = true
@@ -233,7 +233,7 @@ func (h *Handler) statsUsageActivity(ctx context.Context, c *app.RequestContext,
 	report, err := h.usageStats.GetActivity(ctx, query)
 	resp := statsResponse{
 		Range: statsRange{From: report.From, To: report.To}, Activity: &report,
-		ByWorkspace: h.enrichWorkspaceRows(report.ByWorkspace), ByModel: h.enrichModelRows(report.ByModel),
+		ByAgent: h.enrichAgentRows(report.ByAgent), ByModel: h.enrichModelRows(report.ByModel),
 		ByTool: ensureToolRows(report.ByTool), Daily: []statsDailyRow{}, Note: noteText,
 		AIProviderError: report.AttributionError,
 	}
@@ -256,16 +256,16 @@ func (h *Handler) statsUsageActivity(ctx context.Context, c *app.RequestContext,
 	for id := range report.AIProviderIDs {
 		resp.AIProviderIDs = append(resp.AIProviderIDs, id)
 	}
-	h.enrichStatsScopes(ctx, &resp, report.Workspaces)
+	h.enrichStatsScopes(ctx, &resp, report.Agents)
 	c.Header("Cache-Control", "no-store")
 	c.JSON(http.StatusOK, resp)
 }
 
-func (h *Handler) statsUsageDashboard(ctx context.Context, c *app.RequestContext, from, to time.Time, workspaceID string, pastDay bool) {
-	dashboard, err := h.usageStats.GetDashboard(ctx, from, to, workspaceID, pastDay)
+func (h *Handler) statsUsageDashboard(ctx context.Context, c *app.RequestContext, from, to time.Time, agentID string, pastDay bool) {
+	dashboard, err := h.usageStats.GetDashboard(ctx, from, to, agentID, pastDay)
 	resp := statsResponse{
 		Range: statsRange{From: dashboard.From, To: dashboard.To}, Dashboard: &dashboard,
-		ByWorkspace: []statsWorkspaceRow{}, ByModel: []statsModelRow{},
+		ByAgent: []statsAgentRow{}, ByModel: []statsModelRow{},
 		ByTool: []usagestats.ToolAggregate{}, Daily: []statsDailyRow{},
 	}
 	if err != nil {
@@ -276,27 +276,27 @@ func (h *Handler) statsUsageDashboard(ctx context.Context, c *app.RequestContext
 			resp.AIProviderIDs = append(resp.AIProviderIDs, id)
 		}
 	}
-	h.enrichStatsScopes(ctx, &resp, dashboard.Workspaces)
+	h.enrichStatsScopes(ctx, &resp, dashboard.Agents)
 	c.Header("Cache-Control", "no-store")
 	c.JSON(http.StatusOK, resp)
 }
 
-func (h *Handler) enrichStatsScopes(ctx context.Context, resp *statsResponse, workspaces map[string]string) {
-	if h.workspaceService != nil {
-		for _, workspace := range h.workspaceService.List() {
-			if workspace != nil {
-				workspaces[workspace.ID] = workspace.Title
+func (h *Handler) enrichStatsScopes(ctx context.Context, resp *statsResponse, agents map[string]string) {
+	if h.agentService != nil {
+		for _, agent := range h.agentService.Summaries() {
+			if agent != nil {
+				agents[agent.ID] = agent.Title
 			}
 		}
 	}
-	for id, title := range workspaces {
+	for id, title := range agents {
 		if title == "" {
 			title = id
 		}
-		resp.Workspaces = append(resp.Workspaces, statsWorkspaceOption{ID: id, Title: title})
+		resp.Agents = append(resp.Agents, statsAgentOption{ID: id, Title: title})
 	}
-	sort.Slice(resp.Workspaces, func(i, j int) bool {
-		a, b := resp.Workspaces[i], resp.Workspaces[j]
+	sort.Slice(resp.Agents, func(i, j int) bool {
+		a, b := resp.Agents[i], resp.Agents[j]
 		if a.Title != b.Title {
 			return a.Title < b.Title
 		}
@@ -317,13 +317,13 @@ func (h *Handler) enrichStatsScopes(ctx context.Context, resp *statsResponse, wo
 }
 
 // kpiTotals folds a usage report down to the six headline metrics shown on
-// the overview cards. WorkspaceCount is the number of workspaces that had any
-// activity in the window, including historical workspaces that no longer have
+// the overview cards. AgentCount is the number of agents that had any
+// activity in the window, including historical agents that no longer have
 // metadata on this machine.
 func kpiTotals(report usagestats.UsageReport) *statsKPITotals {
-	out := &statsKPITotals{WorkspaceCount: len(report.ByWorkspace)}
+	out := &statsKPITotals{AgentCount: len(report.ByAgent)}
 	var tokens usagestats.TokenTotals
-	for _, ws := range report.ByWorkspace {
+	for _, ws := range report.ByAgent {
 		out.TotalMs += ws.TotalMs
 		out.TurnCount += ws.TurnCount
 		out.ToolCallCount += ws.ToolCallCount
@@ -352,52 +352,52 @@ func statsCacheHitRate(tokens usagestats.TokenTotals) (float64, bool) {
 	return min(1, float64(max(0, tokens.CachedRead))/float64(providerInput)), true
 }
 
-// enrichWorkspaceRows binds a name-aggregated historical row back to the
+// enrichAgentRows binds a name-aggregated historical row back to the
 // current machine when possible. A source ID match is preferred; otherwise a
-// current workspace with the same persisted name is the same logical workspace.
+// current agent with the same persisted name is the same logical agent.
 // Rows that cannot be bound remain visible but are marked deleted so the UI does
 // not offer a broken jump target.
-func (h *Handler) enrichWorkspaceRows(rows []usagestats.WorkspaceAggregate) []statsWorkspaceRow {
+func (h *Handler) enrichAgentRows(rows []usagestats.AgentAggregate) []statsAgentRow {
 	if len(rows) == 0 {
-		return []statsWorkspaceRow{}
+		return []statsAgentRow{}
 	}
-	out := make([]statsWorkspaceRow, 0, len(rows))
+	out := make([]statsAgentRow, 0, len(rows))
 	for _, row := range rows {
-		entry := statsWorkspaceRow{
-			WorkspaceID:   row.WorkspaceID,
-			WorkspaceName: row.WorkspaceName,
+		entry := statsAgentRow{
+			AgentID:       row.AgentID,
+			AgentName:     row.AgentName,
 			SectionTotals: row.SectionTotals,
 		}
 		bound := false
-		if h.workspaceService != nil {
-			workspaceIDs := row.WorkspaceIDs
-			if len(workspaceIDs) == 0 && row.WorkspaceID != "" {
-				workspaceIDs = []string{row.WorkspaceID}
+		if h.agentService != nil {
+			agentIDs := row.AgentIDs
+			if len(agentIDs) == 0 && row.AgentID != "" {
+				agentIDs = []string{row.AgentID}
 			}
-			for _, workspaceID := range workspaceIDs {
-				if ws, ok := h.workspaceService.Get(workspaceID); ok && ws != nil {
-					entry.WorkspaceID = ws.ID
-					if entry.WorkspaceName == "" {
-						entry.WorkspaceName = ws.Title
+			for _, agentID := range agentIDs {
+				if ws, ok := h.agentService.Find(agentID); ok && ws != nil {
+					entry.AgentID = ws.ID
+					if entry.AgentName == "" {
+						entry.AgentName = ws.Title
 					}
 					bound = true
 					break
 				}
 			}
-			if !bound && entry.WorkspaceName != "" {
-				for _, ws := range h.workspaceService.List() {
-					if ws != nil && strings.TrimSpace(ws.Title) == entry.WorkspaceName {
-						entry.WorkspaceID = ws.ID
+			if !bound && entry.AgentName != "" {
+				for _, ws := range h.agentService.Summaries() {
+					if ws != nil && strings.TrimSpace(ws.Title) == entry.AgentName {
+						entry.AgentID = ws.ID
 						bound = true
 						break
 					}
 				}
 			}
 		}
-		if entry.WorkspaceName == "" {
-			entry.WorkspaceName = row.WorkspaceID
+		if entry.AgentName == "" {
+			entry.AgentName = row.AgentID
 		}
-		entry.Deleted = h.workspaceService != nil && !bound
+		entry.Deleted = h.agentService != nil && !bound
 		out = append(out, entry)
 	}
 	return out

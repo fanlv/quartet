@@ -74,7 +74,25 @@ export function ImageViewer({ src, alt, onClose }: ImageViewerProps) {
   const [position, setPosition] = useState<Point>({ x: 0, y: 0 });
   const [dragging, setDragging] = useState(false);
   const [loadError, setLoadError] = useState(false);
+  const [errorDetails, setErrorDetails] = useState('');
   const name = useMemo(() => imageName(src, alt), [src, alt]);
+
+  useEffect(() => {
+    if (!loadError || !/^\/api\/v1\/(?:public\/)?serve-file\?/.test(src)) return;
+    const controller = new AbortController();
+    // The image element reports decoding errors but does not expose the server response.
+    void fetch(src, { signal: controller.signal }).then(async response => {
+      if (response.ok) {
+        await response.body?.cancel();
+        return;
+      }
+      const body = await response.text();
+      setErrorDetails(`GET ${response.url || src}\nHTTP ${response.status} ${response.statusText}\n\n${body}`);
+    }).catch(error => {
+      if (!controller.signal.aborted) setErrorDetails(`GET ${src}\n\n${String(error)}`);
+    });
+    return () => controller.abort();
+  }, [loadError, src]);
 
   const commitScale = useCallback((nextScale: number) => {
     const clamped = clamp(nextScale, MIN_SCALE, MAX_SCALE);
@@ -335,7 +353,7 @@ export function ImageViewer({ src, alt, onClose }: ImageViewerProps) {
       >
         {loadError ? (
           <div className="image-viewer-error" role="alert">
-            {t('chat.imageViewer.loadFailed', { error: src })}
+            {t('chat.imageViewer.loadFailed', { error: errorDetails || src })}
           </div>
         ) : (
           <img

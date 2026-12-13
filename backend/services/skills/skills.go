@@ -20,9 +20,9 @@ import (
 //
 // Global skills live under the user's home directory and are shared by every
 // AI Provider run. Project skills live under one directory — and the only directory
-// that matters is the workspace an AI Provider actually runs in, because ACP AI Providers
-// are spawned with the workspace workdir as their cwd. Dir must therefore be a
-// workspace workdir for project scope; the backend process cwd is never used
+// that matters is the agent an AI Provider actually runs in, because ACP AI Providers
+// are spawned with the agent workdir as their cwd. Dir must therefore be a
+// agent workdir for project scope; the backend process cwd is never used
 // as an implicit fallback.
 type Scope struct {
 	Global bool
@@ -31,7 +31,7 @@ type Scope struct {
 
 func (sc Scope) valid() error {
 	if !sc.Global && strings.TrimSpace(sc.Dir) == "" {
-		return fmt.Errorf("project-scope skill operations require a workspace directory")
+		return fmt.Errorf("project-scope skill operations require a agent directory")
 	}
 	return nil
 }
@@ -93,7 +93,7 @@ type Service struct {
 func NewService(ctx context.Context) *Service {
 	s := &Service{ctx: ctx, caches: make(map[string]*scopeCache)}
 	// Only the global scope can be warmed at boot: project scopes are keyed on
-	// a workspace directory that is not known until a request names one.
+	// a agent directory that is not known until a request names one.
 	s.refreshAsync(Scope{Global: true})
 	return s
 }

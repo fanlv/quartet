@@ -15,17 +15,17 @@ import (
 const (
 	localMemoryEnvVar = "LOCAL_MEMORY"
 
-	quartetDir        = "quartet"
-	quartetConfigDir  = "config"
-	quartetDataDir    = "data"
-	varDir            = "var"
-	stateDir          = "state"
-	cacheDir          = "cache"
-	tmpDir            = "tmp"
-	metaDir           = ".meta"
-	jobsDir           = "jobs"
-	sessionsDir       = "sessions"
-	workspacesDir     = "workspaces"
+	quartetDir       = "quartet"
+	quartetConfigDir = "config"
+	quartetDataDir   = "data"
+	varDir           = "var"
+	stateDir         = "state"
+	cacheDir         = "cache"
+	tmpDir           = "tmp"
+	metaDir          = ".meta"
+	jobsDir          = "jobs"
+	sessionsDir      = "sessions"
+
 	graphWorkflowsDir = "graph-workflows"
 	graphRunDir       = "graph_run"
 
@@ -51,9 +51,6 @@ const (
 
 	// jobMetaFile is the filename for job metadata
 	jobMetaFile = "job.json"
-
-	// workspaceMetaFile is the filename for workspace metadata
-	workspaceMetaFile = "workspace.json"
 
 	graphRunFile          = "run.json"
 	graphRunInstancesFile = "instances.json"
@@ -399,67 +396,67 @@ func GlobalMessagePresetsFile() (string, error) {
 	return filepath.Join(dir, "global.json"), nil
 }
 
-func WorkspaceMessagePresetsDir() (string, error) {
+func AgentMessagePresetsDir() (string, error) {
 	dir, err := MessagePresetsDir()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(dir, "workspaces"), nil
+	return filepath.Join(dir, "agents"), nil
 }
 
-func WorkspaceMessagePresetsFile(workspaceID string) (string, error) {
-	dir, err := WorkspaceMessagePresetsDir()
+func AgentMessagePresetsFile(agentID string) (string, error) {
+	dir, err := AgentMessagePresetsDir()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(dir, workspaceID+".json"), nil
+	return filepath.Join(dir, agentID+".json"), nil
 }
 
 // GraphRunDir returns the runtime artifact directory for a GraphRun bound to a
-// Job: {LOCAL_MEMORY}/quartet/data/workspaces/{wsID}/jobs/{jobID}/graph_run/.
+// Job: {LOCAL_MEMORY}/quartet/data/jobs/{jobID}/graph_run/.
 // The run data lives with the Job, not in the global AI Provider directory.
-func GraphRunDir(wsID, jobID string) string {
-	return filepath.Join(LocalJobDirInWorkspace(wsID, jobID), graphRunDir)
+func GraphRunDir(jobID string) string {
+	return filepath.Join(LocalJobDir(jobID), graphRunDir)
 }
 
 // GraphRunFile returns the persisted GraphRun metadata and baseline snapshot.
-func GraphRunFile(wsID, jobID string) string {
-	return filepath.Join(GraphRunDir(wsID, jobID), graphRunFile)
+func GraphRunFile(jobID string) string {
+	return filepath.Join(GraphRunDir(jobID), graphRunFile)
 }
 
 // GraphRunInstancesFile returns the instance-state snapshot file for a run.
-func GraphRunInstancesFile(wsID, jobID string) string {
-	return filepath.Join(GraphRunDir(wsID, jobID), graphRunInstancesFile)
+func GraphRunInstancesFile(jobID string) string {
+	return filepath.Join(GraphRunDir(jobID), graphRunInstancesFile)
 }
 
 // GraphRunEdgesFile returns the edge-state snapshot file for a run.
-func GraphRunEdgesFile(wsID, jobID string) string {
-	return filepath.Join(GraphRunDir(wsID, jobID), graphRunEdgesFile)
+func GraphRunEdgesFile(jobID string) string {
+	return filepath.Join(GraphRunDir(jobID), graphRunEdgesFile)
 }
 
 // GraphRunVariablesFile returns the visible-variable snapshot file for a run.
-func GraphRunVariablesFile(wsID, jobID string) string {
-	return filepath.Join(GraphRunDir(wsID, jobID), graphRunVariablesFile)
+func GraphRunVariablesFile(jobID string) string {
+	return filepath.Join(GraphRunDir(jobID), graphRunVariablesFile)
 }
 
 // GraphRunSessionLineageFile returns the session-lineage snapshot file for a run.
-func GraphRunSessionLineageFile(wsID, jobID string) string {
-	return filepath.Join(GraphRunDir(wsID, jobID), graphRunLineageFile)
+func GraphRunSessionLineageFile(jobID string) string {
+	return filepath.Join(GraphRunDir(jobID), graphRunLineageFile)
 }
 
 // GraphRunProgressFile returns the progress snapshot file for a run.
-func GraphRunProgressFile(wsID, jobID string) string {
-	return filepath.Join(GraphRunDir(wsID, jobID), graphRunProgressFile)
+func GraphRunProgressFile(jobID string) string {
+	return filepath.Join(GraphRunDir(jobID), graphRunProgressFile)
 }
 
 // GraphRunResumeFile returns the resume snapshot file for a run.
-func GraphRunResumeFile(wsID, jobID string) string {
-	return filepath.Join(GraphRunDir(wsID, jobID), graphRunResumeFile)
+func GraphRunResumeFile(jobID string) string {
+	return filepath.Join(GraphRunDir(jobID), graphRunResumeFile)
 }
 
 // GraphRunEventsFile returns the append-only event log file for a run.
-func GraphRunEventsFile(wsID, jobID string) string {
-	return filepath.Join(GraphRunDir(wsID, jobID), graphRunEventsFile)
+func GraphRunEventsFile(jobID string) string {
+	return filepath.Join(GraphRunDir(jobID), graphRunEventsFile)
 }
 
 // ShellTempDir returns {LOCAL_MEMORY}/var/quartet/tmp/shell/, the process-owned
@@ -555,59 +552,27 @@ func IMMediaCacheDir() (string, error) {
 	return filepath.Join(dir, "im-media"), nil
 }
 
-// LocalJobsDirInWorkspace returns {LOCAL_MEMORY}/quartet/data/workspaces/{wsID}/jobs/.
-func LocalJobsDirInWorkspace(wsID string) string {
-	return filepath.Join(LocalWorkspaceDir(wsID), jobsDir)
-}
-
-// LocalJobDirInWorkspace returns {LOCAL_MEMORY}/quartet/data/workspaces/{wsID}/jobs/{jobID}.
-func LocalJobDirInWorkspace(wsID, jobID string) string {
-	return filepath.Join(LocalJobsDirInWorkspace(wsID), jobID)
-}
-
-// LocalSessionsDirInWorkspaceJob returns {LOCAL_MEMORY}/quartet/data/workspaces/{wsID}/jobs/{jobID}/sessions/.
-func LocalSessionsDirInWorkspaceJob(wsID, jobID string) string {
-	return filepath.Join(LocalJobDirInWorkspace(wsID, jobID), sessionsDir)
-}
-
-// LocalSessionDirInWorkspaceJob returns {LOCAL_MEMORY}/quartet/data/workspaces/{wsID}/jobs/{jobID}/sessions/{sessionID}.
-func LocalSessionDirInWorkspaceJob(wsID, jobID, sessionID string) string {
-	return filepath.Join(LocalJobDirInWorkspace(wsID, jobID), sessionsDir, sessionID)
-}
-
-// LocalWorkspacesDir returns {LOCAL_MEMORY}/quartet/data/workspaces/. Panics if the env
-// var is not set — the previous behaviour (falling back to the relative path
-// "workspaces") created data directories in whatever CWD the process happened
-// to have, which routinely caused data to silently land outside LOCAL_MEMORY.
-// Every binary that needs workspace I/O already validates LOCAL_MEMORY at
-// startup, so reaching this path without the env var set is a programming
-// bug. Panic (rather than log.Fatalf) runs deferred cleanup and yields a
-// stack trace so the buggy caller is obvious.
-func LocalWorkspacesDir() string {
+// LocalJobsDir contains the durable records of all Jobs on this backend.
+func LocalJobsDir() string {
 	dir, err := QuartetDataDir()
 	if err != nil {
-		panic(fmt.Sprintf("cannot resolve workspaces dir: %v", err))
+		panic(fmt.Sprintf("cannot resolve Jobs directory: %v", err))
 	}
-	return filepath.Join(dir, workspacesDir)
+	return filepath.Join(dir, jobsDir)
 }
 
-// LocalWorkspaceDir returns {LOCAL_MEMORY}/quartet/data/workspaces/{id}.
-func LocalWorkspaceDir(id string) string {
-	return filepath.Join(LocalWorkspacesDir(), id)
+func LocalJobDir(jobID string) string {
+	return filepath.Join(LocalJobsDir(), jobID)
 }
 
-// WorkspaceMetaDir returns {wsDir}/.meta/.
-func WorkspaceMetaDir(wsDir string) string {
-	return filepath.Join(wsDir, metaDir)
+func LocalSessionsDir(jobID string) string {
+	return filepath.Join(LocalJobDir(jobID), sessionsDir)
 }
 
-// WorkspaceMetaFilePath returns the workspace.json file path within a workspace directory
-func WorkspaceMetaFilePath(wsDir string) string {
-	return filepath.Join(wsDir, metaDir, workspaceMetaFile)
+func LocalSessionDir(jobID, sessionID string) string {
+	return filepath.Join(LocalSessionsDir(jobID), sessionID)
 }
 
-// IMJobMappingDir returns {LOCAL_MEMORY}/quartet/data/im/mappings/, the
-// persistent IM mapping directory.
 func IMJobMappingDir() string {
 	dir, err := QuartetDataDir()
 	if err != nil {

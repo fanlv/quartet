@@ -1088,16 +1088,15 @@ private func proxyFact(_ title: String, value: String, monospaced: Bool = false)
     .accessibilityElement(children: .combine)
 }
 
+@MainActor
 private func proxyField<Field: View>(_ title: String, @ViewBuilder field: () -> Field) -> some View {
-    VStack(alignment: .leading, spacing: 3) {
+    VStack(alignment: .leading, spacing: 6) {
         aiProviderSettingsFieldLabel(title)
             .accessibilityHidden(true)
         field()
             .textFieldStyle(.plain)
             .font(.quartet(.control))
-            .padding(.horizontal, 10)
-            .frame(minHeight: 44)
-            .background(QuartetTheme.elevated, in: RoundedRectangle(cornerRadius: 8))
+            .quartetSettingsField()
     }
 }
 

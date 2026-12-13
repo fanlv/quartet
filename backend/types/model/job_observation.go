@@ -2,7 +2,7 @@ package model
 
 // JobObservationResponse is a lightweight, global Job projection for clients
 // that watch lifecycle transitions. ActiveJobs is a complete current snapshot
-// across workspaces; Changes is a stable, cursor-ordered page of mutations.
+// across agents; Changes is a stable, cursor-ordered page of mutations.
 // Reset tells a client to establish a fresh baseline instead of replaying the
 // returned state as historical notifications.
 type JobObservationResponse struct {

@@ -3,22 +3,22 @@ package command
 import (
 	"testing"
 
+	"github.com/fanlv/quartet/backend/services/agent"
 	"github.com/fanlv/quartet/backend/services/job"
-	"github.com/fanlv/quartet/backend/services/workspace"
 	"github.com/fanlv/quartet/backend/types/model"
 )
 
 // ---- minimal fakes (embed the interfaces; only the methods the command layer
 // actually calls are overridden) ----
 
-type fakeWorkspaceService struct {
-	workspace.Service
-	list []*model.Workspace
+type fakeAgentService struct {
+	agent.Catalog
+	list []*model.AgentSummary
 }
 
-func (f *fakeWorkspaceService) List() []*model.Workspace { return f.list }
+func (f *fakeAgentService) Summaries() []*model.AgentSummary { return f.list }
 
-func (f *fakeWorkspaceService) Get(id string) (*model.Workspace, bool) {
+func (f *fakeAgentService) Find(id string) (*model.AgentSummary, bool) {
 	for _, ws := range f.list {
 		if ws.ID == id {
 			return ws, true
@@ -33,10 +33,10 @@ type fakeJobService struct {
 	jobs map[string]*model.Job
 }
 
-func (f *fakeJobService) ListByWorkspacePaged(wsID, _ string, limit int, _ bool) ([]model.JobSummary, string, bool, int64) {
+func (f *fakeJobService) ListByAgentPaged(wsID, _ string, limit int, _ bool) ([]model.JobSummary, string, bool, int64) {
 	var out []model.JobSummary
 	for _, s := range f.sums {
-		if s.WorkspaceID != wsID {
+		if s.AgentID != wsID {
 			continue
 		}
 		out = append(out, s)
@@ -53,23 +53,23 @@ func (f *fakeJobService) Get(jobID string) (*model.Job, bool) {
 }
 
 func newTestExecCtx() *ExecCtx {
-	ws := &fakeWorkspaceService{list: []*model.Workspace{
-		{ID: "ws-1", Title: "默认", Workdir: "/tmp"},
+	ws := &fakeAgentService{list: []*model.AgentSummary{
+		{ID: "agent-1", Title: "默认", Workdir: "/tmp"},
 	}}
 	js := &fakeJobService{
 		sums: []model.JobSummary{
-			{ID: "job-a", Title: "A", WorkspaceID: "ws-1", Status: model.JobStatusCompleted},
-			{ID: "job-b", Title: "B", WorkspaceID: "ws-1", Status: model.JobStatusCompleted},
+			{ID: "job-a", Title: "A", AgentID: "agent-1", Status: model.JobStatusCompleted},
+			{ID: "job-b", Title: "B", AgentID: "agent-1", Status: model.JobStatusCompleted},
 		},
 		jobs: map[string]*model.Job{
-			"job-a": {ID: "job-a", Title: "A", WorkspaceID: "ws-1", Status: model.JobStatusCompleted},
-			"job-b": {ID: "job-b", Title: "B", WorkspaceID: "ws-1", Status: model.JobStatusCompleted},
+			"job-a": {ID: "job-a", Title: "A", AgentID: "agent-1", Status: model.JobStatusCompleted},
+			"job-b": {ID: "job-b", Title: "B", AgentID: "agent-1", Status: model.JobStatusCompleted},
 		},
 	}
 	return &ExecCtx{
-		WorkspaceService:   ws,
-		JobService:         js,
-		CurrentWorkspaceID: "ws-1",
+		AgentService:   ws,
+		JobService:     js,
+		CurrentAgentID: "agent-1",
 	}
 }
 
@@ -104,9 +104,9 @@ func TestParseASCIIControls(t *testing.T) {
 // the AI Provider as a regular message and the user sees nothing.
 
 func TestParseTabSeparator(t *testing.T) {
-	cmd, args := Parse("/workspace\tlist")
-	if cmd != "/workspace" || args != "list" {
-		t.Fatalf("Parse(\"/workspace\\tlist\") = (%q, %q), want (%q, %q)", cmd, args, "/workspace", "list")
+	cmd, args := Parse("/agent\tlist")
+	if cmd != "/agent" || args != "list" {
+		t.Fatalf("Parse(\"/agent\\tlist\") = (%q, %q), want (%q, %q)", cmd, args, "/agent", "list")
 	}
 }
 

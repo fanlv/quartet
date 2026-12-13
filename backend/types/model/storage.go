@@ -24,13 +24,13 @@ type StorageInventory struct {
 
 type StorageOverview struct {
 	StorageInventory
-	Code       int                       `json:"code"`
-	Refreshing bool                      `json:"refreshing"`
-	Error      string                    `json:"error,omitempty"`
-	Workspaces []StorageCleanupWorkspace `json:"workspaces"`
+	Code       int                   `json:"code"`
+	Refreshing bool                  `json:"refreshing"`
+	Error      string                `json:"error,omitempty"`
+	Agents     []StorageCleanupAgent `json:"agents"`
 }
 
-type StorageCleanupWorkspace struct {
+type StorageCleanupAgent struct {
 	ID    string `json:"id"`
 	Title string `json:"title"`
 }
@@ -52,9 +52,9 @@ type StorageCleanupResponse struct {
 }
 
 type StorageHistoryFilter struct {
-	Target      string `json:"target"`
-	WorkspaceID string `json:"workspaceId,omitempty"`
-	BeforeDate  string `json:"beforeDate"`
+	Target     string `json:"target"`
+	AgentID    string `json:"agentId,omitempty"`
+	BeforeDate string `json:"beforeDate"`
 }
 
 type StorageHistoryCleanupRequest struct {

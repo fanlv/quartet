@@ -388,6 +388,10 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 165px), 1fr));
 }
 
+.form-dialog .timer-details {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
 .timer-details dt {
   color: var(--muted);
   font-size: var(--text-caption);

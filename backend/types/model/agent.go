@@ -42,13 +42,13 @@ type AgentSettingsRequest struct {
 }
 
 type AgentSettingsResponse struct {
-	WorkspaceInfo
+	AgentSummary
 	Instructions string `json:"instructions"`
 }
 
 type ListAgentsResponse struct {
-	Agents   []WorkspaceInfo `json:"agents"`
-	Warnings []string        `json:"warnings,omitempty"`
+	Agents   []AgentSummary `json:"agents"`
+	Warnings []string       `json:"warnings,omitempty"`
 }
 
 type JobAgentIdentity struct {

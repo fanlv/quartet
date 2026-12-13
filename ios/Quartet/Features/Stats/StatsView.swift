@@ -7,15 +7,15 @@ struct StatsView: View {
 
     @State private var preset: StatsRangePreset = .thirtyDays
     @State private var mode: StatsDisplayMode = .cost
-    @State private var workspaceMetric: StatsDisplayMode = .turns
-    @State private var workspaceId = ""
+    @State private var agentMetric: StatsDisplayMode = .turns
+    @State private var agentId = ""
     @State private var aiProviderId = ""
     @State private var customFrom = Calendar.current.date(byAdding: .day, value: -29, to: Date()) ?? Date()
     @State private var customTo = Date()
     @State private var controlsPosition = ScrollPosition(idType: String.self)
-    let onOpenWorkspace: (String) -> Void
+    let onOpenAgent: (String) -> Void
 
-    @State private var availableWorkspaces: [UsageDashboardWorkspace] = []
+    @State private var availableAgents: [UsageDashboardAgent] = []
     @State private var knownAIProviders: [String: UsageDashboardAIProvider] = [:]
     @State private var loadedReport: UsageStatsReport?
     @State private var loadedSelection: String?
@@ -28,10 +28,10 @@ struct StatsView: View {
         loadedSelection == selectionKey ? loadedReport : nil
     }
 
-    private var workspaceOptions: [UsageDashboardWorkspace] {
-        availableWorkspaces.isEmpty
-            ? model.workspaces.map { UsageDashboardWorkspace(id: $0.id, title: $0.displayName) }
-            : availableWorkspaces
+    private var agentOptions: [UsageDashboardAgent] {
+        availableAgents.isEmpty
+            ? model.agents.map { UsageDashboardAgent(id: $0.id, title: $0.displayName) }
+            : availableAgents
     }
 
     private var aiProviderOptions: [String] {
@@ -59,13 +59,13 @@ struct StatsView: View {
                             showIcons: model.can("ai-provider.read")
                         )
                     } else if let activity = report.activity {
-                        if report.byWorkspace.isEmpty, activity.partial != true {
+                        if report.byAgent.isEmpty, activity.partial != true {
                             emptyState
                         } else {
                             StatsActivityDashboard(
                                 report: report, activity: activity, mode: mode,
-                                workspaceMetric: $workspaceMetric,
-                                showIcons: model.can("ai-provider.read"), onOpenWorkspace: onOpenWorkspace
+                                agentMetric: $agentMetric,
+                                showIcons: model.can("ai-provider.read"), onOpenAgent: onOpenAgent
                             )
                             .id(mode)
                         }
@@ -101,9 +101,9 @@ struct StatsView: View {
             .sharedBackgroundVisibility(.hidden)
         }
         .onChange(of: model.connectionRevision) { _, _ in
-            workspaceId = ""
+            agentId = ""
             aiProviderId = ""
-            availableWorkspaces = []
+            availableAgents = []
             knownAIProviders = [:]
             errorDetail = nil
         }
@@ -170,20 +170,20 @@ struct StatsView: View {
     private var scopeFilters: some View {
         HStack(spacing: 12) {
             Menu {
-                Picker("工作区", selection: $workspaceId) {
-                    Text("所有工作区").tag("")
-                    ForEach(workspaceOptions) { workspace in
-                        Text(workspace.title).tag(workspace.id)
+                Picker("Agent", selection: $agentId) {
+                    Text("所有Agent").tag("")
+                    ForEach(agentOptions) { agent in
+                        Text(agent.title).tag(agent.id)
                     }
-                    if !workspaceId.isEmpty, !workspaceOptions.contains(where: { $0.id == workspaceId }) {
-                        Text(workspaceId).tag(workspaceId)
+                    if !agentId.isEmpty, !agentOptions.contains(where: { $0.id == agentId }) {
+                        Text(agentId).tag(agentId)
                     }
                 }
             } label: {
-                scopeLabel(workspaceOptions.first { $0.id == workspaceId }?.title
-                    ?? (workspaceId.isEmpty ? "所有工作区".localized(in: locale) : workspaceId))
+                scopeLabel(agentOptions.first { $0.id == agentId }?.title
+                    ?? (agentId.isEmpty ? "所有Agent".localized(in: locale) : agentId))
             }
-            .accessibilityIdentifier("stats-workspace")
+            .accessibilityIdentifier("stats-agent")
 
             if !aiProviderOptions.isEmpty {
                 Menu {
@@ -307,7 +307,7 @@ struct StatsView: View {
         let from = preset == .custom ? StatsFormat.dateKey(customFrom) : ""
         let to = preset == .custom ? StatsFormat.dateKey(customTo) : ""
         let scope = mode == .cost ? "cost" : "activity|\(aiProviderId)"
-        return "\(scope)|\(preset.rawValue)|\(from)|\(to)|\(workspaceId)|\(model.connectionRevision)"
+        return "\(scope)|\(preset.rawValue)|\(from)|\(to)|\(agentId)|\(model.connectionRevision)"
     }
 
     private var loadKey: String {
@@ -329,14 +329,14 @@ struct StatsView: View {
                 allTime: preset == .allTime,
                 compareWithPrevious: mode != .cost && preset != .allTime,
                 dashboard: mode == .cost,
-                workspaceId: workspaceId, aiProviderId: aiProviderId,
+                agentId: agentId, aiProviderId: aiProviderId,
                 pastDay: preset == .pastDay
             )
             guard !Task.isCancelled, sequence == requestSequence, selection == selectionKey else { return }
             loadedReport = loaded
             loadedSelection = selection
-            if let workspaces = loaded.workspaces {
-                availableWorkspaces = workspaces
+            if let agents = loaded.agents {
+                availableAgents = agents
             }
             knownAIProviders.merge(loaded.aiProviders ?? [:]) { _, current in current }
         } catch is CancellationError {
@@ -397,13 +397,13 @@ private enum StatsRangePreset: String, CaseIterable, Identifiable {
 }
 
 private enum StatsActivityGroup: String, Identifiable {
-    case models, workspaces, tools, periods
+    case models, agents, tools, periods
     var id: Self { self }
 
     func title(hourly: Bool) -> String {
         switch self {
         case .models: "模型"
-        case .workspaces: "工作区"
+        case .agents: "Agent"
         case .tools: "工具"
         case .periods: hourly ? "小时" : "天"
         }
@@ -411,7 +411,7 @@ private enum StatsActivityGroup: String, Identifiable {
 }
 
 private extension StatsDisplayMode {
-    static var workspaceMetrics: [Self] { [.turns, .tokens, .tools] }
+    static var agentMetrics: [Self] { [.turns, .tokens, .tools] }
     var usesActivityLayout: Bool { self != .cost && self != .tokens }
 
     var statisticTitle: String {
@@ -419,18 +419,18 @@ private extension StatsDisplayMode {
         case .tokens: "总 Token"
         case .duration: "总耗时"
         case .cache: "缓存命中率"
-        case .workspaces: "活跃工作区"
+        case .agents: "活跃Agent"
         case .cost, .turns, .tools: title
         }
     }
 
     var detailGroups: [StatsActivityGroup] {
         switch self {
-        case .duration: [.models, .workspaces]
-        case .turns: [.workspaces, .models]
+        case .duration: [.models, .agents]
+        case .turns: [.agents, .models]
         case .tools: [.tools]
         case .cache: [.models]
-        case .workspaces: [.workspaces]
+        case .agents: [.agents]
         default: [.models, .periods]
         }
     }
@@ -443,19 +443,19 @@ private extension StatsDisplayMode {
         case .turns: hourly ? "每小时 Turn" : "每日 Turn"
         case .tools: hourly ? "每小时工具调用" : "每日工具调用"
         case .cache: hourly ? "每小时缓存命中率" : "每日缓存命中率"
-        case .workspaces: hourly ? "每小时工作区用量" : "每日工作区用量"
+        case .agents: hourly ? "每小时Agent用量" : "每日Agent用量"
         case .tokens, .cost: chartTitle(hourly: hourly)
         }
     }
 
-    func activityValue(_ totals: some UsageStatsTotals, workspaceCount: Int = 0) -> Double? {
+    func activityValue(_ totals: some UsageStatsTotals, agentCount: Int = 0) -> Double? {
         switch self {
         case .duration: Double(totals.totalMs)
         case .turns: Double(totals.turnCount)
         case .tokens: Double(totals.tokens.total)
         case .tools: Double(totals.toolCallCount)
         case .cache: StatsFormat.cacheHitRate(totals.tokens)
-        case .workspaces: Double(workspaceCount)
+        case .agents: Double(agentCount)
         case .cost: nil
         }
     }
@@ -467,7 +467,7 @@ private extension StatsDisplayMode {
         case .tokens: Double(totals.tokensTotal)
         case .tools: Double(totals.toolCallCount)
         case .cache: totals.cacheHitRate
-        case .workspaces: Double(totals.workspaceCount)
+        case .agents: Double(totals.agentCount)
         case .cost: nil
         }
     }
@@ -502,23 +502,23 @@ private struct StatsActivityDashboard: View {
     let report: UsageStatsReport
     let activity: UsageActivityReport
     let mode: StatsDisplayMode
-    @Binding var workspaceMetric: StatsDisplayMode
+    @Binding var agentMetric: StatsDisplayMode
     let showIcons: Bool
-    let onOpenWorkspace: (String) -> Void
+    let onOpenAgent: (String) -> Void
 
     private var groups: [StatsActivityGroup] { mode.detailGroups }
     private var activeGroup: StatsActivityGroup { group ?? groups[0] }
-    private var trendMetric: StatsDisplayMode { mode == .workspaces ? workspaceMetric : mode }
-    private var dailyGrouped: Bool { !activity.hourly && mode.usesActivityLayout && mode != .workspaces }
-    private var workspaceColumns: [StatsDisplayMode] {
-        StatsDisplayMode.workspaceMetrics.filter { $0 != workspaceMetric } + [.duration]
+    private var trendMetric: StatsDisplayMode { mode == .agents ? agentMetric : mode }
+    private var dailyGrouped: Bool { !activity.hourly && mode.usesActivityLayout && mode != .agents }
+    private var agentColumns: [StatsDisplayMode] {
+        StatsDisplayMode.agentMetrics.filter { $0 != agentMetric } + [.duration]
     }
     private var total: Double? { rangeValue(as: mode) }
 
     private func rangeValue(as metric: StatsDisplayMode) -> Double? {
-        if activity.partial == true, report.byWorkspace.isEmpty { return nil }
+        if activity.partial == true, report.byAgent.isEmpty { return nil }
         guard !metric.needsTiming || activity.partial != true || activity.detailedTurns > 0 else { return nil }
-        return metric.activityValue(activity.totals, workspaceCount: report.byWorkspace.count)
+        return metric.activityValue(activity.totals, agentCount: report.byAgent.count)
     }
 
     var body: some View {
@@ -629,7 +629,7 @@ private struct StatsActivityDashboard: View {
     }
 
     private func periodValue(_ period: UsageActivityPeriod, as metric: StatsDisplayMode) -> Double? {
-        if period.partial == true, period.workspaces?.isEmpty != false { return nil }
+        if period.partial == true, period.agents?.isEmpty != false { return nil }
         guard !metric.needsTiming || period.partial != true || period.detailedTurns > 0 else { return nil }
         return metric.activityValue(period.totals)
     }
@@ -639,8 +639,8 @@ private struct StatsActivityDashboard: View {
     }
 
     private var series: [StatsActivitySeries] {
-        if mode == .workspaces || (dailyGrouped && mode == .turns) {
-            return workspaceSeries(StatsWorkspaceTrend(periods: activity.periods, summary: report.byWorkspace))
+        if mode == .agents || (dailyGrouped && mode == .turns) {
+            return agentSeries(StatsAgentTrend(periods: activity.periods, summary: report.byAgent))
         }
         if dailyGrouped && (mode == .duration || mode == .cache) { return modelSeries(as: mode) }
         if dailyGrouped && mode == .tools { return toolSeries }
@@ -655,7 +655,7 @@ private struct StatsActivityDashboard: View {
         let palette = Self.tokenColors
         let groups = ids.enumerated().map { index, id in
             let values = activity.periods.map { period -> Double? in
-                if period.partial == true, period.workspaces?.isEmpty != false { return nil }
+                if period.partial == true, period.agents?.isEmpty != false { return nil }
                 if byAIProvider { return Double(period.aiProviderTokens?[id] ?? 0) }
                 return Double(period.models?[id]?.tokens.total ?? 0)
             }
@@ -698,29 +698,29 @@ private struct StatsActivityDashboard: View {
         }
     }
 
-    private func workspaceColor(_ id: String) -> Color {
-        model.workspaces.first { $0.id == id }.map(QuartetTheme.workspaceTint) ?? QuartetTheme.workspaceTint(id)
+    private func agentColor(_ id: String) -> Color {
+        model.agents.first { $0.id == id }.map(QuartetTheme.agentTint) ?? QuartetTheme.agentTint(id)
     }
 
-    private func workspaceValue(_ entries: [UsageStatsWorkspaceRow], as metric: StatsDisplayMode) -> Double {
+    private func agentValue(_ entries: [UsageStatsAgentRow], as metric: StatsDisplayMode) -> Double {
         entries.reduce(0) { $0 + (metric.activityValue($1) ?? 0) }
     }
 
-    private func workspaceSeries(_ trend: StatsWorkspaceTrend) -> [StatsActivitySeries] {
-        let workspaces = trend.identities.values.sorted {
+    private func agentSeries(_ trend: StatsAgentTrend) -> [StatsActivitySeries] {
+        let agents = trend.identities.values.sorted {
             $0.title.localizedStandardCompare($1.title) == .orderedAscending
         }
-        return workspaces.map { workspace in
-            let id = workspace.id
+        return agents.map { agent in
+            let id = agent.id
             let values = activity.periods.enumerated().map { index, period -> Double? in
                 let entries = trend.byPeriod[index][id]
                 if period.partial == true, entries == nil || trendMetric.needsTiming && period.detailedTurns == 0 {
                     return nil
                 }
-                return workspaceValue(entries ?? [], as: trendMetric)
+                return agentValue(entries ?? [], as: trendMetric)
             }
-            return StatsActivitySeries(title: workspace.title, plot: StatsTrendPlotSeries(
-                id: id, color: workspaceColor(id), values: values
+            return StatsActivitySeries(title: agent.title, plot: StatsTrendPlotSeries(
+                id: id, color: agentColor(id), values: values
             ))
         }
     }
@@ -746,16 +746,16 @@ private struct StatsActivityDashboard: View {
                 .quartetAdaptiveSegmentedPicker()
                 .onChange(of: trendByAIProvider) { _, _ in hiddenSeries = [] }
             }
-            if mode == .workspaces {
-                Picker("趋势指标", selection: $workspaceMetric) {
-                    ForEach(StatsDisplayMode.workspaceMetrics) { metric in
+            if mode == .agents {
+                Picker("趋势指标", selection: $agentMetric) {
+                    ForEach(StatsDisplayMode.agentMetrics) { metric in
                         Text(metric.statisticTitle.localized(in: locale)).tag(metric)
-                            .accessibilityIdentifier("stats-workspace-metric-\(metric.rawValue)")
+                            .accessibilityIdentifier("stats-agent-metric-\(metric.rawValue)")
                     }
                 }
                 .quartetAdaptiveSegmentedPicker()
                 .frame(minHeight: 44)
-                .accessibilityIdentifier("stats-workspace-metric")
+                .accessibilityIdentifier("stats-agent-metric")
             }
             if series.isEmpty {
                 Text((mode == .cache ? "所选范围内没有可计算缓存命中率的模型输入数据。"
@@ -771,7 +771,7 @@ private struct StatsActivityDashboard: View {
                     }),
                     labelAt: { label(activity.periods[$0], full: false) },
                     formatAxis: { trendMetric.formatActivity($0, locale: locale) },
-                    minimumScale: mode == .duration ? 3_000 : mode == .workspaces ? 3 : 1,
+                    minimumScale: mode == .duration ? 3_000 : mode == .agents ? 3 : 1,
                     axisMaximum: mode == .cache ? 1 : nil,
                     tapToSelect: mode.usesActivityLayout,
                     showArea: !dailyGrouped
@@ -789,7 +789,7 @@ private struct StatsActivityDashboard: View {
                     }
                 }
                 .accessibilityIdentifier("stats-usage-chart")
-                if series.count > 1 || dailyGrouped || mode == .workspaces {
+                if series.count > 1 || dailyGrouped || mode == .agents {
                     ScrollView(.horizontal) {
                         HStack(spacing: 12) {
                             ForEach(series) { line in
@@ -839,12 +839,12 @@ private struct StatsActivityDashboard: View {
         return "\(label(period)) · \(name) \(value)"
     }
 
-    private func workspaceRow(_ workspace: StatsWorkspaceIdentity, entries: [UsageStatsWorkspaceRow], timing: Bool) -> StatsActivityRow {
+    private func agentRow(_ agent: StatsAgentIdentity, entries: [UsageStatsAgentRow], timing: Bool) -> StatsActivityRow {
         StatsActivityRow(
-            id: "\(workspace.id)|\(workspace.title)",
-            title: workspace.title,
-            value: trendMetric.needsTiming && !timing ? nil : workspaceValue(entries, as: trendMetric),
-            workspace: workspace, workspaceEntries: entries
+            id: "\(agent.id)|\(agent.title)",
+            title: agent.title,
+            value: trendMetric.needsTiming && !timing ? nil : agentValue(entries, as: trendMetric),
+            agent: agent, agentEntries: entries
         )
     }
 
@@ -863,7 +863,7 @@ private struct StatsActivityDashboard: View {
     private func detailRows(period: UsageActivityPeriod?, timing: Bool) -> [StatsActivityRow] {
         switch activeGroup {
         case .periods:
-            return activity.periods.reversed().filter { $0.workspaces?.isEmpty == false || $0.partial == true }.map { period in
+            return activity.periods.reversed().filter { $0.agents?.isEmpty == false || $0.partial == true }.map { period in
                 StatsActivityRow(id: String(period.startAt), title: label(period), value: periodValue(period, as: mode))
             }
         case .models:
@@ -876,14 +876,14 @@ private struct StatsActivityDashboard: View {
             return sorted(report.byModel.map { model in
                 modelRow(id: model.id, title: model.modelName ?? model.id, totals: model, timing: timing)
             })
-        case .workspaces:
+        case .agents:
             if let period {
-                let workspaceUsage = StatsWorkspaceTrend(periods: [period], summary: report.byWorkspace)
-                return sorted(workspaceUsage.byPeriod[0].compactMap { id, entries in
-                    workspaceUsage.identities[id].map { workspaceRow($0, entries: entries, timing: timing) }
+                let agentUsage = StatsAgentTrend(periods: [period], summary: report.byAgent)
+                return sorted(agentUsage.byPeriod[0].compactMap { id, entries in
+                    agentUsage.identities[id].map { agentRow($0, entries: entries, timing: timing) }
                 })
             }
-            return sorted(report.byWorkspace.map { workspaceRow(StatsWorkspaceIdentity($0), entries: [$0], timing: timing) })
+            return sorted(report.byAgent.map { agentRow(StatsAgentIdentity($0), entries: [$0], timing: timing) })
         case .tools:
             let tools = period.map { $0.tools ?? [] } ?? report.byTool
             return sorted(tools.map { tool in
@@ -901,7 +901,7 @@ private struct StatsActivityDashboard: View {
         let rows = detailRows(period: period, timing: timing)
         let capped = activeGroup == .tools && rows.count > 8
         return VStack(alignment: .leading, spacing: 8) {
-            heading(mode == .workspaces ? "工作区汇总" : "明细")
+            heading(mode == .agents ? "Agent汇总" : "明细")
             if mode.usesActivityLayout { detailScope(period) }
             if groups.count > 1 {
                 Picker("明细", selection: Binding(get: { activeGroup }, set: { group = $0 })) {
@@ -918,9 +918,9 @@ private struct StatsActivityDashboard: View {
                     .foregroundStyle(QuartetTheme.secondaryText)
             }
             LazyVStack(alignment: .leading, spacing: 0) {
-                if mode == .workspaces, !rows.isEmpty {
+                if mode == .agents, !rows.isEmpty {
                     HStack {
-                        Text("工作区")
+                        Text("Agent")
                         Spacer()
                         Text(trendMetric.statisticTitle.localized(in: locale))
                     }
@@ -932,8 +932,8 @@ private struct StatsActivityDashboard: View {
                     detailRow(row, total: total, timing: timing)
                     Divider().overlay(QuartetTheme.divider)
                 }
-                if mode == .workspaces, !rows.isEmpty {
-                    workspaceTotals(period)
+                if mode == .agents, !rows.isEmpty {
+                    agentTotals(period)
                 }
             }
             if capped {
@@ -981,7 +981,7 @@ private struct StatsActivityDashboard: View {
         return rangeValue(as: metric)
     }
 
-    private func workspaceTotals(_ period: UsageActivityPeriod?) -> some View {
+    private func agentTotals(_ period: UsageActivityPeriod?) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Text("总计")
@@ -989,11 +989,11 @@ private struct StatsActivityDashboard: View {
                 metricValue(detailValue(as: trendMetric, period: period))
             }
             .font(.quartet(.control, weight: .semibold))
-            StatsActivityValueGrid(fields: workspaceFields { detailValue(as: $0, period: period) })
+            StatsActivityValueGrid(fields: agentFields { detailValue(as: $0, period: period) })
         }
         .padding(.vertical, 7)
         .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("stats-workspace-totals")
+        .accessibilityIdentifier("stats-agent-totals")
     }
 
     private func metricValue(_ value: Double?) -> some View {
@@ -1007,27 +1007,27 @@ private struct StatsActivityDashboard: View {
     private func detailRow(_ row: StatsActivityRow, total: Double?, timing: Bool) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                if mode == .workspaces, let workspace = row.workspace {
-                    Circle().fill(workspaceColor(workspace.id)).frame(width: 7, height: 7).accessibilityHidden(true)
+                if mode == .agents, let agent = row.agent {
+                    Circle().fill(agentColor(agent.id)).frame(width: 7, height: 7).accessibilityHidden(true)
                 }
-                if let workspace = row.workspace, !workspace.deleted, !workspace.id.isEmpty {
+                if let agent = row.agent, !agent.deleted, !agent.id.isEmpty {
                     Button {
-                        onOpenWorkspace(workspace.id)
+                        onOpenAgent(agent.id)
                     } label: {
                         Text(row.title).frame(minHeight: 44, alignment: .leading)
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(QuartetTheme.accent)
-                    .accessibilityIdentifier("stats-open-workspace-\(workspace.id)")
+                    .accessibilityIdentifier("stats-open-agent-\(agent.id)")
                 } else {
                     Text(row.title)
-                    if row.workspace?.deleted == true {
+                    if row.agent?.deleted == true {
                         Text("（已删除）").font(.quartet(.detail)).foregroundStyle(QuartetTheme.secondaryText)
                     }
                 }
                 Spacer(minLength: 4)
                 metricValue(row.value)
-                if mode != .cache, mode != .workspaces, let share = share(row.value, of: total) {
+                if mode != .cache, mode != .agents, let share = share(row.value, of: total) {
                     Text(share).font(.quartet(.detail)).foregroundStyle(QuartetTheme.secondaryText)
                 }
             }
@@ -1050,17 +1050,17 @@ private struct StatsActivityDashboard: View {
                 StatsActivityField("输入 Token", StatsFormat.count(Int(clamping: UInt64(StatsFormat.providerInput(tokens)))))
             ]
         }
-        if mode == .workspaces {
-            return workspaceFields { metric in
+        if mode == .agents {
+            return agentFields { metric in
                 if metric.needsTiming && !timing { return nil }
-                return workspaceValue(row.workspaceEntries, as: metric)
+                return agentValue(row.agentEntries, as: metric)
             }
         }
         return []
     }
 
-    private func workspaceFields(_ value: (StatsDisplayMode) -> Double?) -> [StatsActivityField] {
-        workspaceColumns.map { metric in
+    private func agentFields(_ value: (StatsDisplayMode) -> Double?) -> [StatsActivityField] {
+        agentColumns.map { metric in
             StatsActivityField(metric.statisticTitle, metric.formatActivity(value(metric), locale: locale))
         }
     }
@@ -1077,21 +1077,21 @@ private struct StatsActivityDashboard: View {
     }
 }
 
-private struct StatsWorkspaceTrend {
-    let identities: [String: StatsWorkspaceIdentity]
-    let byPeriod: [[String: [UsageStatsWorkspaceRow]]]
+private struct StatsAgentTrend {
+    let identities: [String: StatsAgentIdentity]
+    let byPeriod: [[String: [UsageStatsAgentRow]]]
 
-    init(periods: [UsageActivityPeriod], summary: [UsageStatsWorkspaceRow]) {
-        let byId = Dictionary(summary.map { ($0.workspaceId, $0) }, uniquingKeysWith: { _, last in last })
-        let byName = Dictionary(summary.compactMap { row in row.workspaceName.map { ($0, row) } }, uniquingKeysWith: { _, last in last })
-        var identities: [String: StatsWorkspaceIdentity] = [:]
+    init(periods: [UsageActivityPeriod], summary: [UsageStatsAgentRow]) {
+        let byId = Dictionary(summary.map { ($0.agentId, $0) }, uniquingKeysWith: { _, last in last })
+        let byName = Dictionary(summary.compactMap { row in row.agentName.map { ($0, row) } }, uniquingKeysWith: { _, last in last })
+        var identities: [String: StatsAgentIdentity] = [:]
         byPeriod = periods.map { period in
-            Dictionary(grouping: period.workspaces ?? []) { workspace in
-                // The range summary can bind historical IDs to a current workspace by name.
-                let row = byId[workspace.workspaceId] ?? workspace.workspaceName.flatMap { byName[$0] }
-                let id = row?.workspaceId ?? workspace.workspaceId
-                let fallback = workspace.workspaceName.flatMap { $0.isEmpty ? nil : $0 } ?? identities[id]?.title
-                let identity = StatsWorkspaceIdentity(row ?? workspace, fallbackTitle: fallback, unmatched: row == nil)
+            Dictionary(grouping: period.agents ?? []) { agent in
+                // The range summary can bind historical IDs to a current agent by name.
+                let row = byId[agent.agentId] ?? agent.agentName.flatMap { byName[$0] }
+                let id = row?.agentId ?? agent.agentId
+                let fallback = agent.agentName.flatMap { $0.isEmpty ? nil : $0 } ?? identities[id]?.title
+                let identity = StatsAgentIdentity(row ?? agent, fallbackTitle: fallback, unmatched: row == nil)
                 identities[identity.id] = identity
                 return identity.id
             }
@@ -1100,14 +1100,14 @@ private struct StatsWorkspaceTrend {
     }
 }
 
-private struct StatsWorkspaceIdentity {
+private struct StatsAgentIdentity {
     let id: String
     let title: String
     let deleted: Bool
 
-    init(_ row: UsageStatsWorkspaceRow, fallbackTitle: String? = nil, unmatched: Bool = false) {
-        id = row.workspaceId
-        title = row.workspaceName.flatMap { $0.isEmpty ? nil : $0 } ?? fallbackTitle ?? row.workspaceId
+    init(_ row: UsageStatsAgentRow, fallbackTitle: String? = nil, unmatched: Bool = false) {
+        id = row.agentId
+        title = row.agentName.flatMap { $0.isEmpty ? nil : $0 } ?? fallbackTitle ?? row.agentId
         deleted = unmatched || row.deleted == true
     }
 }
@@ -1124,8 +1124,8 @@ private struct StatsActivityRow: Identifiable {
     let value: Double?
     var tokens: UsageStatsTokenTotals?
     var toolMs: Int64?
-    var workspace: StatsWorkspaceIdentity?
-    var workspaceEntries: [UsageStatsWorkspaceRow] = []
+    var agent: StatsAgentIdentity?
+    var agentEntries: [UsageStatsAgentRow] = []
 }
 
 private struct StatsActivityField: Identifiable {

@@ -46,6 +46,15 @@ func (h *Handler) JobMessage(ctx context.Context, c *app.RequestContext) {
 		httputil.BadRequest(c, err.Error())
 		return
 	}
+	for _, message := range req.Messages {
+		if message.ReplyTo != "" || message.Quote != "" {
+			if !j.GroupChat || req.SessionID == "" || message.ReplyTo == "" || len(message.Quote) > 4096 {
+				httputil.BadRequest(c, "a quoted reply requires a group chat session, a message ID and a quote of at most 4096 bytes")
+				return
+			}
+			req.BypassCommand = true
+		}
+	}
 	if err := validateFileAttachments(req.Messages); err != nil {
 		httputil.BadRequest(c, err.Error())
 		return
@@ -219,7 +228,7 @@ func (h *Handler) appendWebUserInputs(ctx context.Context, j *model.Job, req *mo
 				msgID = uuid.NewString()
 			}
 		}
-		input := model.NewWebUserInput(receivedAt, msgID, j.ID, j.WorkspaceID, m.Content, m.ImageUrls, m.FileAttachments)
+		input := model.NewWebUserInput(receivedAt, msgID, j.ID, j.AgentID, m.Content, m.ImageUrls, m.FileAttachments)
 		if err := h.userInputService.Append(ctx, input); err != nil {
 			logger.Errorf(ctx, "[user_input] append web failed: jobId=%s err=%v", j.ID, err)
 		}
@@ -299,18 +308,18 @@ func mapPrepareJobSendError(c *app.RequestContext, err error) {
 // POST response. Command feedback is transient: it is NOT added to the per-job
 // SSE event buffer, so a subsequent refresh / reconnect will not re-display the
 // bubble or re-fire the embedded action (which would silently teleport the user
-// to another workspace / Job on every revisit).
+// to another agent / Job on every revisit).
 //
 // Unknown commands are handled here too — the shared command module's
 // Execute returns ok=false, and we emit a "未知命令" system message so Web
 // behaves the same as IM (neither side forwards the text to the AI Provider).
 func (h *Handler) dispatchJobCommand(ctx context.Context, j *model.Job, clientMessageID, cmd, args string) *model.CommandSystemMessageEvent {
 	ec := &command.ExecCtx{
-		Ctx:                ctx,
-		WorkspaceService:   h.workspaceService,
-		JobService:         h.jobService,
-		CurrentWorkspaceID: j.WorkspaceID,
-		CurrentJobID:       j.ID,
+		Ctx:            ctx,
+		AgentService:   h.agentService,
+		JobService:     h.jobService,
+		CurrentAgentID: j.AgentID,
+		CurrentJobID:   j.ID,
 	}
 	result, ok := command.Execute(cmd, args, ec)
 	event := &model.CommandSystemMessageEvent{
@@ -337,7 +346,7 @@ func (h *Handler) dispatchJobCommand(ctx context.Context, j *model.Job, clientMe
 	if result.Action.Type != "" {
 		event.Action = &model.CommandAction{
 			Type:            string(result.Action.Type),
-			WorkspaceID:     result.Action.WorkspaceID,
+			AgentID:         result.Action.AgentID,
 			JobID:           result.Action.JobID,
 			ClientMessageID: commandActionClientMessageID(j.ID, clientMessageID),
 		}
@@ -636,15 +645,7 @@ func (h *Handler) prepareInteractiveRun(j *model.Job, req *model.JobMessageReque
 func (h *Handler) prepareIdempotencyOptions(req *model.JobMessageRequest) *job.SendMessageOptions {
 	msgs := make([]*chatmessage.Message, 0, len(req.Messages))
 	for i := range req.Messages {
-		m := &req.Messages[i]
-		message := chatmessage.UserMessage(m.AIProviderContent())
-		if len(m.FileAttachments) > 0 {
-			message.Extra = map[string]any{
-				msgextra.KeyFileAttachments:     m.FileAttachments,
-				msgextra.KeyOriginalUserContent: m.Content,
-			}
-		}
-		msgs = append(msgs, message)
+		msgs = append(msgs, req.Messages[i].ChatMessage())
 	}
 	return &job.SendMessageOptions{
 		IdempotencySessionID: req.SessionID,

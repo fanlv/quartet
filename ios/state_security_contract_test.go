@@ -47,7 +47,7 @@ func TestDashboardCacheNeverPersistsShareToken(t *testing.T) {
 	requireSourceMatch(t, cachedType, `shareToken:\s*nil`, "rehydrated cached jobs must not expose a share token")
 	requireSourceMatch(t, cachedType, `aiProviderId = job\.aiProviderId[\s\S]*acpMode = job\.acpMode[\s\S]*acpThoughtLevel = job\.acpThoughtLevel`, "non-sensitive persisted job configuration must survive dashboard caching")
 	requireSourceMatch(t, source, `removeItem\(at: cacheURL\)[\s\S]*write\(snapshot\)`, "legacy cache files must be removed before a sanitized snapshot is rewritten")
-	requireSourceMatch(t, source, `decodedSnapshot\.jobs\.filter \{ \$0\.workspaceId == selectedWorkspaceID \}`, "legacy cache rows must be reconciled with their selected workspace")
+	requireSourceMatch(t, source, `decodedSnapshot\.jobs\.filter \{ \$0\.agentId == selectedAgentID \}`, "legacy cache rows must be reconciled with their selected agent")
 	requireSourceMatch(t, source, `advanceGeneration\(to generation: UInt64`, "cache writes need a generation barrier")
 	requireSourceMatch(t, source, `guard generation >= minimumWritableGeneration else \{ return \}`, "stale cache writes must be rejected")
 }
@@ -59,29 +59,29 @@ func TestDashboardRefreshAndPaginationHaveGenerationGuards(t *testing.T) {
 	requireSourceMatch(t, source, `private var dashboardRefreshTask: Task<Void, Never>\?`, "superseded dashboard refreshes must be cancellable")
 	requireSourceMatch(t, source, `private var loadMoreTask: Task<Void, Never>\?`, "superseded pagination must be cancellable")
 	requireSourceMatch(t, source, `dashboardRefreshTask\?\.cancel\(\)[\s\S]*loadMoreTask\?\.cancel\(\)`, "a new generation must cancel both refresh and pagination tasks")
-	requireSourceMatch(t, source, `guard isCurrentDashboardRequest\(generation: generation, workspaceID: workspaceID\) else \{ return \}`, "dashboard responses must validate generation and workspace before commit")
-	requireSourceMatch(t, source, `guard isCurrentPageRequest\(\s*generation: generation,\s*workspaceID: workspaceID,\s*cursor: cursor\s*\) else \{ return \}`, "page responses must validate generation, workspace, and cursor before commit")
+	requireSourceMatch(t, source, `guard isCurrentDashboardRequest\(generation: generation, agentID: agentID\) else \{ return \}`, "dashboard responses must validate generation and agent before commit")
+	requireSourceMatch(t, source, `guard isCurrentPageRequest\(\s*generation: generation,\s*agentID: agentID,\s*cursor: cursor\s*\) else \{ return \}`, "page responses must validate generation, agent, and cursor before commit")
 	requireSourceMatch(t, source, `cacheStore\.save\([\s\S]*generation: generation`, "cache saves must carry the request generation")
 }
 
-func TestWorkspaceSelectionInvalidatesVisiblePageBeforeRefreshing(t *testing.T) {
+func TestAgentSelectionInvalidatesVisiblePageBeforeRefreshing(t *testing.T) {
 	source := iosSource(t, "Quartet/App/AppModel.swift")
-	start := strings.Index(source, "func selectWorkspace(_ id: String?) async")
+	start := strings.Index(source, "func selectAgent(_ id: String?) async")
 	end := strings.Index(source, "func reloadJobs() async")
 	if start < 0 || end <= start {
-		t.Fatal("cannot locate selectWorkspace source block")
+		t.Fatal("cannot locate selectAgent source block")
 	}
 	selection := source[start:end]
 
-	requireSourceMatch(t, selection, `jobs = \[\][\s\S]*nextCursor = nil[\s\S]*hasMoreJobs = false`, "switching workspaces must invalidate the previous visible page and cursor immediately")
-	requireSourceMatch(t, selection, `refreshDashboard\(userInitiated: false, clearCachedSnapshot: true\)`, "switching workspaces must invalidate the old on-disk snapshot before loading the new filter")
+	requireSourceMatch(t, selection, `jobs = \[\][\s\S]*nextCursor = nil[\s\S]*hasMoreJobs = false`, "switching agents must invalidate the previous visible page and cursor immediately")
+	requireSourceMatch(t, selection, `refreshDashboard\(userInitiated: false, clearCachedSnapshot: true\)`, "switching agents must invalidate the old on-disk snapshot before loading the new filter")
 }
 
-func TestMissingPersistedWorkspaceFallsBackWithinTheMandatoryRefresh(t *testing.T) {
+func TestMissingPersistedAgentFallsBackWithinTheMandatoryRefresh(t *testing.T) {
 	source := iosSource(t, "Quartet/App/AppModel.swift")
 
-	requireSourceMatch(t, source, `if let workspaceID, !workspaces\.contains[\s\S]*await cacheStore\.clear\(\)[\s\S]*failureWorkspaceID = nil[\s\S]*visibleJobsResponse = try await client\.jobs\(\s*workspaceID: nil,\s*limit: 100,\s*excludeScheduled: excludeScheduled\s*\)[\s\S]*isCurrentDashboardRequest\(generation: generation, workspaceID: nil\)`, "a deleted persisted workspace must fall back to the all-workspace first page without dropping the scheduled-job filter")
-	requireSourceMatch(t, source, `catch \{\s*guard isCurrentDashboardRequest\(generation: generation, workspaceID: failureWorkspaceID\)`, "fallback errors must be attributed to the corrected workspace selection")
+	requireSourceMatch(t, source, `if let agentID, !agents\.contains[\s\S]*await cacheStore\.clear\(\)[\s\S]*failureAgentID = nil[\s\S]*visibleJobsResponse = try await client\.jobs\(\s*agentID: nil,\s*limit: 100,\s*excludeScheduled: excludeScheduled\s*\)[\s\S]*isCurrentDashboardRequest\(generation: generation, agentID: nil\)`, "a deleted persisted agent must fall back to the all-agent first page without dropping the scheduled-job filter")
+	requireSourceMatch(t, source, `catch \{\s*guard isCurrentDashboardRequest\(generation: generation, agentID: failureAgentID\)`, "fallback errors must be attributed to the corrected agent selection")
 }
 
 func TestAuthenticatedConnectionKeepsDashboardAvailableOnInitialRefreshFailure(t *testing.T) {
@@ -123,7 +123,7 @@ func TestDashboardCacheCannotChangeTheAuthoritativeServerOrigin(t *testing.T) {
 	loader := source[start:end]
 
 	requireSourceMatch(t, loader, `guard StorageKey\.connectionIdentity\(for: snapshot\.serverAddress\) == StorageKey\.connectionIdentity\(for: serverAddress\) else \{\s*await cacheStore\.clear\(\)`, "a cache from another normalized server base URL must be rejected and cleared")
-	requireSourceMatch(t, loader, `guard snapshot\.selectedWorkspaceID == selectedWorkspaceID else \{\s*await cacheStore\.clear\(\)`, "a cache from an obsolete workspace selection must be rejected and cleared")
+	requireSourceMatch(t, loader, `guard snapshot\.selectedAgentID == selectedAgentID else \{\s*await cacheStore\.clear\(\)`, "a cache from an obsolete agent selection must be rejected and cleared")
 	requireSourceMatch(t, loader, `guard snapshot\.credentialNamespace == credentialCacheNamespace else \{\s*await cacheStore\.clear\(\)`, "a cache from another credential generation must be rejected and cleared")
 	if strings.Contains(loader, "serverAddress = snapshot.serverAddress") {
 		t.Fatal("dashboard cache must never overwrite the authoritative connection address")

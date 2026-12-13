@@ -69,8 +69,8 @@ func runScheduleGroup(args []string) error {
 }
 
 type timerFlags struct {
-	name, cron, workflow, prompt, aiProvider, modelID, workspace, workdir, once, zone, endDate *string
-	maxRuns, maxConcurrent, timeout                                                            *int
+	name, cron, workflow, prompt, aiProvider, modelID, agent, workdir, once, zone, endDate *string
+	maxRuns, maxConcurrent, timeout                                                        *int
 }
 
 func addTimerFlags(fs *flag.FlagSet) timerFlags {
@@ -81,8 +81,8 @@ func addTimerFlags(fs *flag.FlagSet) timerFlags {
 		prompt:        fs.String("prompt", "", "prompt text"),
 		aiProvider:    fs.String("ai-provider", "", "AI Provider ID for a prompt"),
 		modelID:       fs.String("model", "", "model ID for a prompt"),
-		workspace:     fs.String("workspace", "", "workspace ID (default: backend default)"),
-		workdir:       fs.String("workdir", "", "working directory (default: workspace directory)"),
+		agent:         fs.String("agent", "", "agent ID (default: backend default)"),
+		workdir:       fs.String("workdir", "", "working directory (default: agent directory)"),
 		once:          fs.String("once", "", "one-time date and time (YYYY-MM-DDTHH:MM or RFC3339)"),
 		zone:          fs.String("timezone", "", "IANA time zone (default: backend local)"),
 		endDate:       fs.String("end-date", "", "inclusive end date (YYYY-MM-DD)"),
@@ -108,7 +108,7 @@ func cmdScheduleCreate(args []string) error {
 		kind = model.TimerPrompt
 	}
 	req := &model.CreateScheduleRequest{
-		Name: *o.name, CronExpr: *o.cron, GraphWorkflowID: *o.workflow, WorkspaceID: *o.workspace,
+		Name: *o.name, CronExpr: *o.cron, GraphWorkflowID: *o.workflow, AgentID: *o.agent,
 		Workdir: *o.workdir, MaxConcurrent: *o.maxConcurrent, Timeout: *o.timeout,
 		TimerSpec: model.TimerSpec{Kind: kind, Prompt: *o.prompt, AIProviderID: *o.aiProvider, ModelID: *o.modelID,
 			RunAt: *o.once, TimeZone: *o.zone, EndDate: *o.endDate, MaxRuns: *o.maxRuns},
@@ -131,18 +131,18 @@ func cmdScheduleCreate(args []string) error {
 	return printJSON(resp.Schedule)
 }
 
-// cmdScheduleList lists scheduled tasks, optionally scoped to one workspace.
+// cmdScheduleList lists scheduled tasks, optionally scoped to one agent.
 func cmdScheduleList(args []string) error {
 	fs := flag.NewFlagSet("list", flag.ContinueOnError)
-	workspace := fs.String("workspace", "", "only list tasks of this workspace ID")
+	agent := fs.String("agent", "", "only list tasks of this agent ID")
 	asJSON := fs.Bool("json", false, "print the raw list as JSON")
-	fs.Usage = usageFor("schedule", fs, "list [--workspace <id>] [--json]",
+	fs.Usage = usageFor("schedule", fs, "list [--agent <id>] [--json]",
 		"List scheduled tasks.")
 	if err := parseFlagsNoArgs(fs, args); err != nil {
 		return err
 	}
 
-	resp, err := newClient().listSchedules(context.Background(), strings.TrimSpace(*workspace))
+	resp, err := newClient().listSchedules(context.Background(), strings.TrimSpace(*agent))
 	if err != nil {
 		return err
 	}
@@ -196,7 +196,7 @@ func cmdScheduleUpdate(args []string) error {
 	}{
 		"name": {o.name, &req.Name}, "cron": {o.cron, &req.CronExpr}, "workflow": {o.workflow, &req.GraphWorkflowID},
 		"prompt": {o.prompt, &req.Prompt}, "ai-provider": {o.aiProvider, &req.AIProviderID}, "model": {o.modelID, &req.ModelID},
-		"workspace": {o.workspace, &req.WorkspaceID}, "workdir": {o.workdir, &req.Workdir}, "once": {o.once, &req.RunAt},
+		"agent": {o.agent, &req.AgentID}, "workdir": {o.workdir, &req.Workdir}, "once": {o.once, &req.RunAt},
 		"timezone": {o.zone, &req.TimeZone}, "end-date": {o.endDate, &req.EndDate},
 	} {
 		if set[name] {
@@ -308,7 +308,7 @@ func cmdScheduleRun(args []string) error {
 func cmdTimerHistory(action string, args []string) error {
 	fs := flag.NewFlagSet(action, flag.ContinueOnError)
 	id := fs.String("timer", "", "timer ID")
-	workspace := fs.String("workspace", "", "workspace ID (history)")
+	agent := fs.String("agent", "", "agent ID (history)")
 	state := fs.String("status", "", "execution status (history)")
 	execution := fs.String("execution", "", "execution ID (sessions)")
 	cursor := fs.String("cursor", "", "cursor returned by the previous page")
@@ -320,7 +320,7 @@ func cmdTimerHistory(action string, args []string) error {
 	if action == "sessions" {
 		endpoint = action
 	}
-	query := url.Values{"scheduleId": {*id}, "workspaceId": {*workspace}, "status": {*state}, "executionId": {*execution}, "cursor": {*cursor}}
+	query := url.Values{"scheduleId": {*id}, "agentId": {*agent}, "status": {*state}, "executionId": {*execution}, "cursor": {*cursor}}
 	raw, err := newClient().get(context.Background(), "/api/v1/schedule/"+endpoint, query)
 	if err != nil {
 		return err

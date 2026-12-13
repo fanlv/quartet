@@ -1,6 +1,6 @@
 // Package usagestats records and queries per-step Quartet usage statistics.
 //
-// Data is bucketed by (workspace, day, model) with secondary breakdowns by
+// Data is bucketed by (agent, day, model) with secondary breakdowns by
 // activity kind (assistant / thought / toolcall) and by tool command name.
 // Each step / turn produces one Snapshot delivered to the Recorder; the
 // Reader exposes day-level totals (for the Job List header) and range-level
@@ -83,35 +83,35 @@ type ToolBucket struct {
 
 // ModelBucket is one entry in the `models` map nested under a DayBucket.
 // It carries the same field set as the day-level total plus its own tools
-// breakdown, so a UI showing "what did opus do today on this workspace?"
+// breakdown, so a UI showing "what did opus do today on this agent?"
 // reads from a single struct.
 type ModelBucket struct {
 	SectionTotals
 	Tools map[string]*ToolBucket `json:"tools,omitempty"`
 }
 
-// DayBucket is the value at workspace[YYYY-MM-DD]. It preserves the workspace
+// DayBucket is the value at agent[YYYY-MM-DD]. It preserves the agent
 // name used when the activity was recorded, plus the day total, per-model
 // breakdown, and day-level per-tool breakdown.
 type DayBucket struct {
 	SectionTotals
-	WorkspaceName string                  `json:"workspaceName,omitempty"`
-	Tools         map[string]*ToolBucket  `json:"tools,omitempty"`
-	Models        map[string]*ModelBucket `json:"models,omitempty"`
-	Usage         []turnUsage             `json:"usage,omitempty"`
+	AgentName string                  `json:"agentName,omitempty"`
+	Tools     map[string]*ToolBucket  `json:"tools,omitempty"`
+	Models    map[string]*ModelBucket `json:"models,omitempty"`
+	Usage     []turnUsage             `json:"usage,omitempty"`
 }
 
 // MonthFile is the on-disk shape of one month-sharded JSON file. The outer
-// key is workspaceId, then YYYY-MM-DD. Days outside the file's month never
+// key is agentId, then YYYY-MM-DD. Days outside the file's month never
 // appear: cross-month writes naturally split into two file mutations.
 type MonthFile struct {
 	SchemaVersion int                              `json:"schemaVersion"`
 	AppliedEvents map[string]bool                  `json:"appliedEvents,omitempty"`
-	Workspaces    map[string]map[string]*DayBucket `json:"workspaces"`
+	Agents        map[string]map[string]*DayBucket `json:"agents"`
 }
 
 // Snapshot is the unit the Recorder consumes — one step's worth of usage.
-// WorkspaceName may be left empty when the Recorder has a name resolver; all
+// AgentName may be left empty when the Recorder has a name resolver; all
 // other fields are filled by the caller (typically the AI Provider event handler
 // Accumulator).
 type Snapshot struct {
@@ -119,8 +119,8 @@ type Snapshot struct {
 	// the same ID in its month is a no-op, which is what makes retries and
 	// crash-recovery replays safe. Snapshots without one are dropped.
 	EventID        string
-	WorkspaceID    string
-	WorkspaceName  string
+	AgentID        string
+	AgentName      string
 	ModelID        string
 	AIProviderID   string
 	SessionID      string

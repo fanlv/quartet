@@ -4,7 +4,7 @@ import './FileBrowser.css';
 import { useIsMobile } from '../hooks/useIsMobile';
 import { useFileViewer } from '../hooks/useFileViewer';
 import { copyToClipboard } from '../utils/clipboard';
-import { downloadWorkspaceFile, formatFileSize } from '../utils/file';
+import { downloadAgentFile, formatFileSize } from '../utils/file';
 import { showToast } from '../utils/toast';
 import { FileViewer } from './FileViewer/FileViewer';
 import { PanelDialog } from './PanelDialog';
@@ -250,7 +250,7 @@ export function FileBrowser({ rootPath, jobId, onClose, onFileSelect, selectedPa
     if (downloadingPath) return;
     setDownloadingPath(filePath);
     setError('');
-    void downloadWorkspaceFile(filePath, fileName).catch((reason: unknown) => {
+    void downloadAgentFile(filePath, fileName).catch((reason: unknown) => {
       setError(errorDetail(reason));
     }).finally(() => {
       setDownloadingPath((current) => (current === filePath ? '' : current));

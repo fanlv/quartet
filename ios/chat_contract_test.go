@@ -110,7 +110,7 @@ func TestOpeningChatRefreshesThoughtLevelsForTheRestoredAIProviderAndModel(t *te
 	}
 }
 
-func TestExistingChatCanSwitchModelAndThoughtLevelAndShowsWorkspaceContext(t *testing.T) {
+func TestExistingChatCanSwitchModelAndThoughtLevelAndShowsAgentContext(t *testing.T) {
 	chat := iosSource(t, "Quartet/Features/Chat/JobChatView.swift")
 	home := iosSource(t, "Quartet/Features/Chat/NewConversationView.swift")
 	composer := iosSource(t, "Quartet/Features/Chat/ChatComposerChips.swift")
@@ -129,9 +129,9 @@ func TestExistingChatCanSwitchModelAndThoughtLevelAndShowsWorkspaceContext(t *te
 		`accessibilityIdentifier("chat-thought-level-selector")`,
 		`appModel.setACPConfig(SetACPConfigRequest(`,
 		`sessionId: sessionID`,
-		`ChatComposerWorkspaceFooter(`,
-		`name: workspaceName ?? route.summary.workspaceId`,
-		`workdir: workspaceWorkdir`,
+		`ChatComposerAgentFooter(`,
+		`name: agentName ?? route.summary.agentId`,
+		`workdir: agentWorkdir`,
 		`gitBranch: gitBranch`,
 		`gitBranch = response.branch`,
 	} {
@@ -160,14 +160,14 @@ func TestExistingChatCanSwitchModelAndThoughtLevelAndShowsWorkspaceContext(t *te
 			t.Fatalf("shared choice sheet contract missing %q", contract)
 		}
 	}
-	if !strings.Contains(composer, `accessibilityIdentifier("workspace-footer")`) {
-		t.Fatal("the shared workspace footer must retain its accessibility identifier")
+	if !strings.Contains(composer, `accessibilityIdentifier("agent-footer")`) {
+		t.Fatal("the shared agent footer must retain its accessibility identifier")
 	}
 	if !strings.Contains(client, `path: "api/v1/git-branch"`) {
-		t.Fatal("iOS client must expose the workspace git-branch endpoint")
+		t.Fatal("iOS client must expose the agent git-branch endpoint")
 	}
 	if !strings.Contains(models, "struct GitBranchResponse") {
-		t.Fatal("iOS models must decode the workspace git-branch response")
+		t.Fatal("iOS models must decode the agent git-branch response")
 	}
 	if strings.Contains(chat, `Label("历史会话", systemImage: "clock.arrow.circlepath")`) {
 		t.Fatal("the chat history action must render as an icon-only button")
@@ -180,8 +180,8 @@ func TestJobRouteAndIdempotentSendUsePersistedServerState(t *testing.T) {
 	jobsView := iosSource(t, "Quartet/Features/Jobs/JobsView.swift")
 	chat := iosSource(t, "Quartet/Features/Chat/ChatViewModel.swift")
 
-	if !strings.Contains(jobsView, "aiProviderType: job.aiProviderId") || strings.Contains(jobsView, "aiProviderType: workspace(for: job)?.defaultAIProvider") {
-		t.Fatal("Job route must use the persisted Job AI Provider, never the mutable workspace default")
+	if !strings.Contains(jobsView, "aiProviderType: job.aiProviderId") || strings.Contains(jobsView, "aiProviderType: agent(for: job)?.defaultAIProvider") {
+		t.Fatal("Job route must use the persisted Job AI Provider, never the mutable agent default")
 	}
 	for _, contract := range []string{
 		"struct SendMessageResponse: Decodable",

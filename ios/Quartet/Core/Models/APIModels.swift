@@ -18,7 +18,7 @@ struct StorageOverview: Decodable, Sendable {
     let code: Int
     let root: String
     let items: [StorageItem]
-    let workspaces: [StorageCleanupWorkspace]?
+    let agents: [StorageCleanupAgent]?
     let scannedAt: String?
     let refreshing: Bool?
     let error: String?
@@ -26,7 +26,7 @@ struct StorageOverview: Decodable, Sendable {
     var hasMeasurements: Bool { scannedAt != nil || refreshing == nil }
 }
 
-struct StorageCleanupWorkspace: Decodable, Identifiable, Sendable {
+struct StorageCleanupAgent: Decodable, Identifiable, Sendable {
     let id: String
     let title: String
 
@@ -74,7 +74,7 @@ enum StorageHistoryTarget: String, Encodable, Identifiable, Sendable {
 
 struct StorageHistoryRequest: Encodable, Sendable {
     let target: StorageHistoryTarget
-    let workspaceId: String?
+    let agentId: String?
     let beforeDate: String
     var snapshot: String?
 }
@@ -102,7 +102,7 @@ struct CodexAccount: Decodable, Identifiable, Sendable {
     let authType: String
     let email: String?
     let accountId: String?
-    let workspaceId: String?
+    let agentId: String?
     let hasConfig: Bool
     let model: String?
     let provider: String?
@@ -112,7 +112,7 @@ struct CodexAccount: Decodable, Identifiable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case id, name, note, email, model, provider
-        case authType = "auth_type", accountId = "account_id", workspaceId = "workspace_id"
+        case authType = "auth_type", accountId = "account_id", agentId = "agent_id"
         case hasConfig = "has_config", createdAt = "created_at", updatedAt = "updated_at", lastUsedAt = "last_used_at"
     }
 }
@@ -405,7 +405,7 @@ struct SystemDiskStats: Decodable, Sendable {
 
 struct UsageStatsReport: Decodable, Sendable {
     let range: UsageStatsRange
-    let byWorkspace: [UsageStatsWorkspaceRow]
+    let byAgent: [UsageStatsAgentRow]
     let byModel: [UsageStatsModelRow]
     let byTool: [UsageStatsToolRow]
     let daily: [UsageStatsDailyRow]
@@ -415,7 +415,7 @@ struct UsageStatsReport: Decodable, Sendable {
     let error: String?
     var dashboard: UsageDashboardReport?
     var activity: UsageActivityReport?
-    var workspaces: [UsageDashboardWorkspace]?
+    var agents: [UsageDashboardAgent]?
     var aiProviderIds: [String]?
     var aiProviders: [String: UsageDashboardAIProvider]?
     var aiProviderError: String?
@@ -438,7 +438,7 @@ struct UsageActivityPeriod: Decodable, Identifiable, Sendable {
     let totals: UsageStatsSectionTotals
     let models: [String: UsageStatsSectionTotals]?
     let aiProviderTokens: [String: Int]?
-    let workspaces: [UsageStatsWorkspaceRow]?
+    let agents: [UsageStatsAgentRow]?
     let tools: [UsageStatsToolRow]?
     var partial: Bool?
     let detailedTurns: Int
@@ -527,7 +527,7 @@ struct UsageDashboardPeriod: Decodable, Identifiable, Sendable {
     }
 }
 
-struct UsageDashboardWorkspace: Decodable, Identifiable, Sendable {
+struct UsageDashboardAgent: Decodable, Identifiable, Sendable {
     let id: String
     let title: String
 }
@@ -632,9 +632,9 @@ struct UsageStatsSectionTotals: Decodable, Hashable, Sendable, UsageStatsTotals 
     let tokens: UsageStatsTokenTotals
 }
 
-struct UsageStatsWorkspaceRow: Decodable, Identifiable, Hashable, Sendable, UsageStatsTotals {
-    let workspaceId: String
-    let workspaceName: String?
+struct UsageStatsAgentRow: Decodable, Identifiable, Hashable, Sendable, UsageStatsTotals {
+    let agentId: String
+    let agentName: String?
     let deleted: Bool?
     let totalMs: Int64
     let turnCount: Int
@@ -643,7 +643,7 @@ struct UsageStatsWorkspaceRow: Decodable, Identifiable, Hashable, Sendable, Usag
     let toolCallCount: Int
     let tokens: UsageStatsTokenTotals
 
-    var id: String { workspaceId }
+    var id: String { agentId }
 }
 
 struct UsageStatsModelRow: Decodable, Identifiable, Hashable, Sendable, UsageStatsTotals {
@@ -687,11 +687,11 @@ struct UsageStatsPreviousTotals: Decodable, Hashable, Sendable {
     let toolCallCount: Int
     let tokensTotal: Int
     let cacheHitRate: Double?
-    let workspaceCount: Int
+    let agentCount: Int
     var partial: Bool?
 }
 
-struct WorkspaceSummary: Codable, Identifiable, Hashable, Sendable {
+struct AgentSummary: Codable, Identifiable, Hashable, Sendable {
     let id: String
     var version: UInt64
     var title: String
@@ -706,37 +706,35 @@ struct WorkspaceSummary: Codable, Identifiable, Hashable, Sendable {
     var updatedAt: Int64
     var defaultThoughtLevel: String?
     var avatarUrl: String?
-    var agent: Bool?
+    var isMain: Bool? = nil
+
+    var isMainAgent: Bool { isMain == true }
 
     var displayName: String {
         title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? id : title
     }
 }
 
-struct WorkspacesResponse: Decodable, Sendable {
-    let workspaces: [WorkspaceSummary]
-}
-
 struct AgentsResponse: Decodable, Sendable {
-    let agents: [WorkspaceSummary]
+    let agents: [AgentSummary]
     let warnings: [String]?
 }
 
 struct AgentDetails: Decodable, Identifiable, Sendable {
-    let summary: WorkspaceSummary
+    let summary: AgentSummary
     let instructions: String
     var id: String { summary.id }
 
     private enum CodingKeys: String, CodingKey { case instructions }
 
     init(from decoder: Decoder) throws {
-        summary = try WorkspaceSummary(from: decoder)
+        summary = try AgentSummary(from: decoder)
         let values = try decoder.container(keyedBy: CodingKeys.self)
         instructions = try values.decode(String.self, forKey: .instructions)
     }
 }
 
-struct WorkspaceDefaultWorkdirResponse: Decodable, Sendable {
+struct AgentDefaultWorkdirResponse: Decodable, Sendable {
     let code: Int
     let workdir: String
 }
@@ -753,7 +751,7 @@ struct SaveAgentRequest: Encodable, Sendable {
     let avatarBase64: String?
 }
 
-struct WorkspaceFavoriteRequest: Encodable, Sendable {
+struct AgentFavoriteRequest: Encodable, Sendable {
     let favorite: Bool
 }
 
@@ -822,7 +820,7 @@ struct FileContentResponse: Decodable, Sendable {
 struct TimerJobReference: Codable, Hashable, Sendable {
     let jobId: String
     let executionId: String
-    let workspaceId: String?
+    let agentId: String?
 }
 
 struct ScheduleInfo: Codable, Identifiable, Hashable, Sendable {
@@ -843,7 +841,7 @@ struct ScheduleInfo: Codable, Identifiable, Hashable, Sendable {
     var workflowVersion: String?
     var approvalPreview: String?
     var graphWorkflowId: String?
-    var workspaceId: String?
+    var agentId: String?
     var workdir: String?
     var maxConcurrent: Int?
     var timeout: Int?
@@ -871,7 +869,7 @@ struct ScheduleMutationRequest: Encodable, Sendable {
     let cronExpr: String
     let enabled: Bool
     let graphWorkflowId: String
-    let workspaceId: String
+    let agentId: String
     let workdir: String
     let maxConcurrent: Int
     let timeout: Int
@@ -914,7 +912,7 @@ struct TimerExecution: Decodable, Identifiable, Hashable, Sendable {
     let scheduleId: String
     let name: String
     let kind: String
-    let workspaceId: String?
+    let agentId: String?
     let jobId: String?
     let trigger: String
     let status: String
@@ -943,7 +941,7 @@ struct GitBranchResponse: Decodable, Sendable {
     let branch: String
 }
 
-struct UpdateWorkspaceRequest: Encodable, Sendable {
+struct UpdateAgentRequest: Encodable, Sendable {
     let expectedVersion: UInt64
     let defaultAIProvider: String
     let defaultModel: String
@@ -1078,31 +1076,21 @@ enum AIProviderConfigurationDisplay {
     static func thoughtLevelName(
         _ thoughtLevelID: String?,
         aiProviderReference: String?,
-        aiProviders: [AIProviderSummary]
-    ) -> String? {
-        optionName(
-            thoughtLevelID,
-            aiProviderReference: aiProviderReference,
-            aiProviders: aiProviders,
-            options: { $0.thoughtLevels?.availableThoughtLevels ?? [] }
-        )
-    }
-
-    private static func optionName(
-        _ optionID: String?,
-        aiProviderReference: String?,
         aiProviders: [AIProviderSummary],
-        options: @escaping (AIProviderSummary) -> [AIProviderOption]
+        preferredOptions: [AIProviderOption] = []
     ) -> String? {
-        guard let optionID = displayValue(optionID) else { return nil }
+        guard let thoughtLevelID = displayValue(thoughtLevelID) else { return nil }
+        if let name = displayValue(preferredOptions.first(where: { $0.id == thoughtLevelID })?.name) {
+            return name
+        }
         let name = matchingAIProviders(aiProviderReference, in: aiProviders)
             .lazy
             .compactMap { aiProvider in
-                options(aiProvider).first(where: { $0.id == optionID })?.name
+                aiProvider.thoughtLevels?.availableThoughtLevels.first(where: { $0.id == thoughtLevelID })?.name
             }
             .compactMap { displayValue($0) }
             .first
-        return name ?? optionID
+        return name ?? thoughtLevelID
     }
 
     private static func matchingAIProviders(
@@ -1562,18 +1550,18 @@ struct MessagePresetLoadError: Decodable, Hashable, Sendable {
 
 struct EffectiveMessagePresetsResponse: Decodable, Sendable {
     let code: Int
-    let workspaceId: String
+    let agentId: String
     let project: [MessagePreset]
     let global: [MessagePreset]
     let errors: [MessagePresetLoadError]?
 }
 
-/// 单个配置范围（全部项目或某个工作空间）的预置消息文件内容。
+/// 单个配置范围（全部项目或某个Agent）的预置消息文件内容。
 struct MessagePresetConfig: Decodable, Sendable {
     let schemaVersion: Int?
-    let workspaceId: String?
-    let workspaceTitle: String?
-    let workspaceWorkdir: String?
+    let agentId: String?
+    let agentTitle: String?
+    let agentWorkdir: String?
     let messages: [MessagePreset]?
 }
 
@@ -1589,7 +1577,7 @@ struct SaveMessagePresetScopeRequest: Encodable, Sendable {
     let messages: [MessagePreset]
 }
 
-/// 工作空间已被删除、但预置消息配置还留在磁盘上的记录。
+/// Agent已被删除、但预置消息配置还留在磁盘上的记录。
 struct OrphanMessagePreset: Decodable, Sendable {
     let revision: String
     let config: MessagePresetConfig
@@ -1603,7 +1591,7 @@ struct ListOrphanMessagePresetsResponse: Decodable, Sendable {
 
 struct RebindMessagePresetRequest: Encodable, Sendable {
     let revision: String
-    let targetWorkspaceId: String
+    let targetAgentId: String
 }
 
 struct MessagePresetCodeResponse: Decodable, Sendable {
@@ -1661,19 +1649,19 @@ struct SkillCommandResponse: Decodable, Sendable {
 struct SkillAddRequest: Encodable, Sendable {
     let package: String
     let global: Bool
-    let workspaceId: String
+    let agentId: String
     let aiProviders: [String]
 }
 
 struct SkillRemoveRequest: Encodable, Sendable {
     let name: String
     let global: Bool
-    let workspaceId: String
+    let agentId: String
 }
 
 struct SkillUpdateRequest: Encodable, Sendable {
     let global: Bool
-    let workspaceId: String
+    let agentId: String
 }
 
 struct ProjectToolsInstallResult: Decodable, Hashable, Sendable {
@@ -1704,7 +1692,7 @@ struct JobSummary: Decodable, Identifiable, Hashable, Sendable {
     let acpThoughtLevel: String?
     let status: String
     let mode: String?
-    let workspaceId: String?
+    let agentId: String?
     let workdir: String?
     let createdAt: Int64
     let updatedAt: Int64
@@ -1719,7 +1707,7 @@ struct JobSummary: Decodable, Identifiable, Hashable, Sendable {
         modelId: String?,
         status: String,
         mode: String?,
-        workspaceId: String?,
+        agentId: String?,
         workdir: String?,
         createdAt: Int64,
         updatedAt: Int64,
@@ -1739,7 +1727,7 @@ struct JobSummary: Decodable, Identifiable, Hashable, Sendable {
         self.acpThoughtLevel = acpThoughtLevel
         self.status = status
         self.mode = mode
-        self.workspaceId = workspaceId
+        self.agentId = agentId
         self.workdir = workdir
         self.createdAt = createdAt
         self.updatedAt = updatedAt
@@ -1751,7 +1739,7 @@ struct JobSummary: Decodable, Identifiable, Hashable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case id, title, modelId, aiProviderId, acpMode, acpThoughtLevel, status, mode
-        case workspaceId, workdir, createdAt, updatedAt, pinnedAt, sessionCount
+        case agentId, workdir, createdAt, updatedAt, pinnedAt, sessionCount
         case scheduleId, shareToken
     }
 
@@ -1765,7 +1753,7 @@ struct JobSummary: Decodable, Identifiable, Hashable, Sendable {
         acpThoughtLevel = try values.decodeIfPresent(String.self, forKey: .acpThoughtLevel)
         status = try values.decode(String.self, forKey: .status)
         mode = try values.decodeIfPresent(String.self, forKey: .mode)
-        workspaceId = try values.decodeIfPresent(String.self, forKey: .workspaceId)
+        agentId = try values.decodeIfPresent(String.self, forKey: .agentId)
         workdir = try values.decodeIfPresent(String.self, forKey: .workdir)
         createdAt = try values.decode(Int64.self, forKey: .createdAt)
         updatedAt = try values.decode(Int64.self, forKey: .updatedAt)
@@ -1808,7 +1796,7 @@ struct JobSummary: Decodable, Identifiable, Hashable, Sendable {
             modelId: modelId,
             status: status ?? self.status,
             mode: mode,
-            workspaceId: workspaceId,
+            agentId: agentId,
             workdir: workdir,
             createdAt: createdAt,
             updatedAt: updatedAt ?? self.updatedAt,
@@ -1839,7 +1827,7 @@ struct JobDetail: Decodable, Identifiable, Sendable {
     let title: String
     let status: String
     let mode: String
-    let workspaceId: String
+    let agentId: String
     let workdir: String?
     let scheduleId: String?
     let createdAt: String
@@ -1872,7 +1860,7 @@ struct JobDetail: Decodable, Identifiable, Sendable {
         }
         return JobSummary(
             id: id, title: title, modelId: firstModelId, status: status, mode: mode,
-            workspaceId: workspaceId, workdir: workdir, createdAt: milliseconds(createdAt),
+            agentId: agentId, workdir: workdir, createdAt: milliseconds(createdAt),
             updatedAt: milliseconds(updatedAt), pinnedAt: nil, sessionCount: sessionCount,
             scheduleId: scheduleId, shareToken: nil, aiProviderId: initialAIProviderId,
             acpMode: initialAcpMode, acpThoughtLevel: initialAcpThoughtLevel
@@ -1884,7 +1872,7 @@ struct JobDetail: Decodable, Identifiable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, title, status, mode, workspaceId, workdir, scheduleId
+        case id, title, status, mode, agentId, workdir, scheduleId
         case createdAt, updatedAt, startedAt, finishedAt, totalTurnDurationMs, serverTime, graphRunId
         case sessionIds, graphSessionIds, progress, lastRunOutcome, firstModelId
         case initialAIProviderId, initialAcpMode, initialAcpThoughtLevel, lastEventSeq, agent
@@ -1896,7 +1884,7 @@ struct JobDetail: Decodable, Identifiable, Sendable {
         title = try values.decode(String.self, forKey: .title)
         status = try values.decode(String.self, forKey: .status)
         mode = try values.decode(String.self, forKey: .mode)
-        workspaceId = try values.decode(String.self, forKey: .workspaceId)
+        agentId = try values.decode(String.self, forKey: .agentId)
         workdir = try values.decodeIfPresent(String.self, forKey: .workdir)
         scheduleId = try values.decodeIfPresent(String.self, forKey: .scheduleId)
         createdAt = try values.decode(String.self, forKey: .createdAt)
@@ -1951,6 +1939,14 @@ struct TokenUsage: Decodable, Hashable, Sendable {
     let estimated: Bool
 }
 
+struct RoundUsage: Decodable, Hashable, Sendable {
+    let id: String
+    let startedAt: Int64
+    let finishedAt: Int64
+    let totalTokens: Int
+    let estimated: Bool
+}
+
 struct AIProviderDisplayInfo: Decodable, Hashable, Sendable {
     let aiProviderId: String
     let displayName: String
@@ -1984,6 +1980,7 @@ struct HistoryMessage: Decodable, Identifiable, Hashable, Sendable {
     let finishedAt: Int64?
     let thoughtStartedAt: Int64?
     let thoughtFinishedAt: Int64?
+    let roundUsage: RoundUsage?
 }
 
 struct HistoryToolCall: Decodable, Hashable, Sendable {
@@ -1993,6 +1990,7 @@ struct HistoryToolCall: Decodable, Hashable, Sendable {
 }
 
 struct ChatReplyIdentity: Hashable, Sendable {
+    let aiProviderReference: String?
     let aiProviderName: String?
     let iconUrl: String?
     let modelID: String?
@@ -2052,6 +2050,9 @@ struct ChatMessage: Identifiable, Hashable, Sendable {
     /// above the newest page, so no page can position this copy: it is pinned to
     /// the front of the window until backwards paging brings the real record in.
     var isRoundHeadPinned: Bool
+    var roundUsage: RoundUsage?
+    var roundStartedAt: Int64?
+    var roundFinishedAt: Int64?
 
     init(
         id: String,
@@ -2076,7 +2077,8 @@ struct ChatMessage: Identifiable, Hashable, Sendable {
         replyIdentity: ChatReplyIdentity? = nil,
         isOptimistic: Bool = false,
         sourceSessionID: String? = nil,
-        isRoundHeadPinned: Bool = false
+        isRoundHeadPinned: Bool = false,
+        roundUsage: RoundUsage? = nil
     ) {
         self.id = id
         self.kind = kind
@@ -2102,6 +2104,7 @@ struct ChatMessage: Identifiable, Hashable, Sendable {
         self.isOptimistic = isOptimistic
         self.sourceSessionID = sourceSessionID
         self.isRoundHeadPinned = isRoundHeadPinned
+        self.roundUsage = roundUsage
     }
 
     init(history: HistoryMessage, idPrefix: String? = nil) {
@@ -2149,6 +2152,7 @@ struct ChatMessage: Identifiable, Hashable, Sendable {
         isOptimistic = false
         sourceSessionID = idPrefix
         isRoundHeadPinned = false
+        roundUsage = history.roundUsage
     }
 }
 
@@ -2216,6 +2220,7 @@ struct ServerEventValue: Decodable, Sendable {
     let totalTokens: Int?
     let estimated: Bool?
     let version: Int64?
+    let roundUsage: RoundUsage?
 }
 
 struct CreateJobResponse: Decodable, Sendable {
@@ -2230,23 +2235,26 @@ struct CreateJobRequest: Encodable, Sendable {
     let acpThoughtLevel: String?
     let mode = "interactive"
     let workdir: String?
-    let workspaceId: String
+    let agentId: String
     let clientMessageId: String?
+    let groupChat: Bool?
 
     init(
         modelId: String,
         aiProviderType: String,
         acpThoughtLevel: String?,
         workdir: String?,
-        workspaceId: String,
-        clientMessageId: String? = nil
+        agentId: String,
+        clientMessageId: String? = nil,
+        groupChat: Bool? = nil
     ) {
         self.modelId = modelId
         self.aiProviderType = aiProviderType
         self.acpThoughtLevel = acpThoughtLevel
         self.workdir = workdir
-        self.workspaceId = workspaceId
+        self.agentId = agentId
         self.clientMessageId = clientMessageId
+        self.groupChat = groupChat
     }
 }
 
@@ -2259,13 +2267,17 @@ struct SendMessageRequest: Encodable, Sendable {
         let role = "user"
         let imageUrls: [String]?
         let fileAttachments: [FileAttachment]?
+        let replyTo: String?
+        let quote: String?
 
-        init(id: String, content: String, timestamp: Int64, imageUrls: [String]? = nil, fileAttachments: [FileAttachment]? = nil) {
+        init(id: String, content: String, timestamp: Int64, imageUrls: [String]? = nil, fileAttachments: [FileAttachment]? = nil, replyTo: String? = nil, quote: String? = nil) {
             self.id = id
             self.content = content
             self.timestamp = timestamp
             self.imageUrls = imageUrls
             self.fileAttachments = fileAttachments
+            self.replyTo = replyTo
+            self.quote = quote
         }
     }
 
@@ -2307,6 +2319,89 @@ struct SendMessageResponse: Decodable, Sendable {
     var isDuplicate: Bool { status == "duplicate" }
 }
 
+struct GroupChatPage: Decodable, Sendable {
+    let messages: [GroupChatMessage]
+    let nextCursor: String
+    let revision: String
+    let unchanged: Bool?
+    let runningSessions: [RunningChatSession]?
+    let serverTime: Int64?
+}
+
+struct RunningChatSession: Decodable, Identifiable, Sendable {
+    let jobId: String
+    let sessionId: String
+    let title: String
+    let agent: JobAgentIdentity
+    let startedAt: Int64
+
+    var id: String { sessionId }
+}
+
+struct GroupChatActivity: Decodable, Equatable, Sendable {
+    let id: String
+    let kind: String
+    let content: String
+    let startedAt: Int64?
+    let finishedAt: Int64?
+    let inProgress: Bool?
+    let toolCallName: String?
+    let toolCallArgs: String?
+    let toolCallStatus: String?
+    let placeholderReason: String?
+}
+
+struct GroupChatMessage: Decodable, Identifiable, Equatable, Sendable {
+    private let messageID: String
+    let jobId: String
+    let sessionId: String
+    let agentId: String
+    let workdir: String
+    let title: String
+    let agent: JobAgentIdentity
+    let timestamp: Int64
+    let role: String
+    let content: String
+    let questionId: String?
+    let question: String?
+    let replyTo: String?
+    let quote: String?
+    let state: String?
+    let error: String?
+    let imageUrls: [String]?
+    let fileAttachments: [FileAttachment]?
+    let aiProviderId: String?
+    let modelId: String?
+    let thoughtLevel: String?
+    let startedAt: Int64?
+    let finishedAt: Int64?
+    let roundUsage: RoundUsage?
+    let replying: Bool?
+    let activity: [GroupChatActivity]?
+    let references: [String]?
+
+    var id: String { "\(jobId):\(sessionId):\(messageID)" }
+    var referenceID: String { messageID }
+
+    private enum CodingKeys: String, CodingKey {
+        case messageID = "id"
+        case jobId, sessionId, agentId, workdir, title, agent, timestamp, role, content
+        case questionId, question, replyTo, quote, state, error, imageUrls, fileAttachments
+        case aiProviderId, modelId, thoughtLevel, startedAt, finishedAt, roundUsage, replying, activity, references
+    }
+}
+
+struct ChatFileMatch: Decodable, Identifiable, Hashable, Sendable {
+    let path: String
+    let name: String
+    let dir: String
+    var id: String { path }
+}
+
+struct ChatFileSearchResponse: Decodable, Sendable {
+    let files: [ChatFileMatch]?
+}
+
 struct MessageQueueEnvelope: Decodable, Sendable {
     let code: Int?
     let queue: MessageQueueSnapshot
@@ -2330,6 +2425,7 @@ struct QueuedJobMessage: Decodable, Identifiable, Hashable, Sendable {
     }
 
     let id: String
+    let sessionId: String?
     let messages: [Message]
     let state: String
     let error: String?
@@ -2371,7 +2467,6 @@ struct PendingUpload: Identifiable, Hashable, Sendable {
 
 struct GraphWorkflowSummary: Decodable, Identifiable, Hashable, Sendable {
     let id: String
-    let workspaceId: String?
     let name: String
     let description: String?
     let type: String?
@@ -2393,7 +2488,6 @@ struct GraphWorkflowListResponse: Decodable, Sendable {
 
 struct GraphWorkflow: Codable, Identifiable, Hashable, Sendable {
     let id: String
-    let workspaceId: String?
     let name: String
     let description: String?
     let type: String?
@@ -2410,7 +2504,6 @@ struct GraphConfig: Codable, Hashable, Sendable {
     var disabledVars: [String]? = nil
     var canvas: GraphCanvasState? = nil
     var runConfig: GraphRunConfiguration? = nil
-    var workspaceId: String? = nil
     var workdir: String? = nil
 
     init(
@@ -2420,7 +2513,6 @@ struct GraphConfig: Codable, Hashable, Sendable {
         disabledVars: [String]? = nil,
         canvas: GraphCanvasState? = nil,
         runConfig: GraphRunConfiguration? = nil,
-        workspaceId: String? = nil,
         workdir: String? = nil
     ) {
         self.nodes = nodes
@@ -2429,7 +2521,6 @@ struct GraphConfig: Codable, Hashable, Sendable {
         self.disabledVars = disabledVars
         self.canvas = canvas
         self.runConfig = runConfig
-        self.workspaceId = workspaceId
         self.workdir = workdir
     }
 
@@ -2444,7 +2535,6 @@ struct GraphConfig: Codable, Hashable, Sendable {
         disabledVars = try values.decodeIfPresent([String].self, forKey: .disabledVars)
         canvas = try values.decodeIfPresent(GraphCanvasState.self, forKey: .canvas)
         runConfig = try values.decodeIfPresent(GraphRunConfiguration.self, forKey: .runConfig)
-        workspaceId = try values.decodeIfPresent(String.self, forKey: .workspaceId)
         workdir = try values.decodeIfPresent(String.self, forKey: .workdir)
     }
 }
@@ -2467,6 +2557,7 @@ struct GraphNode: Codable, Identifiable, Hashable, Sendable {
 struct GraphNodeConfiguration: Codable, Hashable, Sendable {
     var script: String? = nil
     var prompt: String? = nil
+    var agentId: String? = nil
     var aiProviderType: String? = nil
     var modelId: String? = nil
     var acpMode: String? = nil
@@ -2525,7 +2616,6 @@ struct GraphWorkflowResponse: Decodable, Sendable {
 }
 
 struct UpdateGraphWorkflowRequest: Encodable, Sendable {
-    let workspaceId: String
     let config: GraphConfig
     let updatedAt: String
 }
@@ -2560,7 +2650,7 @@ struct StartGraphRunRequest: Encodable, Sendable {
     let workflowId: String
     let workflowUpdatedAt: String
     let clientMessageId: String
-    let workspaceId: String
+    let agentId: String
     let workdir: String
     let config: GraphConfig
 }
@@ -2639,7 +2729,7 @@ struct GraphRunSummary: Decodable, Sendable {
     let id: String
     let workflowId: String?
     let jobId: String
-    let workspaceId: String?
+    let agentId: String?
     let status: String
     let baseSnapshot: GraphRunSnapshot?
     let versions: [GraphRunVersion]?

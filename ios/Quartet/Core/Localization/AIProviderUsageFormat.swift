@@ -2,6 +2,13 @@ import Foundation
 
 /// 套餐名称与用量数值的统一格式化入口。
 enum AIProviderUsageFormat {
+    static func compactTokenCount(_ value: Int) -> String {
+        guard value > 0 else { return "0" }
+        guard value >= 1_000 else { return String(value) }
+        guard value >= 1_000_000 else { return String(format: "%.2fK", Double(value) / 1_000) }
+        return String(format: "%.2fM", Double(value) / 1_000_000)
+    }
+
     static func credits(_ value: Double) -> String {
         value.rounded() == value ? String(Int64(value)) : String(format: "%.1f", value)
     }

@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { AIProviderInfo } from '../../types';
 import { useACPThoughtLevels } from '../../hooks/useACPThoughtLevels';
-import { isImageUrl, resolveIconSrc } from '../../utils/url';
+import { AIProviderPicker, ModelPicker, ThoughtLevelPicker } from '../AIProviderModelPicker';
 
 // RoleConfig is the shared shape for all three AI Provider roles. Title / group-reply
 // use the AI Provider's one-shot CLI, which honors model_id and acp_thought_level
@@ -34,81 +34,6 @@ async function responseData(res: Response): Promise<Record<string, unknown>> {
     throw new Error(detail || `HTTP ${res.status}`);
   }
   return data;
-}
-
-function optionIcon(iconUrl: string | undefined) {
-  if (!iconUrl) return null;
-  return isImageUrl(iconUrl)
-    ? <img src={resolveIconSrc(iconUrl)} alt="" className="model-dropdown-icon" referrerPolicy="no-referrer" />
-    : <span className="model-dropdown-emoji">{iconUrl}</span>;
-}
-
-interface PillOption {
-  value: string;
-  label: string;
-  iconUrl?: string;
-}
-
-interface PillSelectProps {
-  value: string;
-  options: PillOption[];
-  onSelect: (value: string) => void;
-  // withIcons renders the icon column (AI Provider picker); model and level pickers
-  // are text-only.
-  withIcons?: boolean;
-}
-
-// PillSelect is the custom pill-style dropdown shared by every role selector,
-// reusing the `.settings-model-*` styles. It owns its open state and closes on
-// outside click.
-function PillSelect({ value, options, onSelect, withIcons }: PillSelectProps) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const handler = (event: MouseEvent) => {
-      if (ref.current && !ref.current.contains(event.target as Node)) setOpen(false);
-    };
-    document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
-  }, [open]);
-
-  const current = options.find((option) => option.value === value);
-
-  return (
-    <div className="settings-model-selector" ref={ref}>
-      <div className="settings-model-tag" onClick={() => setOpen(!open)}>
-        {withIcons && optionIcon(current?.iconUrl)}
-        <span className="settings-model-tag-text">{current?.label ?? value}</span>
-        <span className="dropdown-chevron" data-open={open} aria-hidden="true" />
-      </div>
-      {open && (
-        <div className="settings-model-dropdown">
-          {options.map((option) => {
-            const isActive = option.value === value;
-            return (
-              <div
-                key={option.value || '__empty__'}
-                className={`settings-model-dropdown-item${isActive ? ' active' : ''}`}
-                onClick={() => { onSelect(option.value); setOpen(false); }}
-              >
-                {withIcons && option.value !== '' && (optionIcon(option.iconUrl) ?? <div className="model-dropdown-icon-placeholder" />)}
-                <div className="settings-model-dropdown-info">
-                  <span className="settings-model-dropdown-name">{option.label}</span>
-                </div>
-                {isActive && (
-                  <svg className="settings-model-dropdown-check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                    <path d="M20 6L9 17l-5-5" />
-                  </svg>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
 }
 
 interface RoleAIProviderSelectorProps {
@@ -163,61 +88,55 @@ function RoleAIProviderSelector({ label, aiProviderPool, config, onChange }: Rol
   const models = selectedAIProvider?.models?.availableModels || [];
   const thoughtLevels = thoughtLevelLink.state?.availableThoughtLevels || [];
 
-  const aiProviderOptions: PillOption[] = [
-    { value: '', label: t('common.notSet') },
-    // Preserve a saved-but-unavailable selection so it stays visible.
-    ...(config.ai_provider_id && !aiProviderPool.some((aiProvider) => aiProvider.ai_provider_id === config.ai_provider_id)
-      ? [{ value: config.ai_provider_id, label: config.ai_provider_id }]
-      : []),
-    ...aiProviderPool.map((aiProvider) => ({
-      value: aiProvider.ai_provider_id,
-      label: aiProvider.display_name,
-      iconUrl: aiProvider.icon_url,
-    })),
-  ];
-
   return (
-    <div className="settings-form-group">
-      <label className="settings-label">{label}</label>
-      <div className="settings-ai-provider-selectors">
-        <PillSelect
-          value={config.ai_provider_id}
-          options={aiProviderOptions}
-          onSelect={selectAIProvider}
-          withIcons
-        />
-
+    <fieldset className="form-section settings-form-group">
+      <legend>{label}</legend>
+      <div className="form-picker-fields">
+        <div className="form-picker-field">
+          <span>{t('groupChat.provider')}</span>
+          <AIProviderPicker
+            label={t('groupChat.provider')}
+            value={config.ai_provider_id}
+            aiProviders={aiProviderPool}
+            emptyLabel={t('common.notSet')}
+            onChange={selectAIProvider}
+          />
+        </div>
         {selectedAIProvider && models.length > 0 && (
-          <PillSelect
-            value={modelID}
-            options={models.map((model) => ({ value: model.modelId, label: model.name }))}
-            onSelect={(value) => onChange((current) => ({
-              ...current,
-              model_id: value,
-              acp_thought_level: '',
-            }))}
-          />
+          <div className="form-picker-field">
+            <span>{t('groupChat.model')}</span>
+            <ModelPicker
+              label={t('groupChat.model')}
+              value={modelID}
+              models={models}
+              onChange={(value) => onChange((current) => ({
+                ...current,
+                model_id: value,
+                acp_thought_level: '',
+              }))}
+            />
+          </div>
         )}
-
         {selectedAIProvider && thoughtLevels.length > 0 && (
-          <PillSelect
-            value={config.acp_thought_level}
-            options={[
-              { value: '', label: t('common.default') },
-              ...thoughtLevels.map((level) => ({ value: level.id, label: level.name })),
-            ]}
-            onSelect={(value) => onChange((current) => ({
-              ...current,
-              acp_thought_level: value,
-            }))}
-          />
+          <div className="form-picker-field">
+            <span>{t('groupChat.thoughtLevel')}</span>
+            <ThoughtLevelPicker
+              label={t('groupChat.thoughtLevel')}
+              value={config.acp_thought_level}
+              levels={thoughtLevels}
+              onChange={(value) => onChange((current) => ({
+                ...current,
+                acp_thought_level: value,
+              }))}
+            />
+          </div>
         )}
       </div>
-      {thoughtLevelLink.loading && <span className="settings-switch-desc">{t('common.loading')}</span>}
+      {thoughtLevelLink.loading && <span className="settings-switch-desc" role="status">{t('common.loading')}</span>}
       {thoughtLevelLink.error && (
         <div className="settings-message error" role="alert">{thoughtLevelLink.error}</div>
       )}
-    </div>
+    </fieldset>
   );
 }
 

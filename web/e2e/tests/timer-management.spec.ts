@@ -1,14 +1,13 @@
 import { spawn, execFileSync, type ChildProcess } from 'node:child_process'
-import { createHash, randomInt, randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import fs from 'node:fs/promises'
-import net from 'node:net'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { request as playwrightRequest, type APIRequestContext, type APIResponse, type TestInfo } from '@playwright/test'
 import type { AIProviderInfo } from '../../src/types'
 import { test, expect, showNewConversation } from '../fixtures/test'
-import { e2eBackendURL } from '../fixtures/e2e-environment'
+import { e2eBackendURL, findAvailableLoopbackPort } from '../fixtures/e2e-environment'
 
 const endpoint = '/api/v1/schedule'
 const nextMinute = () => {
@@ -25,7 +24,7 @@ async function json<T>(result: Promise<APIResponse>): Promise<T> {
 
 type Schedule = {
   id: string; name: string; approvalPreview: string; planState: string; runCount: number;
-  workspaceId: string; workdir: string; nextRunAt?: number;
+  agentId: string; workdir: string; nextRunAt?: number;
 }
 type Execution = { id: string; scheduleId: string; jobId?: string; status: string; error?: string }
 type Workflow = { id: string; updatedAt: string; config: ReturnType<typeof graph> }
@@ -99,7 +98,7 @@ test('creates and runs a Prompt timer in Web and opens its archived Job from the
   const modal = page.getByRole('dialog')
   const menu = modal.locator('.configuration-picker-menu')
   const textEntry = menu.getByRole('textbox').or(menu.getByRole('searchbox'))
-  const workspaceDefault = menu.getByRole('button', { name: 'Workspace default', exact: true })
+  const agentDefault = menu.getByRole('button', { name: 'Agent default', exact: true })
   const aiProviderPicker = modal.getByRole('button', { name: 'Select AI Provider', exact: true })
   const modelPicker = modal.getByRole('button', { name: 'Select model', exact: true })
   await modal.getByLabel('Name', { exact: true }).fill(name)
@@ -108,12 +107,12 @@ test('creates and runs a Prompt timer in Web and opens its archived Job from the
   await aiProviderPicker.click()
   await expect(menu.getByRole('button').first()).toHaveAttribute('aria-pressed', 'true')
   await expect(textEntry).toHaveCount(0)
-  await expect(workspaceDefault).toHaveCount(0)
+  await expect(agentDefault).toHaveCount(0)
   await menu.getByRole('button', { name: 'Timer deterministic ACP', exact: true }).click()
   await expect(modelPicker).toHaveText('Timer test model')
   await modelPicker.click()
   await expect(textEntry).toHaveCount(0)
-  await expect(workspaceDefault).toHaveCount(0)
+  await expect(agentDefault).toHaveCount(0)
   await expect(menu.getByRole('button', { name: 'Timer test model', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await page.keyboard.press('Escape')
   await modal.getByRole('combobox', { name: 'Frequency' }).selectOption('')
@@ -206,7 +205,7 @@ test('checks timer permissions, freezes the version, and deduplicates concurrent
   test.setTimeout(65_000)
   const workflow = await newGraph(request, true)
   const timer = await newTimer(request, { graphWorkflowId: workflow.id })
-  const { context: limited, headers } = await configureRole(request, ['schedule.write', 'schedule.read', 'workflow.write', 'workflow.read', 'workspace.read'])
+  const { context: limited, headers } = await configureRole(request, ['schedule.write', 'schedule.read', 'workflow.write', 'workflow.read', 'agent.read'])
   try {
     const body = { name: 'Config-only Graph timer', cronExpr: '0 0 1 1 *', kind: 'graph', graphWorkflowId: workflow.id }
     expect((await limited.post(`${endpoint}/create`, { headers, data: { ...body, enabled: true } })).status()).toBe(403)
@@ -248,26 +247,6 @@ test('checks timer permissions, freezes the version, and deduplicates concurrent
   }
 })
 
-async function allocatePort() {
-  // Stay below the OS's ephemeral client-port range. The backend releases
-  // its pre-bind listener briefly before Hertz installs the final listener.
-  for (let attempt = 0; attempt < 20; attempt++) {
-    const port = randomInt(26000, 34000)
-    const server = net.createServer()
-    server.listen(port, '127.0.0.1')
-    try {
-      await once(server, 'listening')
-      await new Promise<void>((resolve, reject) => {
-        server.close(error => error ? reject(error) : resolve())
-      })
-      return port
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== 'EADDRINUSE') throw err
-    }
-  }
-  throw new Error('No free timer E2E loopback port')
-}
-
 async function isolatedTimerBackend(info: TestInfo, label = 'isolated') {
   const { backendBinary, repoRoot } = JSON.parse(await fs.readFile(path.join(process.env.QUARTET_E2E_RUN_DIR!, 'env.json'), 'utf8')) as {
     backendBinary: string; repoRoot: string;
@@ -276,7 +255,7 @@ async function isolatedTimerBackend(info: TestInfo, label = 'isolated') {
   await fs.mkdir(localMemory, { recursive: true })
   const certs = info.outputPath(label, 'certs-empty')
   await fs.mkdir(certs, { recursive: true })
-  const port = await allocatePort()
+  const port = await findAvailableLoopbackPort()
   const address = `http://127.0.0.1:${port}`
   const logPath = info.outputPath(label, 'backend.log')
   const log = await fs.open(logPath, 'a')
@@ -358,7 +337,7 @@ test('recovers accepted Jobs and releases ambiguous runs after a real restart', 
     const fixtureJobID = (id: string) => 'job-idem-' + createHash('sha256').update('timer:' + id).digest('hex').slice(0, 32)
     const originalTime = new Date(Date.now() - 5000).toISOString()
     const seed = (id: string, status: string) => ({
-      id, scheduleId: repeat.id, kind: 'graph', name: repeat.name, workflowId: workflow.id, workspaceId: repeat.workspaceId,
+      id, scheduleId: repeat.id, kind: 'graph', name: repeat.name, workflowId: workflow.id, agentId: repeat.agentId,
       trigger: 'manual', triggeredAt: originalTime, status, target: ledger.approvedTarget,
     })
     await server.stop()
@@ -370,10 +349,10 @@ test('recovers accepted Jobs and releases ambiguous runs after a real restart', 
     ]
     // The production Job writer has persisted the Job, but no graph is bound yet.
     const jobID = fixtureJobID(pendingID)
-    const jobDir = path.join(server.localMemory, 'quartet', 'data', 'workspaces', repeat.workspaceId, 'jobs', jobID)
+    const jobDir = path.join(server.localMemory, 'quartet', 'data', 'jobs', jobID)
     await writeJSON(path.join(jobDir, '.meta', 'job.json'), {
       id: jobID, scheduleId: repeat.id, title: 'Prior timer Job', mode: 'graph', status: 'pending',
-      workspaceId: repeat.workspaceId, workdir: repeat.workdir, createdAt: originalTime, updatedAt: originalTime,
+      agentId: repeat.agentId, workdir: repeat.workdir, createdAt: originalTime, updatedAt: originalTime,
       creationClientMessageId: pendingID, creationPayloadHash: pendingID,
     })
     await writeJSON(repeatFile, ledger)
@@ -382,12 +361,12 @@ test('recovers accepted Jobs and releases ambiguous runs after a real restart', 
     const promptJobID = fixtureJobID(promptID)
     promptLedger.entries = [{
       ...seed(promptID, 'accepted'), scheduleId: prompt.id, name: prompt.name, kind: 'prompt',
-      workspaceId: prompt.workspaceId, workflowId: undefined, target: promptLedger.approvedTarget,
+      agentId: prompt.agentId, workflowId: undefined, target: promptLedger.approvedTarget,
     }]
-    const promptJobDir = path.join(server.localMemory, 'quartet', 'data', 'workspaces', prompt.workspaceId, 'jobs', promptJobID)
+    const promptJobDir = path.join(server.localMemory, 'quartet', 'data', 'jobs', promptJobID)
     await writeJSON(path.join(promptJobDir, '.meta', 'job.json'), {
       id: promptJobID, scheduleId: prompt.id, title: 'Prior Prompt Job', mode: 'interactive', status: 'pending',
-      workspaceId: prompt.workspaceId, workdir: prompt.workdir, createdAt: originalTime, updatedAt: originalTime,
+      agentId: prompt.agentId, workdir: prompt.workdir, createdAt: originalTime, updatedAt: originalTime,
       creationClientMessageId: promptID, creationPayloadHash: promptID,
     })
     await writeJSON(promptFile, promptLedger)
@@ -426,7 +405,7 @@ test('recovers accepted Jobs and releases ambiguous runs after a real restart', 
     await fs.rm(cliSessionFile)
 
     const sameUser = await configureRole(api, [
-      'schedule.write', 'schedule.read', 'schedule.execute', 'workflow.read', 'workspace.read',
+      'schedule.write', 'schedule.read', 'schedule.execute', 'workflow.read', 'agent.read',
       'job.execute', 'job.read', 'ai-provider.read',
     ], server.address)
     try {
@@ -519,7 +498,7 @@ test('keeps activation local when a definition is synchronized between backends'
     await copyConfig(first.localMemory, second.localMemory, 'schedules', timer.id)
     expect(await json<Schedule>(b.get(`${endpoint}/${timer.id}`))).toMatchObject({ planState: 'disabled', runCount: 0 })
 
-    const limited = await configureRole(b, ['schedule.write', 'schedule.read', 'workflow.read', 'workspace.read'], second.address)
+    const limited = await configureRole(b, ['schedule.write', 'schedule.read', 'workflow.read', 'agent.read'], second.address)
     contexts.push(limited.context)
     await json(limited.context.put(`${endpoint}/${timer.id}`, { headers: limited.headers, data: { maxRuns: 3 } }))
     await copyConfig(second.localMemory, first.localMemory, 'schedules', timer.id)

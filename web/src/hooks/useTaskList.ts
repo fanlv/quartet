@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react';
 import { useConnectionStatus } from '../contexts/ConnectionStatus';
 import { useJobList } from './useJobList';
 
-const WORKSPACE_FILTER_KEY = 'home_filter_workspace_id';
+const AGENT_FILTER_KEY = 'home_filter_agent_id';
 
 export function useTaskList(enabled: boolean, { prefetch = false, refreshKey }: {
   prefetch?: boolean;
@@ -10,28 +10,28 @@ export function useTaskList(enabled: boolean, { prefetch = false, refreshKey }: 
 } = {}) {
   const { connected } = useConnectionStatus();
   const [open, setOpen] = useState(false);
-  const [filterWorkspaceId, setFilterWorkspaceId] = useState(() => {
-    try { return localStorage.getItem(WORKSPACE_FILTER_KEY) || ''; } catch { return ''; }
+  const [filterAgentId, setFilterAgentId] = useState(() => {
+    try { return localStorage.getItem(AGENT_FILTER_KEY) || ''; } catch { return ''; }
   });
   const isOpen = enabled && open;
   const list = useJobList({
-    workspaceId: filterWorkspaceId || undefined,
+    agentId: filterAgentId || undefined,
     excludeScheduled: true,
     disabled: !enabled || !connected || !(prefetch || isOpen),
     refreshKey,
   });
 
-  const selectWorkspaceFilter = (workspaceId: string) => {
-    setFilterWorkspaceId(workspaceId);
-    try { localStorage.setItem(WORKSPACE_FILTER_KEY, workspaceId); } catch { /* ignore */ }
+  const selectAgentFilter = (agentId: string) => {
+    setFilterAgentId(agentId);
+    try { localStorage.setItem(AGENT_FILTER_KEY, agentId); } catch { /* ignore */ }
   };
   const close = useCallback(() => setOpen(false), []);
 
   return {
     ...list,
     connected,
-    filterWorkspaceId,
-    selectWorkspaceFilter,
+    filterAgentId,
+    selectAgentFilter,
     isOpen,
     open: () => setOpen(true),
     close,

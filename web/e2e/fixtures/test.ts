@@ -284,8 +284,13 @@ export const test = base.extend<{ diagnostics: E2EDiagnostics }>({
 export async function showNewConversation(page: Page) {
   const home = page.getByTestId('home-page')
   const back = page.getByTestId('job-chat-header').locator('.back-button')
-  await expect(home.or(back)).toBeVisible()
-  if (await back.isVisible()) await back.click()
+  const groupChat = page.getByTestId('group-chat-home')
+  await expect(home.or(back).or(groupChat)).toBeVisible()
+  if (await back.isVisible()) {
+    await back.click()
+    await expect(home.or(groupChat)).toBeVisible()
+  }
+  if (await groupChat.isVisible()) await page.goto('/?view=newConversation')
   await expect(home).toBeVisible()
 }
 

@@ -55,7 +55,7 @@ describe('JobChat initial message dispatch failure', () => {
         code: 0,
         queue: { jobId: jobID, version: 0, paused: false, willContinue: false, items: [] },
       }),
-      '/api/v1/workspace/list': () => jsonResponse({ workspaces: [] }),
+      '/api/v1/agent/list': () => jsonResponse({ agents: [] }),
       '/api/v1/config/settings/get': () => jsonResponse({ code: 0, settings: {} }),
       '/api/v1/job/list': () => jsonResponse({ jobs: [], hasMore: false }),
       [path]: respond,

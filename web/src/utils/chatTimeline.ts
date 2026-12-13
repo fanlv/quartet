@@ -1,4 +1,4 @@
-import { MessageRoleEnum, MessageStatusEnum, ToolCallStatusEnum, type Message, type ToolMessage } from '../types';
+import { MessageRoleEnum, MessageStatusEnum, ToolCallStatusEnum, type AssistantMessage, type Message, type ToolMessage } from '../types';
 
 type ProcessPhase = 'thinking' | 'tool' | 'replying' | 'waiting';
 
@@ -13,7 +13,7 @@ export interface ReplyProcess {
 }
 
 export type ChatTimelineRow =
-  | { message: Message; showThinking: boolean }
+  | { message: Message; showThinking: boolean; showReplyFooter?: boolean; roundElapsed?: ReplyProcess['elapsed'] }
   | { replyProvider: { id: string; sessionId?: string } }
   | { tools: ToolMessage[] }
   | { process: ReplyProcess; expanded: boolean };
@@ -47,6 +47,8 @@ function appendProcessRows(
 ): ReplyProcess {
   const process: ReplyProcess = { messageIds: [], thoughts: 0, tools: 0, failures: 0, incomplete: 0 };
   let firstReply: Message | undefined;
+  let lastReply: AssistantMessage | undefined;
+  let summary: AssistantMessage | undefined;
   let firstReplyHasStart = false;
   let lastActivityHasEnd = false;
   let startedAt = Infinity;
@@ -63,6 +65,11 @@ function appendProcessRows(
       if (message.toolCallStatus === ToolCallStatusEnum.Placeholder) process.incomplete++;
       activityEnd = message.finishedAt;
     } else if (message.role === MessageRoleEnum.ASSISTANT && !message.isShellOutput) {
+      if (message.roundUsage?.id === message.id) {
+        summary = message;
+        continue;
+      }
+      if (hasBody) lastReply = message;
       if (thought) {
         process.messageIds.push(message.id);
         process.thoughts++;
@@ -96,7 +103,11 @@ function appendProcessRows(
   }
   const firstActivity = process.messageIds[0];
   const expanded = process.messageIds.some((id) => openProcesses.has(id));
+  const roundElapsed = live && activeRoundStartedAt != null
+    ? { startedAt: activeRoundStartedAt }
+    : process.elapsed;
   for (const message of turn) {
+    if (message === summary && lastReply) continue;
     if (message === firstReply) rows.push({ replyProvider: { id: message.id, sessionId: message.sessionId } });
     if (message.id === firstActivity) rows.push({ process, expanded });
     if (message.role === MessageRoleEnum.TOOL) {
@@ -105,8 +116,11 @@ function appendProcessRows(
       if (previous && 'tools' in previous) previous.tools.push(message);
       else rows.push({ tools: [message] });
     } else {
-      if (message.role === MessageRoleEnum.ASSISTANT && !message.content.trim() && !(expanded && message.thinkingContent)) continue;
-      rows.push({ message, showThinking: expanded });
+      if (message.role === MessageRoleEnum.ASSISTANT && !message.content.trim() && !message.roundUsage && !(expanded && message.thinkingContent)) continue;
+      const reply = summary && message === lastReply ? { ...lastReply, roundUsage: summary.roundUsage } : message;
+      const isLastReply = message === lastReply;
+      const showReplyFooter = !lastReply || isLastReply || (message.role === MessageRoleEnum.ASSISTANT && message.isShellOutput === true);
+      rows.push({ message: reply, showThinking: expanded, showReplyFooter, roundElapsed: isLastReply ? roundElapsed : undefined });
     }
   }
   return process;

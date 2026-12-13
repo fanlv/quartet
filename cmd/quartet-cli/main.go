@@ -3,7 +3,7 @@
 //
 //		quartet-cli workflow <create|list|get|update|delete|validate|run> [flags]
 //		quartet-cli schedule <create|list|get|update|delete|toggle|run> [flags]
-//		quartet-cli workspace <list> [flags]
+//		quartet-cli agent <list> [flags]
 //		quartet-cli job <list|get|stop> [flags]
 //		quartet-cli ai-provider <list> [flags]
 //		quartet-cli wechat <send|accounts> [flags]
@@ -11,7 +11,7 @@
 //
 //	  - workflow manages the CLI workflow library.
 //	  - schedule manages cron-scheduled graph-workflow runs.
-//	  - workspace lists workspaces (read-only; IDs feed workflow/schedule flags).
+//	  - agent lists Agents for jobs, schedules, and workflow runs.
 //	  - job inspects and stops jobs (read-only list/get plus stop).
 //	  - ai-provider lists the installed ACP AI providers (read-only).
 //	  - wechat send pushes a proactive WeChat message through the backend
@@ -53,7 +53,7 @@ Usage:
 Groups:
   workflow   Manage graph workflows in the CLI-managed library
   schedule   Manage cron-scheduled graph-workflow runs
-  workspace  List workspaces (read-only)
+  agent      List Agents and the main Agent
   job        Inspect and stop jobs
   ai-provider  List installed ACP AI providers (read-only)
   wechat     WeChat helpers (send proactive messages via the backend)
@@ -82,8 +82,8 @@ func main() {
 		err = runWorkflowGroup(args)
 	case "schedule", "sched":
 		err = runScheduleGroup(args)
-	case "workspace", "ws":
-		err = runWorkspaceGroup(args)
+	case "agent":
+		err = runAgentGroup(args)
 	case "job":
 		err = runJobGroup(args)
 	case "ai-provider":

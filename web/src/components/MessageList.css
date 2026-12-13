@@ -1,3 +1,16 @@
+.chatbot-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  max-width: 1360px;
+  width: 100%;
+  margin: 0 auto;
+  overflow: hidden;
+  position: relative;
+}
+
 /*
  * NOTE: .message-list 的左右 padding 必须与 ChatInput 的对应断点成套匹配，公式：
  *   message-list 右 padding = chat-input-container 右 padding − 实测滚动条槽位宽度

@@ -71,7 +71,7 @@ function stubBaseFetch(extra?: (url: string) => Response | null) {
       if (url.endsWith('/api/v1/graph/workflow/wf-a')) return jsonResponse({ workflow: workflowA });
       if (url.endsWith('/api/v1/graph/workflow/wf-b')) return jsonResponse({ workflow: workflowB });
       if (url.endsWith('/api/v1/ai-provider/list')) return jsonResponse({ code: 0, ai_provider_list: [] });
-      if (url.endsWith('/api/v1/workspace/list')) return jsonResponse({ workspaces: [] });
+      if (url.endsWith('/api/v1/agent/list')) return jsonResponse({ agents: [] });
       if (url.includes('/api/v1/job/') && url.endsWith('/viewer-state')) {
         return jsonResponse({ code: 0, applied: true });
       }
@@ -81,7 +81,7 @@ function stubBaseFetch(extra?: (url: string) => Response | null) {
 }
 
 function renderPage() {
-  return render(<GraphWorkflowPage workspaceId="ws-1" onRunStarted={() => {}} />);
+  return render(<GraphWorkflowPage onRunStarted={() => {}} />);
 }
 
 afterEach(() => {

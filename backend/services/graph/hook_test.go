@@ -53,7 +53,7 @@ func startRunWithEndHook(t *testing.T, script string) (Service, string) {
 		},
 	}
 	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{
-		JobID:  "job-1",
+		AgentID: "agent-1", JobID: "job-1",
 		Config: &cfg,
 	}, stubGraphRunner{}, nil)
 	if err != nil {

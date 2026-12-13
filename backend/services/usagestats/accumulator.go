@@ -257,7 +257,18 @@ func (a *Accumulator) FinalizeEstimate(inputEstimate int) {
 	if a == nil || a.providerUsage {
 		return
 	}
-	a.SetEstimatedUsage(inputEstimate + a.tokens.Assistant + a.tokens.Thought + a.tokens.ToolCall)
+	total, _ := a.RoundTokens(inputEstimate)
+	a.SetEstimatedUsage(total)
+}
+
+// RoundTokens uses terminal provider usage or estimates the prompt and its own
+// output. The live context gauge can include earlier turns in the session.
+func (a *Accumulator) RoundTokens(inputEstimate int) (total int, estimated bool) {
+	if a.providerUsage {
+		return a.tokens.Total, false
+	}
+	text := saturatingTokenSum(a.tokens.Assistant, a.tokens.Thought)
+	return saturatingTokenSum(inputEstimate, saturatingTokenSum(text, a.tokens.ToolCall)), true
 }
 
 // SetImageEstimate stores the locally estimated image-token subset. It does
@@ -337,17 +348,17 @@ func saturatingTokenSum(left, right int) int {
 //
 // eventID must identify the completed execution stably across retries (for
 // example, a job run ID or graph run plus instance key); the recorder uses it
-// for durable deduplication and drops snapshots without one. workspaceID,
+// for durable deduplication and drops snapshots without one. agentID,
 // modelID, finishedAtMs and durationMs are step-level metadata the caller
 // fills in.
-func (a *Accumulator) SnapshotWithEventID(eventID, workspaceID, modelID string, finishedAtMs, durationMs int64) Snapshot {
+func (a *Accumulator) SnapshotWithEventID(eventID, agentID, modelID string, finishedAtMs, durationMs int64) Snapshot {
 	tools := make(map[string]ToolBucket, len(a.tools))
 	for k, v := range a.tools {
 		tools[k] = *v
 	}
 	return Snapshot{
 		EventID:        eventID,
-		WorkspaceID:    workspaceID,
+		AgentID:        agentID,
 		ModelID:        modelID,
 		FinishedAtMs:   finishedAtMs,
 		DurationMs:     durationMs,

@@ -4,11 +4,12 @@ import { useTranslation } from 'react-i18next';
 import { useAuthPrincipal } from '../auth';
 import { useConnectionStatus } from '../contexts/ConnectionStatus';
 import type { JobListCache } from '../hooks/useJobList';
-import type { WorkspaceView } from '../utils/appRoute';
+import type { AgentView } from '../utils/appRoute';
 import type { TerminalTarget } from '../types/terminal';
-import { WorkspaceInstructionsEditor } from './WorkspaceInstructionsEditor';
+import { AgentInstructionsEditor } from './AgentInstructionsEditor';
 import { BackButton } from './BackButton';
 import { ConnectionIndicator } from './ConnectionIndicator';
+import { ConfirmDialog } from './ConfirmDialog';
 import { FileBrowser } from './FileBrowser';
 import { TerminalDialog } from './TerminalDialog';
 import { TerminalIcon } from './TerminalIcon';
@@ -25,11 +26,12 @@ interface WebHealthProbe {
 }
 
 export interface HomeNavigationProps {
-  workspaceId?: string;
+  agentId?: string;
   workdir?: string;
+  instructionsWorkdir?: string;
   refreshKey?: number;
   jobListCache?: JobListCache;
-  activeView?: WorkspaceView;
+  activeView?: AgentView;
   onBack?: () => void;
   backLabel?: string;
   onOpenSettings?: () => void;
@@ -101,8 +103,9 @@ async function fetchUserSettings(): Promise<{ avatarUrl: string }> {
 }
 
 export function HomeNavigation({
-  workspaceId,
+  agentId,
   workdir = '',
+  instructionsWorkdir = workdir,
   refreshKey,
   jobListCache,
   activeView,
@@ -125,13 +128,13 @@ export function HomeNavigation({
   const { t, i18n } = useTranslation();
   const [userAvatarUrl, setUserAvatarUrl] = useState('');
   const [fileBrowserOpen, setFileBrowserOpen] = useState(false);
-  const [instructionsEditorOpen, setInstructionsEditorOpen] = useState(false);
+  const [instructionsTarget, setInstructionsTarget] = useState('');
   const [webRestarting, setWebRestarting] = useState(false);
   const [restartConfirmOpen, setRestartConfirmOpen] = useState(false);
   const [terminalTarget, setTerminalTarget] = useState<TerminalTarget | null>(null);
   const isHome = !activeView;
 
-  useEffect(() => setTerminalTarget(null), [workspaceId]);
+  useEffect(() => setTerminalTarget(null), [agentId]);
 
   useEffect(() => {
     if (!isHome || !canReadConfig) {
@@ -301,23 +304,26 @@ export function HomeNavigation({
               </svg>
             </button>
           ))}
-          {canOpenTerminal && workspaceId && (
+          {canOpenTerminal && agentId && (
             <button
               type="button"
               className="header-filebrowser-btn"
               title={t('terminal.open')}
               aria-label={t('terminal.open')}
-              onClick={() => setTerminalTarget({ workspaceId, workdir: workdir || undefined })}
+              onClick={() => setTerminalTarget({ agentId, workdir: workdir || undefined })}
             >
               <TerminalIcon />
             </button>
           )}
           {canWriteFiles && (
             <button
-              className={`header-filebrowser-btn ${instructionsEditorOpen ? 'active' : ''}`}
-              onClick={() => setInstructionsEditorOpen((open) => !open)}
-              title={t('chat.headerActions.instructions')}
+              type="button"
+              className={`header-filebrowser-btn ${instructionsTarget ? 'active' : ''}`}
+              onClick={() => setInstructionsTarget(instructionsWorkdir)}
+              disabled={!instructionsWorkdir}
+              title={t(instructionsWorkdir ? 'chat.headerActions.instructions' : 'settings.agent.noWorkdir')}
               aria-label={t('chat.headerActions.instructions')}
+              aria-expanded={!!instructionsTarget}
             >
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
                 <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
@@ -359,7 +365,7 @@ export function HomeNavigation({
         </nav>
       </header>
 
-      {canOpenTerminal && terminalTarget && terminalTarget.workspaceId === workspaceId && (
+      {canOpenTerminal && terminalTarget && terminalTarget.agentId === agentId && (
         <TerminalDialog target={terminalTarget} workdir={terminalTarget.workdir} onClose={() => setTerminalTarget(null)} />
       )}
       {canReadFiles && fileBrowserOpen && createPortal(
@@ -367,26 +373,24 @@ export function HomeNavigation({
         document.body,
       )}
 
-      {canWriteFiles && instructionsEditorOpen && workdir && createPortal(
-        <WorkspaceInstructionsEditor workdir={workdir} onClose={() => setInstructionsEditorOpen(false)} />,
+      {canWriteFiles && instructionsTarget && createPortal(
+        <AgentInstructionsEditor
+          workdir={instructionsTarget}
+          file={isHome ? 'AGENTS.md' : undefined}
+          onClose={() => setInstructionsTarget('')}
+        />,
         document.body,
       )}
 
       {canManageSystem && restartConfirmOpen && (
-        <div className="delete-confirm-overlay" onClick={() => setRestartConfirmOpen(false)}>
-          <div className="delete-confirm-dialog restart-confirm-dialog" onClick={(event) => event.stopPropagation()}>
-            <div className="delete-confirm-title">{t('system.restartWebConfirmTitle')}</div>
-            <div className="delete-confirm-message">{t('system.restartWebConfirmMessage')}</div>
-            <div className="delete-confirm-actions">
-              <button className="delete-confirm-cancel" onClick={() => setRestartConfirmOpen(false)}>
-                {t('system.restartWebCancel')}
-              </button>
-              <button className="delete-confirm-ok restart-confirm-ok" onClick={handleRestartWeb}>
-                {t('system.restartWebConfirm')}
-              </button>
-            </div>
-          </div>
-        </div>
+        <ConfirmDialog
+          title={t('system.restartWebConfirmTitle')}
+          message={t('system.restartWebConfirmMessage')}
+          cancelLabel={t('system.restartWebCancel')}
+          confirmLabel={t('system.restartWebConfirm')}
+          onClose={() => setRestartConfirmOpen(false)}
+          onConfirm={handleRestartWeb}
+        />
       )}
     </>
   );

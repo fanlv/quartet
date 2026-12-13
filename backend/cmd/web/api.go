@@ -125,13 +125,13 @@ func registerRoutes(s *server.Hertz, h *handler.Handler) {
 	api.GET("/serve-file", permit(auth.PermissionFileRead), h.ServeFile)
 	api.GET("/file-exists", permit(auth.PermissionFileRead), h.FileExists)
 	api.GET("/search-files", permit(auth.PermissionFileRead), h.SearchFiles)
-	// Current git branch for a directory (composer workspace tag).
+	// Current git branch for a directory (composer agent tag).
 	api.GET("/git-branch", permit(auth.PermissionFileRead), h.GitBranch)
 
 	api.POST("/upload-file", permit(auth.PermissionFileWrite), h.UploadFile)
 
-	api.GET("/recent-dirs", permit(auth.PermissionWorkspaceRead), h.GetRecentDirs)
-	api.POST("/recent-dirs", permit(auth.PermissionWorkspaceWrite), h.AddRecentDir)
+	api.GET("/recent-dirs", permit(auth.PermissionRecentDirsRead), h.GetRecentDirs)
+	api.POST("/recent-dirs", permit(auth.PermissionRecentDirsWrite), h.AddRecentDir)
 
 	api.POST("/terminal", permit(auth.PermissionTerminalOpen), h.TerminalPrepare)
 	api.GET("/terminal/:terminalId", permit(auth.PermissionTerminalOpen), h.TerminalConnect)
@@ -162,14 +162,14 @@ func registerRoutes(s *server.Hertz, h *handler.Handler) {
 	settings.PUT("/ai-provider/:aiProviderId/prefs", permit(auth.PermissionConfigWrite), h.SaveAIProviderPrefs)
 
 	messagePresets := config.Group("/message-presets")
-	messagePresets.GET("/effective", permit(auth.PermissionWorkspaceRead), h.EffectiveMessagePresets)
+	messagePresets.GET("/effective", permit(auth.PermissionMessagePresetsRead), h.EffectiveMessagePresets)
 	messagePresets.GET("/global", permit(auth.PermissionConfigRead), h.GetGlobalMessagePresets)
 	messagePresets.PUT("/global", permit(auth.PermissionConfigWrite), h.SaveGlobalMessagePresets)
-	messagePresets.GET("/workspaces/:id", permit(auth.PermissionWorkspaceRead), h.GetWorkspaceMessagePresets)
-	messagePresets.PUT("/workspaces/:id", permit(auth.PermissionWorkspaceWrite), h.SaveWorkspaceMessagePresets)
+	messagePresets.GET("/agents/:id", permit(auth.PermissionMessagePresetsRead), h.GetAgentMessagePresets)
+	messagePresets.PUT("/agents/:id", permit(auth.PermissionMessagePresetsWrite), h.SaveAgentMessagePresets)
 	messagePresets.GET("/orphans", permit(auth.PermissionConfigRead), h.ListOrphanMessagePresets)
 	messagePresets.DELETE("/orphans/:id", permit(auth.PermissionConfigWrite), h.DeleteOrphanMessagePresets)
-	messagePresets.POST("/orphans/:id/rebind", permit(auth.PermissionConfigWrite), permit(auth.PermissionWorkspaceWrite), h.RebindOrphanMessagePresets)
+	messagePresets.POST("/orphans/:id/rebind", permit(auth.PermissionConfigWrite), permit(auth.PermissionMessagePresetsWrite), h.RebindOrphanMessagePresets)
 
 	// WeChat (iLink) routes — scan-to-login, account management, and
 	// first-contact approval. See backend/cmd/web/handler/wechat_login_api.go.
@@ -222,6 +222,7 @@ func registerRoutes(s *server.Hertz, h *handler.Handler) {
 	jobGroup := api.Group("/job")
 	jobGroup.POST("/create", permit(auth.PermissionJobExecute), h.JobCreate)
 	jobGroup.GET("/list", permit(auth.PermissionJobRead), h.JobList)
+	jobGroup.GET("/group-chat", permit(auth.PermissionJobRead), h.GroupChat)
 	jobGroup.GET("/observations", permit(auth.PermissionJobRead), h.JobObservations)
 	jobGroup.GET("/:jobId", permit(auth.PermissionJobRead), h.JobGet)
 	jobGroup.DELETE("/:jobId", permit(auth.PermissionJobManage), h.JobDelete)
@@ -248,27 +249,16 @@ func registerRoutes(s *server.Hertz, h *handler.Handler) {
 
 	agents := api.Group("/agent")
 	agents.GET("/list", h.AgentList)
-	agents.GET("/default-workdir", permit(auth.PermissionConfigRead), h.WorkspaceDefaultWorkdir)
+	agents.GET("/default-workdir", permit(auth.PermissionConfigRead), h.AgentDefaultWorkdir)
 	agents.GET("/:id/avatar", h.AgentAvatar)
 	agents.GET("/:id", permit(auth.PermissionConfigRead), h.AgentGet)
 	agents.POST("/create", permit(auth.PermissionConfigWrite), h.AgentCreate)
 	agents.PATCH("/:id", permit(auth.PermissionConfigWrite), h.AgentUpdate)
 	agents.DELETE("/:id", permit(auth.PermissionConfigWrite), h.AgentDelete)
+	agents.PUT("/:id/main", permit(auth.PermissionConfigWrite), h.AgentSetMain)
 	agents.PUT("/:id/favorite", permit(auth.PermissionConfigWrite), h.AgentFavorite)
 	agents.PUT("/order", permit(auth.PermissionConfigWrite), h.AgentReorder)
 	agents.POST("/regenerate-colors", permit(auth.PermissionConfigWrite), h.AgentRegenerateColors)
-
-	// Compatibility routes for clients and features that still pass scope IDs.
-	wsGroup := api.Group("/workspace")
-	wsGroup.POST("/create", permit(auth.PermissionConfigWrite), h.WorkspaceCreate)
-	wsGroup.GET("/list", permit(auth.PermissionWorkspaceRead), h.WorkspaceList)
-	wsGroup.GET("/default-workdir", permit(auth.PermissionWorkspaceRead), h.WorkspaceDefaultWorkdir)
-	wsGroup.POST("/regenerate-colors", permit(auth.PermissionConfigWrite), h.WorkspaceRegenerateColors)
-	wsGroup.PUT("/order", permit(auth.PermissionConfigWrite), h.WorkspaceReorder)
-	wsGroup.GET("/:id", permit(auth.PermissionWorkspaceRead), h.WorkspaceGet)
-	wsGroup.PATCH("/:id", permit(auth.PermissionConfigWrite), h.WorkspaceUpdate)
-	wsGroup.PUT("/:id/favorite", permit(auth.PermissionConfigWrite), h.WorkspaceUpdateFavorite)
-	wsGroup.DELETE("/:id", permit(auth.PermissionConfigWrite), h.WorkspaceDelete)
 
 	// Usage stats routes
 	statsGroup := api.Group("/stats")

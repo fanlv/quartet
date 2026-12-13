@@ -10,7 +10,7 @@ import './FileViewer.css';
 
 interface FileViewerProps {
   file: FileViewerFile;
-  /** Job scope for read-file / preview links (workspace resolution). */
+  /** Job scope for read-file / preview links (agent resolution). */
   jobId?: string;
   /** Container class supplied by the host surface (modal, inline panel, ...). */
   className?: string;
@@ -48,7 +48,8 @@ export function FileViewer({ file, jobId, className, onClose, onBack }: FileView
   };
 
   const handleOpenStandalonePreview = () => {
-    window.open(buildFilePreviewUrl(file.path, jobId), '_blank', 'noopener,noreferrer');
+    const { path, line, endLine } = file;
+    window.open(buildFilePreviewUrl(path, jobId, { line, endLine }), '_blank', 'noopener,noreferrer');
   };
 
   const renderBody = () => {

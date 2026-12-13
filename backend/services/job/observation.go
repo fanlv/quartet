@@ -91,7 +91,7 @@ func (s *serviceImpl) ObserveJobs(cursor string, limit int) (model.JobObservatio
 	defer s.mu.RUnlock()
 	activeJobs := make([]jobObservationSnapshot, 0)
 	for _, job := range s.jobs {
-		if job.Deleted || job.WorkspaceID == "" ||
+		if job.Deleted || job.AgentID == "" ||
 			(job.Status != model.JobStatusPending && job.Status != model.JobStatusRunning) {
 			continue
 		}
@@ -252,7 +252,7 @@ func (s *serviceImpl) recordCurrentJobObservation(jobID string) {
 }
 
 func (s *serviceImpl) recordJobObservationWithGraphSession(job *model.Job, graphStatus, graphSessionID string) {
-	if job == nil || job.Deleted || job.WorkspaceID == "" {
+	if job == nil || job.Deleted || job.AgentID == "" {
 		return
 	}
 	if job.Mode == model.JobModeGraph && graphStatus == "" && job.GraphRunID != "" {

@@ -33,6 +33,7 @@ interface AIProviderUsageCardProps {
   aiProviderType?: string;
   displayName?: string;
   refreshKey?: number;
+  showPercentages?: boolean;
 }
 
 function pctClass(pct: number): string {
@@ -178,7 +179,7 @@ function RefreshButton({ loading, onClick }: { loading: boolean; onClick: () => 
   );
 }
 
-function CodexQuotaDetails({ value }: { value: CodexUsage }) {
+function CodexQuotaDetails({ value, showPercentages }: { value: CodexUsage; showPercentages: boolean }) {
   const { t } = useTranslation();
   const planLabel = codexPlanLabel(value.plan_type, t);
   const email = value.email?.trim();
@@ -192,7 +193,7 @@ function CodexQuotaDetails({ value }: { value: CodexUsage }) {
       {!hasRateWindow && !value.spend_limit && (
         <span className="usage-lane-label">{t('aiProviderUsage.codexUsageUnavailable')}</span>
       )}
-      <CodexUsageIndicators usage={value} />
+      <CodexUsageIndicators usage={value} showPercentages={showPercentages} />
     </>
   );
 }
@@ -201,9 +202,9 @@ function CodexQuotaDetails({ value }: { value: CodexUsage }) {
  *  image-upload button). Supported providers get their quota view; every other
  *  known ACP aiProvider gets a version chip. Returns null for aiProviders that are
  *  neither (no quota view and no parseable version, e.g. the built-in runner). */
-export function AIProviderUsageCard({ aiProviderType, displayName, refreshKey }: AIProviderUsageCardProps) {
+export function AIProviderUsageCard({ aiProviderType, displayName, refreshKey, showPercentages = false }: AIProviderUsageCardProps) {
   const provider = aiProviderUsageProvider(aiProviderType, displayName);
-  if (provider && aiProviderType) return <AIProviderQuotaCard provider={provider} command={aiProviderType} refreshKey={refreshKey} />;
+  if (provider && aiProviderType) return <AIProviderQuotaCard provider={provider} command={aiProviderType} refreshKey={refreshKey} showPercentages={showPercentages} />;
   if (aiProviderType) return <AIProviderVersionChip command={aiProviderType} refreshKey={refreshKey} />;
   return null;
 }
@@ -216,7 +217,9 @@ export function AIProviderUsageCard({ aiProviderType, displayName, refreshKey }:
  *  asynchronously — the new data swaps in only once its request returns, so
  *  there is no loading flash. A failed refresh keeps the last cached data and
  *  exposes the full error through a compact warning control. */
-function AIProviderQuotaCard({ provider, command, refreshKey }: { provider: AIProviderUsageProvider; command: string; refreshKey?: number }) {
+function AIProviderQuotaCard({ provider, command, refreshKey, showPercentages }: {
+  provider: AIProviderUsageProvider; command: string; refreshKey?: number; showPercentages: boolean;
+}) {
   const { t } = useTranslation();
 
   const [loading, setLoading] = useState(false);
@@ -339,7 +342,7 @@ function AIProviderQuotaCard({ provider, command, refreshKey }: { provider: AIPr
       {loading && !current ? (
         <span className="usage-spin" aria-label={t('aiProviderUsage.loading')} />
       ) : provider === 'codex' && codex ? (
-        <CodexQuotaDetails value={codex} />
+        <CodexQuotaDetails value={codex} showPercentages={showPercentages} />
       ) : provider === 'claude' && claude ? (
         <>
           {claude.version && <span className="usage-inline-ver">{claude.version}</span>}
@@ -355,6 +358,7 @@ function AIProviderQuotaCard({ provider, command, refreshKey }: { provider: AIPr
               <UsageRing
                 key={`${label}-${index}`}
                 percent={window.used_percent}
+                caption={showPercentages ? `${Math.round(window.used_percent)}%` : undefined}
                 label={label}
                 labelOutside
                 title={ringTitle(label, window)}
@@ -502,6 +506,7 @@ function AIProviderQuotaCard({ provider, command, refreshKey }: { provider: AIPr
               <UsageRing
                 key={index}
                 percent={window.used_percent}
+                caption={showPercentages ? `${Math.round(window.used_percent)}%` : undefined}
                 label={label}
                 labelOutside
                 title={ringTitle(label, window)}
@@ -511,6 +516,7 @@ function AIProviderQuotaCard({ provider, command, refreshKey }: { provider: AIPr
           {kimi.total && (
             <UsageRing
               percent={kimi.total.used_percent}
+              caption={showPercentages ? `${Math.round(kimi.total.used_percent)}%` : undefined}
               label="Σ"
               labelOutside
               ariaLabel={ringTitle(t('aiProviderUsage.kimiTotal'), kimi.total)}

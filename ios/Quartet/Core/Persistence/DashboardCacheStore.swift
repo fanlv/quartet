@@ -1,9 +1,9 @@
 import Foundation
 
 struct DashboardCacheSnapshot: Codable, Sendable {
-    let workspaces: [WorkspaceSummary]
+    let agents: [AgentSummary]
     let jobs: [CachedJobSummary]
-    let selectedWorkspaceID: String?
+    let selectedAgentID: String?
     let serverAddress: String
     let credentialNamespace: String?
     let savedAt: Date
@@ -18,7 +18,7 @@ struct CachedJobSummary: Codable, Sendable {
     let acpThoughtLevel: String?
     let status: String
     let mode: String?
-    let workspaceId: String?
+    let agentId: String?
     let workdir: String?
     let createdAt: Int64
     let updatedAt: Int64
@@ -35,7 +35,7 @@ struct CachedJobSummary: Codable, Sendable {
         acpThoughtLevel = job.acpThoughtLevel
         status = job.status
         mode = job.mode
-        workspaceId = job.workspaceId
+        agentId = job.agentId
         workdir = job.workdir
         createdAt = job.createdAt
         updatedAt = job.updatedAt
@@ -51,7 +51,7 @@ struct CachedJobSummary: Codable, Sendable {
             modelId: modelId,
             status: status,
             mode: mode,
-            workspaceId: workspaceId,
+            agentId: agentId,
             workdir: workdir,
             createdAt: createdAt,
             updatedAt: updatedAt,
@@ -84,28 +84,28 @@ actor DashboardCacheStore {
             try? FileManager.default.removeItem(at: cacheURL)
             return nil
         }
-        let selectedWorkspaceID = decodedSnapshot.selectedWorkspaceID.flatMap { selectedID in
-            decodedSnapshot.workspaces.contains(where: { $0.id == selectedID }) ? selectedID : nil
+        let selectedAgentID = decodedSnapshot.selectedAgentID.flatMap { selectedID in
+            decodedSnapshot.agents.contains(where: { $0.id == selectedID }) ? selectedID : nil
         }
         let cachedJobs: [CachedJobSummary]
-        if let selectedWorkspaceID {
-            cachedJobs = decodedSnapshot.jobs.filter { $0.workspaceId == selectedWorkspaceID }
-        } else if decodedSnapshot.selectedWorkspaceID == nil {
+        if let selectedAgentID {
+            cachedJobs = decodedSnapshot.jobs.filter { $0.agentId == selectedAgentID }
+        } else if decodedSnapshot.selectedAgentID == nil {
             cachedJobs = decodedSnapshot.jobs
         } else {
             cachedJobs = []
         }
         let snapshot = DashboardCacheSnapshot(
-            workspaces: decodedSnapshot.workspaces,
+            agents: decodedSnapshot.agents,
             jobs: cachedJobs,
-            selectedWorkspaceID: selectedWorkspaceID,
+            selectedAgentID: selectedAgentID,
             serverAddress: decodedSnapshot.serverAddress,
             credentialNamespace: decodedSnapshot.credentialNamespace,
             savedAt: decodedSnapshot.savedAt
         )
 
         // Re-encode on read so caches written by older builds are immediately
-        // stripped of sensitive fields and inconsistent workspace/job pairs.
+        // stripped of sensitive fields and inconsistent agent/job pairs.
         try? FileManager.default.removeItem(at: cacheURL)
         write(snapshot)
         return snapshot

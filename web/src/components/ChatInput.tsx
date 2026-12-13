@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState, KeyboardEvent } from 'react';
 import type { CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import type { AIProviderInfo } from '../types';
+import type { AIProviderInfo, JobAgentIdentity } from '../types';
+import { AgentAvatar } from './AgentAvatar';
 import { AIProviderUsageCard } from './AIProviderUsageCard';
 import { SystemStatsRings } from './stats/SystemStatsRings';
 import { FileMention } from './FileMention';
@@ -14,105 +15,22 @@ import { copyToClipboard } from '../utils/clipboard';
 import { useIsMobile } from '../hooks/useIsMobile';
 import { useGitBranch } from '../hooks/useGitBranch';
 import { uploadChatAttachment, usePendingAttachments, type UploadedAttachment } from '../hooks/usePendingAttachments';
-import { PendingAttachmentPreviews, UploadedFilePreviews } from './AttachmentPreviews';
+import { PendingAttachmentPreviews, UploadedFilePreviews, UploadedImagePreviews } from './AttachmentPreviews';
 import type { FileAttachment } from '../types';
-import { workspaceColor } from '../utils/workspace';
+import { agentColor } from '../utils/agent';
 import { TokenUsageBadge } from './TokenUsageBadge';
 import { isImeComposing } from '../utils/keyboard';
 import { showToast } from '../utils/toast';
 import { AIProviderPicker, ModelPicker } from './AIProviderModelPicker';
 import { DurationBadge } from './DurationBadge';
 import { ClockIcon, ConfigurationIcon, SendIcon } from './ComposerIcons';
-import { MessagePresetHistoryMenu, type SentMessageHistoryItem } from './MessagePresetHistoryMenu';
+import { MessagePresetHistoryMenu } from './MessagePresetHistoryMenu';
+import { appendLocalSentMessage, readLocalSentMessages, type SentMessageHistoryItem } from '../utils/sentMessageHistory';
 import { useLocalComposerDraft } from '../hooks/useLocalComposerDraft';
 import { useFileMention } from '../hooks/useFileMention';
 import { useAutosizeTextarea } from '../hooks/useAutosizeTextarea';
 import { useAttachmentDrop } from '../hooks/useAttachmentDrop';
 import './ChatInput.css';
-
-function toImagePreviewUrl(path: string): string {
-  if (path.startsWith('http://') || path.startsWith('https://') || path.startsWith('data:') || path.startsWith('blob:')) return path;
-  return `/api/v1/serve-file?path=${encodeURIComponent(path)}`;
-}
-
-type LocalSentMessage = SentMessageHistoryItem;
-
-interface LocalSentMessagePayload {
-  v: 1;
-  items: LocalSentMessage[];
-}
-
-const LOCAL_SENT_MESSAGE_LIMIT = 50;
-
-function safeJsonParse<T>(raw: string): T | null {
-  try {
-    return JSON.parse(raw) as T;
-  } catch {
-    return null;
-  }
-}
-
-function genLocalId(): string {
-  try {
-    // modern browsers
-    return crypto.randomUUID();
-  } catch {
-    return `${Date.now()}_${Math.random().toString(16).slice(2)}`;
-  }
-}
-
-function readLocalSentMessages(storageKey: string): LocalSentMessage[] {
-  try {
-    const raw = localStorage.getItem(storageKey);
-    if (!raw) return [];
-    const parsed = safeJsonParse<LocalSentMessagePayload | LocalSentMessage[]>(raw);
-    if (!parsed) return [];
-    const items = Array.isArray(parsed)
-      ? parsed
-      : (parsed as LocalSentMessagePayload).v === 1 && Array.isArray((parsed as LocalSentMessagePayload).items)
-      ? (parsed as LocalSentMessagePayload).items
-      : [];
-    return items
-      .filter((it) => it && typeof it.content === 'string')
-      .map((it) => ({
-        id: typeof it.id === 'string' ? it.id : genLocalId(),
-        ts: typeof it.ts === 'number' ? it.ts : Date.now(),
-        content: String(it.content ?? ''),
-        imageUrls: Array.isArray((it as LocalSentMessage).imageUrls)
-          ? (it as LocalSentMessage).imageUrls!.filter((u) => typeof u === 'string')
-          : undefined,
-        fileAttachments: Array.isArray((it as LocalSentMessage).fileAttachments)
-          ? (it as LocalSentMessage).fileAttachments!.filter((file) => file && typeof file.path === 'string' && typeof file.name === 'string')
-          : undefined,
-      }))
-      .slice(0, LOCAL_SENT_MESSAGE_LIMIT);
-  } catch {
-    return [];
-  }
-}
-
-function writeLocalSentMessages(storageKey: string, items: LocalSentMessage[]) {
-  try {
-    const payload: LocalSentMessagePayload = { v: 1, items: items.slice(0, LOCAL_SENT_MESSAGE_LIMIT) };
-    localStorage.setItem(storageKey, JSON.stringify(payload));
-  } catch {
-    // ignore quota / private mode failures
-  }
-}
-
-function appendLocalSentMessage(storageKey: string, item: Omit<LocalSentMessage, 'id' | 'ts'> & { id?: string; ts?: number }): LocalSentMessage[] {
-  const nextItem: LocalSentMessage = {
-    id: item.id || genLocalId(),
-    ts: item.ts || Date.now(),
-    content: item.content,
-    imageUrls: item.imageUrls,
-    fileAttachments: item.fileAttachments,
-  };
-  const prev = readLocalSentMessages(storageKey);
-  const next = [nextItem, ...prev].slice(0, LOCAL_SENT_MESSAGE_LIMIT);
-  writeLocalSentMessages(storageKey, next);
-  return next;
-}
 
 interface QueuedMessageView {
   id: string;
@@ -150,10 +68,6 @@ interface ChatInputProps {
   usageAIProviderType?: string;
   usageRefreshKey?: number;
   canReadStats?: boolean;
-  /** Timestamp of the first message in the current round (for total duration display). */
-  roundStartedAt?: number;
-  /** Timestamp when the last message in the current round finished. Undefined = still running. */
-  roundFinishedAt?: number;
   /** Graph mode: accumulated duration in ms from all completed sessions.
    *  When provided (together with {@link totalDurationRunningStartedAts}),
    *  the footer badge shows the aggregate across the whole Graph run instead
@@ -163,21 +77,20 @@ interface ChatInputProps {
    *  Each value contributes a live delta on top of {@link totalDurationBaseMs}. */
   totalDurationRunningStartedAts?: number[];
   workdir?: string;
-  /** Workspace metadata surfaced in the footer tag (replaces the old
-   *  Workdir(Local/sandbox) text with Workspace({name}):{path}). */
-  workspaceTitle?: string;
-  workspaceId?: string;
+  agent?: JobAgentIdentity;
+  agentTitle?: string;
+  agentId?: string;
   canReadFiles?: boolean;
-  /** Path to render in the footer tag. Lets callers show the workspace
+  /** Path to render in the footer tag. Lets callers show the agent
    *  path even when `workdir` points at an internal runtime location.
    *  Falls back to `workdir` when omitted. */
   displayWorkdir?: string;
-  /** Available workspaces for the in-tag switcher. When provided along with
-   *  `onSwitchWorkspace`, the Workspace tag becomes a clickable dropdown.
+  /** Available agents for the in-tag switcher. When provided along with
+   *  `onSwitchAgent`, the Agent tag becomes a clickable dropdown.
    *  Leave empty to keep the tag purely informational (e.g. in shared-view
    *  readonly mode). */
-  switchableWorkspaces?: Array<{ id: string; title: string; description: string; workdir: string; color?: string }>;
-  onSwitchWorkspace?: (ws: { id: string; title: string; description: string; workdir: string; color?: string }) => void;
+  switchableAgents?: Array<{ id: string; title: string; description: string; workdir: string; color?: string }>;
+  onSwitchAgent?: (ws: { id: string; title: string; description: string; workdir: string; color?: string }) => void;
   jobEnable?: boolean;
   /** Pending messages waiting to be sent after the current run finishes (interactive mode). */
   queuedMessages?: QueuedMessageView[];
@@ -216,17 +129,16 @@ export function ChatInput({
   usageAIProviderType,
   usageRefreshKey,
   canReadStats = false,
-  roundStartedAt,
-  roundFinishedAt,
   totalDurationBaseMs,
   totalDurationRunningStartedAts,
   workdir,
-  workspaceTitle,
-  workspaceId,
+  agent,
+  agentTitle,
+  agentId,
   canReadFiles = true,
   displayWorkdir,
-  switchableWorkspaces,
-  onSwitchWorkspace,
+  switchableAgents,
+  onSwitchAgent,
   jobEnable = true,
   queuedMessages,
   onCancelQueuedMessage,
@@ -238,6 +150,7 @@ export function ChatInput({
   localDraftKey,
 }: ChatInputProps) {
   const { t } = useTranslation();
+  const agentName = agent?.name || agentTitle || agentId || '—';
   const localDraftStorageKey = localDraftKey ? `quartet:composer_draft:${localDraftKey}` : null;
   const [composerDraft, setComposerDraft, clearComposerDraft] = useLocalComposerDraft(localDraftStorageKey);
   const input = composerDraft.text;
@@ -283,7 +196,7 @@ export function ChatInput({
 
   // Local cache of "sent" messages (recorded on click send, regardless of server success/failure)
   const localHistoryStorageKey = `quartet:sent_history:${localHistoryKey || 'global'}`;
-  const [historyItems, setHistoryItems] = useState<LocalSentMessage[]>(() => readLocalSentMessages(localHistoryStorageKey));
+  const [historyItems, setHistoryItems] = useState<SentMessageHistoryItem[]>(() => readLocalSentMessages(localHistoryStorageKey));
   const historyCursorRef = useRef<number | null>(null);
   const historyDraftRef = useRef<{ input: string; pickedImageUrls: string[]; pickedFileAttachments: FileAttachment[] } | null>(null);
   const [deletingQueuedIds, setDeletingQueuedIds] = useState<Set<string>>(new Set());
@@ -302,11 +215,11 @@ export function ChatInput({
     skillNameSet,
     imeComposing,
     compositionHandlers,
-  } = useSlashCompletion({ setInput, textareaRef, workspaceId });
+  } = useSlashCompletion({ setInput, textareaRef, agentId });
   const backdropRef = useRef<HTMLDivElement>(null);
-  // Workspace switcher (chat page). Opens a dropdown anchored to the
-  // Workspace tag in the footer. Only rendered when the parent supplies a
-  // switchableWorkspaces list + onSwitchWorkspace callback.
+  // Agent switcher (chat page). Opens a dropdown anchored to the
+  // Agent tag in the footer. Only rendered when the parent supplies a
+  // switchableAgents list + onSwitchAgent callback.
   const [wsSwitchOpen, setWsSwitchOpen] = useState(false);
   const wsSwitchRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -317,8 +230,8 @@ export function ChatInput({
     document.addEventListener('mousedown', onDocClick);
     return () => document.removeEventListener('mousedown', onDocClick);
   }, [wsSwitchOpen]);
-  const canSwitchWorkspace = !!(
-    switchableWorkspaces && switchableWorkspaces.length > 0 && onSwitchWorkspace
+  const canSwitchAgent = !!(
+    switchableAgents && switchableAgents.length > 0 && onSwitchAgent
   );
   // Current git branch of the footer workdir (skipped in read-only/shared views
   // where the private endpoint would reject the request).
@@ -362,7 +275,7 @@ export function ChatInput({
   }, [interactionDisabled, closeSlash]);
 
   useEffect(() => {
-    // When switching job/workspace, load the corresponding history.
+    // When switching job/agent, load the corresponding history.
     setHistoryItems(readLocalSentMessages(localHistoryStorageKey));
     historyCursorRef.current = null;
     historyDraftRef.current = null;
@@ -733,16 +646,7 @@ export function ChatInput({
             onActiveIndexChange={fileMention.setActiveIndex}
           />
         )}
-        {pickedImageUrls.length > 0 && (
-          <div className="chat-image-preview-row">
-            {pickedImageUrls.map((url) => (
-              <div key={url} className="chat-image-preview-item">
-                <img src={toImagePreviewUrl(url)} alt="" className="chat-image-preview-thumb" />
-                <button className="chat-image-preview-remove" onClick={() => handleRemovePickedImage(url)}>×</button>
-              </div>
-            ))}
-          </div>
-        )}
+        <UploadedImagePreviews imageUrls={pickedImageUrls} onRemove={handleRemovePickedImage} />
         <UploadedFilePreviews attachments={pickedFileAttachments} onRemove={handleRemovePickedFile} />
         <PendingAttachmentPreviews attachments={pendingAttachments} onRemove={removeAttachment} />
         <SlashFloater items={slashItems} activeIdx={slashActiveIdx} onPick={applySlashItem} onActiveIdxChange={setSlashActiveIdx} />
@@ -880,24 +784,14 @@ export function ChatInput({
                 )}
               </div>
             )}
-            {/* Duration badge:
-               - Graph mode passes `totalDuration*` so the badge reflects the
-                 whole Graph run (sum of session durations + live delta of any
-                 running sessions) — matches the Sessions sidebar header.
-               - Interactive mode falls back to the per-round start/finish,
-                 which is what the old badge always showed.
-               - Backward-compat: old history rounds may miss `roundFinishedAt`.
-                 Only show a running total while a run is active. */}
-            {totalDurationBaseMs != null || totalDurationRunningStartedAts?.length ? (
+            {(totalDurationBaseMs != null || !!totalDurationRunningStartedAts?.length) && (
               <DurationBadge startedAt={totalDurationRunningStartedAts} baseMs={totalDurationBaseMs ?? 0} variant="total" showIcon showZero />
-            ) : (
-              <DurationBadge startedAt={isLoading || roundFinishedAt != null ? roundStartedAt : undefined} endedAt={roundFinishedAt} variant="total" showIcon showZero />
             )}
             <TokenUsageBadge totalTokens={totalTokens} estimated={tokenUsageEstimated} />
           </div>
           <div className="chat-input-actions">
             <MessagePresetHistoryMenu
-              workspaceId={workspaceId}
+              agentId={agentId}
               disabled={interactionDisabled}
               isMobile={isMobile}
               currentInput={fileMention.text}
@@ -970,22 +864,22 @@ export function ChatInput({
               refreshKey={usageRefreshKey}
             />
           )}
-          {(workdir || displayWorkdir || workspaceId) && (
+          {(agent || workdir || displayWorkdir || agentId) && (
             <div
               ref={wsSwitchRef}
-              className={`workdir-row footer-workdir ${interactionDisabled ? 'disabled' : ''} ${canSwitchWorkspace ? 'switchable' : ''}`}
-              data-testid="workspace-footer"
-              data-workspace-id={workspaceId || ''}
+              className={`workdir-row footer-workdir ${interactionDisabled ? 'disabled' : ''} ${canSwitchAgent ? 'switchable' : ''}`}
+              data-testid="agent-footer"
+              data-agent-id={agentId || ''}
               data-workdir={displayWorkdir || workdir || ''}
               title={
-                canSwitchWorkspace
-                  ? t('chat.switchWorkspace')
-                  : `${workspaceTitle || workspaceId || ''} : ${displayWorkdir || workdir}`
+                canSwitchAgent
+                  ? t('chat.switchAgent')
+                  : [agentName, displayWorkdir || workdir].filter(Boolean).join(' · ')
               }
               onClick={
                 interactionDisabled
                   ? undefined
-                  : canSwitchWorkspace
+                  : canSwitchAgent
                   ? () => setWsSwitchOpen((v) => !v)
                   : (displayWorkdir || workdir)
                   ? () => {
@@ -995,16 +889,9 @@ export function ChatInput({
                   : undefined
               }
             >
-              {workspaceId && (
-                <span
-                  className="workdir-ws-strip"
-                  style={{ backgroundColor: workspaceColor(workspaceId) }}
-                  aria-hidden
-                />
-              )}
-              <span className="workdir-icon">🗂️</span>
+              <AgentAvatar name={agentName} avatarUrl={agent?.avatarUrl} color={agent?.color || agentColor(agentId)} size={20} />
               <span className="workdir-label">
-                Workspace({workspaceTitle || workspaceId || '—'}) :
+                {agentName}{agent?.deleted ? ` · ${t('settings.agent.deletedBadge')}` : ''}
               </span>
               <span className="workdir-path-branch">
                 <code className="workdir-path">
@@ -1023,7 +910,7 @@ export function ChatInput({
                   </span>
                 )}
               </span>
-              {canSwitchWorkspace && (
+              {canSwitchAgent && (
                 <span className="dropdown-chevron workdir-switch-caret" data-open={wsSwitchOpen} aria-hidden="true" />
               )}
               <button
@@ -1041,13 +928,13 @@ export function ChatInput({
                   <path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1" />
                 </svg>
               </button>
-              {canSwitchWorkspace && wsSwitchOpen && wsSwitchRef.current && createPortal(
+              {canSwitchAgent && wsSwitchOpen && wsSwitchRef.current && createPortal(
                 (() => {
                   const rect = wsSwitchRef.current.getBoundingClientRect();
                   return (
                     <div
                       className="workdir-switch-dropdown"
-                      data-testid="workspace-switch-dropdown"
+                      data-testid="agent-switch-dropdown"
                       onMouseDown={(e) => e.stopPropagation()}
                       onClick={(e) => e.stopPropagation()}
                       style={{
@@ -1057,22 +944,22 @@ export function ChatInput({
                         zIndex: 9999,
                       }}
                     >
-                      {switchableWorkspaces!.map((ws) => (
+                      {switchableAgents!.map((ws) => (
                         <div
                           key={ws.id}
-                          className={`workdir-switch-item ${ws.id === workspaceId ? 'active' : ''}`}
-                          data-testid="workspace-switch-item"
-                          data-workspace-id={ws.id}
+                          className={`workdir-switch-item ${ws.id === agentId ? 'active' : ''}`}
+                          data-testid="agent-switch-item"
+                          data-agent-id={ws.id}
                           data-workdir={ws.workdir}
                           onClick={() => {
                             setWsSwitchOpen(false);
-                            if (ws.id !== workspaceId) onSwitchWorkspace!(ws);
+                            if (ws.id !== agentId) onSwitchAgent!(ws);
                           }}
                           title={ws.workdir}
                         >
                           <span
                             className="workdir-switch-item-color"
-                            style={{ backgroundColor: workspaceColor(ws) }}
+                            style={{ backgroundColor: agentColor(ws) }}
                           />
                           <span className="workdir-switch-item-title">{ws.title || ws.id}</span>
                           <span className="workdir-switch-item-path">{ws.workdir}</span>

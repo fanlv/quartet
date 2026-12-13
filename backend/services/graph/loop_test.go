@@ -45,7 +45,7 @@ func childStart(id, parent string) model.GraphNode {
 
 func mustStart(t *testing.T, svc Service, cfg model.GraphConfig, jobID string) string {
 	t.Helper()
-	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{JobID: jobID, Config: &cfg}, stubGraphRunner{}, nil)
+	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{AgentID: "agent-1", JobID: jobID, Config: &cfg}, stubGraphRunner{}, nil)
 	if err != nil {
 		t.Fatalf("StartRun failed: %v", err)
 	}
@@ -783,7 +783,7 @@ func TestResumeFixedLoopPreservesCompletedSteps(t *testing.T) {
 	}
 	runner := newCountingRunner()
 	runner.failNode["do B"] = true
-	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{JobID: "job-step-resume", Config: &cfg}, runner, nil)
+	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{AgentID: "agent-1", JobID: "job-step-resume", Config: &cfg}, runner, nil)
 	if err != nil {
 		t.Fatalf("StartRun failed: %v", err)
 	}

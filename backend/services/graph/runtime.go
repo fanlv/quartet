@@ -21,7 +21,6 @@ import (
 	"github.com/fanlv/quartet/backend/services/usagestats"
 	"github.com/fanlv/quartet/backend/types/agui"
 	"github.com/fanlv/quartet/backend/types/chatmessage"
-	"github.com/fanlv/quartet/backend/types/consts"
 	"github.com/fanlv/quartet/backend/types/model"
 	"github.com/fanlv/quartet/backend/types/msgextra"
 	typepath "github.com/fanlv/quartet/backend/types/path"
@@ -85,18 +84,22 @@ func (s *serviceImpl) StartRun(ctx context.Context, req *model.StartGraphRunRequ
 	if jobID == "" {
 		return nil, fmt.Errorf("jobId is required")
 	}
+	agentID := strings.TrimSpace(req.AgentID)
+	if agentID == "" {
+		return nil, fmt.Errorf("agentId is required for the bound Graph Job")
+	}
 	now := time.Now()
-	models, aiProviders, releaseAIProviderLeases, err := buildSnapshotContent(ctx, cfg, runner, nil)
+	models, aiProviders, releaseAIProviderLeases, err := s.buildSnapshotContent(ctx, cfg, runner, nil)
 	if err != nil {
 		return nil, err
 	}
 	defer releaseAIProviderLeases()
 	run := &model.GraphRun{
-		ID:          model.NewGraphRunID(),
-		WorkflowID:  "",
-		JobID:       jobID,
-		WorkspaceID: firstNonEmpty(req.WorkspaceID, cfg.WorkspaceID, consts.DefaultWorkspaceID),
-		Status:      model.GraphRunStatusPending,
+		ID:         model.NewGraphRunID(),
+		WorkflowID: "",
+		JobID:      jobID,
+		AgentID:    agentID,
+		Status:     model.GraphRunStatusPending,
 		// BaseSnapshot keeps only the run-level metadata (model/AI Provider content
 		// snapshots, capture time, workflow identity). Its Config is left empty:
 		// the executed config lives in Versions[0] (the "baseline" version) and
@@ -115,7 +118,6 @@ func (s *serviceImpl) StartRun(ctx context.Context, req *model.StartGraphRunRequ
 	s.startTaskPush(ctx, run)
 	if wf != nil {
 		run.WorkflowID = wf.ID
-		run.WorkspaceID = firstNonEmpty(run.WorkspaceID, wf.WorkspaceID)
 		run.BaseSnapshot.WorkflowID = wf.ID
 		run.BaseSnapshot.WorkflowName = wf.Name
 	}
@@ -166,8 +168,8 @@ func (s *serviceImpl) StartRun(ctx context.Context, req *model.StartGraphRunRequ
 		}
 	}
 
-	logger.Infof(ctx, "[graph] run created: runId=%s jobId=%s workflowId=%s workspaceId=%s nodes=%d edges=%d concurrency=%d jobTimeoutSec=%d",
-		run.ID, run.JobID, run.WorkflowID, run.WorkspaceID, len(cfg.Nodes), len(cfg.Edges),
+	logger.Infof(ctx, "[graph] run created: runId=%s jobId=%s workflowId=%s agentId=%s nodes=%d edges=%d concurrency=%d jobTimeoutSec=%d",
+		run.ID, run.JobID, run.WorkflowID, run.AgentID, len(cfg.Nodes), len(cfg.Edges),
 		concurrencyLimit(cfg.RunConfig.ConcurrencyLimit), cfg.RunConfig.JobTimeoutSec)
 	launched = true
 	go s.runGraph(runCtx, run.ID, runner, jobs, false, handle)
@@ -184,8 +186,8 @@ func (s *serviceImpl) cleanupUnboundRun(ctx context.Context, runID string, cause
 	s.removeBuffer(runID)
 }
 
-func (s *serviceImpl) RegisterRunLocation(ctx context.Context, runID, workspaceID, jobID string) error {
-	if err := s.runRepo.RegisterRunLocation(ctx, runID, workspaceID, jobID); err != nil {
+func (s *serviceImpl) RegisterRunLocation(ctx context.Context, runID, agentID, jobID string) error {
+	if err := s.runRepo.RegisterRunLocation(ctx, runID, agentID, jobID); err != nil {
 		return err
 	}
 	// Keep the bound Job identity in process even after run artifacts are
@@ -309,7 +311,7 @@ func (s *serviceImpl) ListReplayEvents(ctx context.Context, runID string, startL
 func (s *serviceImpl) resolveStartConfig(ctx context.Context, req *model.StartGraphRunRequest) (*model.GraphWorkflow, model.GraphConfig, error) {
 	if wf := req.ScheduledWorkflow; wf != nil {
 		cfg := cloneGraphConfig(wf.Config)
-		cfg.WorkspaceID, cfg.Workdir = req.WorkspaceID, req.Workdir
+		cfg.Workdir = req.Workdir
 		return wf, cfg, nil
 	}
 	if req.Config != nil {
@@ -317,7 +319,6 @@ func (s *serviceImpl) resolveStartConfig(ctx context.Context, req *model.StartGr
 		if _, err := s.normalizeWorkflowAIProviderReferences(ctx, &cfg); err != nil {
 			return nil, model.GraphConfig{}, err
 		}
-		cfg.WorkspaceID = firstNonEmpty(req.WorkspaceID, cfg.WorkspaceID)
 		cfg.Workdir = firstNonEmpty(req.Workdir, cfg.Workdir)
 		// The frontend launches a saved workflow by sending BOTH its workflowId
 		// and the live (possibly edited) canvas config. The config is the
@@ -342,7 +343,6 @@ func (s *serviceImpl) resolveStartConfig(ctx context.Context, req *model.StartGr
 			if req.WorkflowUpdatedAt != nil && !wf.UpdatedAt.Equal(*req.WorkflowUpdatedAt) {
 				return nil, model.GraphConfig{}, fmt.Errorf("%w: current updatedAt=%s, request updatedAt=%s", ErrWorkflowConflict, wf.UpdatedAt.Format(time.RFC3339Nano), req.WorkflowUpdatedAt.Format(time.RFC3339Nano))
 			}
-			cfg.WorkspaceID = firstNonEmpty(cfg.WorkspaceID, wf.WorkspaceID)
 			return wf, cfg, nil
 		}
 		return nil, cfg, nil
@@ -367,7 +367,6 @@ func (s *serviceImpl) resolveStartConfig(ctx context.Context, req *model.StartGr
 		return nil, model.GraphConfig{}, fmt.Errorf("%w: current updatedAt=%s, request updatedAt=%s", ErrWorkflowConflict, wf.UpdatedAt.Format(time.RFC3339Nano), req.WorkflowUpdatedAt.Format(time.RFC3339Nano))
 	}
 	cfg := cloneGraphConfig(wf.Config)
-	cfg.WorkspaceID = firstNonEmpty(req.WorkspaceID, cfg.WorkspaceID, wf.WorkspaceID)
 	cfg.Workdir = firstNonEmpty(req.Workdir, cfg.Workdir)
 	return wf, cfg, nil
 }
@@ -419,20 +418,12 @@ type nodeOutcome struct {
 // session visibility) instead of only after the AI Provider replies. It is nil-safe
 // and unused by Shell nodes (their display session is minted at enqueue time).
 func (s *serviceImpl) executeNode(ctx context.Context, run *model.GraphRun, node model.GraphNode, key model.GraphInstanceKey, vars map[string]string, disabled map[string]struct{}, runner Runner, inflowSession string, loopVars map[string]string, notify func(sessionID string)) (nodeOutcome, error) {
-	aiProviderBinding := aiProviderBindingForVersion(run, key, node.ID)
-	if aiProviderBinding == nil && isAIProvider(node.Type) &&
-		node.Config.SessionStrategy != model.GraphSessionStrategyInherit {
-		if resolver, ok := runner.(LegacyAIProviderBindingResolver); ok {
-			var err error
-			aiProviderBinding, err = resolver.ResolveLegacyAIProviderBinding(ctx, node.Config.AIProviderType)
-			if err != nil {
-				return nodeOutcome{}, fmt.Errorf(
-					"Graph node %q cannot restore AI Provider %q: %w",
-					node.ID,
-					node.Config.AIProviderType,
-					err,
-				)
-			}
+	var overrides *model.SessionOverrides
+	if isAIProvider(node.Type) {
+		var err error
+		overrides, err = nodeSessionOverrides(ctx, run, node, key, runner)
+		if err != nil {
+			return nodeOutcome{}, err
 		}
 	}
 	switch node.Type {
@@ -442,13 +433,6 @@ func (s *serviceImpl) executeNode(ctx context.Context, run *model.GraphRun, node
 		prompt := node.Config.Prompt
 		prompt += buildOutputProtocolSuffix(node.Config.OutputVariables)
 		prompt = substituteVariables(prompt, mergeLoopVars(vars, loopVars), disabled)
-		overrides := &model.SessionOverrides{
-			AIProviderType:    node.Config.AIProviderType,
-			AIProviderBinding: aiProviderBinding,
-			ModelID:           node.Config.ModelID,
-			ACPMode:           node.Config.ACPMode,
-			ACPThoughtLevel:   node.Config.ACPThoughtLevel,
-		}
 		// Hard-stop resume (§5 硬停续跑复用会话): reuse the interrupted node's own
 		// session and re-run it with a bare "继续" turn — the user's mid-run edits
 		// stay in the same thread and the node picks up where it stopped, rather
@@ -500,7 +484,7 @@ func (s *serviceImpl) executeNode(ctx context.Context, run *model.GraphRun, node
 		result := s.runPromptWithRetries(ctx, run.ID, run.JobID, sessionID, node.ID, key, runner, []*chatmessage.Message{userMsg})
 		outcome := nodeOutcome{
 			output: result.handler.AccumulatedContent(), sessionID: sessionID, usage: result.usage,
-			modelID:      firstNonEmpty(runner.SessionModelID(sessionID), node.Config.ModelID),
+			modelID:      firstNonEmpty(runner.SessionModelID(sessionID), overrides.ModelID),
 			aiProviderID: usagestats.SessionAIProviderID(runner, sessionID),
 		}
 		if result.err != nil {
@@ -513,7 +497,7 @@ func (s *serviceImpl) executeNode(ctx context.Context, run *model.GraphRun, node
 		outcome.produced = parsed.Variables
 		return outcome, nil
 	case model.GraphNodeTypeClarify:
-		return s.executeClarifyNode(ctx, run, node, key, vars, disabled, runner, inflowSession, loopVars, notify)
+		return s.executeClarifyNode(ctx, run, node, key, vars, disabled, runner, inflowSession, overrides, loopVars, notify)
 	default:
 		return nodeOutcome{}, fmt.Errorf("node type %q is not supported by the graph engine", node.Type)
 	}
@@ -526,14 +510,7 @@ func (s *serviceImpl) executeNode(ctx context.Context, run *model.GraphRun, node
 // still going to discuss, so the authoritative 结论 is captured later at continue
 // time (ContinueRun reads the session's last assistant message). It returns the
 // opened session so the scheduler can park the run waiting for human input.
-func (s *serviceImpl) executeClarifyNode(ctx context.Context, run *model.GraphRun, node model.GraphNode, key model.GraphInstanceKey, vars map[string]string, disabled map[string]struct{}, runner Runner, inflowSession string, loopVars map[string]string, notify func(sessionID string)) (nodeOutcome, error) {
-	overrides := &model.SessionOverrides{
-		AIProviderType:    node.Config.AIProviderType,
-		AIProviderBinding: aiProviderBindingForVersion(run, key, node.ID),
-		ModelID:           node.Config.ModelID,
-		ACPMode:           node.Config.ACPMode,
-		ACPThoughtLevel:   node.Config.ACPThoughtLevel,
-	}
+func (s *serviceImpl) executeClarifyNode(ctx context.Context, run *model.GraphRun, node model.GraphNode, key model.GraphInstanceKey, vars map[string]string, disabled map[string]struct{}, runner Runner, inflowSession string, overrides *model.SessionOverrides, loopVars map[string]string, notify func(sessionID string)) (nodeOutcome, error) {
 	sessionID, err := openNodeSession(ctx, runner, run.JobID, node, inflowSession, overrides, "")
 	if err != nil {
 		return nodeOutcome{}, err
@@ -573,7 +550,7 @@ func (s *serviceImpl) executeClarifyNode(ctx context.Context, run *model.GraphRu
 	result := s.runPromptWithRetries(ctx, run.ID, run.JobID, sessionID, node.ID, key, runner, []*chatmessage.Message{userMsg})
 	outcome := nodeOutcome{
 		output: result.handler.AccumulatedContent(), sessionID: sessionID, usage: result.usage,
-		modelID:      firstNonEmpty(runner.SessionModelID(sessionID), node.Config.ModelID),
+		modelID:      firstNonEmpty(runner.SessionModelID(sessionID), overrides.ModelID),
 		aiProviderID: usagestats.SessionAIProviderID(runner, sessionID),
 	}
 	if result.err != nil {
@@ -589,38 +566,37 @@ func (s *serviceImpl) executeClarifyNode(ctx context.Context, run *model.GraphRu
 	return outcome, nil
 }
 
-func aiProviderBindingForVersion(run *model.GraphRun, key model.GraphInstanceKey, nodeID string) *model.AIProviderRuntimeBinding {
-	if run == nil {
-		return nil
+func nodeSessionOverrides(ctx context.Context, run *model.GraphRun, node model.GraphNode, key model.GraphInstanceKey, runner Runner) (*model.SessionOverrides, error) {
+	overrides := &model.SessionOverrides{}
+	if node.Config.SessionStrategy == model.GraphSessionStrategyInherit {
+		return overrides, nil
 	}
-	version := executionVersionForInstance(run, key)
-	for _, candidate := range run.Versions {
-		if candidate.Version != version {
-			continue
+	snapshot := aiProviderSnapshotForNodeVersion(run, node.ID, executionVersionForInstance(run, key))
+	if snapshot.AgentID != "" || strings.TrimSpace(node.Config.AgentID) != "" {
+		if snapshot.AIProviderType == "" {
+			return nil, fmt.Errorf("Graph node %q is missing session settings for Agent %q", node.ID, node.Config.AgentID)
 		}
-		snapshot, ok := candidate.AIProviderSnapshots[nodeID]
-		if !ok || snapshot.AIProviderID == "" || snapshot.Revision == "" ||
-			snapshot.RuntimeKey == "" || snapshot.Definition.ACPProgram == "" {
-			return nil
+		overrides.NodeAgentID = snapshot.AgentID
+		overrides.NodeAgentInstructionsAsset = snapshot.AgentInstructionsAsset
+		overrides.AIProviderType = snapshot.AIProviderType
+		overrides.ModelID = snapshot.ModelID
+		overrides.ACPMode = snapshot.ACPMode
+		overrides.ACPThoughtLevel = snapshot.ACPThoughtLevel
+	} else {
+		overrides.AIProviderType = node.Config.AIProviderType
+		overrides.ModelID = node.Config.ModelID
+		overrides.ACPMode = node.Config.ACPMode
+		overrides.ACPThoughtLevel = node.Config.ACPThoughtLevel
+	}
+	overrides.AIProviderBinding = bindingFromGraphSnapshot(snapshot)
+	if resolver, ok := runner.(LegacyAIProviderBindingResolver); ok && overrides.AIProviderBinding == nil {
+		binding, err := resolver.ResolveLegacyAIProviderBinding(ctx, overrides.AIProviderType)
+		if err != nil {
+			return nil, fmt.Errorf("Graph node %q cannot restore AI Provider %q: %w", node.ID, overrides.AIProviderType, err)
 		}
-		return &model.AIProviderRuntimeBinding{
-			AIProviderID: snapshot.AIProviderID,
-			Revision:     snapshot.Revision,
-			RuntimeKey:   snapshot.RuntimeKey,
-			Definition:   snapshot.Definition,
-		}
+		overrides.AIProviderBinding = binding
 	}
-	snapshot, ok := run.BaseSnapshot.AIProviderSnapshots[nodeID]
-	if !ok || snapshot.AIProviderID == "" || snapshot.Revision == "" ||
-		snapshot.RuntimeKey == "" || snapshot.Definition.ACPProgram == "" {
-		return nil
-	}
-	return &model.AIProviderRuntimeBinding{
-		AIProviderID: snapshot.AIProviderID,
-		Revision:     snapshot.Revision,
-		RuntimeKey:   snapshot.RuntimeKey,
-		Definition:   snapshot.Definition,
-	}
+	return overrides, nil
 }
 
 func executionVersionForInstance(run *model.GraphRun, key model.GraphInstanceKey) int {
@@ -1140,12 +1116,12 @@ func (s *serviceImpl) recordUsageSnapshot(run *model.GraphRun, key model.GraphIn
 	if durationMs < 0 {
 		durationMs = 0
 	}
-	workspaceID := ""
+	agentID := ""
 	if run != nil {
-		workspaceID = run.WorkspaceID
+		agentID = run.AgentID
 	}
 	eventID := fmt.Sprintf("graph:%s:%s:started:%d", run.ID, instanceKeyString(key), startedAt)
-	snap := outcome.usage.SnapshotWithEventID(eventID, workspaceID, outcome.modelID, finishedAtMs, durationMs)
+	snap := outcome.usage.SnapshotWithEventID(eventID, agentID, outcome.modelID, finishedAtMs, durationMs)
 	snap.AIProviderID = outcome.aiProviderID
 	snap.SessionID = outcome.sessionID
 	recorder.Record(snap)

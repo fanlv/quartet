@@ -38,18 +38,22 @@ func (h *Handler) tryUpdateSessionTitleFromUserContent(ctx context.Context, s *m
 
 // runACPInternal executes the ACP AI Provider for a Job turn.
 func (h *Handler) runACPInternal(ctx context.Context, s *model.Session, userMessages []*chatmessage.Message, handler agui.EventHandler) error {
-	ss, err := h.getOrCreateSessionService(s.WorkspaceID, s.JobID)
+	ss, err := h.getOrCreateSessionService(s.AgentID, s.JobID)
 	if err != nil {
 		return fmt.Errorf("get session service: %w", err)
 	}
 	var instructions string
 	if h.agents != nil {
+		agentID, instructionsAsset := s.NodeAgentID, s.NodeAgentInstructionsAsset
 		if job, ok := h.jobService.Get(s.JobID); ok {
-			instructions, err = h.agents.Instructions(job.Agent.ID, job.AgentInstructionsAsset)
-			if err != nil {
-				loadErr := fmt.Errorf("load Agent %q AGENTS.md for job %q: %w", job.Agent.Name, job.ID, err)
-				return errors.Join(loadErr, h.acpAIProviderService.PersistPendingMessages(ctx, ss, s.WorkspaceID, s.JobID, s.ID, userMessages))
+			if agentID == "" {
+				agentID, instructionsAsset = job.Agent.ID, job.AgentInstructionsAsset
 			}
+		}
+		instructions, err = h.agents.Instructions(agentID, instructionsAsset)
+		if err != nil {
+			loadErr := fmt.Errorf("load Agent %q AGENTS.md for job %q: %w", agentID, s.JobID, err)
+			return errors.Join(loadErr, h.acpAIProviderService.PersistPendingMessages(ctx, ss, s.AgentID, s.JobID, s.ID, userMessages))
 		}
 	}
 	releaseExecution, err := h.acquireSessionExecution(ctx, s)
@@ -95,20 +99,20 @@ func (h *Handler) runACPInternal(ctx context.Context, s *model.Session, userMess
 	// cache hit reuses a live subprocess and skips cold start, so "启动中"
 	// would be misleading. Get takes a lease; release it right away since
 	// GetOrCreate below takes its own.
-	if lease, ok := h.acpAIProviderService.Get(s.WorkspaceID, s.JobID, s.ID); ok {
+	if lease, ok := h.acpAIProviderService.Get(s.AgentID, s.JobID, s.ID); ok {
 		lease.Release()
 	} else {
 		report(model.AIProviderPhaseStarting, "")
 	}
 
-	lease, err := h.acpAIProviderService.GetOrCreate(ctx, ss, s.WorkspaceID, s.JobID, s.ID, binding.RuntimeKey, s.Workdir)
+	lease, err := h.acpAIProviderService.GetOrCreate(ctx, ss, s.AgentID, s.JobID, s.ID, binding.RuntimeKey, s.Workdir)
 	if err != nil {
 		initErr := fmt.Errorf("initialize ACP AI Provider: %w", err)
 		// ACPAIProvider.Run normally persists the user turn before prompting, but a
 		// constructor failure happens before Run exists. Preserve the input here
 		// so refresh/retry cannot make the user's failed turn disappear. The
 		// service owns repository access to keep the handler at orchestration level.
-		if persistErr := h.acpAIProviderService.PersistPendingMessages(ctx, ss, s.WorkspaceID, s.JobID, s.ID, userMessages); persistErr != nil {
+		if persistErr := h.acpAIProviderService.PersistPendingMessages(ctx, ss, s.AgentID, s.JobID, s.ID, userMessages); persistErr != nil {
 			return errors.Join(initErr, persistErr)
 		}
 		return initErr

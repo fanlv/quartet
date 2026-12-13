@@ -13,7 +13,7 @@ func (s *serviceImpl) HistoryCleanupCandidates(wsID string, before time.Time) ([
 	var jobs []*model.Job
 	skipped := 0
 	for _, job := range s.jobs {
-		if job.WorkspaceID == "" || (wsID != "" && job.WorkspaceID != wsID) || !historyBefore(job, before) {
+		if job.AgentID == "" || (wsID != "" && job.AgentID != wsID) || !historyBefore(job, before) {
 			continue
 		}
 		if s.historyBusyLocked(job) {
@@ -27,7 +27,7 @@ func (s *serviceImpl) HistoryCleanupCandidates(wsID string, before time.Time) ([
 
 func (s *serviceImpl) MarkHistoryDeleted(preview *model.Job, before time.Time) (bool, error) {
 	marked, err := s.markDeleted(preview.ID, func(current *model.Job) bool {
-		return current.WorkspaceID == preview.WorkspaceID &&
+		return current.AgentID == preview.AgentID &&
 			current.CreatedAt.Equal(preview.CreatedAt) &&
 			current.UpdatedAt.Equal(preview.UpdatedAt) &&
 			historyBefore(current, before) && !s.historyBusyLocked(current)

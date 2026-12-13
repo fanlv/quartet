@@ -172,7 +172,7 @@ func TestFinishAwaitingReportsGraphStatusAndSession(t *testing.T) {
 		},
 	}
 	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{
-		JobID: "job-awaiting", Config: &cfg,
+		AgentID: "agent-1", JobID: "job-awaiting", Config: &cfg,
 	}, stubGraphRunner{}, sink)
 	if err != nil {
 		t.Fatalf("StartRun failed: %v", err)
@@ -241,7 +241,7 @@ func TestHardStopInterruptsRunning(t *testing.T) {
 			edge("j_e", "j", "e"),
 		},
 	}
-	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{JobID: "job-1", Config: &cfg}, blockingGraphRunner{}, nil)
+	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{AgentID: "agent-1", JobID: "job-1", Config: &cfg}, blockingGraphRunner{}, nil)
 	if err != nil {
 		t.Fatalf("StartRun failed: %v", err)
 	}
@@ -278,7 +278,7 @@ func TestStopRunAndWaitJoinsSchedulerFinalJobUpdate(t *testing.T) {
 		},
 		Edges: []model.GraphEdge{edge("s_p", "s", "p"), edge("p_e", "p", "e")},
 	}
-	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{JobID: "job-join", Config: &cfg}, runner, sink)
+	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{AgentID: "agent-1", JobID: "job-join", Config: &cfg}, runner, sink)
 	if err != nil {
 		t.Fatalf("StartRun failed: %v", err)
 	}
@@ -348,7 +348,7 @@ func TestStopRunAndWaitImmediatelyAfterStart(t *testing.T) {
 			defer func() { <-slots }()
 			runner := newLifecycleBlockingRunner()
 			run, startErr := svc.StartRun(context.Background(), &model.StartGraphRunRequest{
-				JobID:  fmt.Sprintf("job-immediate-%d", iteration),
+				AgentID: "agent-1", JobID: fmt.Sprintf("job-immediate-%d", iteration),
 				Config: &cfg,
 			}, runner, nil)
 			if startErr != nil {
@@ -387,7 +387,7 @@ func TestDeleteRunFencesLateSchedulerRegistration(t *testing.T) {
 	svc := svcAPI.(*serviceImpl)
 	cfg := linearShellCfg(t)
 	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{
-		JobID: "job-delete-fence", Config: &cfg,
+		AgentID: "agent-1", JobID: "job-delete-fence", Config: &cfg,
 	}, stubGraphRunner{}, nil)
 	if err != nil {
 		t.Fatalf("StartRun failed: %v", err)
@@ -442,7 +442,7 @@ func TestStepStopFreezesBatch(t *testing.T) {
 		},
 	}
 	gate := &gatedRunner{release: make(chan struct{})}
-	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{JobID: "job-1", Config: &cfg}, gate, nil)
+	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{AgentID: "agent-1", JobID: "job-1", Config: &cfg}, gate, nil)
 	if err != nil {
 		t.Fatalf("StartRun failed: %v", err)
 	}
@@ -477,7 +477,7 @@ func TestControlOnNonRunningRun(t *testing.T) {
 		t.Fatalf("NewService failed: %v", err)
 	}
 	cfg := linearShellCfg(t)
-	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{JobID: "job-1", Config: &cfg}, stubGraphRunner{}, nil)
+	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{AgentID: "agent-1", JobID: "job-1", Config: &cfg}, stubGraphRunner{}, nil)
 	if err != nil {
 		t.Fatalf("StartRun failed: %v", err)
 	}
@@ -505,7 +505,7 @@ func TestDeleteRunRejectsInFlightAndUnlinksJob(t *testing.T) {
 		Edges: []model.GraphEdge{edge("s_a", "s", "a"), edge("a_e", "a", "e")},
 	}
 	sink := &recordingSink{}
-	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{JobID: "job-1", Config: &cfg}, blockingGraphRunner{}, sink)
+	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{AgentID: "agent-1", JobID: "job-1", Config: &cfg}, blockingGraphRunner{}, sink)
 	if err != nil {
 		t.Fatalf("StartRun failed: %v", err)
 	}
@@ -534,7 +534,7 @@ func TestDeleteRun_UnlinkFailureKeepsSecondPhaseRetryable(t *testing.T) {
 		t.Fatalf("NewService failed: %v", err)
 	}
 	run := &model.GraphRun{
-		ID: model.NewGraphRunID(), JobID: "job-unlink-retry", WorkspaceID: "ws-1",
+		ID: model.NewGraphRunID(), JobID: "job-unlink-retry", AgentID: "agent-1",
 		Status: model.GraphRunStatusStopped, Progress: &model.GraphProgress{}, Resume: &model.GraphResumeState{},
 		CreatedAt: time.Now(), UpdatedAt: time.Now(),
 	}

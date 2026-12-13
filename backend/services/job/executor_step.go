@@ -34,6 +34,7 @@ func (s *serviceImpl) executeAIProviderTurn(ctx context.Context, job *model.Job,
 	if runStartedAt <= 0 {
 		runStartedAt = s.nowMillis()
 	}
+	handler.roundStartedAt = runStartedAt
 	s.Publish(job.ID, &model.RunStartedEvent{
 		BaseEvent: model.BaseEvent{
 			Type: model.EventTypeRunStarted, JobID: job.ID,
@@ -53,6 +54,17 @@ func (s *serviceImpl) executeAIProviderTurn(ctx context.Context, job *model.Job,
 	start := time.Now()
 	err := runner.RunIteration(ctx, sessionID, messages, handler)
 	duration := time.Since(start)
+
+	if usage := handler.roundUsage; usage != nil {
+		s.Publish(job.ID, &model.CustomEvent{
+			BaseEvent: model.BaseEvent{
+				Type: model.EventTypeCustom, JobID: job.ID,
+				SessionID: sessionID, RunID: handler.runID, Timestamp: usage.FinishedAt,
+			},
+			Name:  model.CustomNameRoundUsage,
+			Value: map[string]any{"roundUsage": usage},
+		})
+	}
 
 	logger.Debugf(ctx, "[step] iter done: jobId=%s session=%s durMs=%d", job.ID, sessionID, duration.Milliseconds())
 	// Resolve usage attribution from the session after the run: the session is

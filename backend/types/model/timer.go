@@ -1,6 +1,10 @@
 package model
 
-import "time"
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"time"
+)
 
 const (
 	TimerPrompt = "prompt"
@@ -41,7 +45,7 @@ type TimerTarget struct {
 type TimerJobReference struct {
 	JobID       string `json:"jobId"`
 	ExecutionID string `json:"executionId"`
-	WorkspaceID string `json:"workspaceId,omitempty"`
+	AgentID     string `json:"agentId,omitempty"`
 }
 
 type TimerExecution struct {
@@ -50,7 +54,7 @@ type TimerExecution struct {
 	Name          string         `json:"name"`
 	Kind          string         `json:"kind"`
 	WorkflowID    string         `json:"workflowId,omitempty"`
-	WorkspaceID   string         `json:"workspaceId,omitempty"`
+	AgentID       string         `json:"agentId,omitempty"`
 	JobID         string         `json:"jobId,omitempty"`
 	Trigger       string         `json:"trigger"`
 	ScheduledAt   *time.Time     `json:"scheduledAt,omitempty"`
@@ -89,7 +93,7 @@ type TimerSession struct {
 	ScheduleName string               `json:"scheduleName"`
 	ExecutionID  string               `json:"executionId"`
 	JobID        string               `json:"jobId"`
-	WorkspaceID  string               `json:"workspaceId"`
+	AgentID      string               `json:"agentId"`
 	AIProviderID string               `json:"aiProviderId,omitempty"`
 	ModelID      string               `json:"modelId,omitempty"`
 	Title        string               `json:"title"`
@@ -97,4 +101,20 @@ type TimerSession struct {
 	NodeID       string               `json:"nodeId,omitempty"`
 	NodeName     string               `json:"nodeName,omitempty"`
 	Loop         []GraphLoopIteration `json:"loop,omitempty"`
+}
+
+// TimerFingerprint ties an approval to the effective execution target.
+func TimerFingerprint(target *TimerTarget) (string, error) {
+	t := target.Task
+	data, err := MarshalProviderFingerprint(struct {
+		Spec                                                   TimerSpec
+		Cron, WorkflowID, AgentID, Workdir, AIProviderRevision string
+		Concurrent, Timeout                                    int
+		Workflow                                               *GraphWorkflow
+	}{t.TimerSpec, t.CronExpr, t.GraphWorkflowID, t.AgentID, t.Workdir, target.AIProviderRevision, t.MaxConcurrent, t.Timeout, target.Workflow})
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:]), nil
 }

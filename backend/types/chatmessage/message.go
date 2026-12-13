@@ -26,7 +26,17 @@ type Message struct {
 	ToolName                 string            `json:"tool_name,omitempty"`
 	ResponseMeta             json.RawMessage   `json:"response_meta,omitempty"`
 	ReasoningContent         string            `json:"reasoning_content,omitempty"`
+	RoundUsage               *RoundUsage       `json:"round_usage,omitempty"`
 	Extra                    map[string]any    `json:"extra,omitempty"`
+}
+
+// RoundUsage describes a completed prompt and is stored after its transcript rows.
+type RoundUsage struct {
+	ID          string `json:"id"`
+	StartedAt   int64  `json:"startedAt"`
+	FinishedAt  int64  `json:"finishedAt"`
+	TotalTokens int    `json:"totalTokens"`
+	Estimated   bool   `json:"estimated"`
 }
 
 type ToolCall struct {

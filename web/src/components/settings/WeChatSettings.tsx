@@ -362,7 +362,7 @@ export function WeChatSettings() {
                   <span className="wechat-admin-tag">{t('settings.wechat.selfTag')}</span>
                 ) : (
                   <button
-                    className="settings-btn settings-btn-secondary settings-btn-small"
+                    className="settings-btn settings-btn-secondary"
                     onClick={() => removeAdmin(id)}
                   >
                     ×
@@ -390,13 +390,13 @@ export function WeChatSettings() {
                 </div>
                 <div className="wechat-pending-actions">
                   <button
-                    className="settings-btn settings-btn-primary settings-btn-small"
+                    className="settings-btn settings-btn-primary"
                     onClick={() => approve(pc.sender_id)}
                   >
                     {t('settings.wechat.addAsAdmin')}
                   </button>
                   <button
-                    className="settings-btn settings-btn-secondary settings-btn-small"
+                    className="settings-btn settings-btn-secondary"
                     onClick={() => dismiss(pc.sender_id)}
                   >
                     {t('settings.wechat.dismiss')}

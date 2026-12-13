@@ -257,29 +257,21 @@ struct APIClient: @unchecked Sendable {
         let _: StatusResponse = try await request(path: "api/v1/push/registrations/\(installationID)", method: "DELETE", timeout: 8)
     }
 
-    func workspaces() async throws -> WorkspacesResponse {
-        try await request(path: "api/v1/workspace/list")
+    func agents() async throws -> AgentsResponse {
+        try await request(path: "api/v1/agent/list")
     }
 
-    func defaultWorkspaceWorkdir() async throws -> WorkspaceDefaultWorkdirResponse {
+    func defaultAgentWorkdir() async throws -> AgentDefaultWorkdirResponse {
         try await request(
-            path: "api/v1/workspace/default-workdir",
+            path: "api/v1/agent/default-workdir",
             validate: { response in
                 response.code == 0 ? nil : "code must equal 0; received \(response.code)"
             }
         )
     }
 
-    func agents() async throws -> AgentsResponse {
-        try await request(path: "api/v1/agent/list")
-    }
-
     func agent(id: String) async throws -> AgentDetails {
         try await request(path: "api/v1/agent/\(id)")
-    }
-
-    func defaultAgentWorkdir() async throws -> WorkspaceDefaultWorkdirResponse {
-        try await request(path: "api/v1/agent/default-workdir")
     }
 
     func saveAgent(id: String?, body: SaveAgentRequest) async throws -> AgentDetails {
@@ -291,8 +283,12 @@ struct APIClient: @unchecked Sendable {
         try await request(
             path: "api/v1/agent/\(id)/favorite",
             method: "PUT",
-            body: WorkspaceFavoriteRequest(favorite: favorite)
+            body: AgentFavoriteRequest(favorite: favorite)
         )
+    }
+
+    func setMainAgent(id: String) async throws -> AgentsResponse {
+        try await request(path: "api/v1/agent/\(id)/main", method: "PUT")
     }
 
     func reorderAgents(_ agentIDs: [String]) async throws -> AgentsResponse {
@@ -368,7 +364,7 @@ struct APIClient: @unchecked Sendable {
         allTime: Bool,
         compareWithPrevious: Bool,
         dashboard: Bool = false,
-        workspaceId: String? = nil,
+        agentId: String? = nil,
         aiProviderId: String? = nil,
         pastDay: Bool = false
     ) async throws -> UsageStatsReport {
@@ -393,8 +389,8 @@ struct APIClient: @unchecked Sendable {
                 query.append(URLQueryItem(name: "aiProviderId", value: aiProviderId))
             }
         }
-        if let workspaceId, !workspaceId.isEmpty {
-            query.append(URLQueryItem(name: "workspaceId", value: workspaceId))
+        if let agentId, !agentId.isEmpty {
+            query.append(URLQueryItem(name: "agentId", value: agentId))
         }
         if pastDay {
             query.append(URLQueryItem(name: "hours", value: "24"))
@@ -451,12 +447,12 @@ struct APIClient: @unchecked Sendable {
         return report
     }
 
-    func updateWorkspaceDefaults(_ workspace: WorkspaceSummary, defaultAIProvider: String, defaultModel: String) async throws -> WorkspaceSummary {
+    func updateAgentDefaults(_ agent: AgentSummary, defaultAIProvider: String, defaultModel: String) async throws -> AgentSummary {
         return try await request(
-            path: "api/v1/workspace/\(workspace.id)",
+            path: "api/v1/agent/\(agent.id)",
             method: "PATCH",
-            body: UpdateWorkspaceRequest(
-                expectedVersion: workspace.version,
+            body: UpdateAgentRequest(
+                expectedVersion: agent.version,
                 defaultAIProvider: defaultAIProvider,
                 defaultModel: defaultModel
             )
@@ -810,10 +806,10 @@ struct APIClient: @unchecked Sendable {
         )
     }
 
-    func effectiveMessagePresets(workspaceID: String) async throws -> EffectiveMessagePresetsResponse {
+    func effectiveMessagePresets(agentID: String) async throws -> EffectiveMessagePresetsResponse {
         try await request(
             path: "api/v1/config/message-presets/effective",
-            query: [URLQueryItem(name: "workspaceId", value: workspaceID)],
+            query: [URLQueryItem(name: "agentId", value: agentID)],
             cachePolicy: .reloadIgnoringLocalCacheData,
             validate: { response in
                 response.code == 0 ? nil : "返回 code=\(response.code)。"
@@ -825,8 +821,8 @@ struct APIClient: @unchecked Sendable {
         try await request(path: "api/v1/config/message-presets/global")
     }
 
-    func workspaceMessagePresets(workspaceID: String) async throws -> MessagePresetScopeResponse {
-        try await request(path: "api/v1/config/message-presets/workspaces/\(workspaceID)")
+    func agentMessagePresets(agentID: String) async throws -> MessagePresetScopeResponse {
+        try await request(path: "api/v1/config/message-presets/agents/\(agentID)")
     }
 
     func saveGlobalMessagePresets(
@@ -840,13 +836,13 @@ struct APIClient: @unchecked Sendable {
         )
     }
 
-    func saveWorkspaceMessagePresets(
-        workspaceID: String,
+    func saveAgentMessagePresets(
+        agentID: String,
         revision: String,
         messages: [MessagePreset]
     ) async throws -> MessagePresetScopeResponse {
         try await request(
-            path: "api/v1/config/message-presets/workspaces/\(workspaceID)",
+            path: "api/v1/config/message-presets/agents/\(agentID)",
             method: "PUT",
             body: SaveMessagePresetScopeRequest(revision: revision, messages: messages)
         )
@@ -857,36 +853,36 @@ struct APIClient: @unchecked Sendable {
     }
 
     func deleteOrphanMessagePresets(
-        workspaceID: String,
+        agentID: String,
         revision: String
     ) async throws -> MessagePresetCodeResponse {
         try await request(
-            path: "api/v1/config/message-presets/orphans/\(workspaceID)",
+            path: "api/v1/config/message-presets/orphans/\(agentID)",
             method: "DELETE",
             query: [URLQueryItem(name: "revision", value: revision)]
         )
     }
 
     func rebindOrphanMessagePresets(
-        workspaceID: String,
+        agentID: String,
         revision: String,
-        targetWorkspaceID: String
+        targetAgentID: String
     ) async throws -> MessagePresetCodeResponse {
         try await request(
-            path: "api/v1/config/message-presets/orphans/\(workspaceID)/rebind",
+            path: "api/v1/config/message-presets/orphans/\(agentID)/rebind",
             method: "POST",
-            body: RebindMessagePresetRequest(revision: revision, targetWorkspaceId: targetWorkspaceID)
+            body: RebindMessagePresetRequest(revision: revision, targetAgentId: targetAgentID)
         )
     }
 
     // MARK: - 技能列表
 
-    /// 项目作用域必须带 workspaceId：AI 提供商以工作区目录为 cwd 启动，只有装在那里
-    /// 的项目技能才加载得到，后端也会拒绝没有 workspaceId 的项目作用域请求。
-    func skills(global: Bool, workspaceID: String) async throws -> SkillListResponse {
+    /// 项目作用域必须带 agentId：AI 提供商以Agent目录为 cwd 启动，只有装在那里
+    /// 的项目技能才加载得到，后端也会拒绝没有 agentId 的项目作用域请求。
+    func skills(global: Bool, agentID: String) async throws -> SkillListResponse {
         var query = [URLQueryItem(name: "global", value: global ? "true" : "false")]
         if !global {
-            query.append(URLQueryItem(name: "workspaceId", value: workspaceID))
+            query.append(URLQueryItem(name: "agentId", value: agentID))
         }
         return try await request(path: "api/v1/skills/list", query: query)
     }
@@ -894,7 +890,7 @@ struct APIClient: @unchecked Sendable {
     func addSkill(
         package: String,
         global: Bool,
-        workspaceID: String,
+        agentID: String,
         aiProviders: [String]
     ) async throws -> SkillCommandResponse {
         try await request(
@@ -903,28 +899,28 @@ struct APIClient: @unchecked Sendable {
             body: SkillAddRequest(
                 package: package,
                 global: global,
-                workspaceId: workspaceID,
+                agentId: agentID,
                 aiProviders: aiProviders
             ),
             timeout: 330
         )
     }
 
-    func removeSkill(name: String, global: Bool, workspaceID: String) async throws -> SkillCommandResponse {
+    func removeSkill(name: String, global: Bool, agentID: String) async throws -> SkillCommandResponse {
         try await request(
             path: "api/v1/skills/remove",
             method: "POST",
-            body: SkillRemoveRequest(name: name, global: global, workspaceId: workspaceID),
+            body: SkillRemoveRequest(name: name, global: global, agentId: agentID),
             timeout: 150
         )
     }
 
     /// skills CLI 没有只读的检查更新命令，这个接口一定会改动已安装的技能。
-    func updateSkills(global: Bool, workspaceID: String) async throws -> SkillCommandResponse {
+    func updateSkills(global: Bool, agentID: String) async throws -> SkillCommandResponse {
         try await request(
             path: "api/v1/skills/update",
             method: "POST",
-            body: SkillUpdateRequest(global: global, workspaceId: workspaceID),
+            body: SkillUpdateRequest(global: global, agentId: agentID),
             timeout: 630
         )
     }
@@ -947,14 +943,14 @@ struct APIClient: @unchecked Sendable {
     }
 
     func jobs(
-        workspaceID: String?,
+        agentID: String?,
         cursor: String? = nil,
         limit: Int = 50,
         excludeScheduled: Bool = false
     ) async throws -> JobsPage {
         var query = [URLQueryItem(name: "limit", value: String(limit))]
-        if let workspaceID, !workspaceID.isEmpty {
-            query.append(URLQueryItem(name: "workspaceId", value: workspaceID))
+        if let agentID, !agentID.isEmpty {
+            query.append(URLQueryItem(name: "agentId", value: agentID))
         }
         if let cursor, !cursor.isEmpty {
             query.append(URLQueryItem(name: "cursor", value: cursor))
@@ -966,14 +962,14 @@ struct APIClient: @unchecked Sendable {
     }
 
     func pollJobs(
-        workspaceID: String?,
+        agentID: String?,
         limit: Int = 50,
         excludeScheduled: Bool = false,
         etag: String?
     ) async throws -> ConditionalJobsPage {
         var query = [URLQueryItem(name: "limit", value: String(limit))]
-        if let workspaceID, !workspaceID.isEmpty {
-            query.append(URLQueryItem(name: "workspaceId", value: workspaceID))
+        if let agentID, !agentID.isEmpty {
+            query.append(URLQueryItem(name: "agentId", value: agentID))
         }
         if excludeScheduled {
             query.append(URLQueryItem(name: "excludeScheduled", value: "true"))
@@ -1087,11 +1083,11 @@ struct APIClient: @unchecked Sendable {
     }
 
     func timerExecutions(
-        scheduleId: String, workspaceId: String, status: String, cursor: String
+        scheduleId: String, agentId: String, status: String, cursor: String
     ) async throws -> TimerExecutionPage {
         try await request(path: "api/v1/schedule/executions", query: [
             URLQueryItem(name: "scheduleId", value: scheduleId),
-            URLQueryItem(name: "workspaceId", value: workspaceId),
+            URLQueryItem(name: "agentId", value: agentId),
             URLQueryItem(name: "status", value: status),
             URLQueryItem(name: "cursor", value: cursor)
         ])
@@ -1181,6 +1177,21 @@ struct APIClient: @unchecked Sendable {
 
     func sendMessage(jobID: String, body: SendMessageRequest) async throws -> SendMessageResponse {
         try await request(path: "api/v1/job/\(jobID)/message", method: "POST", body: body)
+    }
+
+    func groupChat(before: String? = nil, revision: String? = nil) async throws -> GroupChatPage {
+        var query: [URLQueryItem] = []
+        if let before { query.append(URLQueryItem(name: "before", value: before)) }
+        if let revision { query.append(URLQueryItem(name: "revision", value: revision)) }
+        return try await request(path: "api/v1/job/group-chat", query: query)
+    }
+
+    func searchChatFiles(keyword: String, workdir: String) async throws -> [ChatFileMatch] {
+        let response: ChatFileSearchResponse = try await request(path: "api/v1/search-files", query: [
+            URLQueryItem(name: "keyword", value: keyword),
+            URLQueryItem(name: "dir", value: workdir),
+        ])
+        return response.files ?? []
     }
 
     func messageQueue(jobID: String) async throws -> MessageQueueSnapshot {
@@ -1491,10 +1502,10 @@ struct APIClient: @unchecked Sendable {
         }
     }
 
-    /// Streams an authenticated workspace file to a temporary directory and
+    /// Streams an authenticated agent file to a temporary directory and
     /// returns the local file URL. The caller deletes the parent directory
     /// after the user finishes saving it.
-    func downloadWorkspaceFile(path: String, fileName: String) async throws -> URL {
+    func downloadAgentFile(path: String, fileName: String) async throws -> URL {
         let endpoint = endpointURL(
             path: "api/v1/serve-file",
             query: [
@@ -1707,6 +1718,8 @@ struct APIClient: @unchecked Sendable {
             return url
         }
         components.queryItems = query
+        // Preserve literal plus signs when the backend decodes query values.
+        components.percentEncodedQuery = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
         return components.url ?? url
     }
 

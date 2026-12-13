@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { ScheduleInfo } from '../types';
 import { timerFetch } from '../utils/timers';
 import { ScheduleEditModal, type TimerOptions } from './ScheduleEditModal';
-import { TimerDialog } from './TimerDialog';
+import { FormDialog } from './FormDialog';
 import { TimerConfiguration, TimerIcon } from './TimerPresentation';
 import { TimerExecutionDetail, TimerExecutionRow, TimerJobAction, TimerPlanRow, TimerRecords, type TimerExecution } from './TimerRecords';
 import './TimerManagement.css';
@@ -12,7 +12,7 @@ const views = ['plans', 'executions'] as const;
 type View = typeof views[number];
 const viewIcons = { plans: 'clock', executions: 'history' } as const;
 const statusOptions = ['accepted', 'dispatching', 'pending', 'running', 'awaitingInput', 'recovering', 'completed', 'failed', 'stopped', 'timedOut', 'interrupted', 'skipped', 'missed'];
-const initialOptions: TimerOptions = { workspaces: [], workflows: [], aiProviders: [] };
+const initialOptions: TimerOptions = { agents: [], workflows: [], aiProviders: [] };
 const base = '/api/v1/schedule';
 
 function locationFilters() {
@@ -50,11 +50,11 @@ export default function TimerManagement({ permissions }: { permissions: string[]
   const { t } = useTranslation();
   const canWrite = permissions.includes('schedule.write');
   const canReadJobs = permissions.includes('job.read');
-  const canReadWorkspaces = permissions.includes('workspace.read');
+  const canReadAgents = permissions.includes('agent.read');
   const canReadWorkflows = permissions.includes('workflow.read');
   const canReadAIProviders = permissions.includes('ai-provider.read');
   const [{ view, scheduleId, executionId }, setFilters] = useState(locationFilters);
-  const [workspace, setWorkspace] = useState('');
+  const [agent, setAgent] = useState('');
   const [status, setStatus] = useState('');
   const [timers, setTimers] = useState<ScheduleInfo[]>([]);
   const [executions, setExecutions] = useState<TimerExecution[]>([]);
@@ -99,14 +99,14 @@ export default function TimerManagement({ permissions }: { permissions: string[]
     const controller = new AbortController();
     const fetchOptions = async () => {
       const results = await Promise.allSettled([
-        canReadWorkspaces ? timerFetch<{ workspaces: TimerOptions['workspaces'] }>('/api/v1/workspace/list', 'GET', undefined, controller.signal) : Promise.resolve({ workspaces: [] }),
+        canReadAgents ? timerFetch<{ agents: TimerOptions['agents'] }>('/api/v1/agent/list', 'GET', undefined, controller.signal) : Promise.resolve({ agents: [] }),
         canReadWorkflows ? timerFetch<{ workflows: TimerOptions['workflows']; warnings?: { file: string; error: string }[] }>('/api/v1/graph/workflow/list', 'GET', undefined, controller.signal) : Promise.resolve({ workflows: [], warnings: [] }),
         canReadAIProviders ? timerFetch<{ ai_provider_list: TimerOptions['aiProviders'] }>('/api/v1/ai-provider/list?cachedOnly=true', 'GET', undefined, controller.signal) : Promise.resolve({ ai_provider_list: [] }),
       ] as const);
       if (controller.signal.aborted) return;
-      const [workspaces, workflows, aiProviders] = results;
+      const [agents, workflows, aiProviders] = results;
       setOptions({
-        workspaces: workspaces.status === 'fulfilled' ? workspaces.value.workspaces ?? [] : [],
+        agents: agents.status === 'fulfilled' ? agents.value.agents ?? [] : [],
         workflows: workflows.status === 'fulfilled' ? workflows.value.workflows ?? [] : [],
         aiProviders: aiProviders.status === 'fulfilled' ? aiProviders.value.ai_provider_list ?? [] : [],
       });
@@ -118,7 +118,7 @@ export default function TimerManagement({ permissions }: { permissions: string[]
     };
     void fetchOptions();
     return () => controller.abort();
-  }, [canReadAIProviders, canReadWorkflows, canReadWorkspaces]);
+  }, [canReadAIProviders, canReadWorkflows, canReadAgents]);
 
   useEffect(() => {
     if (view !== 'executions') return;
@@ -128,7 +128,7 @@ export default function TimerManagement({ permissions }: { permissions: string[]
     if (cursor) query.set('cursor', cursor);
     if (executionId) query.set('executionId', executionId);
     if (!executionId) {
-      if (workspace) query.set('workspaceId', workspace);
+      if (agent) query.set('agentId', agent);
       if (status) query.set('status', status);
     }
     const load = async () => {
@@ -150,7 +150,7 @@ export default function TimerManagement({ permissions }: { permissions: string[]
     void load();
     const poll = !cursor ? window.setInterval(() => { if (!document.hidden) void load(); }, 4000) : undefined;
     return () => { controller.abort(); window.clearInterval(poll); };
-  }, [view, workspace, status, scheduleId, executionId, cursor, revision]);
+  }, [view, agent, status, scheduleId, executionId, cursor, revision]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -200,15 +200,15 @@ export default function TimerManagement({ permissions }: { permissions: string[]
       setBusy(false);
     }
   };
-  const workspaceName = (id?: string) => options.workspaces.find(item => item.id === id)?.title || id;
+  const agentName = (id?: string) => options.agents.find(item => item.id === id)?.title || id;
   const workflowName = (id?: string) => options.workflows.find(item => item.id === id)?.name || id;
   const isExecutionDetail = view === 'executions' && Boolean(executionId);
   const showHistoryList = view === 'executions' && !isExecutionDetail;
   const record = isExecutionDetail ? executions.find(item => item.id === executionId && (!scheduleId || item.scheduleId === scheduleId)) : undefined;
   const visibleExecutions = executions.filter(item => (
-    (!scheduleId || item.scheduleId === scheduleId) && (!workspace || item.workspaceId === workspace) && (!status || item.status === status)
+    (!scheduleId || item.scheduleId === scheduleId) && (!agent || item.agentId === agent) && (!status || item.status === status)
   ));
-  const hasFilters = Boolean(scheduleId || workspace || status);
+  const hasFilters = Boolean(scheduleId || agent || status);
   const loading = view === 'plans' ? planLoading : historyLoading && !cursor && !record;
   const hasRecords = view === 'plans' ? timers.length > 0
     : isExecutionDetail ? Boolean(record)
@@ -282,7 +282,7 @@ export default function TimerManagement({ permissions }: { permissions: string[]
                   <TimerPlanRow
                     key={timer.id}
                     timer={timer}
-                    workspaceName={workspaceName(timer.workspaceId)}
+                    agentName={agentName(timer.agentId)}
                     workflowName={workflowName(timer.graphWorkflowId)}
                     canReadJobs={canReadJobs}
                     expanded={expanded}
@@ -341,13 +341,13 @@ export default function TimerManagement({ permissions }: { permissions: string[]
                       options={timers.map(timer => ({ value: timer.id, label: timer.name }))}
                       onChange={value => navigate('executions', value)}
                     />
-                    {canReadWorkspaces && (
+                    {canReadAgents && (
                       <TimerFilter
-                        label={t('timers.workspace')}
-                        allLabel={t('timers.filters.allWorkspaces')}
-                        value={workspace}
-                        options={options.workspaces.map(item => ({ value: item.id, label: item.title || item.id }))}
-                        onChange={value => { setCursor(''); setWorkspace(value); }}
+                        label={t('timers.agent')}
+                        allLabel={t('timers.filters.allAgents')}
+                        value={agent}
+                        options={options.agents.map(item => ({ value: item.id, label: item.title || item.id }))}
+                        onChange={value => { setCursor(''); setAgent(value); }}
                       />
                     )}
                     <TimerFilter
@@ -359,7 +359,7 @@ export default function TimerManagement({ permissions }: { permissions: string[]
                     />
                     {hasFilters && (
                       <button type="button" className="timer-button timer-button-quiet" onClick={() => {
-                        setWorkspace('');
+                        setAgent('');
                         setStatus('');
                         navigate('executions');
                       }}>{t('timers.resetFilters')}</button>
@@ -374,7 +374,7 @@ export default function TimerManagement({ permissions }: { permissions: string[]
                 <TimerExecutionRow
                   key={item.id}
                   record={item}
-                  workspaceName={workspaceName(item.workspaceId)}
+                  agentName={agentName(item.agentId)}
                   onOpen={() => navigate('executions', scheduleId, item.id)}
                   canReadJobs={canReadJobs}
                 />
@@ -384,7 +384,7 @@ export default function TimerManagement({ permissions }: { permissions: string[]
           {record && (
             <TimerExecutionDetail
               record={record}
-              workspaceName={workspaceName(record.workspaceId || record.configuration?.workspaceId)}
+              agentName={agentName(record.agentId || record.configuration?.agentId)}
               workflowName={workflowName(record.workflowId || record.configuration?.graphWorkflowId)}
               actions={
                 <div className="timer-actions">
@@ -418,7 +418,7 @@ export default function TimerManagement({ permissions }: { permissions: string[]
         />
       )}
       {confirm && (
-        <TimerDialog
+        <FormDialog
           title={t(`timers.confirmAction.${confirm.action}`, { name: confirm.timer.name })}
           busy={busy}
           compact={confirm.action === 'delete'}
@@ -437,9 +437,9 @@ export default function TimerManagement({ permissions }: { permissions: string[]
         >
           {actionError && <pre className="timer-feedback timer-feedback-error" role="alert">{actionError}</pre>}
           {confirm.action === 'enable' ? (
-            <TimerConfiguration timer={confirm.timer} workspaceName={workspaceName(confirm.timer.workspaceId)} workflowName={workflowName(confirm.timer.graphWorkflowId)} />
-          ) : <p className="timer-dialog-message">{t('timers.deleteDescription')}</p>}
-        </TimerDialog>
+            <TimerConfiguration timer={confirm.timer} agentName={agentName(confirm.timer.agentId)} workflowName={workflowName(confirm.timer.graphWorkflowId)} />
+          ) : <p className="form-dialog-message">{t('timers.deleteDescription')}</p>}
+        </FormDialog>
       )}
     </main>
   );

@@ -240,6 +240,7 @@ export function PromptSettings() {
                 <button
                   key={tab.key}
                   className={`prompt-tab-pill ${activeTab === tab.key ? 'active' : ''}`}
+                  aria-pressed={activeTab === tab.key}
                   onClick={() => setActiveTab(tab.key)}
                   type="button"
                 >
@@ -282,6 +283,7 @@ export function PromptSettings() {
               </div>
               <textarea
                 ref={textareaRef}
+                aria-label={t(currentTab.labelKey)}
                 className="prompt-textarea"
                 value={content}
                 onChange={(e) => setContent(e.target.value)}

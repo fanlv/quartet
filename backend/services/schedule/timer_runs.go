@@ -64,7 +64,7 @@ func timerExecutionID(id, trigger, intent string) string {
 
 func (m *TimerManager) admit(ctx context.Context, ledger *model.TimerLedger, task *model.ScheduledTask, target *model.TimerTarget, id, trigger string, planned *time.Time, now time.Time) model.TimerEntry {
 	entry := model.TimerEntry{Target: target, TimerExecution: model.TimerExecution{
-		ID: id, ScheduleID: task.ID, Name: task.Name, Kind: task.Kind, WorkflowID: task.GraphWorkflowID, WorkspaceID: task.WorkspaceID,
+		ID: id, ScheduleID: task.ID, Name: task.Name, Kind: task.Kind, WorkflowID: task.GraphWorkflowID, AgentID: task.AgentID,
 		Trigger: trigger, ScheduledAt: planned, TriggeredAt: &now, Status: model.TimerAccepted,
 	}}
 	if trigger == "manual" {
@@ -82,7 +82,7 @@ func (m *TimerManager) admit(ctx context.Context, ledger *model.TimerLedger, tas
 		}
 		entry.Configuration = &snapshot
 	} else {
-		entry.WorkspaceID = target.Task.WorkspaceID
+		entry.AgentID = target.Task.AgentID
 	}
 	ledger.Entries = append(ledger.Entries, entry)
 	return entry
@@ -304,7 +304,7 @@ func (m *TimerManager) tickTimer(ctx context.Context, task *model.ScheduledTask,
 		}
 		ledger.Entries = append(ledger.Entries, model.TimerEntry{TimerExecution: model.TimerExecution{
 			ID:         timerExecutionID(task.ID, "missed", firstMissed.UTC().Format(time.RFC3339)),
-			ScheduleID: task.ID, Name: task.Name, Kind: task.Kind, WorkspaceID: task.WorkspaceID, WorkflowID: task.GraphWorkflowID,
+			ScheduleID: task.ID, Name: task.Name, Kind: task.Kind, AgentID: task.AgentID, WorkflowID: task.GraphWorkflowID,
 			Trigger: "automatic", Status: model.TimerMissed, ScheduledAt: firstMissed, MissedThrough: &through,
 			Error: "Scheduled opportunity elapsed before the backend accepted it",
 		}})
@@ -315,7 +315,7 @@ func (m *TimerManager) tickTimer(ctx context.Context, task *model.ScheduledTask,
 		entryID = timerExecutionID(task.ID, "automatic", minute.UTC().Format(time.RFC3339))
 		if m.active(ledger, "") >= max(1, task.MaxConcurrent) {
 			ledger.Entries = append(ledger.Entries, model.TimerEntry{TimerExecution: model.TimerExecution{
-				ID: entryID, ScheduleID: task.ID, Name: task.Name, Kind: task.Kind, WorkspaceID: task.WorkspaceID, WorkflowID: task.GraphWorkflowID,
+				ID: entryID, ScheduleID: task.ID, Name: task.Name, Kind: task.Kind, AgentID: task.AgentID, WorkflowID: task.GraphWorkflowID,
 				Trigger: "automatic", Status: model.TimerSkipped, ScheduledAt: next, Error: ErrScheduleMaxConcurrent.Error(),
 			}})
 		} else {
@@ -491,7 +491,7 @@ func (m *TimerManager) PreserveJob(job *model.Job) error {
 	return nil
 }
 
-func (m *TimerManager) Executions(ctx context.Context, id, executionID, workspace, status string) ([]model.TimerExecution, error) {
+func (m *TimerManager) Executions(ctx context.Context, id, executionID, agent, status string) ([]model.TimerExecution, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	ids := []string{id}
@@ -539,7 +539,7 @@ func (m *TimerManager) Executions(ctx context.Context, id, executionID, workspac
 				continue
 			}
 			record := m.executionRecord(entry)
-			if (workspace == "" || workspace == record.WorkspaceID) && (status == "" || status == record.Status) {
+			if (agent == "" || agent == record.AgentID) && (status == "" || status == record.Status) {
 				out = append(out, record)
 			}
 		}

@@ -33,10 +33,10 @@ type UserInput struct {
 	Source   string `json:"source"`
 	Platform string `json:"platform"`
 
-	ChatID      string `json:"chatId,omitempty"`
-	SenderID    string `json:"senderId,omitempty"`
-	JobID       string `json:"jobId,omitempty"`
-	WorkspaceID string `json:"workspaceId,omitempty"`
+	ChatID   string `json:"chatId,omitempty"`
+	SenderID string `json:"senderId,omitempty"`
+	JobID    string `json:"jobId,omitempty"`
+	AgentID  string `json:"agentId,omitempty"`
 
 	Content         string           `json:"content"`
 	ImageUrls       []string         `json:"imageUrls,omitempty"`
@@ -49,24 +49,24 @@ type UserInput struct {
 }
 
 // NewIMUserInput builds a UserInput for an IM-sourced message. jobID and
-// workspaceID are best-effort: empty when the chat has no prior IM->Job
+// agentID are best-effort: empty when the chat has no prior IM->Job
 // mapping (the very first message on a new chat), filled from the existing
 // mapping otherwise (see docs/feature-2026-05-03-user-input-logging.md §3.5).
 //
 // receivedAt must be sampled by the caller at the handler's entry point
 // (before any synchronous work that could push the timestamp past a
 // midnight boundary and land the entry in the wrong daily file).
-func NewIMUserInput(receivedAt time.Time, platform, messageID, chatID, senderID, jobID, workspaceID, content string) *UserInput {
+func NewIMUserInput(receivedAt time.Time, platform, messageID, chatID, senderID, jobID, agentID, content string) *UserInput {
 	return &UserInput{
-		MessageID:   messageID,
-		ReceivedAt:  receivedAt.UnixMilli(),
-		Source:      UserInputSourceIM,
-		Platform:    platform,
-		ChatID:      chatID,
-		SenderID:    senderID,
-		JobID:       jobID,
-		WorkspaceID: workspaceID,
-		Content:     content,
+		MessageID:  messageID,
+		ReceivedAt: receivedAt.UnixMilli(),
+		Source:     UserInputSourceIM,
+		Platform:   platform,
+		ChatID:     chatID,
+		SenderID:   senderID,
+		JobID:      jobID,
+		AgentID:    agentID,
+		Content:    content,
 	}
 }
 
@@ -76,14 +76,14 @@ func NewIMUserInput(receivedAt time.Time, platform, messageID, chatID, senderID,
 // (before prepareJobSend's potentially slow image reads / base64 work),
 // so the timestamp reflects "when the server received" the request and
 // stays on the correct side of a midnight boundary.
-func NewWebUserInput(receivedAt time.Time, messageID, jobID, workspaceID, content string, imageUrls []string, fileAttachments []FileAttachment) *UserInput {
+func NewWebUserInput(receivedAt time.Time, messageID, jobID, agentID, content string, imageUrls []string, fileAttachments []FileAttachment) *UserInput {
 	return &UserInput{
 		MessageID:       messageID,
 		ReceivedAt:      receivedAt.UnixMilli(),
 		Source:          UserInputSourceWeb,
 		Platform:        UserInputPlatformWeb,
 		JobID:           jobID,
-		WorkspaceID:     workspaceID,
+		AgentID:         agentID,
 		Content:         content,
 		ImageUrls:       imageUrls,
 		FileAttachments: fileAttachments,

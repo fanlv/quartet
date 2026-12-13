@@ -4,38 +4,10 @@
   gap: 12px;
 }
 
-.ai-provider-install .settings-btn:focus-visible,
 .ai-provider-install-btn:focus-visible,
 .ai-provider-install-result-dismiss:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
-}
-
-.ai-provider-install .settings-btn-primary:hover:not(:disabled) {
-  background: var(--accent-hover);
-}
-
-.ai-provider-install .settings-btn-primary:disabled {
-  cursor: not-allowed;
-  color: var(--muted-2);
-  background: var(--elevated);
-}
-
-.ai-provider-install .settings-btn-secondary {
-  color: var(--fg);
-  border: 1px solid transparent;
-  background: var(--elevated);
-}
-
-.ai-provider-install .settings-btn-secondary:hover:not(:disabled) {
-  color: var(--fg);
-  border-color: var(--border-strong);
-  background: color-mix(in srgb, var(--elevated) 76%, var(--surface));
-}
-
-.ai-provider-install .settings-btn-secondary:disabled {
-  cursor: not-allowed;
-  color: var(--muted-2);
 }
 
 .ai-provider-directory-toolbar {

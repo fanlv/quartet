@@ -80,3 +80,28 @@ export function UploadedFilePreviews({
     </div>
   );
 }
+
+export function UploadedImagePreviews({
+  imageUrls,
+  onRemove,
+}: {
+  imageUrls: string[];
+  onRemove: (path: string) => void;
+}) {
+  if (imageUrls.length === 0) return null;
+  return (
+    <div className="chat-image-preview-row">
+      {imageUrls.map((path) => (
+        <div key={path} className="chat-image-preview-item">
+          <img src={imagePreviewUrl(path)} alt="" className="chat-image-preview-thumb" />
+          <button type="button" className="chat-image-preview-remove" onClick={() => onRemove(path)}>×</button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function imagePreviewUrl(path: string): string {
+  if (path.startsWith('http://') || path.startsWith('https://') || path.startsWith('data:') || path.startsWith('blob:')) return path;
+  return `/api/v1/serve-file?path=${encodeURIComponent(path)}`;
+}

@@ -62,7 +62,7 @@ function forwardTouchInput(term: Terminal, host: HTMLElement) {
 }
 
 export function useTerminal(target: TerminalTarget, fontSize?: number, screenReaderMode = false) {
-  const { jobId, workspaceId, workdir } = target;
+  const { jobId, agentId, workdir } = target;
   const host = useRef<HTMLDivElement>(null);
   const terminal = useRef<Terminal | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -180,7 +180,7 @@ export function useTerminal(target: TerminalTarget, fontSize?: number, screenRea
         const response = await fetch(endpoint, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ jobId, workspaceId, workdir, cols: term.cols, rows: term.rows }),
+          body: JSON.stringify({ jobId, agentId, workdir, cols: term.cols, rows: term.rows }),
           signal: controller.signal,
         });
         if (!response.ok) {
@@ -253,7 +253,7 @@ export function useTerminal(target: TerminalTarget, fontSize?: number, screenRea
       terminal.current = null;
       term.dispose();
     };
-  }, [attempt, jobId, workspaceId, workdir, fontSize, screenReaderMode]);
+  }, [attempt, jobId, agentId, workdir, fontSize, screenReaderMode]);
 
   return { host, terminal, state, size, restart: () => setAttempt((value) => value + 1) };
 }

@@ -1,11 +1,11 @@
 import type { JobSummary, ListJobsResponse } from '../hooks/useJobList';
 
 export async function fetchLatestConversationJobId(
-  workspaceId: string,
+  agentId: string,
   signal: AbortSignal,
   unavailableJobId?: string,
 ): Promise<string | undefined> {
-  const params = new URLSearchParams({ workspaceId, limit: '100', excludeScheduled: 'true' });
+  const params = new URLSearchParams({ agentId, limit: '100', excludeScheduled: 'true' });
   const cursors = new Set<string>();
   let latest: JobSummary | undefined;
 
@@ -26,7 +26,7 @@ export async function fetchLatestConversationJobId(
     if (!Array.isArray(page?.jobs)) throw new Error(`GET ${endpoint} returned an invalid job list\n${body}`);
 
     for (const job of page.jobs) {
-      if (!job.id || job.workspaceId !== workspaceId || job.id === unavailableJobId || job.scheduleId ||
+      if (!job.id || job.agentId !== agentId || job.id === unavailableJobId || job.scheduleId ||
           (job.mode ?? 'interactive') !== 'interactive' || !(job.sessionCount > 0)) continue;
       if (!latest || job.updatedAt > latest.updatedAt || (job.updatedAt === latest.updatedAt && job.id < latest.id)) {
         latest = job;

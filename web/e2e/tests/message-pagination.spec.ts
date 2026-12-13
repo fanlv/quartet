@@ -39,7 +39,7 @@ async function openPagedHistoryJob(page: Page) {
   await page.addInitScript(() => {
     localStorage.setItem('quartet-language', 'en')
   })
-  await page.goto(`/?workspaceId=ws-1&jobId=${e2ePagedHistoryJobID}`)
+  await page.goto(`/?agentId=agent-1&jobId=${e2ePagedHistoryJobID}`)
   await expect(page.getByTestId('auth-gate')).toHaveCount(0)
   await expect(page.getByTestId('job-chat')).toBeVisible({ timeout: 30_000 })
   await expect(page.getByText(e2ePagedHistoryLastAnswer, { exact: true })).toBeVisible({ timeout: 30_000 })

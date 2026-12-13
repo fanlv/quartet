@@ -72,7 +72,7 @@ test('selecting a usage-statistics date does not draw a focus frame', async ({ p
     contentType: 'application/json',
     body: JSON.stringify({
       range: { from: dates[0], to: dates[2] },
-      byWorkspace: [{ workspaceId: 'ws-1', workspaceName: 'E2E Workspace', ...totals(21_600_000, 6_000) }],
+      byAgent: [{ agentId: 'agent-1', agentName: 'E2E Agent', ...totals(21_600_000, 6_000) }],
       byModel: [],
       byTool: [],
       dashboard: { hourly: false, totals: { tokens: 0 }, aiProviders: {}, models: [], periods: [] },
@@ -83,12 +83,12 @@ test('selecting a usage-statistics date does not draw a focus frame', async ({ p
       note: '',
     }),
   }))
-  await page.goto('/?workspaceId=ws-1&view=stats')
+  await page.goto('/?agentId=agent-1&view=stats')
 
   const stats = page.locator('main.stats-page')
   await expect(stats).toBeVisible()
   await expect(stats.getByRole('group', { name: 'View', exact: true }).getByRole('button')).toHaveText([
-    'Cost', 'Token', 'Duration', 'Turn', 'Tool Calls', 'Cache', 'Workspaces',
+    'Cost', 'Token', 'Duration', 'Turn', 'Tool Calls', 'Cache', 'Agents',
   ])
   await stats.getByRole('button', { name: 'Token', exact: true }).click()
   const days = stats.getByRole('group', { name: /Usage trend by day/ }).getByRole('button')
@@ -117,10 +117,10 @@ test('selecting a usage-statistics date does not draw a focus frame', async ({ p
   await page.screenshot({ path: testInfo.outputPath('stats-date-selected.png'), fullPage: true })
 })
 
-test('daily charts show each model, workspace, and top tool', async ({ page }, testInfo) => {
+test('daily charts show each model, agent, and top tool', async ({ page }, testInfo) => {
   const dates = [shiftedDateKey(-1), shiftedDateKey(0)]
-  const studio = { workspaceId: 'ws-1', workspaceName: 'Studio' }
-  const lab = { workspaceId: 'ws-lab', workspaceName: 'Lab' }
+  const studio = { agentId: 'agent-1', agentName: 'Studio' }
+  const lab = { agentId: 'agent-lab', agentName: 'Lab' }
   const alpha = totals(120_000, 1_000, 3, 5)
   const beta = totals(240_000, 2_000, 5, 6)
   alpha.tokens.cachedRead = 200
@@ -133,12 +133,12 @@ test('daily charts show each model, workspace, and top tool', async ({ page }, t
   const periods = [
     {
       date: dates[0], startAt: Date.parse(dates[0]), totals: firstDayTotals, detailedTurns: 8,
-      models: { alpha, beta }, workspaces: [{ ...studio, workspaceId: 'ws-old-studio', ...alpha }, { ...lab, ...beta }],
+      models: { alpha, beta }, agents: [{ ...studio, agentId: 'agent-old-studio', ...alpha }, { ...lab, ...beta }],
       tools: byTool.map((tool) => ({ ...tool, count: 1, totalMs: tool.count === 1 ? tool.totalMs : 500 })),
     },
     {
       date: dates[1], startAt: Date.parse(dates[1]), totals: nextDayAlpha, detailedTurns: 4,
-      models: { alpha: nextDayAlpha }, workspaces: [{ ...studio, ...nextDayAlpha }],
+      models: { alpha: nextDayAlpha }, agents: [{ ...studio, ...nextDayAlpha }],
       tools: byTool.filter((tool) => tool.count > 1).map((tool) => ({ ...tool, count: tool.count - 1, totalMs: tool.totalMs - 500 })),
     },
   ]
@@ -147,13 +147,13 @@ test('daily charts show each model, workspace, and top tool', async ({ page }, t
   const rangeTotals = totals(540_000, 4_500, 12, 66)
   rangeTotals.tokens.cachedRead = firstDayTotals.tokens.cachedRead
   await page.route('**/api/v1/stats/usage**', route => route.fulfill({ json: {
-    byWorkspace: [{ ...studio, ...alphaTotal }, { ...lab, ...beta }],
+    byAgent: [{ ...studio, ...alphaTotal }, { ...lab, ...beta }],
     byModel: [{ modelId: 'alpha', modelName: 'Model A', ...alphaTotal }, { modelId: 'beta', modelName: 'Model B', ...beta }],
     byTool,
     dashboard: { hourly: false, totals: { tokens: 0 }, aiProviders: {}, models: [], periods: [] },
     activity: { hourly: false, totals: rangeTotals, detailedTurns: 12, aiProviderTokens: {}, periods },
   } }))
-  await page.goto('/?workspaceId=ws-1&view=stats')
+  await page.goto('/?agentId=agent-1&view=stats')
 
   const stats = page.locator('main.stats-page')
   const tabs = stats.getByRole('group', { name: 'View', exact: true })
@@ -191,23 +191,23 @@ test('daily charts show each model, workspace, and top tool', async ({ page }, t
   await expect(legend.locator('b')).toHaveText(['0%', '—'])
 })
 
-test('workspace trends and the single breakdown follow the chosen metric and period', async ({ page }, testInfo) => {
+test('agent trends and the single breakdown follow the chosen metric and period', async ({ page }, testInfo) => {
   const dates = [shiftedDateKey(-1), shiftedDateKey(0)]
-  const studio = { workspaceId: 'ws-1', workspaceName: 'Studio' }
-  const lab = { workspaceId: 'ws-lab', workspaceName: 'Lab' }
+  const studio = { agentId: 'agent-1', agentName: 'Studio' }
+  const lab = { agentId: 'agent-lab', agentName: 'Lab' }
   const periods = [
     {
       date: dates[0], startAt: Date.parse(dates[0]), totals: totals(0, 600, 1, 0), partial: true, detailedTurns: 0,
-      workspaces: [{ ...studio, workspaceId: 'ws-old-studio', ...totals(0, 600, 1, 0) }],
+      agents: [{ ...studio, agentId: 'agent-old-studio', ...totals(0, 600, 1, 0) }],
     },
     {
       date: dates[1], startAt: Date.parse(dates[1]), totals: totals(3000, 2300, 5, 18), detailedTurns: 5,
-      workspaces: [{ ...studio, ...totals(2000, 800, 3, 12) }, { ...lab, ...totals(1000, 1500, 2, 6) }],
+      agents: [{ ...studio, ...totals(2000, 800, 3, 12) }, { ...lab, ...totals(1000, 1500, 2, 6) }],
     },
   ]
   await page.route('**/api/v1/stats/usage**', route => route.fulfill({
     json: {
-      byWorkspace: [{ ...studio, ...totals(2000, 1400, 4, 12) }, { ...lab, ...totals(1000, 1500, 2, 6) }],
+      byAgent: [{ ...studio, ...totals(2000, 1400, 4, 12) }, { ...lab, ...totals(1000, 1500, 2, 6) }],
       byModel: [], byTool: [],
       dashboard: { hourly: false, totals: { tokens: 0 }, aiProviders: {}, models: [], periods: [] },
       activity: {
@@ -216,15 +216,15 @@ test('workspace trends and the single breakdown follow the chosen metric and per
       },
     },
   }))
-  await page.goto('/?workspaceId=ws-1&view=stats')
+  await page.goto('/?agentId=agent-1&view=stats')
 
   const stats = page.locator('main.stats-page')
-  await stats.getByRole('button', { name: 'Workspaces', exact: true }).click()
-  await expect(stats.getByRole('heading', { name: 'Daily usage by workspace' })).toBeVisible()
+  await stats.getByRole('button', { name: 'Agents', exact: true }).click()
+  await expect(stats.getByRole('heading', { name: 'Daily usage by agent' })).toBeVisible()
   const metrics = stats.getByRole('group', { name: 'Trend metric' })
   const chartDays = stats.getByRole('group', { name: /Usage trend by day/ }).getByRole('button')
   const table = stats.getByRole('table')
-  const firstWorkspace = table.locator('tbody tr').first().getByRole('rowheader')
+  const firstAgent = table.locator('tbody tr').first().getByRole('rowheader')
   const scope = stats.locator('.usage-detail-scope')
 
   await expect(metrics.getByRole('button', { name: 'Turn' })).toHaveAttribute('aria-pressed', 'true')
@@ -232,16 +232,16 @@ test('workspace trends and the single breakdown follow the chosen metric and per
   await expect(table).toHaveCount(1)
   await expect(scope).toHaveText('Entire range')
   await expect(chartDays.last()).toHaveAttribute('aria-pressed', 'false')
-  await expect(firstWorkspace).toHaveText('Studio')
+  await expect(firstAgent).toHaveText('Studio')
   await expect(table.getByRole('row', { name: /^Total/ }).getByRole('cell')).toHaveText(['6', '2.9K', '18', '3s'])
-  await expect(stats.getByRole('heading', { name: 'Workspace totals' })).toBeVisible()
+  await expect(stats.getByRole('heading', { name: 'Agent totals' })).toBeVisible()
   await expect(stats.getByRole('group', { name: 'Details', exact: true })).toHaveCount(0)
-  await page.screenshot({ path: testInfo.outputPath('workspace-usage.png'), fullPage: true })
+  await page.screenshot({ path: testInfo.outputPath('agent-usage.png'), fullPage: true })
 
   await metrics.getByRole('button', { name: 'Total Token' }).click()
   await expect(chartDays.last()).toHaveAccessibleName(/Total Token: 2\.3K/i)
   await expect(table.getByRole('columnheader', { name: 'Total Token' })).toHaveAttribute('aria-sort', 'descending')
-  await expect(firstWorkspace).toHaveText('Lab')
+  await expect(firstAgent).toHaveText('Lab')
   await chartDays.last().click()
   await expect(scope).toContainText('Entire range')
   await expect(table.getByRole('row', { name: /^Studio/ }).getByRole('cell')).toHaveText(['1.4K', '4', '12', '2s'])
@@ -251,7 +251,7 @@ test('workspace trends and the single breakdown follow the chosen metric and per
 
   await metrics.getByRole('button', { name: 'Tool Calls' }).click()
   await expect(chartDays.last()).toHaveAccessibleName(/Tool Calls: 18/i)
-  await expect(firstWorkspace).toHaveText('Studio')
+  await expect(firstAgent).toHaveText('Studio')
   await chartDays.first().click()
   await expect(table.getByRole('row', { name: /^Studio/ }).getByRole('cell')).toHaveText(['—', '1', '600', '—'])
   await expect(table.getByRole('row', { name: /^Lab/ })).toHaveCount(0)
@@ -260,7 +260,7 @@ test('workspace trends and the single breakdown follow the chosen metric and per
   await expect(table.getByRole('row', { name: /^Lab/ })).toBeVisible()
 
   await stats.getByRole('button', { name: 'Past 24 hours' }).click()
-  await expect(stats.getByRole('heading', { name: 'Hourly usage by workspace' })).toBeVisible()
+  await expect(stats.getByRole('heading', { name: 'Hourly usage by agent' })).toBeVisible()
   await expect(metrics.getByRole('button', { name: 'Tool Calls' })).toHaveAttribute('aria-pressed', 'true')
 
   await page.setViewportSize({ width: 390, height: 844 })
@@ -274,6 +274,6 @@ test('workspace trends and the single breakdown follow the chosen metric and per
   await scope.getByRole('button', { name: 'Only this hour' }).click()
   await expect(table.getByRole('row', { name: /^Studio/ }).getByRole('cell')).toHaveText(['3', '800', '12', '2s'])
   await range.selectOption('7d')
-  await expect(stats.getByRole('heading', { name: 'Daily usage by workspace' })).toBeVisible()
+  await expect(stats.getByRole('heading', { name: 'Daily usage by agent' })).toBeVisible()
   await expect(scope).toHaveText('Entire range')
 })

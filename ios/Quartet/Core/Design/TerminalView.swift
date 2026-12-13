@@ -3,7 +3,7 @@ import UIKit
 
 enum TerminalTarget {
     case job(id: String)
-    case workspace(id: String, workdir: String? = nil)
+    case agent(id: String, workdir: String? = nil)
 
     func pageURL(baseURL: URL) throws -> URL {
         var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false)
@@ -19,8 +19,8 @@ enum TerminalTarget {
         switch self {
         case let .job(id):
             query.append(URLQueryItem(name: "jobId", value: id))
-        case let .workspace(id, workdir):
-            query.append(URLQueryItem(name: "workspaceId", value: id))
+        case let .agent(id, workdir):
+            query.append(URLQueryItem(name: "agentId", value: id))
             if let workdir { query.append(URLQueryItem(name: "workdir", value: workdir)) }
         }
         if components?.path.isEmpty == true { components?.path = "/" }

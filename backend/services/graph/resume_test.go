@@ -76,7 +76,7 @@ func TestResumeAfterFailureReRunsOnlyResettable(t *testing.T) {
 	}
 	runner := newCountingRunner()
 	runner.failNode["do b"] = true
-	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{JobID: "job-1", Config: &cfg}, runner, nil)
+	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{AgentID: "agent-1", JobID: "job-1", Config: &cfg}, runner, nil)
 	if err != nil {
 		t.Fatalf("StartRun failed: %v", err)
 	}
@@ -120,7 +120,7 @@ func TestResumeRejectsRunning(t *testing.T) {
 		},
 		Edges: []model.GraphEdge{edge("s_a", "s", "a"), edge("a_e", "a", "e")},
 	}
-	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{JobID: "job-1", Config: &cfg}, blockingGraphRunner{}, nil)
+	run, err := svc.StartRun(context.Background(), &model.StartGraphRunRequest{AgentID: "agent-1", JobID: "job-1", Config: &cfg}, blockingGraphRunner{}, nil)
 	if err != nil {
 		t.Fatalf("StartRun failed: %v", err)
 	}

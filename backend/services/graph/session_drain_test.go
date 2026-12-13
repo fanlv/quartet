@@ -141,7 +141,7 @@ func TestReviewStopDuringInitMustNotLoseCreatedSession(t *testing.T) {
 	sink := &sessionDrainSink{attached: map[string][]string{}}
 	cfg := sessionDrainConfig(t)
 	run, err := svcAPI.StartRun(context.Background(), &model.StartGraphRunRequest{
-		JobID: "job-session-drain-cancel-aware", Config: &cfg,
+		AgentID: "agent-1", JobID: "job-session-drain-cancel-aware", Config: &cfg,
 	}, runner, sink)
 	if err != nil {
 		t.Fatalf("StartRun: %v", err)
@@ -177,7 +177,7 @@ func TestReviewStopWaitsForLateInitButStillLosesSessionReference(t *testing.T) {
 	sink := &sessionDrainSink{attached: map[string][]string{}}
 	cfg := sessionDrainConfig(t)
 	run, err := svcAPI.StartRun(context.Background(), &model.StartGraphRunRequest{
-		JobID: "job-session-drain-ignores-cancel", Config: &cfg,
+		AgentID: "agent-1", JobID: "job-session-drain-ignores-cancel", Config: &cfg,
 	}, runner, sink)
 	if err != nil {
 		t.Fatalf("StartRun: %v", err)

@@ -57,7 +57,7 @@ test('uploads an ordinary file, sends its metadata, renders it, and restores it 
   }))
   await page.route(`**/api/v1/job/${jobID}`, route => route.fulfill({
     status: 200, contentType: 'application/json',
-    body: JSON.stringify({ id: jobID, title: 'Attachment E2E', status: 'completed', mode: 'interactive', workspaceId: 'ws-1', workdir: '/tmp', sessionIds: historyVisible ? [sessionID] : [], sessionCount: historyVisible ? 1 : 0, firstModelId: 'e2e-model', initialAIProviderId: 'e2e-ai-provider', createdAt: Date.now(), updatedAt: Date.now(), lastEventSeq: 0 }),
+    body: JSON.stringify({ id: jobID, title: 'Attachment E2E', status: 'completed', mode: 'interactive', agentId: 'agent-1', workdir: '/tmp', sessionIds: historyVisible ? [sessionID] : [], sessionCount: historyVisible ? 1 : 0, firstModelId: 'e2e-model', initialAIProviderId: 'e2e-ai-provider', createdAt: Date.now(), updatedAt: Date.now(), lastEventSeq: 0 }),
   }))
   await page.route(`**/api/v1/job/${jobID}/message-queue`, route => route.fulfill({
     status: 200, contentType: 'application/json', body: JSON.stringify({ code: 0, queue: { jobId: jobID, version: 0, paused: false, willContinue: false, items: [] } }),
@@ -76,7 +76,7 @@ test('uploads an ordinary file, sends its metadata, renders it, and restores it 
   }))
 
   await page.addInitScript(() => localStorage.setItem('quartet-language', 'en'))
-  await page.goto('/?workspaceId=ws-1')
+  await page.goto('/?agentId=agent-1')
   await showNewConversation(page)
   await expect(page.getByRole('button', { name: /upload image or file/i })).toBeVisible()
   const homeComposer = page.locator('.home-input-container')
@@ -130,7 +130,7 @@ test('uploads an ordinary file, sends its metadata, renders it, and restores it 
     return { status: response.status, disposition: response.headers.get('content-disposition'), body: await response.text() }
   }, { href })
   expect(fetched).toEqual({ status: 200, disposition: 'attachment; filename="quartet-e2e-notes.txt"', body: sourceContents })
-  expect(page.url()).toBe(`${e2eFrontendURL}/?workspaceId=ws-1&jobId=${jobID}`)
+  expect(page.url()).toBe(`${e2eFrontendURL}/?agentId=agent-1&jobId=${jobID}`)
 })
 
 test('persists ordinary file metadata through the real message pipeline', async ({ request }) => {
@@ -161,7 +161,7 @@ test('persists ordinary file metadata through the real message pipeline', async 
 
   const create = await request.post('/api/v1/job/create', {
     headers,
-    data: { aiProviderType, modelId, workspaceId: 'ws-1', mode: 'interactive' },
+    data: { aiProviderType, modelId, agentId: 'agent-1', mode: 'interactive' },
   })
   expect(create.ok(), `job create failed: ${create.status()} ${await create.text()}`).toBeTruthy()
   const jobID = (await create.json()).jobId as string

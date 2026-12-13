@@ -61,7 +61,7 @@ func TestJobDeepCopyIsIndependent(t *testing.T) {
 				PayloadHash: "command-hash-1",
 				Event: &CommandSystemMessageEvent{
 					Command: "/new",
-					Action:  &CommandAction{Type: "new_job", WorkspaceID: "ws-1"},
+					Action:  &CommandAction{Type: "new_job", AgentID: "agent-1"},
 				},
 			},
 		},
@@ -91,7 +91,7 @@ func TestJobDeepCopyIsIndependent(t *testing.T) {
 	cp.ClientMessageReceipts["copy-only"] = ClientMessageReceipt{State: ClientMessageStateProcessing}
 	commandReceipt := cp.CommandReceipts["command-1"]
 	commandReceipt.Event.Text = "copy result"
-	commandReceipt.Event.Action.WorkspaceID = "copy-ws"
+	commandReceipt.Event.Action.AgentID = "copy-ws"
 	cp.CommandReceipts["command-1"] = commandReceipt
 	cp.CommandReceipts["copy-only"] = CommandReceipt{PayloadHash: "copy"}
 	cp.MessageQueue[0].Messages[0].Content = "queued copy"
@@ -120,7 +120,7 @@ func TestJobDeepCopyIsIndependent(t *testing.T) {
 	if got := orig.CommandReceipts["command-1"].Event.Text; got != "" {
 		t.Fatalf("orig CommandReceipts event mutated via copy: got %q", got)
 	}
-	if got := orig.CommandReceipts["command-1"].Event.Action.WorkspaceID; got != "ws-1" {
+	if got := orig.CommandReceipts["command-1"].Event.Action.AgentID; got != "agent-1" {
 		t.Fatalf("orig CommandReceipts action mutated via copy: got %q", got)
 	}
 	if _, ok := orig.CommandReceipts["copy-only"]; ok {

@@ -40,7 +40,7 @@ describe('StatsPage token trend accessibility', () => {
     ];
     const report = {
       range: { from: '2026-08-24', to: '2026-08-26' },
-      byWorkspace: [{ workspaceId: 'example', workspaceName: 'Example', ...totals(600, 60) }],
+      byAgent: [{ agentId: 'example', agentName: 'Example', ...totals(600, 60) }],
       byModel: [],
       byTool: [],
       dashboard: { hourly: false, totals: { tokens: 0 }, aiProviders: {}, models: [], periods: [] },

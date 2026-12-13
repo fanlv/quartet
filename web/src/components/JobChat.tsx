@@ -8,17 +8,17 @@ import { ChatInput } from './ChatInput';
 import { GraphSessionSidebar } from './GraphSessionSidebar';
 import { StepOutline } from './StepOutline';
 import { FileBrowser } from './FileBrowser';
-import { WorkspaceInstructionsEditor } from './WorkspaceInstructionsEditor';
+import { AgentInstructionsEditor } from './AgentInstructionsEditor';
 import { AIProviderIdentityIcon } from './AIProviderIdentityIcon';
 import { AgentAvatar } from './AgentAvatar';
 import { BackButton } from './BackButton';
 import { TaskListButton, TaskListDialog } from './TaskListDialog';
 import { TerminalDialog } from './TerminalDialog';
 import { TerminalIcon } from './TerminalIcon';
-import { MessageRoleEnum, MessageStatusEnum, type AIProviderInfo, type UserMessage, type FileAttachment, type WorkspaceInfo } from '../types';
+import { MessageRoleEnum, MessageStatusEnum, type AIProviderInfo, type UserMessage, type FileAttachment, type AgentSummary } from '../types';
 import { ServerClockProvider } from '../contexts/ServerClock';
-import { registerWorkspaceColors } from '../utils/workspace';
-import { ensureAIProviderDisplays, invalidateAIProviderDisplays, peekAIProviderDisplay, useAIProviderDisplayVersion } from '../utils/aiProviderDisplay';
+import { registerAgentColors } from '../utils/agent';
+import { aiProviderConfigurationLabels, ensureAIProviderDisplays, invalidateAIProviderDisplays, peekAIProviderDisplay, useAIProviderDisplayVersion } from '../utils/aiProviderDisplay';
 import { fetchAIProviderPrefs, prefsForAIProvider, type AIProviderPrefsMap } from '../utils/aiProviderPrefs';
 import { relinkACPThoughtLevels, setACPConfig, type ACPConfigState, type ACPConfigTarget } from '../utils/acpConfig';
 import { useAuthPrincipal } from '../auth';
@@ -67,7 +67,8 @@ interface JobChatProps {
   initialModelId?: string;
   initialAIProviderType?: string;
   initialAcpThoughtLevel?: string;
-  workspaceId?: string;
+  agentId?: string;
+  agentTitle?: string;
   shareToken?: string;
   isReadonly?: boolean;
   onBack?: () => void;
@@ -75,22 +76,22 @@ interface JobChatProps {
   onInitialMessageAccepted?: (clientMessageId: string) => void;
   onOpenSettings?: () => void;
   onOpenStats?: () => void;
-  onSelectJob?: (jobId: string, workspaceId?: string) => void;
+  onSelectJob?: (jobId: string, agentId?: string) => void;
   onDeleteJob?: (jobId: string) => void;
   /** Open the Graph Workflows page. Mirrors the home page's button so both
    *  toolbars expose the same shared actions. */
   onOpenGraph?: () => void;
   onStartNewChat?: () => void;
-  /** Open another workspace's home from the footer workspace picker. */
-  onSwitchWorkspaceChat?: (ws: WorkspaceInfo) => void;
+  /** Open another agent's home from the footer agent picker. */
+  onSwitchAgentChat?: (ws: AgentSummary) => void;
   /** Fired when the existing Job 404s on /job/:id (deleted or never
    *  existed). Lets the parent clear the stale jobId from URL + state and
-   *  route the user back to the workspace home. */
+   *  route the user back to the agent home. */
   onJobNotFound?: (jobId: string, detail: string) => void;
 }
 
 export function JobChat(props: JobChatProps) {
-  const { existingJobId, initialMessage, initialMessageClientId, initialImageUrls, initialFileAttachments, initialWorkdir, initialSessionId, initialModelId, initialAIProviderType, initialAcpThoughtLevel, workspaceId, shareToken, isReadonly, onBack, onJobLoaded, onInitialMessageAccepted, onOpenSettings, onOpenStats, onOpenGraph, onSelectJob, onDeleteJob, onStartNewChat, onSwitchWorkspaceChat, onJobNotFound } = props;
+  const { existingJobId, initialMessage, initialMessageClientId, initialImageUrls, initialFileAttachments, initialWorkdir, initialSessionId, initialModelId, initialAIProviderType, initialAcpThoughtLevel, agentId, agentTitle, shareToken, isReadonly, onBack, onJobLoaded, onInitialMessageAccepted, onOpenSettings, onOpenStats, onOpenGraph, onSelectJob, onDeleteJob, onStartNewChat, onSwitchAgentChat, onJobNotFound } = props;
   const { t } = useTranslation();
   const principal = useAuthPrincipal();
   const canOpenTaskList = !isReadonly && !!onSelectJob && (principal?.permissions.includes('job.read') ?? false);
@@ -102,45 +103,10 @@ export function JobChat(props: JobChatProps) {
   const canReadConfig = !isReadonly && (principal?.permissions.includes('config.read') ?? false);
   const canReadFiles = !isReadonly && (principal?.permissions.includes('file.read') ?? false);
   const canWriteFiles = !isReadonly && (principal?.permissions.includes('file.write') ?? false);
-  const canReadWorkspaces = !isReadonly && (principal?.permissions.includes('workspace.read') ?? false);
+  const canReadAgents = !isReadonly && (principal?.permissions.includes('agent.read') ?? false);
   const canReadStats = !isReadonly && (principal?.permissions.includes('stats.read') ?? false);
   const canOpenTerminal = !isReadonly && !!existingJobId && (principal?.permissions.includes('terminal.open') ?? false);
   const [terminalOpen, setTerminalOpen] = useState(false);
-
-  // Read the workspace title from the cross-page cache populated by App.tsx
-  // on first boot. Falls back to the id when missing. Keeps the chat-page
-  // workdir row responsive to workspace switches without a round-trip.
-  // State (not useMemo) so the settings-panel "quartet:workspace-updated"
-  // event can force a refresh when the user renames / changes workdir —
-  // otherwise a rename in Settings wouldn't show up until full reload.
-  const readWsMeta = useCallback((id: string | undefined): { title?: string; workdir?: string } => {
-    if (!id) return {};
-    try {
-      const raw = localStorage.getItem(`workspace_${id}`);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        return {
-          title: typeof parsed?.title === 'string' ? parsed.title : undefined,
-          workdir: typeof parsed?.workdir === 'string' ? parsed.workdir : undefined,
-        };
-      }
-    } catch { /* ignore */ }
-    return {};
-  }, []);
-  const [workspaceMeta, setWorkspaceMeta] = useState<{ title?: string; workdir?: string }>(() => readWsMeta(workspaceId));
-  useEffect(() => {
-    setWorkspaceMeta(readWsMeta(workspaceId));
-  }, [workspaceId, readWsMeta]);
-  useEffect(() => {
-    const onUpdated = (e: Event) => {
-      const ws = (e as CustomEvent).detail as { id?: string; title?: string; workdir?: string } | null;
-      if (!ws?.id || ws.id !== workspaceId) return;
-      setWorkspaceMeta({ title: ws.title, workdir: ws.workdir });
-    };
-    window.addEventListener('quartet:workspace-updated', onUpdated);
-    return () => window.removeEventListener('quartet:workspace-updated', onUpdated);
-  }, [workspaceId]);
-  const workspaceTitle = workspaceMeta.title;
 
   // The home page already has the complete user message before this page
   // mounts. Seed it into chat state immediately instead of making the bubble
@@ -171,8 +137,8 @@ export function JobChat(props: JobChatProps) {
     jobAgent,
     setJobTitle,
     jobShareToken: initialShareToken,
-    jobShareShowWorkspaceName: initialShareShowWorkspaceName,
-    publicWorkspaceName,
+    jobShareShowAgentName: initialShareShowAgentName,
+    publicAgentName,
     messages,
     isLoading,
     isLoadingHistory,
@@ -190,7 +156,6 @@ export function JobChat(props: JobChatProps) {
     roundStartedAt,
     roundFinishedAt,
     lastJobFinishedAt,
-    interactiveAccumulatedMs,
     sessionWorkdir,
     isGraph,
     graphRunId,
@@ -264,35 +229,35 @@ export function JobChat(props: JobChatProps) {
   // Step outline panel (right side): lists thinking / tool-call / assistant
   // steps with per-step duration; clicking a row scrolls the bubble into view.
   const [outlineOpen, setOutlineOpen] = useState(false);
-  // Workspaces list for the Workspace-tag dropdown in the footer. Fetched once
+  // Agents list for the Agent-tag dropdown in the footer. Fetched once
   // when the chat page mounts (outside readonly share mode). Kept in state so
-  // newly-created workspaces show up after a Settings-dialog refresh.
-  const [allWorkspaces, setAllWorkspaces] = useState<WorkspaceInfo[]>([]);
+  // newly-created agents show up after a Settings-dialog refresh.
+  const [allAgents, setAllAgents] = useState<AgentSummary[]>([]);
   useEffect(() => {
-    if (!canReadWorkspaces) return;
+    if (!canReadAgents) return;
     let cancelled = false;
     (async () => {
       try {
-        const res = await fetch('/api/v1/workspace/list');
+        const res = await fetch('/api/v1/agent/list');
         if (!res.ok) return;
         const data = await res.json();
         if (cancelled) return;
-        const list = (data?.workspaces || []) as WorkspaceInfo[];
-        registerWorkspaceColors(list);
-        setAllWorkspaces(list);
+        const list = (data?.agents || []) as AgentSummary[];
+        registerAgentColors(list);
+        setAllAgents(list);
       } catch { /* ignore */ }
     })();
     return () => { cancelled = true; };
-  }, [canReadWorkspaces]);
-  // Patch the workspaces list on the fly when Settings edits / deletes a
-  // workspace. Avoids stale titles in the footer dropdown.
+  }, [canReadAgents]);
+  // Patch the agents list on the fly when Settings edits / deletes a
+  // agent. Avoids stale titles in the footer dropdown.
   useEffect(() => {
     if (isReadonly) return;
     const onUpdated = (e: Event) => {
-      const ws = (e as CustomEvent).detail as WorkspaceInfo | null;
+      const ws = (e as CustomEvent).detail as AgentSummary | null;
       if (!ws?.id) return;
-      registerWorkspaceColors([ws]);
-      setAllWorkspaces((prev) => {
+      registerAgentColors([ws]);
+      setAllAgents((prev) => {
         const idx = prev.findIndex((w) => w.id === ws.id);
         if (idx < 0) return [...prev, ws];
         const next = prev.slice();
@@ -303,20 +268,20 @@ export function JobChat(props: JobChatProps) {
     const onDeleted = (e: Event) => {
       const detail = (e as CustomEvent).detail as { id?: string } | null;
       if (!detail?.id) return;
-      setAllWorkspaces((prev) => prev.filter((w) => w.id !== detail.id));
+      setAllAgents((prev) => prev.filter((w) => w.id !== detail.id));
     };
-    window.addEventListener('quartet:workspace-updated', onUpdated);
-    window.addEventListener('quartet:workspace-deleted', onDeleted);
+    window.addEventListener('quartet:agent-updated', onUpdated);
+    window.addEventListener('quartet:agent-deleted', onDeleted);
     return () => {
-      window.removeEventListener('quartet:workspace-updated', onUpdated);
-      window.removeEventListener('quartet:workspace-deleted', onDeleted);
+      window.removeEventListener('quartet:agent-updated', onUpdated);
+      window.removeEventListener('quartet:agent-deleted', onDeleted);
     };
   }, [isReadonly]);
   const [userAvatarUrl, setUserAvatarUrl] = useState('');
   const [jobShareToken, setJobShareToken] = useState<string | null>(null);
   const [shareCopied, setShareCopied] = useState(false);
   const [shareSettingsOpen, setShareSettingsOpen] = useState(false);
-  const [shareShowWorkspaceName, setShareShowWorkspaceName] = useState(false);
+  const [shareShowAgentName, setShareShowAgentName] = useState(false);
   const [shareSettingsSaving, setShareSettingsSaving] = useState(false);
   const [shareSettingsError, setShareSettingsError] = useState<string | null>(null);
   const [isEditingTitle, setIsEditingTitle] = useState(false);
@@ -339,8 +304,8 @@ export function JobChat(props: JobChatProps) {
     if (initialShareToken) setJobShareToken(initialShareToken);
   }, [initialShareToken]);
   useEffect(() => {
-    setShareShowWorkspaceName(initialShareShowWorkspaceName);
-  }, [initialShareShowWorkspaceName]);
+    setShareShowAgentName(initialShareShowAgentName);
+  }, [initialShareShowAgentName]);
 
   // Update document title based on job title or first user message
   useEffect(() => {
@@ -565,8 +530,8 @@ export function JobChat(props: JobChatProps) {
     displayName?: string;
     deleted?: boolean;
     unknown?: boolean;
-    modelId?: string;
-    thoughtLevelId?: string;
+    modelName?: string;
+    thoughtLevelName?: string;
   } => {
     const meta = sessionId ? getSessionMeta(sessionId) : null;
     const isCurrentSession = !timelineSessionId || sessionId === timelineSessionId;
@@ -575,13 +540,17 @@ export function JobChat(props: JobChatProps) {
     const thoughtLevelId = (useInitialConfiguration
       ? (hasUserSelectedThoughtLevel ? selectedThoughtLevelId : sessionACPThoughtLevel || initialAcpThoughtLevel || selectedThoughtLevelId)
       : meta?.acpThoughtLevel)?.trim() || undefined;
-    const configuration = { modelId, thoughtLevelId };
     const ref = meta?.type || (isCurrentSession ? activeAIProviderReference : null);
+    // Very old sessions only recorded a model ID.
+    const matched = ref
+      ? aiProviders.find((a) => matchesAIProviderReference(a, ref))
+      : (modelId ? aiProviders.find((a) => matchesAIProviderModel(a, modelId)) : undefined)
+        ?? (isCurrentSession ? selectedAIProvider : undefined);
+    const configuration = aiProviderConfigurationLabels(matched, modelId, thoughtLevelId);
+    if (matched) {
+      return { iconUrl: matched.icon_url, displayName: matched.display_name, ...configuration };
+    }
     if (ref) {
-      const matched = aiProviders.find((a) => matchesAIProviderReference(a, ref));
-      if (matched) {
-        return { iconUrl: matched.icon_url, displayName: matched.display_name, ...configuration };
-      }
       const info = peekAIProviderDisplay(ref);
       if (info) {
         return {
@@ -596,17 +565,7 @@ export function JobChat(props: JobChatProps) {
       }
       return { displayName: ref, ...configuration };
     }
-    // No type recorded (very old sessions): keep the historical model-id
-    // matching, then the selectedAIProvider fallback.
-    if (modelId) {
-      const matched = aiProviders.find((a) => matchesAIProviderModel(a, modelId));
-      if (matched) {
-        return { iconUrl: matched.icon_url, displayName: matched.display_name, ...configuration };
-      }
-    }
-    return isCurrentSession
-      ? { iconUrl: selectedAIProvider?.icon_url, displayName: selectedAIProvider?.display_name, ...configuration }
-      : configuration;
+    return configuration;
   }, [
     timelineSessionId, getSessionMeta, isGraph, isReadonly, effectiveModelId, initialModelId, hasUserSelectedThoughtLevel,
     selectedThoughtLevelId, sessionACPThoughtLevel, initialAcpThoughtLevel, activeAIProviderReference, aiProviders, selectedAIProvider, t,
@@ -756,15 +715,7 @@ export function JobChat(props: JobChatProps) {
     ? `graph:${existingJobId}:${activeSessionId ?? 'none'}`
     : `chat:${existingJobId}`;
 
-  // In Graph mode the footer duration badge should reflect the whole
-  // job, not just the current run that `roundStartedAt` anchors to. Aggregate
-  // the same way the Sessions sidebar header does: sum of finished session
-  // durations plus a live delta for any still-running session. This keeps the
-  // footer consistent with the sidebar and, crucially, keeps the badge in its
-  // "running" (non-greyed) state while any session is still in flight — the
-  // job-level roundStartedAt/roundFinishedAt fallback greys out as soon as a
-  // single node session sets jobFinishedAt, even if other sessions are still
-  // running.
+  // Match the Sessions sidebar by summing finished Graph sessions and live deltas.
   const graphAggregateDuration = useMemo(() => {
     if (!isGraph) return null;
     let baseMs = 0;
@@ -797,13 +748,11 @@ export function JobChat(props: JobChatProps) {
   const handleSendMessage = useCallback(
     (content: string, imageUrls?: string[], fileAttachments?: FileAttachment[]) => {
       if (!canExecuteJobs || !jobEnable || !selectedAIProvider || selectedAIProvider.available === false) return;
-      const targetSessionId = isGraph ? activeSessionId : null;
       // Sending is an explicit "take me to the newest content" gesture: even
       // mid-stream queueing must snap the timeline back to the bottom and
       // leave browsing mode before the optimistic message lands.
       messageListControlsRef.current?.forceFollowAndScrollToBottom();
-      // Only interactive mode queues. Graph discussion sends must keep their
-      // explicit node sessionId, which the generic queue does not retain.
+      // Interactive turns can queue behind the running turn.
       if (!isGraph && isLoading) {
         queueMessage({
           content,
@@ -815,7 +764,7 @@ export function JobChat(props: JobChatProps) {
         });
         return;
       }
-      sendMessage(content, effectiveModelId, targetSessionId, imageUrls, fileAttachments, selectedAIProvider.type, selectedAIProvider.thoughtLevels?.currentThoughtLevelId);
+      sendMessage(content, effectiveModelId, activeSessionId, imageUrls, fileAttachments, selectedAIProvider.type, selectedAIProvider.thoughtLevels?.currentThoughtLevelId);
     },
     [canExecuteJobs, jobEnable, sendMessage, queueMessage, isLoading, effectiveModelId, isGraph, activeSessionId, selectedAIProvider]
   );
@@ -876,7 +825,7 @@ export function JobChat(props: JobChatProps) {
       const res = await fetch(`/api/v1/job/${existingJobId}/share`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ showWorkspaceName: shareShowWorkspaceName }),
+        body: JSON.stringify({ showAgentName: shareShowAgentName }),
       });
       if (!res.ok) {
         const body = await res.text();
@@ -886,12 +835,12 @@ export function JobChat(props: JobChatProps) {
       const token = typeof data.shareToken === 'string' ? data.shareToken.trim() : '';
       if (!token) throw new Error(`POST /api/v1/job/${existingJobId}/share returned an empty shareToken`);
       setJobShareToken(token);
-      setShareShowWorkspaceName(data.showWorkspaceName === true);
+      setShareShowAgentName(data.showAgentName === true);
       // Build share URL
       const url = new URL(window.location.href);
       url.searchParams.set('shareToken', token);
       url.searchParams.delete('sessionId');
-      url.searchParams.delete('workspaceId');
+      url.searchParams.delete('agentId');
       await navigator.clipboard.writeText(url.toString());
       setShareSettingsOpen(false);
       setShareCopied(true);
@@ -902,14 +851,14 @@ export function JobChat(props: JobChatProps) {
     } finally {
       setShareSettingsSaving(false);
     }
-  }, [existingJobId, shareShowWorkspaceName]);
+  }, [existingJobId, shareShowAgentName]);
 
   const handleCopyShareLink = useCallback(async () => {
     if (!jobShareToken) return;
     const url = new URL(window.location.href);
     url.searchParams.set('shareToken', jobShareToken);
     url.searchParams.delete('sessionId');
-    url.searchParams.delete('workspaceId');
+    url.searchParams.delete('agentId');
     await navigator.clipboard.writeText(url.toString());
     setShareCopied(true);
     setTimeout(() => setShareCopied(false), 2000);
@@ -921,7 +870,7 @@ export function JobChat(props: JobChatProps) {
       const res = await fetch(`/api/v1/job/${existingJobId}/unshare`, { method: 'POST' });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       setJobShareToken(null);
-      setShareShowWorkspaceName(false);
+      setShareShowAgentName(false);
     } catch (err) {
       console.error('Failed to unshare job:', err);
     }
@@ -1018,7 +967,7 @@ export function JobChat(props: JobChatProps) {
             {jobAgent ? (
               <span className="header-agent-identity" title={jobAgent.name}>
                 <AgentAvatar name={jobAgent.name} avatarUrl={jobAgent.avatarUrl} color={jobAgent.color} size={26} />
-                <span>{jobAgent.name}{jobAgent.deleted ? ` · ${t('settings.workspace.deletedBadge')}` : ''}</span>
+                <span>{jobAgent.name}{jobAgent.deleted ? ` · ${t('settings.agent.deletedBadge')}` : ''}</span>
               </span>
             ) : userAvatarUrl ? (
               <img src={userAvatarUrl} alt="" className="header-user-avatar" referrerPolicy="no-referrer" />
@@ -1309,7 +1258,7 @@ export function JobChat(props: JobChatProps) {
       {taskList.isOpen && (
         <TaskListDialog
           taskList={taskList}
-          workspaces={allWorkspaces}
+          agents={allAgents}
           aiProviders={aiProviders}
           currentJobId={existingJobId}
           onSelectJob={onSelectJob}
@@ -1382,7 +1331,7 @@ export function JobChat(props: JobChatProps) {
                 // Update URL with sessionId for sharing
                 const url = new URL(window.location.href);
                 url.searchParams.set('sessionId', id);
-                window.history.replaceState({}, '', url.toString());
+                window.history.replaceState(window.history.state, '', url.toString());
               }}
             />
           </>
@@ -1483,8 +1432,8 @@ export function JobChat(props: JobChatProps) {
               </span>
               <span className="public-share-divider" aria-hidden />
               <span className="public-share-source">
-                {publicWorkspaceName
-                  ? t('chat.publicShare.fromWorkspace', { name: publicWorkspaceName })
+                {publicAgentName
+                  ? t('chat.publicShare.fromAgent', { name: publicAgentName })
                   : t('chat.publicShare.sharedConversation')}
               </span>
             </div>
@@ -1503,34 +1452,25 @@ export function JobChat(props: JobChatProps) {
             sendDisabled={aiProviderSendDisabled}
             readOnly={!canExecuteJobs}
             placeholder={activeAIProviderBlockHint ?? (isGraph && !(activeSessionId && endedSessionIds.has(activeSessionId)) ? 'Graph workflow run' : !canExecuteJobs ? 'Read-only mode' : undefined)}
-            localHistoryKey={`${workspaceId || 'default'}`}
+            localHistoryKey={`${agentId || 'default'}`}
             localDraftKey={principal ? `user:${encodeURIComponent(principal.user.id)}:job:${encodeURIComponent(jobId || existingJobId)}` : undefined}
             totalTokens={totalTokens}
             tokenUsageEstimated={tokenUsageEstimated}
             usageAIProviderType={usageAIProviderType}
             usageRefreshKey={lastJobFinishedAt}
             canReadStats={canReadStats}
-            roundStartedAt={interactiveAccumulatedMs > 0 ? undefined : roundStartedAt}
-            roundFinishedAt={interactiveAccumulatedMs > 0 ? undefined : roundFinishedAt}
-            totalDurationBaseMs={
-              graphAggregateDuration?.baseMs ??
-              (interactiveAccumulatedMs > 0
-                ? interactiveAccumulatedMs + (roundFinishedAt && roundStartedAt ? roundFinishedAt - roundStartedAt : 0)
-                : undefined)
-            }
-            totalDurationRunningStartedAts={
-              graphAggregateDuration?.runningStartedAts ??
-              (interactiveAccumulatedMs > 0 && isLoading && roundStartedAt ? [roundStartedAt] : undefined)
-            }
+            totalDurationBaseMs={graphAggregateDuration?.baseMs}
+            totalDurationRunningStartedAts={graphAggregateDuration?.runningStartedAts}
             aiProviders={aiProviders}
             selectedAIProviderIndex={selectedAIProviderIndex}
             aiProviderLabel={aiProviderLabel}
             workdir={workdir}
             canReadFiles={canReadFiles}
-            workspaceTitle={workspaceTitle}
-            workspaceId={workspaceId}
-            switchableWorkspaces={canExecuteJobs ? allWorkspaces : undefined}
-            onSwitchWorkspace={canExecuteJobs ? onSwitchWorkspaceChat : undefined}
+            agent={jobAgent}
+            agentTitle={agentTitle}
+            agentId={agentId}
+            switchableAgents={canExecuteJobs ? allAgents : undefined}
+            onSwitchAgent={canExecuteJobs ? onSwitchAgentChat : undefined}
             jobEnable={jobEnable}
             queuedMessages={canExecuteJobs ? queuedMessages : undefined}
             onCancelQueuedMessage={canExecuteJobs ? (id) => cancelQueuedMessage(id).catch((err) => {
@@ -1576,7 +1516,7 @@ export function JobChat(props: JobChatProps) {
         )}
 
         {canWriteFiles && instructionsEditorOpen && workdir && createPortal(
-          <WorkspaceInstructionsEditor
+          <AgentInstructionsEditor
             workdir={workdir}
             jobId={jobId || undefined}
             onClose={() => setInstructionsEditorOpen(false)}
@@ -1593,13 +1533,13 @@ export function JobChat(props: JobChatProps) {
               <label className="share-settings-option">
                 <input
                   type="checkbox"
-                  checked={shareShowWorkspaceName}
-                  onChange={(event) => setShareShowWorkspaceName(event.target.checked)}
+                  checked={shareShowAgentName}
+                  onChange={(event) => setShareShowAgentName(event.target.checked)}
                   disabled={shareSettingsSaving}
                 />
                 <span>
-                  <strong>{t('chat.publicShare.showWorkspaceName')}</strong>
-                  <small>{t('chat.publicShare.showWorkspaceNameHint')}</small>
+                  <strong>{t('chat.publicShare.showAgentName')}</strong>
+                  <small>{t('chat.publicShare.showAgentNameHint')}</small>
                 </span>
               </label>
               <div className="share-settings-privacy">

@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 
 	"github.com/fanlv/quartet/backend/pkg/fileserver"
@@ -21,7 +20,7 @@ import (
 // artifacts colocated with sessions and metadata.
 type GraphRunRepo interface {
 	RegisterRun(ctx context.Context, run *model.GraphRun) error
-	RegisterRunLocation(ctx context.Context, runID, workspaceID, jobID string) error
+	RegisterRunLocation(ctx context.Context, runID, agentID, jobID string) error
 	SaveRun(ctx context.Context, run *model.GraphRun) error
 	GetRun(ctx context.Context, runID string) (*model.GraphRun, error)
 
@@ -69,9 +68,8 @@ func validateGraphRunID(id string) error {
 }
 
 type graphRunLocation struct {
-	RunID       string `json:"runId"`
-	WorkspaceID string `json:"workspaceId"`
-	JobID       string `json:"jobId"`
+	AgentID string
+	JobID   string
 }
 
 type persistedGraphRun struct {
@@ -84,15 +82,15 @@ func (r *fileGraphRunRepo) RegisterRun(ctx context.Context, run *model.GraphRun)
 	return r.registerRun(run)
 }
 
-func (r *fileGraphRunRepo) RegisterRunLocation(_ context.Context, runID, workspaceID, jobID string) error {
-	return r.registerLocation(runID, workspaceID, jobID)
+func (r *fileGraphRunRepo) RegisterRunLocation(_ context.Context, runID, agentID, jobID string) error {
+	return r.registerLocation(runID, agentID, jobID)
 }
 
 func (r *fileGraphRunRepo) SaveRun(_ context.Context, run *model.GraphRun) error {
 	if err := r.registerRun(run); err != nil {
 		return err
 	}
-	return r.writeJSONAt(run.ID, path.GraphRunFile(run.WorkspaceID, run.JobID), persistedGraphRun{
+	return r.writeJSONAt(run.ID, path.GraphRunFile(run.JobID), persistedGraphRun{
 		GraphRun: run, ActiveTaskPush: run.ActiveTaskPush, TaskPushResults: run.TaskPushResults,
 	})
 }
@@ -101,32 +99,22 @@ func (r *fileGraphRunRepo) registerRun(run *model.GraphRun) error {
 	if run == nil {
 		return os.ErrInvalid
 	}
-	if err := validateGraphRunID(run.ID); err != nil {
-		return err
-	}
-	if strings.TrimSpace(run.WorkspaceID) == "" {
-		return fmt.Errorf("graph run workspaceId is required")
-	}
-	if strings.TrimSpace(run.JobID) == "" {
-		return fmt.Errorf("graph run jobId is required")
-	}
-	return r.registerLocation(run.ID, run.WorkspaceID, run.JobID)
+	return r.registerLocation(run.ID, run.AgentID, run.JobID)
 }
 
-func (r *fileGraphRunRepo) registerLocation(runID, workspaceID, jobID string) error {
+func (r *fileGraphRunRepo) registerLocation(runID, agentID, jobID string) error {
 	if err := validateGraphRunID(runID); err != nil {
 		return err
 	}
-	if strings.TrimSpace(workspaceID) == "" {
-		return fmt.Errorf("graph run workspaceId is required")
+	if err := validateID(agentID); err != nil {
+		return fmt.Errorf("invalid graph run Agent ID: %w", err)
 	}
-	if strings.TrimSpace(jobID) == "" {
-		return fmt.Errorf("graph run jobId is required")
+	if err := validateID(jobID); err != nil {
+		return fmt.Errorf("invalid graph run Job ID: %w", err)
 	}
 	r.locations.Store(runID, graphRunLocation{
-		RunID:       runID,
-		WorkspaceID: workspaceID,
-		JobID:       jobID,
+		AgentID: agentID,
+		JobID:   jobID,
 	})
 	return nil
 }
@@ -138,6 +126,14 @@ func (r *fileGraphRunRepo) GetRun(_ context.Context, runID string) (*model.Graph
 	stored := persistedGraphRun{GraphRun: &model.GraphRun{}}
 	if err := r.readJSON(path.GraphRunFile, runID, &stored); err != nil {
 		return nil, err
+	}
+	// Old run snapshots derive their Agent from the bound Job's location.
+	if stored.GraphRun.AgentID == "" {
+		location, err := r.readIndex(runID)
+		if err != nil {
+			return nil, err
+		}
+		stored.GraphRun.AgentID = location.AgentID
 	}
 	stored.GraphRun.ActiveTaskPush = stored.ActiveTaskPush
 	stored.GraphRun.TaskPushResults = stored.TaskPushResults
@@ -309,7 +305,7 @@ func (r *fileGraphRunRepo) DeleteRun(_ context.Context, runID string) error {
 	if err != nil {
 		return err
 	}
-	runDir := path.GraphRunDir(loc.WorkspaceID, loc.JobID)
+	runDir := path.GraphRunDir(loc.JobID)
 	mu := r.locks.lockFor(runID)
 	mu.Lock()
 	defer mu.Unlock()
@@ -322,7 +318,7 @@ func (r *fileGraphRunRepo) DeleteRun(_ context.Context, runID string) error {
 	return nil
 }
 
-func (r *fileGraphRunRepo) writeJSON(runID string, pathFn func(string, string) string, v any) error {
+func (r *fileGraphRunRepo) writeJSON(runID string, pathFn func(string) string, v any) error {
 	if err := validateGraphRunID(runID); err != nil {
 		return err
 	}
@@ -347,7 +343,7 @@ func (r *fileGraphRunRepo) writeJSONAt(runID, fp string, v any) error {
 	return AtomicWriteFile(fp, data, 0644)
 }
 
-func (r *fileGraphRunRepo) readJSON(pathFn func(string, string) string, runID string, v any) error {
+func (r *fileGraphRunRepo) readJSON(pathFn func(string) string, runID string, v any) error {
 	if err := validateGraphRunID(runID); err != nil {
 		return err
 	}
@@ -370,7 +366,7 @@ func (r *fileGraphRunRepo) ensureRunDir(runID string) error {
 	if err != nil {
 		return err
 	}
-	return r.ensureRunDirPath(path.GraphRunDir(loc.WorkspaceID, loc.JobID))
+	return r.ensureRunDirPath(path.GraphRunDir(loc.JobID))
 }
 
 func (r *fileGraphRunRepo) ensureRunDirPath(runDir string) error {
@@ -383,12 +379,12 @@ func (r *fileGraphRunRepo) ensureRunDirPath(runDir string) error {
 	return nil
 }
 
-func (r *fileGraphRunRepo) pathForRun(runID string, pathFn func(string, string) string) (string, error) {
+func (r *fileGraphRunRepo) pathForRun(runID string, pathFn func(string) string) (string, error) {
 	loc, err := r.readIndex(runID)
 	if err != nil {
 		return "", err
 	}
-	return pathFn(loc.WorkspaceID, loc.JobID), nil
+	return pathFn(loc.JobID), nil
 }
 
 func (r *fileGraphRunRepo) readIndex(runID string) (*graphRunLocation, error) {

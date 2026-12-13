@@ -9,12 +9,12 @@ struct StorageHistoryCleanupSheet: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     let target: StorageHistoryTarget
-    let workspaces: [StorageCleanupWorkspace]
+    let agents: [StorageCleanupAgent]
     let onApplied: () -> Void
 
-    @State private var workspaceId = ""
+    @State private var agentId = ""
     @State private var beforeDate = ""
-    @State private var showsWorkspaces = false
+    @State private var showsAgents = false
     @State private var review: Review?
     @State private var result: StorageHistoryCleanupResult?
     @State private var operation: Task<Void, Never>?
@@ -63,9 +63,9 @@ struct StorageHistoryCleanupSheet: View {
         }
     }
 
-    private func workspaceTitle(for id: String?) -> String {
-        guard let id, !id.isEmpty else { return "全部工作空间".localized(in: locale) }
-        return workspaces.first { $0.id == id }?.displayName ?? id
+    private func agentTitle(for id: String?) -> String {
+        guard let id, !id.isEmpty else { return "全部Agent".localized(in: locale) }
+        return agents.first { $0.id == id }?.displayName ?? id
     }
 
     var body: some View {
@@ -104,13 +104,13 @@ struct StorageHistoryCleanupSheet: View {
             }
         }
         .interactiveDismissDisabled(isBusy)
-        .sheet(isPresented: $showsWorkspaces) {
+        .sheet(isPresented: $showsAgents) {
             QuartetChoiceSheet(
-                title: "选择工作空间",
-                choices: [QuartetChoice(id: "", title: "全部工作空间")] +
-                    workspaces.map { QuartetChoice(id: $0.id, title: $0.displayName) },
-                selection: $workspaceId,
-                accessibilityPrefix: "storage-history-workspace"
+                title: "选择Agent",
+                choices: [QuartetChoice(id: "", title: "全部Agent")] +
+                    agents.map { QuartetChoice(id: $0.id, title: $0.displayName) },
+                selection: $agentId,
+                accessibilityPrefix: "storage-history-agent"
             )
             .presentationDetents([.medium, .large])
             .quartetSheetStyle()
@@ -132,10 +132,10 @@ struct StorageHistoryCleanupSheet: View {
             layout {
                 if isTasks {
                     AIProviderSettingsSelectionRow(
-                        title: "工作空间",
-                        value: workspaceTitle(for: workspaceId),
-                        identifier: "storage-history-workspace"
-                    ) { showsWorkspaces = true }
+                        title: "Agent",
+                        value: agentTitle(for: agentId),
+                        identifier: "storage-history-agent"
+                    ) { showsAgents = true }
                 }
                 QuartetCalendarDateField(
                     title: "截止日期",
@@ -155,7 +155,7 @@ struct StorageHistoryCleanupSheet: View {
                 Text(AppLanguage.localizedFormat("清理 %@ 之前的数据，保留当天。", date))
                     .font(.quartet(.control, weight: .medium))
                 if isTasks {
-                    aiProviderSettingsHint(AppLanguage.localizedFormat("工作空间 · %@", workspaceTitle(for: review.request.workspaceId)))
+                    aiProviderSettingsHint(AppLanguage.localizedFormat("Agent · %@", agentTitle(for: review.request.agentId)))
                 }
             }
             if review.preview.count > 0 {
@@ -242,7 +242,7 @@ struct StorageHistoryCleanupSheet: View {
               selection?.preview.count != 0, !cutoff.isEmpty else { return }
         let request = selection?.request ?? StorageHistoryRequest(
             target: target,
-            workspaceId: isTasks && !workspaceId.isEmpty ? workspaceId : nil,
+            agentId: isTasks && !agentId.isEmpty ? agentId : nil,
             beforeDate: cutoff
         )
         let revision = model.connectionRevision

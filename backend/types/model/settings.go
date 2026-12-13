@@ -41,7 +41,7 @@ type Settings struct {
 	LarkAppSecret             string                      `json:"lark_app_secret,omitempty"`
 	LarkIMAdminSenderID       string                      `json:"lark_im_admin_sender_id,omitempty"`
 	LarkIMSophiaSenderID      string                      `json:"lark_im_sophia_sender_id,omitempty"`
-	IMWorkspaceID             string                      `json:"im_workspace_id,omitempty"`
+	IMAgentID                 string                      `json:"im_agent_id,omitempty"`
 	WeChatAdminIDs            []string                    `json:"wechat_admin_ids,omitempty"`
 	EndHookScript             string                      `json:"end_hook_script,omitempty"`
 	EndHookSkipWhenWatched    *bool                       `json:"end_hook_skip_when_watched,omitempty"`

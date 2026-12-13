@@ -185,8 +185,8 @@ func (s *store) readMonthFile(ctx context.Context, key string) (*MonthFile, erro
 		logger.Warnf(ctx, "[usagestats] %v", err)
 		return emptyMonthFile(), err
 	}
-	if mf.Workspaces == nil {
-		mf.Workspaces = map[string]map[string]*DayBucket{}
+	if mf.Agents == nil {
+		mf.Agents = map[string]map[string]*DayBucket{}
 	}
 	normalizeMonthFileTools(mf)
 	return mf, nil
@@ -195,7 +195,7 @@ func (s *store) readMonthFile(ctx context.Context, key string) (*MonthFile, erro
 func emptyMonthFile() *MonthFile {
 	return &MonthFile{
 		SchemaVersion: currentSchemaVersion,
-		Workspaces:    map[string]map[string]*DayBucket{},
+		Agents:        map[string]map[string]*DayBucket{},
 	}
 }
 
@@ -241,7 +241,7 @@ func normalizeMonthFileTools(mf *MonthFile) {
 	if mf == nil {
 		return
 	}
-	for _, wsDays := range mf.Workspaces {
+	for _, wsDays := range mf.Agents {
 		for _, day := range wsDays {
 			if day == nil {
 				continue
@@ -431,7 +431,7 @@ func cloneMonthFile(in *MonthFile) *MonthFile {
 	}
 	out := &MonthFile{
 		SchemaVersion: in.SchemaVersion,
-		Workspaces:    make(map[string]map[string]*DayBucket, len(in.Workspaces)),
+		Agents:        make(map[string]map[string]*DayBucket, len(in.Agents)),
 	}
 	if len(in.AppliedEvents) > 0 {
 		out.AppliedEvents = make(map[string]bool, len(in.AppliedEvents))
@@ -439,12 +439,12 @@ func cloneMonthFile(in *MonthFile) *MonthFile {
 			out.AppliedEvents[eventID] = applied
 		}
 	}
-	for ws, days := range in.Workspaces {
+	for ws, days := range in.Agents {
 		dst := make(map[string]*DayBucket, len(days))
 		for d, day := range days {
 			dst[d] = cloneDayBucket(day)
 		}
-		out.Workspaces[ws] = dst
+		out.Agents[ws] = dst
 	}
 	return out
 }
@@ -454,7 +454,7 @@ func cloneDayBucket(in *DayBucket) *DayBucket {
 		return nil
 	}
 	out := &DayBucket{
-		WorkspaceName: in.WorkspaceName,
+		AgentName:     in.AgentName,
 		SectionTotals: in.SectionTotals,
 		Usage:         slices.Clone(in.Usage),
 	}

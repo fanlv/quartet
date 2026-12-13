@@ -10,8 +10,8 @@
 
 1. `$LOCAL_MEMORY` —— 启动时必须显式设置的本地记忆库根目录。
 2. `typepath.UploadsDir()` —— 上传目录（一般在 `$LOCAL_MEMORY/uploads`）。
-3. `workspaceRoots()` —— 当前所有未删除 workspace 的 `Workdir`（绝对路径），由 `backend/services/workspace/service.go` 中的 `TrustedFileWorkspaceRoots()` 提供。
-4. `$HOME` —— 由本地文件服务解析得到，**默认始终包含**。这一项是为了让"选目录"对话框可以从家目录起步浏览，并接受用户把 workspace 落在家目录任意子树上。
+3. Agent 目录 —— 后端为 Agent 保存的绝对路径，供文件操作和历史会话访问校验。
+4. `$HOME` —— 由本地文件服务解析得到，**默认始终包含**。这一项是为了让"选目录"对话框可以从家目录起步浏览，并接受用户把 Agent 的工作目录设在家目录内。
 
 ## 2. 白名单的判定 —— `isPathInAllowedRegion`
 

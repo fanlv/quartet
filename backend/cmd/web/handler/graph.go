@@ -86,10 +86,6 @@ func (h *Handler) CreateGraphWorkflow(ctx context.Context, c *app.RequestContext
 }
 
 func (h *Handler) ListGraphWorkflows(ctx context.Context, c *app.RequestContext) {
-	// Workflows are global: any workflow can run in any workspace, so the
-	// library lists every workflow regardless of the caller's active workspace.
-	// A workflow's workspaceId is kept only as a display hint and as the default
-	// workspace pre-selected when launching a run.
 	workflows, warnings, err := h.graphService.ListWorkflows(ctx)
 	if err != nil {
 		httputil.InternalError(c, err.Error())
@@ -108,7 +104,6 @@ func (h *Handler) ListGraphWorkflows(ctx context.Context, c *app.RequestContext)
 		}
 		resp.Workflows = append(resp.Workflows, model.GraphWorkflowSummary{
 			ID:          wf.ID,
-			WorkspaceID: wf.WorkspaceID,
 			Name:        wf.Name,
 			Description: wf.Description,
 			Type:        wf.Type,
@@ -212,7 +207,7 @@ func (h *Handler) StartGraphRun(ctx context.Context, c *app.RequestContext) {
 	// existing Job (e.g. resume of an interactive flow).
 	freshJob := req.JobID == ""
 	if freshJob {
-		j, err := h.graphService.CreateRunJob(ctx, &req, h.jobService, h.workspaceService)
+		j, err := h.graphService.CreateRunJob(ctx, &req, h.jobService, h.agents)
 		if err != nil {
 			httputil.MapError(c, err, []httputil.ErrorMapping{
 				{Err: job.ErrClientMessageIDConflict, Status: http.StatusConflict},
@@ -242,6 +237,14 @@ func (h *Handler) StartGraphRun(ctx context.Context, c *app.RequestContext) {
 	if !ok {
 		httputil.NotFound(c, "job not found")
 		return
+	}
+	if req.AgentID != "" && req.AgentID != j.AgentID {
+		httputil.BadRequest(c, "agentId must match the existing Job's Agent")
+		return
+	}
+	req.AgentID = j.AgentID
+	if j.Workdir != "" {
+		req.Workdir = j.Workdir
 	}
 	runner := newJobRunner(h, j)
 	run, err := h.graphService.StartRun(h.taskPushContext(ctx, c), &req, runner, h.jobService)
@@ -313,7 +316,7 @@ func (h *Handler) resolveJobGraphRun(ctx context.Context, c *app.RequestContext)
 		httputil.NotFound(c, "graph run not found")
 		return nil, "", false
 	}
-	if err := h.graphService.RegisterRunLocation(ctx, j.GraphRunID, j.WorkspaceID, j.ID); err != nil {
+	if err := h.graphService.RegisterRunLocation(ctx, j.GraphRunID, j.AgentID, j.ID); err != nil {
 		httputil.InternalError(c, err.Error())
 		return nil, "", false
 	}
@@ -346,7 +349,7 @@ func scrubPublicGraphRunStatus(resp *model.GraphRunStatusResponse) {
 	if resp == nil || resp.Run == nil {
 		return
 	}
-	resp.Run.WorkspaceID = ""
+	resp.Run.AgentID = ""
 	scrubPublicGraphConfig(&resp.Run.BaseSnapshot.Config)
 	for i := range resp.Run.Versions {
 		scrubPublicGraphConfig(&resp.Run.Versions[i].Config)
@@ -357,7 +360,6 @@ func scrubPublicGraphConfig(config *model.GraphConfig) {
 	if config == nil {
 		return
 	}
-	config.WorkspaceID = ""
 	config.Workdir = ""
 }
 

@@ -153,7 +153,7 @@ func TestDeleteWaitsForInFlightMetadataSave(t *testing.T) {
 }
 
 func TestDeleteFencesStaleServiceInstance(t *testing.T) {
-	persistKey := t.TempDir() + "/workspace/job/sessions"
+	persistKey := t.TempDir() + "/agent/job/sessions"
 	const sessionID = "session-shared-gate"
 	repo := &barrierSessionRepo{
 		persisted: map[string]model.Session{

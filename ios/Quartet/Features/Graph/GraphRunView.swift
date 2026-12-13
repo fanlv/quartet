@@ -24,16 +24,10 @@ struct GraphRunView: View {
         )
     }
     private var refreshPolicy: GraphRefreshPolicy { GraphRefreshPolicy(status: status) }
-    private var workspaceName: String? {
-        appModel.workspaces.first(where: { $0.id == summary.workspaceId })?.displayName
-    }
-    private var workspaceWorkdir: String? {
-        let value = summary.workdir
-            ?? appModel.workspaces.first(where: { $0.id == summary.workspaceId })?.workdir
-        guard let value = value?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else {
-            return nil
-        }
-        return value
+    private var runDirectory: String? {
+        let paths = [summary.workdir, run?.effectiveConfig?.workdir]
+        return paths.compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .first { !$0.isEmpty }
     }
 
     var body: some View {
@@ -63,11 +57,14 @@ struct GraphRunView: View {
                     }
                     TerminalToolbarButton(target: .job(id: summary.id), identifier: "graph-terminal")
 
-                    WorkspaceDirectoryToolbarButton(
-                        workspaceTitle: workspaceName ?? summary.workspaceId ?? "工作空间".localizedForApp,
-                        workspaceRoot: workspaceWorkdir,
-                        identifier: "graph-workspace-files"
-                    )
+                    if let runDirectory {
+                        AgentDirectoryToolbarButton(
+                            agentTitle: "运行目录".localizedForApp,
+                            agentRoot: runDirectory,
+                            identifier: "graph-run-files",
+                            directoryAccessibilityLabel: "运行目录".localizedForApp
+                        )
+                    }
 
                     NavigationLink {
                         JobDetailView(summary: summary)
@@ -422,8 +419,7 @@ private struct GraphRunConfigurationEditorView: View {
     let onSaved: (GraphRunSummary) -> Void
 
     @State private var config: GraphConfig
-    @State private var aiProviders: [AIProviderSummary] = []
-    @State private var aiProviderPreferences: [String: AIProviderPreferences] = [:]
+    @State private var agents: [AgentSummary] = []
     @State private var editingNodeID: String?
     @State private var showsGlobalEditor = false
     @State private var saving = false
@@ -490,8 +486,7 @@ private struct GraphRunConfigurationEditorView: View {
                    let node = config.nodes.first(where: { $0.id == nodeID }) {
                     GraphNodeConfigurationView(
                         node: nodeBinding,
-                        aiProviders: aiProviders,
-                        aiProviderPreferences: aiProviderPreferences,
+                        agents: agents,
                         editingRestriction: restriction(for: node)
                     )
                     .quartetSheetStyle()
@@ -501,21 +496,12 @@ private struct GraphRunConfigurationEditorView: View {
                 GraphGlobalConfigurationView(
                     config: $config,
                     locksExecutionLimits: true,
-                    workspaceRoot: workspaceRoot
+                    directoryRoot: config.workdir
                 )
                     .quartetSheetStyle()
             }
         }
-        .task { await loadAIProviderConfiguration() }
-    }
-
-    private var workspaceRoot: String? {
-        if let workspaceID = config.workspaceId,
-           let workspace = appModel.workspaces.first(where: { $0.id == workspaceID }),
-           !workspace.workdir.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return workspace.workdir
-        }
-        return config.workdir
+        .task { await loadAgents() }
     }
 
     private var globalConfiguration: some View {
@@ -690,12 +676,9 @@ private struct GraphRunConfigurationEditorView: View {
         return trimmed.isEmpty ? fallback : trimmed.replacingOccurrences(of: "\n", with: " ")
     }
 
-    private func loadAIProviderConfiguration() async {
+    private func loadAgents() async {
         do {
-            async let loadedAIProviders = appModel.aiProviderCatalog()
-            async let loadedPreferences = appModel.aiProviderPreferences()
-            aiProviders = try await loadedAIProviders
-            aiProviderPreferences = try await loadedPreferences
+            agents = try await appModel.apiClient().agents().agents
         } catch is CancellationError {
             return
         } catch {

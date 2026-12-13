@@ -13,7 +13,7 @@ import (
 
 type legacyUsageAttribution struct {
 	AIProviderID string                               `json:"aiProviderId"`
-	Workspaces   map[string]map[string]map[string]int `json:"workspaces"` // workspace, date, model
+	Agents       map[string]map[string]map[string]int `json:"agents"` // agent, date, model
 }
 
 func readLegacyUsageAttribution() (legacyUsageAttribution, error) {
@@ -41,8 +41,8 @@ func readLegacyUsageAttribution() (legacyUsageAttribution, error) {
 
 // dailyTokens limits the saved attribution to the remaining historical totals.
 // The per-turn usage is already included in both the day and model totals.
-func (a legacyUsageAttribution) dailyTokens(workspaceID, date string, day *DayBucket) map[string]int {
-	assigned := a.Workspaces[workspaceID][date]
+func (a legacyUsageAttribution) dailyTokens(agentID, date string, day *DayBucket) map[string]int {
+	assigned := a.Agents[agentID][date]
 	if len(assigned) == 0 {
 		return nil
 	}

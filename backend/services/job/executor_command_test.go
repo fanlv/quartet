@@ -22,11 +22,11 @@ func idempotencyCommandEvent(jobID, clientMessageID string) *model.CommandSystem
 		},
 		ClientMessageID: clientMessageID,
 		Command:         "/ws",
-		Text:            "switched workspace",
+		Text:            "switched agent",
 		Present:         "inline",
 		Action: &model.CommandAction{
-			Type:        "switch_workspace",
-			WorkspaceID: "ws-2",
+			Type:    "switch_agent",
+			AgentID: "agent-2",
 		},
 	}
 }
@@ -44,7 +44,7 @@ func TestExecuteCommandConcurrentDuplicateExecutesOnce(t *testing.T) {
 	const (
 		jobID           = "job-command-concurrent"
 		clientMessageID = "command-concurrent"
-		payload         = "/ws ws-2"
+		payload         = "/ws agent-2"
 	)
 	addIdempotencyJob(svc, jobID)
 	wantEvent := idempotencyCommandEvent(jobID, clientMessageID)
@@ -124,7 +124,7 @@ func TestExecuteCommandDuplicateAfterCompletionReplaysEvent(t *testing.T) {
 	const (
 		jobID           = "job-command-completed"
 		clientMessageID = "command-completed"
-		payload         = "/ws ws-2"
+		payload         = "/ws agent-2"
 	)
 	addIdempotencyJob(svc, jobID)
 	wantEvent := idempotencyCommandEvent(jobID, clientMessageID)
@@ -171,14 +171,14 @@ func TestExecuteCommandRejectsDifferentPayloadForClientMessageID(t *testing.T) {
 	addIdempotencyJob(svc, jobID)
 	wantEvent := idempotencyCommandEvent(jobID, clientMessageID)
 
-	if _, duplicate, err := svc.ExecuteCommand(context.Background(), jobID, clientMessageID, "/ws ws-2", func() *model.CommandSystemMessageEvent {
+	if _, duplicate, err := svc.ExecuteCommand(context.Background(), jobID, clientMessageID, "/ws agent-2", func() *model.CommandSystemMessageEvent {
 		return wantEvent
 	}); err != nil || duplicate {
 		t.Fatalf("first ExecuteCommand = (duplicate=%t, err=%v), want success", duplicate, err)
 	}
 
 	var conflictingCalls atomic.Int32
-	event, duplicate, err := svc.ExecuteCommand(context.Background(), jobID, clientMessageID, "/ws ws-3", func() *model.CommandSystemMessageEvent {
+	event, duplicate, err := svc.ExecuteCommand(context.Background(), jobID, clientMessageID, "/ws agent-3", func() *model.CommandSystemMessageEvent {
 		conflictingCalls.Add(1)
 		return &model.CommandSystemMessageEvent{Text: "must not execute"}
 	})
@@ -202,7 +202,7 @@ func TestExecuteCommandPersistFailureDoesNotExposeReceiptAndAllowsRetry(t *testi
 	const (
 		jobID           = "job-command-save-failure"
 		clientMessageID = "command-save-failure"
-		payload         = "/ws ws-2"
+		payload         = "/ws agent-2"
 	)
 	job := addIdempotencyJob(svc, jobID)
 	repo.seed(job)

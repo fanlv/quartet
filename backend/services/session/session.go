@@ -14,10 +14,8 @@ type Service interface {
 	// Update* methods; mutating the pointer directly races with concurrent
 	// writers and produces lost-update and internal/disk divergence bugs.
 	Get(sid string) (*model.Session, bool)
-	// SetInitFields is used once at session creation to stamp JobID/WorkspaceID
-	// onto the in-memory session and persist. After this call external callers
-	// must not mutate fields on the pointer returned by Get.
-	SetInitFields(sid, jobID, wsID string) error
+	// SetInitFields persists the session's Job and initial execution settings.
+	SetInitFields(sid, jobID, agentID string, overrides *model.SessionOverrides) error
 	UpdateAIProviderBinding(sid string, binding model.AIProviderRuntimeBinding) error
 	// Delete durably writes the deletion tombstone before removing the
 	// session from memory. A persistence failure leaves the session available
@@ -60,7 +58,7 @@ func NewService(wsID, jobID string) (Service, error) {
 	m := &serviceImpl{
 		sessions:   make(map[string]*model.Session),
 		repo:       repo,
-		persistKey: typepath.LocalSessionsDirInWorkspaceJob(wsID, jobID),
+		persistKey: typepath.LocalSessionsDir(jobID),
 	}
 
 	if err := m.load(); err != nil {

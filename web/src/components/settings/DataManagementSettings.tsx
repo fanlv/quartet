@@ -5,7 +5,7 @@ import { useAuthPrincipal } from '../../auth';
 import type { StorageCleanupResult, StorageHistoryTarget, StorageItem, StorageOverview } from '../../types/storage';
 import { formatBytes } from '../../utils/bytes';
 import { copyToClipboard } from '../../utils/clipboard';
-import { TimerDialog } from '../TimerDialog';
+import { FormDialog } from '../FormDialog';
 import { StorageHistoryCleanupDialog } from './StorageHistoryCleanupDialog';
 import './DataManagementSettings.css';
 
@@ -92,7 +92,7 @@ export function DataManagementSettings({ onHistoryChanged }: { onHistoryChanged?
   const bytes = (value: number) => formatBytes(value, locale);
   const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' });
   const itemTitle = (item: Pick<StorageItem, 'id' | 'name'>) => {
-    if (item.id.startsWith('workspace-')) return t(`${key}.workspace`, { name: item.name || item.id.slice(10) });
+    if (item.id.startsWith('agent-')) return t(`${key}.agent`, { name: item.name || item.id.slice(10) });
     if (item.name) return item.name;
     const id = item.id.startsWith('skills-') ? 'skills' : item.id;
     return t(`${key}.items.${id}.name`, { defaultValue: item.id });
@@ -167,7 +167,7 @@ export function DataManagementSettings({ onHistoryChanged }: { onHistoryChanged?
               {t(`${key}.clean`)}
             </button>
           )}
-          {target && report?.workspaces && principal?.permissions.includes(historyPermissions[target]) && (
+          {target && report?.agents && principal?.permissions.includes(historyPermissions[target]) && (
             <button type="button" className="settings-btn settings-btn-danger" aria-label={t(`${key}.history.${target}.title`)}
               disabled={loading || cleaning} onClick={() => setHistoryTarget(target)}>
               {t(`${key}.history.action`)}
@@ -231,7 +231,7 @@ export function DataManagementSettings({ onHistoryChanged }: { onHistoryChanged?
         </section>}
       </>}
       {confirmation.length > 0 && (
-        <TimerDialog
+        <FormDialog
           title={t(`${key}.confirmTitle`)}
           busy={cleaning}
           compact
@@ -244,19 +244,19 @@ export function DataManagementSettings({ onHistoryChanged }: { onHistoryChanged?
             </button>
           </>}
         >
-          <p className="timer-dialog-message">{t(`${key}.confirmMessage`)}</p>
+          <p className="form-dialog-message">{t(`${key}.confirmMessage`)}</p>
           <ul className="data-storage-confirm-items">
             {confirmation.map((item) => (
               <li key={item.id}><span>{itemTitle(item)}</span><span>{bytes(item.cleanupBytes ?? 0)}</span></li>
             ))}
           </ul>
-        </TimerDialog>
+        </FormDialog>
       )}
       {historyTarget && (
         <StorageHistoryCleanupDialog
           key={historyTarget}
           target={historyTarget}
-          workspaces={report?.workspaces ?? []}
+          agents={report?.agents ?? []}
           onClose={() => setHistoryTarget(undefined)}
           onApplied={() => {
             reload();

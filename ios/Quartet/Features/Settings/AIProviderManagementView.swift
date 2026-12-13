@@ -76,6 +76,24 @@ func aiProviderSettingsDivider() -> some View {
     Divider().overlay(QuartetTheme.divider)
 }
 
+extension View {
+    func quartetSettingsField() -> some View {
+        padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .frame(minHeight: 48)
+            .quartetSettingsFieldSurface()
+    }
+
+    func quartetSettingsFieldSurface() -> some View {
+        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        return background(QuartetTheme.elevated, in: shape)
+            .overlay {
+                shape.strokeBorder(QuartetTheme.divider)
+                    .allowsHitTesting(false)
+            }
+    }
+}
+
 /// 只读的等宽文本行，用来展示 AIProviderID、启动命令和安装命令。
 struct AIProviderSettingsMonoRow: View {
     let label: String
@@ -119,6 +137,7 @@ struct AIProviderSettingsSelectionRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             aiProviderSettingsFieldLabel(title)
+                .accessibilityHidden(true)
             Button {
                 quartetDismissKeyboard()
                 action()
@@ -127,17 +146,17 @@ struct AIProviderSettingsSelectionRow: View {
                     Text(value.localizedForApp)
                         .font(.quartet(.control, weight: .medium))
                         .foregroundStyle(placeholder ? QuartetTheme.secondaryText : QuartetTheme.primaryText)
-                        .lineLimit(1)
+                        .lineLimit(2)
                     Spacer(minLength: 8)
-                    Image(systemName: "chevron.up.chevron.down")
+                    Image(systemName: "chevron.down")
                         .font(.quartet(.compact, weight: .bold))
                         .foregroundStyle(QuartetTheme.secondaryText)
                 }
-                .padding(.horizontal, 14)
-                .frame(height: 48)
-                .background(QuartetTheme.elevated, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .quartetSettingsField()
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(title.localizedForApp)
+            .accessibilityValue(value.localizedForApp)
             .accessibilityIdentifier(identifier)
         }
     }
@@ -157,9 +176,7 @@ struct AIProviderSettingsTextField: View {
                 .font(monospaced ? .quartet(.control, design: .monospaced) : .quartet(.control))
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
-                .padding(.horizontal, 14)
-                .frame(height: 48)
-                .background(QuartetTheme.elevated, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .quartetSettingsField()
                 .accessibilityIdentifier(identifier)
         }
     }
@@ -170,6 +187,7 @@ struct AIProviderSettingsTextEditor: View {
     @Binding var text: String
     let identifier: String
     var hint: String = ""
+    var minHeight: CGFloat = 110
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -180,8 +198,9 @@ struct AIProviderSettingsTextEditor: View {
                 .autocorrectionDisabled()
                 .scrollContentBackground(.hidden)
                 .padding(10)
-                .frame(minHeight: 110)
-                .background(QuartetTheme.elevated, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .frame(minHeight: minHeight)
+                .quartetSettingsFieldSurface()
+                .accessibilityLabel(title.localizedForApp)
                 .accessibilityIdentifier(identifier)
             if !hint.isEmpty { aiProviderSettingsHint(hint) }
         }

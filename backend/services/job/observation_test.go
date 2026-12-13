@@ -211,7 +211,7 @@ func TestObserveJobsKeepsRepeatedTerminalOutcomeForDifferentRuns(t *testing.T) {
 func TestTerminalPersistenceFailureStillRecordsVolatileObservation(t *testing.T) {
 	repo := newIdempotencyTestRepo()
 	service := newStateTestService()
-	service.repos["workspace"] = repo
+	service.repo = repo
 	job := observationTestJob("volatile-terminal", model.JobStatusRunning, 1)
 	job.Progress = &model.JobProgress{}
 	service.jobs[job.ID] = job
@@ -248,7 +248,7 @@ func TestTerminalPersistenceFailureStillRecordsVolatileObservation(t *testing.T)
 func TestTerminalPersistenceFailureCannotAppendStaleTerminalAfterNextRun(t *testing.T) {
 	repo := newIdempotencyTestRepo()
 	service := newStateTestService()
-	service.repos["workspace"] = repo
+	service.repo = repo
 	job := observationTestJob("volatile-order", model.JobStatusRunning, 1)
 	job.Progress = &model.JobProgress{}
 	service.jobs[job.ID] = job
@@ -293,10 +293,10 @@ func TestTerminalJournalIsLinearizedBeforeNextRun(t *testing.T) {
 	repo.blockTerminal.Store(true)
 	service := newIdempotencyService(repo)
 	job := addIdempotencyJob(service, "linearized-terminal")
-	job.WorkspaceID = "workspace"
+	job.AgentID = "agent"
 	job.Status = model.JobStatusRunning
 	job.StartedAt = 1
-	service.repos["workspace"] = repo
+	service.repo = repo
 	repo.seed(job)
 	baseline, err := service.ObserveJobs("", 100)
 	if err != nil {
@@ -431,7 +431,7 @@ func TestSetGraphRunStatePreservesAwaitingInputSession(t *testing.T) {
 	job.Mode = model.JobModeGraph
 	job.GraphRunID = "run-await"
 	service := newObservationTestService(job)
-	service.newJobRepo = func(string) (repository.JobRepo, error) { return &stubJobRepo{}, nil }
+	service.newJobRepo = func() (repository.JobRepo, error) { return &stubJobRepo{}, nil }
 	baseline, err := service.ObserveJobs("", 100)
 	if err != nil {
 		t.Fatal(err)
@@ -467,7 +467,7 @@ func TestSetGraphRunStateRecordsExactTimedOutStatus(t *testing.T) {
 	job.Mode = model.JobModeGraph
 	job.GraphRunID = "run-1"
 	service := newObservationTestService(job)
-	service.newJobRepo = func(string) (repository.JobRepo, error) { return &stubJobRepo{}, nil }
+	service.newJobRepo = func() (repository.JobRepo, error) { return &stubJobRepo{}, nil }
 	service.listVersions = newListVersionTracker()
 	baseline, err := service.ObserveJobs("", 100)
 	if err != nil {
@@ -508,7 +508,7 @@ func TestSetGraphRunStatePersistenceFailureStillRecordsVolatileTerminal(t *testi
 	job.Mode = model.JobModeGraph
 	job.GraphRunID = "run-volatile"
 	service := newObservationTestService(job)
-	service.repos[job.WorkspaceID] = repo
+	service.repo = repo
 	repo.seed(job)
 	baseline, err := service.ObserveJobs("", 100)
 	if err != nil {
@@ -566,15 +566,15 @@ func TestObserveJobsLargeHistoryReturnsOnlyActiveSnapshot(t *testing.T) {
 		id := fmt.Sprintf("history-%05d", index)
 		service.jobs[id] = observationTestJob(id, model.JobStatusCompleted, int64(index+1))
 	}
-	service.jobs["active-other-workspace"] = observationTestJob("active-other-workspace", model.JobStatusRunning, 20_000)
-	service.jobs["active-other-workspace"].WorkspaceID = "workspace-other"
+	service.jobs["active-other-agent"] = observationTestJob("active-other-agent", model.JobStatusRunning, 20_000)
+	service.jobs["active-other-agent"].AgentID = "agent-other"
 
 	response, err := service.ObserveJobs("", 200)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(response.ActiveJobs) != 1 || response.ActiveJobs[0].ID != "active-other-workspace" {
-		t.Fatalf("active jobs = %#v, want only cross-workspace active job", response.ActiveJobs)
+	if len(response.ActiveJobs) != 1 || response.ActiveJobs[0].ID != "active-other-agent" {
+		t.Fatalf("active jobs = %#v, want only cross-agent active job", response.ActiveJobs)
 	}
 	if len(response.Changes) != 0 || !response.Reset {
 		t.Fatalf("large history baseline = %#v, want reset without historical events", response)
@@ -646,7 +646,6 @@ func TestObserveJobsDoesNotEmitPresentationOnlyChanges(t *testing.T) {
 func newObservationTestService(jobs ...*model.Job) *serviceImpl {
 	service := &serviceImpl{
 		jobs:         make(map[string]*model.Job),
-		repos:        make(map[string]repository.JobRepo),
 		listVersions: newListVersionTracker(),
 		notifiedJobs: make(map[string]struct{}),
 	}
@@ -658,12 +657,12 @@ func newObservationTestService(jobs ...*model.Job) *serviceImpl {
 
 func observationTestJob(id string, status model.JobStatus, timestamp int64) *model.Job {
 	return &model.Job{
-		ID:          id,
-		Title:       id,
-		WorkspaceID: "workspace",
-		Status:      status,
-		Mode:        model.JobModeInteractive,
-		CreatedAt:   time.UnixMilli(timestamp),
-		UpdatedAt:   time.UnixMilli(timestamp),
+		ID:        id,
+		Title:     id,
+		AgentID:   "agent",
+		Status:    status,
+		Mode:      model.JobModeInteractive,
+		CreatedAt: time.UnixMilli(timestamp),
+		UpdatedAt: time.UnixMilli(timestamp),
 	}
 }

@@ -73,7 +73,7 @@ struct DataManagementView: View {
         }
         .onDisappear { cleaningIDs = [] }
         .sheet(item: $historyTarget) { target in
-            StorageHistoryCleanupSheet(target: target, workspaces: report?.workspaces ?? []) { reload() }
+            StorageHistoryCleanupSheet(target: target, agents: report?.agents ?? []) { reload() }
                 .presentationDetents([.medium, .large])
                 .quartetSheetStyle()
         }
@@ -155,7 +155,7 @@ struct DataManagementView: View {
                         usageMetric("可快速清理大小", value: size(reclaimable))
                     }
                 }
-                aiProviderSettingsHint("占用按普通文件大小汇总。工作空间和工具目录单独统计。")
+                aiProviderSettingsHint("占用按普通文件大小汇总。Agent和工具目录单独统计。")
                 if hasCachedSizes { aiProviderSettingsHint("部分目录沿用上次成功统计的大小。") }
                 Button {
                     selectForCleanup(cleanable)
@@ -244,7 +244,7 @@ struct DataManagementView: View {
                 .accessibilityLabel(AppLanguage.localizedFormat("清理%@", itemTitle(item)))
                 .accessibilityIdentifier("storage-clean-\(item.id)")
             }
-            if report?.workspaces != nil, let target = StorageHistoryTarget(rawValue: item.id), model.can(target.permission) {
+            if report?.agents != nil, let target = StorageHistoryTarget(rawValue: item.id), model.can(target.permission) {
                 Button {
                     historyTarget = target
                 } label: {
@@ -399,8 +399,8 @@ struct DataManagementView: View {
     }
 
     private func itemTitle(_ item: StorageItem) -> String {
-        if item.id.hasPrefix("workspace-") {
-            return AppLanguage.localizedFormat("工作空间 · %@", item.name ?? String(item.id.dropFirst("workspace-".count)))
+        if item.id.hasPrefix("agent-") {
+            return AppLanguage.localizedFormat("Agent · %@", item.name ?? String(item.id.dropFirst("agent-".count)))
         }
         return item.name ?? itemTitle(id: item.id)
     }
@@ -437,7 +437,7 @@ struct DataManagementView: View {
     private func itemDescription(_ id: String) -> String? {
         switch id {
         case "configuration": "账号与权限、Prompt、工作流、定时任务、预置消息和 AI 提供商配置。"
-        case "tasks": "任务、聊天记录、工作流执行记录和工作空间配置。"
+        case "tasks": "任务、聊天记录、工作流执行记录和Agent配置。"
         case "uploads": "聊天上传和即时通讯附件。"
         case "push-messages": "CLI 推送存档，每条消息的正文保存为独立的 Markdown 文件。"
         case "im": "消息记录和会话映射。"

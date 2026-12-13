@@ -21,36 +21,36 @@ const (
 
 var (
 	ErrConflict   = repository.ErrMessagePresetConflict
-	ErrNotFound   = errors.New("message preset workspace not found")
+	ErrNotFound   = errors.New("message preset agent not found")
 	ErrValidation = errors.New("invalid message preset configuration")
 )
 
 type Service interface {
 	GetGlobal() (*model.MessagePresetScopeResponse, error)
-	GetWorkspace(workspaceID string) (*model.MessagePresetScopeResponse, error)
-	GetEffective(workspaceID string) (*model.EffectiveMessagePresetsResponse, error)
+	GetAgent(agentID string) (*model.MessagePresetScopeResponse, error)
+	GetEffective(agentID string) (*model.EffectiveMessagePresetsResponse, error)
 	SaveGlobal(req model.SaveMessagePresetScopeRequest) (*model.MessagePresetScopeResponse, error)
-	SaveWorkspace(workspaceID string, req model.SaveMessagePresetScopeRequest) (*model.MessagePresetScopeResponse, error)
+	SaveAgent(agentID string, req model.SaveMessagePresetScopeRequest) (*model.MessagePresetScopeResponse, error)
 	ListOrphans() (*model.ListOrphanMessagePresetsResponse, error)
-	DeleteOrphan(workspaceID, revision string) error
-	RebindOrphan(sourceWorkspaceID string, req model.RebindMessagePresetRequest) error
+	DeleteOrphan(agentID, revision string) error
+	RebindOrphan(sourceAgentID string, req model.RebindMessagePresetRequest) error
 }
 
 type serviceImpl struct {
-	repo       repository.MessagePresetRepo
-	workspaces workspaceLookup
+	repo   repository.MessagePresetRepo
+	agents agentLookup
 }
 
-type workspaceLookup interface {
-	Get(id string) (*model.Workspace, bool)
+type agentLookup interface {
+	Find(id string) (*model.AgentSummary, bool)
 }
 
-func NewService(workspaces workspaceLookup) (Service, error) {
+func NewService(agents agentLookup) (Service, error) {
 	repo, err := repository.NewMessagePresetRepo()
 	if err != nil {
 		return nil, err
 	}
-	return &serviceImpl{repo: repo, workspaces: workspaces}, nil
+	return &serviceImpl{repo: repo, agents: agents}, nil
 }
 
 func cloneMessages(items []model.MessagePreset) []model.MessagePreset {
@@ -73,8 +73,8 @@ func validateAndNormalize(config *model.MessagePresetConfig, global, generateIDs
 	if config.SchemaVersion != model.MessagePresetSchemaVersion {
 		return fmt.Errorf("%w: unsupported schemaVersion %d, expected %d", ErrValidation, config.SchemaVersion, model.MessagePresetSchemaVersion)
 	}
-	if global && (config.WorkspaceID != "" || config.WorkspaceTitle != "" || config.WorkspaceWorkdir != "") {
-		return fmt.Errorf("%w: global configuration must not contain workspace metadata", ErrValidation)
+	if global && (config.AgentID != "" || config.AgentTitle != "" || config.AgentWorkdir != "") {
+		return fmt.Errorf("%w: global configuration must not contain agent metadata", ErrValidation)
 	}
 	if len(config.Messages) > maxMessagesPerScope {
 		return fmt.Errorf("%w: message count %d exceeds limit %d", ErrValidation, len(config.Messages), maxMessagesPerScope)
@@ -115,12 +115,12 @@ func validateAndNormalize(config *model.MessagePresetConfig, global, generateIDs
 	return nil
 }
 
-func (s *serviceImpl) validateStored(stored *repository.StoredMessagePresetConfig, global bool, workspaceID string) error {
+func (s *serviceImpl) validateStored(stored *repository.StoredMessagePresetConfig, global bool, agentID string) error {
 	if err := validateAndNormalize(stored.Config, global, false); err != nil {
 		return fmt.Errorf("validate message preset configuration %s: %w", stored.File, err)
 	}
-	if !global && stored.Revision != "missing" && stored.Config.WorkspaceID != workspaceID {
-		return fmt.Errorf("validate message preset configuration %s: workspaceId %q does not match file workspace id %q", stored.File, stored.Config.WorkspaceID, workspaceID)
+	if !global && stored.Revision != "missing" && stored.Config.AgentID != agentID {
+		return fmt.Errorf("validate message preset configuration %s: agentId %q does not match file agent id %q", stored.File, stored.Config.AgentID, agentID)
 	}
 	return nil
 }
@@ -136,40 +136,40 @@ func (s *serviceImpl) GetGlobal() (*model.MessagePresetScopeResponse, error) {
 	return responseFromStored(stored), nil
 }
 
-func (s *serviceImpl) GetWorkspace(workspaceID string) (*model.MessagePresetScopeResponse, error) {
-	ws, ok := s.workspaces.Get(workspaceID)
+func (s *serviceImpl) GetAgent(agentID string) (*model.MessagePresetScopeResponse, error) {
+	ws, ok := s.agents.Find(agentID)
 	if !ok {
-		return nil, fmt.Errorf("%w: %s", ErrNotFound, workspaceID)
+		return nil, fmt.Errorf("%w: %s", ErrNotFound, agentID)
 	}
-	stored, err := s.repo.GetWorkspace(workspaceID)
+	stored, err := s.repo.GetAgent(agentID)
 	if err != nil {
 		return nil, err
 	}
 	if stored.Revision == "missing" {
-		stored.Config.WorkspaceID = ws.ID
-		stored.Config.WorkspaceTitle = ws.Title
-		stored.Config.WorkspaceWorkdir = ws.Workdir
+		stored.Config.AgentID = ws.ID
+		stored.Config.AgentTitle = ws.Title
+		stored.Config.AgentWorkdir = ws.Workdir
 	}
-	if err := s.validateStored(stored, false, workspaceID); err != nil {
+	if err := s.validateStored(stored, false, agentID); err != nil {
 		return nil, err
 	}
 	return responseFromStored(stored), nil
 }
 
-func (s *serviceImpl) GetEffective(workspaceID string) (*model.EffectiveMessagePresetsResponse, error) {
-	if _, ok := s.workspaces.Get(workspaceID); !ok {
-		return nil, fmt.Errorf("%w: %s", ErrNotFound, workspaceID)
+func (s *serviceImpl) GetEffective(agentID string) (*model.EffectiveMessagePresetsResponse, error) {
+	if _, ok := s.agents.Find(agentID); !ok {
+		return nil, fmt.Errorf("%w: %s", ErrNotFound, agentID)
 	}
 	result := &model.EffectiveMessagePresetsResponse{
-		Code: 0, WorkspaceID: workspaceID,
+		Code: 0, AgentID: agentID,
 		Project: []model.MessagePreset{}, Global: []model.MessagePreset{},
 	}
-	project, projectErr := s.repo.GetWorkspace(workspaceID)
+	project, projectErr := s.repo.GetAgent(agentID)
 	if projectErr == nil {
-		projectErr = s.validateStored(project, false, workspaceID)
+		projectErr = s.validateStored(project, false, agentID)
 	}
 	if projectErr != nil {
-		file, _ := typepath.WorkspaceMessagePresetsFile(workspaceID)
+		file, _ := typepath.AgentMessagePresetsFile(agentID)
 		if project != nil {
 			file = project.File
 		}
@@ -205,44 +205,44 @@ func (s *serviceImpl) SaveGlobal(req model.SaveMessagePresetScopeRequest) (*mode
 	return responseFromStored(stored), nil
 }
 
-func (s *serviceImpl) SaveWorkspace(workspaceID string, req model.SaveMessagePresetScopeRequest) (*model.MessagePresetScopeResponse, error) {
-	ws, ok := s.workspaces.Get(workspaceID)
+func (s *serviceImpl) SaveAgent(agentID string, req model.SaveMessagePresetScopeRequest) (*model.MessagePresetScopeResponse, error) {
+	ws, ok := s.agents.Find(agentID)
 	if !ok {
-		return nil, fmt.Errorf("%w: %s", ErrNotFound, workspaceID)
+		return nil, fmt.Errorf("%w: %s", ErrNotFound, agentID)
 	}
 	config := &model.MessagePresetConfig{
-		SchemaVersion: model.MessagePresetSchemaVersion, WorkspaceID: ws.ID,
-		WorkspaceTitle: ws.Title, WorkspaceWorkdir: ws.Workdir, Messages: cloneMessages(req.Messages),
+		SchemaVersion: model.MessagePresetSchemaVersion, AgentID: ws.ID,
+		AgentTitle: ws.Title, AgentWorkdir: ws.Workdir, Messages: cloneMessages(req.Messages),
 	}
 	if err := validateAndNormalize(config, false, true); err != nil {
 		return nil, err
 	}
-	stored, err := s.repo.SaveWorkspace(workspaceID, req.Revision, config)
+	stored, err := s.repo.SaveAgent(agentID, req.Revision, config)
 	if err != nil {
 		return nil, err
 	}
 	if stored.Revision == "missing" {
-		stored.Config.WorkspaceID = ws.ID
-		stored.Config.WorkspaceTitle = ws.Title
-		stored.Config.WorkspaceWorkdir = ws.Workdir
+		stored.Config.AgentID = ws.ID
+		stored.Config.AgentTitle = ws.Title
+		stored.Config.AgentWorkdir = ws.Workdir
 	}
 	return responseFromStored(stored), nil
 }
 
 func (s *serviceImpl) ListOrphans() (*model.ListOrphanMessagePresetsResponse, error) {
-	files, err := s.repo.ListWorkspaceFiles()
+	files, err := s.repo.ListAgentFiles()
 	if err != nil {
 		return nil, err
 	}
 	result := &model.ListOrphanMessagePresetsResponse{Code: 0, Configs: []model.OrphanMessagePreset{}}
 	for _, file := range files {
-		workspaceID := strings.TrimSuffix(filepath.Base(file), filepath.Ext(file))
-		if _, ok := s.workspaces.Get(workspaceID); ok {
+		agentID := strings.TrimSuffix(filepath.Base(file), filepath.Ext(file))
+		if _, ok := s.agents.Find(agentID); ok {
 			continue
 		}
-		stored, loadErr := s.repo.GetWorkspace(workspaceID)
+		stored, loadErr := s.repo.GetAgent(agentID)
 		if loadErr == nil {
-			loadErr = s.validateStored(stored, false, workspaceID)
+			loadErr = s.validateStored(stored, false, agentID)
 		}
 		if loadErr != nil {
 			result.Errors = append(result.Errors, model.MessagePresetLoadError{Scope: "orphan", File: file, Error: loadErr.Error()})
@@ -253,32 +253,32 @@ func (s *serviceImpl) ListOrphans() (*model.ListOrphanMessagePresetsResponse, er
 	return result, nil
 }
 
-func (s *serviceImpl) DeleteOrphan(workspaceID, revision string) error {
-	if _, ok := s.workspaces.Get(workspaceID); ok {
-		return fmt.Errorf("%w: workspace %q still exists; only unbound configurations can be deleted", ErrConflict, workspaceID)
+func (s *serviceImpl) DeleteOrphan(agentID, revision string) error {
+	if _, ok := s.agents.Find(agentID); ok {
+		return fmt.Errorf("%w: agent %q still exists; only unbound configurations can be deleted", ErrConflict, agentID)
 	}
-	return s.repo.DeleteWorkspace(workspaceID, revision)
+	return s.repo.DeleteAgent(agentID, revision)
 }
 
-func (s *serviceImpl) RebindOrphan(sourceWorkspaceID string, req model.RebindMessagePresetRequest) error {
-	if _, ok := s.workspaces.Get(sourceWorkspaceID); ok {
-		return fmt.Errorf("%w: workspace %q still exists; its configuration is not unbound", ErrConflict, sourceWorkspaceID)
+func (s *serviceImpl) RebindOrphan(sourceAgentID string, req model.RebindMessagePresetRequest) error {
+	if _, ok := s.agents.Find(sourceAgentID); ok {
+		return fmt.Errorf("%w: agent %q still exists; its configuration is not unbound", ErrConflict, sourceAgentID)
 	}
-	target, ok := s.workspaces.Get(req.TargetWorkspaceID)
+	target, ok := s.agents.Find(req.TargetAgentID)
 	if !ok {
-		return fmt.Errorf("%w: target workspace %s", ErrNotFound, req.TargetWorkspaceID)
+		return fmt.Errorf("%w: target agent %s", ErrNotFound, req.TargetAgentID)
 	}
-	stored, err := s.repo.GetWorkspace(sourceWorkspaceID)
+	stored, err := s.repo.GetAgent(sourceAgentID)
 	if err != nil {
 		return err
 	}
-	if err := s.validateStored(stored, false, sourceWorkspaceID); err != nil {
+	if err := s.validateStored(stored, false, sourceAgentID); err != nil {
 		return err
 	}
 	config := *stored.Config
 	config.Messages = cloneMessages(stored.Config.Messages)
-	config.WorkspaceID = target.ID
-	config.WorkspaceTitle = target.Title
-	config.WorkspaceWorkdir = target.Workdir
-	return s.repo.RebindWorkspace(sourceWorkspaceID, target.ID, req.Revision, &config)
+	config.AgentID = target.ID
+	config.AgentTitle = target.Title
+	config.AgentWorkdir = target.Workdir
+	return s.repo.RebindAgent(sourceAgentID, target.ID, req.Revision, &config)
 }

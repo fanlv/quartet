@@ -5,6 +5,7 @@ import type { AIProviderPrefs, AIProviderPrefsMap } from '../../utils/aiProvider
 import { invalidateAIProviderPrefs } from '../../utils/aiProviderPrefs';
 import { readAPIResponse } from '../../api/response';
 import { useACPThoughtLevels } from '../../hooks/useACPThoughtLevels';
+import { ModelPicker, ThoughtLevelPicker } from '../AIProviderModelPicker';
 import './ACPSettings.css';
 import './AIProviderDefaultsSettings.css';
 
@@ -212,6 +213,7 @@ export function AIProviderDefaultsSettings() {
   }
 
   const favoriteIds = currentPref.favorite_model_ids || [];
+  const unfavoritedModels = availableModels.filter(model => !favoriteIds.includes(model.modelId));
 
   return (
     <div className="account-settings" data-testid="ai-provider-defaults-settings">
@@ -221,36 +223,36 @@ export function AIProviderDefaultsSettings() {
 
         <div className="acp-ai-provider-tabs">
           {aiProviders.map((aiProvider) => (
-            <div
+            <button
+              type="button"
               key={aiProvider.ai_provider_id}
+              aria-pressed={activeAIProvider === aiProvider.ai_provider_id}
               className={`acp-ai-provider-tab ${activeAIProvider === aiProvider.ai_provider_id ? 'active' : ''}`}
               onClick={() => setActiveAIProvider(aiProvider.ai_provider_id)}
             >
               {aiProvider.display_name}
-            </div>
+            </button>
           ))}
         </div>
 
         {/* Favorites */}
         <div className="settings-form-group">
-          <label className="settings-label">{t('settings.aiProviderDefaults.favoritesLabel')}</label>
-          <span className="settings-switch-desc">{t('settings.aiProviderDefaults.favoritesDesc')}</span>
+          <label className="settings-label" htmlFor="ai-provider-add-favorite">{t('settings.aiProviderDefaults.favoritesLabel')}</label>
+          <p className="settings-section-desc">{t('settings.aiProviderDefaults.favoritesDesc')}</p>
           {availableModels.length === 0 ? (
             <p className="settings-section-desc">{t('settings.aiProviderDefaults.noModels')}</p>
           ) : (
             <>
-              <select
-                className="settings-input ai-provider-fav-select"
-                value=""
-                onChange={(e) => { if (e.target.value) toggleFavorite(e.target.value); }}
-              >
-                <option value="">{t('settings.aiProviderDefaults.addFavoritePlaceholder')}</option>
-                {availableModels
-                  .filter((m) => !favoriteIds.includes(m.modelId))
-                  .map((m) => (
-                    <option key={m.modelId} value={m.modelId}>{m.name}</option>
-                  ))}
-              </select>
+              <div className="form-picker-field">
+                <ModelPicker
+                  id="ai-provider-add-favorite"
+                  label={t('settings.aiProviderDefaults.favoritesLabel')}
+                  value=""
+                  valueLabel={t('settings.aiProviderDefaults.addFavoritePlaceholder')}
+                  models={unfavoritedModels}
+                  onChange={toggleFavorite}
+                />
+              </div>
               {favoriteIds.length > 0 && (
                 <div className="ai-provider-fav-chips">
                   {favoriteIds.map((id) => {
@@ -276,48 +278,38 @@ export function AIProviderDefaultsSettings() {
           )}
         </div>
 
-        {/* Default model */}
-        {availableModels.length > 0 && (
-          <div className="settings-form-group">
-            <label className="settings-label" htmlFor="ai-provider-default-model">{t('settings.aiProviderDefaults.defaultModelLabel')}</label>
-            <select
-              id="ai-provider-default-model"
-              className="settings-input"
-              value={currentPref.default_model_id || ''}
-              onChange={(e) => updatePref({ default_model_id: e.target.value })}
-            >
-              <option value="">{t('common.notSet')}</option>
-              {availableModels.map((m) => (
-                <option key={m.modelId} value={m.modelId}>{m.name}</option>
-              ))}
-            </select>
-          </div>
-        )}
-
-        {/* Default thought level */}
-        {(availableThoughtLevels.length > 1 || thoughtLevelLinking || currentThoughtLevelLinkError) && (
-          <div className="settings-form-group">
-            <label className="settings-label">{t('settings.aiProviderDefaults.defaultThoughtLevelLabel')}</label>
-            {availableThoughtLevels.length > 1 ? (
-              <select
-                className="settings-input"
+        <div className="form-picker-fields">
+          {availableModels.length > 0 && (
+            <div className="form-picker-field">
+              <label htmlFor="ai-provider-default-model">{t('settings.aiProviderDefaults.defaultModelLabel')}</label>
+              <ModelPicker
+                id="ai-provider-default-model"
+                label={t('settings.aiProviderDefaults.defaultModelLabel')}
+                value={currentPref.default_model_id || ''}
+                models={availableModels}
+                favoriteIds={favoriteIds}
+                emptyLabel={t('common.notSet')}
+                onChange={(value) => updatePref({ default_model_id: value })}
+              />
+            </div>
+          )}
+          {(availableThoughtLevels.length > 1 || thoughtLevelLinking || currentThoughtLevelLinkError) && (
+            <div className="form-picker-field">
+              <label htmlFor="ai-provider-default-thought-level">{t('settings.aiProviderDefaults.defaultThoughtLevelLabel')}</label>
+              <ThoughtLevelPicker
+                id="ai-provider-default-thought-level"
+                label={t('settings.aiProviderDefaults.defaultThoughtLevelLabel')}
                 value={currentPref.default_thought_level || ''}
-                onChange={(e) => updatePref({ default_thought_level: e.target.value })}
-              >
-                <option value="">{t('common.notSet')}</option>
-                {availableThoughtLevels.map((m) => (
-                  <option key={m.id} value={m.id}>{m.name}</option>
-                ))}
-              </select>
-            ) : thoughtLevelLinking ? (
-              <span className="settings-switch-desc">{t('common.loading')}</span>
-            ) : null}
-            {thoughtLevelLinking && availableThoughtLevels.length > 1 && (
-              <span className="settings-switch-desc">{t('common.loading')}</span>
-            )}
-            {currentThoughtLevelLinkError && <div className="settings-message error">{currentThoughtLevelLinkError}</div>}
-          </div>
-        )}
+                levels={availableThoughtLevels}
+                emptyLabel={t('common.notSet')}
+                valueLabel={thoughtLevelLinking ? t('common.loading') : undefined}
+                disabled={thoughtLevelLinking || availableThoughtLevels.length <= 1}
+                onChange={(value) => updatePref({ default_thought_level: value })}
+              />
+              {currentThoughtLevelLinkError && <div className="settings-message error" role="alert">{currentThoughtLevelLinkError}</div>}
+            </div>
+          )}
+        </div>
 
         {message && (
           <div className={`settings-message ${message.type}`}>{message.text}</div>

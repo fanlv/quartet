@@ -130,7 +130,7 @@ describe('AI Provider settings load guards', () => {
 
     const save = await screen.findByTestId('ai-provider-defaults-save-button');
     expect(save).toBeDisabled();
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Default Model' }), 'alternate-model');
+    await user.click(screen.getByRole('button', { name: 'Default Model' }));    await user.click(screen.getByRole('button', { name: 'Alternate Model' }));
     expect(save).toBeEnabled();
     await user.click(save);
 
@@ -180,9 +180,9 @@ describe('AI Provider settings load guards', () => {
     render(<AIProviderDefaultsSettings />);
 
     const save = await screen.findByTestId('ai-provider-defaults-save-button');
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Default Model' }), 'alternate-model');
+    await user.click(screen.getByRole('button', { name: 'Default Model' }));    await user.click(screen.getByRole('button', { name: 'Alternate Model' }));
     await user.click(screen.getByText('AI Provider Two'));
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Default Model' }), 'alternate-model');
+    await user.click(screen.getByRole('button', { name: 'Default Model' }));    await user.click(screen.getByRole('button', { name: 'Alternate Model' }));
     await user.click(save);
 
     expect(await screen.findByText(/AI Provider two save failed/)).toBeTruthy();

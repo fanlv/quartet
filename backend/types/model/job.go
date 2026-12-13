@@ -118,12 +118,12 @@ type CommandReceipt struct {
 //
 // Immutable after creation (safe to read without lock):
 //
-//	ID, WorkspaceID, CreatedAt, ScheduleID, TimeoutMinutes, InitialAIProviderID,
+//	ID, AgentID, CreatedAt, ScheduleID, TimeoutMinutes, InitialAIProviderID,
 //	InitialACPMode, InitialACPThoughtLevel
 //
 // Handler-owned (written by handler through targeted service mutators):
 //
-//	Title, Mode, Workdir, ShareToken, ShareShowWorkspaceName, Deleted, PinnedAt, UpdatedAt
+//	Title, Mode, Workdir, ShareToken, ShareShowAgentName, Deleted, PinnedAt, UpdatedAt
 //
 // Run-owned (written by the run goroutine):
 //
@@ -137,6 +137,7 @@ type Job struct {
 	// --- Immutable after creation ---
 	ID        string    `json:"id"`
 	CreatedAt time.Time `json:"createdAt"`
+	GroupChat bool      `json:"groupChat,omitempty"`
 
 	// --- Handler-owned ---
 	Title      string    `json:"title"`
@@ -146,14 +147,14 @@ type Job struct {
 	Mode       JobMode   `json:"mode"`
 	Workdir    string    `json:"workdir,omitempty"`
 	ShareToken string    `json:"shareToken,omitempty"`
-	// ShareShowWorkspaceName controls whether the public share projection may
-	// include the workspace's display name. It never permits the workspace ID
+	// ShareShowAgentName controls whether the public share projection may
+	// include the agent's display name. It never permits the agent ID
 	// or workdir to leave the authenticated API.
-	ShareShowWorkspaceName bool   `json:"shareShowWorkspaceName,omitempty"`
-	TitleGenerationError   string `json:"titleGenerationError,omitempty"`
+	ShareShowAgentName   bool   `json:"shareShowAgentName,omitempty"`
+	TitleGenerationError string `json:"titleGenerationError,omitempty"`
 
 	// --- Immutable after creation ---
-	WorkspaceID            string           `json:"workspaceId"`
+	AgentID                string           `json:"agentId"`
 	Agent                  JobAgentIdentity `json:"agent,omitzero"`
 	AgentInstructionsAsset string           `json:"-"`
 	ScheduleID             string           `json:"scheduleId,omitempty"`
@@ -223,11 +224,13 @@ type Job struct {
 // SessionOverrides carries optional AI Provider/model overrides for session creation.
 // Zero/empty values mean "use job-level defaults".
 type SessionOverrides struct {
-	AIProviderType    string
-	AIProviderBinding *AIProviderRuntimeBinding
-	ModelID           string
-	ACPMode           string
-	ACPThoughtLevel   string
+	NodeAgentID                string
+	NodeAgentInstructionsAsset string
+	AIProviderType             string
+	AIProviderBinding          *AIProviderRuntimeBinding
+	ModelID                    string
+	ACPMode                    string
+	ACPThoughtLevel            string
 }
 
 // JobProgress stores durable diagnostics for a Job run.
@@ -242,16 +245,16 @@ type JobProgress struct {
 	PersistWarnings []string `json:"persistWarnings,omitempty"`
 }
 
-func NewJob(workdir, workspaceID string) *Job {
+func NewJob(workdir, agentID string) *Job {
 	return &Job{
-		ID:          newJobID(),
-		Title:       consts.DefaultJobTitle,
-		CreatedAt:   time.Now(),
-		UpdatedAt:   time.Now(),
-		Status:      JobStatusPending,
-		Mode:        JobModeInteractive,
-		WorkspaceID: workspaceID,
-		Workdir:     workdir,
+		ID:        newJobID(),
+		Title:     consts.DefaultJobTitle,
+		CreatedAt: time.Now(),
+		UpdatedAt: time.Now(),
+		Status:    JobStatusPending,
+		Mode:      JobModeInteractive,
+		AgentID:   agentID,
+		Workdir:   workdir,
 	}
 }
 

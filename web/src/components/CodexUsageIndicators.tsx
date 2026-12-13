@@ -41,7 +41,9 @@ function CodexUsageIndicator({ display, label, ringLabel, percent, usedLabel, ca
   </HoverTip>;
 }
 
-export function CodexUsageIndicators({ usage, display = 'ring' }: { usage: CodexUsage; display?: UsageDisplay }) {
+export function CodexUsageIndicators({ usage, display = 'ring', showPercentages = false }: {
+  usage: CodexUsage; display?: UsageDisplay; showPercentages?: boolean;
+}) {
   const { t, i18n } = useTranslation();
   const hasRateWindow = Boolean(usage.primary_window || usage.secondary_window);
   const showResetCredits = display === 'ring' && (usage.reset_credits > 0 || (hasRateWindow && !usage.spend_limit));
@@ -53,7 +55,8 @@ export function CodexUsageIndicators({ usage, display = 'ring' }: { usage: Codex
       const label = display === 'bar' || window.limit_window_seconds <= 0
         ? formatCodexWindowLabel(window.limit_window_seconds, t)
         : ringLabel;
-      const used = t('aiProviderUsage.usedAmount', { amount: percentLabel(window.used_percent, i18n.resolvedLanguage) });
+      const amount = percentLabel(window.used_percent, i18n.resolvedLanguage);
+      const used = t('aiProviderUsage.usedAmount', { amount });
       const reset = window.reset_at > 0 || window.reset_after_seconds > 0
         ? t('aiProviderUsage.resetAt', { time: formatResetAt(window) })
         : undefined;
@@ -64,6 +67,7 @@ export function CodexUsageIndicators({ usage, display = 'ring' }: { usage: Codex
         ringLabel={ringLabel}
         percent={window.used_percent}
         usedLabel={used}
+        caption={showPercentages && display === 'ring' ? amount : undefined}
         ariaLabel={`${label} · ${used}`}
         tip={<>
           <span className="usage-tip-line usage-tip-head">{label} · {used}</span>

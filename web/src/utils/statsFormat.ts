@@ -47,7 +47,7 @@ function formatCompactCount(n: number, divisor: number, suffix: string): string 
 }
 
 /**
- * Format a context size (tokens) for the chat composer badge.
+ * Format a token count for the chat composer and reply footer.
  *
  * Keeps two decimals so the number visibly moves round to round — a context
  * badge that only shows "128K" looks frozen while the conversation grows —

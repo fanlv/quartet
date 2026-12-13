@@ -61,9 +61,9 @@ export function TimerField({ label, children, wide }: { label: string; children?
   );
 }
 
-export function TimerConfiguration({ timer, workspaceName, workflowName, children }: {
+export function TimerConfiguration({ timer, agentName, workflowName, children }: {
   timer: ScheduleInfo;
-  workspaceName?: string;
+  agentName?: string;
   workflowName?: string;
   children?: ReactNode;
 }) {
@@ -79,7 +79,7 @@ export function TimerConfiguration({ timer, workspaceName, workflowName, childre
       {(!cron || readableCron) && <TimerField label={t('timers.plan')}><TimerSchedule timer={timer} /></TimerField>}
       {cron && <TimerField label={t('timers.cron')}><code>{cron}</code></TimerField>}
       <TimerField label={t('timers.zone')}>{timer.timeZone || undefined}</TimerField>
-      <TimerField label={t('timers.workspace')}>{workspaceName || timer.workspaceId || undefined}</TimerField>
+      <TimerField label={t('timers.agent')}>{agentName || timer.agentId || undefined}</TimerField>
       {timer.workflowVersion && <TimerField label={t('timers.version')}><code>{timer.workflowVersion}</code></TimerField>}
       {timer.aiProviderId && <TimerField label={t('timers.aiProvider')}>{timer.aiProviderId}</TimerField>}
       {timer.modelId && <TimerField label={t('timers.model')}>{timer.modelId}</TimerField>}

@@ -418,14 +418,7 @@ struct AIProviderEnvSettingsView: View {
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .disabled(!canWrite)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .frame(minHeight: 44)
-                .background(QuartetTheme.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .stroke(QuartetTheme.divider.opacity(0.65))
-                }
+                .quartetSettingsField()
                 .accessibilityIdentifier(identifier)
         }
     }

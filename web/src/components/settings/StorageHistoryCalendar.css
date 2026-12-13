@@ -1,8 +1,8 @@
-.timer-picker-fields.storage-history-fields[data-workspace='true'] {
+.form-picker-fields.storage-history-fields[data-agent='true'] {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 156px), 1fr));
 }
 
-.timer-picker-fields.storage-history-fields[data-workspace='false'] {
+.form-picker-fields.storage-history-fields[data-agent='false'] {
   grid-template-columns: minmax(0, 1fr);
 }
 
@@ -76,7 +76,7 @@
   min-height: var(--compact-control-height);
   padding: 0 8px;
   border: 0;
-  border-radius: var(--timer-control-radius);
+  border-radius: var(--radius-control);
   color: inherit;
   background: transparent;
   font-size: var(--text-control);
@@ -145,7 +145,7 @@
   width: min(100%, calc(var(--compact-control-height) - 4px));
   min-height: calc(var(--compact-control-height) - 4px);
   place-items: center;
-  border-radius: var(--timer-control-radius);
+  border-radius: var(--radius-control);
 }
 
 .storage-calendar-day[aria-current='date'] span {

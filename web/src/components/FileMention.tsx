@@ -97,7 +97,7 @@ export function FileMention({ listId, keyword, workdir, onSelect, onClose, activ
   return (
     <div className="file-mention-popup" ref={popupRef}>
       <div className="file-mention-header" id={`${id}-title`}>
-        <span className="file-mention-at" aria-hidden="true">@</span>
+        <span className="file-mention-at" aria-hidden="true">#</span>
         {t('chat.fileMention.title')}
       </div>
       <div className="file-mention-body">

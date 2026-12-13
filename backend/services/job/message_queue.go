@@ -10,7 +10,6 @@ import (
 	"github.com/fanlv/quartet/backend/pkg/safe"
 	"github.com/fanlv/quartet/backend/types/chatmessage"
 	"github.com/fanlv/quartet/backend/types/model"
-	"github.com/fanlv/quartet/backend/types/msgextra"
 )
 
 const messageQueueLimit = 100
@@ -599,14 +598,7 @@ func (s *serviceImpl) completeClaimedQueueItem(ctx context.Context, jobID, clien
 func queuedMessageOptions(message model.QueuedJobMessage) *SendMessageOptions {
 	messages := make([]*chatmessage.Message, 0, len(message.Messages))
 	for _, input := range message.Messages {
-		msg := chatmessage.UserMessage(input.AIProviderContent())
-		if len(input.FileAttachments) > 0 {
-			msg.Extra = map[string]any{
-				msgextra.KeyFileAttachments:     input.FileAttachments,
-				msgextra.KeyOriginalUserContent: input.Content,
-			}
-		}
-		messages = append(messages, msg)
+		messages = append(messages, input.ChatMessage())
 	}
 	var binding *model.AIProviderRuntimeBinding
 	if message.AIProviderID != "" && message.AIProviderRevision != "" {

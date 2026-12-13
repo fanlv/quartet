@@ -8,9 +8,9 @@ export interface MessagePreset {
 
 export interface MessagePresetConfig {
   schemaVersion: number;
-  workspaceId?: string;
-  workspaceTitle?: string;
-  workspaceWorkdir?: string;
+  agentId?: string;
+  agentTitle?: string;
+  agentWorkdir?: string;
   messages: MessagePreset[];
 }
 
@@ -28,7 +28,7 @@ export interface MessagePresetLoadError {
 
 export interface EffectiveMessagePresetsResponse {
   code: number;
-  workspaceId: string;
+  agentId: string;
   project: MessagePreset[];
   global: MessagePreset[];
   errors?: MessagePresetLoadError[];
@@ -72,9 +72,9 @@ export function subscribeToMessagePresets(listener: () => void) {
   return () => { listeners.delete(listener); };
 }
 
-export function getMessagePresetSnapshot(userId?: string, workspaceId?: string): MessagePresetSnapshot {
-  return userId && userId === cacheUserId && workspaceId
-    ? cache.get(workspaceId)?.snapshot ?? emptySnapshot
+export function getMessagePresetSnapshot(userId?: string, agentId?: string): MessagePresetSnapshot {
+  return userId && userId === cacheUserId && agentId
+    ? cache.get(agentId)?.snapshot ?? emptySnapshot
     : emptySnapshot;
 }
 
@@ -106,23 +106,23 @@ function localCacheError(error: unknown): MessagePresetLoadError {
   return { scope: 'local', file: '', error: `IndexedDB: ${String(error)}` };
 }
 
-export async function refreshMessagePresets(userId: string, workspaceId: string): Promise<void> {
+export async function refreshMessagePresets(userId: string, agentId: string): Promise<void> {
   if (userId !== cacheUserId) return;
   const now = Date.now();
-  const entry = cache.get(workspaceId) ?? { snapshot: emptySnapshot, refreshAfter: 0 };
+  const entry = cache.get(agentId) ?? { snapshot: emptySnapshot, refreshAfter: 0 };
   if (entry.request || now < entry.refreshAfter) return;
 
   const request = new AbortController();
   const sequence = ++requestSequence;
   entry.request = request;
-  cache.set(workspaceId, entry);
-  const path = `/api/v1/config/message-presets/effective?workspaceId=${encodeURIComponent(workspaceId)}`;
+  cache.set(agentId, entry);
+  const path = `/api/v1/config/message-presets/effective?agentId=${encodeURIComponent(agentId)}`;
   const cacheErrors: MessagePresetLoadError[] = [];
 
   try {
     if (!entry.hydrated) {
       try {
-        const cached = await readCachedMessagePresets(userId, workspaceId);
+        const cached = await readCachedMessagePresets(userId, agentId);
         if (request.signal.aborted) return;
         entry.snapshot = { ...entry.snapshot, project: entry.snapshot.project ?? cached.project };
         globalPresets ??= cached.global;
@@ -146,7 +146,7 @@ export async function refreshMessagePresets(userId: string, workspaceId: string)
       } catch (error) {
         throw new Error(`${details}\n\n${String(error)}`);
       }
-      if (body?.code !== 0 || body.workspaceId !== workspaceId ||
+      if (body?.code !== 0 || body.agentId !== agentId ||
           !Array.isArray(body.project) || !Array.isArray(body.global)) {
         throw new Error(details);
       }
@@ -158,7 +158,7 @@ export async function refreshMessagePresets(userId: string, workspaceId: string)
     if (updateGlobal) globalSequence = sequence;
     if (unavailable || project !== undefined || updateGlobal) {
       try {
-        await writeCachedMessagePresets(userId, workspaceId, {
+        await writeCachedMessagePresets(userId, agentId, {
           project: unavailable ? null : project,
           global: updateGlobal ? global : undefined,
         }, request.signal);
@@ -189,30 +189,30 @@ export async function refreshMessagePresets(userId: string, workspaceId: string)
   }
 }
 
-export async function dispatchMessagePresetsChanged(userId: string | undefined, workspaceId?: string, messages?: MessagePreset[]) {
+export async function dispatchMessagePresetsChanged(userId: string | undefined, agentId?: string, messages?: MessagePreset[]) {
   if (!userId || userId !== cacheUserId) return;
   for (const [id, entry] of cache) {
-    if (workspaceId && id !== workspaceId) continue;
+    if (agentId && id !== agentId) continue;
     entry.request?.abort();
     entry.request = undefined;
     entry.refreshAfter = 0;
   }
   try {
     if (messages !== undefined) {
-      if (workspaceId) {
-        const entry = cache.get(workspaceId) ?? { snapshot: emptySnapshot, refreshAfter: 0 };
+      if (agentId) {
+        const entry = cache.get(agentId) ?? { snapshot: emptySnapshot, refreshAfter: 0 };
         entry.snapshot = { project: messages, errors: [] };
-        cache.set(workspaceId, entry);
+        cache.set(agentId, entry);
       } else {
         globalPresets = messages;
         globalSequence = requestSequence;
       }
       notifyMessagePresets();
-      await writeCachedMessagePresets(userId, workspaceId, workspaceId ? { project: messages } : { global: messages });
+      await writeCachedMessagePresets(userId, agentId, agentId ? { project: messages } : { global: messages });
     }
   } finally {
     if (userId === cacheUserId) {
-      window.dispatchEvent(new CustomEvent(MESSAGE_PRESETS_CHANGED_EVENT, { detail: { workspaceId } }));
+      window.dispatchEvent(new CustomEvent(MESSAGE_PRESETS_CHANGED_EVENT, { detail: { agentId } }));
     }
   }
 }

@@ -62,9 +62,9 @@ func (s *serviceImpl) updateJobField(jobID string, mutate, mirror func(j *model.
 	mutate(cp)
 	cp.UpdatedAt = time.Now()
 
-	repo, err := s.getOrCreateRepo(cp.WorkspaceID)
+	repo, err := s.getRepo()
 	if err != nil {
-		return fmt.Errorf("get repo for workspace %s failed: %w", cp.WorkspaceID, err)
+		return fmt.Errorf("get repo for agent %s failed: %w", cp.AgentID, err)
 	}
 	if err := repo.Save(cp.ID, cp); err != nil {
 		return err
@@ -79,7 +79,7 @@ func (s *serviceImpl) updateJobField(jobID string, mutate, mirror func(j *model.
 	}
 	s.mu.Unlock()
 
-	s.bumpListVersion(cp.WorkspaceID)
+	s.bumpListVersion(cp.AgentID)
 	return nil
 }
 
@@ -123,9 +123,9 @@ func (s *serviceImpl) markDeleted(jobID string, eligible func(*model.Job) bool) 
 	}
 	s.mu.Unlock()
 
-	repo, err := s.getOrCreateRepo(cp.WorkspaceID)
+	repo, err := s.getRepo()
 	if err != nil {
-		return false, fmt.Errorf("get repo for workspace %s failed: %w", cp.WorkspaceID, err)
+		return false, fmt.Errorf("get repo for agent %s failed: %w", cp.AgentID, err)
 	}
 	if err := repo.Save(cp.ID, cp); err != nil {
 		return false, err
@@ -137,7 +137,7 @@ func (s *serviceImpl) markDeleted(jobID string, eligible func(*model.Job) bool) 
 		existing.UpdatedAt = cp.UpdatedAt
 	}
 	s.mu.Unlock()
-	s.bumpListVersion(cp.WorkspaceID)
+	s.bumpListVersion(cp.AgentID)
 	return true, nil
 }
 
@@ -192,9 +192,9 @@ func (s *serviceImpl) SetFirstModelID(jobID string, modelID string) error {
 	cp.UpdatedAt = time.Now()
 	s.mu.Unlock()
 
-	repo, err := s.getOrCreateRepo(cp.WorkspaceID)
+	repo, err := s.getRepo()
 	if err != nil {
-		return fmt.Errorf("get repo for workspace %s failed: %w", cp.WorkspaceID, err)
+		return fmt.Errorf("get repo for agent %s failed: %w", cp.AgentID, err)
 	}
 	if err := repo.Save(cp.ID, cp); err != nil {
 		return err
@@ -205,7 +205,7 @@ func (s *serviceImpl) SetFirstModelID(jobID string, modelID string) error {
 		existing.UpdatedAt = cp.UpdatedAt
 	}
 	s.mu.Unlock()
-	s.bumpListVersion(cp.WorkspaceID)
+	s.bumpListVersion(cp.AgentID)
 	return nil
 }
 
@@ -261,9 +261,9 @@ func (s *serviceImpl) AttachGraphSession(_ context.Context, jobID, sessionID str
 	cp.UpdatedAt = time.Now()
 	s.mu.Unlock()
 
-	repo, err := s.getOrCreateRepo(cp.WorkspaceID)
+	repo, err := s.getRepo()
 	if err != nil {
-		return fmt.Errorf("get repo for workspace %s failed: %w", cp.WorkspaceID, err)
+		return fmt.Errorf("get repo for agent %s failed: %w", cp.AgentID, err)
 	}
 	if err := repo.Save(cp.ID, cp); err != nil {
 		return err
@@ -276,7 +276,7 @@ func (s *serviceImpl) AttachGraphSession(_ context.Context, jobID, sessionID str
 	}
 	s.mu.Unlock()
 
-	s.bumpListVersion(cp.WorkspaceID)
+	s.bumpListVersion(cp.AgentID)
 	return nil
 }
 
@@ -333,10 +333,10 @@ func (s *serviceImpl) SetGraphRunState(_ context.Context, jobID, graphRunID stri
 	cp.UpdatedAt = time.Now()
 	s.mu.Unlock()
 
-	repo, err := s.getOrCreateRepo(cp.WorkspaceID)
+	repo, err := s.getRepo()
 	if err != nil {
 		lock.Unlock()
-		return fmt.Errorf("get repo for workspace %s failed: %w", cp.WorkspaceID, err)
+		return fmt.Errorf("get repo for agent %s failed: %w", cp.AgentID, err)
 	}
 	if err := repo.Save(cp.ID, cp); err != nil {
 		if isTerminalJobStatus(status) {
@@ -366,7 +366,7 @@ func (s *serviceImpl) SetGraphRunState(_ context.Context, jobID, graphRunID stri
 	}
 	s.mu.Unlock()
 
-	s.bumpListVersion(cp.WorkspaceID)
+	s.bumpListVersion(cp.AgentID)
 	s.recordJobObservationWithGraphSession(cp, string(graphStatus), graphSessionID)
 	if status == model.JobStatusPending || status == model.JobStatusRunning {
 		// Clear before releasing the persistence shard. Otherwise a tombstone
@@ -409,9 +409,9 @@ func (s *serviceImpl) ClearGraphRunLinkage(_ context.Context, jobID, graphRunID 
 	cp.UpdatedAt = time.Now()
 	s.mu.Unlock()
 
-	repo, err := s.getOrCreateRepo(cp.WorkspaceID)
+	repo, err := s.getRepo()
 	if err != nil {
-		return fmt.Errorf("get repo for workspace %s failed: %w", cp.WorkspaceID, err)
+		return fmt.Errorf("get repo for agent %s failed: %w", cp.AgentID, err)
 	}
 	if err := repo.Save(cp.ID, cp); err != nil {
 		return err
@@ -424,7 +424,7 @@ func (s *serviceImpl) ClearGraphRunLinkage(_ context.Context, jobID, graphRunID 
 	}
 	s.mu.Unlock()
 
-	s.bumpListVersion(cp.WorkspaceID)
+	s.bumpListVersion(cp.AgentID)
 	return nil
 }
 
@@ -466,7 +466,7 @@ func (s *serviceImpl) FailGraphJob(ctx context.Context, jobID, message string) e
 	return nil
 }
 
-func (s *serviceImpl) ConfigureShare(jobID string, showWorkspaceName bool, generate func() (string, error)) (string, error) {
+func (s *serviceImpl) ConfigureShare(jobID string, showAgentName bool, generate func() (string, error)) (string, error) {
 	s.mu.Lock()
 	existing, ok := s.jobs[jobID]
 	if !ok {
@@ -477,16 +477,16 @@ func (s *serviceImpl) ConfigureShare(jobID string, showWorkspaceName bool, gener
 		s.mu.Unlock()
 		return "", ErrJobDeleted
 	}
-	if existing.ShareToken != "" && existing.ShareShowWorkspaceName == showWorkspaceName {
+	if existing.ShareToken != "" && existing.ShareShowAgentName == showAgentName {
 		tok := existing.ShareToken
 		s.mu.Unlock()
 		return tok, nil
 	}
-	wsID := existing.WorkspaceID
+	wsID := existing.AgentID
 	s.mu.Unlock()
-	repo, err := s.getOrCreateRepo(wsID)
+	repo, err := s.getRepo()
 	if err != nil {
-		return "", fmt.Errorf("get repo for workspace %s failed: %w", wsID, err)
+		return "", fmt.Errorf("get repo for agent %s failed: %w", wsID, err)
 	}
 
 	lock := s.persistLock(jobID)
@@ -528,9 +528,9 @@ func (s *serviceImpl) ConfigureShare(jobID string, showWorkspaceName bool, gener
 	}
 	oldUpdatedAt := existing.UpdatedAt
 	oldToken := existing.ShareToken
-	oldShowWorkspaceName := existing.ShareShowWorkspaceName
+	oldShowAgentName := existing.ShareShowAgentName
 	existing.ShareToken = token
-	existing.ShareShowWorkspaceName = showWorkspaceName
+	existing.ShareShowAgentName = showAgentName
 	existing.UpdatedAt = time.Now()
 	cp := existing.DeepCopy()
 	s.mu.Unlock()
@@ -543,15 +543,15 @@ func (s *serviceImpl) ConfigureShare(jobID string, showWorkspaceName bool, gener
 		// Roll back only if our write is still the one in memory — a concurrent
 		// reload could have swapped the pointer or another caller could have
 		// completed a successful write since.
-		if cur, ok := s.jobs[jobID]; ok && cur == existing && cur.ShareToken == token && cur.ShareShowWorkspaceName == showWorkspaceName {
+		if cur, ok := s.jobs[jobID]; ok && cur == existing && cur.ShareToken == token && cur.ShareShowAgentName == showAgentName {
 			existing.ShareToken = oldToken
-			existing.ShareShowWorkspaceName = oldShowWorkspaceName
+			existing.ShareShowAgentName = oldShowAgentName
 			existing.UpdatedAt = oldUpdatedAt
 		}
 		s.mu.Unlock()
 		return "", err
 	}
-	s.bumpListVersion(cp.WorkspaceID)
+	s.bumpListVersion(cp.AgentID)
 	return token, nil
 }
 
@@ -573,15 +573,15 @@ func (s *serviceImpl) ClearShareToken(jobID string) error {
 		s.mu.Unlock()
 		return ErrJobDeleted
 	}
-	if existing.ShareToken == "" && !existing.ShareShowWorkspaceName {
+	if existing.ShareToken == "" && !existing.ShareShowAgentName {
 		s.mu.Unlock()
 		return nil
 	}
-	wsID := existing.WorkspaceID
+	wsID := existing.AgentID
 	s.mu.Unlock()
-	repo, err := s.getOrCreateRepo(wsID)
+	repo, err := s.getRepo()
 	if err != nil {
-		return fmt.Errorf("get repo for workspace %s failed: %w", wsID, err)
+		return fmt.Errorf("get repo for agent %s failed: %w", wsID, err)
 	}
 
 	lock := s.persistLock(jobID)
@@ -598,15 +598,15 @@ func (s *serviceImpl) ClearShareToken(jobID string) error {
 		s.mu.Unlock()
 		return ErrJobDeleted
 	}
-	if existing.ShareToken == "" && !existing.ShareShowWorkspaceName {
+	if existing.ShareToken == "" && !existing.ShareShowAgentName {
 		s.mu.Unlock()
 		return nil
 	}
 	oldToken := existing.ShareToken
-	oldShowWorkspaceName := existing.ShareShowWorkspaceName
+	oldShowAgentName := existing.ShareShowAgentName
 	oldUpdatedAt := existing.UpdatedAt
 	existing.ShareToken = ""
-	existing.ShareShowWorkspaceName = false
+	existing.ShareShowAgentName = false
 	existing.UpdatedAt = time.Now()
 	cp := existing.DeepCopy()
 	s.mu.Unlock()
@@ -615,12 +615,12 @@ func (s *serviceImpl) ClearShareToken(jobID string) error {
 		s.mu.Lock()
 		if cur, ok := s.jobs[jobID]; ok && cur == existing && cur.ShareToken == "" {
 			existing.ShareToken = oldToken
-			existing.ShareShowWorkspaceName = oldShowWorkspaceName
+			existing.ShareShowAgentName = oldShowAgentName
 			existing.UpdatedAt = oldUpdatedAt
 		}
 		s.mu.Unlock()
 		return err
 	}
-	s.bumpListVersion(cp.WorkspaceID)
+	s.bumpListVersion(cp.AgentID)
 	return nil
 }

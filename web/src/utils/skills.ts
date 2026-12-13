@@ -1,10 +1,10 @@
 // Installed-skill list for the chat input's "/" completion and skill-name
 // highlighting. Backed by GET /api/v1/skills/list, which is scoped: the global
 // scope is shared by every AI Provider run, while the project scope belongs to one
-// workspace directory (ACP AI Providers run with the workspace workdir as their cwd,
+// agent directory (ACP AI Providers run with the agent workdir as their cwd,
 // so only that directory's project skills are loadable).
 //
-// Results are cached at module level, keyed by workspace, so remounting
+// Results are cached at module level, keyed by agent, so remounting
 // ChatInput never re-runs the (npx-based, comparatively slow) backend call.
 // Settings drops the cache after installing / uninstalling / updating skills so
 // the completion list does not keep serving a stale snapshot until reload.
@@ -37,11 +37,11 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => window.setTimeout(resolve, ms));
 }
 
-/** One raw scope read. Pass workspaceId for the project scope; the backend
+/** One raw scope read. Pass agentId for the project scope; the backend
  *  rejects a project-scope request without it. */
-export async function fetchSkillScope(global: boolean, workspaceId?: string): Promise<SkillScopeResult> {
+export async function fetchSkillScope(global: boolean, agentId?: string): Promise<SkillScopeResult> {
   const params = new URLSearchParams({ global: String(global) });
-  if (!global && workspaceId) params.set('workspaceId', workspaceId);
+  if (!global && agentId) params.set('agentId', agentId);
   try {
     const res = await fetch(`/api/v1/skills/list?${params.toString()}`, { cache: 'no-store' });
     const data = await res.json();
@@ -68,11 +68,11 @@ function mergeScopes(global: SkillInfo[], project: SkillInfo[]): SkillInfo[] {
   return [...byName.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
-/** Skills visible to an AI Provider running in workspaceId: global plus that
- *  workspace's project skills. Without a workspaceId only global is returned —
+/** Skills visible to an AI Provider running in agentId: global plus that
+ *  agent's project skills. Without a agentId only global is returned —
  *  guessing a project directory would list skills the aiProvider cannot load. */
-export function fetchSkills(workspaceId?: string): Promise<SkillInfo[]> {
-  const key = workspaceId || '';
+export function fetchSkills(agentId?: string): Promise<SkillInfo[]> {
+  const key = agentId || '';
   const cached = cachedSkills.get(key);
   if (cached) return Promise.resolve(cached);
   const pending = inflight.get(key);
@@ -82,8 +82,8 @@ export function fetchSkills(workspaceId?: string): Promise<SkillInfo[]> {
     for (let attempt = 0; attempt < READY_RETRY_ATTEMPTS; attempt++) {
       const [global, project] = await Promise.all([
         fetchSkillScope(true),
-        workspaceId
-          ? fetchSkillScope(false, workspaceId)
+        agentId
+          ? fetchSkillScope(false, agentId)
           : Promise.resolve<SkillScopeResult>({ skills: [], ready: true, error: '' }),
       ]);
       if (global.ready && project.ready) {
@@ -107,8 +107,8 @@ export function invalidateSkillsCache(): void {
   inflight.clear();
 }
 
-export function prefetchSkills(workspaceId?: string): void {
-  void fetchSkills(workspaceId).catch(() => {
+export function prefetchSkills(agentId?: string): void {
+  void fetchSkills(agentId).catch(() => {
     // Best-effort warmup; interactive "/" completion will retry on demand.
   });
 }

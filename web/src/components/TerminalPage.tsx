@@ -7,13 +7,13 @@ export default function TerminalPage() {
   const principal = useAuthPrincipal();
   const params = new URLSearchParams(window.location.search);
   const jobId = params.get('jobId');
-  const workspaceId = params.get('workspaceId');
+  const agentId = params.get('agentId');
   const workdir = params.get('workdir') ?? undefined;
   const lang = params.get('lang');
   const language = lang === 'zh' || lang === 'en' ? lang : undefined;
   const fontSize = Number(params.get('fontSize'));
   const { t } = useTranslation(undefined, { lng: language });
-  const target: TerminalTarget | undefined = jobId ? { jobId } : workspaceId ? { workspaceId, workdir } : undefined;
+  const target: TerminalTarget | undefined = jobId ? { jobId } : agentId ? { agentId, workdir } : undefined;
 
   return (
     <main className="terminal-page">

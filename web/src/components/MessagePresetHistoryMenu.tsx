@@ -4,18 +4,10 @@ import { useTranslation } from 'react-i18next';
 import { useMessagePresets } from '../hooks/useMessagePresets';
 import { projectFileMentions } from '../utils/fileMentions';
 import type { MessagePreset } from '../utils/messagePresets';
-import type { FileAttachment } from '../types';
-
-export interface SentMessageHistoryItem {
-  id: string;
-  ts: number;
-  content: string;
-  imageUrls?: string[];
-  fileAttachments?: FileAttachment[];
-}
+import type { SentMessageHistoryItem } from '../utils/sentMessageHistory';
 
 interface Props {
-  workspaceId?: string;
+  agentId?: string;
   disabled?: boolean;
   isMobile: boolean;
   currentInput: string;
@@ -30,7 +22,7 @@ function previewText(content: string) {
 }
 
 export function MessagePresetHistoryMenu({
-  workspaceId,
+  agentId,
   disabled = false,
   isMobile,
   currentInput,
@@ -42,7 +34,7 @@ export function MessagePresetHistoryMenu({
   const [open, setOpen] = useState(false);
   const [pendingPreset, setPendingPreset] = useState<MessagePreset | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
-  const presets = useMessagePresets(workspaceId, !disabled, open);
+  const presets = useMessagePresets(agentId, !disabled, open);
 
   useEffect(() => {
     if (!open) return;
@@ -58,7 +50,7 @@ export function MessagePresetHistoryMenu({
   useEffect(() => {
     setOpen(false);
     setPendingPreset(null);
-  }, [workspaceId]);
+  }, [agentId]);
 
   const selectPreset = (preset: MessagePreset) => {
     setOpen(false);

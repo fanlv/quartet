@@ -9,6 +9,7 @@ import (
 	"github.com/fanlv/quartet/backend/pkg/httputil"
 	"github.com/fanlv/quartet/backend/services/job"
 	"github.com/fanlv/quartet/backend/types/model"
+	"github.com/fanlv/quartet/backend/types/msgextra"
 )
 
 func (h *Handler) JobMessageQueue(_ context.Context, c *app.RequestContext) {
@@ -69,6 +70,11 @@ func (h *Handler) prepareQueuedJobDispatch(ctx context.Context, jobID string, it
 		return nil, nil, err
 	}
 	opts.FromMessageQueue = true
+	if j.GroupChat && item.CreatedAt > 0 {
+		for _, message := range opts.Messages {
+			message.Extra[msgextra.KeyStartedAt] = item.CreatedAt
+		}
+	}
 
 	runner := newJobRunner(h, j)
 	if item.AIProviderID != "" && item.AIProviderRevision != "" {

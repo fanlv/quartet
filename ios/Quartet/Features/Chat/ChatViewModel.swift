@@ -143,6 +143,8 @@ final class ChatViewModel: ObservableObject {
     @Published var deletingQueueIDs: Set<String> = []
     @Published var title = ""
     @Published private(set) var jobAgent: JobAgentIdentity?
+    @Published private(set) var jobWorkdir: String?
+    @Published private(set) var sessionWorkdir: String?
     @Published private(set) var authoritativeTitleVersion = 0
     @Published var status = "pending"
     @Published var loading = true
@@ -264,6 +266,7 @@ final class ChatViewModel: ObservableObject {
     var thoughtLevelIDForDisplay: String? { displayValue(thoughtLevelID) }
     var replyIdentity: ChatReplyIdentity {
         ChatReplyIdentity(
+            aiProviderReference: aiProviderDisplayInfo?.aiProviderId ?? aiProviderReferenceForDisplay,
             aiProviderName: aiProviderDisplayLabel,
             iconUrl: aiProviderDisplayIconUrl,
             modelID: modelIDForDisplay,
@@ -361,6 +364,8 @@ final class ChatViewModel: ObservableObject {
         jobID = route.summary.id
         isGraph = route.summary.mode == "graph"
         jobAgent = nil
+        jobWorkdir = route.summary.workdir
+        sessionWorkdir = nil
         title = route.summary.displayTitle
         status = route.summary.status
         preferredSessionID = route.targetSessionID
@@ -395,6 +400,7 @@ final class ChatViewModel: ObservableObject {
             }
             applyAuthoritativeTitle(detail.title)
             jobAgent = detail.agent
+            jobWorkdir = detail.workdir
             status = detail.status
             applyInteractiveAccumulatedDuration(detail.totalTurnDurationMs)
             runStartedAt = detail.status == "running" ? detail.startedAt : nil
@@ -477,6 +483,8 @@ final class ChatViewModel: ObservableObject {
         isGraph = route.summary.mode == "graph"
         graphRunLive = isGraph && ["pending", "running", "stepStopping", "sessionStopping"].contains(route.summary.status)
         jobAgent = nil
+        jobWorkdir = route.summary.workdir
+        sessionWorkdir = nil
         title = route.summary.displayTitle
         status = route.summary.status
         sessionID = "session-preview"
@@ -999,7 +1007,7 @@ final class ChatViewModel: ObservableObject {
                 var assistant = baseMessages[offset]
                 assistant.detail = nil
                 if item.isThinking == true || !item.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                    || !(item.reasoningContent ?? "").isEmpty || !(item.imageUrls ?? []).isEmpty {
+                    || !(item.reasoningContent ?? "").isEmpty || !(item.imageUrls ?? []).isEmpty || item.roundUsage != nil {
                     converted.append(assistant)
                 }
 
@@ -1062,6 +1070,7 @@ final class ChatViewModel: ObservableObject {
             converted[index].placeholderReason = "unknown"
         }
         let identity = ChatReplyIdentity(
+            aiProviderReference: aiProviderInfo?.aiProviderId ?? displayValue(response.type),
             aiProviderName: resolvedAIProviderName(aiProviderInfo) ?? displayValue(response.type),
             iconUrl: displayValue(aiProviderInfo?.iconUrl),
             modelID: displayValue(response.modelId),
@@ -1456,6 +1465,7 @@ final class ChatViewModel: ObservableObject {
         }
         applyAuthoritativeTitle(snapshot.title)
         jobAgent = snapshot.agent
+        jobWorkdir = snapshot.workdir
         status = snapshot.status
         applyInteractiveAccumulatedDuration(snapshot.totalTurnDurationMs)
         runStartedAt = snapshot.status == "running" ? snapshot.startedAt : nil
@@ -1801,6 +1811,7 @@ final class ChatViewModel: ObservableObject {
         if let id { lastEventID = id }
         serverClock.update(event.timestamp)
         if let sessionId = event.sessionId, !sessionId.isEmpty {
+            if !isGraph, let preferredSessionID, sessionId != preferredSessionID { return }
             sessionID = sessionId
         }
         // 同上：非 delta 事件统一先把缓冲落地。
@@ -1928,6 +1939,14 @@ final class ChatViewModel: ObservableObject {
             if let tokens = event.value?.totalTokens {
                 totalTokens = tokens
                 tokenUsageEstimated = event.value?.estimated ?? true
+            }
+        case "round_usage":
+            if let usage = event.value?.roundUsage, !messages.contains(where: { $0.id == usage.id }) {
+                messages.append(ChatMessage(
+                    id: usage.id, kind: .assistant, content: "", detail: nil,
+                    isFinished: true, isFailed: false, timestamp: usage.finishedAt, roundUsage: usage
+                ))
+                bumpScrollAnchor()
             }
         case "job_title_updated":
             if let updatedTitle = event.value?.title, !updatedTitle.isEmpty {
@@ -2173,11 +2192,12 @@ final class ChatViewModel: ObservableObject {
         for item in snapshot.items { knownQueuedItems[item.id] = item }
         if let active = snapshot.active {
             knownQueuedItems[active.id] = active
-            // Skipped while a history load is in flight: the loader re-applies
-            // this snapshot once the window is known, and placing the bubble
-            // needs that window.
-            if historyWindowEstablished, !messages.contains(where: { $0.id == active.id }) {
-                insertRunningQueueMessage(active, timestamp: active.createdAt, isOptimistic: true)
+            if preferredSessionID == nil || active.sessionId == preferredSessionID {
+                // The loader re-applies the snapshot once the history window
+                // is known, so the active bubble can be placed in that window.
+                if historyWindowEstablished, !messages.contains(where: { $0.id == active.id }) {
+                    insertRunningQueueMessage(active, timestamp: active.createdAt, isOptimistic: true)
+                }
             }
         }
         serverQueue = snapshot
@@ -2307,6 +2327,7 @@ final class ChatViewModel: ObservableObject {
 
     private func applySessionMetadata(_ response: SessionMessagesResponse, aiProviderInfo: AIProviderDisplayInfo?) {
         modelID = response.modelId
+        sessionWorkdir = response.workdir
         if let reference = displayValue(response.type) {
             aiProviderType = reference
         } else if isGraph {

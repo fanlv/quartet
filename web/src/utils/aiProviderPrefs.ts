@@ -13,7 +13,7 @@ export type AIProviderPrefsMap = Record<string, AIProviderPrefs>;
 
 // Module-level cache so the home composer, JobChat and the settings tab don't
 // each re-fetch settings. Mirrors the lightweight caching style of
-// utils/workspace.ts. Call invalidateAIProviderPrefs() after a save to force a
+// utils/agent.ts. Call invalidateAIProviderPrefs() after a save to force a
 // reload on the next fetch.
 let cache: AIProviderPrefsMap | null = null;
 let inflight: Promise<AIProviderPrefsMap> | null = null;
@@ -74,20 +74,20 @@ export interface ResolvedAIProviderDefaults {
   thoughtLevelId?: string;
 }
 
-// Resolve the default model in workspace, AI Provider, then model-list order.
+// Resolve the default model in agent, AI Provider, then model-list order.
 // Apply the saved thought level when it is available.
 export function resolveAIProviderDefaults(
   aiProvider: AIProviderInfo,
   pref?: AIProviderPrefs,
-  opts?: { workspaceDefaultModel?: string },
+  opts?: { agentDefaultModel?: string },
 ): ResolvedAIProviderDefaults {
   const out: ResolvedAIProviderDefaults = {};
 
   const models = aiProvider.models?.availableModels;
   if (models && models.length > 0) {
     const has = (id?: string) => !!id && models.some((m) => m.modelId === id);
-    if (has(opts?.workspaceDefaultModel)) {
-      out.modelId = opts!.workspaceDefaultModel;
+    if (has(opts?.agentDefaultModel)) {
+      out.modelId = opts!.agentDefaultModel;
     } else if (has(pref?.default_model_id)) {
       out.modelId = pref!.default_model_id;
     } else {

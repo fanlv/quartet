@@ -14,7 +14,7 @@ Quartet 是共享实例：具有用户身份、Cookie 会话和 RBAC，但不按
 | 文件 | 范围 |
 |------|------|
 | [01-filesystem-whitelist.md](./01-filesystem-whitelist.md) | 文件系统白名单（`allowedRoots` / `isPathInAllowedRegion` / `hasPathPrefix` / TOCTOU / Symlink 处理） |
-| [02-workspace-workdir.md](./02-workspace-workdir.md) | Workspace / Job 的 workdir 校验、`$HOME` 防御纵深、容器化检查 |
+| [02-agent-workdir.md](./02-agent-workdir.md) | Agent / Job 的 workdir 校验、`$HOME` 防御纵深、容器化检查 |
 | [03-http-api-auth.md](./03-http-api-auth.md) | 用户 Cookie 会话、RBAC、Share Token、CORS、Listen Addr |
 | [04-im-gateway.md](./04-im-gateway.md) | 飞书 / 企微 IM 网关的管理员白名单与 pending contact 限流 |
 | [05-shell-env-sanitization.md](./05-shell-env-sanitization.md) | Shell 执行时的环境变量过滤、passthrough 白名单、`QUARTET_CONTROL` 注入 |
@@ -27,7 +27,7 @@ Quartet 是共享实例：具有用户身份、Cookie 会话和 RBAC，但不按
 
 - **首次使用**：在 Web 创建首个管理员。
 - **登录访问**：所有私有 API 都要求登录 Cookie，并校验路由对应权限。
-- **共享实例**：RBAC 控制功能，不按账号隔离 workspace、Job 和文件等业务数据。
+- **共享实例**：RBAC 控制功能，不按账号隔离 Agent、Job 和文件等业务数据。
 
 ## 关键设计假设（明确写出来，避免误用）
 

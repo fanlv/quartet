@@ -53,6 +53,8 @@ const (
 	// KeyOriginalUserContent keeps the user's text separate from the
 	// ACP-compatible attachment prefix added to Message.Content.
 	KeyOriginalUserContent = "original_user_content"
+	KeyReplyTo             = "reply_to"
+	KeyQuote               = "quote"
 
 	// KeyTokenCountCache is the legacy per-message cache used before text and
 	// image accounting were separated. Kept so persisted messages still decode.

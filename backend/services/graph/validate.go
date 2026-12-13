@@ -270,7 +270,7 @@ func (v *validator) validateParentScopes() {
 
 func (v *validator) validateControlConfig(n *model.GraphNode) {
 	c := n.Config
-	if c.Script != "" || c.Prompt != "" || c.AIProviderType != "" || c.Condition != "" ||
+	if c.Script != "" || c.Prompt != "" || c.AgentID != "" || c.AIProviderType != "" || c.Condition != "" ||
 		c.LoopMode != "" || c.UntilCondition != "" || c.FixedCount != 0 || c.MaxIterations != 0 {
 		v.nodeErr(n.ID, fmt.Sprintf("control node %q (%s) must not configure business actions", n.ID, n.Type))
 	}
@@ -309,16 +309,14 @@ func (v *validator) validateOutputDecls(n *model.GraphNode) {
 	}
 }
 
-// validateAIProviderNewSession enforces that an AI Provider-class node (prompt) which
-// creates a NEW session must specify an AI Provider. The `inherit` strategy is
-// exempt: it forks the upstream AI Provider's session and reuses its AI Provider/model when
-// no override is given, so a missing aiProviderType is legal there.
+// New sessions use a node's Agent or its saved legacy provider settings.
+// Inherited sessions reuse the upstream session without applying node settings.
 func (v *validator) validateAIProviderNewSession(n *model.GraphNode) {
 	if n.Config.SessionStrategy == model.GraphSessionStrategyInherit {
 		return
 	}
-	if n.Config.AIProviderType == "" {
-		v.nodeErr(n.ID, fmt.Sprintf("AI Provider node %q creates a new session and must specify an AI Provider", n.ID))
+	if strings.TrimSpace(n.Config.AgentID) == "" && strings.TrimSpace(n.Config.AIProviderType) == "" {
+		v.nodeErr(n.ID, fmt.Sprintf("node %q creates a new session and must select an Agent", n.ID))
 	}
 }
 

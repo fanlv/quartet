@@ -1,6 +1,9 @@
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
 import { execFileSync, spawn } from 'node:child_process'
+import { randomInt } from 'node:crypto'
+import { once } from 'node:events'
 import fs from 'node:fs'
+import { createServer } from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -29,6 +32,7 @@ export const e2eInterruptedRunningJobID = 'job-e2e-interrupted-running'
 // reload. Marker texts are unique so the specs can assert on exact copies.
 export const e2ePagedHistoryJobID = 'job-e2e-paged-history'
 export const e2ePagedHistorySessionID = 'session-e2e-paged-history'
+export const e2ePagedHistoryShareToken = 'e2e-migrated-share-fixture'
 export const e2ePagedHistoryFirstQuestion = 'E2E-PAGED-FIRST-QUESTION'
 export const e2ePagedHistoryFirstAnswer = 'E2E-PAGED-FIRST-ANSWER'
 export const e2ePagedHistoryLastAnswer = 'E2E-PAGED-LAST-ANSWER'
@@ -40,6 +44,25 @@ const backendURL = process.env.VITE_E2E_BACKEND_URL || `http://127.0.0.1:${backe
 const frontendURL = `http://127.0.0.1:${frontendPort}`
 export const e2eBackendURL = backendURL
 export const e2eFrontendURL = frontendURL
+
+export async function findAvailableLoopbackPort() {
+  // Stay below the ephemeral client-port range while the backend starts.
+  for (let attempt = 0; attempt < 20; attempt++) {
+    const port = randomInt(26000, 34000)
+    const server = createServer()
+    server.listen(port, '127.0.0.1')
+    try {
+      await once(server, 'listening')
+      await new Promise<void>((resolve, reject) => {
+        server.close(error => error ? reject(error) : resolve())
+      })
+      return port
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'EADDRINUSE') throw err
+    }
+  }
+  throw new Error('No free E2E loopback port')
+}
 
 // Static job fixtures use the built-in Codex AI Provider ID. Tests that send prompts
 // use the AI Provider selected by the test or discovered at runtime.
@@ -215,7 +238,7 @@ function prepareLocalMemory(localMemory: string) {
     'quartet/config/graph-workflows',
     'quartet/config/schedules',
     'quartet/usage-stats',
-    'quartet/data/workspaces',
+    'quartet/data/jobs',
     'quartet/data/im',
     'quartet/data/uploads/im-media',
     'quartet/data/user-input',
@@ -227,7 +250,7 @@ function prepareLocalMemory(localMemory: string) {
   ]) {
     fs.mkdirSync(path.join(localMemory, dir), { recursive: true })
   }
-  fs.chmodSync(path.join(localMemory, 'quartet', 'data', 'workspaces'), 0o777)
+  fs.chmodSync(path.join(localMemory, 'quartet', 'data', 'jobs'), 0o777)
   fs.writeFileSync(path.join(localMemory, 'quartet', 'layout.json'), `${JSON.stringify({
     version: 1,
     status: 'complete',
@@ -243,6 +266,16 @@ function seedSettings(localMemory: string) {
     im_workspace_id: 'ws-1',
   }
   fs.writeFileSync(path.join(localMemory, 'quartet', 'data', 'settings.json'), `${JSON.stringify(settings, null, 2)}\n`)
+}
+
+function seedLegacyMainAgent(localMemory: string) {
+  const metaDir = path.join(localMemory, 'quartet', 'data', 'workspaces', 'ws-1', '.meta')
+  const now = new Date().toISOString()
+  fs.mkdirSync(metaDir, { recursive: true })
+  fs.writeFileSync(path.join(metaDir, 'workspace.json'), `${JSON.stringify({
+    id: 'ws-1', version: 1, title: 'Main Agent', description: '', workdir: os.homedir(),
+    createdAt: now, updatedAt: now,
+  }, null, 2)}\n`)
 }
 
 function seedLegacyFirstModelIDFixture(localMemory: string) {
@@ -305,6 +338,8 @@ function seedPagedHistoryJobFixture(localMemory: string) {
     workspaceId: 'ws-1',
     status: 'completed',
     lastRunOutcome: 'completed',
+    shareToken: e2ePagedHistoryShareToken,
+    shareShowWorkspaceName: true,
     sessionIds: [e2ePagedHistorySessionID],
     progress: {},
   }, null, 2)}\n`)
@@ -418,6 +453,7 @@ async function globalSetup() {
 
   prepareLocalMemory(localMemory)
   seedSettings(localMemory)
+  seedLegacyMainAgent(localMemory)
   seedLegacyFirstModelIDFixture(localMemory)
   seedInterruptedRunningJobFixture(localMemory)
   seedPagedHistoryJobFixture(localMemory)

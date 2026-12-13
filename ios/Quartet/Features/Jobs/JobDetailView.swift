@@ -135,7 +135,7 @@ struct JobDetailView: View {
     private func metadata(_ detail: JobDetail) -> some View {
         VStack(spacing: 0) {
             DetailRow(label: "JOB ID", value: detail.id)
-            DetailRow(label: "WORKSPACE", value: detail.workspaceId)
+            DetailRow(label: "AGENT", value: detail.agentId)
             DetailRow(label: "SCHEDULE", value: detail.scheduleId ?? summary.scheduleId ?? "—")
             DetailRow(label: "MODEL", value: AIProviderConfigurationDisplay.modelName(
                 detail.firstModelId ?? summary.modelId,
@@ -325,7 +325,7 @@ struct JobDetailView: View {
                 guard !accepted else { return }
                 model.present(APIError(
                     summary: "无法打开 Web 链接",
-                    detail: "系统浏览器未接受当前 URL。\nURL：\n\(url.absoluteString)\n工作空间：\n\(detail.workspaceId)\nJob ID：\n\(detail.id)"
+                    detail: "系统浏览器未接受当前 URL。\nURL：\n\(url.absoluteString)\nJob ID：\n\(detail.id)"
                 ))
             }
         } catch {
@@ -359,7 +359,7 @@ struct JobDetailView: View {
         guard var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false) else {
             throw APIError(
                 summary: "无法生成 Web 链接",
-                detail: "Quartet 服务地址无法转换为 Web URL。\n服务地址：\n\(baseURL.absoluteString)\n工作空间：\n\(detail.workspaceId)\nJob ID：\n\(detail.id)"
+                detail: "Quartet 服务地址无法转换为 Web URL。\n服务地址：\n\(baseURL.absoluteString)\nJob ID：\n\(detail.id)"
             )
         }
         if components.path.isEmpty {
@@ -368,15 +368,13 @@ struct JobDetailView: View {
         var queryItems = [URLQueryItem(name: "jobId", value: detail.id)]
         if let shareToken {
             queryItems.append(URLQueryItem(name: "shareToken", value: shareToken))
-        } else {
-            queryItems.insert(URLQueryItem(name: "workspaceId", value: detail.workspaceId), at: 0)
         }
         components.queryItems = queryItems
         components.fragment = nil
         guard let url = components.url else {
             throw APIError(
                 summary: "无法生成 Web 链接",
-                detail: "无法为当前 Job 生成有效的 Web URL。\n服务地址：\n\(baseURL.absoluteString)\n工作空间：\n\(detail.workspaceId)\nJob ID：\n\(detail.id)"
+                detail: "无法为当前 Job 生成有效的 Web URL。\n服务地址：\n\(baseURL.absoluteString)\nJob ID：\n\(detail.id)"
             )
         }
         return url

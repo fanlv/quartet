@@ -1,4 +1,20 @@
 import { useEffect, useSyncExternalStore } from 'react';
+import type { AIProviderInfo } from '../types';
+
+export function aiProviderConfigurationLabels(
+  aiProvider: AIProviderInfo | null | undefined,
+  modelId?: string | null,
+  thoughtLevelId?: string | null,
+): { modelName?: string; thoughtLevelName?: string } {
+  const modelValue = modelId?.trim() || undefined;
+  const thoughtLevelValue = thoughtLevelId?.trim() || undefined;
+  const model = aiProvider?.models?.availableModels?.find(option => option.modelId === modelValue);
+  const thoughtLevel = aiProvider?.thoughtLevels?.availableThoughtLevels?.find(option => option.id === thoughtLevelValue);
+  return {
+    modelName: model?.name?.trim() || modelValue,
+    thoughtLevelName: thoughtLevel?.name?.trim() || thoughtLevelValue,
+  };
+}
 
 // Minimal display projection of an AI Provider record, mirrored from the backend
 // model.AIProviderDisplayInfo. Resolved on demand for historical references (old

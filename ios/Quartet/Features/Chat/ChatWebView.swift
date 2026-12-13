@@ -45,7 +45,8 @@ struct ChatWebDestination: Identifiable {
 enum ChatLinkTarget {
     static let fileScheme = "quartet-file"
 
-    private static let fileLocationSuffix = #"(?:#L\d+(?:-L?\d+)?(?:C\d+)?|:\d+(?:-\d+)?(?::\d+)?)$"#
+    private static let fileLocationSuffix = #"(?:#L(\d+)(?:-L?(\d+))?(?:C\d+)?|:(\d+)(?:-(\d+))?(?::\d+)?)$"#
+    private static let fileLocationExpression = try! NSRegularExpression(pattern: fileLocationSuffix)
     private static let localPathExpression = try! NSRegularExpression(
         pattern: #"(?<![\p{L}\p{M}\p{N}_./%+-])[\p{L}\p{M}\p{N}_./%+-]*\.[a-zA-Z][a-zA-Z0-9_-]*(?::\d+(?:-\d+)?(?::\d+)?|#L\d+(?:-L?\d+)?(?:C\d+)?)?(?![\p{L}\p{M}\p{N}_/%+-]|\.[\p{L}\p{M}\p{N}_/%+-])"#
     )
@@ -64,6 +65,9 @@ enum ChatLinkTarget {
             guard host.isEmpty || host == "localhost",
                   let path = URLComponents(url: url, resolvingAgainstBaseURL: false)?.percentEncodedPath,
                   path.hasPrefix("/") else { return nil }
+            if let fragment = url.fragment, matches(#"^L\d+(?:-L?\d+)?(?:C\d+)?$"#, in: fragment) {
+                return path + "#" + fragment
+            }
             return path
         }
 
@@ -95,6 +99,20 @@ enum ChatLinkTarget {
         return path.removingPercentEncoding ?? path
     }
 
+    static func fileLineRange(for target: String) -> (line: Int, endLine: Int?)? {
+        guard let match = fileLocationExpression.firstMatch(in: target, range: NSRange(target.startIndex..., in: target)) else {
+            return nil
+        }
+        func lineNumber(at group: Int) -> Int? {
+            guard let range = Range(match.range(at: group), in: target), let number = Int(target[range]), number > 0 else {
+                return nil
+            }
+            return number
+        }
+        guard let line = lineNumber(at: 1) ?? lineNumber(at: 3) else { return nil }
+        return (line, lineNumber(at: 2) ?? lineNumber(at: 4))
+    }
+
     static func fileDisplayLabel(_ label: String, target: String) -> String {
         let decoded = target.removingPercentEncoding ?? target
         guard let basename = decoded.split(separator: "/").last else { return label }
@@ -120,7 +138,7 @@ enum ChatLinkTarget {
 
     /// `jobID` 只在从某个 Job 打开文件时才带上：文件浏览这类没有 Job 上下文的入口留空，
     /// 与 Web 端 `buildFilePreviewUrl` 的行为一致。
-    static func filePreviewURL(baseURL: URL, path: String, jobID: String = "") -> URL? {
+    static func filePreviewURL(baseURL: URL, path: String, jobID: String = "", lineRange: (line: Int, endLine: Int?)? = nil) -> URL? {
         guard var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false) else {
             return nil
         }
@@ -131,6 +149,12 @@ enum ChatLinkTarget {
         ]
         if !jobID.isEmpty {
             items.append(URLQueryItem(name: "jobId", value: jobID))
+        }
+        if let lineRange {
+            items.append(URLQueryItem(name: "line", value: String(lineRange.line)))
+            if let endLine = lineRange.endLine {
+                items.append(URLQueryItem(name: "endLine", value: String(endLine)))
+            }
         }
         components.queryItems = items
         // URLSearchParams on the preview page treats an unescaped + as a space.
@@ -256,7 +280,9 @@ final class ChatLinkOpener {
             return
         }
         guard let baseURL,
-              let previewURL = ChatLinkTarget.filePreviewURL(baseURL: baseURL, path: path, jobID: jobID) else {
+              let previewURL = ChatLinkTarget.filePreviewURL(
+                baseURL: baseURL, path: path, jobID: jobID, lineRange: ChatLinkTarget.fileLineRange(for: target)
+              ) else {
             presentError?(APIError(
                 summary: "无法生成文件 URL",
                 detail: "Quartet 服务地址或文件预览 URL 无效。\n服务地址：\n\(baseURL?.absoluteString ?? "<empty>")\n文件路径：\n\(path)\nJob ID：\n\(jobID)"

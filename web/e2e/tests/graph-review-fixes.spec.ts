@@ -1,10 +1,9 @@
 import fs from 'node:fs/promises'
-import { createServer } from 'node:net'
 import path from 'node:path'
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 
 import { expect, test, type APIRequestContext, type Page } from '../fixtures/test'
-import { e2eAuthHeaders, e2ePassword, e2eUsername } from '../fixtures/e2e-environment'
+import { e2eAuthHeaders, e2ePassword, e2eUsername, findAvailableLoopbackPort } from '../fixtures/e2e-environment'
 
 // This suite verifies the code-review fixes (docs feature task "代码评审修复
 // 2026-06-24"). Like graph-canvas.spec.ts it drives the REAL backend with
@@ -33,9 +32,9 @@ import { e2eAuthHeaders, e2ePassword, e2eUsername } from '../fixtures/e2e-enviro
 //   #21 saved workflow reopen seeds node/edge ID generation
 //   #22 run/start with a stale workflowId fails instead of silently running ad-hoc
 //   #23 corrupted run.json surfaces as a load error, not graph run not found
-//   #24 workflow record/config workspaceId are normalized on save
+//   #24 workflow saves discard legacy Agent bindings and preserve working directories
 //   #25 embedded GraphRun preserves loop nesting, cascades delete, and refreshes condition vars
-//   #26 workflowId-only run/start resolves workflow workspace before creating the Job
+//   #26 workflowId-only run/start uses the main Agent
 //   #27 delete confirmation is guarded while DELETE is in flight
 //   #28 graph form controls expose reliable accessible names
 //   #29 workflow list dates include the year for older workflows
@@ -55,15 +54,15 @@ import { e2eAuthHeaders, e2ePassword, e2eUsername } from '../fixtures/e2e-enviro
 //   #43 JSON draft state badge and textarea keyboard focus are visible
 //   #44 condition builder controls expose reliable accessible names
 //   #45 undo/redo clears stale validation errors
-//   #46 workflow library is global and shows each workflow workspace
-//   #47 run/start workspace/workdir request errors return 400
+//   #46 workflow library is global across launch Agents
+//   #47 run/start rejects invalid Agents and working directories
 //   #48 frozen run-version nodes keep display title editable
 //   #49 schedule modal shows full save / trigger errors
 //   #50 new unsaved workflow shows Draft, not Saved
 //   #51 main canvas can add/delete extra start/end while preserving the last controls
-//   #52 mounted Graph page updates workspace context while its global list stays visible
+//   #52 mounted Graph page updates its launch Agent and keeps the global library
 //   #53 run/start without workflowId and config returns 400 without creating a Job
-//   #54 cross-workspace save keeps the open workflow in update/delete mode
+//   #54 selecting a run Agent keeps the open workflow in update/delete mode
 //   #55 graph-run control action reason is honored
 //   #56 dirty run stops when its pre-run save detects a workflow version conflict
 //   #57 validate/save in-flight locks editing controls
@@ -84,13 +83,12 @@ type GraphConfig = {
   variables?: Record<string, string>
   disabledVars?: string[]
   runConfig?: Record<string, unknown>
-  workspaceId?: string
   workdir?: string
   canvas?: Record<string, unknown>
 }
 
-type GraphWorkspace = {
-  workspaceId: string
+type GraphAgent = {
+  agentId: string
   workdir: string
 }
 
@@ -132,25 +130,6 @@ async function waitForHTTP(url: string, timeoutMs: number) {
     await new Promise((resolve) => setTimeout(resolve, 250))
   }
   throw new Error(`Timed out waiting for ${url}: ${lastError}`)
-}
-
-async function findAvailableLoopbackPort(): Promise<number> {
-  return await new Promise<number>((resolve, reject) => {
-    const server = createServer()
-    server.once('error', reject)
-    server.listen(0, '127.0.0.1', () => {
-      const address = server.address()
-      if (!address || typeof address === 'string') {
-        server.close()
-        reject(new Error('failed to allocate a loopback port for the replay backend'))
-        return
-      }
-      server.close((err) => {
-        if (err) reject(err)
-        else resolve(address.port)
-      })
-    })
-  })
 }
 
 async function readSSEUntil(
@@ -258,21 +237,21 @@ async function stopProcess(proc: ChildProcessWithoutNullStreams) {
   })
 }
 
-async function createGraphWorkspace(request: APIRequestContext, name: string): Promise<GraphWorkspace> {
+async function createGraphAgent(request: APIRequestContext, name: string): Promise<GraphAgent> {
   const { localMemory } = await getE2ERunInfo()
   const workdir = path.join(localMemory, `graph-fix-${name}-${Date.now()}`)
   await fs.mkdir(workdir, { recursive: true })
-  const res = await request.post('/api/v1/workspace/create', {
+  const res = await request.post('/api/v1/agent/create', {
     headers: AUTH_HEADERS,
-    data: { title: `E2E GraphFix ${name}`, description: 'E2E graph review-fix workspace', workdir },
+    data: { title: `E2E GraphFix ${name}`, description: 'E2E graph review-fix agent', workdir },
   })
-  expect(res.ok(), `workspace create failed: ${res.status()} ${await res.text()}`).toBeTruthy()
+  expect(res.ok(), `agent create failed: ${res.status()} ${await res.text()}`).toBeTruthy()
   const created = await res.json()
-  expect(created.id).toMatch(/^ws-/)
-  return { workspaceId: created.id as string, workdir }
+  expect(created.id).toMatch(/^agent-/)
+  return { agentId: created.id as string, workdir }
 }
 
-function linearShellConfig(workspace: GraphWorkspace): GraphConfig {
+function linearShellConfig(agent: GraphAgent): GraphConfig {
   return {
     nodes: [
       { id: 'start', type: 'start', title: 'Start', layout: { x: 80, y: 160 } },
@@ -286,8 +265,7 @@ function linearShellConfig(workspace: GraphWorkspace): GraphConfig {
     variables: {},
     disabledVars: [],
     runConfig: { concurrencyLimit: 4 },
-    workspaceId: workspace.workspaceId,
-    workdir: workspace.workdir,
+    workdir: agent.workdir,
   }
 }
 
@@ -295,7 +273,7 @@ function linearShellConfig(workspace: GraphWorkspace): GraphConfig {
 // so the YES out-edge is pruned and the NO out-edge is active. Both branches are
 // pure-Shell so the run reaches `completed`. Used to assert edge run-state in
 // replay: the YES edge must render as pruned.
-function branchingShellConfig(workspace: GraphWorkspace): GraphConfig {
+function branchingShellConfig(agent: GraphAgent): GraphConfig {
   return {
     nodes: [
       { id: 'start', type: 'start', title: 'Start', layout: { x: 40, y: 200 } },
@@ -314,12 +292,11 @@ function branchingShellConfig(workspace: GraphWorkspace): GraphConfig {
     variables: { flag: 'no' },
     disabledVars: [],
     runConfig: { concurrencyLimit: 4 },
-    workspaceId: workspace.workspaceId,
-    workdir: workspace.workdir,
+    workdir: agent.workdir,
   }
 }
 
-function sleepingShellConfig(workspace: GraphWorkspace): GraphConfig {
+function sleepingShellConfig(agent: GraphAgent): GraphConfig {
   return {
     nodes: [
       { id: 'start', type: 'start', title: 'Start', layout: { x: 80, y: 160 } },
@@ -333,12 +310,11 @@ function sleepingShellConfig(workspace: GraphWorkspace): GraphConfig {
     variables: {},
     disabledVars: [],
     runConfig: { concurrencyLimit: 1 },
-    workspaceId: workspace.workspaceId,
-    workdir: workspace.workdir,
+    workdir: agent.workdir,
   }
 }
 
-function loopShellConfig(workspace: GraphWorkspace): GraphConfig {
+function loopShellConfig(agent: GraphAgent): GraphConfig {
   return {
     nodes: [
       { id: 'start', type: 'start', title: 'Start', layout: { x: 40, y: 160 } },
@@ -359,12 +335,11 @@ function loopShellConfig(workspace: GraphWorkspace): GraphConfig {
     variables: {},
     disabledVars: [],
     runConfig: { concurrencyLimit: 1 },
-    workspaceId: workspace.workspaceId,
-    workdir: workspace.workdir,
+    workdir: agent.workdir,
   }
 }
 
-function failingShellConfig(workspace: GraphWorkspace): GraphConfig {
+function failingShellConfig(agent: GraphAgent): GraphConfig {
   return {
     nodes: [
       { id: 'start', type: 'start', title: 'Start', layout: { x: 80, y: 160 } },
@@ -378,12 +353,11 @@ function failingShellConfig(workspace: GraphWorkspace): GraphConfig {
     variables: {},
     disabledVars: [],
     runConfig: { concurrencyLimit: 1 },
-    workspaceId: workspace.workspaceId,
-    workdir: workspace.workdir,
+    workdir: agent.workdir,
   }
 }
 
-function frozenTitleConfig(workspace: GraphWorkspace): GraphConfig {
+function frozenTitleConfig(agent: GraphAgent): GraphConfig {
   return {
     nodes: [
       { id: 'start', type: 'start', title: 'Start', layout: { x: 80, y: 160 } },
@@ -399,8 +373,7 @@ function frozenTitleConfig(workspace: GraphWorkspace): GraphConfig {
     variables: {},
     disabledVars: [],
     runConfig: { concurrencyLimit: 1 },
-    workspaceId: workspace.workspaceId,
-    workdir: workspace.workdir,
+    workdir: agent.workdir,
   }
 }
 
@@ -429,16 +402,16 @@ async function dropNodeOnElement(page: Page, dragLabel: RegExp | string, targetS
   await dataTransfer.dispose()
 }
 
-async function openGraphCanvas(page: Page, request: APIRequestContext, name: string): Promise<GraphWorkspace> {
-  const workspace = await createGraphWorkspace(request, name)
+async function openGraphCanvas(page: Page, request: APIRequestContext, name: string): Promise<GraphAgent> {
+  const agent = await createGraphAgent(request, name)
   await page.addInitScript(() => {
     localStorage.setItem('quartet-language', 'en')
   })
-  await page.goto(`/?workspaceId=${workspace.workspaceId}&view=graph`)
+  await page.goto(`/?agentId=${agent.agentId}&view=graph`)
   await expect(page.getByTestId('auth-gate')).toHaveCount(0)
   await expect(page.getByTestId('graph-node-start')).toBeVisible()
   await expect(page.getByTestId('graph-validate')).toBeVisible()
-  return workspace
+  return agent
 }
 
 async function applyJsonConfig(page: Page, config: GraphConfig) {
@@ -468,8 +441,8 @@ async function waitForRunStatus(
   throw new Error(`job ${jobId} graph run did not reach ${terminal.join('/')} within ${timeoutMs}ms (last=${last})`)
 }
 
-async function countGraphJobs(request: APIRequestContext, workspaceId: string): Promise<number> {
-  const res = await request.get(`/api/v1/job/list?workspaceId=${encodeURIComponent(workspaceId)}`, { headers: AUTH_HEADERS })
+async function countGraphJobs(request: APIRequestContext, agentId: string): Promise<number> {
+  const res = await request.get(`/api/v1/job/list?agentId=${encodeURIComponent(agentId)}`, { headers: AUTH_HEADERS })
   expect(res.ok(), `job list failed: ${res.status()} ${await res.text()}`).toBeTruthy()
   const body = await res.json()
   const jobs: Array<{ mode?: string }> = body.jobs ?? body.data?.jobs ?? []
@@ -496,10 +469,10 @@ async function waitForGraphEdgeStatus(
   throw new Error(`edge ${edgeId} did not reach ${expected} within ${timeoutMs}ms (last=${last})`)
 }
 
-async function createWorkflow(request: APIRequestContext, workspace: GraphWorkspace, name: string, config = linearShellConfig(workspace)) {
+async function createWorkflow(request: APIRequestContext, agent: GraphAgent, name: string, config = linearShellConfig(agent)) {
   const res = await request.post('/api/v1/graph/workflow', {
     headers: { ...AUTH_HEADERS, 'Content-Type': 'application/json' },
-    data: { name, workspaceId: workspace.workspaceId, config },
+    data: { name, config },
   })
   expect(res.ok(), `workflow create failed: ${res.status()} ${await res.text()}`).toBeTruthy()
   const body = await res.json()
@@ -507,8 +480,8 @@ async function createWorkflow(request: APIRequestContext, workspace: GraphWorksp
   return body.workflow as { id: string; name: string; updatedAt: string; config: GraphConfig }
 }
 
-function updatedLinearConfig(workspace: GraphWorkspace, script: string): GraphConfig {
-  const cfg = linearShellConfig(workspace)
+function updatedLinearConfig(agent: GraphAgent, script: string): GraphConfig {
+  const cfg = linearShellConfig(agent)
   cfg.nodes = cfg.nodes.map((node) => (
     node.id === 'shell'
       ? { ...node, config: { script } }
@@ -556,14 +529,14 @@ test('graph review #1: JSON view disables Validate/Save/Run and guards unapplied
 })
 
 test('graph review #39: JSON draft dirty guard covers Back, New, and selecting another workflow', async ({ page, request }) => {
-  const workspace = await createGraphWorkspace(request, 'json-draft-leave')
-  const first = await createWorkflow(request, workspace, `e2e-json-leave-a-${Date.now()}`)
-  const second = await createWorkflow(request, workspace, `e2e-json-leave-b-${Date.now()}`)
+  const agent = await createGraphAgent(request, 'json-draft-leave')
+  const first = await createWorkflow(request, agent, `e2e-json-leave-a-${Date.now()}`)
+  const second = await createWorkflow(request, agent, `e2e-json-leave-b-${Date.now()}`)
 
   await page.addInitScript(() => {
     localStorage.setItem('quartet-language', 'en')
   })
-  await page.goto(`/?workspaceId=${workspace.workspaceId}&view=graph`)
+  await page.goto(`/?agentId=${agent.agentId}&view=graph`)
   await expect(page.getByTestId(`graph-workflow-row-${first.id}`)).toBeVisible({ timeout: 10_000 })
   await page.getByTestId(`graph-workflow-row-${first.id}`).click()
   await expect(page.getByTestId('graph-clean-badge')).toBeVisible({ timeout: 10_000 })
@@ -606,7 +579,7 @@ test('graph review #39: JSON draft dirty guard covers Back, New, and selecting a
 // ---------------------------------------------------------------------------
 
 test('graph review #2: Run disables during launch and creates exactly one Graph Job', async ({ page, request }) => {
-  const workspace = await openGraphCanvas(page, request, 'run-guard')
+  const agent = await openGraphCanvas(page, request, 'run-guard')
   await page.getByTestId('graph-name-input').fill(`e2e-run-guard-${Date.now()}`)
 
   let startCalls = 0
@@ -639,7 +612,7 @@ test('graph review #2: Run disables during launch and creates exactly one Graph 
   // The single click produced exactly one start call and exactly one graph job;
   // the guard prevented any duplicate launch.
   expect(startCalls, `expected 1 run/start call, got ${startCalls}`).toBe(1)
-  expect(await countGraphJobs(request, workspace.workspaceId)).toBe(1)
+  expect(await countGraphJobs(request, agent.agentId)).toBe(1)
 })
 
 // ---------------------------------------------------------------------------
@@ -647,9 +620,9 @@ test('graph review #2: Run disables during launch and creates exactly one Graph 
 // ---------------------------------------------------------------------------
 
 test('graph review #3: invalid run/start returns 400 and leaves no empty Graph Job', async ({ request }) => {
-  // Build an isolated workspace via API (no UI needed for this API-level check).
-  const workspace = await createGraphWorkspace(request, 'empty-job')
-  const before = await countGraphJobs(request, workspace.workspaceId)
+  // Build an isolated agent via API (no UI needed for this API-level check).
+  const agent = await createGraphAgent(request, 'empty-job')
+  const before = await countGraphJobs(request, agent.agentId)
 
   // A structurally invalid config (shell cannot reach end: no out-edge) sent
   // straight to the API — the page would normally pre-validate, but the API must
@@ -664,13 +637,12 @@ test('graph review #3: invalid run/start returns 400 and leaves no empty Graph J
     variables: {},
     disabledVars: [],
     runConfig: { concurrencyLimit: 4 },
-    workspaceId: workspace.workspaceId,
-    workdir: workspace.workdir,
+    workdir: agent.workdir,
   }
 
   const res = await request.post('/api/v1/graph/run/start', {
     headers: { ...AUTH_HEADERS, 'Content-Type': 'application/json' },
-    data: { workspaceId: workspace.workspaceId, workdir: workspace.workdir, config: invalid },
+    data: { agentId: agent.agentId, workdir: agent.workdir, config: invalid },
   })
   expect(res.status(), `expected 400, got ${res.status()}: ${await res.text()}`).toBe(400)
   const body = await res.json()
@@ -678,7 +650,7 @@ test('graph review #3: invalid run/start returns 400 and leaves no empty Graph J
 
   // No graph job was left behind by the failed start (rollback of the freshly
   // created job).
-  const after = await countGraphJobs(request, workspace.workspaceId)
+  const after = await countGraphJobs(request, agent.agentId)
   expect(after, `expected no new graph job, before=${before} after=${after}`).toBe(before)
 })
 
@@ -687,10 +659,10 @@ test('graph review #3: invalid run/start returns 400 and leaves no empty Graph J
 // ---------------------------------------------------------------------------
 
 test('graph review #4: running a saved workflow binds workflowId + workflowName', async ({ page, request }) => {
-  const workspace = await openGraphCanvas(page, request, 'bind-source')
+  const agent = await openGraphCanvas(page, request, 'bind-source')
   const name = `e2e-bind-${Date.now()}`
 
-  await applyJsonConfig(page, linearShellConfig(workspace))
+  await applyJsonConfig(page, linearShellConfig(agent))
   await page.getByTestId('graph-name-input').fill(name)
   await page.getByTestId('graph-save').click()
   await expect(page.getByTestId('graph-clean-badge')).toBeVisible({ timeout: 10_000 })
@@ -721,10 +693,10 @@ test('graph review #4: running a saved workflow binds workflowId + workflowName'
 })
 
 test('graph review #4b: dirty saved workflow is persisted before the run starts', async ({ page, request }) => {
-  const workspace = await openGraphCanvas(page, request, 'dirty-run-snapshot')
+  const agent = await openGraphCanvas(page, request, 'dirty-run-snapshot')
   const name = `e2e-dirty-run-${Date.now()}`
 
-  await applyJsonConfig(page, linearShellConfig(workspace))
+  await applyJsonConfig(page, linearShellConfig(agent))
   await page.getByTestId('graph-name-input').fill(name)
   await page.getByTestId('graph-save').click()
   await expect(page.getByTestId('graph-clean-badge')).toBeVisible({ timeout: 10_000 })
@@ -734,7 +706,7 @@ test('graph review #4b: dirty saved workflow is persisted before the run starts'
   const wf = (await saved.json()).workflows.find((w: { name: string }) => w.name === name)
   expect(wf, 'saved workflow not found').toBeTruthy()
 
-  const dirtyConfig = updatedLinearConfig(workspace, 'echo unsaved-snapshot-ran')
+  const dirtyConfig = updatedLinearConfig(agent, 'echo unsaved-snapshot-ran')
   await applyJsonConfig(page, dirtyConfig)
   await expect(page.getByTestId('graph-dirty-badge')).toBeVisible()
 
@@ -822,10 +794,10 @@ test('graph review #57: validate and save in-flight lock editing controls', asyn
 })
 
 test('graph review #56: dirty run stops when persisting against a stale source workflow', async ({ page, request }) => {
-  const workspace = await openGraphCanvas(page, request, 'dirty-run-stale-source')
+  const agent = await openGraphCanvas(page, request, 'dirty-run-stale-source')
   const name = `e2e-dirty-run-stale-${Date.now()}`
 
-  await applyJsonConfig(page, linearShellConfig(workspace))
+  await applyJsonConfig(page, linearShellConfig(agent))
   await page.getByTestId('graph-name-input').fill(name)
   await page.getByTestId('graph-save').click()
   await expect(page.getByTestId('graph-clean-badge')).toBeVisible({ timeout: 10_000 })
@@ -835,15 +807,15 @@ test('graph review #56: dirty run stops when persisting against a stale source w
   const wf = (await saved.json()).workflows.find((w: { name: string }) => w.name === name)
   expect(wf, 'saved workflow not found').toBeTruthy()
 
-  await applyJsonConfig(page, updatedLinearConfig(workspace, 'echo stale-local-snapshot'))
+  await applyJsonConfig(page, updatedLinearConfig(agent, 'echo stale-local-snapshot'))
   await expect(page.getByTestId('graph-dirty-badge')).toBeVisible()
 
   const newer = await request.put(`/api/v1/graph/workflow/${encodeURIComponent(wf.id)}`, {
     headers: { ...AUTH_HEADERS, 'Content-Type': 'application/json' },
-    data: { name: `${name}-newer`, config: updatedLinearConfig(workspace, 'echo newer-saved'), updatedAt: wf.updatedAt },
+    data: { name: `${name}-newer`, config: updatedLinearConfig(agent, 'echo newer-saved'), updatedAt: wf.updatedAt },
   })
   expect(newer.ok(), `workflow update failed: ${newer.status()} ${await newer.text()}`).toBeTruthy()
-  const before = await countGraphJobs(request, workspace.workspaceId)
+  const before = await countGraphJobs(request, agent.agentId)
 
   let startRequests = 0
   page.on('request', (req) => {
@@ -856,7 +828,7 @@ test('graph review #56: dirty run stops when persisting against a stale source w
   expect(saveResp.status(), `expected stale workflow update 409, got ${saveResp.status()}: ${await saveResp.text()}`).toBe(409)
   await expect(page.getByTestId('graph-message')).toContainText('graph workflow has been modified', { timeout: 10_000 })
   expect(startRequests).toBe(0)
-  expect(await countGraphJobs(request, workspace.workspaceId)).toBe(before)
+  expect(await countGraphJobs(request, agent.agentId)).toBe(before)
 })
 
 // ---------------------------------------------------------------------------
@@ -864,7 +836,7 @@ test('graph review #56: dirty run stops when persisting against a stale source w
 // ---------------------------------------------------------------------------
 
 test('graph review #8: duplicate and empty edge IDs are reported by validation', async ({ page, request }) => {
-  const workspace = await openGraphCanvas(page, request, 'edge-id')
+  const agent = await openGraphCanvas(page, request, 'edge-id')
 
   // Two edges share id "dup", and one edge has an empty id — both illegal.
   const cfg: GraphConfig = {
@@ -882,8 +854,7 @@ test('graph review #8: duplicate and empty edge IDs are reported by validation',
     variables: {},
     disabledVars: [],
     runConfig: { concurrencyLimit: 4 },
-    workspaceId: workspace.workspaceId,
-    workdir: workspace.workdir,
+    workdir: agent.workdir,
   }
 
   // Validate via the API (deterministic) — the canvas pre-validates on apply too.
@@ -905,7 +876,7 @@ test('graph review #8: duplicate and empty edge IDs are reported by validation',
 })
 
 test('graph review #8b: edge and global validation errors have working click feedback', async ({ page, request }) => {
-  const workspace = await openGraphCanvas(page, request, 'error-focus')
+  const agent = await openGraphCanvas(page, request, 'error-focus')
   const cfg: GraphConfig = {
     nodes: [
       { id: 'start', type: 'start', title: 'Start', layout: { x: 80, y: 160 } },
@@ -919,8 +890,7 @@ test('graph review #8b: edge and global validation errors have working click fee
     variables: { _reserved: 'bad' },
     disabledVars: [],
     runConfig: { concurrencyLimit: 0 },
-    workspaceId: workspace.workspaceId,
-    workdir: workspace.workdir,
+    workdir: agent.workdir,
   }
 
   await applyJsonConfig(page, cfg)
@@ -962,8 +932,8 @@ test('graph review #59: connect-by-click blocks invalid edges before save', asyn
 // ---------------------------------------------------------------------------
 
 test('graph review #6: run replay marks the pruned if-else branch edge', async ({ page, request }) => {
-  const workspace = await openGraphCanvas(page, request, 'edge-state')
-  await applyJsonConfig(page, branchingShellConfig(workspace))
+  const agent = await openGraphCanvas(page, request, 'edge-state')
+  await applyJsonConfig(page, branchingShellConfig(agent))
   await page.getByTestId('graph-name-input').fill(`e2e-edge-state-${Date.now()}`)
 
   const [startResp] = await Promise.all([
@@ -978,7 +948,7 @@ test('graph review #6: run replay marks the pruned if-else branch edge', async (
   await waitForGraphEdgeStatus(request, jobId, 'e-gate-yes', 'pruned')
 
   // Reopen the run on the canvas via the deep-link (read-only replay).
-  await page.goto(`/?workspaceId=${workspace.workspaceId}&view=graph&graphEditJob=${jobId}`)
+  await page.goto(`/?agentId=${agent.agentId}&view=graph&graphEditJob=${jobId}`)
   // The NO branch ran; the YES branch was pruned (flag != "yes"). The replay
   // overlays edge state onto the canvas: the YES edge carries data-run-display
   // "pruned"; the NO edge is not pruned (active/done).
@@ -1009,11 +979,11 @@ test('graph review #9: a corrupt workflow file surfaces as a warning in the UI',
   expect(warnings.some((w) => w.file.includes(corruptName)), `corrupt file not in warnings: ${JSON.stringify(warnings)}`).toBeTruthy()
 
   // The UI shows the warning block (corrupt file does not silently vanish).
-  const workspace = await createGraphWorkspace(request, 'corrupt-ui')
+  const agent = await createGraphAgent(request, 'corrupt-ui')
   await page.addInitScript(() => {
     localStorage.setItem('quartet-language', 'en')
   })
-  await page.goto(`/?workspaceId=${workspace.workspaceId}&view=graph`)
+  await page.goto(`/?agentId=${agent.agentId}&view=graph`)
   await expect(page.getByTestId('graph-node-start')).toBeVisible()
   const warningBlock = page.getByTestId('graph-workflow-warnings')
   await expect(warningBlock).toBeVisible({ timeout: 10_000 })
@@ -1027,11 +997,11 @@ test('graph review #42: schedule modal surfaces graph workflow list warnings', a
   const corruptName = `schedule-corrupt-${Date.now()}.json`
   await fs.writeFile(path.join(workflowsDir, corruptName), '{ this is not valid json', 'utf8')
 
-  const workspace = await createGraphWorkspace(request, 'schedule-warning')
+  const agent = await createGraphAgent(request, 'schedule-warning')
   await page.addInitScript(() => {
     localStorage.setItem('quartet-language', 'en')
   })
-  await page.goto(`/?workspaceId=${workspace.workspaceId}`)
+  await page.goto(`/?agentId=${agent.agentId}`)
   await expect(page.getByTestId('auth-gate')).toHaveCount(0)
   await expect(page.getByTestId('home-page')).toBeVisible({ timeout: 10_000 })
 
@@ -1057,15 +1027,13 @@ test('graph review #45: undo clears stale validation errors after restoring the 
   await expect(page.locator('.react-flow__edge[data-id="edge-start-shell"]')).toBeVisible()
 })
 
-test('graph review #46: workflow list is global and shows each workflow workspace', async ({ page, request }) => {
-  const workspaceA = await createGraphWorkspace(request, 'workflow-filter-a')
-  const workspaceB = await createGraphWorkspace(request, 'workflow-filter-b')
-  const wfA = await createWorkflow(request, workspaceA, `e2e-workflow-filter-a-${Date.now()}`)
-  const wfB = await createWorkflow(request, workspaceB, `e2e-workflow-filter-b-${Date.now()}`)
+test('graph review #46: workflow list is global across launch Agents', async ({ page, request }) => {
+  const agentA = await createGraphAgent(request, 'workflow-filter-a')
+  const agentB = await createGraphAgent(request, 'workflow-filter-b')
+  const wfA = await createWorkflow(request, agentA, `e2e-workflow-filter-a-${Date.now()}`)
+  const wfB = await createWorkflow(request, agentB, `e2e-workflow-filter-b-${Date.now()}`)
 
-  // Workflows are global: the list returns every workflow regardless of the
-  // requesting workspace, so a workflow created under B is still visible when
-  // listing while focused on A.
+  // The library includes workflows with different suggested directories.
   const list = await request.get('/api/v1/graph/workflow/list', { headers: AUTH_HEADERS })
   expect(list.ok(), `workflow list failed: ${list.status()} ${await list.text()}`).toBeTruthy()
   const listBody = await list.json()
@@ -1075,29 +1043,25 @@ test('graph review #46: workflow list is global and shows each workflow workspac
   await page.addInitScript(() => {
     localStorage.setItem('quartet-language', 'en')
   })
-  // Open the library while focused on workspace A; both workflows show up, each
-  // tagged with its own workspace.
-  await page.goto(`/?workspaceId=${workspaceA.workspaceId}&view=graph`)
+  // Changing the launch Agent leaves the entire workflow library visible.
+  await page.goto(`/?agentId=${agentA.agentId}&view=graph`)
   await expect(page.getByTestId(`graph-workflow-row-${wfA.id}`)).toBeVisible({ timeout: 10_000 })
-  await expect(page.getByTestId(`graph-workflow-row-${wfA.id}`)).toContainText(`E2E GraphFix workflow-filter-a`)
   await expect(page.getByTestId(`graph-workflow-row-${wfB.id}`)).toBeVisible()
-  await expect(page.getByTestId(`graph-workflow-row-${wfB.id}`)).toContainText(`E2E GraphFix workflow-filter-b`)
 })
 
-test('graph review #54: cross-workspace save keeps the open workflow editable', async ({ page, request }) => {
-  const workspaceA = await createGraphWorkspace(request, 'cross-workspace-save-a')
-  await createGraphWorkspace(request, 'cross-workspace-save-b')
+test('graph review #54: changing the run Agent keeps the global workflow editable', async ({ page, request }) => {
+  const agentA = await createGraphAgent(request, 'cross-agent-save-a')
+  const agentB = await createGraphAgent(request, 'cross-agent-save-b')
 
   await page.addInitScript(() => {
     localStorage.setItem('quartet-language', 'en')
   })
-  await page.goto(`/?workspaceId=${workspaceA.workspaceId}&view=graph`)
-  await expect(page.getByTestId('graph-workspace-trigger')).toBeVisible({ timeout: 10_000 })
+  await page.goto(`/?agentId=${agentA.agentId}&view=graph`)
+  await expect(page.getByTestId('graph-launch-agent')).toBeVisible({ timeout: 10_000 })
 
-  await applyJsonConfig(page, linearShellConfig(workspaceA))
-  await page.getByTestId('graph-name-input').fill(`e2e-cross-workspace-save-${Date.now()}`)
-  await page.getByTestId('graph-workspace-trigger').click()
-  await page.locator('[data-testid="graph-workspace-item"]').filter({ hasText: `E2E GraphFix cross-workspace-save-b` }).click()
+  await applyJsonConfig(page, linearShellConfig(agentA))
+  await page.getByTestId('graph-name-input').fill(`e2e-cross-agent-save-${Date.now()}`)
+  await page.getByTestId('graph-launch-agent').selectOption(agentB.agentId)
 
   await page.getByTestId('graph-save').click()
   await expect(page.getByTestId('graph-message')).toContainText('Workflow created.', { timeout: 10_000 })
@@ -1105,81 +1069,81 @@ test('graph review #54: cross-workspace save keeps the open workflow editable', 
   await expect(page.getByTestId('graph-save')).not.toContainText('Create')
   await expect(page.getByRole('button', { name: /^Delete$/ })).toBeVisible()
 
-  // The workflow was saved under workspace B even though it was opened from A.
-  // The list is global, so it is visible regardless of focus; assert it carries
-  // workspace B as its recorded workspace.
+  // The launch selection does not belong to the workflow record.
   const list = await request.get('/api/v1/graph/workflow/list', { headers: AUTH_HEADERS })
   expect(list.ok()).toBeTruthy()
   const listBody = await list.json()
-  const savedSummary = (listBody.workflows ?? []).find((wf: { name?: string }) => wf.name?.startsWith('e2e-cross-workspace-save-'))
-  expect(savedSummary, 'cross-workspace-saved workflow not found in global list').toBeTruthy()
+  const savedSummary = (listBody.workflows ?? []).find((wf: { name?: string }) => wf.name?.startsWith('e2e-cross-agent-save-'))
+  expect(savedSummary, 'workflow not found in global list').toBeTruthy()
+  expect(savedSummary).not.toHaveProperty('agentId')
+  expect(savedSummary).not.toHaveProperty('agentId')
 
-  await page.getByTestId('graph-name-input').fill(`e2e-cross-workspace-save-updated-${Date.now()}`)
+  await page.getByTestId('graph-name-input').fill(`e2e-cross-agent-save-updated-${Date.now()}`)
   const [saveResp] = await Promise.all([
     page.waitForResponse((r) => /\/api\/v1\/graph\/workflow\/gwf-/.test(r.url()) && r.request().method() === 'PUT'),
     page.getByTestId('graph-save').click(),
   ])
-  expect(saveResp.ok(), `update after cross-workspace save failed: ${saveResp.status()} ${await saveResp.text()}`).toBeTruthy()
+  expect(saveResp.ok(), `update after cross-agent save failed: ${saveResp.status()} ${await saveResp.text()}`).toBeTruthy()
 })
 
-test('graph review #47: run/start workspace and workdir request errors return 400 without creating a Job', async ({ request }) => {
-  const workspace = await createGraphWorkspace(request, 'run-start-bad-request')
-  const before = await countGraphJobs(request, workspace.workspaceId)
+test('graph review #47: run/start Agent and directory request errors return 400 without creating a Job', async ({ request }) => {
+  const agent = await createGraphAgent(request, 'run-start-bad-request')
+  const before = await countGraphJobs(request, agent.agentId)
 
-  const missingWorkspace = await request.post('/api/v1/graph/run/start', {
+  const missingAgent = await request.post('/api/v1/graph/run/start', {
     headers: { ...AUTH_HEADERS, 'Content-Type': 'application/json' },
     data: {
-      workspaceId: `ws-missing-${Date.now()}`,
-      config: { ...linearShellConfig(workspace), workspaceId: `ws-missing-${Date.now()}` },
+      agentId: `agent-missing-${Date.now()}`,
+      config: { ...linearShellConfig(agent)},
     },
   })
-  expect(missingWorkspace.status(), `expected missing workspace 400, got ${missingWorkspace.status()}: ${await missingWorkspace.text()}`).toBe(400)
-  expect((await missingWorkspace.json()).msg).toContain('workspace')
+  expect(missingAgent.status(), `expected missing Agent 400, got ${missingAgent.status()}: ${await missingAgent.text()}`).toBe(400)
+  expect((await missingAgent.json()).msg).toContain('Agent')
 
   const invalidWorkdir = await request.post('/api/v1/graph/run/start', {
     headers: { ...AUTH_HEADERS, 'Content-Type': 'application/json' },
     data: {
-      workspaceId: workspace.workspaceId,
-      workdir: path.join(workspace.workdir, 'missing-dir'),
-      config: linearShellConfig(workspace),
+      agentId: agent.agentId,
+      workdir: path.join(agent.workdir, 'missing-dir'),
+      config: linearShellConfig(agent),
     },
   })
   expect(invalidWorkdir.status(), `expected invalid workdir 400, got ${invalidWorkdir.status()}: ${await invalidWorkdir.text()}`).toBe(400)
-  expect((await invalidWorkdir.json()).msg).toContain('workdir')
+  expect((await invalidWorkdir.json()).msg).toContain('work directory')
 
-  expect(await countGraphJobs(request, workspace.workspaceId)).toBe(before)
+  expect(await countGraphJobs(request, agent.agentId)).toBe(before)
 })
 
 test('graph review #60: run/start invalid workflowId returns 400 without creating a Job', async ({ request }) => {
-  const workspace = await createGraphWorkspace(request, 'run-start-invalid-workflow-id')
-  const before = await countGraphJobs(request, workspace.workspaceId)
+  const agent = await createGraphAgent(request, 'run-start-invalid-workflow-id')
+  const before = await countGraphJobs(request, agent.agentId)
 
   const res = await request.post('/api/v1/graph/run/start', {
     headers: { ...AUTH_HEADERS, 'Content-Type': 'application/json' },
     data: {
       workflowId: '../bad',
-      workspaceId: workspace.workspaceId,
-      workdir: workspace.workdir,
+      agentId: agent.agentId,
+      workdir: agent.workdir,
     },
   })
   expect(res.status(), `expected invalid workflowId 400, got ${res.status()}: ${await res.text()}`).toBe(400)
   const body = await res.json()
   expect(body.msg || body.error).toContain('workflowId')
-  expect(await countGraphJobs(request, workspace.workspaceId)).toBe(before)
+  expect(await countGraphJobs(request, agent.agentId)).toBe(before)
 })
 
 test('graph review #53: run/start without workflowId and config returns 400 without creating a Job', async ({ request }) => {
-  const workspace = await createGraphWorkspace(request, 'run-start-missing-source')
-  const before = await countGraphJobs(request, workspace.workspaceId)
+  const agent = await createGraphAgent(request, 'run-start-missing-source')
+  const before = await countGraphJobs(request, agent.agentId)
 
   const res = await request.post('/api/v1/graph/run/start', {
     headers: { ...AUTH_HEADERS, 'Content-Type': 'application/json' },
-    data: { workspaceId: workspace.workspaceId, workdir: workspace.workdir },
+    data: { agentId: agent.agentId, workdir: agent.workdir },
   })
   expect(res.status(), `expected missing workflow/config 400, got ${res.status()}: ${await res.text()}`).toBe(400)
   const body = await res.json()
   expect(body.msg).toContain('workflowId or config is required')
-  expect(await countGraphJobs(request, workspace.workspaceId)).toBe(before)
+  expect(await countGraphJobs(request, agent.agentId)).toBe(before)
 })
 
 test('graph review #50: new unsaved workflow shows Draft instead of Saved', async ({ page, request }) => {
@@ -1194,7 +1158,7 @@ test('graph review #50: new unsaved workflow shows Draft instead of Saved', asyn
 })
 
 test('graph review #51: canvas manages multiple main start/end nodes without deleting the last controls', async ({ page, request }) => {
-  const workspace = await openGraphCanvas(page, request, 'multi-controls')
+  const agent = await openGraphCanvas(page, request, 'multi-controls')
   await page.addStyleTag({ content: '.graph-minimap { display: none !important; }' })
   const name = `e2e-multi-controls-${Date.now()}`
 
@@ -1216,8 +1180,7 @@ test('graph review #51: canvas manages multiple main start/end nodes without del
     variables: {},
     disabledVars: [],
     runConfig: { concurrencyLimit: 4 },
-    workspaceId: workspace.workspaceId,
-    workdir: workspace.workdir,
+    workdir: agent.workdir,
   }
 
   await applyJsonConfig(page, config)
@@ -1254,30 +1217,29 @@ test('graph review #51: canvas manages multiple main start/end nodes without del
   await expect(page.locator('[data-testid^="graph-node-end-"]')).toHaveCount(2)
 })
 
-test('graph review #52: mounted Graph page updates workspace context while keeping the global workflow list', async ({ page, request }) => {
-  const workspaceA = await createGraphWorkspace(request, 'mounted-switch-a')
-  const workspaceB = await createGraphWorkspace(request, 'mounted-switch-b')
-  const workflowA = await createWorkflow(request, workspaceA, `e2e-mounted-switch-a-${Date.now()}`)
-  const workflowB = await createWorkflow(request, workspaceB, `e2e-mounted-switch-b-${Date.now()}`)
+test('graph review #52: a mounted Graph page updates its launch Agent and keeps the global workflow list', async ({ page, request }) => {
+  const agentA = await createGraphAgent(request, 'mounted-switch-a')
+  const agentB = await createGraphAgent(request, 'mounted-switch-b')
+  const workflowA = await createWorkflow(request, agentA, `e2e-mounted-switch-a-${Date.now()}`)
+  const workflowB = await createWorkflow(request, agentB, `e2e-mounted-switch-b-${Date.now()}`)
 
   await page.addInitScript(() => {
     localStorage.setItem('quartet-language', 'en')
   })
-  await page.goto(`/?workspaceId=${workspaceA.workspaceId}&view=graph`)
+  await page.goto(`/?agentId=${agentA.agentId}&view=graph`)
   await expect(page.getByTestId(`graph-workflow-row-${workflowA.id}`)).toBeVisible({ timeout: 10_000 })
   await expect(page.getByTestId(`graph-workflow-row-${workflowB.id}`)).toBeVisible()
 
-  await page.evaluate((workspaceId) => {
+  await page.evaluate((agentId) => {
     const url = new URL(window.location.href)
-    url.searchParams.set('workspaceId', workspaceId)
-    url.searchParams.set('view', 'graph')
+    url.searchParams.set('agentId', agentId)
     window.history.pushState({}, '', url.toString())
     window.dispatchEvent(new PopStateEvent('popstate'))
-  }, workspaceB.workspaceId)
+  }, agentB.agentId)
 
   await expect(page.getByTestId(`graph-workflow-row-${workflowB.id}`)).toBeVisible({ timeout: 10_000 })
   await expect(page.getByTestId(`graph-workflow-row-${workflowA.id}`)).toBeVisible()
-  await expect(page.locator('.graph-kicker')).toHaveText(`E2E GraphFix mounted-switch-b`)
+  await expect(page.getByTestId('graph-launch-agent')).toHaveValue(agentB.agentId)
 })
 
 // ---------------------------------------------------------------------------
@@ -1387,8 +1349,8 @@ test('graph review #41: integer fields reject decimal input instead of clearing 
 // ---------------------------------------------------------------------------
 
 test('graph review #12: stale workflow update is rejected with 409', async ({ request }) => {
-  const workspace = await createGraphWorkspace(request, 'workflow-conflict')
-  const original = await createWorkflow(request, workspace, `e2e-conflict-${Date.now()}`)
+  const agent = await createGraphAgent(request, 'workflow-conflict')
+  const original = await createWorkflow(request, agent, `e2e-conflict-${Date.now()}`)
 
   const first = await request.put(`/api/v1/graph/workflow/${encodeURIComponent(original.id)}`, {
     headers: { ...AUTH_HEADERS, 'Content-Type': 'application/json' },
@@ -1411,8 +1373,8 @@ test('graph review #12: stale workflow update is rejected with 409', async ({ re
 })
 
 test('graph review #12b: workflow update requires updatedAt and delete rejects stale updatedAt', async ({ request }) => {
-  const workspace = await createGraphWorkspace(request, 'workflow-delete-conflict')
-  const original = await createWorkflow(request, workspace, `e2e-delete-conflict-${Date.now()}`)
+  const agent = await createGraphAgent(request, 'workflow-delete-conflict')
+  const original = await createWorkflow(request, agent, `e2e-delete-conflict-${Date.now()}`)
 
   const missingToken = await request.put(`/api/v1/graph/workflow/${encodeURIComponent(original.id)}`, {
     headers: { ...AUTH_HEADERS, 'Content-Type': 'application/json' },
@@ -1442,11 +1404,11 @@ test('graph review #12b: workflow update requires updatedAt and delete rejects s
 })
 
 test('graph review #12c: whitespace name and invalid workflow id return 400', async ({ request }) => {
-  const workspace = await createGraphWorkspace(request, 'bad-request')
+  const agent = await createGraphAgent(request, 'bad-request')
 
   const blankName = await request.post('/api/v1/graph/workflow', {
     headers: { ...AUTH_HEADERS, 'Content-Type': 'application/json' },
-    data: { name: '   ', workspaceId: workspace.workspaceId, config: linearShellConfig(workspace) },
+    data: { name: '   ', config: linearShellConfig(agent) },
   })
   expect(blankName.status(), `expected blank name 400, got ${blankName.status()}: ${await blankName.text()}`).toBe(400)
   expect((await blankName.json()).msg).toContain('name is required')
@@ -1461,8 +1423,8 @@ test('graph review #12c: whitespace name and invalid workflow id return 400', as
 // ---------------------------------------------------------------------------
 
 test('graph review #13: GraphRun Step Stop button calls the bound job endpoint', async ({ page, request }) => {
-  const workspace = await openGraphCanvas(page, request, 'step-stop')
-  await applyJsonConfig(page, sleepingShellConfig(workspace))
+  const agent = await openGraphCanvas(page, request, 'step-stop')
+  await applyJsonConfig(page, sleepingShellConfig(agent))
   await page.getByTestId('graph-name-input').fill(`e2e-step-stop-${Date.now()}`)
 
   const [startResp] = await Promise.all([
@@ -1490,10 +1452,10 @@ test('graph review #13: GraphRun Step Stop button calls the bound job endpoint',
 })
 
 test('graph review #55: graph-run stop honors request reason', async ({ request }) => {
-  const workspace = await createGraphWorkspace(request, 'control-reason')
+  const agent = await createGraphAgent(request, 'control-reason')
   const start = await request.post('/api/v1/graph/run/start', {
     headers: { ...AUTH_HEADERS, 'Content-Type': 'application/json' },
-    data: { workspaceId: workspace.workspaceId, workdir: workspace.workdir, config: sleepingShellConfig(workspace) },
+    data: { agentId: agent.agentId, workdir: agent.workdir, config: sleepingShellConfig(agent) },
   })
   expect(start.ok(), `run start failed: ${start.status()} ${await start.text()}`).toBeTruthy()
   const jobId: string = (await start.json()).run?.jobId
@@ -1520,8 +1482,8 @@ test('graph review #55: graph-run stop honors request reason', async ({ request 
 
 test('graph review #14: failed run version edit can repair unfrozen structure and save', async ({ page, request }) => {
   await page.setViewportSize({ width: 1280, height: 900 })
-  const workspace = await openGraphCanvas(page, request, 'run-structure-edit')
-  await applyJsonConfig(page, failingShellConfig(workspace))
+  const agent = await openGraphCanvas(page, request, 'run-structure-edit')
+  await applyJsonConfig(page, failingShellConfig(agent))
   await page.getByTestId('graph-name-input').fill(`e2e-structure-edit-${Date.now()}`)
 
   const [startResp] = await Promise.all([
@@ -1534,7 +1496,7 @@ test('graph review #14: failed run version edit can repair unfrozen structure an
   const { status } = await waitForRunStatus(request, jobId, ['failed', 'completed', 'timedOut'])
   expect(status).toBe('failed')
 
-  await page.goto(`/?workspaceId=${workspace.workspaceId}&view=graph&graphEditJob=${jobId}`)
+  await page.goto(`/?agentId=${agent.agentId}&view=graph&graphEditJob=${jobId}`)
   // This case is about structural editing. Hide the minimap overlay so a node
   // added near the viewport center cannot be obscured on CI browser geometry.
   await page.addStyleTag({ content: '.graph-minimap { display: none !important; }' })
@@ -1575,8 +1537,8 @@ test('graph review #14: failed run version edit can repair unfrozen structure an
 })
 
 test('graph review #48: frozen run-version node title remains editable and saves', async ({ page, request }) => {
-  const workspace = await openGraphCanvas(page, request, 'frozen-title')
-  await applyJsonConfig(page, frozenTitleConfig(workspace))
+  const agent = await openGraphCanvas(page, request, 'frozen-title')
+  await applyJsonConfig(page, frozenTitleConfig(agent))
   await page.getByTestId('graph-name-input').fill(`e2e-frozen-title-${Date.now()}`)
 
   const [startResp] = await Promise.all([
@@ -1589,7 +1551,7 @@ test('graph review #48: frozen run-version node title remains editable and saves
   const { status } = await waitForRunStatus(request, jobId, ['failed', 'completed', 'timedOut'])
   expect(status).toBe('failed')
 
-  await page.goto(`/?workspaceId=${workspace.workspaceId}&view=graph&graphEditJob=${jobId}`)
+  await page.goto(`/?agentId=${agent.agentId}&view=graph&graphEditJob=${jobId}`)
   await expect(page.getByTestId('graph-run-editing-badge')).toBeVisible({ timeout: 15_000 })
   await page.getByTestId('graph-node-done').click()
   await expect(page.getByTestId('gi-frozen-banner')).toBeVisible({ timeout: 10_000 })
@@ -1611,8 +1573,8 @@ test('graph review #48: frozen run-version node title remains editable and saves
 })
 
 test('graph review #58: full-page run-version editor edits global variables but locks run config', async ({ page, request }) => {
-  const workspace = await openGraphCanvas(page, request, 'fullpage-run-lock-globals')
-  await applyJsonConfig(page, failingShellConfig(workspace))
+  const agent = await openGraphCanvas(page, request, 'fullpage-run-lock-globals')
+  await applyJsonConfig(page, failingShellConfig(agent))
   await page.getByTestId('graph-name-input').fill(`e2e-fullpage-lock-globals-${Date.now()}`)
 
   const [startResp] = await Promise.all([
@@ -1625,7 +1587,7 @@ test('graph review #58: full-page run-version editor edits global variables but 
   const { status } = await waitForRunStatus(request, jobId, ['failed', 'completed', 'timedOut'])
   expect(status).toBe('failed')
 
-  await page.goto(`/?workspaceId=${workspace.workspaceId}&view=graph&graphEditJob=${jobId}`)
+  await page.goto(`/?agentId=${agent.agentId}&view=graph&graphEditJob=${jobId}`)
   await expect(page.getByTestId('graph-run-editing-badge')).toBeVisible({ timeout: 15_000 })
   await page.locator('.react-flow__pane').click({ position: { x: 10, y: 10 } })
   const inspector = page.getByTestId('graph-inspector')
@@ -1640,14 +1602,14 @@ test('graph review #58: full-page run-version editor edits global variables but 
 // ---------------------------------------------------------------------------
 
 test('graph review #15: refreshing the workflow list keeps stale open-document token and save returns 409', async ({ page, request }) => {
-  const workspace = await createGraphWorkspace(request, 'workflow-refresh-token')
+  const agent = await createGraphAgent(request, 'workflow-refresh-token')
   const name = `e2e-refresh-token-${Date.now()}`
-  const original = await createWorkflow(request, workspace, name)
+  const original = await createWorkflow(request, agent, name)
 
   await page.addInitScript(() => {
     localStorage.setItem('quartet-language', 'en')
   })
-  await page.goto(`/?workspaceId=${workspace.workspaceId}&view=graph`)
+  await page.goto(`/?agentId=${agent.agentId}&view=graph`)
   await expect(page.getByTestId(`graph-workflow-row-${original.id}`)).toBeVisible({ timeout: 10_000 })
   await page.getByTestId(`graph-workflow-row-${original.id}`).click()
   await expect(page.getByTestId('graph-clean-badge')).toBeVisible({ timeout: 10_000 })
@@ -1657,13 +1619,13 @@ test('graph review #15: refreshing the workflow list keeps stale open-document t
   await expect(page.getByTestId('graph-dirty-badge')).toBeVisible()
   const external = await request.put(`/api/v1/graph/workflow/${encodeURIComponent(original.id)}`, {
     headers: { ...AUTH_HEADERS, 'Content-Type': 'application/json' },
-    data: { name: `${name}-external`, config: updatedLinearConfig(workspace, 'echo external'), updatedAt: original.updatedAt },
+    data: { name: `${name}-external`, config: updatedLinearConfig(agent, 'echo external'), updatedAt: original.updatedAt },
   })
   expect(external.ok(), `external update failed: ${external.status()} ${await external.text()}`).toBeTruthy()
 
   // Refreshing the library updates the sidebar list item, but must not replace
   // the compare token for the still-open, dirty document.
-  await page.getByTitle('Refresh').click()
+  await page.getByRole('button', { name: 'Refresh', exact: true }).click()
   await expect(page.locator('.graph-workflow-row-title', { hasText: `${name}-external` })).toBeVisible({ timeout: 10_000 })
 
   const [saveResp] = await Promise.all([
@@ -1683,9 +1645,9 @@ test('graph review #15: refreshing the workflow list keeps stale open-document t
 // ---------------------------------------------------------------------------
 
 test('graph review #16: deleting a dirty selected workflow asks to discard before delete confirmation', async ({ page, request }) => {
-  const workspace = await openGraphCanvas(page, request, 'dirty-delete')
+  const agent = await openGraphCanvas(page, request, 'dirty-delete')
   const name = `e2e-dirty-delete-${Date.now()}`
-  await applyJsonConfig(page, linearShellConfig(workspace))
+  await applyJsonConfig(page, linearShellConfig(agent))
   await page.getByTestId('graph-name-input').fill(name)
   await page.getByTestId('graph-save').click()
   await expect(page.getByTestId('graph-clean-badge')).toBeVisible({ timeout: 10_000 })
@@ -1734,13 +1696,13 @@ test('graph review #17: workflow save displays raw plain-text error responses', 
 // ---------------------------------------------------------------------------
 
 test('graph review #18: opening a corrupt workflow surfaces the parse error', async ({ page, request }) => {
-  const workspace = await createGraphWorkspace(request, 'corrupt-open')
-  const workflow = await createWorkflow(request, workspace, `e2e-corrupt-open-${Date.now()}`)
+  const agent = await createGraphAgent(request, 'corrupt-open')
+  const workflow = await createWorkflow(request, agent, `e2e-corrupt-open-${Date.now()}`)
 
   await page.addInitScript(() => {
     localStorage.setItem('quartet-language', 'en')
   })
-  await page.goto(`/?workspaceId=${workspace.workspaceId}&view=graph`)
+  await page.goto(`/?agentId=${agent.agentId}&view=graph`)
   // The row exists while the file is still healthy. Corrupt it after the list
   // has loaded so selecting the row exercises the direct GetWorkflow path.
   await expect(page.getByTestId(`graph-workflow-row-${workflow.id}`)).toBeVisible({ timeout: 10_000 })
@@ -1760,8 +1722,8 @@ test('graph review #18: opening a corrupt workflow surfaces the parse error', as
 
 test('graph review #19: embedded run-version editor adds loop entry and exit markers', async ({ page, request }) => {
   await page.setViewportSize({ width: 1280, height: 900 })
-  const workspace = await openGraphCanvas(page, request, 'embedded-loop')
-  await applyJsonConfig(page, failingShellConfig(workspace))
+  const agent = await openGraphCanvas(page, request, 'embedded-loop')
+  await applyJsonConfig(page, failingShellConfig(agent))
   await page.getByTestId('graph-name-input').fill(`e2e-embedded-loop-${Date.now()}`)
 
   const [startResp] = await Promise.all([
@@ -1776,7 +1738,7 @@ test('graph review #19: embedded run-version editor adds loop entry and exit mar
 
   // Open the Chat page for the Graph Job and use GraphRunProgress' embedded
   // run-version editor, not the full GraphWorkflowPage edit deep-link.
-  await page.goto(`/?workspaceId=${workspace.workspaceId}&jobId=${jobId}`)
+  await page.goto(`/?agentId=${agent.agentId}&jobId=${jobId}`)
   await expect(page.getByTestId('job-chat')).toHaveAttribute('data-job-mode', 'graph', { timeout: 10_000 })
   await expect(page.getByTestId('graph-run-progress')).toBeVisible({ timeout: 10_000 })
   await page.getByRole('button', { name: 'Edit' }).click()
@@ -1789,8 +1751,8 @@ test('graph review #19: embedded run-version editor adds loop entry and exit mar
 })
 
 test('graph review #20: completed run replay keeps workflow metadata read-only', async ({ page, request }) => {
-  const workspace = await openGraphCanvas(page, request, 'replay-readonly-meta')
-  await applyJsonConfig(page, linearShellConfig(workspace))
+  const agent = await openGraphCanvas(page, request, 'replay-readonly-meta')
+  await applyJsonConfig(page, linearShellConfig(agent))
   await page.getByTestId('graph-name-input').fill(`e2e-replay-readonly-${Date.now()}`)
 
   const [startResp] = await Promise.all([
@@ -1803,7 +1765,7 @@ test('graph review #20: completed run replay keeps workflow metadata read-only',
   const { status } = await waitForRunStatus(request, jobId, ['completed', 'failed', 'timedOut'])
   expect(status).toBe('completed')
 
-  await page.goto(`/?workspaceId=${workspace.workspaceId}&view=graph&graphEditJob=${jobId}`)
+  await page.goto(`/?agentId=${agent.agentId}&view=graph&graphEditJob=${jobId}`)
   await expect(page.getByTestId('graph-exit-run')).toBeVisible({ timeout: 10_000 })
   await expect(page.getByTestId('graph-name-input')).toBeDisabled()
   await expect(page.getByTestId('graph-description-input')).toBeDisabled()
@@ -1815,9 +1777,9 @@ test('graph review #20: completed run replay keeps workflow metadata read-only',
 // ---------------------------------------------------------------------------
 
 test('graph review #21: reopening a workflow avoids duplicate generated node and edge IDs', async ({ page, request }) => {
-  const workspace = await createGraphWorkspace(request, 'id-seed')
+  const agent = await createGraphAgent(request, 'id-seed')
   const name = `e2e-id-seed-${Date.now()}`
-  const workflow = await createWorkflow(request, workspace, name, {
+  const workflow = await createWorkflow(request, agent, name, {
     nodes: [
       { id: 'start', type: 'start', title: 'Start', layout: { x: 80, y: 160 } },
       { id: 'shell-1', type: 'shell', title: 'Existing shell', config: { script: 'echo existing' }, layout: { x: 320, y: 160 } },
@@ -1830,14 +1792,13 @@ test('graph review #21: reopening a workflow avoids duplicate generated node and
     variables: {},
     disabledVars: [],
     runConfig: { concurrencyLimit: 4 },
-    workspaceId: workspace.workspaceId,
-    workdir: workspace.workdir,
+    workdir: agent.workdir,
   })
 
   await page.addInitScript(() => {
     localStorage.setItem('quartet-language', 'en')
   })
-  await page.goto(`/?workspaceId=${workspace.workspaceId}&view=graph`)
+  await page.goto(`/?agentId=${agent.agentId}&view=graph`)
   await expect(page.getByTestId(`graph-workflow-row-${workflow.id}`)).toBeVisible({ timeout: 10_000 })
   await page.getByTestId(`graph-workflow-row-${workflow.id}`).click()
   await expect(page.getByTestId('graph-clean-badge')).toBeVisible({ timeout: 10_000 })
@@ -1859,53 +1820,53 @@ test('graph review #21: reopening a workflow avoids duplicate generated node and
 // ---------------------------------------------------------------------------
 
 test('graph review #22: run/start with deleted workflowId and config returns an error', async ({ request }) => {
-  const workspace = await createGraphWorkspace(request, 'stale-workflow-run')
-  const workflow = await createWorkflow(request, workspace, `e2e-stale-run-${Date.now()}`)
+  const agent = await createGraphAgent(request, 'stale-workflow-run')
+  const workflow = await createWorkflow(request, agent, `e2e-stale-run-${Date.now()}`)
 
   const del = await request.delete(`/api/v1/graph/workflow/${encodeURIComponent(workflow.id)}`, {
     headers: { ...AUTH_HEADERS, 'Content-Type': 'application/json' },
     data: { updatedAt: workflow.updatedAt },
   })
   expect(del.ok(), `delete failed: ${del.status()} ${await del.text()}`).toBeTruthy()
-  const before = await countGraphJobs(request, workspace.workspaceId)
+  const before = await countGraphJobs(request, agent.agentId)
 
   const start = await request.post('/api/v1/graph/run/start', {
     headers: { ...AUTH_HEADERS, 'Content-Type': 'application/json' },
     data: {
       workflowId: workflow.id,
-      workspaceId: workspace.workspaceId,
-      workdir: workspace.workdir,
-      config: linearShellConfig(workspace),
+      agentId: agent.agentId,
+      workdir: agent.workdir,
+      config: linearShellConfig(agent),
     },
   })
   expect(start.status(), `expected deleted workflow source to fail, got ${start.status()}: ${await start.text()}`).toBe(404)
   expect((await start.json()).msg).toContain('graph workflow not found')
-  expect(await countGraphJobs(request, workspace.workspaceId)).toBe(before)
+  expect(await countGraphJobs(request, agent.agentId)).toBe(before)
 })
 
 test('graph review #40: run/start with stale workflowUpdatedAt returns 409 and creates no Job', async ({ request }) => {
-  const workspace = await createGraphWorkspace(request, 'stale-workflow-run-token')
-  const workflow = await createWorkflow(request, workspace, `e2e-stale-run-token-${Date.now()}`)
+  const agent = await createGraphAgent(request, 'stale-workflow-run-token')
+  const workflow = await createWorkflow(request, agent, `e2e-stale-run-token-${Date.now()}`)
   const newer = await request.put(`/api/v1/graph/workflow/${encodeURIComponent(workflow.id)}`, {
     headers: { ...AUTH_HEADERS, 'Content-Type': 'application/json' },
-    data: { name: `${workflow.name}-newer`, config: updatedLinearConfig(workspace, 'echo newer'), updatedAt: workflow.updatedAt },
+    data: { name: `${workflow.name}-newer`, config: updatedLinearConfig(agent, 'echo newer'), updatedAt: workflow.updatedAt },
   })
   expect(newer.ok(), `workflow update failed: ${newer.status()} ${await newer.text()}`).toBeTruthy()
-  const before = await countGraphJobs(request, workspace.workspaceId)
+  const before = await countGraphJobs(request, agent.agentId)
 
   const start = await request.post('/api/v1/graph/run/start', {
     headers: { ...AUTH_HEADERS, 'Content-Type': 'application/json' },
     data: {
       workflowId: workflow.id,
       workflowUpdatedAt: workflow.updatedAt,
-      workspaceId: workspace.workspaceId,
-      workdir: workspace.workdir,
+      agentId: agent.agentId,
+      workdir: agent.workdir,
       config: workflow.config,
     },
   })
   expect(start.status(), `expected stale workflowUpdatedAt 409, got ${start.status()}: ${await start.text()}`).toBe(409)
   expect((await start.json()).msg).toContain('graph workflow has been modified')
-  expect(await countGraphJobs(request, workspace.workspaceId)).toBe(before)
+  expect(await countGraphJobs(request, agent.agentId)).toBe(before)
 })
 
 // ---------------------------------------------------------------------------
@@ -1913,10 +1874,10 @@ test('graph review #40: run/start with stale workflowUpdatedAt returns 409 and c
 // ---------------------------------------------------------------------------
 
 test('graph review #23: corrupted run metadata returns a full load error', async ({ request }) => {
-  const workspace = await createGraphWorkspace(request, 'corrupt-run')
+  const agent = await createGraphAgent(request, 'corrupt-run')
   const start = await request.post('/api/v1/graph/run/start', {
     headers: { ...AUTH_HEADERS, 'Content-Type': 'application/json' },
-    data: { workspaceId: workspace.workspaceId, workdir: workspace.workdir, config: linearShellConfig(workspace) },
+    data: { agentId: agent.agentId, workdir: agent.workdir, config: linearShellConfig(agent) },
   })
   expect(start.ok(), `run start failed: ${start.status()} ${await start.text()}`).toBeTruthy()
   const run = (await start.json()).run as { id: string; jobId: string }
@@ -1924,7 +1885,7 @@ test('graph review #23: corrupted run metadata returns a full load error', async
   await waitForRunStatus(request, run.jobId, ['completed', 'failed', 'timedOut'])
 
   const { localMemory } = await getE2ERunInfo()
-  const runFile = path.join(localMemory, 'quartet', 'data', 'workspaces', workspace.workspaceId, 'jobs', run.jobId, 'graph_run', 'run.json')
+  const runFile = path.join(localMemory, 'quartet', 'data', 'jobs', run.jobId, 'graph_run', 'run.json')
   await fs.writeFile(runFile, '{ broken run json', 'utf8')
 
   const status = await request.get(`/api/v1/job/${encodeURIComponent(run.jobId)}/graph-run`, { headers: AUTH_HEADERS })
@@ -1936,10 +1897,10 @@ test('graph review #23: corrupted run metadata returns a full load error', async
 })
 
 test('graph review #23b: corrupted event log surfaces through disk replay SSE error event', async ({ request }) => {
-  const workspace = await createGraphWorkspace(request, 'corrupt-events-replay')
+  const agent = await createGraphAgent(request, 'corrupt-events-replay')
   const start = await request.post('/api/v1/graph/run/start', {
     headers: { ...AUTH_HEADERS, 'Content-Type': 'application/json' },
-    data: { workspaceId: workspace.workspaceId, workdir: workspace.workdir, config: linearShellConfig(workspace) },
+    data: { agentId: agent.agentId, workdir: agent.workdir, config: linearShellConfig(agent) },
   })
   expect(start.ok(), `run start failed: ${start.status()} ${await start.text()}`).toBeTruthy()
   const run = (await start.json()).run as { id: string; jobId: string }
@@ -1947,7 +1908,7 @@ test('graph review #23b: corrupted event log surfaces through disk replay SSE er
   await waitForRunStatus(request, run.jobId, ['completed', 'failed', 'timedOut'])
 
   const runInfo = await getE2ERunInfo()
-  const eventsFile = path.join(runInfo.localMemory, 'quartet', 'data', 'workspaces', workspace.workspaceId, 'jobs', run.jobId, 'graph_run', 'events.jsonl')
+  const eventsFile = path.join(runInfo.localMemory, 'quartet', 'data', 'jobs', run.jobId, 'graph_run', 'events.jsonl')
   await fs.writeFile(eventsFile, '{"type":"log"\n', 'utf8')
 
   const replayPort = await findAvailableLoopbackPort()
@@ -1971,44 +1932,45 @@ test('graph review #23b: corrupted event log surfaces through disk replay SSE er
 })
 
 // ---------------------------------------------------------------------------
-// #24 — workflow workspaceId is normalized between record and config
+// #24 — importing an old binding preserves only the saved directory
 // ---------------------------------------------------------------------------
 
-test('graph review #24: workflow create/update normalizes record and config workspaceId', async ({ request }) => {
-  const workspaceA = await createGraphWorkspace(request, 'workspace-norm-a')
-  const workspaceB = await createGraphWorkspace(request, 'workspace-norm-b')
-  const cfgA = linearShellConfig(workspaceA)
-  cfgA.workspaceId = workspaceB.workspaceId
-  cfgA.workdir = workspaceB.workdir
-
+test('graph review #24: workflow create and update discard old Agent bindings', async ({ request }) => {
+  const first = await createGraphAgent(request, 'old-binding-a')
+  const second = await createGraphAgent(request, 'old-binding-b')
   const created = await request.post('/api/v1/graph/workflow', {
     headers: { ...AUTH_HEADERS, 'Content-Type': 'application/json' },
-    data: { name: `e2e-workspace-norm-${Date.now()}`, workspaceId: workspaceA.workspaceId, config: cfgA },
+    data: {
+      name: 'global-workflow',
+      agentId: first.agentId,
+      config: { ...linearShellConfig(second), agentId: second.agentId },
+    },
   })
-  expect(created.ok(), `workflow create failed: ${created.status()} ${await created.text()}`).toBeTruthy()
-  const workflow = (await created.json()).workflow as { id: string; updatedAt: string; workspaceId: string; config: GraphConfig }
-  expect(workflow.workspaceId).toBe(workspaceA.workspaceId)
-  expect(workflow.config.workspaceId).toBe(workspaceA.workspaceId)
+  expect(created.ok(), await created.text()).toBeTruthy()
+  const workflow = (await created.json()).workflow as { id: string; updatedAt: string; config: GraphConfig }
+  expect(workflow).not.toHaveProperty('agentId')
+  expect(workflow.config).not.toHaveProperty('agentId')
+  expect(workflow.config.workdir).toBe(second.workdir)
 
-  const cfgB = linearShellConfig(workspaceA)
-  cfgB.workspaceId = workspaceB.workspaceId
-  cfgB.workdir = workspaceB.workdir
-  const updated = await request.put(`/api/v1/graph/workflow/${encodeURIComponent(workflow.id)}`, {
+  const updated = await request.put('/api/v1/graph/workflow/' + encodeURIComponent(workflow.id), {
     headers: { ...AUTH_HEADERS, 'Content-Type': 'application/json' },
-    data: { name: 'e2e-workspace-norm-updated', workspaceId: workspaceB.workspaceId, config: cfgB, updatedAt: workflow.updatedAt },
+    data: {
+      agentId: second.agentId,
+      config: { ...linearShellConfig(first), agentId: second.agentId },
+      updatedAt: workflow.updatedAt,
+    },
   })
-  expect(updated.ok(), `workflow update failed: ${updated.status()} ${await updated.text()}`).toBeTruthy()
-  const after = (await updated.json()).workflow as { workspaceId: string; config: GraphConfig }
-  expect(after.workspaceId).toBe(workspaceB.workspaceId)
-  expect(after.config.workspaceId).toBe(workspaceB.workspaceId)
+  expect(updated.ok(), await updated.text()).toBeTruthy()
+  const after = (await updated.json()).workflow
+  expect(after).not.toHaveProperty('agentId')
+  expect(after.config).not.toHaveProperty('agentId')
+  expect(after.config.workdir).toBe(first.workdir)
 
-  // The list is global; locate the workflow and confirm its recorded workspace
-  // was normalized to B by the update.
   const list = await request.get('/api/v1/graph/workflow/list', { headers: AUTH_HEADERS })
-  expect(list.ok(), `workflow list failed: ${list.status()} ${await list.text()}`).toBeTruthy()
+  expect(list.ok(), await list.text()).toBeTruthy()
   const summary = ((await list.json()).workflows ?? []).find((wf: { id?: string }) => wf.id === workflow.id)
-  expect(summary, 'workflow not found in global list').toBeTruthy()
-  expect(summary.workspaceId).toBe(workspaceB.workspaceId)
+  expect(summary).toBeTruthy()
+  expect(summary).not.toHaveProperty('agentId')
 })
 
 // ---------------------------------------------------------------------------
@@ -2017,8 +1979,8 @@ test('graph review #24: workflow create/update normalizes record and config work
 
 test('graph review #25: embedded editor handles loop nesting, deletion cascade, and live condition vars', async ({ page, request }) => {
   await page.setViewportSize({ width: 1280, height: 900 })
-  const workspace = await openGraphCanvas(page, request, 'embedded-loop-nesting')
-  await applyJsonConfig(page, loopShellConfig(workspace))
+  const agent = await openGraphCanvas(page, request, 'embedded-loop-nesting')
+  await applyJsonConfig(page, loopShellConfig(agent))
   await page.getByTestId('graph-name-input').fill(`e2e-embedded-nesting-${Date.now()}`)
 
   const [startResp] = await Promise.all([
@@ -2030,7 +1992,7 @@ test('graph review #25: embedded editor handles loop nesting, deletion cascade, 
   expect(jobId).toMatch(/^job-/)
   await waitForRunStatus(request, jobId, ['completed', 'failed', 'timedOut'])
 
-  await page.goto(`/?workspaceId=${workspace.workspaceId}&jobId=${jobId}`)
+  await page.goto(`/?agentId=${agent.agentId}&jobId=${jobId}`)
   await expect(page.getByTestId('job-chat')).toHaveAttribute('data-job-mode', 'graph', { timeout: 10_000 })
   await expect(page.getByTestId('graph-run-progress')).toBeVisible({ timeout: 10_000 })
   await page.getByRole('button', { name: 'Edit' }).click()
@@ -2064,39 +2026,41 @@ test('graph review #25: embedded editor handles loop nesting, deletion cascade, 
 })
 
 // ---------------------------------------------------------------------------
-// #26 — workflowId-only run/start resolves workflow workspace before Job create
+// #26 — an unassigned launch uses the main Agent
 // ---------------------------------------------------------------------------
 
-test('graph review #26: workflowId-only run/start creates the Job in the workflow workspace', async ({ request }) => {
-  const workspace = await createGraphWorkspace(request, 'workflow-id-only')
-  const workflow = await createWorkflow(request, workspace, `e2e-workflow-id-only-${Date.now()}`)
-  const beforeDefault = await countGraphJobs(request, 'ws-1')
-  const beforeWorkflow = await countGraphJobs(request, workspace.workspaceId)
+test('graph review #26: workflowId-only run/start uses the main Agent', async ({ request }) => {
+  const response = await request.get('/api/v1/agent/list', { headers: AUTH_HEADERS })
+  expect(response.ok(), await response.text()).toBeTruthy()
+  const main = (await response.json()).agents.find((agent: { isMain: boolean }) => agent.isMain)
+  expect(main).toBeTruthy()
+  const agent = { agentId: main.id, workdir: main.workdir }
+  const workflow = await createWorkflow(request, agent, 'e2e-workflow-main-' + Date.now())
+  const before = await countGraphJobs(request, main.id)
 
   const start = await request.post('/api/v1/graph/run/start', {
     headers: { ...AUTH_HEADERS, 'Content-Type': 'application/json' },
     data: { workflowId: workflow.id },
   })
-  expect(start.ok(), `run start failed: ${start.status()} ${await start.text()}`).toBeTruthy()
+  expect(start.ok(), await start.text()).toBeTruthy()
   const run = (await start.json()).run as {
     jobId: string
     workflowId: string
-    workspaceId: string
+    agentId: string
     currentVersion: number
     versions?: Array<{ version: number; config: GraphConfig }>
     baseSnapshot?: { config?: GraphConfig }
   }
   expect(run.workflowId).toBe(workflow.id)
-  expect(run.workspaceId).toBe(workspace.workspaceId)
+  expect(run.agentId).toBe(main.id)
+  expect(run).not.toHaveProperty('agentId')
   const effectiveConfig =
     run.versions?.find((version) => version.version === run.currentVersion)?.config ??
     run.baseSnapshot?.config
-  expect(effectiveConfig?.workspaceId).toBe(workspace.workspaceId)
-  expect(effectiveConfig?.workdir).toBe(workspace.workdir)
+  expect(effectiveConfig?.workdir).toBe(main.workdir)
 
   await waitForRunStatus(request, run.jobId, ['completed', 'failed', 'timedOut'])
-  expect(await countGraphJobs(request, workspace.workspaceId)).toBe(beforeWorkflow + 1)
-  expect(await countGraphJobs(request, 'ws-1')).toBe(beforeDefault)
+  expect(await countGraphJobs(request, main.id)).toBe(before + 1)
 })
 
 // ---------------------------------------------------------------------------
@@ -2104,13 +2068,13 @@ test('graph review #26: workflowId-only run/start creates the Job in the workflo
 // ---------------------------------------------------------------------------
 
 test('graph review #27: delete confirmation cannot submit duplicate DELETE requests', async ({ page, request }) => {
-  const workspace = await openGraphCanvas(page, request, 'delete-inflight')
+  const agent = await openGraphCanvas(page, request, 'delete-inflight')
   const name = `e2e-delete-inflight-${Date.now()}`
   await page.getByTestId('graph-name-input').fill(name)
   await page.getByTestId('graph-save').click()
   await expect(page.getByTestId('graph-clean-badge')).toBeVisible({ timeout: 10_000 })
-  const workflow = await createWorkflow(request, workspace, `e2e-delete-control-${Date.now()}`)
-  await page.goto(`/?workspaceId=${workspace.workspaceId}&view=graph`)
+  const workflow = await createWorkflow(request, agent, `e2e-delete-control-${Date.now()}`)
+  await page.goto(`/?agentId=${agent.agentId}&view=graph`)
   await expect(page.getByTestId(`graph-workflow-row-${workflow.id}`)).toBeVisible({ timeout: 10_000 })
   await page.getByTestId(`graph-workflow-row-${workflow.id}`).click()
   await expect(page.getByTestId('graph-clean-badge')).toBeVisible({ timeout: 10_000 })
@@ -2137,8 +2101,8 @@ test('graph review #27: delete confirmation cannot submit duplicate DELETE reque
 })
 
 test('graph review #61: deleting an already-deleted workflow no longer returns success', async ({ request }) => {
-  const workspace = await createGraphWorkspace(request, 'delete-already-deleted')
-  const workflow = await createWorkflow(request, workspace, `e2e-delete-already-${Date.now()}`)
+  const agent = await createGraphAgent(request, 'delete-already-deleted')
+  const workflow = await createWorkflow(request, agent, `e2e-delete-already-${Date.now()}`)
 
   const first = await request.delete(`/api/v1/graph/workflow/${encodeURIComponent(workflow.id)}`, {
     headers: { ...AUTH_HEADERS, 'Content-Type': 'application/json' },
@@ -2158,7 +2122,7 @@ test('graph review #61: deleting an already-deleted workflow no longer returns s
 // ---------------------------------------------------------------------------
 
 test('graph review #28: workflow and inspector fields have accessible names', async ({ page, request }) => {
-  const workspace = await openGraphCanvas(page, request, 'a11y-names')
+  const agent = await openGraphCanvas(page, request, 'a11y-names')
   await page.addStyleTag({ content: '.graph-minimap { display: none !important; }' })
 
   await expect(page.getByRole('textbox', { name: 'Workflow name' })).toBeVisible()
@@ -2174,7 +2138,7 @@ test('graph review #28: workflow and inspector fields have accessible names', as
   await expect(page.getByRole('textbox', { name: 'Output variable declaration (optional, comma-separated)' })).toBeVisible()
   await expect(page.getByRole('spinbutton', { name: 'Node-level timeout' })).toBeVisible()
 
-  await applyJsonConfig(page, branchingShellConfig(workspace))
+  await applyJsonConfig(page, branchingShellConfig(agent))
   await page.getByTestId('graph-node-gate').click()
   await expect(page.getByRole('combobox', { name: 'Left variable' })).toBeVisible()
   await expect(page.getByRole('combobox', { name: 'Comparison operator' })).toBeVisible()
@@ -2192,8 +2156,8 @@ test('graph review #28: workflow and inspector fields have accessible names', as
 // ---------------------------------------------------------------------------
 
 test('graph review #29: workflow list date includes year for older workflow', async ({ page, request }) => {
-  const workspace = await createGraphWorkspace(request, 'date-year')
-  const workflow = await createWorkflow(request, workspace, `e2e-date-year-${Date.now()}`)
+  const agent = await createGraphAgent(request, 'date-year')
+  const workflow = await createWorkflow(request, agent, `e2e-date-year-${Date.now()}`)
   const { localMemory } = await getE2ERunInfo()
   const workflowFile = path.join(localMemory, 'quartet', 'config', 'graph-workflows', `${workflow.id}.json`)
   const raw = JSON.parse(await fs.readFile(workflowFile, 'utf8')) as { updatedAt: string }
@@ -2203,7 +2167,7 @@ test('graph review #29: workflow list date includes year for older workflow', as
   await page.addInitScript(() => {
     localStorage.setItem('quartet-language', 'en')
   })
-  await page.goto(`/?workspaceId=${workspace.workspaceId}&view=graph`)
+  await page.goto(`/?agentId=${agent.agentId}&view=graph`)
   await expect(page.getByTestId(`graph-workflow-row-${workflow.id}`)).toBeVisible({ timeout: 10_000 })
   await expect(page.getByTestId(`graph-workflow-row-${workflow.id}`).locator('.graph-workflow-row-date')).toContainText('2024')
 })
@@ -2226,8 +2190,8 @@ test('graph review #30: E2E GOTMPDIR is outside the retained test-results run di
 // ---------------------------------------------------------------------------
 
 test('graph review #31: parentId pointing to a ghost or non-loop node is rejected', async ({ request }) => {
-  const workspace = await createGraphWorkspace(request, 'parent-scope')
-  const base = linearShellConfig(workspace)
+  const agent = await createGraphAgent(request, 'parent-scope')
+  const base = linearShellConfig(agent)
 
   const ghostScope: GraphConfig = {
     ...base,
@@ -2279,11 +2243,11 @@ test('graph review #31: parentId pointing to a ghost or non-loop node is rejecte
 // ---------------------------------------------------------------------------
 
 test('graph review #32: completed GraphRun rejects run-version update with 409', async ({ request }) => {
-  const workspace = await createGraphWorkspace(request, 'completed-version')
-  const config = linearShellConfig(workspace)
+  const agent = await createGraphAgent(request, 'completed-version')
+  const config = linearShellConfig(agent)
   const start = await request.post('/api/v1/graph/run/start', {
     headers: { ...AUTH_HEADERS, 'Content-Type': 'application/json' },
-    data: { workspaceId: workspace.workspaceId, workdir: workspace.workdir, config },
+    data: { agentId: agent.agentId, workdir: agent.workdir, config },
   })
   expect(start.ok(), `run start failed: ${start.status()} ${await start.text()}`).toBeTruthy()
   const run = (await start.json()).run as { jobId: string; currentVersion: number }
@@ -2293,7 +2257,7 @@ test('graph review #32: completed GraphRun rejects run-version update with 409',
 
   const edit = await request.put(`/api/v1/job/${encodeURIComponent(run.jobId)}/graph-run/version`, {
     headers: { ...AUTH_HEADERS, 'Content-Type': 'application/json' },
-    data: { config: updatedLinearConfig(workspace, 'echo should-not-append') },
+    data: { config: updatedLinearConfig(agent, 'echo should-not-append') },
   })
   expect(edit.status(), `expected completed run version edit 409, got ${edit.status()}: ${await edit.text()}`).toBe(409)
   expect((await edit.json()).msg).toContain('graph run cannot be edited')
@@ -2306,8 +2270,8 @@ test('graph review #32: completed GraphRun rejects run-version update with 409',
 })
 
 test('graph review #63: unchanged failed-run version save does not append duplicate versions', async ({ page, request }) => {
-  const workspace = await openGraphCanvas(page, request, 'run-version-noop')
-  await applyJsonConfig(page, failingShellConfig(workspace))
+  const agent = await openGraphCanvas(page, request, 'run-version-noop')
+  await applyJsonConfig(page, failingShellConfig(agent))
   await page.getByTestId('graph-name-input').fill(`e2e-run-version-noop-${Date.now()}`)
 
   const [startResp] = await Promise.all([
@@ -2328,7 +2292,7 @@ test('graph review #63: unchanged failed-run version save does not append duplic
     baseSnapshot?: { config?: GraphConfig }
   }
 
-  await page.goto(`/?workspaceId=${workspace.workspaceId}&view=graph&graphEditJob=${jobId}`)
+  await page.goto(`/?agentId=${agent.agentId}&view=graph&graphEditJob=${jobId}`)
   await expect(page.getByTestId('graph-run-editing-badge')).toBeVisible({ timeout: 10_000 })
   await expect(page.getByTestId('graph-save-run-version')).toBeDisabled()
 
@@ -2354,25 +2318,25 @@ test('graph review #63: unchanged failed-run version save does not append duplic
 // ---------------------------------------------------------------------------
 
 test('graph review #33: refreshed list version cannot delete a stale open workflow', async ({ page, request }) => {
-  const workspace = await createGraphWorkspace(request, 'delete-open-token')
+  const agent = await createGraphAgent(request, 'delete-open-token')
   const name = `e2e-delete-open-token-${Date.now()}`
-  const original = await createWorkflow(request, workspace, name)
+  const original = await createWorkflow(request, agent, name)
 
   await page.addInitScript(() => {
     localStorage.setItem('quartet-language', 'en')
   })
-  await page.goto(`/?workspaceId=${workspace.workspaceId}&view=graph`)
+  await page.goto(`/?agentId=${agent.agentId}&view=graph`)
   await expect(page.getByTestId(`graph-workflow-row-${original.id}`)).toBeVisible({ timeout: 10_000 })
   await page.getByTestId(`graph-workflow-row-${original.id}`).click()
   await expect(page.getByTestId('graph-clean-badge')).toBeVisible({ timeout: 10_000 })
 
   const external = await request.put(`/api/v1/graph/workflow/${encodeURIComponent(original.id)}`, {
     headers: { ...AUTH_HEADERS, 'Content-Type': 'application/json' },
-    data: { name: `${name}-external`, config: updatedLinearConfig(workspace, 'echo external-delete'), updatedAt: original.updatedAt },
+    data: { name: `${name}-external`, config: updatedLinearConfig(agent, 'echo external-delete'), updatedAt: original.updatedAt },
   })
   expect(external.ok(), `external update failed: ${external.status()} ${await external.text()}`).toBeTruthy()
 
-  await page.getByTitle('Refresh').click()
+  await page.getByRole('button', { name: 'Refresh', exact: true }).click()
   await expect(page.locator('.graph-workflow-row-title', { hasText: `${name}-external` })).toBeVisible({ timeout: 10_000 })
 
   await page.getByRole('button', { name: /^Delete$/ }).click()
@@ -2419,8 +2383,8 @@ test('graph review #34: create/save/delete success messages survive workflow lis
 
 test('graph review #35: embedded edit shows clickable validation errors and guards dirty cancel', async ({ page, request }) => {
   await page.setViewportSize({ width: 1280, height: 900 })
-  const workspace = await openGraphCanvas(page, request, 'embedded-validation-dirty')
-  await applyJsonConfig(page, failingShellConfig(workspace))
+  const agent = await openGraphCanvas(page, request, 'embedded-validation-dirty')
+  await applyJsonConfig(page, failingShellConfig(agent))
   await page.getByTestId('graph-name-input').fill(`e2e-embedded-validation-${Date.now()}`)
 
   const [startResp] = await Promise.all([
@@ -2433,7 +2397,7 @@ test('graph review #35: embedded edit shows clickable validation errors and guar
   const { status } = await waitForRunStatus(request, jobId, ['failed', 'completed', 'timedOut'])
   expect(status).toBe('failed')
 
-  await page.goto(`/?workspaceId=${workspace.workspaceId}&jobId=${jobId}`)
+  await page.goto(`/?agentId=${agent.agentId}&jobId=${jobId}`)
   await expect(page.getByTestId('job-chat')).toHaveAttribute('data-job-mode', 'graph', { timeout: 10_000 })
   await expect(page.getByTestId('graph-run-progress')).toBeVisible({ timeout: 10_000 })
   await page.getByRole('button', { name: 'Edit' }).click()
@@ -2471,12 +2435,12 @@ test('graph review #35: embedded edit shows clickable validation errors and guar
 // ---------------------------------------------------------------------------
 
 test('graph review #36: browser Back is guarded when Graph has unsaved changes', async ({ page, request }) => {
-  const workspace = await openGraphCanvas(page, request, 'browser-back-guard')
+  const agent = await openGraphCanvas(page, request, 'browser-back-guard')
   await page.getByTestId('graph-name-input').fill(`e2e-browser-back-${Date.now()}`)
-  await page.evaluate((workspaceId) => {
-    window.history.pushState({}, '', `/?workspaceId=${workspaceId}`)
-    window.history.pushState({}, '', `/?workspaceId=${workspaceId}&view=graph`)
-  }, workspace.workspaceId)
+  await page.evaluate((agentId) => {
+    window.history.pushState({}, '', `/?agentId=${agentId}`)
+    window.history.pushState({}, '', `/?agentId=${agentId}&view=graph`)
+  }, agent.agentId)
 
   let dialogSeen = false
   page.once('dialog', (d) => {
@@ -2486,6 +2450,7 @@ test('graph review #36: browser Back is guarded when Graph has unsaved changes',
   await page.evaluate(() => window.history.back())
   await expect.poll(() => dialogSeen).toBe(true)
   await expect(page).toHaveURL(/view=graph/)
+  await expect(page).toHaveURL(new RegExp(`agentId=${agent.agentId}`))
   await expect(page.getByTestId('graph-name-input')).toHaveValue(/e2e-browser-back-/)
   await expect(page.getByTestId('graph-dirty-badge')).toBeVisible()
 
@@ -2493,7 +2458,7 @@ test('graph review #36: browser Back is guarded when Graph has unsaved changes',
   await page.evaluate(() => window.history.back())
   await expect(page).not.toHaveURL(/view=graph/)
   await expect(page.getByTestId('graph-node-start')).toHaveCount(0)
-  expect(workspace.workspaceId).toMatch(/^ws-/)
+  expect(agent.agentId).toMatch(/^agent-/)
 })
 
 // ---------------------------------------------------------------------------
@@ -2501,9 +2466,9 @@ test('graph review #36: browser Back is guarded when Graph has unsaved changes',
 // ---------------------------------------------------------------------------
 
 test('graph review #37: embedded run-version editor edits global variables and locks run config', async ({ page, request }) => {
-  const workspace = await openGraphCanvas(page, request, 'embedded-global-lock')
-  const config = failingShellConfig(workspace)
-  config.variables = { Code: workspace.workdir, custom: 'value' }
+  const agent = await openGraphCanvas(page, request, 'embedded-global-lock')
+  const config = failingShellConfig(agent)
+  config.variables = { Code: agent.workdir, custom: 'value' }
   config.runConfig = { concurrencyLimit: 3, defaultNodeTimeoutSec: 12 }
   await applyJsonConfig(page, config)
   await page.getByTestId('graph-name-input').fill(`e2e-embedded-global-lock-${Date.now()}`)
@@ -2518,7 +2483,7 @@ test('graph review #37: embedded run-version editor edits global variables and l
   const { status } = await waitForRunStatus(request, jobId, ['failed', 'completed', 'timedOut'])
   expect(status).toBe('failed')
 
-  await page.goto(`/?workspaceId=${workspace.workspaceId}&jobId=${jobId}`)
+  await page.goto(`/?agentId=${agent.agentId}&jobId=${jobId}`)
   await expect(page.getByTestId('job-chat')).toHaveAttribute('data-job-mode', 'graph', { timeout: 10_000 })
   await expect(page.getByTestId('graph-run-progress')).toBeVisible({ timeout: 10_000 })
   await page.getByRole('button', { name: 'Edit' }).click()
@@ -2549,10 +2514,10 @@ test('graph review #37: embedded run-version editor edits global variables and l
 // ---------------------------------------------------------------------------
 
 test('graph review #38: corrupted run metadata returns full load errors for version, resume, and delete', async ({ request }) => {
-  const workspace = await createGraphWorkspace(request, 'corrupt-run-control')
+  const agent = await createGraphAgent(request, 'corrupt-run-control')
   const start = await request.post('/api/v1/graph/run/start', {
     headers: { ...AUTH_HEADERS, 'Content-Type': 'application/json' },
-    data: { workspaceId: workspace.workspaceId, workdir: workspace.workdir, config: failingShellConfig(workspace) },
+    data: { agentId: agent.agentId, workdir: agent.workdir, config: failingShellConfig(agent) },
   })
   expect(start.ok(), `run start failed: ${start.status()} ${await start.text()}`).toBeTruthy()
   const run = (await start.json()).run as { jobId: string; id: string }
@@ -2560,12 +2525,12 @@ test('graph review #38: corrupted run metadata returns full load errors for vers
   await waitForRunStatus(request, run.jobId, ['failed', 'completed', 'timedOut'])
 
   const { localMemory } = await getE2ERunInfo()
-  const runFile = path.join(localMemory, 'quartet', 'data', 'workspaces', workspace.workspaceId, 'jobs', run.jobId, 'graph_run', 'run.json')
+  const runFile = path.join(localMemory, 'quartet', 'data', 'jobs', run.jobId, 'graph_run', 'run.json')
   await fs.writeFile(runFile, '{ broken run json', 'utf8')
 
   const version = await request.put(`/api/v1/job/${encodeURIComponent(run.jobId)}/graph-run/version`, {
     headers: { ...AUTH_HEADERS, 'Content-Type': 'application/json' },
-    data: { config: updatedLinearConfig(workspace, 'echo repaired') },
+    data: { config: updatedLinearConfig(agent, 'echo repaired') },
   })
   expect(version.status(), `expected corrupt version update 500, got ${version.status()}: ${await version.text()}`).toBe(500)
   const versionMsg = (await version.json()).msg as string
@@ -2592,8 +2557,8 @@ test('graph review #38: corrupted run metadata returns full load errors for vers
 })
 
 test('graph review #49: schedule modal displays full save and trigger errors', async ({ page, request }) => {
-  const workspace = await createGraphWorkspace(request, 'schedule-full-errors')
-  const workflow = await createWorkflow(request, workspace, `e2e-schedule-errors-${Date.now()}`)
+  const agent = await createGraphAgent(request, 'schedule-full-errors')
+  const workflow = await createWorkflow(request, agent, `e2e-schedule-errors-${Date.now()}`)
 
   await page.addInitScript(() => {
     localStorage.setItem('quartet-language', 'en')
@@ -2606,7 +2571,7 @@ test('graph review #49: schedule modal displays full save and trigger errors', a
       body: 'plain schedule create failure: keep this exact text',
     })
   })
-  await page.goto(`/?workspaceId=${workspace.workspaceId}`)
+  await page.goto(`/?agentId=${agent.agentId}`)
   await expect(page.getByTestId('home-page')).toBeVisible({ timeout: 10_000 })
   await page.getByRole('button', { name: 'Timer management' }).click()
   await page.getByRole('button', { name: 'New timer' }).click()
@@ -2630,13 +2595,13 @@ test('graph review #49: schedule modal displays full save and trigger errors', a
       maxConcurrent: 1,
       timeout: 0,
       graphWorkflowId: workflow.id,
-      workspaceId: workspace.workspaceId,
+      agentId: agent.agentId,
     },
   })
   expect(createSchedule.ok(), `schedule create failed: ${createSchedule.status()} ${await createSchedule.text()}`).toBeTruthy()
   const schedule = (await createSchedule.json()).schedule as { id: string; name: string }
 
-  await page.goto(`/?workspaceId=${workspace.workspaceId}&view=timers`)
+  await page.goto(`/?agentId=${agent.agentId}&view=timers`)
   const plan = page.getByRole('button', { name: schedule.name })
   await expect(plan).toBeVisible({ timeout: 10_000 })
   await plan.click()
@@ -2652,8 +2617,8 @@ test('graph review #49: schedule modal displays full save and trigger errors', a
 })
 
 test('graph review #49b: schedule Trigger Now is disabled while the request is pending', async ({ page, request }) => {
-  const workspace = await createGraphWorkspace(request, 'schedule-trigger-pending')
-  const workflow = await createWorkflow(request, workspace, `e2e-schedule-pending-${Date.now()}`)
+  const agent = await createGraphAgent(request, 'schedule-trigger-pending')
+  const workflow = await createWorkflow(request, agent, `e2e-schedule-pending-${Date.now()}`)
   const createSchedule = await request.post('/api/v1/schedule/create', {
     headers: { ...AUTH_HEADERS, 'Content-Type': 'application/json' },
     data: {
@@ -2663,7 +2628,7 @@ test('graph review #49b: schedule Trigger Now is disabled while the request is p
       maxConcurrent: 1,
       timeout: 0,
       graphWorkflowId: workflow.id,
-      workspaceId: workspace.workspaceId,
+      agentId: agent.agentId,
     },
   })
   expect(createSchedule.ok(), `schedule create failed: ${createSchedule.status()} ${await createSchedule.text()}`).toBeTruthy()
@@ -2685,7 +2650,7 @@ test('graph review #49b: schedule Trigger Now is disabled while the request is p
     })
   })
 
-  await page.goto(`/?workspaceId=${workspace.workspaceId}&view=timers`)
+  await page.goto(`/?agentId=${agent.agentId}&view=timers`)
   const plan = page.getByRole('button', { name: schedule.name })
   await expect(plan).toBeVisible({ timeout: 10_000 })
   await plan.click()
@@ -2703,16 +2668,16 @@ test('graph review #49b: schedule Trigger Now is disabled while the request is p
 })
 
 test('graph review #62: workflow list returns summary fields without full graph config', async ({ request }) => {
-  const workspace = await createGraphWorkspace(request, 'workflow-list-summary')
+  const agent = await createGraphAgent(request, 'workflow-list-summary')
   const name = `e2e-workflow-list-summary-${Date.now()}`
-  const cfg = linearShellConfig(workspace)
+  const cfg = linearShellConfig(agent)
   const shell = cfg.nodes.find((node) => node.id === 'shell') as { config?: { script?: string } } | undefined
   expect(shell).toBeTruthy()
   shell!.config = { ...(shell!.config ?? {}), script: `echo ${'large-prompt-marker-'.repeat(200)}` }
 
   const created = await request.post('/api/v1/graph/workflow', {
     headers: { ...AUTH_HEADERS, 'Content-Type': 'application/json' },
-    data: { name, workspaceId: workspace.workspaceId, config: cfg },
+    data: { name, config: cfg },
   })
   expect(created.ok(), `workflow create failed: ${created.status()} ${await created.text()}`).toBeTruthy()
   const workflow = (await created.json()).workflow as { id: string }
@@ -2725,11 +2690,11 @@ test('graph review #62: workflow list returns summary fields without full graph 
   expect(summary).toMatchObject({
     id: workflow.id,
     name,
-    workspaceId: workspace.workspaceId,
     nodeCount: cfg.nodes.length,
     edgeCount: cfg.edges.length,
   })
   expect(summary.config).toBeUndefined()
+  expect(summary).not.toHaveProperty('agentId')
   expect(JSON.stringify(summary)).not.toContain('large-prompt-marker')
 
   const detail = await request.get(`/api/v1/graph/workflow/${encodeURIComponent(workflow.id)}`, { headers: AUTH_HEADERS })

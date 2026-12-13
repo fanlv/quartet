@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { changeAPNSKey, loadAPNSSettings, testAPNSKey, uploadAPNSKey } from '../../api/apns';
 import type { APNSDeviceRegistration, APNSKeyMetadata, APNSKeyStatus, APNSSettingsStatus } from '../../api/apns';
-import { TimerDialog } from '../TimerDialog';
+import { FormDialog } from '../FormDialog';
 import './APNSSettings.css';
 
 const copy = 'settings.apns';
@@ -183,7 +183,7 @@ export function APNSSettings() {
       </div>}
       {status?.keys.length ? <a className="apns-apple-link" href="https://developer.apple.com/account/resources/authkeys/list"
         target="_blank" rel="noreferrer">{t(`${copy}.revokeAtApple`)}</a> : null}
-      {upload && <TimerDialog title={t(`${copy}.upload`)} busy={busy} onClose={closeDialog}
+      {upload && <FormDialog title={t(`${copy}.upload`)} busy={busy} onClose={closeDialog}
         onSubmit={event => {
           event.preventDefault();
           const { file, metadata } = upload;
@@ -199,35 +199,35 @@ export function APNSSettings() {
           </button>
         </>}>
         {visibleError}
-        <div className="timer-fields apns-upload-fields">
+        <div className="form-fields apns-upload-fields">
           <label className="apns-file-field">{t(`${copy}.file`)}
-            <input className="timer-control" type="file" accept=".p8" required disabled={busy}
+            <input className="form-control" type="file" accept=".p8" required disabled={busy}
               onChange={event => selectKeyFile(event.target.files?.[0])} />
           </label>
           <label>{t(`${copy}.teamId`)}
-            <input className="timer-control" required pattern="[A-Z0-9]{10}" maxLength={10} spellCheck={false}
+            <input className="form-control" required pattern="[A-Z0-9]{10}" maxLength={10} spellCheck={false}
               disabled={busy} value={upload.metadata.teamId}
               onChange={event => updateMetadata({ teamId: event.target.value.toUpperCase() })} />
           </label>
           <label>{t(`${copy}.keyId`)}
-            <input className="timer-control" required pattern="[A-Z0-9]{10}" maxLength={10} spellCheck={false}
+            <input className="form-control" required pattern="[A-Z0-9]{10}" maxLength={10} spellCheck={false}
               disabled={busy} value={upload.metadata.keyId}
               onChange={event => updateMetadata({ keyId: event.target.value.toUpperCase() })} />
           </label>
           <label>{t(`${copy}.bundleId`)}
-            <input className="timer-control" required spellCheck={false} disabled={busy} value={upload.metadata.bundleId}
+            <input className="form-control" required spellCheck={false} disabled={busy} value={upload.metadata.bundleId}
               onChange={event => updateMetadata({ bundleId: event.target.value })} />
           </label>
           <label>{t(`${copy}.environment`)}
-            <select className="timer-control" disabled={busy} value={upload.metadata.environment}
+            <select className="form-control" disabled={busy} value={upload.metadata.environment}
               onChange={event => updateMetadata({ environment: event.target.value === 'production' ? 'production' : 'development' })}>
               <option value="development">{t(`${copy}.development`)}</option>
               <option value="production">{t(`${copy}.production`)}</option>
             </select>
           </label>
         </div>
-      </TimerDialog>}
-      {deletion && <TimerDialog title={t(`${copy}.${deletion.external ? 'removeConfiguration' : 'deleteKey'}`)}
+      </FormDialog>}
+      {deletion && <FormDialog title={t(`${copy}.${deletion.external ? 'removeConfiguration' : 'deleteKey'}`)}
         busy={busy} compact onClose={closeDialog}
         onSubmit={event => { event.preventDefault(); changeKey(deletion.keyId, 'delete'); }}
         actions={<>
@@ -237,12 +237,12 @@ export function APNSSettings() {
           </button>
         </>}>
         {visibleError}
-        <p className="timer-dialog-message">{t(`${copy}.${deletion.external ? 'removeConfirm' : 'deleteConfirm'}`, { keyId: deletion.keyId })}</p>
-        {deletion.enabled && <p className="timer-dialog-message">{t(`${copy}.deleteActive`)}</p>}
-        {!deletion.external && <p className="timer-dialog-message">{t(`${copy}.backupReminder`)}</p>}
+        <p className="form-dialog-message">{t(`${copy}.${deletion.external ? 'removeConfirm' : 'deleteConfirm'}`, { keyId: deletion.keyId })}</p>
+        {deletion.enabled && <p className="form-dialog-message">{t(`${copy}.deleteActive`)}</p>}
+        {!deletion.external && <p className="form-dialog-message">{t(`${copy}.backupReminder`)}</p>}
         <a className="apns-apple-link" href="https://developer.apple.com/account/resources/authkeys/list"
           target="_blank" rel="noreferrer">{t(`${copy}.revokeAtApple`)}</a>
-      </TimerDialog>}
+      </FormDialog>}
     </section>
   );
 }

@@ -25,7 +25,6 @@ type GraphConfig = {
   variables?: Record<string, string>
   disabledVars?: string[]
   runConfig?: Record<string, unknown>
-  workspaceId?: string
   workdir?: string
   canvas?: Record<string, unknown>
 }
@@ -35,8 +34,8 @@ type GraphWorkflowSummary = {
   name: string
 }
 
-type GraphWorkspace = {
-  workspaceId: string
+type GraphAgent = {
+  agentId: string
   workdir: string
 }
 
@@ -51,23 +50,23 @@ async function getE2ERunInfo(): Promise<E2ERunInfo> {
   return JSON.parse(raw) as E2ERunInfo
 }
 
-async function createGraphWorkspace(request: APIRequestContext, name: string): Promise<GraphWorkspace> {
+async function createGraphAgent(request: APIRequestContext, name: string): Promise<GraphAgent> {
   const { localMemory } = await getE2ERunInfo()
   const workdir = path.join(localMemory, `graph-${name}-${Date.now()}`)
   await fs.mkdir(workdir, { recursive: true })
-  const res = await request.post('/api/v1/workspace/create', {
+  const res = await request.post('/api/v1/agent/create', {
     headers: AUTH_HEADERS,
-    data: { title: `E2E Graph ${name}`, description: 'E2E graph workspace', workdir },
+    data: { title: `E2E Graph ${name}`, description: 'E2E graph agent', workdir },
   })
-  expect(res.ok(), `workspace create failed: ${res.status()} ${await res.text()}`).toBeTruthy()
+  expect(res.ok(), `agent create failed: ${res.status()} ${await res.text()}`).toBeTruthy()
   const created = await res.json()
-  expect(created.id).toMatch(/^ws-/)
-  return { workspaceId: created.id as string, workdir }
+  expect(created.id).toMatch(/^agent-/)
+  return { agentId: created.id as string, workdir }
 }
 
 // A minimal, valid pure-Shell graph: start -> Shell(echo) -> end. Node ids are
 // stable so the test can assert canvas selectors and persisted layout.
-function linearShellConfig(workspace: GraphWorkspace): GraphConfig {
+function linearShellConfig(agent: GraphAgent): GraphConfig {
   return {
     nodes: [
       { id: 'start', type: 'start', title: 'Start', layout: { x: 80, y: 160 } },
@@ -81,12 +80,11 @@ function linearShellConfig(workspace: GraphWorkspace): GraphConfig {
     variables: {},
     disabledVars: [],
     runConfig: { concurrencyLimit: 4 },
-    workspaceId: workspace.workspaceId,
-    workdir: workspace.workdir,
+    workdir: agent.workdir,
   }
 }
 
-function fixedLoopShellConfig(workspace: GraphWorkspace): GraphConfig {
+function fixedLoopShellConfig(agent: GraphAgent): GraphConfig {
   return {
     nodes: [
       { id: 'start', type: 'start', title: 'Start', layout: { x: 40, y: 160 } },
@@ -105,24 +103,23 @@ function fixedLoopShellConfig(workspace: GraphWorkspace): GraphConfig {
     variables: {},
     disabledVars: [],
     runConfig: { concurrencyLimit: 1 },
-    workspaceId: workspace.workspaceId,
-    workdir: workspace.workdir,
+    workdir: agent.workdir,
   }
 }
 
-async function openGraphCanvas(page: Page, request: APIRequestContext, name = 'canvas'): Promise<GraphWorkspace> {
-  const workspace = await createGraphWorkspace(request, name)
+async function openGraphCanvas(page: Page, request: APIRequestContext, name = 'canvas'): Promise<GraphAgent> {
+  const agent = await createGraphAgent(request, name)
   await page.addInitScript(() => {
     localStorage.setItem('quartet-language', 'en')
   })
-  await page.goto(`/?workspaceId=${workspace.workspaceId}&view=graph`)
+  await page.goto(`/?agentId=${agent.agentId}&view=graph`)
   await expect(page.getByTestId('auth-gate')).toHaveCount(0)
   // The default config (start -> Shell -> end) renders on the canvas at mount.
   await expect(page.getByTestId('graph-node-start')).toBeVisible()
   // graph-save stays visible on both layouts; secondary actions (validate etc.)
   // collapse into the "⋯" overflow menu on narrow (mobile) viewports.
   await expect(page.getByTestId('graph-save')).toBeVisible()
-  return workspace
+  return agent
 }
 
 async function applyJsonConfig(page: Page, config: GraphConfig) {
@@ -222,8 +219,8 @@ test('graph canvas: run a pure-Shell workflow to completion', async ({ page, req
 })
 
 test('graph canvas: fixed Loop node executes every iteration and renders Graph sessions', async ({ page, request }) => {
-  const workspace = await openGraphCanvas(page, request, 'loop-run')
-  await applyJsonConfig(page, fixedLoopShellConfig(workspace))
+  const agent = await openGraphCanvas(page, request, 'loop-run')
+  await applyJsonConfig(page, fixedLoopShellConfig(agent))
   await page.getByTestId('graph-name-input').fill(`e2e-loop-run-${Date.now()}`)
 
   const [startResp] = await Promise.all([
@@ -253,7 +250,7 @@ test('graph canvas: fixed Loop node executes every iteration and renders Graph s
 })
 
 test('graph canvas: invalid config surfaces located errors and focuses the node', async ({ page, request }) => {
-  const workspace = await openGraphCanvas(page, request, 'invalid')
+  const agent = await openGraphCanvas(page, request, 'invalid')
 
   // Build an invalid graph via the JSON view: the shell node has no outgoing
   // edge, so it cannot reach `end` — a structural violation that pins to a node.
@@ -267,8 +264,7 @@ test('graph canvas: invalid config surfaces located errors and focuses the node'
     variables: {},
     disabledVars: [],
     runConfig: { concurrencyLimit: 4 },
-    workspaceId: workspace.workspaceId,
-    workdir: workspace.workdir,
+    workdir: agent.workdir,
   }
 
   await page.getByTestId('graph-view-json').click()
@@ -287,7 +283,7 @@ test('graph canvas: invalid config surfaces located errors and focuses the node'
 })
 
 test('graph canvas: applying JSON refreshes validation and clears stale errors after edits', async ({ page, request }) => {
-  const workspace = await openGraphCanvas(page, request, 'json-validation')
+  const agent = await openGraphCanvas(page, request, 'json-validation')
 
   const invalid: GraphConfig = {
     nodes: [
@@ -299,8 +295,7 @@ test('graph canvas: applying JSON refreshes validation and clears stale errors a
     variables: {},
     disabledVars: [],
     runConfig: { concurrencyLimit: 4 },
-    workspaceId: workspace.workspaceId,
-    workdir: workspace.workdir,
+    workdir: agent.workdir,
   }
 
   await applyJsonConfig(page, invalid)
@@ -309,7 +304,7 @@ test('graph canvas: applying JSON refreshes validation and clears stale errors a
   await page.getByTestId('graph-name-input').fill(`e2e-stale-cleared-${Date.now()}`)
   await expect(page.getByTestId('graph-error-list')).toHaveCount(0)
 
-  await applyJsonConfig(page, linearShellConfig(workspace))
+  await applyJsonConfig(page, linearShellConfig(agent))
   await expect(page.getByTestId('graph-message')).toContainText('Validation passed', { timeout: 10_000 })
   await expect(page.getByTestId('graph-error-list')).toHaveCount(0)
 })
@@ -319,11 +314,11 @@ test('graph canvas: applying JSON refreshes validation and clears stale errors a
 // ---------------------------------------------------------------------------
 
 test('graph canvas: layout persists across save and reopen', async ({ page, request }) => {
-  const workspace = await openGraphCanvas(page, request, 'layout')
+  const agent = await openGraphCanvas(page, request, 'layout')
 
   // Apply a config with a distinctive shell position via the JSON view so the
   // assertion does not depend on flaky drag coordinates.
-  const cfg = linearShellConfig(workspace)
+  const cfg = linearShellConfig(agent)
   cfg.nodes[1] = { ...cfg.nodes[1], layout: { x: 444, y: 222 } }
   const unique = `e2e-layout-${Date.now()}`
   cfg.name = unique
@@ -358,7 +353,7 @@ test('graph canvas: layout persists across save and reopen', async ({ page, requ
 })
 
 test('graph canvas: historical run replays read-only via ?graphEditJob deep-link', async ({ page, request }) => {
-  const workspace = await openGraphCanvas(page, request, 'deeplink')
+  const agent = await openGraphCanvas(page, request, 'deeplink')
   await page.getByTestId('graph-name-input').fill(`e2e-replay-${Date.now()}`)
 
   const [startResp] = await Promise.all([
@@ -378,7 +373,7 @@ test('graph canvas: historical run replays read-only via ?graphEditJob deep-link
   // browses runs inline; the only way back to a run on the canvas is the
   // ?graphEditJob deep-link (the GraphRun "Edit" button uses it). Navigating
   // there opens the run in read-only replay (a completed run is frozen).
-  await page.goto(`/?workspaceId=${workspace.workspaceId}&view=graph&graphEditJob=${jobId}`)
+  await page.goto(`/?agentId=${agent.agentId}&view=graph&graphEditJob=${jobId}`)
   // The shell node re-renders carrying its run-state class (run replay). React
   // Flow may not have run fitView yet, so assert attachment + run-state rather
   // than viewport visibility.
@@ -399,11 +394,11 @@ test('graph canvas: historical run replays read-only via ?graphEditJob deep-link
 // ---------------------------------------------------------------------------
 
 test('graph config management: save-as-new creates an independent copy', async ({ page, request }) => {
-  const workspace = await openGraphCanvas(page, request, 'save-as')
+  const agent = await openGraphCanvas(page, request, 'save-as')
 
   const originalName = `e2e-copy-source-${Date.now()}`
   const copyName = `e2e-copy-target-${Date.now()}`
-  const cfg = linearShellConfig(workspace)
+  const cfg = linearShellConfig(agent)
   cfg.nodes[1] = { ...cfg.nodes[1], config: { script: 'echo original-copy' }, layout: { x: 380, y: 180 } }
 
   await applyJsonConfig(page, cfg)
@@ -412,7 +407,7 @@ test('graph config management: save-as-new creates an independent copy', async (
   await expect(page.getByTestId('graph-clean-badge')).toBeVisible({ timeout: 10_000 })
   const original = await findWorkflowByName(request, originalName)
 
-  const editedCopy = linearShellConfig(workspace)
+  const editedCopy = linearShellConfig(agent)
   editedCopy.nodes[1] = { ...editedCopy.nodes[1], config: { script: 'echo copied-workflow' }, layout: { x: 620, y: 240 } }
   await applyJsonConfig(page, editedCopy)
   await expect(page.getByTestId('graph-dirty-badge')).toBeVisible()
@@ -439,10 +434,10 @@ test('graph config management: save-as-new creates an independent copy', async (
 })
 
 test('graph config management: dirty badge responds to config edits and reset restores saved state', async ({ page, request }) => {
-  const workspace = await openGraphCanvas(page, request, 'reset')
+  const agent = await openGraphCanvas(page, request, 'reset')
 
   const name = `e2e-reset-${Date.now()}`
-  const cfg = linearShellConfig(workspace)
+  const cfg = linearShellConfig(agent)
   cfg.nodes[1] = { ...cfg.nodes[1], config: { script: 'echo saved-state' }, layout: { x: 300, y: 160 } }
   await applyJsonConfig(page, cfg)
   await page.getByTestId('graph-name-input').fill(name)
@@ -450,7 +445,7 @@ test('graph config management: dirty badge responds to config edits and reset re
   await expect(page.getByTestId('graph-clean-badge')).toBeVisible({ timeout: 10_000 })
   const workflow = await findWorkflowByName(request, name)
 
-  const edited = linearShellConfig(workspace)
+  const edited = linearShellConfig(agent)
   edited.nodes[1] = { ...edited.nodes[1], config: { script: 'echo dirty-state' }, layout: { x: 300, y: 160 } }
   edited.variables = { dirty_var: '1' }
   edited.runConfig = { concurrencyLimit: 2 }
@@ -480,7 +475,7 @@ test('graph config management: dirty badge responds to config edits and reset re
 
 // A graph whose shell exits non-zero, so the run reaches `failed` — a resumable
 // (editable) terminal state, unlike a naturally `completed` run.
-function failingShellConfig(workspace: GraphWorkspace): GraphConfig {
+function failingShellConfig(agent: GraphAgent): GraphConfig {
   return {
     nodes: [
       { id: 'start', type: 'start', title: 'Start', layout: { x: 80, y: 160 } },
@@ -494,17 +489,16 @@ function failingShellConfig(workspace: GraphWorkspace): GraphConfig {
     variables: {},
     disabledVars: [],
     runConfig: { concurrencyLimit: 4 },
-    workspaceId: workspace.workspaceId,
-    workdir: workspace.workdir,
+    workdir: agent.workdir,
   }
 }
 
 test('graph run: edit a failed run in place and save a new version', async ({ page, request }) => {
-  const workspace = await openGraphCanvas(page, request, 'run-edit')
+  const agent = await openGraphCanvas(page, request, 'run-edit')
 
   // Seed a failing graph via JSON and launch it.
   await page.getByTestId('graph-view-json').click()
-  await page.getByTestId('graph-json-textarea').fill(JSON.stringify(failingShellConfig(workspace)))
+  await page.getByTestId('graph-json-textarea').fill(JSON.stringify(failingShellConfig(agent)))
   await page.getByTestId('graph-json-apply').click()
   await page.getByTestId('graph-name-input').fill(`e2e-run-edit-${Date.now()}`)
 
@@ -532,7 +526,7 @@ test('graph run: edit a failed run in place and save a new version', async ({ pa
   // Launching navigated to the Chat page. Reopen the failed run via the
   // deep-link (the canvas no longer browses runs inline). A failed run is
   // editable, so this lands directly in edit mode.
-  await page.goto(`/?workspaceId=${workspace.workspaceId}&view=graph&graphEditJob=${jobId}`)
+  await page.goto(`/?agentId=${agent.agentId}&view=graph&graphEditJob=${jobId}`)
 
   // The failed run is editable: the run-version edit badge + save are present.
   await expect(page.getByTestId('graph-run-editing-badge')).toBeVisible({ timeout: 10_000 })
@@ -540,7 +534,7 @@ test('graph run: edit a failed run in place and save a new version', async ({ pa
 
   // Repair the failed shell before saving. Unchanged snapshots are intentionally
   // treated as no-ops and covered separately by review test #63.
-  const repaired = failingShellConfig(workspace)
+  const repaired = failingShellConfig(agent)
   repaired.nodes[1] = {
     ...repaired.nodes[1],
     config: { script: 'echo repaired-run-version' },
@@ -567,7 +561,7 @@ test('graph run: edit a failed run in place and save a new version', async ({ pa
 })
 
 test('graph run: version edit rejects changing a succeeded node config (backend safety net)', async ({ page, request }) => {
-  const workspace = await openGraphCanvas(page, request, 'frozen')
+  const agent = await openGraphCanvas(page, request, 'frozen')
 
   // start -> shellA (succeeds) -> shellB (fails) -> end. The run fails, but
   // shellA has a succeeded (frozen) instance. The frontend disables shellA's
@@ -587,8 +581,7 @@ test('graph run: version edit rejects changing a succeeded node config (backend 
     variables: {},
     disabledVars: [],
     runConfig: { concurrencyLimit: 1 },
-    workspaceId: workspace.workspaceId,
-    workdir: workspace.workdir,
+    workdir: agent.workdir,
   }
 
   await page.getByTestId('graph-view-json').click()

@@ -21,7 +21,7 @@ import (
 // silently drop a message.
 //
 // The lock is keyed by sessionDir because that's the file-system root
-// every chatContextRepo is bound to (LocalSessionDirInWorkspaceJob).
+// every chatContextRepo is bound to (LocalSessionDir).
 // Two instances pointing at the same directory share the same mutex.
 //
 // Lock entries are never evicted. Session IDs are bounded at human

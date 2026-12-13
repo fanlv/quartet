@@ -1,7 +1,4 @@
-import AVFoundation
 import SwiftUI
-import PhotosUI
-import UniformTypeIdentifiers
 import UIKit
 
 struct ChatRoute: Hashable {
@@ -44,7 +41,7 @@ struct ChatRoute: Hashable {
 }
 
 struct CreateJobIntentPayload: Equatable {
-    let workspaceID: String
+    let agentID: String
     let aiProviderType: String
     let modelID: String
     let thoughtLevelID: String?
@@ -62,27 +59,9 @@ private struct NewConversationAIProviderModelSelection: Hashable {
     let modelID: String
 }
 
-/// 运行配置里的“选一个”入口，统一走 `QuartetChoiceSheet`。
-private enum NewConversationPicker: String, Identifiable {
-    case aiProvider
-    case model
-    case thoughtLevel
-
-    var id: String { rawValue }
-
-    /// 弹窗标题；`QuartetChoiceSheet` 内部负责本地化。
-    var title: String {
-        switch self {
-        case .aiProvider: "选择 AI 提供商"
-        case .model: "选择模型"
-        case .thoughtLevel: "选择思考等级"
-        }
-    }
-}
-
 struct NewConversationView: View {
     @EnvironmentObject private var model: AppModel
-    let workspaceID: String
+    let agentID: String
     @Binding var creating: Bool
     @Binding var createIntent: CreateJobIntent?
     let onCreated: (ChatRoute) -> Void
@@ -103,24 +82,20 @@ struct NewConversationView: View {
     @State private var message = ""
     @State private var restoredMessageDraft = false
     @State private var sentMessageHistory: [SentMessageHistoryItem] = []
-    @State private var selectedPhotos: [PhotosPickerItem] = []
     @State private var pendingAttachments: [PendingUpload] = []
     @State private var attachmentImportCount = 0
     @State private var activeImageEdit: ImageAttachmentEditRequest?
     @State private var editingAttachmentID: UUID?
     @State private var deferredImageEditError: PresentedError?
-    @State private var showsPhotoPicker = false
-    @State private var showsCameraPicker = false
-    @State private var showsDocumentPicker = false
     @State private var showsMessageLibrary = false
-    @State private var picker: NewConversationPicker?
+    @State private var picker: ChatLaunchConfigurationPicker?
     @State private var loading = true
     @State private var waitingForValidation = false
     @State private var validationTimedOut = false
     @State private var localError: PresentedError?
     @FocusState private var composerFocused: Bool
 
-    private var workspace: WorkspaceSummary? { model.workspaces.first { $0.id == workspaceID } }
+    private var agent: AgentSummary? { model.agents.first { $0.id == agentID } }
     private var draftAttachments: ChatDraftAttachments { ChatDraftAttachments(local: $pendingAttachments, model: model) }
     private var isImportingAttachments: Bool { attachmentImportCount > 0 || model.chatFileImportCount > 0 }
     private var aiProvider: AIProviderSummary? { aiProviders.first { $0.id == aiProviderID } }
@@ -150,19 +125,19 @@ struct NewConversationView: View {
             || !model.connectionState.isConnected
             || isLinkingThoughtLevels
             || isImportingAttachments
-            || workspaceID.isEmpty
-            || (workspace?.agent == true && workspace?.workdir.isEmpty == true)
+            || agentID.isEmpty
+            || agent?.workdir.isEmpty == true
             || aiProvider?.available != true
             || (message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && draftAttachments.all.isEmpty)
     }
     private var currentCreatePayload: CreateJobIntentPayload? {
-        guard let workspace, let aiProvider else { return nil }
+        guard let agent, let aiProvider else { return nil }
         return CreateJobIntentPayload(
-            workspaceID: workspace.id,
+            agentID: agent.id,
             aiProviderType: aiProvider.type,
             modelID: modelID,
             thoughtLevelID: thoughtLevelID.isEmpty ? nil : thoughtLevelID,
-            workdir: workspace.workdir
+            workdir: agent.workdir
         )
     }
 
@@ -179,9 +154,9 @@ struct NewConversationView: View {
             guard model.connectionState.isConnected else { return }
             await load(preserveSelection: true)
         }
-        .task(id: workspaceID) {
+        .task(id: agentID) {
             loadSentMessageHistory()
-            model.refreshMessagePresets(workspaceID: workspaceID)
+            model.refreshMessagePresets(agentID: agentID)
         }
         .task(id: thoughtLevelSelection) {
             await refreshThoughtLevels(for: thoughtLevelSelection)
@@ -189,23 +164,13 @@ struct NewConversationView: View {
         .onAppear {
             guard !restoredMessageDraft else { return }
             restoredMessageDraft = true
-            message = model.restoreNewConversationDraft(in: workspaceID)
+            message = model.restoreNewConversationDraft(in: agentID)
             seedImageEditorUITestAttachmentIfNeeded()
         }
         .onChange(of: message) { _, content in
             guard restoredMessageDraft else { return }
-            model.saveNewConversationDraft(content, in: workspaceID)
+            model.saveNewConversationDraft(content, in: agentID)
         }
-        .onChange(of: selectedPhotos) { _, items in
-            guard !items.isEmpty else { return }
-            Task { await loadPhotos(items) }
-        }
-        .photosPicker(
-            isPresented: $showsPhotoPicker,
-            selection: $selectedPhotos,
-            maxSelectionCount: nil,
-            matching: .images
-        )
         .sheet(item: $localError) { ErrorDetailView(error: $0) }
         .sheet(item: $picker) { picker in
             QuartetChoiceSheet(
@@ -222,16 +187,6 @@ struct NewConversationView: View {
                 await loadAIProviderUsageSummaries()
             }
         }
-        .sheet(isPresented: $showsCameraPicker) {
-            CameraImagePicker(
-                onImagePicked: { image in
-                    showsCameraPicker = false
-                    addCameraImage(image)
-                },
-                onCancel: { showsCameraPicker = false }
-            )
-            .quartetSheetStyle()
-        }
         .fullScreenCover(item: $activeImageEdit, onDismiss: imageEditorDidDismiss) { request in
             ImageAttachmentEditor(
                 request: request,
@@ -239,20 +194,10 @@ struct NewConversationView: View {
                 onComplete: completeImageEditing
             )
         }
-        .sheet(isPresented: $showsDocumentPicker) {
-            DocumentAttachmentPicker(
-                onDocumentsPicked: { urls in
-                    showsDocumentPicker = false
-                    Task { await loadDocuments(urls) }
-                },
-                onCancel: { showsDocumentPicker = false }
-            )
-            .quartetSheetStyle()
-        }
         .sheet(isPresented: $showsMessageLibrary) {
             MessagePresetHistorySheet(
                 currentMessage: $message,
-                workspaceID: workspaceID,
+                agentID: agentID,
                 history: sentMessageHistory,
                 onApplyHistory: applyHistory
             )
@@ -275,23 +220,15 @@ struct NewConversationView: View {
             }
 
             if isImportingAttachments {
-                HStack(spacing: 8) {
-                    ProgressView()
-                    Text("正在处理附件…")
-                }
-                .font(.chat(.detail))
-                .foregroundStyle(QuartetTheme.secondaryText)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 15)
-                .padding(.top, 10)
-                .accessibilityElement(children: .combine)
+                ChatComposerAttachmentProgress()
             }
 
             ChatComposerInput(
                 placeholder: "描述你想完成的事情…",
                 text: $message,
                 focus: $composerFocused,
-                identifier: "new-conversation-message"
+                identifier: "new-conversation-message",
+                workdir: agent?.workdir
             )
 
             ChatComposerToolbar {
@@ -299,24 +236,18 @@ struct NewConversationView: View {
                 ChatComposerDurationChip(label: "0ms")
                 ChatComposerTokenChip(totalTokens: 0, tokenUsageEstimated: true)
 
-                Button {
+                ChatComposerHistoryButton(identifier: "new-task-message-history") {
                     composerFocused = false
                     loadSentMessageHistory()
                     showsMessageLibrary = true
-                } label: {
-                    ChatComposerActionIcon(icon: "clock.arrow.circlepath")
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("预置消息与历史")
-                .accessibilityHint("打开后可从分组列表中选择")
-                .accessibilityIdentifier("new-task-message-history")
 
                 ChatComposerAttachmentButton(
                     hasAttachments: !uploads.isEmpty,
                     dismissKeyboard: { composerFocused = false },
-                    onPhotoLibrary: { showsPhotoPicker = true },
-                    onCamera: requestCameraAccess,
-                    onFile: { showsDocumentPicker = true },
+                    uploads: $pendingAttachments,
+                    importCount: $attachmentImportCount,
+                    presentError: present,
                     identifier: "new-task-attachment-menu"
                 )
 
@@ -354,12 +285,12 @@ struct NewConversationView: View {
             }
             .simultaneousGesture(TapGesture().onEnded { composerFocused = false })
 
-            if let workspace {
-                ChatComposerWorkspaceFooter(
-                    workspaceID: workspace.id,
-                    name: workspace.displayName,
-                    workdir: workspace.workdir,
-                    avatarUrl: workspace.avatarUrl,
+            if let agent {
+                ChatComposerAgentFooter(
+                    agentID: agent.id,
+                    name: agent.displayName,
+                    workdir: agent.workdir,
+                    avatarUrl: agent.avatarUrl,
                     dismissKeyboard: { composerFocused = false }
                 )
             }
@@ -405,7 +336,7 @@ struct NewConversationView: View {
         }
     }
 
-    private func configurationButton(_ target: NewConversationPicker, label: ComposerMetadataChip) -> some View {
+    private func configurationButton(_ target: ChatLaunchConfigurationPicker, label: ComposerMetadataChip) -> some View {
         Button {
             composerFocused = false
             picker = target
@@ -478,13 +409,13 @@ struct NewConversationView: View {
                 let selectedWasAvailable = aiProvider?.available == true
                 aiProviders = snapshot
                 if !didInitializeSelection || !snapshot.contains(where: { $0.id == aiProviderID }) {
-                    applyWorkspaceDefaults()
+                    applyAgentDefaults()
                     didInitializeSelection = true
                 } else if !hasExplicitConfigurationSelection {
                     // Validation can make the remembered AI Provider available after the first snapshot.
-                    applyWorkspaceDefaults()
+                    applyAgentDefaults()
                 } else if !selectedWasAvailable, aiProvider?.available == true {
-                    applyAIProviderDefaults(includeWorkspaceDefault: true)
+                    applyAIProviderDefaults(includeAgentDefault: true)
                 }
                 loading = false
 
@@ -506,25 +437,25 @@ struct NewConversationView: View {
         }
     }
 
-    private func applyWorkspaceDefaults() {
-        let requested = workspace?.defaultAIProvider?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let hasWorkspaceDefault = !(requested ?? "").isEmpty
+    private func applyAgentDefaults() {
+        let requested = agent?.defaultAIProvider?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let hasAgentDefault = !(requested ?? "").isEmpty
         let remembered = model.lastNewConversationConfiguration
         let rememberedAIProvider = remembered.flatMap { selection in
             aiProviders.first { $0.available && $0.aiProviderId == selection.aiProviderID }
         }
         let fallback = aiProviders.first(where: \.available) ?? aiProviders.first
-        if hasWorkspaceDefault, let requested {
+        if hasAgentDefault, let requested {
             aiProviderID = aiProviders.first(where: {
                 $0.available && ($0.type == requested || $0.aiProviderId == requested)
             })?.id ?? fallback?.id ?? ""
-        } else if workspace?.agent == true {
+        } else if agent != nil {
             aiProviderID = fallback?.id ?? ""
         } else {
             aiProviderID = rememberedAIProvider?.id ?? fallback?.id ?? ""
         }
-        let selectedRemembered = workspace?.agent != true && !hasWorkspaceDefault && rememberedAIProvider?.id == aiProviderID
-        applyAIProviderDefaults(includeWorkspaceDefault: true, remembered: selectedRemembered ? remembered : nil)
+        let selectedRemembered = agent == nil && !hasAgentDefault && rememberedAIProvider?.id == aiProviderID
+        applyAIProviderDefaults(includeAgentDefault: true, remembered: selectedRemembered ? remembered : nil)
     }
 
     private func selectAIProvider(_ id: String) {
@@ -532,7 +463,7 @@ struct NewConversationView: View {
         hasExplicitConfigurationSelection = true
         let previousSelection = thoughtLevelSelection
         aiProviderID = id
-        applyAIProviderDefaults(includeWorkspaceDefault: false)
+        applyAIProviderDefaults(includeAgentDefault: false)
         if let selection = thoughtLevelSelection, selection == previousSelection {
             linkedThoughtLevels = nil
             linkedThoughtLevelSelection = nil
@@ -561,22 +492,22 @@ struct NewConversationView: View {
     }
 
     private func applyAIProviderDefaults(
-        includeWorkspaceDefault: Bool = false,
+        includeAgentDefault: Bool = false,
         remembered: NewConversationConfiguration? = nil
     ) {
         guard let aiProvider else { return }
         let preferences = aiProviderPreferences[aiProvider.aiProviderId] ?? aiProviderPreferences[aiProvider.type]
         let availableModels = aiProvider.models?.availableModels ?? []
-        let workspaceMatchesAIProvider = workspace?.defaultAIProvider == aiProvider.type || workspace?.defaultAIProvider == aiProvider.aiProviderId
-        let workspaceModel = includeWorkspaceDefault && workspaceMatchesAIProvider ? workspace?.defaultModel : nil
-        modelID = validID(workspaceModel, in: availableModels.map(\.modelId))
+        let agentMatchesAIProvider = agent?.defaultAIProvider == aiProvider.type || agent?.defaultAIProvider == aiProvider.aiProviderId
+        let agentModel = includeAgentDefault && agentMatchesAIProvider ? agent?.defaultModel : nil
+        modelID = validID(agentModel, in: availableModels.map(\.modelId))
             ?? validID(remembered?.modelID, in: availableModels.map(\.modelId))
             ?? validID(preferences?.defaultModelID, in: availableModels.map(\.modelId))
             ?? availableModels.first?.modelId
             ?? aiProvider.modelId
 
-        let workspaceThoughtLevel = includeWorkspaceDefault && workspaceMatchesAIProvider ? workspace?.defaultThoughtLevel : nil
-        preferredThoughtLevelID = workspaceThoughtLevel ?? (modelID == remembered?.modelID ? remembered?.thoughtLevelID : nil)
+        let agentThoughtLevel = includeAgentDefault && agentMatchesAIProvider ? agent?.defaultThoughtLevel : nil
+        preferredThoughtLevelID = agentThoughtLevel ?? (modelID == remembered?.modelID ? remembered?.thoughtLevelID : nil)
         invalidateThoughtLevelsIfNeeded()
     }
 
@@ -652,7 +583,7 @@ struct NewConversationView: View {
         return favorites + available.filter { !favoriteSet.contains($0.modelId) }
     }
 
-    private func choices(for picker: NewConversationPicker) -> [QuartetChoice] {
+    private func choices(for picker: ChatLaunchConfigurationPicker) -> [QuartetChoice] {
         switch picker {
         case .aiProvider:
             return aiProviders.map { item in
@@ -681,7 +612,7 @@ struct NewConversationView: View {
         await aiProviderUsageSummaries.load(aiProviders: aiProviders, model: model)
     }
 
-    private func selectionBinding(for picker: NewConversationPicker) -> Binding<String> {
+    private func selectionBinding(for picker: ChatLaunchConfigurationPicker) -> Binding<String> {
         switch picker {
         case .aiProvider:
             return Binding(get: { aiProviderID }, set: { selectAIProvider($0) })
@@ -717,7 +648,7 @@ struct NewConversationView: View {
                 aiProviderType: payload.aiProviderType,
                 acpThoughtLevel: payload.thoughtLevelID,
                 workdir: payload.workdir,
-                workspaceId: payload.workspaceID,
+                agentId: payload.agentID,
                 clientMessageId: createIntent.id
             )
             let jobID = try await model.createJob(request: request)
@@ -728,13 +659,13 @@ struct NewConversationView: View {
                 modelID: payload.modelID,
                 thoughtLevelID: payload.thoughtLevelID ?? ""
             ))
-            model.saveNewConversationDraft("", in: workspaceID)
+            model.saveNewConversationDraft("", in: agentID)
             model.consumeImportedChatAttachments(submittedImports)
             do {
                 sentMessageHistory = try model.recordSentMessage(
                     submittedMessage,
                     attachments: submittedAttachments,
-                    workspaceID: payload.workspaceID
+                    agentID: payload.agentID
                 )
             } catch {
                 model.present(error)
@@ -746,7 +677,7 @@ struct NewConversationView: View {
                 modelId: payload.modelID,
                 status: "pending",
                 mode: "interactive",
-                workspaceId: payload.workspaceID,
+                agentId: payload.agentID,
                 workdir: payload.workdir,
                 createdAt: now,
                 updatedAt: now,
@@ -786,7 +717,7 @@ struct NewConversationView: View {
 
     private func loadSentMessageHistory() {
         do {
-            sentMessageHistory = try model.sentMessageHistory(workspaceID: workspaceID)
+            sentMessageHistory = try model.sentMessageHistory(agentID: agentID)
         } catch {
             present(error)
         }
@@ -797,37 +728,11 @@ struct NewConversationView: View {
             let attachments = try model.sentMessageHistoryAttachments(for: item)
             message = item.composerContent
             pendingAttachments = attachments
-            selectedPhotos = []
             return true
         } catch {
             present(error)
             return false
         }
-    }
-
-    private func loadPhotos(_ items: [PhotosPickerItem]) async {
-        attachmentImportCount += 1
-        defer { attachmentImportCount -= 1 }
-        var uploads: [PendingUpload] = []
-        var failures: [String] = []
-        for (index, item) in items.enumerated() {
-            do {
-                guard let data = try await item.loadTransferable(type: Data.self) else {
-                    throw APIError(summary: "图片为空", detail: "照片选择器没有返回图片数据。")
-                }
-                let contentType = item.supportedContentTypes.first
-                uploads.append(try ChatAttachmentProcessor.prepareImageUpload(
-                    data: data,
-                    suggestedFilename: "ios-\(UUID().uuidString).\(contentType?.preferredFilenameExtension ?? "jpg")",
-                    contentType: contentType
-                ))
-            } catch {
-                failures.append("第 \(index + 1) 张图片：\(attachmentErrorDetail(error))")
-            }
-        }
-        selectedPhotos = []
-        pendingAttachments.append(contentsOf: uploads)
-        presentAttachmentFailures(failures)
     }
 
     private func seedImageEditorUITestAttachmentIfNeeded() {
@@ -849,17 +754,6 @@ struct NewConversationView: View {
             isImage: true
         )]
 #endif
-    }
-
-    private func addCameraImage(_ image: UIImage) {
-        do {
-            pendingAttachments.append(try ChatAttachmentProcessor.prepareImageUpload(
-                image: image,
-                suggestedFilename: "camera-\(UUID().uuidString).jpg"
-            ))
-        } catch {
-            present(error)
-        }
     }
 
     private func editImageAttachment(_ upload: PendingUpload) {
@@ -917,57 +811,6 @@ struct NewConversationView: View {
         }
     }
 
-    private func loadDocuments(_ urls: [URL]) async {
-        attachmentImportCount += 1
-        defer { attachmentImportCount -= 1 }
-        var uploads: [PendingUpload] = []
-        var failures: [String] = []
-        for url in urls {
-            do {
-                uploads.append(try await ChatAttachmentProcessor.readDocumentUpload(url, isLocalCopy: true))
-            } catch {
-                failures.append("\(url.lastPathComponent)：\(attachmentErrorDetail(error))")
-            }
-        }
-        pendingAttachments.append(contentsOf: uploads)
-        presentAttachmentFailures(failures)
-    }
-
-    private func attachmentErrorDetail(_ error: Error) -> String {
-        if let error = error as? APIError { return "\(error.summary)\n\(error.detail)" }
-        return String(describing: error)
-    }
-
-    private func presentAttachmentFailures(_ failures: [String]) {
-        guard !failures.isEmpty else { return }
-        present(APIError(summary: "部分附件读取失败", detail: failures.joined(separator: "\n\n")))
-    }
-
-    private func requestCameraAccess() {
-        guard UIImagePickerController.isSourceTypeAvailable(.camera) else {
-            present(APIError(summary: "相机不可用", detail: "当前设备没有可用相机。"))
-            return
-        }
-        switch AVCaptureDevice.authorizationStatus(for: .video) {
-        case .authorized:
-            showsCameraPicker = true
-        case .notDetermined:
-            AVCaptureDevice.requestAccess(for: .video) { granted in
-                Task { @MainActor in
-                    if granted {
-                        showsCameraPicker = true
-                    } else {
-                        present(APIError(summary: "没有相机权限", detail: "请在系统设置中允许 Sophia 访问相机后重试。"))
-                    }
-                }
-            }
-        case .denied, .restricted:
-            present(APIError(summary: "没有相机权限", detail: "请在系统设置中允许 Sophia 访问相机后重试。"))
-        @unknown default:
-            present(APIError(summary: "相机权限状态未知", detail: "系统返回了未知的相机权限状态。"))
-        }
-    }
-
     private func present(_ error: Error) {
         if let error = error as? APIError {
             localError = PresentedError(title: error.summary, detail: error.detail)
@@ -978,12 +821,12 @@ struct NewConversationView: View {
 }
 
 /// 对话、任务列表和启动页共用的 Agent 选择器。
-struct WorkspaceLaunchPicker: View {
+struct AgentLaunchPicker: View {
     @Environment(\.dismiss) private var dismiss
 
-    let workspaces: [WorkspaceSummary]
-    let selectedWorkspaceID: String?
-    /// 传 true 时在列表首位插入“全部工作空间”一行，选中它会回调 nil。
+    let agents: [AgentSummary]
+    let selectedAgentID: String?
+    /// 传 true 时在列表首位插入“全部Agent”一行，选中它会回调 nil。
     var includesAllOption: Bool = false
     let accessibilityIdentifierPrefix: String
     let onSelect: (String?) -> Void
@@ -991,7 +834,7 @@ struct WorkspaceLaunchPicker: View {
     var body: some View {
         NavigationStack {
             Group {
-                if workspaces.isEmpty, !includesAllOption {
+                if agents.isEmpty, !includesAllOption {
                     ContentUnavailableView(
                         "暂无 Agent",
                         systemImage: "square.stack.3d.up.slash"
@@ -1000,7 +843,7 @@ struct WorkspaceLaunchPicker: View {
                     ScrollView {
                         LazyVStack(spacing: 0) {
                             if includesAllOption {
-                                workspaceRow(
+                                agentRow(
                                     id: nil,
                                     title: "全部 Agent",
                                     detail: "",
@@ -1008,18 +851,18 @@ struct WorkspaceLaunchPicker: View {
                                 )
                             }
 
-                            ForEach(Array(workspaces.enumerated()), id: \.element.id) { index, workspace in
+                            ForEach(Array(agents.enumerated()), id: \.element.id) { index, agent in
                                 if index > 0 || includesAllOption {
                                     Divider()
                                         .overlay(QuartetTheme.divider)
                                         .padding(.leading, 62)
                                 }
-                                workspaceRow(
-                                    id: workspace.id,
-                                    title: workspace.displayName,
-                                    detail: workspace.workdir.isEmpty ? "未设置本机目录".localizedForApp : workspace.workdir,
-                                    tint: QuartetTheme.workspaceTint(workspace),
-                                    avatarUrl: workspace.avatarUrl
+                                agentRow(
+                                    id: agent.id,
+                                    title: agent.displayName,
+                                    detail: agent.workdir.isEmpty ? "未设置本机目录".localizedForApp : agent.workdir,
+                                    tint: QuartetTheme.agentTint(agent),
+                                    avatarUrl: agent.avatarUrl
                                 )
                             }
                         }
@@ -1047,14 +890,14 @@ struct WorkspaceLaunchPicker: View {
         }
     }
 
-    private func workspaceRow(
+    private func agentRow(
         id: String?,
         title: String,
         detail: String,
         tint: Color,
         avatarUrl: String? = nil
     ) -> some View {
-        let selected = id == selectedWorkspaceID
+        let selected = id == selectedAgentID
         return Button {
             onSelect(id)
             dismiss()
@@ -1090,14 +933,14 @@ struct WorkspaceLaunchPicker: View {
         .buttonStyle(.plain)
         .accessibilityLabel("\(title)，\(detail)")
         .accessibilityValue(selected ? "已选择" : "")
-        .accessibilityHint("选择此工作空间并关闭弹窗")
+        .accessibilityHint("选择此Agent并关闭弹窗")
         .accessibilityIdentifier("\(accessibilityIdentifierPrefix)\(id ?? "all")")
     }
 }
 
 struct MessagePresetHistorySheet: View {
     @Binding var currentMessage: String
-    let workspaceID: String?
+    let agentID: String?
     let history: [SentMessageHistoryItem]
     let onApplyHistory: (SentMessageHistoryItem) -> Bool
 
@@ -1107,7 +950,7 @@ struct MessagePresetHistorySheet: View {
     @State private var pendingPreset: MessagePreset?
 
     private struct RefreshRequest: Equatable {
-        let workspaceID: String
+        let agentID: String
         let connectionRevision: UInt64
         let presetsRevision: UInt64
         let canSync: Bool
@@ -1115,9 +958,9 @@ struct MessagePresetHistorySheet: View {
 
     private var refreshRequest: RefreshRequest? {
         guard scenePhase == .active, model.canLoadMessagePresets,
-              let workspaceID, !workspaceID.isEmpty else { return nil }
+              let agentID, !agentID.isEmpty else { return nil }
         return RefreshRequest(
-            workspaceID: workspaceID,
+            agentID: agentID,
             connectionRevision: model.connectionRevision,
             presetsRevision: model.messagePresetsRevision,
             canSync: model.phase == .connected
@@ -1126,9 +969,9 @@ struct MessagePresetHistorySheet: View {
 
     var body: some View {
         let request = refreshRequest
-        let snapshot = workspaceID.flatMap { model.messagePresetSnapshots[$0] }
+        let snapshot = agentID.flatMap { model.messagePresetSnapshots[$0] }
         let projectPresets = snapshot?.project ?? []
-        let global = workspaceID?.isEmpty == false && snapshot?.unavailable != true
+        let global = agentID?.isEmpty == false && snapshot?.unavailable != true
             ? model.globalMessagePresetSnapshot : nil
         let globalPresets = global ?? []
         let errors = snapshot?.errors ?? []
@@ -1219,11 +1062,11 @@ struct MessagePresetHistorySheet: View {
         }
         .task(id: request) {
             guard let request else { return }
-            model.refreshMessagePresets(workspaceID: request.workspaceID)
+            model.refreshMessagePresets(agentID: request.agentID)
             while request.canSync && !Task.isCancelled {
                 try? await Task.sleep(for: AppModel.messagePresetsRefreshInterval)
                 if Task.isCancelled { break }
-                model.refreshMessagePresets(workspaceID: request.workspaceID)
+                model.refreshMessagePresets(agentID: request.agentID)
             }
         }
     }

@@ -62,16 +62,12 @@
   background: #bbf7d0;
 }
 
-/* The bubble padding lives here as variables because the left gutter reuses the
-   vertical value to line itself up with the bubble's last text line. Override
-   both together, never the bubble padding alone. */
 .user-bubble-row {
   --user-bubble-pad-y: 12px;
   --user-bubble-pad-x: 16px;
   display: flex;
   align-items: flex-end;
   justify-content: flex-end;
-  gap: 6px;
   min-width: 0;
   max-width: 100%;
 }
@@ -139,42 +135,29 @@
   font-size: 10px;
   font-variant-numeric: tabular-nums;
   line-height: 1.25;
-  margin-top: 6px;
-  text-align: right;
-}
-
-.user-timestamp {
-  margin-top: 0;
-  flex-shrink: 0;
   white-space: nowrap;
 }
 
-/* Left gutter of a user message: copy button and timestamp on one row. The
-   bottom padding mirrors the bubble's, so the row reads as a continuation of
-   the bubble's last text line instead of hanging off its padding box — which is
-   what made single-line bubbles look lopsided when the gutter was a stack. */
-.user-meta-row {
+.message-footer {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 5px;
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: var(--text-caption);
+}
+
+.user-message-footer {
+  justify-content: flex-end;
+}
+
+.message-footer-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 2px;
-  padding-bottom: var(--user-bubble-pad-y);
-  flex-shrink: 0;
-}
-
-/* Keep the gutter clean; reveal the copy button on message hover. */
-.user-meta-row .message-action-btn {
-  opacity: 0;
-  transition: opacity 0.2s, color 0.2s, background 0.2s, border-color 0.2s;
-}
-
-.user-message:hover .user-meta-row .message-action-btn,
-.user-meta-row .message-action-btn:focus-visible {
-  opacity: 1;
-}
-
-.assistant-timestamp {
-  margin-top: 0;
-  margin-left: auto;
+  max-width: 100%;
 }
 
 .user-message-images {
@@ -267,6 +250,15 @@
   outline-offset: 3px;
 }
 
+.message-image-placeholder {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
 .assistant-message {
   flex-direction: row;
 }
@@ -315,22 +307,34 @@
 }
 
 .message-action-btn {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
+  min-width: 24px;
+  min-height: 24px;
   background: none;
   border: 1px solid transparent;
-  border-radius: 4px;
-  padding: 4px;
+  border-radius: var(--radius-control);
+  padding: 2px;
   cursor: pointer;
-  color: #7a897f;
-  transition: all 0.2s;
+  color: var(--muted);
+  transition: color var(--motion-fast), background var(--motion-fast), border-color var(--motion-fast);
 }
 
-.message-action-btn:hover {
-  color: #46564b;
-  background: #edf3ee;
-  border-color: #dbe4dd;
+.message-action-btn:hover:not(:disabled) {
+  color: var(--fg);
+  background: var(--elevated);
+  border-color: var(--border);
+}
+
+.message-action-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.message-action-btn:disabled {
+  cursor: default;
+  opacity: 0.6;
 }
 
 .assistant-text-selection {
@@ -363,11 +367,6 @@
 }
 
 .assistant-reply {
-  display: grid;
-  grid-template-columns: minmax(0, max-content) max-content;
-  justify-content: start;
-  align-items: end;
-  column-gap: 8px;
   color: var(--fg);
   min-width: 0;
 }
@@ -376,30 +375,18 @@
   min-width: 0;
 }
 
-.assistant-reply-meta {
-  display: flex;
-  align-items: center;
-  gap: 6px;
+.message-footer .duration-badge--with-icon {
+  padding: 0;
+  background: transparent;
+}
+
+.assistant-reply-meta :is(.message-timestamp, .duration-badge) {
+  font-size: 11px;
+}
+
+.message-round-tokens {
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  color: var(--muted);
-  font-size: var(--text-caption);
-}
-
-.assistant-reply-meta .assistant-timestamp {
-  margin-top: 0;
-}
-
-.assistant-reply-meta .duration-badge {
-  margin-left: 0;
-}
-
-.assistant-reply-meta .message-action-btn {
-  padding: 2px;
-}
-
-.assistant-reply-meta .message-action-btn:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
 }
 
 .assistant-reply-provider {
@@ -422,30 +409,10 @@
   padding: 1px;
 }
 
-@media (hover: hover) and (pointer: fine) {
-  .assistant-reply:not(:hover):not(:focus-within) .assistant-reply-meta {
-    opacity: 0;
-  }
-}
-
 @media (pointer: coarse) {
-  :is(.assistant-reply-meta, .assistant-bubble-header) .message-action-btn {
+  .message-footer .message-action-btn {
     min-width: 44px;
     min-height: 44px;
-  }
-}
-
-@media (max-width: 480px) and (pointer: coarse) {
-  .assistant-reply {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .assistant-reply-meta {
-    justify-self: start;
-  }
-
-  .assistant-bubble-header {
-    flex-wrap: wrap;
   }
 }
 

@@ -141,7 +141,7 @@ export function LogsSettings() {
           <label className="logs-toolbar-field">
             <span className="logs-toolbar-label">{t('settings.logs.level')}</span>
             <select
-              className="logs-select"
+              className="settings-input"
               value={serverLevel}
               onChange={e => onSetLevel(e.target.value as LevelFilter)}
             >
@@ -154,7 +154,7 @@ export function LogsSettings() {
           <label className="logs-toolbar-field">
             <span className="logs-toolbar-label">{t('settings.logs.filter')}</span>
             <select
-              className="logs-select"
+              className="settings-input"
               value={levelFilter}
               onChange={e => setLevelFilter(e.target.value as LevelFilter)}
             >
@@ -168,7 +168,7 @@ export function LogsSettings() {
           <label className="logs-toolbar-field">
             <span className="logs-toolbar-label">{t('settings.logs.source')}</span>
             <select
-              className="logs-select"
+              className="settings-input"
               value={sourceFilter}
               onChange={e => setSourceFilter(e.target.value as 'all' | 'backend' | 'frontend')}
             >
@@ -177,10 +177,10 @@ export function LogsSettings() {
               <option value="frontend">{t('settings.logs.sourceFrontend')}</option>
             </select>
           </label>
-          <label className="logs-toolbar-field logs-toolbar-field-grow">
+          <label className="logs-toolbar-field">
             <span className="logs-toolbar-label">{t('settings.logs.keyword')}</span>
             <input
-              className="logs-input"
+              className="settings-input"
               type="text"
               value={keyword}
               onChange={e => setKeyword(e.target.value)}
@@ -199,15 +199,15 @@ export function LogsSettings() {
           </label>
           <button
             type="button"
-            className="logs-btn"
+            className="settings-btn"
             onClick={() => setPaused(p => !p)}
           >
             {paused ? t('settings.logs.resume') : t('settings.logs.pauseScroll')}
           </button>
-          <button type="button" className="logs-btn" onClick={() => fetchOnce(true)}>
+          <button type="button" className="settings-btn" onClick={() => fetchOnce(true)}>
             {t('settings.logs.refresh')}
           </button>
-          <button type="button" className="logs-btn logs-btn-danger" onClick={onClear}>
+          <button type="button" className="settings-btn settings-btn-danger" onClick={onClear}>
             {t('settings.logs.clearBuffer')}
           </button>
           <span className="logs-status">

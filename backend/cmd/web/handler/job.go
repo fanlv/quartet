@@ -3,7 +3,6 @@ package handler
 import (
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -57,12 +56,6 @@ func (h *Handler) JobCreate(ctx context.Context, c *app.RequestContext) {
 }
 
 func (h *Handler) createJobIdempotent(ctx context.Context, req *model.CreateJobRequest) (*model.Job, bool, error) {
-	if req.AgentID != "" {
-		if req.WorkspaceID != "" && req.WorkspaceID != req.AgentID {
-			return nil, false, fmt.Errorf("agentId and workspaceId reference different Agents")
-		}
-		req.WorkspaceID = req.AgentID
-	}
 	if req.Mode == "" {
 		req.Mode = model.JobModeInteractive
 	}
@@ -71,7 +64,7 @@ func (h *Handler) createJobIdempotent(ctx context.Context, req *model.CreateJobR
 			if req.Workdir == "" {
 				req.Workdir = existing.Workdir
 			}
-			hash, err := createJobPayloadHash(req)
+			hash, err := model.InteractiveJobCreationHash(req)
 			if err != nil {
 				return nil, false, err
 			}
@@ -92,7 +85,7 @@ func (h *Handler) createJobIdempotent(ctx context.Context, req *model.CreateJobR
 		}
 		return job, false, nil
 	}
-	job.CreationPayloadHash, err = createJobPayloadHash(req)
+	job.CreationPayloadHash, err = model.InteractiveJobCreationHash(req)
 	if err != nil {
 		return nil, false, err
 	}
@@ -113,24 +106,6 @@ func (h *Handler) createJobIdempotent(ctx context.Context, req *model.CreateJobR
 	return created, duplicate, nil
 }
 
-func createJobPayloadHash(req *model.CreateJobRequest) (string, error) {
-	payload := struct {
-		ModelID         string        `json:"modelId"`
-		AIProviderType  string        `json:"aiProviderType"`
-		ACPMode         string        `json:"acpMode"`
-		ACPThoughtLevel string        `json:"acpThoughtLevel"`
-		Mode            model.JobMode `json:"mode"`
-		Workdir         string        `json:"workdir"`
-		WorkspaceID     string        `json:"workspaceId"`
-	}{req.ModelID, req.AIProviderType, req.ACPMode, req.ACPThoughtLevel, req.Mode, req.Workdir, req.WorkspaceID}
-	data, err := model.MarshalProviderFingerprint(payload)
-	if err != nil {
-		return "", fmt.Errorf("hash create job payload: %w", err)
-	}
-	sum := sha256.Sum256(data)
-	return hex.EncodeToString(sum[:]), nil
-}
-
 // errJobPersistFailed wraps errors from persisting a newly created job so
 // the HTTP handler can map them to 500 while validation errors map to 400.
 var errJobPersistFailed = errors.New("failed to persist job")
@@ -147,18 +122,19 @@ func (h *Handler) buildJob(ctx context.Context, req *model.CreateJobRequest) (*m
 		return nil, fmt.Errorf("mode must be interactive")
 	}
 
-	if req.WorkspaceID == "" {
-		return nil, fmt.Errorf("workspaceId is required")
+	if req.AgentID == "" {
+		return nil, fmt.Errorf("agentId is required")
 	}
-	var ws *model.Workspace
+	var ws *model.AgentSummary
 	var entry agent.Entry
 	if h.agents != nil {
 		var err error
-		entry, err = h.agents.Get(req.WorkspaceID)
+		entry, err = h.agents.Get(req.AgentID)
 		if err != nil {
 			return nil, err
 		}
-		ws = entry.Workspace()
+		summary := entry.Summary()
+		ws = &summary
 		if ws.Workdir == "" {
 			return nil, fmt.Errorf("Agent %q has no local working directory", ws.Title)
 		}
@@ -167,15 +143,15 @@ func (h *Handler) buildJob(ctx context.Context, req *model.CreateJobRequest) (*m
 		}
 	} else {
 		var ok bool
-		ws, ok = h.workspaceService.Get(req.WorkspaceID)
+		ws, ok = h.agentService.Find(req.AgentID)
 		if !ok {
-			return nil, fmt.Errorf("workspace not found")
+			return nil, fmt.Errorf("agent not found")
 		}
 	}
 
 	// Front-end can momentarily send an empty / stale workdir while its
-	// workspace metadata is still being hydrated (stub workspace created from
-	// URL before /workspace/list returns). Fall back to the workspace's own
+	// agent metadata is still being hydrated (stub agent created from
+	// URL before /agent/list returns). Fall back to the agent's own
 	// workdir so the Job always lands in the right directory.
 	if req.Workdir == "" {
 		req.Workdir = ws.Workdir
@@ -185,15 +161,16 @@ func (h *Handler) buildJob(ctx context.Context, req *model.CreateJobRequest) (*m
 		return nil, err
 	}
 
-	// Even though the DirPicker UI clamps selection to the workspace
+	// Even though the DirPicker UI clamps selection to the agent
 	// workdir, the server must re-verify: scripted requests or stale clients
-	// can otherwise pin a Job to workspace A while running it in workspace
+	// can otherwise pin a Job to agent A while running it in agent
 	// B's directory.
-	if err := ensureWorkdirWithinWorkspace(req.Workdir, ws.Workdir); err != nil {
+	if err := ensureWorkdirWithinAgent(req.Workdir, ws.Workdir); err != nil {
 		return nil, err
 	}
 
-	job := model.NewJob(req.Workdir, req.WorkspaceID)
+	job := model.NewJob(req.Workdir, req.AgentID)
+	job.GroupChat = req.GroupChat
 	job.Mode = req.Mode
 	job.InitialAIProviderID = req.AIProviderType
 	job.FirstModelID = req.ModelID
@@ -223,7 +200,7 @@ func (h *Handler) persistCreatedJob(ctx context.Context, job *model.Job, req *mo
 }
 
 func (h *Handler) JobList(ctx context.Context, c *app.RequestContext) {
-	wsID := string(c.Query("workspaceId"))
+	wsID := string(c.Query("agentId"))
 	cursor := string(c.Query("cursor"))
 	const (
 		defaultLimit = 50
@@ -243,11 +220,11 @@ func (h *Handler) JobList(ctx context.Context, c *app.RequestContext) {
 	}
 	excludeScheduled := string(c.Query("excludeScheduled")) == "true"
 
-	// Build a weak ETag from the workspace-scoped job-list version only.
+	// Build a weak ETag from the agent-scoped job-list version only.
 	// Cursor and excludeScheduled keep different pages / filters from sharing
 	// one. Daily usage stats are intentionally not folded in, so stats writes do
 	// not cause high-frequency list cache invalidation.
-	jobsVersion := h.jobService.WorkspaceListVersion(wsID)
+	jobsVersion := h.jobService.AgentListVersion(wsID)
 	etag := fmt.Sprintf(`W/"%s:%d:%s:%d:%t"`, wsID, jobsVersion, cursor, limit, excludeScheduled)
 	c.Header("Cache-Control", "no-cache, must-revalidate")
 	c.Header("ETag", etag)
@@ -256,7 +233,7 @@ func (h *Handler) JobList(ctx context.Context, c *app.RequestContext) {
 		return
 	}
 
-	summaries, nextCursor, hasMore, _ := h.jobService.ListByWorkspacePaged(wsID, cursor, limit, excludeScheduled)
+	summaries, nextCursor, hasMore, _ := h.jobService.ListByAgentPaged(wsID, cursor, limit, excludeScheduled)
 	principal, _ := CurrentPrincipal(c)
 	if !h.authService.HasPermission(principal, auth.PermissionJobShare) {
 		for i := range summaries {
@@ -280,8 +257,8 @@ func (h *Handler) JobList(ctx context.Context, c *app.RequestContext) {
 // summary.UpdatedAt) so the response stays bounded by the page size, and
 // look them up via the usage-stats reader.
 //
-// When wsID is empty (all-workspaces filter) the reader aggregates across
-// every workspace for those days so the day-group header still renders a
+// When wsID is empty (all-agents filter) the reader aggregates across
+// every agent for those days so the day-group header still renders a
 // useful number instead of staying blank.
 //
 // Returns nil when no usage-stats service is wired or when the page has
@@ -363,9 +340,12 @@ func (h *Handler) JobGet(ctx context.Context, c *app.RequestContext) {
 		if job.Progress != nil && job.Progress.LastError != "" {
 			resp.Progress = &model.PublicJobProgress{LastError: job.Progress.LastError}
 		}
-		if job.ShareShowWorkspaceName && h.workspaceService != nil {
-			if ws, found := h.workspaceService.Get(job.WorkspaceID); found && ws != nil {
-				resp.ShareContext.WorkspaceName = ws.Title
+		if job.ShareShowAgentName {
+			resp.ShareContext.AgentName = job.Agent.Name
+			if resp.ShareContext.AgentName == "" && h.agents != nil {
+				if entry, err := h.agents.Read(job.AgentID); err == nil {
+					resp.ShareContext.AgentName = entry.Config.Name
+				}
 			}
 		}
 		c.JSON(http.StatusOK, resp)
@@ -376,7 +356,7 @@ func (h *Handler) JobGet(ctx context.Context, c *app.RequestContext) {
 		job.ShareToken = ""
 	}
 	if h.agents != nil {
-		if entry, err := h.agents.Read(job.WorkspaceID); err == nil {
+		if entry, err := h.agents.Read(job.AgentID); err == nil {
 			if job.Agent.ID == "" {
 				job.Agent = entry.Identity()
 			} else {
@@ -510,24 +490,24 @@ func validateWorkdir(workdir string) error {
 	return nil
 }
 
-// ensureWorkdirWithinWorkspace rejects requests whose Workdir falls outside
-// the workspace's own Workdir. Frontend DirPicker already clamps selection,
+// ensureWorkdirWithinAgent rejects requests whose Workdir falls outside
+// the agent's own Workdir. Frontend DirPicker already clamps selection,
 // but we re-verify server-side so stale/scripted requests cannot pin a Job
-// to workspace A while running it inside workspace B's tree.
+// to agent A while running it inside agent B's tree.
 //
-// An empty wsWorkdir means the workspace has no boundary configured (legacy
+// An empty wsWorkdir means the agent has no boundary configured (legacy
 // or partially-provisioned); we fall back to the existence check only.
 //
 // Symlinks are resolved on both sides before the containment check, otherwise
-// a symlink placed inside the workspace (by the AI Provider itself or a prior job)
+// a symlink placed inside the agent (by the AI Provider itself or a prior job)
 // could point at a sibling tree and still pass a lexical Rel() comparison.
-func ensureWorkdirWithinWorkspace(workdir, wsWorkdir string) error {
+func ensureWorkdirWithinAgent(workdir, wsWorkdir string) error {
 	if workdir == "" || wsWorkdir == "" {
 		return nil
 	}
 	realWs, err := resolveForContainment(wsWorkdir)
 	if err != nil {
-		return fmt.Errorf("resolve workspace dir %s: %w", wsWorkdir, err)
+		return fmt.Errorf("resolve agent dir %s: %w", wsWorkdir, err)
 	}
 	realWd, err := resolveForContainment(workdir)
 	if err != nil {
@@ -538,7 +518,7 @@ func ensureWorkdirWithinWorkspace(workdir, wsWorkdir string) error {
 	}
 	rel, err := filepath.Rel(realWs, realWd)
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) || filepath.IsAbs(rel) {
-		return fmt.Errorf("workdir %s is outside workspace directory %s", workdir, wsWorkdir)
+		return fmt.Errorf("workdir %s is outside agent directory %s", workdir, wsWorkdir)
 	}
 	return nil
 }
@@ -569,19 +549,19 @@ func (h *Handler) JobShare(ctx context.Context, c *app.RequestContext) {
 			return
 		}
 	}
-	showWorkspaceName := false
+	showAgentName := false
 	if existing, found := h.jobService.Get(jobID); found && existing != nil && existing.ShareToken != "" {
-		showWorkspaceName = existing.ShareShowWorkspaceName
+		showAgentName = existing.ShareShowAgentName
 	}
-	if req.ShowWorkspaceName != nil {
-		showWorkspaceName = *req.ShowWorkspaceName
+	if req.ShowAgentName != nil {
+		showAgentName = *req.ShowAgentName
 	}
 
 	// ConfigureShare reads the current token and — if empty — mints and
 	// persists a new one under the job service's internal lock, so
 	// concurrent requests can't each generate a different token and
 	// overwrite each other's Save.
-	token, err := h.jobService.ConfigureShare(jobID, showWorkspaceName, func() (string, error) {
+	token, err := h.jobService.ConfigureShare(jobID, showAgentName, func() (string, error) {
 		buf := make([]byte, 32)
 		if _, err := rand.Read(buf); err != nil {
 			return "", err
@@ -599,7 +579,7 @@ func (h *Handler) JobShare(ctx context.Context, c *app.RequestContext) {
 	}
 
 	c.JSON(http.StatusOK, model.ConfigureJobShareResponse{
-		ShareToken: token, ShowWorkspaceName: showWorkspaceName,
+		ShareToken: token, ShowAgentName: showAgentName,
 	})
 }
 

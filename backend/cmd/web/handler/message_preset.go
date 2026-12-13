@@ -20,12 +20,12 @@ func writeMessagePresetError(c *app.RequestContext, err error) {
 }
 
 func (h *Handler) EffectiveMessagePresets(_ context.Context, c *app.RequestContext) {
-	workspaceID := strings.TrimSpace(string(c.Query("workspaceId")))
-	if workspaceID == "" {
-		httputil.BadRequest(c, "workspaceId is required")
+	agentID := strings.TrimSpace(string(c.Query("agentId")))
+	if agentID == "" {
+		httputil.BadRequest(c, "agentId is required")
 		return
 	}
-	result, err := h.messagePresetService.GetEffective(workspaceID)
+	result, err := h.messagePresetService.GetEffective(agentID)
 	if err != nil {
 		writeMessagePresetError(c, err)
 		return
@@ -60,8 +60,8 @@ func (h *Handler) SaveGlobalMessagePresets(_ context.Context, c *app.RequestCont
 	c.JSON(http.StatusOK, result)
 }
 
-func (h *Handler) GetWorkspaceMessagePresets(_ context.Context, c *app.RequestContext) {
-	result, err := h.messagePresetService.GetWorkspace(c.Param("id"))
+func (h *Handler) GetAgentMessagePresets(_ context.Context, c *app.RequestContext) {
+	result, err := h.messagePresetService.GetAgent(c.Param("id"))
 	if err != nil {
 		writeMessagePresetError(c, err)
 		return
@@ -69,7 +69,7 @@ func (h *Handler) GetWorkspaceMessagePresets(_ context.Context, c *app.RequestCo
 	c.JSON(http.StatusOK, result)
 }
 
-func (h *Handler) SaveWorkspaceMessagePresets(_ context.Context, c *app.RequestContext) {
+func (h *Handler) SaveAgentMessagePresets(_ context.Context, c *app.RequestContext) {
 	var req model.SaveMessagePresetScopeRequest
 	if err := c.BindJSON(&req); err != nil {
 		httputil.BadRequest(c, "invalid request: "+err.Error())
@@ -79,7 +79,7 @@ func (h *Handler) SaveWorkspaceMessagePresets(_ context.Context, c *app.RequestC
 		httputil.BadRequest(c, "revision is required")
 		return
 	}
-	result, err := h.messagePresetService.SaveWorkspace(c.Param("id"), req)
+	result, err := h.messagePresetService.SaveAgent(c.Param("id"), req)
 	if err != nil {
 		writeMessagePresetError(c, err)
 		return
@@ -119,8 +119,8 @@ func (h *Handler) RebindOrphanMessagePresets(_ context.Context, c *app.RequestCo
 		httputil.BadRequest(c, "revision is required")
 		return
 	}
-	if strings.TrimSpace(req.TargetWorkspaceID) == "" {
-		httputil.BadRequest(c, "targetWorkspaceId is required")
+	if strings.TrimSpace(req.TargetAgentID) == "" {
+		httputil.BadRequest(c, "targetAgentId is required")
 		return
 	}
 	if err := h.messagePresetService.RebindOrphan(c.Param("id"), req); err != nil {

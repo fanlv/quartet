@@ -11,15 +11,12 @@ const (
 	ScheduleJobTitlePrefix = "⏰ "
 )
 
-// Default workspace. Exactly one workspace with this fixed ID is guaranteed
+// Default agent. Exactly one agent with this fixed ID is guaranteed
 // to exist per installation: it is auto-created on first boot with workdir
 // defaulting to $HOME, and the delete handler refuses requests for it so the
 // system always has a fallback target (e.g. scheduled tasks with no explicit
-// workspace, or new users who haven't created one yet).
-const (
-	DefaultWorkspaceID    = "ws-1"
-	DefaultWorkspaceTitle = "Default Workspace"
-)
+// agent, or new users who haven't created one yet).
+const ()
 
 // Environment variable keys
 const (

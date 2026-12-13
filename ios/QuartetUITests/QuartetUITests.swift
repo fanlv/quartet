@@ -30,16 +30,16 @@ final class QuartetUITests: XCTestCase {
         XCTAssertTrue(server.waitForExistence(timeout: 2))
     }
 
-    func testDashboardNavigationAndWorkspaceFilter() {
+    func testDashboardNavigationAndAgentFilter() {
         launchDashboard()
 
         app.buttons["new-conversation-button"].tap()
         XCTAssertTrue(app.textFields["new-conversation-message"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["new-conversation-create"].isHittable)
         XCTAssertFalse(app.tabBars.firstMatch.exists)
-        let workspaceFooter = app.buttons["workspace-footer"]
-        XCTAssertTrue(workspaceFooter.isHittable)
-        XCTAssertFalse(app.navigationBars.buttons["home-workspace-selector"].exists)
+        let agentFooter = app.buttons["agent-footer"]
+        XCTAssertTrue(agentFooter.isHittable)
+        XCTAssertFalse(app.navigationBars.buttons["home-agent-selector"].exists)
         let homeBar = app.navigationBars["对话"]
         let connectionStatus = homeBar.buttons["connection-status-button"]
         let newConversation = homeBar.buttons["new-conversation-button"]
@@ -52,7 +52,7 @@ final class QuartetUITests: XCTestCase {
         let workflow = app.buttons["new-graph-workflow-button"]
         XCTAssertFalse(app.buttons["home-more-menu"].exists)
         for identifier in [
-            "task-list-button", "new-graph-workflow-button", "new-task-workspace-files", "new-task-terminal",
+            "task-list-button", "new-graph-workflow-button", "new-task-agent-files", "new-task-terminal",
             "home-scheduled-tasks-button", "home-stats-button", "home-settings-button"
         ] {
             let button = app.buttons[identifier]
@@ -82,26 +82,26 @@ final class QuartetUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["发布前检查流水线"].exists)
         XCTAssertFalse(app.staticTexts["组件回归检查"].exists)
         XCTAssertFalse(app.staticTexts["连接正常"].exists)
-        XCTAssertTrue(app.buttons["workspace-selector"].exists)
+        XCTAssertTrue(app.buttons["agent-selector"].exists)
 
         let hideScheduledJobs = app.buttons["hide-scheduled-jobs-toggle"]
         XCTAssertTrue(hideScheduledJobs.exists)
         hideScheduledJobs.tap()
         XCTAssertTrue(app.staticTexts["组件回归检查"].waitForExistence(timeout: 2))
 
-        app.buttons["workspace-selector"].tap()
-        app.buttons["workspace-filter-ws-lab"].tap()
+        app.buttons["agent-selector"].tap()
+        app.buttons["agent-filter-ws-lab"].tap()
         XCTAssertTrue(app.staticTexts["组件回归检查"].waitForExistence(timeout: 2))
         XCTAssertFalse(app.staticTexts["优化 iOS 交互体验"].exists)
 
-        app.buttons["workspace-selector"].tap()
-        app.buttons["workspace-filter-all"].tap()
+        app.buttons["agent-selector"].tap()
+        app.buttons["agent-filter-all"].tap()
         XCTAssertTrue(app.staticTexts["发布前检查流水线"].waitForExistence(timeout: 2))
         XCTAssertTrue(app.staticTexts["优化 iOS 交互体验"].exists)
 
         app.closeTaskList()
         XCTAssertTrue(app.textFields["new-conversation-message"].exists)
-        XCTAssertTrue(app.buttons["new-task-workspace-files"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["new-task-agent-files"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.buttons["new-task-terminal"].isHittable)
         connectionStatus.tap()
         XCTAssertTrue(app.navigationBars["连接状态"].waitForExistence(timeout: 2))
@@ -137,11 +137,11 @@ final class QuartetUITests: XCTestCase {
         let timeline = app.scrollViews["chat-timeline"]
         let homeActions = app.buttons["task-list-button"]
         XCTAssertFalse(app.buttons["home-more-menu"].exists)
-        XCTAssertFalse(app.buttons["new-task-workspace-files"].exists)
+        XCTAssertFalse(app.buttons["new-task-agent-files"].exists)
         XCTAssertFalse(app.buttons["new-task-terminal"].exists)
         for identifier in [
             "task-list-button", "new-graph-workflow-button", "home-scheduled-tasks-button", "home-stats-button",
-            "home-settings-button", "chat-terminal", "chat-workspace-files", "home-job-details"
+            "home-settings-button", "chat-terminal", "chat-agent-files", "home-job-details"
         ] {
             let button = app.buttons[identifier]
             XCTAssertTrue(button.isHittable)
@@ -164,7 +164,7 @@ final class QuartetUITests: XCTestCase {
             "内容不足一屏时，第一条用户消息上方不应留出大片空白；actions=\(homeActions.frame)，message=\(firstUserMessage.frame)"
         )
         XCTAssertTrue(app.staticTexts["已完成第一轮检查。运行状态和操作反馈都已同步。"].exists)
-        XCTAssertTrue(app.staticTexts["TraeCode · gpt-5.6 · medium"].exists)
+        XCTAssertTrue(app.staticTexts["TraeCode · GPT-5.6 · 标准"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.staticTexts["ASSISTANT"].exists)
         XCTAssertTrue(app.staticTexts["AI 正在思考..."].exists)
         XCTAssertFalse(app.staticTexts["当前轮次运行中，新消息会保存到服务端队列并按顺序发送。"].exists)
@@ -178,16 +178,16 @@ final class QuartetUITests: XCTestCase {
         XCTAssertTrue(app.textFields["chat-composer"].exists)
         XCTAssertFalse(app.buttons["job-job-chat-running"].exists)
 
-        let workspaceFooter = app.buttons["workspace-footer"]
-        workspaceFooter.tap()
-        XCTAssertEqual(app.buttons["home-workspace-ws-studio"].value as? String, "已选择")
-        app.buttons["home-workspace-ws-lab"].tap()
+        let agentFooter = app.buttons["agent-footer"]
+        agentFooter.tap()
+        XCTAssertEqual(app.buttons["home-agent-ws-studio"].value as? String, "已选择")
+        app.buttons["home-agent-ws-lab"].tap()
         XCTAssertTrue(app.textFields["new-conversation-message"].waitForExistence(timeout: 3))
         XCTAssertFalse(app.scrollViews["chat-timeline"].exists)
-        XCTAssertTrue(workspaceFooter.label.contains("实验室"))
-        workspaceFooter.tap()
-        XCTAssertEqual(app.buttons["home-workspace-ws-lab"].value as? String, "已选择")
-        app.buttons["home-workspace-ws-studio"].tap()
+        XCTAssertTrue(agentFooter.label.contains("实验室"))
+        agentFooter.tap()
+        XCTAssertEqual(app.buttons["home-agent-ws-lab"].value as? String, "已选择")
+        app.buttons["home-agent-ws-studio"].tap()
         XCTAssertTrue(app.staticTexts["home-conversation-title"].waitForExistence(timeout: 5))
 
         app.openHomeAction("home-settings-button")
@@ -456,19 +456,19 @@ final class QuartetUITests: XCTestCase {
         XCTAssertTrue(app.buttons["new-conversation-button"].exists)
     }
 
-    func testChatComposerConfigurationAndWorkspaceFooter() {
+    func testChatComposerConfigurationAndAgentFooter() {
         launchDashboard()
 
         openRunningChat()
         XCTAssertTrue(app.staticTexts["home-conversation-title"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["chat-message-history"].exists)
         XCTAssertFalse(app.staticTexts["历史会话"].exists)
-        let workspaceFooter = app.buttons["workspace-footer"]
-        XCTAssertTrue(workspaceFooter.isHittable)
-        XCTAssertTrue(workspaceFooter.label.contains("Quartet Studio"))
-        let workspaceContext = workspaceFooter.value as? String ?? ""
-        XCTAssertTrue(workspaceContext.contains("/workspace/quartet"))
-        XCTAssertTrue(workspaceContext.contains("main"))
+        let agentFooter = app.buttons["agent-footer"]
+        XCTAssertTrue(agentFooter.isHittable)
+        XCTAssertTrue(agentFooter.label.contains("Quartet Studio"))
+        let agentContext = agentFooter.value as? String ?? ""
+        XCTAssertTrue(agentContext.contains("/agent/quartet"))
+        XCTAssertTrue(agentContext.contains("main"))
         checkComposerLayout(
             historyID: "chat-message-history",
             attachmentID: "chat-attachment-menu",
@@ -536,7 +536,7 @@ final class QuartetUITests: XCTestCase {
             ("turns", "每小时 Turn"),
             ("tools", "每小时工具调用"),
             ("cache", "每小时缓存命中率"),
-            ("workspaces", "每小时工作区用量")
+            ("agents", "每小时Agent用量")
         ]
         for (mode, chartTitle) in views {
             modes.tap()
@@ -548,7 +548,7 @@ final class QuartetUITests: XCTestCase {
         XCTAssertFalse(periodToggle.exists)
         chart.coordinate(withNormalizedOffset: CGVector(dx: 0.99, dy: 0.45)).tap()
         XCTAssertTrue((chart.value as? String)?.contains("Turn 6") == true, "Chart selection: \(String(describing: chart.value))")
-        let metrics = app.segmentedControls["stats-workspace-metric"]
+        let metrics = app.segmentedControls["stats-agent-metric"]
         metrics.buttons["总 Token"].tap()
         XCTAssertTrue((chart.value as? String)?.contains("总 Token 4.7K") == true)
         metrics.buttons["工具调用"].tap()
@@ -566,7 +566,7 @@ final class QuartetUITests: XCTestCase {
         XCTAssertEqual(range.value as? String, "过去 24 小时")
         range.tap()
         app.buttons["stats-range-7d"].tap()
-        XCTAssertTrue(app.staticTexts["每日工作区用量"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["每日Agent用量"].waitForExistence(timeout: 3))
         XCTAssertFalse(periodToggle.exists)
         chart.coordinate(withNormalizedOffset: CGVector(dx: 0.99, dy: 0.45)).tap()
         XCTAssertTrue((chart.value as? String)?.contains("工具调用 13") == true)
@@ -591,7 +591,7 @@ final class QuartetUITests: XCTestCase {
         XCTAssertTrue(app.buttons["stats-series-model:gpt-5.6"].exists)
 
         let dailyTrends = [
-            ("turns", "Daily Turns", ["ws-lab", "ws-studio"]),
+            ("turns", "Daily Turns", ["agent-lab", "agent-studio"]),
             ("tools", "Daily Tool Calls", ["tool:exec_command", "tool:apply_patch", "tool:view_image"]),
             ("cache", "Daily cache hit rate", ["model:gpt-5.4", "model:gpt-5.6"])
         ]
@@ -803,7 +803,7 @@ final class QuartetUITests: XCTestCase {
 
         let message = app.textFields["new-conversation-message"]
         XCTAssertTrue(message.waitForExistence(timeout: 2))
-        XCTAssertEqual(message.value as? String, "请检查当前工作区的改动并给出风险清单。")
+        XCTAssertEqual(message.value as? String, "请检查当前Agent的改动并给出风险清单。")
 
         app.buttons["new-task-message-history"].tap()
         app.buttons["总结进展"].tap()
@@ -811,7 +811,7 @@ final class QuartetUITests: XCTestCase {
         app.buttons["追加"].tap()
         XCTAssertEqual(
             app.textFields["new-conversation-message"].value as? String,
-            "请检查当前工作区的改动并给出风险清单。\n\n请总结当前进展、遗留问题和下一步建议。"
+            "请检查当前Agent的改动并给出风险清单。\n\n请总结当前进展、遗留问题和下一步建议。"
         )
 
         app.buttons["new-task-message-history"].tap()
@@ -856,10 +856,10 @@ final class QuartetUITests: XCTestCase {
         app.buttons["job-job-graph-waiting"].tap()
         XCTAssertTrue(session.waitForExistence(timeout: 5))
         session.tap()
-        let workspaceFooter = app.buttons["workspace-footer"]
-        XCTAssertTrue(workspaceFooter.waitForExistence(timeout: 5))
-        workspaceFooter.tap()
-        app.buttons["home-workspace-ws-lab"].tap()
+        let agentFooter = app.buttons["agent-footer"]
+        XCTAssertTrue(agentFooter.waitForExistence(timeout: 5))
+        agentFooter.tap()
+        app.buttons["home-agent-ws-lab"].tap()
         XCTAssertTrue(app.textFields["new-conversation-message"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.navigationBars["任务列表"].exists)
     }
@@ -1011,7 +1011,7 @@ final class QuartetUITests: XCTestCase {
         let latestJob = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "schedule-latest-job-")).firstMatch
         XCTAssertTrue(latestJob.waitForExistence(timeout: 5))
         latestJob.tap()
-        XCTAssertTrue(app.buttons["graph-workspace-files"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["graph-run-files"].waitForExistence(timeout: 10))
         app.navigationBars.buttons["返回"].tap()
         XCTAssertTrue(latestJob.waitForExistence(timeout: 5))
 
@@ -1049,7 +1049,7 @@ final class QuartetUITests: XCTestCase {
         XCTAssertEqual(scheduleFilter.value as? String, "Native timer E2E")
         XCTAssertTrue(openJob.waitForExistence(timeout: 10))
         openJob.tap()
-        XCTAssertTrue(app.buttons["graph-workspace-files"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["graph-run-files"].waitForExistence(timeout: 10))
         let session = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "graph-session-")).firstMatch
         XCTAssertTrue(session.waitForExistence(timeout: 10))
         if !session.isHittable { app.swipeUp() }
@@ -1243,9 +1243,9 @@ final class QuartetUITests: XCTestCase {
         XCTAssertEqual(send.frame.midY, voice.frame.midY, accuracy: 1)
         XCTAssertLessThanOrEqual(send.frame.minX - voice.frame.maxX, 8)
 
-        let workspaceFooter = app.buttons["workspace-footer"]
-        XCTAssertTrue(workspaceFooter.exists)
-        XCTAssertEqual(app.frame.maxY - workspaceFooter.frame.maxY, 20, accuracy: 1)
+        let agentFooter = app.buttons["agent-footer"]
+        XCTAssertTrue(agentFooter.exists)
+        XCTAssertEqual(app.frame.maxY - agentFooter.frame.maxY, 20, accuracy: 1)
 
         let screenshotAttachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         screenshotAttachment.name = screenshot
@@ -1435,8 +1435,8 @@ final class QuartetScreenshotCapture: XCTestCase {
         Thread.sleep(forTimeInterval: 4)
         capture("ios-home")
 
-        app.buttons["workspace-footer"].tap()
-        capture("ios-workspaces", settle: 1.2)
+        app.buttons["agent-footer"].tap()
+        capture("ios-agents", settle: 1.2)
         app.swipeDown()
 
         // First interactive chat in the list.

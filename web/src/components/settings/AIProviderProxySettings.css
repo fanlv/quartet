@@ -567,13 +567,6 @@
   color: var(--muted);
 }
 
-.ai-provider-proxy-settings .settings-input {
-  min-height: 34px;
-  padding-block: 4px;
-  border-color: var(--border-strong);
-  color: var(--fg);
-}
-
 .ai-provider-proxy-field-actions,
 .ai-provider-proxy-links {
   display: flex;
@@ -623,7 +616,6 @@
 }
 
 @media (max-width: 768px), (pointer: coarse) {
-  .ai-provider-proxy-settings .settings-input,
   .ai-provider-proxy-actions > button,
   .ai-provider-proxy-more,
   .ai-provider-proxy-menu button,
