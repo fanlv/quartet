@@ -334,6 +334,14 @@ final class AppModel: ObservableObject {
 #endif
     }
 
+    var seedsGroupChatUITestTimeline: Bool {
+#if DEBUG
+        uiTestScenario == "--ui-testing-group-chat-history" || uiTestScenario == "--ui-testing-group-chat-short-history"
+#else
+        false
+#endif
+    }
+
     var connectionState: ConnectionState {
         ConnectionState(
             phase: phase,
@@ -2079,6 +2087,34 @@ final class AppModel: ObservableObject {
 
     func apiClient() throws -> APIClient {
         try makeClient()
+    }
+
+    func groupChat(before: String? = nil, revision: String? = nil) async throws -> GroupChatPage {
+#if DEBUG
+        if seedsGroupChatUITestTimeline {
+            let short = uiTestScenario == "--ui-testing-group-chat-short-history"
+            let pageRevision = before == nil ? "recent" : "earlier"
+            if revision == pageRevision {
+                return GroupChatPage(messages: [], nextCursor: "earlier", revision: pageRevision,
+                                     unchanged: true, runningSessions: nil, serverTime: nil)
+            }
+            if before != nil { try await Task.sleep(for: .milliseconds(1200)) }
+            let indices = before == nil ? (short ? 30...30 : 11...30) : 1...10
+            let messages = indices.map { index -> [String: Any] in
+                [
+                    "id": "message-\(index)", "jobId": "job-\(index)", "sessionId": "session-\(index)",
+                    "agentId": "agent-main", "agent": ["id": "agent-main", "name": "Test Agent"],
+                    "workdir": "", "title": "Timeline test", "role": "user",
+                    "timestamp": 1_700_000_000_000 + index * 1_000, "content": "Group timeline message \(index)"
+                ]
+            }
+            let data = try JSONSerialization.data(withJSONObject: messages)
+            return GroupChatPage(messages: try JSONDecoder().decode([GroupChatMessage].self, from: data),
+                                 nextCursor: before == nil ? "earlier" : "", revision: pageRevision,
+                                 unchanged: nil, runningSessions: nil, serverTime: nil)
+        }
+#endif
+        return try await makeClient().groupChat(before: before, revision: revision)
     }
 
     var currentConnectionGeneration: UInt64 { connectionGeneration }

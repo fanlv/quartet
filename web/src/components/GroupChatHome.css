@@ -60,12 +60,6 @@
   background: var(--elevated);
 }
 
-.group-chat-new-messages {
-  color: var(--accent-deep);
-  border-color: var(--accent-border);
-  background: var(--accent-soft-surface);
-}
-
 .group-chat-button:disabled {
   opacity: 0.6;
   cursor: default;
@@ -115,6 +109,37 @@
   padding-bottom: 4px;
 }
 
+.group-chat-timeline-region {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.group-chat-history-layer {
+  position: absolute;
+  inset: 8px 0 auto;
+  z-index: 6;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.group-chat-history-button,
+.group-chat-history-progress {
+  padding: 4px 9px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: var(--text-caption);
+}
+
+.group-chat-history-button {
+  pointer-events: auto;
+}
+
 .group-chat-rows {
   display: grid;
   flex: none;
@@ -124,12 +149,6 @@
 
 .is-empty .group-chat-rows {
   margin-block-end: auto;
-}
-
-.group-chat-history-button,
-.group-chat-new-messages {
-  align-self: center;
-  justify-self: center;
 }
 
 .group-chat-message {

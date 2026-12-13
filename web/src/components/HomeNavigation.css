@@ -30,6 +30,46 @@
   font-size: var(--text-reading);
 }
 
+.home-navigation-agent-button {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  min-height: 34px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+}
+
+.home-navigation-agent-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.home-navigation-agent-button:disabled {
+  cursor: default;
+}
+
+.home-navigation-agent-button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.home-navigation-agent-button svg {
+  flex-shrink: 0;
+  color: var(--muted);
+}
+
+@media (pointer: coarse) {
+  .home-navigation-agent-button {
+    min-height: 44px;
+  }
+}
+
 .home-navigation-title {
   min-width: 0;
   margin: 0;

@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAuthPrincipal } from '../auth';
 import { fetchAIProviderList } from '../api/aiProviders';
 import { ServerClockProvider } from '../contexts/ServerClock';
 import { useFileMention } from '../hooks/useFileMention';
+import { groupChatRowID, useGroupChatTimeline, type GroupChatPage } from '../hooks/useGroupChatTimeline';
 import { useIsMobile } from '../hooks/useIsMobile';
 import { useMessageListScrollbarGutter } from '../hooks/useMessageListScrollbarGutter';
 import { usePendingAttachments, uploadChatAttachment } from '../hooks/usePendingAttachments';
@@ -25,21 +26,13 @@ import { GroupChatReply, type GroupMessage } from './GroupChatReply';
 import { HomeNavigation, type HomeNavigationProps } from './HomeNavigation';
 import { MessageItem } from './MessageItem';
 import { MessagePresetHistoryMenu } from './MessagePresetHistoryMenu';
-import { RunningChatSessions, type RunningChatSession } from './RunningChatSessions';
+import { RunningChatSessions } from './RunningChatSessions';
 import { SystemStatsRings } from './stats/SystemStatsRings';
 import { TaskListButton, TaskListDialog } from './TaskListDialog';
+import { TimelineBackToBottom } from './TimelineBackToBottom';
 import './ChatInput.css';
 import './MessageList.css';
 import './GroupChatHome.css';
-
-interface GroupPage {
-  messages: GroupMessage[];
-  nextCursor: string;
-  revision: string;
-  unchanged?: boolean;
-  runningSessions?: RunningChatSession[];
-  serverTime?: number;
-}
 
 async function requestJSON<T>(url: string, options?: RequestInit): Promise<T> {
   const res = await fetch(url, options);
@@ -60,11 +53,10 @@ function groupPage({ before, revision, signal }: { before?: string; revision?: s
   const params = new URLSearchParams();
   if (before) params.set('before', before);
   if (revision) params.set('revision', revision);
-  return requestJSON<GroupPage>(`/api/v1/job/group-chat?${params}`, { signal });
+  return requestJSON<GroupChatPage>(`/api/v1/job/group-chat?${params}`, { signal });
 }
 
 const providerID = (provider: AIProviderInfo) => provider.ai_provider_id || provider.type;
-const groupChatRowID = (row: GroupMessage) => `group-${row.jobId}:${row.sessionId}:${row.id}`;
 
 export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
   active: boolean;
@@ -94,11 +86,7 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
   const [modelChoice, setModelChoice] = useState('');
   const [thoughtChoice, setThoughtChoice] = useState('');
   const [agentPicker, setAgentPicker] = useState<{ mentionEnd?: number }>();
-  const [pages, setPages] = useState<GroupPage[]>([]);
-  const [olderLoading, setOlderLoading] = useState(false);
-  const [newMessages, setNewMessages] = useState(false);
   const [error, setError] = useState('');
-  const [loadError, setLoadError] = useState('');
   const [sending, setSending] = useState(false);
   const intent = useRef<{ key: string; id: string; timestamp: number } | undefined>(undefined);
   const submitting = useRef(false);
@@ -106,18 +94,10 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
   const attachmentInput = useRef<HTMLInputElement>(null);
   const agentPickerElement = useRef<HTMLDivElement>(null);
   const agentPickerId = useId();
-  const timeline = useRef<HTMLDivElement>(null);
-  const stick = useRef(true);
-  const previousLatest = useRef('');
-  const scrollMemory = useRef(0);
-  const pendingScrollAnchor = useRef<{ height: number; top: number } | undefined>(undefined);
-  const revision = useRef<string | undefined>(undefined);
-  const refreshGeneration = useRef(0);
-  const serverClock = useRef<{ serverTime: number; receivedAt: number } | undefined>(undefined);
-  const getServerNow = useCallback(() => {
-    const anchor = serverClock.current;
-    return anchor ? anchor.serverTime + performance.now() - anchor.receivedAt : Date.now();
-  }, []);
+  const {
+    timeline, content, rows, visibleRows, head, hasEarlier, loadError, earlierFailure, loadingEarlier, showEarlierButton,
+    showBackToBottom, hasPendingUpdates, getServerNow, refresh, onScroll, follow, beginBrowsing, jumpToRow, loadEarlier,
+  } = useGroupChatTimeline(active, canRead, groupPage);
 
   const agents = agentList?.agents ?? [];
   const target = targetId ? agents.find(agent => agent.id === targetId) : findMainAgent(agents);
@@ -164,105 +144,23 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
     return () => { cancelled = true; };
   }, [active, canExecute, canReadAgents, canReadAIProviders, navigation.refreshKey]);
 
-  const refresh = useCallback(async (signal?: AbortSignal) => {
-    if (!canRead) return;
-    const generation = ++refreshGeneration.current;
-    try {
-      const head = await groupPage({ revision: revision.current, signal });
-      if (signal?.aborted || generation !== refreshGeneration.current) return;
-      if (head.serverTime) serverClock.current = { serverTime: head.serverTime, receivedAt: performance.now() };
-      setLoadError('');
-      if (head.unchanged) return;
-      revision.current = head.revision;
-      setPages(previous => {
-        if (previous.length < 2 || head.nextCursor === previous[0].nextCursor) return [head, ...previous.slice(1)];
-        const jobs = new Set(head.messages.map(row => row.jobId));
-        const older = previous[0].messages.filter(row => !jobs.has(row.jobId));
-        const [, next, ...rest] = previous;
-        return [head, { ...next, messages: [...older, ...next.messages] }, ...rest];
-      });
-    } catch (err) {
-      if (!signal?.aborted && generation === refreshGeneration.current) setLoadError(String(err));
-    }
-  }, [canRead]);
-
-  useEffect(() => {
-    if (!active || !canRead) return;
-    const controller = new AbortController();
-    let timer = 0;
-    async function tick() {
-      if (!document.hidden) await refresh(controller.signal);
-      if (!controller.signal.aborted) timer = window.setTimeout(tick, document.hidden ? 2500 : 1200);
-    }
-    void tick();
-    return () => { controller.abort(); window.clearTimeout(timer); };
-  }, [active, canRead, refresh]);
-
-  const rows = useMemo(() => {
-    const messages = new Map<string, GroupMessage>();
-    for (const page of pages.slice().reverse()) {
-      for (const message of page.messages) messages.set(groupChatRowID(message), message);
-    }
-    return [...messages.values()].sort((a, b) => a.timestamp - b.timestamp ||
-      Number(a.role === MessageRoleEnum.ASSISTANT) - Number(b.role === MessageRoleEnum.ASSISTANT) ||
-      a.id.localeCompare(b.id));
-  }, [pages]);
-  const latest = rows.at(-1);
-  const latestID = latest ? groupChatRowID(latest) : '';
   const quotaProviderId = quotaProvider ? providerID(quotaProvider) : quotaProviderType;
-  const usageRefreshKey = pages[0]?.messages.reduce<number | undefined>((last, row) => {
+  const usageRefreshKey = useMemo(() => head?.messages.reduce<number | undefined>((last, row) => {
     const matchesProvider = row.aiProviderId && (row.aiProviderId === quotaProviderId || row.aiProviderId === quotaProviderType);
     return matchesProvider && row.role === MessageRoleEnum.ASSISTANT && row.finishedAt
       ? Math.max(last ?? 0, row.finishedAt)
       : last;
-  }, undefined);
-  const nextCursor = pages.at(-1)?.nextCursor;
-  const showWelcome = (!canRead || pages.length > 0) && rows.length === 0 && !nextCursor && !loadError;
+  }, undefined), [head, quotaProviderId, quotaProviderType]);
+  const showWelcome = (!canRead || !!head) && !rows.length && !hasEarlier && !loadError;
   useMessageListScrollbarGutter(timeline, active);
 
-  useLayoutEffect(() => {
-    const node = timeline.current;
-    if (!node || !active) return;
-    node.scrollTop = scrollMemory.current;
-  }, [active]);
-
-  useLayoutEffect(() => {
-    const node = timeline.current;
-    if (!node || !active) return;
-    if (pendingScrollAnchor.current) {
-      const { height, top } = pendingScrollAnchor.current;
-      pendingScrollAnchor.current = undefined;
-      node.scrollTop = top + node.scrollHeight - height;
-    } else if (stick.current) {
-      node.scrollTop = node.scrollHeight;
-    } else if (latestID && latestID !== previousLatest.current) {
-      setNewMessages(true);
-    }
-    previousLatest.current = latestID;
-  }, [active, pages, latestID]);
-
-  async function loadOlder() {
-    if (!nextCursor || olderLoading) return;
-    setOlderLoading(true);
-    try {
-      const page = await groupPage({ before: nextCursor });
-      const node = timeline.current;
-      if (node) pendingScrollAnchor.current = { height: node.scrollHeight, top: node.scrollTop };
-      setPages(previous => [...previous, page]);
-    } catch (err) {
-      setError(String(err));
-    } finally {
-      setOlderLoading(false);
-    }
-  }
-
-  function resetTarget() {
+  const resetTarget = useCallback(() => {
     setReply(undefined);
     setTargetId('');
     setProviderChoice('');
     setModelChoice('');
     setThoughtChoice('');
-  }
+  }, []);
 
   function chooseAgent(agent: AgentSummary) {
     if (reply && !window.confirm(t('groupChat.switchToNew'))) return;
@@ -352,7 +250,7 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
       const items = appendLocalSentMessage(historyStorageKey, { content: message.content, imageUrls, fileAttachments });
       setSentHistory(current => current?.key === historyStorageKey ? { key: historyStorageKey, items } : current);
       intent.current = undefined;
-      stick.current = true;
+      follow();
       setDraft('');
       setRestoredAttachments({});
       resetTarget();
@@ -367,21 +265,74 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
     }
   }
 
-  function reveal(row: GroupMessage, id: string) {
+  const reveal = useCallback((row: GroupMessage, id: string) => {
     const match = rows.find(item => item.jobId === row.jobId && item.sessionId === row.sessionId &&
       (item.id === id || item.references?.includes(id)));
-    const element = match && document.getElementById(groupChatRowID(match));
-    const scrollport = timeline.current;
-    if (element && scrollport) {
-      const bounds = element.getBoundingClientRect();
-      const viewport = scrollport.getBoundingClientRect();
-      stick.current = false;
-      scrollport.scrollTop += bounds.top - viewport.top - (scrollport.clientHeight - bounds.height) / 2;
-      element.focus({ preventScroll: true });
-    } else {
-      onOpenConversation(row.jobId, row.agentId, row.sessionId);
-    }
-  }
+    if (match) jumpToRow(match);
+    else onOpenConversation(row.jobId, row.agentId, row.sessionId);
+  }, [jumpToRow, onOpenConversation, rows]);
+
+  const messageRows = useMemo(() => visibleRows.map(row => {
+    const assistant = row.role === MessageRoleEnum.ASSISTANT;
+    const replyProvider = providerCatalog.find(item => providerID(item) === row.aiProviderId || item.type === row.aiProviderId);
+    const providerName = replyProvider?.display_name || row.aiProviderId;
+    const { modelName, thoughtLevelName } = aiProviderConfigurationLabels(replyProvider, row.modelId, row.thoughtLevel);
+    const reference = row.replyTo;
+    const footerActions = <>
+      {row.sessionId && canExecute && <button type="button" className="message-action-btn" disabled={sending}
+        title={t('groupChat.reply')} aria-label={t('groupChat.reply')} onClick={() => {
+          resetTarget(); setReply(row); setAgentPicker(undefined); textarea.current?.focus();
+        }}>
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M9 10l-5 5 5 5M4 15h11a4 4 0 0 0 4-4V6" />
+        </svg>
+      </button>}
+      {row.sessionId && <a className="message-action-btn"
+        href={jobListEntryUrl(row.jobId, row.sessionId).href} target="_blank" rel="noopener noreferrer"
+        title={t('groupChat.open')} aria-label={t('groupChat.open')}>
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M13 4h7v7m0-7-9 9M9 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" />
+        </svg>
+      </a>}
+      {canExecute && (row.state === 'processing' || row.state === 'streaming') && <button type="button" className="message-action-btn"
+        title={t('groupChat.stop')} aria-label={t('groupChat.stop')} onClick={() => {
+          void requestJSON(`/api/v1/job/${encodeURIComponent(row.jobId)}/stop`, post({}))
+            .then(() => refresh()).catch(err => setError(String(err)));
+        }}>
+        <svg className="group-chat-stop-icon" viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true">
+          <rect x="4" y="4" width="16" height="16" rx="2" />
+        </svg>
+      </button>}
+      {canExecute && (row.state === 'paused' || row.state === 'blocked') && <button type="button" className="group-chat-button" onClick={() => {
+        void requestJSON(`/api/v1/job/${encodeURIComponent(row.jobId)}/message-queue/continue`, post({}))
+          .then(() => refresh()).catch(err => setError(String(err)));
+      }}>{t('groupChat.continue')}</button>}
+    </>;
+    return (
+      <article className={assistant ? 'group-chat-message' : 'group-chat-message user'} key={groupChatRowID(row)} id={groupChatRowID(row)} tabIndex={-1}>
+        <div className={assistant ? 'group-chat-message-meta assistant-reply-provider' : 'group-chat-message-meta'}>
+          <AgentAvatar name={row.agent.name} avatarUrl={row.agent.avatarUrl} color={row.agent.color} size={22} />
+          <strong>{assistant ? [row.agent.name, providerName, modelName, thoughtLevelName].filter(Boolean).join(' · ') : `@${row.agent.name}`}</strong>
+          {row.agent.deleted && <span>{t('settings.agent.deletedBadge')}</span>}
+          {!assistant && row.state && <span className="group-chat-message-state" data-state={row.state}>
+            {t(`groupChat.state.${row.state}`, { defaultValue: row.state })}
+          </span>}
+        </div>
+        {!assistant && reference && <button type="button" className="group-chat-reference" onClick={() => reveal(row, reference)}>
+          {projectFileMentions(row.quote || t('groupChat.quoted')).text}
+        </button>}
+        {assistant ? (
+          <GroupChatReply row={row} footerActions={footerActions} onBrowse={beginBrowsing} />
+        ) : (
+          <MessageItem message={{ ...row, role: MessageRoleEnum.USER, createdAt: row.timestamp, status: MessageStatusEnum.Finished }}
+            jobId={row.jobId} workdir={row.workdir} footerActions={footerActions} />
+        )}
+        {row.error && <details className="group-chat-disclosure"><summary>{t('groupChat.errorDetails')}</summary>
+          <pre className="group-chat-error-detail">{row.error}</pre>
+        </details>}
+      </article>
+    );
+  }), [beginBrowsing, canExecute, providerCatalog, refresh, resetTarget, reveal, sending, t, visibleRows]);
 
   const targetName = reply?.agent.name ?? target?.title ?? '';
   const sendDisabled = sending || (!draft.trim() && !hasAttachments) ||
@@ -392,103 +343,58 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
       <HomeNavigation
         {...navigation}
         agentTitle={targetName || t('groupChat.title')}
+        agentPicker={canExecute ? {
+          onOpen: openAgentPicker,
+          panelId: agentPicker ? agentPickerId : undefined,
+          disabled: sending,
+        } : undefined}
         instructionsWorkdir={instructionsWorkdir}
         jobListCache={taskList.cache}
         taskListButton={canRead && <TaskListButton onClick={taskList.open} />}
       />
       {canRead && (
         <ServerClockProvider getServerNow={getServerNow}>
-          <RunningChatSessions sessions={pages[0]?.runningSessions ?? []} stale={!!loadError} onOpen={onOpenConversation} />
+          <RunningChatSessions sessions={head?.runningSessions ?? []} stale={!!loadError} onOpen={onOpenConversation} />
         </ServerClockProvider>
       )}
       <div className={`chatbot-main group-chat-content${showWelcome ? ' is-empty' : ''}`}>
-        <div className="message-list group-chat-timeline" ref={timeline} onScroll={event => {
-          if (!active) return;
-          const node = event.currentTarget;
-          scrollMemory.current = node.scrollTop;
-          stick.current = node.scrollHeight - node.scrollTop - node.clientHeight < 80;
-          if (stick.current) setNewMessages(false);
-        }}>
-          <div className="group-chat-rows">
-            {showWelcome && <div className="group-chat-welcome">
-              <span className="group-chat-welcome-mark" aria-hidden="true">
-                <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M15.5 3H5A2 2 0 0 0 3 5v9l3.5-3h9a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2Z" />
-                  <path d="M7.5 14.5v2a2 2 0 0 0 2 2H17l4 3V12a2 2 0 0 0-2-2" />
-                </svg>
-              </span>
-              <h2>{t(canExecute ? 'groupChat.empty' : 'groupChat.noMessages')}</h2>
-            </div>}
-            {nextCursor && <button type="button" className="group-chat-button group-chat-history-button"
-              disabled={olderLoading} onClick={() => void loadOlder()}>{t('groupChat.older')}</button>}
-            {loadError && <pre className="group-chat-error-detail" role="alert">{loadError}</pre>}
-            {rows.map(row => {
-              const assistant = row.role === MessageRoleEnum.ASSISTANT;
-              const replyProvider = providerCatalog.find(item => providerID(item) === row.aiProviderId || item.type === row.aiProviderId);
-              const providerName = replyProvider?.display_name || row.aiProviderId;
-              const { modelName, thoughtLevelName } = aiProviderConfigurationLabels(replyProvider, row.modelId, row.thoughtLevel);
-              const reference = row.replyTo;
-              const footerActions = <>
-                {row.sessionId && canExecute && <button type="button" className="message-action-btn" disabled={sending}
-                  title={t('groupChat.reply')} aria-label={t('groupChat.reply')} onClick={() => {
-                    resetTarget(); setReply(row); setAgentPicker(undefined); textarea.current?.focus();
-                  }}>
-                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <path d="M9 10l-5 5 5 5M4 15h11a4 4 0 0 0 4-4V6" />
+        <div className="group-chat-timeline-region">
+          <div className="message-list group-chat-timeline" ref={timeline} onScroll={onScroll}
+            role="region" aria-label={t('groupChat.message')} tabIndex={0}>
+            <div className="group-chat-rows" ref={content}>
+              {showWelcome && <div className="group-chat-welcome">
+                <span className="group-chat-welcome-mark" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M15.5 3H5A2 2 0 0 0 3 5v9l3.5-3h9a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2Z" />
+                    <path d="M7.5 14.5v2a2 2 0 0 0 2 2H17l4 3V12a2 2 0 0 0-2-2" />
                   </svg>
-                </button>}
-                {row.sessionId && <a className="message-action-btn"
-                  href={jobListEntryUrl(row.jobId, row.sessionId).href} target="_blank" rel="noopener noreferrer"
-                  title={t('groupChat.open')} aria-label={t('groupChat.open')}>
-                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <path d="M13 4h7v7m0-7-9 9M9 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" />
-                  </svg>
-                </a>}
-                {canExecute && (row.state === 'processing' || row.state === 'streaming') && <button type="button" className="message-action-btn"
-                  title={t('groupChat.stop')} aria-label={t('groupChat.stop')} onClick={() => {
-                    void requestJSON(`/api/v1/job/${encodeURIComponent(row.jobId)}/stop`, post({}))
-                      .then(() => refresh()).catch(err => setError(String(err)));
-                  }}>
-                  <svg className="group-chat-stop-icon" viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true">
-                    <rect x="4" y="4" width="16" height="16" rx="2" />
-                  </svg>
-                </button>}
-                {canExecute && (row.state === 'paused' || row.state === 'blocked') && <button type="button" className="group-chat-button" onClick={() => {
-                  void requestJSON(`/api/v1/job/${encodeURIComponent(row.jobId)}/message-queue/continue`, post({}))
-                    .then(() => refresh()).catch(err => setError(String(err)));
-                }}>{t('groupChat.continue')}</button>}
-              </>;
-              return (
-                <article className={assistant ? 'group-chat-message' : 'group-chat-message user'} key={groupChatRowID(row)} id={groupChatRowID(row)} tabIndex={-1}>
-                  <div className={assistant ? 'group-chat-message-meta assistant-reply-provider' : 'group-chat-message-meta'}>
-                    <AgentAvatar name={row.agent.name} avatarUrl={row.agent.avatarUrl} color={row.agent.color} size={22} />
-                    <strong>{assistant ? [row.agent.name, providerName, modelName, thoughtLevelName].filter(Boolean).join(' · ') : `@${row.agent.name}`}</strong>
-                    {row.agent.deleted && <span>{t('settings.agent.deletedBadge')}</span>}
-                    {!assistant && row.state && <span className="group-chat-message-state" data-state={row.state}>
-                      {t(`groupChat.state.${row.state}`, { defaultValue: row.state })}
-                    </span>}
-                  </div>
-                  {!assistant && reference && <button type="button" className="group-chat-reference" onClick={() => reveal(row, reference)}>
-                    {projectFileMentions(row.quote || t('groupChat.quoted')).text}
-                  </button>}
-                  {assistant ? (
-                    <GroupChatReply row={row} footerActions={footerActions} onBrowse={() => { stick.current = false; }} />
-                  ) : (
-                    <MessageItem message={{ ...row, role: MessageRoleEnum.USER, createdAt: row.timestamp, status: MessageStatusEnum.Finished }}
-                      jobId={row.jobId} workdir={row.workdir} footerActions={footerActions} />
-                  )}
-                  {row.error && <details className="group-chat-disclosure"><summary>{t('groupChat.errorDetails')}</summary>
-                    <pre className="group-chat-error-detail">{row.error}</pre>
-                  </details>}
-                </article>
-              );
-            })}
+                </span>
+                <h2>{t(canExecute ? 'groupChat.empty' : 'groupChat.noMessages')}</h2>
+              </div>}
+              {messageRows}
+            </div>
           </div>
+          {showBackToBottom && <TimelineBackToBottom hasPending={hasPendingUpdates} onClick={() => {
+            follow();
+            timeline.current?.focus({ preventScroll: true });
+          }} />}
+          {(loadingEarlier || showEarlierButton) && (
+            <div className="group-chat-history-layer">
+              {loadingEarlier ? (
+                <div className="group-chat-history-progress" role="status" data-testid="group-chat-loading-earlier">
+                  {t('chat.loadingEarlierMessages')}
+                </div>
+              ) : (
+                <button type="button" className="group-chat-button group-chat-history-button"
+                  onClick={() => void loadEarlier(true)}>{t('groupChat.older')}</button>
+              )}
+            </div>
+          )}
         </div>
-        {newMessages && <button type="button" className="group-chat-button group-chat-new-messages" onClick={() => {
-          stick.current = true; if (timeline.current) timeline.current.scrollTop = timeline.current.scrollHeight; setNewMessages(false);
-        }}>{t('groupChat.newMessages')}</button>}
         <div className="chat-input-container group-chat-dock">
+          {(loadError || earlierFailure) && <div className="group-chat-error" role="alert">
+            <pre className="group-chat-error-detail">{[loadError, earlierFailure?.error].filter(Boolean).join('\n\n')}</pre>
+          </div>}
           {error && <div className="group-chat-error" role="alert">
             <pre className="group-chat-error-detail">{error}</pre>
             <button className="chat-btn upload-btn" type="button" aria-label={t('common.close')} onClick={() => setError('')}>×</button>

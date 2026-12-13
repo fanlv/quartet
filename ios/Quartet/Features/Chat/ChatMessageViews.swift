@@ -6,6 +6,35 @@ private let chatCollapsibleHeaderMinHeight: CGFloat = 44
 private let chatStreamingPreviewCharacterLimit = 2_400
 private let chatMessageTimeFontSize: QuartetFontSize = .compact
 
+struct ChatBackToBottomButton: View {
+    let hasPending: Bool
+    let accessibilityID: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Image(systemName: "arrow.down")
+                    .font(.chat(.detail, weight: .bold))
+                Text(hasPending ? "有新内容".localizedForApp : "回到底部".localizedForApp)
+                    .font(.chat(.detail, weight: .medium))
+            }
+            .foregroundStyle(QuartetTheme.onAccent)
+            .padding(.horizontal, 13)
+            .padding(.vertical, 8)
+            .background(QuartetTheme.accent, in: Capsule())
+            .shadow(color: Color.black.opacity(0.18), radius: 6, y: 2)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.bottom, 6)
+        .accessibilityLabel(hasPending ? "有新内容，回到底部".localizedForApp : "回到底部".localizedForApp)
+        .accessibilityHint("恢复自动跟随最新内容".localizedForApp)
+        .accessibilityIdentifier(accessibilityID)
+    }
+}
+
 /// 工具与思考流在执行期间只展示尾部预览。复制仍使用完整原文，完成后手动展开
 /// 也会渲染完整内容；这里只给频繁变化的过渡布局设上限。
 private func chatStreamingTail(_ text: String) -> String {

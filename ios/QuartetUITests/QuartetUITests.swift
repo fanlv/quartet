@@ -35,7 +35,7 @@ final class QuartetUITests: XCTestCase {
 
         XCTAssertFalse(app.tabBars.firstMatch.exists)
         let homeBar = app.navigationBars["Quartet Studio"]
-        let title = homeBar.staticTexts["home-agent-title"]
+        let title = homeBar.buttons["home-agent-title"]
         let connectionStatus = homeBar.buttons["connection-status-button"]
         let settings = homeBar.buttons["home-settings-button"]
         XCTAssertTrue(title.waitForExistence(timeout: 3))
@@ -43,7 +43,7 @@ final class QuartetUITests: XCTestCase {
         XCTAssertTrue(settings.isHittable)
         XCTAssertLessThan(title.frame.midX, settings.frame.midX)
         XCTAssertFalse(homeBar.buttons["new-conversation-button"].exists)
-        XCTAssertEqual(homeBar.buttons.count, 2)
+        XCTAssertEqual(homeBar.buttons.count, 3)
 
         let workflow = app.buttons["new-graph-workflow-button"]
         XCTAssertFalse(app.buttons["home-more-menu"].exists)
@@ -110,9 +110,14 @@ final class QuartetUITests: XCTestCase {
         let lab = app.buttons["group-chat-agent-picker-agent-lab"]
         XCTAssertTrue(lab.waitForExistence(timeout: 3))
         lab.tap()
-        XCTAssertTrue(app.navigationBars["实验室"].staticTexts["home-agent-title"].waitForExistence(timeout: 3))
-        app.buttons["group-chat-clear-target"].tap()
+        let labTitle = app.navigationBars["实验室"].buttons["home-agent-title"]
+        XCTAssertTrue(labTitle.waitForExistence(timeout: 3))
+        labTitle.tap()
+        XCTAssertTrue(lab.waitForExistence(timeout: 3))
+        XCTAssertEqual(lab.value as? String, "已选择")
+        app.buttons["group-chat-agent-picker-agent-studio"].tap()
         XCTAssertTrue(title.waitForExistence(timeout: 3))
+        app.buttons["group-chat-clear-target"].tap()
 
         connectionStatus.tap()
         XCTAssertTrue(app.navigationBars["连接状态"].waitForExistence(timeout: 2))
@@ -262,6 +267,49 @@ final class QuartetUITests: XCTestCase {
             44,
             "长对话滚到顶部后，第一条用户消息应贴近导航栏；navigationBar=\(navigationBar.frame)，message=\(firstUserMessage.frame)"
         )
+    }
+
+    func testGroupChatBackToBottomAndAutomaticHistory() {
+        app.launchArguments = ["--ui-testing-group-chat-history"]
+        app.launch()
+
+        let timeline = app.scrollViews["group-chat-timeline"]
+        let latest = app.staticTexts["Group timeline message 30"]
+        let firstRecent = app.staticTexts["Group timeline message 11"]
+        let earlier = app.staticTexts["Group timeline message 10"]
+        let back = app.buttons["group-chat-back-to-bottom"]
+        XCTAssertTrue(latest.waitForExistence(timeout: 5))
+        XCTAssertTrue(latest.isHittable)
+        XCTAssertFalse(back.exists)
+        XCTAssertFalse(earlier.exists)
+
+        timeline.swipeDown(velocity: .slow)
+        XCTAssertTrue(back.waitForExistence(timeout: 3))
+        XCTAssertEqual(back.label, "回到底部")
+        back.tap()
+        XCTAssertTrue(latest.isHittable)
+        XCTAssertFalse(back.exists)
+
+        for _ in 0..<5 {
+            timeline.swipeDown(velocity: .fast)
+            if earlier.waitForExistence(timeout: 2) { break }
+        }
+        XCTAssertTrue(earlier.waitForExistence(timeout: 5))
+        XCTAssertTrue(firstRecent.isHittable)
+        XCTAssertLessThan(firstRecent.frame.minY - timeline.frame.minY, 60)
+        timeline.swipeDown(velocity: .slow)
+        XCTAssertTrue(earlier.isHittable)
+        back.tap()
+        XCTAssertTrue(latest.isHittable)
+        XCTAssertFalse(back.exists)
+    }
+
+    func testGroupChatFillsShortHistoryWithoutASwipe() {
+        app.launchArguments = ["--ui-testing-group-chat-short-history"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["Group timeline message 30"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Group timeline message 10"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["group-chat-back-to-bottom"].exists)
     }
 
     func testAIProviderManagementMoreMenuAndSingleUpgrade() {

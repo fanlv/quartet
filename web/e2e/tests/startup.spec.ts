@@ -169,9 +169,10 @@ test('boots isolated backend and frontend with a user session', async ({ page, r
   await expect(composer).toHaveValue('Draft ')
   await expect(groupChat.getByText('@Main Agent', { exact: true })).toBeVisible()
 
-  await groupChat.getByRole('button', { name: 'Select an agent' }).click()
+  await header.getByRole('button', { name: 'Main Agent', exact: true }).click()
   await picker.getByRole('button', { name: agentName, exact: true }).click()
   await expect(header.getByRole('heading')).toHaveText(agentName)
+  await expect(composer).toHaveValue('Draft ')
   await groupChat.locator('.group-chat-target').getByRole('button', { name: 'Close' }).click()
   await expect(header.getByRole('heading')).toHaveText('Main Agent')
 })

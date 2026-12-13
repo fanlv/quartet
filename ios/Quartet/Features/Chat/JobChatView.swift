@@ -778,29 +778,10 @@ struct JobChatView<HomeActions: View>: View {
     @ViewBuilder
     private func backToBottomButton(_ proxy: ScrollViewProxy) -> some View {
         if !timelineMode.isFollowing, !timelineBottomIsVisible {
-            Button {
+            ChatBackToBottomButton(hasPending: timelineHasPendingUpdates, accessibilityID: "chat-back-to-bottom") {
                 composerFocused = false
                 resumeTimelineFollow(proxy)
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "arrow.down")
-                        .font(.chat(.detail, weight: .bold))
-                    Text(timelineHasPendingUpdates ? "有新内容".localizedForApp : "回到底部".localizedForApp)
-                        .font(.chat(.detail, weight: .medium))
-                }
-                .foregroundStyle(QuartetTheme.onAccent)
-                .padding(.horizontal, 13)
-                .padding(.vertical, 8)
-                .background(QuartetTheme.accent, in: Capsule())
-                .shadow(color: Color.black.opacity(0.18), radius: 6, y: 2)
             }
-            .buttonStyle(.plain)
-            .padding(.bottom, 12)
-            .accessibilityLabel(
-                timelineHasPendingUpdates ? "有新内容，回到底部".localizedForApp : "回到底部".localizedForApp
-            )
-            .accessibilityHint("恢复自动跟随最新内容".localizedForApp)
-            .accessibilityIdentifier("chat-back-to-bottom")
         }
     }
 

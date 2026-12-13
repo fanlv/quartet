@@ -28,6 +28,11 @@ interface WebHealthProbe {
 export interface HomeNavigationProps {
   agentId?: string;
   agentTitle?: string;
+  agentPicker?: {
+    onOpen: () => void;
+    panelId?: string;
+    disabled: boolean;
+  };
   workdir?: string;
   instructionsWorkdir?: string;
   refreshKey?: number;
@@ -106,6 +111,7 @@ async function fetchUserSettings(): Promise<{ avatarUrl: string }> {
 export function HomeNavigation({
   agentId,
   agentTitle,
+  agentPicker,
   workdir = '',
   instructionsWorkdir = workdir,
   refreshKey,
@@ -264,7 +270,24 @@ export function HomeNavigation({
           ) : (
             <div className="header-logo">
               {navigationMark}
-              <h1 className="header-logo-text" title={agentTitle}>{agentTitle || 'Quartet'}</h1>
+              <h1 className="header-logo-text" title={agentTitle}>
+                {agentPicker ? (
+                  <button
+                    type="button"
+                    className="home-navigation-agent-button"
+                    onClick={agentPicker.onOpen}
+                    disabled={agentPicker.disabled}
+                    aria-expanded={!!agentPicker.panelId}
+                    aria-controls={agentPicker.panelId}
+                    title={t('groupChat.selectAgent')}
+                  >
+                    <span>{agentTitle || 'Quartet'}</span>
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="m6 9 6 6 6-6" />
+                    </svg>
+                  </button>
+                ) : agentTitle || 'Quartet'}
+              </h1>
               <ConnectionIndicator cache={jobListCache} />
               {localizedBuildTime.full && (
                 <span className="home-build-time" title={`${t('home.buildTime')}: ${buildTime}`} data-testid="home-build-time">

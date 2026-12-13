@@ -697,7 +697,17 @@ extension View {
     }
 
     func quartetNavigationTitle(_ title: Text, accessibilityIdentifier: String? = nil) -> some View {
-        modifier(QuartetNavigationTitleModifier(title: title, accessibilityIdentifier: accessibilityIdentifier))
+        quartetNavigationTitle(title, accessibilityIdentifier: accessibilityIdentifier) {
+            title.accessibilityAddTraits(.isHeader)
+        }
+    }
+
+    func quartetNavigationTitle<Label: View>(
+        _ title: Text,
+        accessibilityIdentifier: String? = nil,
+        @ViewBuilder label: () -> Label
+    ) -> some View {
+        modifier(QuartetNavigationTitleModifier(title: title, accessibilityIdentifier: accessibilityIdentifier, label: label()))
     }
 
     func quartetPlainNavigationBackButton() -> some View {
@@ -731,9 +741,10 @@ private struct QuartetAdaptiveSegmentedPickerModifier: ViewModifier {
     }
 }
 
-private struct QuartetNavigationTitleModifier: ViewModifier {
+private struct QuartetNavigationTitleModifier<Label: View>: ViewModifier {
     let title: Text
     let accessibilityIdentifier: String?
+    let label: Label
 
     func body(content: Content) -> some View {
         content
@@ -741,11 +752,10 @@ private struct QuartetNavigationTitleModifier: ViewModifier {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .principal) {
-                    title
+                    label
                         .font(.quartet(.regular, weight: .semibold))
                         .foregroundStyle(QuartetTheme.primaryText)
                         .lineLimit(1)
-                        .accessibilityAddTraits(.isHeader)
                         .accessibilityIdentifier(accessibilityIdentifier ?? "", isEnabled: accessibilityIdentifier != nil)
                 }
             }

@@ -1,5 +1,7 @@
 import SwiftUI
 
+private let groupChatPageRows = 80
+
 struct GroupChatHomeView<HomeActions: View>: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.scenePhase) private var scenePhase
@@ -12,6 +14,7 @@ struct GroupChatHomeView<HomeActions: View>: View {
     @ViewBuilder let homeActions: () -> HomeActions
 
     @State private var history = History()
+    @State private var livePages: [GroupChatPage] = []
     @State private var providerCatalog: [AIProviderSummary] = []
     @State private var jobEnabled = false
     @State private var draft = ""
@@ -30,12 +33,18 @@ struct GroupChatHomeView<HomeActions: View>: View {
     @State private var showsAgents = false
     @State private var isSending = false
     @State private var isLoadingOlder = false
-    @State private var isNearBottom = true
-    @State private var showsNewMessages = false
+    @State private var isFollowing = true
+    @State private var timelineEdges = TimelineEdges()
+    @State private var windowStart: WindowStart?
+    @State private var followingRowCount = groupChatPageRows
+    @State private var automaticHistoryPages = 0
+    @State private var failedHistoryCursor: String?
+    @State private var earlierPageTask: Task<Void, Never>?
     @State private var loadError: Error?
     @State private var intent: SendIntent?
     @State private var timelineTracking = TimelineTracking()
-    @State private var restoredAnchor: String?
+    @State private var pendingScroll: TimelineScroll?
+    @State private var scrollRequests = 0
     @State private var webDestination: ChatWebDestination?
     @State private var serverClock = ChatServerClock()
     @State private var showsRunningSessions = false
@@ -69,6 +78,25 @@ struct GroupChatHomeView<HomeActions: View>: View {
         let connected: Bool
     }
 
+    private static var automaticPageLimit: Int { 3 }
+
+    private struct WindowStart {
+        let id: String
+        let earlierRows: Int
+    }
+
+    private struct TimelineEdges: Equatable {
+        var atTop = false
+        var atBottom = true
+        var scrollable: Bool?
+        var rowCount = 0
+    }
+
+    private enum TimelineScroll {
+        case bottom
+        case row(String, UnitPoint)
+    }
+
     private struct History {
         let pages: [GroupChatPage]
         let rows: [GroupChatMessage]
@@ -76,23 +104,50 @@ struct GroupChatHomeView<HomeActions: View>: View {
         init(pages: [GroupChatPage] = []) {
             self.pages = pages
             var unique: [String: GroupChatMessage] = [:]
-            for page in pages.reversed() {
-                for message in page.messages { unique[message.id] = message }
+            var seenJobs: Set<String> = []
+            for page in pages {
+                // Pages contain full job snapshots. Keep the newest snapshot for
+                // a job, including when a queued row receives a session ID.
+                for message in page.messages where !seenJobs.contains(message.jobId) {
+                    unique[message.id] = message
+                }
+                seenJobs.formUnion(page.messages.lazy.map(\.jobId))
             }
             rows = unique.values.sorted { first, second in
                 if first.timestamp != second.timestamp { return first.timestamp < second.timestamp }
                 let firstIsUser = first.role == "user"
                 let secondIsUser = second.role == "user"
                 if firstIsUser != secondIsUser { return firstIsUser }
+                if first.referenceID != second.referenceID { return first.referenceID < second.referenceID }
                 return first.id < second.id
             }
         }
+
+        static func replacingHead(in pages: [GroupChatPage], with page: GroupChatPage) -> [GroupChatPage] {
+            guard let previous = pages.first, !page.nextCursor.isEmpty else { return [page] }
+            if previous.nextCursor == page.nextCursor { return [page] + pages.dropFirst() }
+
+            let jobs = Set(page.messages.lazy.map(\.jobId))
+            let overflow = previous.messages.filter { !jobs.contains($0.jobId) }
+            // Without an overlapping job, start from the new cursor.
+            if !previous.messages.isEmpty, overflow.count == previous.messages.count { return [page] }
+            let overflowJobs = Set(overflow.lazy.map(\.jobId))
+            let firstOlder = pages.dropFirst().first
+            let older = GroupChatPage(
+                messages: overflow + (firstOlder?.messages.filter { !overflowJobs.contains($0.jobId) } ?? []),
+                nextCursor: firstOlder?.nextCursor ?? previous.nextCursor,
+                revision: firstOlder?.revision ?? previous.revision, unchanged: nil, runningSessions: nil, serverTime: nil
+            )
+            return [page, older] + pages.dropFirst(2)
+        }
     }
 
-    // 轮询序号和可见行只在请求与翻页时读取，不触发视图更新。
+    // 滚动中的可见行和手势阶段不需要触发视图更新。
     @MainActor
     private final class TimelineTracking {
         var refreshGeneration: UInt = 0
+        var earlierGeneration: UInt = 0
+        var userIsScrolling = false
         var visibleIDs: [String] = []
     }
 
@@ -170,22 +225,45 @@ struct GroupChatHomeView<HomeActions: View>: View {
         return cursor
     }
 
+    private var hiddenRows: Int {
+        if let windowStart, let index = history.rows.firstIndex(where: { $0.id == windowStart.id }) {
+            return max(0, index - windowStart.earlierRows)
+        }
+        return max(0, history.rows.count - followingRowCount)
+    }
+
+    private var hasEarlierHistory: Bool { hiddenRows > 0 || nextCursor != nil }
+
+    private var showEarlierButton: Bool {
+        hasEarlierHistory && timelineEdges.atTop && !isLoadingOlder
+            && (!isFollowing || timelineEdges.scrollable == false)
+    }
+
+    private var automaticHistoryStep: Int? {
+        // A new page must use its own layout, especially after the empty initial frame.
+        guard loadContext.active, loadContext.connected, timelineEdges.atTop, timelineEdges.scrollable == false,
+              isFollowing, hasEarlierHistory, !isLoadingOlder, automaticHistoryPages < Self.automaticPageLimit,
+              timelineEdges.rowCount == history.rows.count - hiddenRows,
+              failedHistoryCursor == nil || failedHistoryCursor != nextCursor else { return nil }
+        return automaticHistoryPages
+    }
+
     private var runningSessions: [RunningChatSession] {
         guard model.can("job.read") else { return [] }
-        return history.pages.first?.runningSessions ?? []
+        return livePages.first?.runningSessions ?? []
     }
 
     private var runningSessionsStale: Bool {
         loadError != nil || !model.connectionState.isConnected
     }
 
-    private var runningSessionsCount: String {
-        let format = runningSessionsStale ? "上次运行中 %lld" : "运行中 %lld"
-        return String(format: format.localizedForApp, Int64(runningSessions.count))
+    private var runningSessionsTitle: Text {
+        runningSessionsStale ? Text("上次运行中 \(runningSessions.count)") : Text("运行中的会话")
     }
 
     var body: some View {
         let agentName = reply?.agent.name ?? target?.displayName
+        let title = agentName.map { Text(verbatim: $0) } ?? Text("群聊")
         VStack(spacing: 0) {
             HomeActionBar {
                 homeActions()
@@ -193,8 +271,26 @@ struct GroupChatHomeView<HomeActions: View>: View {
             }
             chatContent
         }
-        .quartetNavigationTitle(agentName.map { Text(verbatim: $0) } ?? Text("群聊"),
-                                accessibilityIdentifier: "home-agent-title")
+        .quartetNavigationTitle(title, accessibilityIdentifier: "home-agent-title") {
+            if canSend {
+                Button(action: openAgentPicker) {
+                    HStack(spacing: 5) {
+                        title
+                        Image(systemName: "chevron.down")
+                            .font(.quartet(.compact, weight: .semibold))
+                            .foregroundStyle(QuartetTheme.secondaryText)
+                            .accessibilityHidden(true)
+                    }
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("点按选择其他 Agent")
+                .disabled(isSending)
+            } else {
+                title.accessibilityAddTraits(.isHeader)
+            }
+        }
     }
 
     @ViewBuilder
@@ -241,89 +337,27 @@ struct GroupChatHomeView<HomeActions: View>: View {
             let horizontalPadding = QuartetChatMetrics.timelineHorizontalPadding
             let contentWidth = max(0, geometry.size.width - 2 * horizontalPadding)
             let compact = geometry.size.height < 400
-            ScrollViewReader { reader in
-                VStack(spacing: 0) {
-                    if !sessions.isEmpty {
-                        runningSessionsBar(sessions)
-                    }
-                    ScrollView {
-                        VStack(spacing: 12) {
-                            if let nextCursor {
-                                Button("查看更早的消息") {
-                                    Task { await loadOlder(before: nextCursor) }
-                                }
-                                .buttonStyle(.bordered)
-                                .buttonBorderShape(.capsule)
-                                .disabled(isLoadingOlder)
-                                .accessibilityIdentifier("group-chat-older")
-                            }
-                            ForEach(rows) { row in
-                                MessageRow(message: row, width: contentWidth, presentation: rowPresentation) {
-                                    messageRow(row, width: contentWidth) { reference in
-                                        if let target = history.rows.first(where: { candidate in
-                                            candidate.jobId == row.jobId && candidate.sessionId == row.sessionId &&
-                                                (candidate.referenceID == reference || candidate.references?.contains(reference) == true)
-                                        }) {
-                                            reader.scrollTo(target.id, anchor: .center)
-                                        } else {
-                                            Task { await openConversation(jobID: row.jobId, sessionID: row.sessionId) }
-                                        }
-                                    }
-                                }
-                                .equatable()
-                                .id(row.id)
-                            }
-                        }
-                        .scrollTargetLayout()
-                        .padding(.horizontal, horizontalPadding)
-                        .padding(.vertical, 14)
-                        .frame(maxWidth: .infinity)
-                    }
-                    .defaultScrollAnchor(.bottom, for: .alignment)
-                    .defaultScrollAnchor(isNearBottom ? .bottom : nil, for: .sizeChanges)
-                    .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.1) { timelineTracking.visibleIDs = $0 }
-                    .onScrollGeometryChange(for: Bool.self) { position in
-                        position.contentSize.height - position.visibleRect.maxY < 90
-                    } action: { _, isNear in
-                        isNearBottom = isNear
-                        if isNear { showsNewMessages = false }
-                    }
-                    .onChange(of: rows.last?.id) { _, latest in
-                        guard let latest, restoredAnchor == nil else { return }
-                        if isNearBottom { reader.scrollTo(latest, anchor: .bottom) }
-                        else { showsNewMessages = true }
-                    }
-                    .onChange(of: restoredAnchor) { _, anchor in
-                        guard let anchor else { return }
-                        reader.scrollTo(anchor, anchor: .top)
-                        restoredAnchor = nil
-                    }
+            VStack(spacing: 0) {
+                if !sessions.isEmpty {
+                    runningSessionsBar(sessions)
+                }
+                timelineView(width: contentWidth, horizontalPadding: horizontalPadding, presentation: rowPresentation)
                     .overlay {
                         if showsWelcome && (!compact || !composerFocused) {
                             welcome(compact: compact)
                         }
                     }
-                    if showsNewMessages, let latest = rows.last {
-                        Button("有新消息") {
-                            reader.scrollTo(latest.id, anchor: .bottom)
-                            showsNewMessages = false
-                        }
-                        .buttonStyle(.bordered)
-                        .buttonBorderShape(.capsule)
-                        .accessibilityIdentifier("group-chat-new-messages")
-                    }
-                    if let loadError {
-                        Button("查看完整错误") { model.present(loadError) }
-                            .accessibilityIdentifier("group-chat-load-error")
-                    }
-                    if canSend {
-                        composer
-                            .tracksChatComposerVisibility()
-                            .padding(.horizontal, 12)
-                            .padding(.top, 10)
-                            .padding(.bottom, 12)
-                            .frame(maxWidth: .infinity)
-                    }
+                if let loadError {
+                    Button("查看完整错误") { model.present(loadError) }
+                        .accessibilityIdentifier("group-chat-load-error")
+                }
+                if canSend {
+                    composer
+                        .tracksChatComposerVisibility()
+                        .padding(.horizontal, 12)
+                        .padding(.top, 10)
+                        .padding(.bottom, 12)
+                        .frame(maxWidth: .infinity)
                 }
             }
         }
@@ -345,15 +379,32 @@ struct GroupChatHomeView<HomeActions: View>: View {
         }
         .task(id: loadContext) {
             let context = loadContext
-            guard context.active, context.connected, !model.isRunningUITests, model.can("job.read") else { return }
+            guard context.active, context.connected, model.can("job.read"),
+                  !model.isRunningUITests || model.seedsGroupChatUITestTimeline else { return }
             while !Task.isCancelled && loadContext == context {
                 await refresh(context)
                 do { try await Task.sleep(for: .milliseconds(1200)) }
                 catch { return }
             }
         }
+        .onChange(of: loadContext) { _, context in
+            if !context.active || !context.connected {
+                cancelEarlierPage()
+                timelineTracking.userIsScrolling = false
+            }
+        }
+        .onDisappear { cancelEarlierPage() }
         .onChange(of: loadContext.generation) { _, _ in
+            cancelEarlierPage()
             history = History()
+            livePages = []
+            isFollowing = true
+            timelineEdges = TimelineEdges()
+            windowStart = nil
+            followingRowCount = groupChatPageRows
+            automaticHistoryPages = 0
+            failedHistoryCursor = nil
+            timelineTracking.userIsScrolling = false
             timelineTracking.visibleIDs = []
             providerCatalog = []
             draft = ""
@@ -417,6 +468,121 @@ struct GroupChatHomeView<HomeActions: View>: View {
             .presentationDetents([.medium, .large])
             .quartetSheetStyle()
         }
+    }
+
+    private func timelineView(width: CGFloat, horizontalPadding: CGFloat, presentation: RowPresentation) -> some View {
+        let rows = history.rows.dropFirst(hiddenRows)
+        return ScrollViewReader { reader in
+            ScrollView {
+                VStack(spacing: 0) {
+                    // Eager layout keeps row anchors precise when prepending variable-height messages.
+                    VStack(spacing: 12) {
+                        ForEach(rows) { row in
+                            MessageRow(message: row, width: width, presentation: presentation) {
+                                messageRow(row, width: width) { reference in
+                                    revealReference(reference, for: row)
+                                }
+                            }
+                            .equatable()
+                            .id(row.id)
+                        }
+                    }
+                    .scrollTargetLayout()
+                    .padding(.horizontal, horizontalPadding)
+                    .padding(.vertical, 14)
+                    .frame(maxWidth: .infinity)
+
+                    Color.clear.frame(height: 1).id("group-chat-bottom").accessibilityHidden(true)
+                }
+            }
+            .defaultScrollAnchor(.bottom, for: .initialOffset)
+            .defaultScrollAnchor(.bottom, for: .alignment)
+            .defaultScrollAnchor(isFollowing ? .bottom : nil, for: .sizeChanges)
+            .scrollDismissesKeyboard(.interactively)
+            .accessibilityIdentifier("group-chat-timeline")
+            .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.01) { timelineTracking.visibleIDs = $0 }
+            .onScrollGeometryChange(for: TimelineEdges.self) { geometry in
+                let range = max(0, geometry.contentSize.height - geometry.containerSize.height)
+                return TimelineEdges(
+                    atTop: geometry.visibleRect.minY <= 1,
+                    atBottom: geometry.contentSize.height - geometry.visibleRect.maxY <= min(16, range / 2) + 1,
+                    scrollable: range > 1,
+                    rowCount: rows.count
+                )
+            } action: { previous, edges in
+                timelineEdges = edges
+                if previous.atTop, !edges.atTop { automaticHistoryPages = 0 }
+                if edges.atBottom, !previous.atBottom, timelineTracking.userIsScrolling, !isFollowing {
+                    followLatest()
+                } else if edges.atTop, edges.scrollable == true, timelineTracking.userIsScrolling {
+                    loadEarlier()
+                }
+            }
+            .onScrollPhaseChange { _, phase in
+                let wasScrolling = timelineTracking.userIsScrolling
+                timelineTracking.userIsScrolling = phase == .interacting || phase == .decelerating
+                if timelineTracking.userIsScrolling, timelineEdges.scrollable == true {
+                    beginBrowsing()
+                    if timelineEdges.atTop { loadEarlier() }
+                } else if phase == .idle, wasScrolling, timelineEdges.atBottom, !isFollowing {
+                    followLatest()
+                }
+            }
+            .onChange(of: automaticHistoryStep, initial: true) { _, step in
+                if step != nil { loadEarlier(fillingViewport: true) }
+            }
+            .onChange(of: scrollRequests) { _, _ in
+                restoreTimelineScroll(reader)
+            }
+            .overlay(alignment: .top) { earlierHistoryControl }
+            .overlay(alignment: .bottom) {
+                let hasPending = livePages.first?.messages != history.pages.first?.messages
+                if !isFollowing, !timelineEdges.atBottom || hasPending {
+                    ChatBackToBottomButton(
+                        hasPending: hasPending,
+                        accessibilityID: "group-chat-back-to-bottom"
+                    ) {
+                        composerFocused = false
+                        followLatest()
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var earlierHistoryControl: some View {
+        if isLoadingOlder {
+            ProgressView()
+                .controlSize(.small)
+                .tint(QuartetTheme.accent)
+                .frame(height: 18)
+                .padding(.horizontal, 8)
+                .background(QuartetTheme.canvas.opacity(0.94), in: Capsule())
+                .accessibilityLabel("加载更多".localizedForApp)
+                .accessibilityIdentifier("group-chat-loading-earlier")
+                .allowsHitTesting(false)
+        } else if showEarlierButton {
+            Button("查看更早的消息") { loadEarlier(manually: true) }
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.capsule)
+                .accessibilityIdentifier("group-chat-older")
+        }
+    }
+
+    private func revealReference(_ reference: String, for row: GroupChatMessage) {
+        guard let index = history.rows.firstIndex(where: { candidate in
+            candidate.jobId == row.jobId && candidate.sessionId == row.sessionId &&
+                (candidate.referenceID == reference || candidate.references?.contains(reference) == true)
+        }) else {
+            Task { await openConversation(jobID: row.jobId, sessionID: row.sessionId) }
+            return
+        }
+        cancelEarlierPage()
+        beginBrowsing()
+        let id = history.rows[index].id
+        if index < hiddenRows { windowStart = WindowStart(id: id, earlierRows: 0) }
+        requestTimelineScroll(.row(id, .center))
     }
 
     private func agentMentionButton(_ agent: AgentSummary) -> some View {
@@ -505,7 +671,7 @@ struct GroupChatHomeView<HomeActions: View>: View {
                         imagePaths: row.imageUrls ?? [], fileAttachments: row.fileAttachments ?? []
                     ), contentWidth: width) { messageActions(row) }
                 } else {
-                    GroupChatReplyContent(row: row, width: width, onBrowse: { isNearBottom = false }) {
+                    GroupChatReplyContent(row: row, width: width, onBrowse: beginBrowsing) {
                         messageActions(row)
                     }
                 }
@@ -671,7 +837,7 @@ struct GroupChatHomeView<HomeActions: View>: View {
             Group {
                 composerConfiguration
 
-                Button { showsAgents = true } label: {
+                Button(action: openAgentPicker) {
                     ChatComposerActionIcon(icon: "at")
                 }
                 .buttonStyle(.plain)
@@ -846,6 +1012,11 @@ struct GroupChatHomeView<HomeActions: View>: View {
         .accessibilityIdentifier("group-chat-clear-target")
     }
 
+    private func openAgentPicker() {
+        composerFocused = false
+        showsAgents = true
+    }
+
     private func choose(_ agent: AgentSummary, replacingMention: Bool = false) {
         if reply != nil {
             agentToConfirm = (agent, replacingMention)
@@ -870,9 +1041,6 @@ struct GroupChatHomeView<HomeActions: View>: View {
     }
 
     private func runningSessionsBar(_ sessions: [RunningChatSession]) -> some View {
-        let status = QuartetRecordStatus(title: runningSessionsCount,
-                                        tint: runningSessionsStale ? QuartetTheme.stopped : QuartetTheme.running,
-                                        isRunning: !runningSessionsStale && isVisible && scenePhase == .active)
         let viewAll = Button {
             quartetDismissKeyboard()
             showsRunningSessions = true
@@ -889,17 +1057,12 @@ struct GroupChatHomeView<HomeActions: View>: View {
 
         return Group {
             if dynamicTypeSize.isAccessibilitySize {
-                VStack(alignment: .leading, spacing: 0) {
-                    HStack {
-                        status
-                        Spacer(minLength: 4)
-                        viewAll
-                    }
+                VStack(alignment: .trailing, spacing: 0) {
                     preview
+                    viewAll
                 }
             } else {
-                HStack(spacing: 8) {
-                    status.fixedSize()
+                HStack(alignment: .top, spacing: 8) {
                     preview
                     viewAll.fixedSize()
                 }
@@ -909,6 +1072,7 @@ struct GroupChatHomeView<HomeActions: View>: View {
         .padding(.vertical, 2)
         .overlay(alignment: .bottom) { Divider().overlay(QuartetTheme.divider).allowsHitTesting(false) }
         .accessibilityElement(children: .contain)
+        .accessibilityLabel(runningSessionsTitle)
         .accessibilityIdentifier("running-chat-sessions")
     }
 
@@ -917,22 +1081,49 @@ struct GroupChatHomeView<HomeActions: View>: View {
         if sessions.count == 1, let session = sessions.first {
             runningSessionButton(session, preview: true)
         } else {
-            ScrollView(.horizontal) {
-                LazyHStack(spacing: 0) {
-                    ForEach(sessions) { session in
-                        runningSessionButton(session, preview: true)
-                            .containerRelativeFrame(.horizontal)
+            VStack(spacing: 2) {
+                ScrollView(.horizontal) {
+                    LazyHStack(spacing: 0) {
+                        ForEach(sessions) { session in
+                            runningSessionButton(session, preview: true)
+                                .containerRelativeFrame(.horizontal)
+                                .id(session.id)
+                        }
                     }
+                    .scrollTargetLayout()
                 }
-                .scrollTargetLayout()
+                .scrollTargetBehavior(.viewAligned(limitBehavior: .alwaysByOne))
+                .scrollPosition(id: $previewedRunningSessionID, anchor: .leading)
+                .scrollIndicators(.hidden)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("running-chat-sessions-preview")
+
+                runningSessionsPageIndicator(sessions)
             }
-            .scrollTargetBehavior(.viewAligned(limitBehavior: .alwaysByOne))
-            .scrollPosition(id: $previewedRunningSessionID, anchor: .leading)
-            .scrollIndicators(.hidden)
-            .fixedSize(horizontal: false, vertical: true)
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("running-chat-sessions-preview")
+            .padding(.bottom, 4)
         }
+    }
+
+    private func runningSessionsPageIndicator(_ sessions: [RunningChatSession]) -> some View {
+        let page = sessions.firstIndex { $0.id == previewedRunningSessionID } ?? 0
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 4) {
+                ForEach(sessions.indices, id: \.self) { index in
+                    let isCurrent = index == page
+                    Circle()
+                        .fill(isCurrent ? QuartetTheme.accentDeep : QuartetTheme.secondaryText.opacity(0.55))
+                        .frame(width: 7, height: 7)
+                        .scaleEffect(isCurrent ? 1 : 0.7)
+                }
+            }
+            Text(verbatim: "\(page + 1) / \(sessions.count)")
+                .font(.quartet(.compact))
+                .foregroundStyle(QuartetTheme.secondaryText)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("第 \(page + 1) 页，共 \(sessions.count) 页"))
+        .accessibilityIdentifier("running-chat-sessions-page-indicator")
     }
 
     private var runningSessionsSheet: some View {
@@ -962,7 +1153,7 @@ struct GroupChatHomeView<HomeActions: View>: View {
                 }
             }
             .background(QuartetTheme.canvas)
-            .quartetNavigationTitle(runningSessionsStale ? Text(verbatim: runningSessionsCount) : Text("运行中的会话"))
+            .quartetNavigationTitle(runningSessionsTitle)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("running-chat-sessions-list")
             .accessibilityAction(.escape) { showsRunningSessions = false }
@@ -1035,46 +1226,122 @@ struct GroupChatHomeView<HomeActions: View>: View {
     }
 
     private func refresh(_ context: LoadContext) async {
+        guard context.active, context.connected, model.can("job.read") else { return }
         timelineTracking.refreshGeneration &+= 1
         let generation = timelineTracking.refreshGeneration
         do {
-            let page = try await model.apiClient().groupChat(revision: history.pages.first?.revision)
+            let page = try await model.groupChat(revision: livePages.first?.revision)
             guard !Task.isCancelled, loadContext == context, generation == timelineTracking.refreshGeneration else { return }
             serverClock.update(page.serverTime)
             if loadError != nil { loadError = nil }
             guard page.unchanged != true else { return }
-            var pages = history.pages
-            if let previous = pages.first {
-                if pages.count > 1, previous.nextCursor != page.nextCursor {
-                    let visibleJobs = Set(page.messages.map(\.jobId))
-                    let overflow = previous.messages.filter { !visibleJobs.contains($0.jobId) }
-                    let firstOlderPage = pages[1]
-                    pages[1] = GroupChatPage(messages: overflow + firstOlderPage.messages, nextCursor: firstOlderPage.nextCursor,
-                                             revision: firstOlderPage.revision, unchanged: nil, runningSessions: nil, serverTime: nil)
-                }
-                pages[0] = page
-            } else {
-                pages = [page]
-            }
-            history = History(pages: pages)
+            livePages = History.replacingHead(in: livePages, with: page)
+            if isFollowing { history = History(pages: livePages) }
         } catch {
             if !Task.isCancelled, loadContext == context, generation == timelineTracking.refreshGeneration { loadError = error }
         }
     }
 
-    private func loadOlder(before: String) async {
-        guard !isLoadingOlder else { return }
+    private func beginBrowsing() {
+        guard isFollowing, timelineEdges.scrollable == true else { return }
+        cancelEarlierPage()
+        isFollowing = false
+    }
+
+    private func followLatest() {
+        cancelEarlierPage()
+        if !isFollowing {
+            followingRowCount = max(groupChatPageRows, history.rows.count - hiddenRows)
+            windowStart = nil
+            isFollowing = true
+            history = History(pages: livePages)
+        }
+        requestTimelineScroll(.bottom)
+    }
+
+    private func cancelEarlierPage() {
+        timelineTracking.earlierGeneration &+= 1
+        earlierPageTask?.cancel()
+        earlierPageTask = nil
+        isLoadingOlder = false
+        pendingScroll = nil
+    }
+
+    private func requestTimelineScroll(_ scroll: TimelineScroll) {
+        pendingScroll = scroll
+        scrollRequests &+= 1
+    }
+
+    private func restoreTimelineScroll(_ reader: ScrollViewProxy) {
+        guard let pendingScroll else { return }
+        self.pendingScroll = nil
+        withTransaction(Transaction(animation: nil)) {
+            switch pendingScroll {
+            case .bottom: reader.scrollTo("group-chat-bottom", anchor: .bottom)
+            case .row(let id, let alignment): reader.scrollTo(id, anchor: alignment)
+            }
+        }
+    }
+
+    private func firstVisibleRowID() -> String? {
+        let rows = history.rows.dropFirst(hiddenRows)
+        if timelineEdges.atTop { return rows.first?.id }
+        let visible = Set(timelineTracking.visibleIDs)
+        return rows.first { visible.contains($0.id) }?.id
+    }
+
+    private func loadEarlier(manually: Bool = false, fillingViewport: Bool = false) {
         let context = loadContext
+        guard context.active, model.can("job.read"), !isLoadingOlder, pendingScroll == nil else { return }
+        let hidden = hiddenRows
+        guard hidden > 0 || nextCursor != nil else { return }
+        if manually, timelineEdges.scrollable == true { beginBrowsing() }
+        if fillingViewport { automaticHistoryPages += 1 }
+
+        if hidden > 0 {
+            if isFollowing {
+                followingRowCount += groupChatPageRows
+            } else {
+                let anchor = firstVisibleRowID()
+                let id = history.rows[max(0, hidden - groupChatPageRows)].id
+                windowStart = WindowStart(id: id, earlierRows: 0)
+                if let anchor { requestTimelineScroll(.row(anchor, .top)) }
+            }
+            return
+        }
+
+        guard context.connected, let before = nextCursor, manually || failedHistoryCursor != before else { return }
+        timelineTracking.earlierGeneration &+= 1
+        let generation = timelineTracking.earlierGeneration
         isLoadingOlder = true
-        defer { isLoadingOlder = false }
-        do {
-            let page = try await model.apiClient().groupChat(before: before)
-            guard context == loadContext else { return }
-            let visibleIDs = Set(timelineTracking.visibleIDs)
-            restoredAnchor = history.rows.first { visibleIDs.contains($0.id) }?.id
-            history = History(pages: history.pages + [page])
-        } catch {
-            if context == loadContext { model.present(error) }
+        failedHistoryCursor = nil
+        earlierPageTask = Task {
+            defer {
+                if generation == timelineTracking.earlierGeneration {
+                    isLoadingOlder = false
+                    earlierPageTask = nil
+                }
+            }
+            do {
+                let page = try await model.groupChat(before: before)
+                guard !Task.isCancelled, loadContext == context, generation == timelineTracking.earlierGeneration,
+                      nextCursor == before else { return }
+                guard page.nextCursor != before else {
+                    throw APIError(summary: "加载更多", detail: "GET /api/v1/job/group-chat?before=\(before)\nnextCursor: \(page.nextCursor)")
+                }
+                let anchor = isFollowing || page.messages.isEmpty ? nil : firstVisibleRowID()
+                if !isFollowing, let first = history.rows.first {
+                    windowStart = WindowStart(id: first.id, earlierRows: groupChatPageRows)
+                }
+                if livePages.last?.nextCursor == before { livePages.append(page) }
+                history = History(pages: history.pages + [page])
+                if let anchor { requestTimelineScroll(.row(anchor, .top)) }
+            } catch {
+                guard !Task.isCancelled, loadContext == context, generation == timelineTracking.earlierGeneration,
+                      nextCursor == before else { return }
+                failedHistoryCursor = before
+                model.present(error)
+            }
         }
     }
 
@@ -1200,7 +1467,7 @@ struct GroupChatHomeView<HomeActions: View>: View {
                 throw APIError(summary: "发送失败", detail: "POST /api/v1/job/\(jobID)/message\n\(String(reflecting: response))")
             }
             self.intent = nil
-            isNearBottom = true
+            followLatest()
             draft = ""
             resetTarget()
             pendingAttachments = []

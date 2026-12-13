@@ -2133,7 +2133,6 @@
       "title": "群聊",
       "runningSessions": {
         "title": "运行中的会话",
-        "count": "运行中 {{count}}",
         "staleCount": "上次运行中 {{count}}",
         "viewAll": "查看全部",
         "empty": "暂无运行中的会话",

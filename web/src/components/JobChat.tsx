@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useJobChat, type JobSnapshotIdentity } from '../hooks/useJobChat';
 import { useTaskList } from '../hooks/useTaskList';
 import { MessageList, type MessageListHandle, type TimelineViewState } from './MessageList';
+import { TimelineBackToBottom } from './TimelineBackToBottom';
 import { ChatInput } from './ChatInput';
 import { GraphSessionSidebar } from './GraphSessionSidebar';
 import { StepOutline } from './StepOutline';
@@ -1379,22 +1380,8 @@ export function JobChat(props: JobChatProps) {
           />
           )}
           {timelineView.browsing && (
-            <div className="timeline-back-to-bottom-layer">
-              <button
-                type="button"
-                className="timeline-back-to-bottom"
-                data-testid="timeline-back-to-bottom"
-                aria-label={timelineView.hasPending ? t('chat.timeline.newMessages') : t('chat.timeline.backToBottom')}
-                onClick={() => {
-                  messageListControlsRef.current?.forceFollowAndScrollToBottom();
-                }}
-              >
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                  <path d="M12 5v14M5 12l7 7 7-7" />
-                </svg>
-                <span>{timelineView.hasPending ? t('chat.timeline.newMessages') : t('chat.timeline.backToBottom')}</span>
-              </button>
-            </div>
+            <TimelineBackToBottom hasPending={timelineView.hasPending}
+              onClick={() => messageListControlsRef.current?.forceFollowAndScrollToBottom()} />
           )}
           </div>
           {acpConfigError && (
