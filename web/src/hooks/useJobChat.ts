@@ -24,32 +24,11 @@ import { GraphSSEClient } from '../utils/graph-sse-client';
 import { mergeLatestHistoryPage, mergeMessages } from '../utils/mergeMessages';
 import { markAIProviderDisplayUnknown, primeAIProviderDisplays } from '../utils/aiProviderDisplay';
 import { translateGraphEvent } from '../utils/translateGraphEvent';
-import { backendPhaseKind, type ChatPhase } from '../utils/chatPhase';
+import { backendPhaseKind, type ChatPreparationPhase } from '../utils/chatPhase';
 import { useConnectionStatus } from '../contexts/ConnectionStatus';
 import { isKnownCommand } from '../utils/commands';
 import { claimJobCreateIntent, clearJobCreateIntent } from '../utils/jobCreateIntent';
 import type { JobSummary } from './useJobList';
-
-// deriveStreamingPhase reads the current streaming phase off the LAST
-// message — O(1), so it runs inline on render with no useMemo. A tail
-// message that is still streaming (not Finished) tells us what the AI Provider
-// is doing right now: a live tool call, a reasoning segment, or the reply
-// body. Returns null when the tail is the user turn or an already-finished
-// bubble (the caller falls back to the backend preparation phase, then to
-// the default label). This is also what rebuilds the phase after a page
-// refresh, since messages are restored from the snapshot + SSE resume.
-function deriveStreamingPhase(messages: Message[]): ChatPhase | null {
-  const last = messages[messages.length - 1];
-  if (!last || last.status === MessageStatusEnum.Finished) return null;
-  if (last.role === MessageRoleEnum.TOOL) {
-    const name = (last as ToolMessage).toolCallName;
-    return { kind: 'tool', detail: name || undefined };
-  }
-  if (last.role === MessageRoleEnum.ASSISTANT) {
-    return { kind: (last as AssistantMessage).isThinking ? 'reasoning' : 'replying' };
-  }
-  return null;
-}
 
 // showCommandToast displays a transient toast for slash-command feedback.
 // Kept local here so the command branch in the SSE handler has somewhere to
@@ -385,15 +364,9 @@ export function useJobChat(options: UseJobChatOptions = {}) {
   const [isLoading, setIsLoading] = useState(false);
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
   const [hasMoreEarlierMessages, setHasMoreEarlierMessages] = useState(false);
-  // Backend preparation-phase hint (subprocess launch / reconnect /
-  // history replay / waiting for the first token). Set ONLY from
-  // ai_provider_phase custom events and reset at each round start. The streaming
-  // phases (reasoning / replying / tool) are derived from the message list
-  // (see activePhase below), so the handlers stay free of per-phase
-  // bookkeeping. Delivered via a transient event that does not replay on
-  // refresh — fine: the derived streaming phase plus the default
-  // "AI 正在思考..." fallback rebuild the visible state after a reload.
-  const [backendPhase, setBackendPhase] = useState<ChatPhase | null>(null);
+  // The timeline derives streaming phases from its messages. This hint covers
+  // the preparation window before the provider starts sending output.
+  const [backendPhase, setBackendPhase] = useState<ChatPreparationPhase | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [titleGenerationError, setTitleGenerationError] = useState<string | null>(null);
   const [totalTokens, setTotalTokens] = useState(0);
@@ -742,7 +715,7 @@ export function useJobChat(options: UseJobChatOptions = {}) {
     // subscription, then do not launch the backend run until the server has
     // registered its reader. Otherwise unbuffered ai_provider_phase events can be
     // emitted into the disconnect window and disappear.
-    setBackendPhase({ kind: 'reconnecting' });
+    setBackendPhase('reconnecting');
     if (!current || current.isDisconnected()) {
       setSseReconnectSeq((seq) => seq + 1);
     }
@@ -1491,12 +1464,8 @@ export function useJobChat(options: UseJobChatOptions = {}) {
 
       case EventTypeEnum.CUSTOM:
         if (event.name === 'ai_provider_phase') {
-          // Preparation-window hint from the ACP AI Provider (transient). Streaming
-          // phases are derived from the message list, so only the backend
-          // preparation phase is stored here.
-          const v = event.value as { phase?: string; detail?: string } | null;
-          const kind = backendPhaseKind(v?.phase);
-          setBackendPhase(kind ? { kind, detail: v?.detail } : null);
+          const value = event.value as { phase?: string } | null;
+          setBackendPhase(backendPhaseKind(value?.phase));
           break;
         }
         if (event.name === 'token_usage') {
@@ -3421,12 +3390,6 @@ export function useJobChat(options: UseJobChatOptions = {}) {
     return out;
   }, [messages]);
 
-  // Loading-indicator phase. The streaming phase (derived from the tail
-  // message) takes precedence over the backend preparation hint; when
-  // neither applies, MessageList falls back to the default "AI 正在思考..."
-  // label. O(1) render-time compute — no useMemo needed.
-  const activePhase = deriveStreamingPhase(dedupedMessages) ?? backendPhase;
-
   // Compute filtered messages for the active session. Memoised so SSE
   // deltas (which land as new `messages` arrays every few hundred ms)
   // don't force downstream consumers to re-filter the full history on
@@ -3450,7 +3413,7 @@ export function useJobChat(options: UseJobChatOptions = {}) {
     isLoading,
     isLoadingHistory,
     hasMoreEarlierMessages,
-    activePhase,
+    backendPhase,
     error,
     titleGenerationError,
     clearTitleGenerationError: () => setTitleGenerationError(null),

@@ -151,10 +151,8 @@ extension EnvironmentValues {
 }
 
 struct ChatReplyProvider: View {
-    let name: String
-    let iconUrl: String?
+    let identity: ChatReplyIdentity
     var agent: JobAgentIdentity?
-    var modelID: String?
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
@@ -162,16 +160,23 @@ struct ChatReplyProvider: View {
             if let agent {
                 AgentAvatarView(name: agent.name, url: agent.avatarUrl, tint: QuartetTheme.workspaceTint(agent.id, color: agent.color), size: 22)
             } else {
-                AIProviderIdentityIcon(iconUrl: iconUrl)
+                AIProviderIdentityIcon(iconUrl: identity.iconUrl)
                     .background {
-                        if colorScheme == .dark, iconUrl != nil {
+                        if colorScheme == .dark, identity.iconUrl != nil {
                             RoundedRectangle(cornerRadius: 5)
                                 .fill(QuartetTheme.secondaryText.opacity(0.66))
                         }
                     }
             }
-            Text([agent?.name, name, agent == nil ? nil : modelID].compactMap { $0 }.joined(separator: " · "))
+            let fields = [
+                agent?.name,
+                identity.aiProviderName ?? "未指定 AI 提供商".localizedForApp,
+                identity.modelID,
+                identity.thoughtLevelID
+            ]
+            Text(fields.compactMap { $0 }.joined(separator: " · "))
                 .font(.chat(.detail, weight: .semibold))
+                .fixedSize(horizontal: false, vertical: true)
         }
         .foregroundStyle(QuartetTheme.secondaryText)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -611,7 +616,16 @@ private extension ChatMessage {
 
 struct ChatReplyProcess {
     enum Phase {
-        case thinking, tool, replying
+        case thinking, tool, replying, waiting
+
+        var title: String {
+            switch self {
+            case .thinking: "深度思考中".localizedForApp
+            case .tool: "工具调用中".localizedForApp
+            case .replying: "回复中".localizedForApp
+            case .waiting: "等待模型输出".localizedForApp
+            }
+        }
     }
 
     var messageIDs: [String] = []
@@ -624,25 +638,20 @@ struct ChatReplyProcess {
     var finishedAt: Int64?
 
     var title: String {
-        switch phase {
-        case .thinking: "正在思考…".localizedForApp
-        case .tool: "正在调用工具…".localizedForApp
-        case .replying: "正在回复…".localizedForApp
-        case nil: "执行过程".localizedForApp
-        }
+        phase?.title ?? "执行过程".localizedForApp
     }
 }
 
 enum ChatTimelineRow: Identifiable {
     case message(ChatMessage, showThinking: Bool)
-    case provider(messageID: String, name: String?, iconUrl: String?, modelID: String?)
+    case provider(messageID: String, identity: ChatReplyIdentity?)
     case tools([ChatMessage])
     case process(ChatReplyProcess, expanded: Bool)
 
     var id: String {
         switch self {
         case .message(let message, _): message.id
-        case .provider(let messageID, _, _, _): "provider:\(messageID)"
+        case .provider(let messageID, _): "provider:\(messageID)"
         case .tools(let tools): tools[0].id
         case .process(let process, _): "process:\(process.messageIDs[0])"
         }
@@ -687,7 +696,7 @@ enum ChatTimelineRow: Identifiable {
         hasUnloadedEarlier: Bool,
         isRunning: Bool,
         activeRoundStartedAt: Int64?
-    ) -> (rows: [Self], hasLiveProcess: Bool) {
+    ) -> (rows: [Self], phase: ChatReplyProcess.Phase?, hasLiveProcess: Bool) {
         var rows: [Self] = []
         var turn: [ChatMessage] = []
         var turnSessionID: String?
@@ -708,11 +717,11 @@ enum ChatTimelineRow: Identifiable {
                 turnSessionID = message.sourceSessionID
             }
         }
-        let hasLiveProcess = appendTurn(
+        let process = appendTurn(
             turn, to: &rows, openProcesses: openProcesses,
             mayStartMidTurn: mayStartMidTurn, isRunning: isRunning, activeRoundStartedAt: activeRoundStartedAt
         )
-        return (rows, hasLiveProcess)
+        return (rows, process.phase, process.phase != nil && !process.messageIDs.isEmpty)
     }
 
     private static func appendTurn(
@@ -722,10 +731,10 @@ enum ChatTimelineRow: Identifiable {
         mayStartMidTurn: Bool,
         isRunning: Bool = false,
         activeRoundStartedAt: Int64? = nil
-    ) -> Bool {
+    ) -> ChatReplyProcess {
         var process = ChatReplyProcess()
         var firstReply: ChatMessage?
-        var provider: ChatMessage?
+        var replyIdentity: ChatReplyIdentity?
         var firstReplyHasStart = false
         var lastActivityHasEnd = false
         var startedAt = Int64.max
@@ -771,9 +780,7 @@ enum ChatTimelineRow: Identifiable {
                 firstReply = message
                 firstReplyHasStart = (activityStart ?? 0) > 0
             }
-            if provider == nil, message.aiProviderDisplayName != nil || message.aiProviderIconUrl != nil {
-                provider = message
-            }
+            replyIdentity = replyIdentity ?? message.replyIdentity
             if let activityStart, activityStart > 0 {
                 startedAt = min(startedAt, activityStart)
             }
@@ -783,10 +790,12 @@ enum ChatTimelineRow: Identifiable {
             }
         }
 
+        let belongsToActiveRound = startedAt != .max && activeRoundStartedAt.map { startedAt >= $0 } == true
+        let live = isRunning && (process.phase != nil || belongsToActiveRound)
+        process.phase = live ? process.phase ?? .waiting : nil
+
         // A single span counts overlapping tools once. Wait for the round
         // head before showing a total for a partially loaded conversation.
-        if !isRunning { process.phase = nil }
-        let live = isRunning && (process.phase != nil || activeRoundStartedAt.map { startedAt >= $0 } == true)
         if !mayStartMidTurn, firstReplyHasStart, live || (lastActivityHasEnd && finishedAt >= startedAt) {
             process.startedAt = startedAt
             process.finishedAt = live ? nil : finishedAt
@@ -796,10 +805,7 @@ enum ChatTimelineRow: Identifiable {
         var tools: [ChatMessage] = []
         for message in turn {
             if message.id == firstReply?.id {
-                rows.append(.provider(
-                    messageID: message.id, name: provider?.aiProviderDisplayName,
-                    iconUrl: provider?.aiProviderIconUrl, modelID: provider?.replyModelID
-                ))
+                rows.append(.provider(messageID: message.id, identity: replyIdentity))
             }
             if message.id == firstActivity { rows.append(.process(process, expanded: expanded)) }
             if message.kind == .tool {
@@ -816,7 +822,7 @@ enum ChatTimelineRow: Identifiable {
             rows.append(.message(message, showThinking: expanded))
         }
         if !tools.isEmpty { rows.append(.tools(tools)) }
-        return firstActivity != nil && process.phase != nil
+        return process
     }
 }
 
@@ -833,45 +839,60 @@ struct ReplyProcessDisclosure: View {
         if process.tools > 0 {
             parts.append(AppLanguage.localizedFormat("工具调用 %lld 次", Int64(process.tools)))
         }
+        if process.failures > 0 {
+            parts.append(AppLanguage.localizedFormat("%lld 次失败", Int64(process.failures)))
+        }
+        if process.incomplete > 0 {
+            parts.append(AppLanguage.localizedFormat("%lld 次未完成", Int64(process.incomplete)))
+        }
         return parts.joined(separator: " · ")
     }
 
     var body: some View {
+        let active = process.phase != nil
+        let countSummary = counts
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+
         Button(action: onToggle) {
-            HStack(spacing: 6) {
-                if process.phase == nil {
-                    Image(systemName: "wrench")
-                } else {
-                    ProgressView().controlSize(.mini).tint(QuartetTheme.secondaryText)
-                }
-                Text(process.title).lineLimit(1)
-                if let startedAt = process.startedAt {
-                    HStack(spacing: 4) {
-                        Text("总耗时".localizedForApp)
-                        ChatMessageDuration(startedAt: startedAt, endedAt: process.finishedAt, live: process.finishedAt == nil)
+            HStack(spacing: 10) {
+                WrappingHStack(spacing: 8, rowAlignment: .center) {
+                    HStack(spacing: 6) {
+                        if active {
+                            RunningBreathDot(color: QuartetTheme.accentDeep)
+                        } else {
+                            Image(systemName: "wrench").accessibilityHidden(true)
+                        }
+                        Text(process.title)
+                            .font(.chat(.control, weight: .semibold))
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                    .fixedSize()
-                    .accessibilityElement(children: .combine)
-                }
-                Text(counts).lineLimit(1).layoutPriority(-1)
-                if process.failures > 0 {
-                    Text(AppLanguage.localizedFormat("%lld 次失败", Int64(process.failures)))
-                        .foregroundStyle(QuartetTheme.failed)
-                        .lineLimit(1)
-                }
-                if process.incomplete > 0 {
-                    Text(AppLanguage.localizedFormat("%lld 次未完成", Int64(process.incomplete)))
-                        .lineLimit(1)
+                    .foregroundStyle(active ? QuartetTheme.accentDeep : QuartetTheme.primaryText)
+
+                    if let startedAt = process.startedAt {
+                        HStack(spacing: 4) {
+                            Text("总耗时".localizedForApp)
+                            ChatMessageDuration(startedAt: startedAt, endedAt: process.finishedAt, live: process.finishedAt == nil)
+                        }
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityElement(children: .combine)
+                    }
+                    if !countSummary.isEmpty {
+                        Text(countSummary).fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 ChatActivityChevron(isExpanded: expanded)
-                Spacer(minLength: 0)
             }
             .font(.chat(.control))
             .foregroundStyle(QuartetTheme.secondaryText)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
             .frame(minHeight: chatCollapsibleHeaderMinHeight)
-            .contentShape(Rectangle())
+            .background(active ? QuartetTheme.accent.opacity(0.10) : QuartetTheme.surface, in: shape)
+            .overlay(shape.strokeBorder(active ? QuartetTheme.accent.opacity(0.4) : QuartetTheme.divider))
+            .contentShape(shape)
         }
         .buttonStyle(.plain)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityHint(expanded ? "收起思考内容和工具调用".localizedForApp : "展开思考内容和工具调用".localizedForApp)
         .accessibilityIdentifier("chat-reply-process-\(process.messageIDs[0])")
     }
@@ -925,7 +946,6 @@ struct ToolActivityGroup: View {
                 Text(summary).lineLimit(1)
                 if failed > 0 {
                     Text(AppLanguage.localizedFormat("%lld 次失败", Int64(failed)))
-                        .foregroundStyle(QuartetTheme.failed)
                 }
                 if incomplete > 0 {
                     Text(AppLanguage.localizedFormat("%lld 次未完成", Int64(incomplete)))
@@ -1003,7 +1023,6 @@ struct ToolCallCard: View {
             } label: {
                 HStack(spacing: 6) {
                     Image(systemName: activity.kind.icon)
-                        .foregroundStyle(status == .error ? QuartetTheme.failed : QuartetTheme.secondaryText)
                     Text(name).lineLimit(1)
                     if !target.isEmpty {
                         Text(target).lineLimit(1).foregroundStyle(QuartetTheme.primaryText)
@@ -1071,7 +1090,7 @@ struct ToolCallCard: View {
         case .success:
             Image(systemName: "checkmark")
         case .error:
-            Image(systemName: "xmark").foregroundStyle(QuartetTheme.failed)
+            Image(systemName: "xmark")
         case .placeholder:
             Image(systemName: "minus")
         }

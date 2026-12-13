@@ -1,6 +1,6 @@
 import { MessageRoleEnum, MessageStatusEnum, ToolCallStatusEnum, type Message, type ToolMessage } from '../types';
 
-type ProcessPhase = 'thinking' | 'tool' | 'replying';
+type ProcessPhase = 'thinking' | 'tool' | 'replying' | 'waiting';
 
 export interface ReplyProcess {
   messageIds: string[];
@@ -44,7 +44,7 @@ function appendProcessRows(
   mayStartMidTurn: boolean,
   isRunning = false,
   activeRoundStartedAt?: number,
-): boolean {
+): ReplyProcess {
   const process: ReplyProcess = { messageIds: [], thoughts: 0, tools: 0, failures: 0, incomplete: 0 };
   let firstReply: Message | undefined;
   let firstReplyHasStart = false;
@@ -85,10 +85,12 @@ function appendProcessRows(
     if (lastActivityHasEnd) finishedAt = Math.max(finishedAt, activityEnd ?? 0);
   }
 
+  const belongsToActiveRound = activeRoundStartedAt != null && Number.isFinite(startedAt) && startedAt >= activeRoundStartedAt;
+  const live = isRunning && (process.phase !== undefined || belongsToActiveRound);
+  process.phase = live ? process.phase ?? 'waiting' : undefined;
+
   // Use the span across recorded stages so overlapping calls count once.
   // A paged-in tail cannot establish when its execution began.
-  if (!isRunning) process.phase = undefined;
-  const live = isRunning && (process.phase !== undefined || (activeRoundStartedAt != null && startedAt >= activeRoundStartedAt));
   if (!mayStartMidTurn && firstReplyHasStart && (live || (lastActivityHasEnd && finishedAt >= startedAt))) {
     process.elapsed = { startedAt, finishedAt: live ? undefined : finishedAt };
   }
@@ -107,7 +109,7 @@ function appendProcessRows(
       rows.push({ message, showThinking: expanded });
     }
   }
-  return firstActivity !== undefined && process.phase !== undefined;
+  return process;
 }
 
 export function projectChatTimeline(
@@ -142,6 +144,6 @@ export function projectChatTimeline(
     }
     if (message.role !== MessageRoleEnum.SYSTEM) turnSessionId = sessionId ?? turnSessionId;
   }
-  const hasLiveProcess = appendProcessRows(turn, rows, openProcesses, mayStartMidTurn, isRunning, activeRoundStartedAt);
-  return { rows, hasLiveProcess };
+  const { phase, messageIds } = appendProcessRows(turn, rows, openProcesses, mayStartMidTurn, isRunning, activeRoundStartedAt);
+  return { rows, phase, hasLiveProcess: phase !== undefined && messageIds.length > 0 };
 }

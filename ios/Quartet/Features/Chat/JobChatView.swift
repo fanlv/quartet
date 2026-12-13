@@ -432,7 +432,7 @@ struct JobChatView<HomeActions: View>: View {
         return Array(chat.messages.prefix(pinnedCount)) + Array(body)
     }
 
-    private var timeline: (rows: [ChatTimelineRow], hasLiveProcess: Bool) {
+    private var timeline: (rows: [ChatTimelineRow], phase: ChatReplyProcess.Phase?, hasLiveProcess: Bool) {
         ChatTimelineRow.project(
             timelineMessages,
             openProcesses: openReplyProcesses,
@@ -673,12 +673,10 @@ struct JobChatView<HomeActions: View>: View {
                                             )
                                             .equatable()
                                             .accessibilityIdentifier("chat-message-\(message.id)")
-                                        case .provider(_, let name, let iconUrl, let modelID):
+                                        case .provider(_, let identity):
                                             ChatReplyProvider(
-                                                name: name ?? chat.aiProviderDisplayLabel,
-                                                iconUrl: iconUrl ?? chat.aiProviderDisplayIconUrl,
-                                                agent: chat.jobAgent,
-                                                modelID: modelID ?? chat.modelIDForDisplay
+                                                identity: identity ?? chat.replyIdentity,
+                                                agent: chat.jobAgent
                                             )
                                         case .tools(let messages):
                                             ToolActivityGroup(messages: messages, openGroups: $openToolGroups, openCalls: $openToolCalls)
@@ -708,7 +706,7 @@ struct JobChatView<HomeActions: View>: View {
                                 ProgressView()
                                     .controlSize(.small)
                                     .tint(QuartetTheme.accent)
-                                Text("AI 正在思考...")
+                                Text(timeline.phase?.title ?? "AI 正在思考...".localizedForApp)
                                     .font(.chat(.control, weight: .medium))
                                     .foregroundStyle(QuartetTheme.secondaryText)
                                 Spacer(minLength: 0)
@@ -716,7 +714,7 @@ struct JobChatView<HomeActions: View>: View {
                             .padding(.horizontal, 4)
                             .padding(.vertical, 6)
                             .accessibilityElement(children: .combine)
-                            .accessibilityLabel("AI 正在思考")
+                            .accessibilityLabel(timeline.phase?.title ?? "AI 正在思考".localizedForApp)
                         }
                         Color.clear
                             .frame(height: 1)

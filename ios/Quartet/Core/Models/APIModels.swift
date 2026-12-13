@@ -1992,6 +1992,13 @@ struct HistoryToolCall: Decodable, Hashable, Sendable {
     let arguments: String
 }
 
+struct ChatReplyIdentity: Hashable, Sendable {
+    let aiProviderName: String?
+    let iconUrl: String?
+    let modelID: String?
+    let thoughtLevelID: String?
+}
+
 struct ChatMessage: Identifiable, Hashable, Sendable {
     enum Kind: Hashable, Sendable {
         case user
@@ -2037,9 +2044,7 @@ struct ChatMessage: Identifiable, Hashable, Sendable {
     var toolStartedAt: Int64?
     var toolStatus: ToolStatus?
     var placeholderReason: String?
-    var aiProviderDisplayName: String?
-    var aiProviderIconUrl: String?
-    var replyModelID: String?
+    var replyIdentity: ChatReplyIdentity?
     var isOptimistic: Bool
     var sourceSessionID: String?
     /// True for the stand-in copy of the user message that opened the round the
@@ -2068,9 +2073,7 @@ struct ChatMessage: Identifiable, Hashable, Sendable {
         toolArguments: String? = nil,
         toolStatus: ToolStatus? = nil,
         placeholderReason: String? = nil,
-        aiProviderDisplayName: String? = nil,
-        aiProviderIconUrl: String? = nil,
-        replyModelID: String? = nil,
+        replyIdentity: ChatReplyIdentity? = nil,
         isOptimistic: Bool = false,
         sourceSessionID: String? = nil,
         isRoundHeadPinned: Bool = false
@@ -2095,9 +2098,7 @@ struct ChatMessage: Identifiable, Hashable, Sendable {
         self.toolStartedAt = nil
         self.toolStatus = toolStatus
         self.placeholderReason = placeholderReason
-        self.aiProviderDisplayName = aiProviderDisplayName
-        self.aiProviderIconUrl = aiProviderIconUrl
-        self.replyModelID = replyModelID
+        self.replyIdentity = replyIdentity
         self.isOptimistic = isOptimistic
         self.sourceSessionID = sourceSessionID
         self.isRoundHeadPinned = isRoundHeadPinned
@@ -2144,8 +2145,7 @@ struct ChatMessage: Identifiable, Hashable, Sendable {
             toolStatus = nil
         }
         placeholderReason = history.placeholderReason
-        aiProviderDisplayName = nil
-        aiProviderIconUrl = nil
+        replyIdentity = nil
         isOptimistic = false
         sourceSessionID = idPrefix
         isRoundHeadPinned = false

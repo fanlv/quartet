@@ -4,7 +4,6 @@ import { useTranslation } from 'react-i18next';
 import { useJobChat, type JobSnapshotIdentity } from '../hooks/useJobChat';
 import { useTaskList } from '../hooks/useTaskList';
 import { MessageList, type MessageListHandle, type TimelineViewState } from './MessageList';
-import { phaseLabel } from '../utils/chatPhase';
 import { ChatInput } from './ChatInput';
 import { GraphSessionSidebar } from './GraphSessionSidebar';
 import { StepOutline } from './StepOutline';
@@ -178,7 +177,7 @@ export function JobChat(props: JobChatProps) {
     isLoading,
     isLoadingHistory,
     hasMoreEarlierMessages,
-    activePhase,
+    backendPhase,
     error,
     titleGenerationError,
     clearTitleGenerationError,
@@ -253,6 +252,11 @@ export function JobChat(props: JobChatProps) {
   const selectedAIProvider = aiProviders[selectedAIProviderIndex] ?? null;
   const aiProviderSendDisabled = !selectedAIProvider || selectedAIProvider.available === false;
   const usageAIProviderType = canReadAIProviders && !aiProviderSendDisabled ? selectedAIProvider?.type : undefined;
+  const aiProviderEffectiveModelId = selectedAIProvider ? (selectedAIProvider.models?.currentModelId || selectedAIProvider.model_id) : null;
+  const effectiveModelId = hasUserSelected
+    ? aiProviderEffectiveModelId
+    : sessionModelId ?? aiProviderEffectiveModelId;
+  const selectedThoughtLevelId = selectedAIProvider?.thoughtLevels?.currentThoughtLevelId;
 
   const [graphSessionSidebarOpen, setGraphSessionSidebarOpen] = useState(false);
   const [fileBrowserOpen, setFileBrowserOpen] = useState(false);
@@ -556,16 +560,27 @@ export function JobChat(props: JobChatProps) {
   // suffix and unresolvable references render as「未知 AI 提供商」. In share mode
   // the cache is primed by the public responses' AI Providers maps; privately the
   // batch resolve endpoint fills it (see the effect below).
-  const resolveAIProviderForSession = useCallback((sessionId?: string): { iconUrl?: string; displayName?: string; deleted?: boolean; unknown?: boolean; modelId?: string } => {
+  const resolveAIProviderForSession = useCallback((sessionId = timelineSessionId): {
+    iconUrl?: string;
+    displayName?: string;
+    deleted?: boolean;
+    unknown?: boolean;
+    modelId?: string;
+    thoughtLevelId?: string;
+  } => {
     const meta = sessionId ? getSessionMeta(sessionId) : null;
-    const modelId = meta?.modelId ?? undefined;
-    // The main session's messages carry no sessionId; its reference is the
-    // active session type reported by the history response.
-    const ref = meta?.type || (!sessionId ? activeAIProviderReference : null);
+    const isCurrentSession = !timelineSessionId || sessionId === timelineSessionId;
+    const useInitialConfiguration = !meta && isCurrentSession && !isGraph && !isReadonly;
+    const modelId = (useInitialConfiguration ? effectiveModelId || initialModelId : meta?.modelId)?.trim() || undefined;
+    const thoughtLevelId = (useInitialConfiguration
+      ? (hasUserSelectedThoughtLevel ? selectedThoughtLevelId : sessionACPThoughtLevel || initialAcpThoughtLevel || selectedThoughtLevelId)
+      : meta?.acpThoughtLevel)?.trim() || undefined;
+    const configuration = { modelId, thoughtLevelId };
+    const ref = meta?.type || (isCurrentSession ? activeAIProviderReference : null);
     if (ref) {
       const matched = aiProviders.find((a) => matchesAIProviderReference(a, ref));
       if (matched) {
-        return { iconUrl: matched.icon_url, displayName: matched.display_name, modelId };
+        return { iconUrl: matched.icon_url, displayName: matched.display_name, ...configuration };
       }
       const info = peekAIProviderDisplay(ref);
       if (info) {
@@ -573,24 +588,29 @@ export function JobChat(props: JobChatProps) {
           iconUrl: info.iconUrl || undefined,
           displayName: info.deleted ? t('chat.aiProviderDeletedName', { name: info.displayName }) : info.displayName,
           deleted: info.deleted,
-          modelId,
+          ...configuration,
         };
       }
       if (info === null) {
-        return { displayName: t('chat.unknownAIProvider'), unknown: true };
+        return { displayName: t('chat.unknownAIProvider'), unknown: true, ...configuration };
       }
-      return { displayName: ref, modelId };
+      return { displayName: ref, ...configuration };
     }
     // No type recorded (very old sessions): keep the historical model-id
     // matching, then the selectedAIProvider fallback.
     if (modelId) {
       const matched = aiProviders.find((a) => matchesAIProviderModel(a, modelId));
       if (matched) {
-        return { iconUrl: matched.icon_url, displayName: matched.display_name, modelId };
+        return { iconUrl: matched.icon_url, displayName: matched.display_name, ...configuration };
       }
     }
-    return { iconUrl: selectedAIProvider?.icon_url, displayName: selectedAIProvider?.display_name };
-  }, [aiProviders, selectedAIProvider, getSessionMeta, activeAIProviderReference, t]);
+    return isCurrentSession
+      ? { iconUrl: selectedAIProvider?.icon_url, displayName: selectedAIProvider?.display_name, ...configuration }
+      : configuration;
+  }, [
+    timelineSessionId, getSessionMeta, isGraph, isReadonly, effectiveModelId, initialModelId, hasUserSelectedThoughtLevel,
+    selectedThoughtLevelId, sessionACPThoughtLevel, initialAcpThoughtLevel, activeAIProviderReference, aiProviders, selectedAIProvider, t,
+  ]);
   const publicAIProviderIdentity = isReadonly ? resolveAIProviderForSession(activeSessionId || undefined) : null;
 
   useEffect(() => {
@@ -757,11 +777,6 @@ export function JobChat(props: JobChatProps) {
     }
     return { baseMs, runningStartedAts };
   }, [isGraph, graphSessions]);
-
-  const aiProviderEffectiveModelId = selectedAIProvider ? (selectedAIProvider.models?.currentModelId || selectedAIProvider.model_id) : null;
-  const effectiveModelId = hasUserSelected
-    ? aiProviderEffectiveModelId
-    : sessionModelId ?? aiProviderEffectiveModelId;
 
   // Commands for the timeline (snap to bottom, leave browsing); the mode
   // itself is not read through this ref. Scrolling only re-renders
@@ -1393,7 +1408,7 @@ export function JobChat(props: JobChatProps) {
           <MessageList
             messages={messages}
             isLoading={isLoading || initialDispatchPending}
-            loadingLabel={phaseLabel(activePhase)}
+            loadingLabel={backendPhase ? t(`chat.preparationPhase.${backendPhase}`) : undefined}
             onSendMessage={canExecuteJobs && !aiProviderSendDisabled ? handleSendMessage : undefined}
             resolveAIProviderForSession={resolveAIProviderForSession}
             agent={jobAgent}

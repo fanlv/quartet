@@ -164,7 +164,7 @@ final class QuartetUITests: XCTestCase {
             "内容不足一屏时，第一条用户消息上方不应留出大片空白；actions=\(homeActions.frame)，message=\(firstUserMessage.frame)"
         )
         XCTAssertTrue(app.staticTexts["已完成第一轮检查。运行状态和操作反馈都已同步。"].exists)
-        XCTAssertTrue(app.staticTexts["TraeCode"].exists)
+        XCTAssertTrue(app.staticTexts["TraeCode · gpt-5.6 · medium"].exists)
         XCTAssertFalse(app.staticTexts["ASSISTANT"].exists)
         XCTAssertTrue(app.staticTexts["AI 正在思考..."].exists)
         XCTAssertFalse(app.staticTexts["当前轮次运行中，新消息会保存到服务端队列并按顺序发送。"].exists)

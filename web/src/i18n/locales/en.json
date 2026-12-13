@@ -234,6 +234,12 @@
     "imagesCount": "{{count}} image(s)",
     "switchWorkspace": "Switch workspace",
     "thinking": "AI is thinking...",
+    "preparationPhase": {
+      "starting": "Starting AI provider…",
+      "reconnecting": "Reconnecting to AI provider…",
+      "loading_history": "Loading conversation history…",
+      "thinking": "AI is thinking…"
+    },
     "loadingEarlierMessages": "Loading earlier messages…",
     "loadEarlierMessages": "View earlier messages",
     "timeline": {
@@ -247,9 +253,10 @@
     "replyProcess": {
       "title": "Execution details",
       "elapsed": "Total time",
-      "thinking": "Thinking…",
-      "tool": "Running tools…",
-      "replying": "Writing reply…",
+      "thinking": "Deep thinking",
+      "tool": "Running tools",
+      "replying": "Replying",
+      "waiting": "Waiting for model output",
       "thoughts_one": "{{count}} thought",
       "thoughts_other": "{{count}} thoughts",
       "tools_one": "{{count}} tool call",

@@ -262,6 +262,14 @@ final class ChatViewModel: ObservableObject {
         return aiProviderDisplayInfoByReference[reference]
     }
     var thoughtLevelIDForDisplay: String? { displayValue(thoughtLevelID) }
+    var replyIdentity: ChatReplyIdentity {
+        ChatReplyIdentity(
+            aiProviderName: aiProviderDisplayLabel,
+            iconUrl: aiProviderDisplayIconUrl,
+            modelID: modelIDForDisplay,
+            thoughtLevelID: thoughtLevelIDForDisplay
+        )
+    }
     var showsDuration: Bool {
         accumulatedDurationMs > 0 || !graphRunningStartedAts.isEmpty
             || (runStartedAt != nil && !currentTurnIncludedInAccumulatedDuration)
@@ -708,7 +716,7 @@ final class ChatViewModel: ObservableObject {
         let response = try await client.sessionMessages(id: sessionID, limit: Self.historyPageSize)
         let aiProviderInfo = await resolveAIProviderDisplayInfo(for: response)
         applySessionMetadata(response, aiProviderInfo: aiProviderInfo)
-        let historyMessages = convertHistoryMessages(response.messages, aiProviderInfo: aiProviderInfo, modelID: response.modelId)
+        let historyMessages = convertHistoryMessages(response, aiProviderInfo: aiProviderInfo)
         // 上面有 await，缓冲里可能又攒了新 delta；紧贴写入点 flush，别让它们在替换之后才落地。
         flushPendingDeltas()
         applyNewestHistoryPage(historyMessages, sessionID: sessionID)
@@ -741,7 +749,7 @@ final class ChatViewModel: ObservableObject {
         }
         let response = try await client.sessionMessages(id: currentSessionID, limit: Self.historyPageSize)
         let aiProviderInfo = await resolveAIProviderDisplayInfo(for: response)
-        let combined = convertHistoryMessages(response.messages, aiProviderInfo: aiProviderInfo, modelID: response.modelId)
+        let combined = convertHistoryMessages(response, aiProviderInfo: aiProviderInfo)
         applySessionMetadata(response, aiProviderInfo: aiProviderInfo)
         if !continuesSameSession {
             historyPageInfoBySession[currentSessionID] = response.page ?? MessagePageInfo(hasMoreBefore: false, beforeCursor: nil)
@@ -900,10 +908,9 @@ final class ChatViewModel: ObservableObject {
         guard historyGeneration == generation else { return nil }
         let isNewestInteractiveSession = !isGraph && index == historySessionIDs.count - 1
         let earlier = convertHistoryMessages(
-            response.messages,
+            response,
             idPrefix: isNewestInteractiveSession || isGraph ? nil : currentSessionID,
-            aiProviderInfo: aiProviderInfo,
-            modelID: response.modelId
+            aiProviderInfo: aiProviderInfo
         )
         let nextPage = if let page = response.page, page.hasMoreBefore,
                           let cursor = page.beforeCursor, !cursor.isEmpty, cursor != beforeCursor {
@@ -968,10 +975,9 @@ final class ChatViewModel: ObservableObject {
     // Keeping this pairing structured is important because a single free-form
     // detail string cannot distinguish a tool name from streamed arguments.
     private func convertHistoryMessages(
-        _ history: [HistoryMessage],
+        _ response: SessionMessagesResponse,
         idPrefix: String? = nil,
-        aiProviderInfo: AIProviderDisplayInfo?,
-        modelID: String
+        aiProviderInfo: AIProviderDisplayInfo?
     ) -> [ChatMessage] {
         func scopedID(_ id: String) -> String {
             idPrefix.map { "\($0):\(id)" } ?? id
@@ -979,6 +985,7 @@ final class ChatViewModel: ObservableObject {
 
         // Keep one canonical base projection per history row, then expand the
         // assistant/tool relationship into the richer timeline below.
+        let history = response.messages
         let isLatestSession = idPrefix == nil
         let currentSessionID = idPrefix ?? ""
         let baseMessages = history.map {
@@ -1054,10 +1061,14 @@ final class ChatViewModel: ObservableObject {
             converted[index].toolStatus = .placeholder
             converted[index].placeholderReason = "unknown"
         }
+        let identity = ChatReplyIdentity(
+            aiProviderName: resolvedAIProviderName(aiProviderInfo) ?? displayValue(response.type),
+            iconUrl: displayValue(aiProviderInfo?.iconUrl),
+            modelID: displayValue(response.modelId),
+            thoughtLevelID: displayValue(response.acpThoughtLevel)
+        )
         for index in converted.indices where converted[index].kind != .user && converted[index].kind != .system {
-            converted[index].aiProviderDisplayName = resolvedAIProviderName(aiProviderInfo)
-            converted[index].aiProviderIconUrl = displayValue(aiProviderInfo?.iconUrl)
-            converted[index].replyModelID = displayValue(modelID)
+            converted[index].replyIdentity = identity
         }
         return converted
     }
@@ -1977,9 +1988,7 @@ final class ChatViewModel: ObservableObject {
             isFinished: finished,
             isFailed: failed,
             timestamp: timestamp,
-            aiProviderDisplayName: kind == .assistant || kind == .thought ? aiProviderDisplayLabel : nil,
-            aiProviderIconUrl: kind == .assistant || kind == .thought ? aiProviderDisplayIconUrl : nil,
-            replyModelID: kind == .assistant || kind == .thought ? modelIDForDisplay : nil
+            replyIdentity: kind != .user && kind != .system ? replyIdentity : nil
         ))
         bumpScrollAnchor()
     }
@@ -2001,9 +2010,7 @@ final class ChatViewModel: ObservableObject {
                 isFinished: false,
                 isFailed: false,
                 timestamp: timestamp,
-                aiProviderDisplayName: kind == .assistant || kind == .thought ? aiProviderDisplayLabel : nil,
-                aiProviderIconUrl: kind == .assistant || kind == .thought ? aiProviderDisplayIconUrl : nil,
-                replyModelID: kind == .assistant || kind == .thought ? modelIDForDisplay : nil
+                replyIdentity: kind != .user && kind != .system ? replyIdentity : nil
             ))
         }
     }

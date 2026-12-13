@@ -498,36 +498,70 @@
         }
       }
     },
-    "正在调用工具…": {
+    "深度思考中": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Running tools…"
+            "value": "Deep thinking"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在调用工具…"
+            "value": "深度思考中"
           }
         }
       }
     },
-    "正在回复…": {
+    "工具调用中": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Writing reply…"
+            "value": "Running tools"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在回复…"
+            "value": "工具调用中"
+          }
+        }
+      }
+    },
+    "回复中": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replying"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回复中"
+          }
+        }
+      }
+    },
+    "等待模型输出": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for model output"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待模型输出"
           }
         }
       }

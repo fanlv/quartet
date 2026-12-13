@@ -233,6 +233,12 @@
     "imagesCount": "{{count}} 张图片",
     "switchWorkspace": "切换工作空间",
     "thinking": "AI 正在思考...",
+    "preparationPhase": {
+      "starting": "正在启动 AI 提供商…",
+      "reconnecting": "AI 提供商重连中…",
+      "loading_history": "载入会话历史…",
+      "thinking": "AI 正在思考…"
+    },
     "loadingEarlierMessages": "正在加载更早消息…",
     "loadEarlierMessages": "查看更早消息",
     "timeline": {
@@ -246,9 +252,10 @@
     "replyProcess": {
       "title": "执行过程",
       "elapsed": "总耗时",
-      "thinking": "正在思考…",
-      "tool": "正在调用工具…",
-      "replying": "正在回复…",
+      "thinking": "深度思考中",
+      "tool": "工具调用中",
+      "replying": "回复中",
+      "waiting": "等待模型输出",
       "thoughts_other": "思考 {{count}} 段",
       "tools_other": "工具调用 {{count}} 次"
     },

@@ -14,12 +14,12 @@ import './MessageList.css';
 interface MessageListProps {
   messages: Message[];
   isLoading: boolean;
-  /** Label for the loading indicator; falls back to "AI 正在思考..." when absent. */
+  /** Preparation label before there is model output. */
   loadingLabel?: string;
   onSendMessage?: (message: string, imageUrls?: string[]) => void;
   aiProviderIconUrl?: string;
   aiProviderDisplayName?: string;
-  resolveAIProviderForSession?: (sessionId?: string) => { iconUrl?: string; displayName?: string; modelId?: string };
+  resolveAIProviderForSession?: (sessionId?: string) => { iconUrl?: string; displayName?: string; modelId?: string; thoughtLevelId?: string };
   agent?: JobAgentIdentity;
   jobId?: string;
   workdir?: string;
@@ -117,7 +117,10 @@ function ReplyProcessSummary({ process, expanded, onToggle }: { process: ReplyPr
   const counts = [
     process.thoughts ? t('chat.replyProcess.thoughts', { count: process.thoughts }) : '',
     process.tools ? t('chat.replyProcess.tools', { count: process.tools }) : '',
+    process.failures ? t('chat.toolActivity.failedCount', { count: process.failures }) : '',
+    process.incomplete ? t('chat.toolActivity.incompleteCount', { count: process.incomplete }) : '',
   ].filter(Boolean).join(' · ');
+  const active = process.phase !== undefined;
 
   return (
     <div className="message-item reply-process chat-activity-item">
@@ -125,26 +128,29 @@ function ReplyProcessSummary({ process, expanded, onToggle }: { process: ReplyPr
         type="button"
         className="chat-activity-row reply-process-header"
         aria-expanded={expanded}
+        data-active={active}
         data-testid="reply-process-header"
         data-timeline-anchor={expanded ? undefined : process.messageIds[0]}
         onClick={onToggle}
       >
-        <ChatActivityIcon kind={process.phase ? 'running' : 'tool'} className={process.phase ? 'chat-activity-icon activity-running-icon' : 'chat-activity-icon'} />
-        <span>{t(process.phase ? 'chat.replyProcess.' + process.phase : 'chat.replyProcess.title')}</span>
-        {process.elapsed && (
-          <span className="reply-process-elapsed">
-            {t('chat.replyProcess.elapsed')}
-            <DurationBadge
-              key={process.elapsed.finishedAt ?? 'live'}
-              startedAt={process.elapsed.startedAt}
-              endedAt={process.elapsed.finishedAt}
-              variant="total"
-            />
+        <span className="reply-process-content">
+          <span className="reply-process-title">
+            <ChatActivityIcon kind={active ? 'running' : 'tool'} className={active ? 'chat-activity-icon activity-running-icon' : 'chat-activity-icon'} />
+            <span aria-live="polite">{t(`chat.replyProcess.${process.phase ?? 'title'}`)}</span>
           </span>
-        )}
-        <span className="reply-process-counts">{counts}</span>
-        {process.failures > 0 && <span className="tool-group-error">{t('chat.toolActivity.failedCount', { count: process.failures })}</span>}
-        {process.incomplete > 0 && <span>{t('chat.toolActivity.incompleteCount', { count: process.incomplete })}</span>}
+          {process.elapsed && (
+            <span className="reply-process-elapsed">
+              {t('chat.replyProcess.elapsed')}{' '}
+              <DurationBadge
+                key={process.elapsed.finishedAt ?? 'live'}
+                startedAt={process.elapsed.startedAt}
+                endedAt={process.elapsed.finishedAt}
+                variant="total"
+              />
+            </span>
+          )}
+          {counts && <span className="reply-process-counts">{counts}</span>}
+        </span>
         <ChatActivityIcon kind="chevron" className="chat-activity-chevron" />
       </button>
       {!expanded && process.messageIds.map((id) => <span key={id} hidden data-collapsed-message-id={id} />)}
@@ -189,7 +195,7 @@ function ToolGroupSummary({ tools, expanded, onToggle }: { tools: ToolMessage[];
     >
       <ChatActivityIcon kind={running ? 'running' : 'tool'} className={running ? 'chat-activity-icon activity-running-icon' : 'chat-activity-icon'} />
       <span className="tool-group-summary">{summary}</span>
-      {failed > 0 && <span className="tool-group-error">{t('chat.toolActivity.failedCount', { count: failed })}</span>}
+      {failed > 0 && <span>{t('chat.toolActivity.failedCount', { count: failed })}</span>}
       {incomplete > 0 && <span>{t('chat.toolActivity.incompleteCount', { count: incomplete })}</span>}
       {!running && failed === 0 && incomplete === 0 && <ChatActivityIcon kind="success" className="chat-activity-icon" />}
       <ChatActivityIcon kind="chevron" className="chat-activity-chevron" />
@@ -320,7 +326,7 @@ export function MessageList({
     return () => observer.disconnect();
   }, [canScrollTimeline, hasTimelineContent]);
 
-  const { rows: timelineRows, hasLiveProcess } = useMemo(() => projectChatTimeline([
+  const { rows: timelineRows, phase, hasLiveProcess } = useMemo(() => projectChatTimeline([
     ...messages.slice(0, pinnedHeadCount),
     ...messages.slice(firstVisibleMessageIndex),
   ], openProcesses, {
@@ -647,7 +653,8 @@ export function MessageList({
                   <span>{[
                     agent?.name,
                     displayName || t('chat.assistant'),
-                    agent ? resolved?.modelId : undefined,
+                    resolved?.modelId,
+                    resolved?.thoughtLevelId,
                   ].filter(Boolean).join(' · ')}</span>
                 </div>
               );
@@ -736,7 +743,7 @@ export function MessageList({
                 <span />
                 <span />
               </div>
-              <span>{loadingLabel ?? 'AI 正在思考...'}</span>
+              <span>{phase ? t(`chat.replyProcess.${phase}`) : loadingLabel ?? t('chat.thinking')}</span>
             </div>
           )}
         </div>
