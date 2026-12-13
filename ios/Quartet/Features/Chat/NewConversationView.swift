@@ -14,6 +14,7 @@ struct ChatRoute: Hashable {
     var initialImagePaths: [String]?
     var initialFileAttachments: [FileAttachment]?
     var targetSessionID: String?
+    var opensLatestSession = false
 
     init(
         summary: JobSummary,
@@ -84,9 +85,6 @@ struct NewConversationView: View {
     @State private var sentMessageHistory: [SentMessageHistoryItem] = []
     @State private var pendingAttachments: [PendingUpload] = []
     @State private var attachmentImportCount = 0
-    @State private var activeImageEdit: ImageAttachmentEditRequest?
-    @State private var editingAttachmentID: UUID?
-    @State private var deferredImageEditError: PresentedError?
     @State private var showsMessageLibrary = false
     @State private var picker: ChatLaunchConfigurationPicker?
     @State private var loading = true
@@ -187,13 +185,6 @@ struct NewConversationView: View {
                 await loadAIProviderUsageSummaries()
             }
         }
-        .fullScreenCover(item: $activeImageEdit, onDismiss: imageEditorDidDismiss) { request in
-            ImageAttachmentEditor(
-                request: request,
-                onCancel: cancelImageEditing,
-                onComplete: completeImageEditing
-            )
-        }
         .sheet(isPresented: $showsMessageLibrary) {
             MessagePresetHistorySheet(
                 currentMessage: $message,
@@ -209,15 +200,12 @@ struct NewConversationView: View {
     private var composer: some View {
         let uploads = draftAttachments.all
         return ChatComposerCard {
-            if !uploads.isEmpty {
-                ChatPendingAttachmentStrip(
-                    uploads: uploads,
-                    onEdit: editImageAttachment,
-                    onRemove: { draftAttachments.replace(id: $0) }
-                )
-                .padding(.horizontal, 12)
-                .padding(.top, 12)
-            }
+            ChatPendingAttachmentStrip(
+                uploads: uploads,
+                dismissKeyboard: { composerFocused = false },
+                replaceAttachment: draftAttachments.replace,
+                presentError: present
+            )
 
             if isImportingAttachments {
                 ChatComposerAttachmentProgress()
@@ -754,61 +742,6 @@ struct NewConversationView: View {
             isImage: true
         )]
 #endif
-    }
-
-    private func editImageAttachment(_ upload: PendingUpload) {
-        guard upload.isImage, let image = UIImage(data: upload.data) else {
-            present(APIError(
-                summary: "图片数据无效".localizedForApp,
-                detail: AppLanguage.localizedFormat("无法打开 %@ 进行编辑。", upload.filename)
-            ))
-            return
-        }
-        composerFocused = false
-        editingAttachmentID = upload.id
-        activeImageEdit = ImageAttachmentEditRequest(
-            image: image,
-            suggestedFilename: upload.filename
-        )
-    }
-
-    private func completeImageEditing(_ image: UIImage, suggestedFilename: String) {
-        do {
-            let upload = try ChatAttachmentProcessor.prepareImageUpload(
-                image: image,
-                suggestedFilename: suggestedFilename
-            )
-            guard let id = editingAttachmentID, draftAttachments.replace(id: id, with: upload) else {
-                throw APIError(
-                    summary: "无法保存图片".localizedForApp,
-                    detail: "原附件已不存在，请重新选择图片。".localizedForApp
-                )
-            }
-        } catch {
-            if let error = error as? APIError {
-                deferredImageEditError = PresentedError(title: error.summary, detail: error.detail)
-            } else {
-                deferredImageEditError = PresentedError(
-                    title: "图片编辑失败".localizedForApp,
-                    detail: String(describing: error)
-                )
-            }
-        }
-        activeImageEdit = nil
-        editingAttachmentID = nil
-    }
-
-    private func cancelImageEditing() {
-        activeImageEdit = nil
-        editingAttachmentID = nil
-    }
-
-    private func imageEditorDidDismiss() {
-        editingAttachmentID = nil
-        if let deferredImageEditError {
-            self.deferredImageEditError = nil
-            localError = deferredImageEditError
-        }
     }
 
     private func present(_ error: Error) {

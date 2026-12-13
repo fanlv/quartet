@@ -5,7 +5,6 @@ struct RootView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.scenePhase) private var scenePhase
     @State private var presentsTaskList = false
-    @State private var groupChatSession: GroupChatSessionPage?
 
     var body: some View {
         ZStack {
@@ -19,7 +18,6 @@ struct RootView: View {
             case .connected:
                 MainView(
                     presentsTaskList: $presentsTaskList,
-                    groupChatSession: $groupChatSession,
                     taskPushDestination: model.taskPushDestination
                 )
             }
@@ -44,25 +42,8 @@ struct RootView: View {
         .onChange(of: model.canPresentDashboard) { _, canPresentDashboard in
             if !canPresentDashboard { presentsTaskList = false }
         }
-        .onChange(of: model.currentConnectionGeneration) { _, _ in
-            groupChatSession = nil
-        }
-        .onChange(of: model.taskPushDestination?.id) { _, id in
-            if id != nil { groupChatSession = nil }
-        }
-        .fullScreenCover(item: $groupChatSession) { session in
-            NavigationStack {
-                JobChatView(route: session.route, initialDetail: session.detail, onClose: { groupChatSession = nil })
-                    .toolbarBackground(QuartetTheme.canvas, for: .navigationBar)
-                    .toolbarBackground(.visible, for: .navigationBar)
-            }
-            .quartetSheetStyle()
-            .sheet(item: $model.presentedError) { error in
-                ErrorDetailView(error: error)
-            }
-        }
         .sheet(item: Binding(
-            get: { groupChatSession != nil || (presentsTaskList && model.canPresentDashboard) ? nil : model.presentedError },
+            get: { presentsTaskList && model.canPresentDashboard ? nil : model.presentedError },
             set: { model.presentedError = $0 }
         )) { error in
             ErrorDetailView(error: error)
@@ -154,7 +135,6 @@ private struct MainView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.scenePhase) private var scenePhase
     @Binding var presentsTaskList: Bool
-    @Binding var groupChatSession: GroupChatSessionPage?
     let taskPushDestination: TaskPushDestination?
     @State private var jobsPath: [JobsView.Destination]
     @State private var homeSelection: JobsView.HomeSelection?
@@ -166,9 +146,8 @@ private struct MainView: View {
     @State private var taskListChatID: String?
     @State private var showsOnlyActiveJobs = false
 
-    init(presentsTaskList: Binding<Bool>, groupChatSession: Binding<GroupChatSessionPage?>, taskPushDestination: TaskPushDestination?) {
+    init(presentsTaskList: Binding<Bool>, taskPushDestination: TaskPushDestination?) {
         _presentsTaskList = presentsTaskList
-        _groupChatSession = groupChatSession
         self.taskPushDestination = taskPushDestination
         _jobsPath = State(initialValue: taskPushDestination.map { [.taskPush($0)] } ?? [])
     }
@@ -181,7 +160,6 @@ private struct MainView: View {
             returningDirectlyHome: $returningDirectlyHome,
             homeAgentOverride: $homeAgentOverride,
             homeRestoreAttempt: $homeRestoreAttempt,
-            groupChatSession: $groupChatSession,
             onOpenStatsAgent: openStatsAgent
         )
         .environment(\.taskListChatID, $taskListChatID)
@@ -196,7 +174,7 @@ private struct MainView: View {
                 accessibilityIdentifierPrefix: "home-agent-"
             ) { agentID in
                 guard agentPickerRequest?.id == request.id, canChooseConversationAgent, let agentID,
-                      agentID != request.selectedAgentID else { return }
+                      !jobsPath.isEmpty || agentID != request.selectedAgentID else { return }
                 openAgentHome(agentID)
             }
             .presentationDetents([.medium, .large])
@@ -239,6 +217,10 @@ private struct MainView: View {
         }
         .onChange(of: model.connectionRevision) { _, _ in
             agentPickerRequest = nil
+        }
+        .onChange(of: model.conversationHomeAccount) { previous, current in
+            guard previous != nil, previous != current, case .job = jobsPath.first else { return }
+            openJobsPath([])
         }
         .onChange(of: model.chatFileImportRevision, initial: true) { _, _ in
             guard !model.importedChatAttachments.isEmpty else { return }
@@ -293,21 +275,16 @@ private struct MainView: View {
         }
         guard selection.connectionRevision == model.connectionRevision else { return }
         let job = selection.job
-        let route = JobsView.chatRoute(for: job)
+        var route = JobsView.chatRoute(for: job)
+        route.opensLatestSession = job.mode != "graph"
         if (job.mode == "interactive" || job.mode == nil),
-           let agentID = job.agentId, model.agents.contains(where: { $0.id == agentID }),
-           let account = model.conversationHomeAccount {
-            let scope = JobsView.HomeScope(account: account, agentID: agentID)
-            if homeSelection?.scope != scope || homeSelection?.jobID != job.id {
-                model.rememberConversationHomeAgent(agentID)
-                homeAgentOverride = scope
-                homeSelection = JobsView.homeChatSelection(route, in: scope, model: model)
+           let agentID = job.agentId, model.agents.contains(where: { $0.id == agentID }) {
+            model.rememberConversationHomeAgent(agentID)
+            if job.scheduleId?.isEmpty != false {
+                model.rememberConversationHomeJob(job.id, in: agentID)
             }
-            openJobsPath([])
-            Task { await model.reloadJobs() }
-        } else {
-            openJobsPath([.job(route, returnsToTaskList: true)])
         }
+        openJobsPath([.job(route, returnsToTaskList: true)])
     }
 
     private func openJobsPath(_ path: [JobsView.Destination]) {

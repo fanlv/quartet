@@ -278,6 +278,7 @@ export type JobSnapshotIdentity = Pick<JobSummary, 'id' | 'agentId' | 'mode' | '
 interface UseJobChatOptions {
   existingJobId?: string;
   initialSessionId?: string;
+  opensLatestSession?: boolean;
   shareToken?: string;
   /** Optimistic first message created by the home page. It is rendered while
    * job history, aiProviders and the SSE connection are still initializing. */
@@ -292,7 +293,7 @@ interface UseJobChatOptions {
 }
 
 export function useJobChat(options: UseJobChatOptions = {}) {
-  const { existingJobId, initialSessionId, shareToken, initialUserMessage, onJobLoaded, onJobNotFound } = options;
+  const { existingJobId, initialSessionId, opensLatestSession, shareToken, initialUserMessage, onJobLoaded, onJobNotFound } = options;
   const isPublic = !!shareToken;
   const jobLoadCallbacks = useRef({ onJobLoaded, onJobNotFound });
   useEffect(() => {
@@ -3132,11 +3133,10 @@ export function useJobChat(options: UseJobChatOptions = {}) {
         } else {
           setIsGraph(false);
           setGraphRunId(null);
-          // A session link scopes the conversation to that session. Job links
-          // start at the newest session and can page across earlier sessions.
-          if (!cancelled && job.sessionIds?.length > 0) {
-            const allSessionIds = (job.sessionIds as string[]).filter(Boolean);
-            const selectedSessionId = initialSessionId && allSessionIds.includes(initialSessionId) ? initialSessionId : null;
+          const allSessionIds = ((job.sessionIds ?? []) as string[]).filter(Boolean);
+          if (!cancelled && allSessionIds.length > 0) {
+            let selectedSessionId = opensLatestSession ? allSessionIds.at(-1) : undefined;
+            if (initialSessionId && allSessionIds.includes(initialSessionId)) selectedSessionId = initialSessionId;
             const sessionIds = selectedSessionId ? [selectedSessionId] : allSessionIds;
             if (selectedSessionId) applyActiveSessionSelection(selectedSessionId, false);
             historySessionIdsRef.current = sessionIds;
@@ -3236,7 +3236,7 @@ export function useJobChat(options: UseJobChatOptions = {}) {
         ++hydrationGenerationRef.current;
       }
     };
-  }, [existingJobId, initialSessionId, apiUrl, isPublic, loadHistory, loadHistoryPage, prefetchEarlierMessages, applyActiveSessionSelection, setGraphSessions, seedServerClockFromResponse, reportDisconnect, applyGraphRunStatusSnapshot, recordJobFinishedAt]);
+  }, [existingJobId, initialSessionId, opensLatestSession, apiUrl, isPublic, loadHistory, loadHistoryPage, prefetchEarlierMessages, applyActiveSessionSelection, setGraphSessions, seedServerClockFromResponse, reportDisconnect, applyGraphRunStatusSnapshot, recordJobFinishedAt]);
 
   // When the active Graph session changes, update session-level metadata
   // so ChatInput/MessageList reflect the session's AI Provider/model.

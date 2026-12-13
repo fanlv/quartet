@@ -62,16 +62,12 @@ struct JobChatView<HomeActions: View>: View {
     private let homeActions: HomeActions
     private let openHomeJobDetails: ((JobSummary) -> Void)?
     private let onJobUnavailable: ((APIError) -> Void)?
-    private let onClose: (() -> Void)?
     @State private var initialDetail: JobDetail?
 
     @State private var draft = ""
     @State private var restoredPersistentDraftJobID: String?
     @State private var pendingAttachments: [PendingUpload] = []
     @State private var attachmentImportCount = 0
-    @State private var activeImageEdit: ImageAttachmentEditRequest?
-    @State private var editingAttachmentID: UUID?
-    @State private var deferredImageEditError: APIError?
     @State private var confirmsStop = false
     @State private var showsMessageLibrary = false
     @State private var sentMessageHistory: [SentMessageHistoryItem] = []
@@ -119,14 +115,12 @@ struct JobChatView<HomeActions: View>: View {
         chat: ChatViewModel? = nil,
         openHomeJobDetails: ((JobSummary) -> Void)? = nil,
         onJobUnavailable: ((APIError) -> Void)? = nil,
-        onClose: (() -> Void)? = nil,
         @ViewBuilder homeActions: () -> HomeActions = { EmptyView() }
     ) {
         self.route = route
         self.homeActions = homeActions()
         self.openHomeJobDetails = openHomeJobDetails
         self.onJobUnavailable = onJobUnavailable
-        self.onClose = onClose
         _chat = StateObject(wrappedValue: chat ?? ChatViewModel())
         _initialDetail = State(initialValue: initialDetail)
     }
@@ -140,7 +134,7 @@ struct JobChatView<HomeActions: View>: View {
                 chatContent
                     .quartetNavigationTitle(Text(verbatim: chatTitle), accessibilityIdentifier: "home-conversation-title")
             } else {
-                let conversation = chatContent
+                chatContent
                     .ignoresSafeArea(.container, edges: .bottom)
                     .quartetNavigationTitle(chatTitle)
                     .toolbar {
@@ -149,17 +143,7 @@ struct JobChatView<HomeActions: View>: View {
                         }
                         .sharedBackgroundVisibility(.hidden)
                     }
-                if let onClose {
-                    conversation.toolbar {
-                        ToolbarItem(placement: .topBarLeading) {
-                            Button("关闭", action: onClose)
-                                .accessibilityIdentifier("chat-close-button")
-                        }
-                        .sharedBackgroundVisibility(.hidden)
-                    }
-                } else {
-                    conversation.quartetPlainNavigationBackButton()
-                }
+                    .quartetPlainNavigationBackButton()
             }
         }
         .onAppear {
@@ -276,13 +260,6 @@ struct JobChatView<HomeActions: View>: View {
             Text((chat.serverQueue.items.isEmpty
                 ? "正在执行的 AI 提供商将收到停止请求。"
                 : "正在执行的 AI 提供商将收到停止请求，后续排队消息会保留并暂停，需手动继续。").localizedForApp)
-        }
-        .fullScreenCover(item: $activeImageEdit, onDismiss: imageEditorDidDismiss) { request in
-            ImageAttachmentEditor(
-                request: request,
-                onCancel: cancelImageEditing,
-                onComplete: completeImageEditing
-            )
         }
         .sheet(isPresented: $showsMessageLibrary) {
             MessagePresetHistorySheet(
@@ -905,15 +882,12 @@ struct JobChatView<HomeActions: View>: View {
             }
 
             ChatComposerCard {
-                if hasPendingAttachment {
-                    ChatPendingAttachmentStrip(
-                        uploads: uploads,
-                        onEdit: editImageAttachment,
-                        onRemove: { draftAttachments.replace(id: $0) }
-                    )
-                    .padding(.horizontal, 12)
-                    .padding(.top, 12)
-                }
+                ChatPendingAttachmentStrip(
+                    uploads: uploads,
+                    dismissKeyboard: { composerFocused = false },
+                    replaceAttachment: draftAttachments.replace,
+                    presentError: appModel.present
+                )
 
                 if isImportingAttachments {
                     ChatComposerAttachmentProgress()
@@ -1494,59 +1468,6 @@ struct JobChatView<HomeActions: View>: View {
         } catch {
             appModel.present(error)
             return false
-        }
-    }
-
-    private func editImageAttachment(_ upload: PendingUpload) {
-        guard upload.isImage, let image = UIImage(data: upload.data) else {
-            appModel.present(APIError(
-                summary: "图片数据无效".localizedForApp,
-                detail: AppLanguage.localizedFormat("无法打开 %@ 进行编辑。", upload.filename)
-            ))
-            return
-        }
-        composerFocused = false
-        editingAttachmentID = upload.id
-        activeImageEdit = ImageAttachmentEditRequest(
-            image: image,
-            suggestedFilename: upload.filename
-        )
-    }
-
-    private func completeImageEditing(_ image: UIImage, suggestedFilename: String) {
-        do {
-            let upload = try ChatAttachmentProcessor.prepareImageUpload(
-                image: image,
-                suggestedFilename: suggestedFilename
-            )
-            guard let id = editingAttachmentID, draftAttachments.replace(id: id, with: upload) else {
-                throw APIError(
-                    summary: "无法保存图片".localizedForApp,
-                    detail: "原附件已不存在，请重新选择图片。".localizedForApp
-                )
-            }
-        } catch let error as APIError {
-            deferredImageEditError = error
-        } catch {
-            deferredImageEditError = APIError(
-                summary: "图片编辑失败".localizedForApp,
-                detail: String(describing: error)
-            )
-        }
-        activeImageEdit = nil
-        editingAttachmentID = nil
-    }
-
-    private func cancelImageEditing() {
-        activeImageEdit = nil
-        editingAttachmentID = nil
-    }
-
-    private func imageEditorDidDismiss() {
-        editingAttachmentID = nil
-        if let deferredImageEditError {
-            self.deferredImageEditError = nil
-            appModel.present(deferredImageEditError)
         }
     }
 }

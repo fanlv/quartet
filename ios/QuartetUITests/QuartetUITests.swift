@@ -135,7 +135,7 @@ final class QuartetUITests: XCTestCase {
 
     func testConversationAndSettingsFlows() {
         launchDashboard()
-        openRunningChat()
+        openStudioConversationHome()
 
         let homeBar = app.navigationBars["优化 iOS 交互体验"]
         let title = homeBar.staticTexts["home-conversation-title"]
@@ -188,7 +188,7 @@ final class QuartetUITests: XCTestCase {
         app.launchArguments.append("--preserve-ui-test-defaults")
         app.launch()
         XCTAssertTrue(app.textFields["group-chat-composer"].waitForExistence(timeout: 5))
-        openRunningChat()
+        openStudioConversationHome()
 
         XCTAssertTrue(app.staticTexts["home-conversation-title"].waitForExistence(timeout: 5))
         XCTAssertEqual(app.staticTexts["home-conversation-title"].label, "优化 iOS 交互体验")
@@ -238,10 +238,10 @@ final class QuartetUITests: XCTestCase {
 
         openRunningChat()
 
-        let lastAction = app.buttons["home-job-details"]
+        let navigationBar = app.navigationBars["优化 iOS 交互体验"]
         let timeline = app.scrollViews["chat-timeline"]
         let firstUserMessage = app.descendants(matching: .any)["chat-message-preview-user"]
-        XCTAssertTrue(app.navigationBars.staticTexts["home-conversation-title"].waitForExistence(timeout: 5))
+        XCTAssertTrue(navigationBar.waitForExistence(timeout: 5))
         XCTAssertTrue(timeline.exists)
         XCTAssertTrue(firstUserMessage.exists)
 
@@ -251,7 +251,7 @@ final class QuartetUITests: XCTestCase {
             timeline.swipeDown()
         }
 
-        let firstMessageTopGap = firstUserMessage.frame.minY - lastAction.frame.maxY
+        let firstMessageTopGap = firstUserMessage.frame.minY - navigationBar.frame.maxY
         let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         attachment.name = "长对话首条消息顶部间距"
         attachment.lifetime = .keepAlways
@@ -260,7 +260,7 @@ final class QuartetUITests: XCTestCase {
         XCTAssertLessThan(
             firstMessageTopGap,
             44,
-            "长对话滚到顶部后，第一条用户消息应贴近导航栏下方的按钮；actions=\(lastAction.frame)，message=\(firstUserMessage.frame)"
+            "长对话滚到顶部后，第一条用户消息应贴近导航栏；navigationBar=\(navigationBar.frame)，message=\(firstUserMessage.frame)"
         )
     }
 
@@ -400,7 +400,7 @@ final class QuartetUITests: XCTestCase {
 
     func testChatEdgeSwipeBackThenOpensStats() {
         launchDashboard()
-        openRunningChat()
+        openStudioConversationHome()
 
         for _ in 0..<3 {
             app.buttons["home-job-details"].tap()
@@ -426,7 +426,6 @@ final class QuartetUITests: XCTestCase {
         launchDashboard()
 
         openRunningChat()
-        XCTAssertTrue(app.staticTexts["home-conversation-title"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.textFields["chat-composer"].waitForExistence(timeout: 2))
         // Sample several frames so a transient gap beneath the composer is visible.
         let rects = [
@@ -477,7 +476,6 @@ final class QuartetUITests: XCTestCase {
         launchDashboard()
 
         openRunningChat()
-        XCTAssertTrue(app.staticTexts["home-conversation-title"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["chat-message-history"].exists)
         XCTAssertFalse(app.staticTexts["历史会话"].exists)
         let agentFooter = app.buttons["agent-footer"]
@@ -513,7 +511,6 @@ final class QuartetUITests: XCTestCase {
         launchDashboard()
 
         openRunningChat()
-        XCTAssertTrue(app.staticTexts["home-conversation-title"].waitForExistence(timeout: 5))
 
         let attachmentMenu = app.buttons["chat-attachment-menu"]
         XCTAssertTrue(attachmentMenu.exists)
@@ -664,7 +661,7 @@ final class QuartetUITests: XCTestCase {
         app.launchArguments = ["--ui-testing-voice-input"]
         app.launch()
 
-        openRunningChat()
+        openStudioConversationHome()
         let newConversation = app.buttons["new-conversation-button"]
         XCTAssertTrue(newConversation.waitForExistence(timeout: 5))
         newConversation.tap()
@@ -711,7 +708,7 @@ final class QuartetUITests: XCTestCase {
     func testCreatesANewConversationFromPrimaryAction() {
         launchDashboard()
 
-        openRunningChat()
+        openStudioConversationHome()
         app.buttons["new-conversation-button"].tap()
         let message = app.textFields["new-conversation-message"]
         XCTAssertTrue(message.waitForExistence(timeout: 3))
@@ -761,7 +758,7 @@ final class QuartetUITests: XCTestCase {
         app.launchArguments = ["--ui-testing-delayed-create"]
         app.launch()
 
-        openRunningChat()
+        openStudioConversationHome()
         let newConversation = app.buttons["new-conversation-button"]
         XCTAssertTrue(newConversation.waitForExistence(timeout: 5))
         newConversation.tap()
@@ -784,7 +781,7 @@ final class QuartetUITests: XCTestCase {
         app.launchArguments = ["--ui-testing-image-editor"]
         app.launch()
 
-        openRunningChat()
+        openStudioConversationHome()
         app.buttons["new-conversation-button"].tap()
         let editImage = app.buttons["编辑图片"]
         XCTAssertTrue(editImage.waitForExistence(timeout: 5))
@@ -814,7 +811,7 @@ final class QuartetUITests: XCTestCase {
 
     func testNewConversationAppliesProjectAndGlobalPresets() {
         launchDashboard()
-        openRunningChat()
+        openStudioConversationHome()
         app.buttons["new-conversation-button"].tap()
         XCTAssertTrue(app.textFields["new-conversation-message"].waitForExistence(timeout: 5))
         app.buttons["new-task-message-history"].tap()
@@ -870,9 +867,13 @@ final class QuartetUITests: XCTestCase {
         XCTAssertTrue(app.scrollViews["chat-timeline"].waitForExistence(timeout: 5))
         app.openTaskList()
         app.buttons["job-job-chat-running"].tap()
-        let conversation = app.staticTexts["home-conversation-title"]
-        XCTAssertTrue(conversation.waitForExistence(timeout: 5))
-        XCTAssertEqual(conversation.label, "优化 iOS 交互体验")
+        let conversation = app.navigationBars["优化 iOS 交互体验"]
+        XCTAssertTrue(conversation.buttons["返回"].waitForExistence(timeout: 5))
+        XCTAssertTrue(conversation.buttons["task-list-button"].exists)
+        XCTAssertTrue(app.textFields["chat-composer"].exists)
+        XCTAssertFalse(app.buttons["home-settings-button"].exists)
+        conversation.buttons["返回"].tap()
+        XCTAssertTrue(app.navigationBars["任务列表"].waitForExistence(timeout: 5))
 
         app.openTaskList()
         app.buttons["job-job-graph-waiting"].tap()
@@ -881,7 +882,7 @@ final class QuartetUITests: XCTestCase {
         let agentFooter = app.buttons["agent-footer"]
         XCTAssertTrue(agentFooter.waitForExistence(timeout: 5))
         agentFooter.tap()
-        app.buttons["home-agent-ws-lab"].tap()
+        app.buttons["home-agent-agent-lab"].tap()
         XCTAssertTrue(app.textFields["new-conversation-message"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.navigationBars["任务列表"].exists)
     }
@@ -1277,6 +1278,18 @@ final class QuartetUITests: XCTestCase {
         let job = app.buttons["job-job-chat-running"]
         XCTAssertTrue(job.waitForExistence(timeout: 5))
         job.tap()
+        XCTAssertTrue(app.navigationBars["优化 iOS 交互体验"].buttons["返回"].waitForExistence(timeout: 5))
+    }
+
+    private func openStudioConversationHome() {
+        openRunningChat()
+        let agentFooter = app.buttons["agent-footer"]
+        XCTAssertTrue(agentFooter.waitForExistence(timeout: 5))
+        agentFooter.tap()
+        let studio = app.buttons["home-agent-agent-studio"]
+        XCTAssertTrue(studio.waitForExistence(timeout: 3))
+        studio.tap()
+        XCTAssertTrue(app.staticTexts["home-conversation-title"].waitForExistence(timeout: 5))
     }
 
     private func launchDashboard() {

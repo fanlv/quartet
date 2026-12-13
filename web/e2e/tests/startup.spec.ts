@@ -176,7 +176,7 @@ test('boots isolated backend and frontend with a user session', async ({ page, r
   await expect(header.getByRole('heading')).toHaveText('Main Agent')
 })
 
-test('group chat opens a job session using only its job and session IDs', async ({ page }) => {
+test('group chat and the task list open the same single-session view', async ({ page }) => {
   const session = {
     jobId: e2ePagedHistoryJobID,
     sessionId: e2ePagedHistorySessionID,
@@ -205,6 +205,27 @@ test('group chat opens a job session using only its job and session IDs', async 
   await expect(page.getByText(e2ePagedHistoryLastAnswer, { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Back to home' }).click()
   await expectAgentReady(page)
+
+  const previousSessionId = 'e2e-previous-session'
+  await page.route(requestUrl => requestUrl.pathname === `/api/v1/job/${session.jobId}`, async route => {
+    const response = await route.fetch()
+    await route.fulfill({ response, json: { ...await response.json(), sessionIds: [previousSessionId, session.sessionId] } })
+  })
+  await page.route(requestUrl => requestUrl.pathname === `/api/v1/sessions/${session.sessionId}/messages`, async route => {
+    const response = await route.fetch()
+    await route.fulfill({ response, json: { ...await response.json(), page: { hasMoreBefore: false } } })
+  })
+  let requestedPreviousHistory = false
+  await page.route(requestUrl => requestUrl.pathname === `/api/v1/sessions/${previousSessionId}/messages`, route => {
+    requestedPreviousHistory = true
+    return route.fulfill({ json: { messages: [], page: { hasMoreBefore: false } } })
+  })
+
+  await page.getByTestId('task-list-button').click()
+  await page.getByRole('dialog', { name: 'Task list' }).getByRole('link', { name: 'E2E Paged History Job' }).click()
+  await expect(page.getByTestId('job-chat')).toHaveAttribute('data-job-id', session.jobId)
+  await expect(page.getByText(e2ePagedHistoryLastAnswer, { exact: true })).toBeVisible()
+  expect(requestedPreviousHistory).toBe(false)
 })
 
 test('auth gate asks for credentials when the session cookie is absent', async ({ page }) => {

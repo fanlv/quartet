@@ -388,45 +388,112 @@ extension View {
 
 struct ChatPendingAttachmentStrip: View {
     let uploads: [PendingUpload]
-    var onEdit: ((PendingUpload) -> Void)? = nil
-    let onRemove: (PendingUpload.ID) -> Void
+    let dismissKeyboard: () -> Void
+    let replaceAttachment: (PendingUpload.ID, PendingUpload?) -> Bool
+    let presentError: (Error) -> Void
+    var accessibilityPrefix = "chat"
+
+    @State private var activeImageEdit: ImageAttachmentEditRequest?
+    @State private var deferredImageEditError: APIError?
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 10) {
-                ForEach(uploads) { upload in
-                    ZStack(alignment: .topTrailing) {
-                        Group {
-                            if upload.isImage, let onEdit {
-                                Button { onEdit(upload) } label: {
-                                    editableImagePreview(upload)
+        VStack(spacing: 0) {
+            if !uploads.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 10) {
+                        ForEach(uploads) { upload in
+                            ZStack(alignment: .topTrailing) {
+                                attachmentPreview(upload)
+
+                                Button {
+                                    _ = replaceAttachment(upload.id, nil)
+                                } label: {
+                                    Image(systemName: "xmark")
+                                        .font(.chat(.compact, weight: .bold))
+                                        .foregroundStyle(QuartetTheme.primaryText)
+                                        .frame(width: 28, height: 28)
+                                        .background(.thinMaterial, in: Circle())
+                                        .frame(width: 44, height: 44)
+                                        .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
-                                .accessibilityLabel("编辑图片".localizedForApp)
+                                .accessibilityLabel("移除附件")
                                 .accessibilityHint(upload.filename)
-                            } else {
-                                ChatAttachmentPreview(upload: upload)
-                                    .frame(width: 260)
+                                .accessibilityIdentifier("\(accessibilityPrefix)-remove-attachment-\(upload.id)")
                             }
                         }
-
-                        Button {
-                            onRemove(upload.id)
-                        } label: {
-                            Image(systemName: "xmark")
-                                .font(.chat(.compact, weight: .bold))
-                                .foregroundStyle(QuartetTheme.primaryText)
-                                .frame(width: 28, height: 28)
-                                .background(.thinMaterial, in: Circle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("移除附件")
-                        .accessibilityHint(upload.filename)
-                        .padding(8)
                     }
                 }
+                .padding(.horizontal, 12)
+                .padding(.top, 12)
             }
         }
+        .fullScreenCover(item: $activeImageEdit, onDismiss: presentImageEditError) { request in
+            ImageAttachmentEditor(
+                request: request,
+                onCancel: { activeImageEdit = nil },
+                onComplete: { image, filename in
+                    completeImageEditing(image, suggestedFilename: filename, attachmentID: request.id)
+                }
+            )
+        }
+    }
+
+    @ViewBuilder
+    private func attachmentPreview(_ upload: PendingUpload) -> some View {
+        if upload.isImage {
+            Button { editImageAttachment(upload) } label: {
+                editableImagePreview(upload)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("编辑图片".localizedForApp)
+            .accessibilityHint(upload.filename)
+            .accessibilityIdentifier("\(accessibilityPrefix)-edit-attachment-\(upload.id)")
+        } else {
+            ChatAttachmentPreview(upload: upload)
+                .frame(width: 260)
+        }
+    }
+
+    private func editImageAttachment(_ upload: PendingUpload) {
+        guard let image = UIImage(data: upload.data) else {
+            presentError(APIError(
+                summary: "图片数据无效".localizedForApp,
+                detail: AppLanguage.localizedFormat("无法打开 %@ 进行编辑。", upload.filename)
+            ))
+            return
+        }
+        dismissKeyboard()
+        activeImageEdit = ImageAttachmentEditRequest(id: upload.id, image: image, suggestedFilename: upload.filename)
+    }
+
+    private func completeImageEditing(_ image: UIImage, suggestedFilename: String, attachmentID: PendingUpload.ID) {
+        defer { activeImageEdit = nil }
+        do {
+            let upload = try ChatAttachmentProcessor.prepareImageUpload(
+                image: image,
+                suggestedFilename: suggestedFilename
+            )
+            guard replaceAttachment(attachmentID, upload) else {
+                throw APIError(
+                    summary: "无法保存图片".localizedForApp,
+                    detail: "原附件已不存在，请重新选择图片。".localizedForApp
+                )
+            }
+        } catch let error as APIError {
+            deferredImageEditError = error
+        } catch {
+            deferredImageEditError = APIError(
+                summary: "图片编辑失败".localizedForApp,
+                detail: String(describing: error)
+            )
+        }
+    }
+
+    private func presentImageEditError() {
+        guard let deferredImageEditError else { return }
+        self.deferredImageEditError = nil
+        presentError(deferredImageEditError)
     }
 
     private func editableImagePreview(_ upload: PendingUpload) -> some View {

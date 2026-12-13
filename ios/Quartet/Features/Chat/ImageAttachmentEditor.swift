@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 
 struct ImageAttachmentEditRequest: Identifiable {
-    let id = UUID()
+    let id: PendingUpload.ID
     let image: UIImage
     let suggestedFilename: String
 }

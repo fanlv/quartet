@@ -64,6 +64,7 @@ interface JobChatProps {
   initialFileAttachments?: FileAttachment[];
   initialWorkdir?: string;
   initialSessionId?: string;
+  opensLatestSession?: boolean;
   initialModelId?: string;
   initialAIProviderType?: string;
   initialAcpThoughtLevel?: string;
@@ -184,7 +185,10 @@ export function JobChat(props: JobChatProps) {
     eventsReady,
     getSessionMeta,
     getServerNow,
-  } = useJobChat({ existingJobId, initialSessionId, shareToken, initialUserMessage, onJobLoaded, onJobNotFound });
+  } = useJobChat({
+    existingJobId, initialSessionId, opensLatestSession: props.opensLatestSession,
+    shareToken, initialUserMessage, onJobLoaded, onJobNotFound,
+  });
 
   const [aiProviders, setAIProviders] = useState<AIProviderInfo[]>([]);
   const [aiProviderListLoaded, setAIProviderListLoaded] = useState(false);

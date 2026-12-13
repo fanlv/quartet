@@ -56,7 +56,6 @@ struct JobsView: View {
     @Binding var returningDirectlyHome: Bool
     @Binding var homeAgentOverride: HomeScope?
     @Binding var homeRestoreAttempt: UInt
-    @Binding var groupChatSession: GroupChatSessionPage?
     let onOpenStatsAgent: (String) -> Void
 
     @State private var homeRestoreFailure: (request: HomeRestoreRequest, error: Error)?
@@ -216,8 +215,8 @@ struct JobsView: View {
         if showsGroupChatHome {
             GroupChatHomeView(
                 isVisible: path.isEmpty,
-                sessionPage: $groupChatSession,
                 onOpen: { route in
+                    guard path.isEmpty else { return }
                     quartetDismissKeyboard()
                     path.append(.job(route))
                 },

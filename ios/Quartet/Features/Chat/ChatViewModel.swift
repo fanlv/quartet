@@ -429,6 +429,9 @@ final class ChatViewModel: ObservableObject {
             finishMessages(from: detail)
 
             let interactiveSessions = detail.sessionIds ?? []
+            if preferredSessionID == nil, route.opensLatestSession {
+                preferredSessionID = interactiveSessions.last(where: { !$0.isEmpty })
+            }
             let fallbackSession = interactiveSessions.last ?? detail.graphSessionIds?.last
             let requestedSession = preferredSessionID?.trimmingCharacters(in: .whitespacesAndNewlines)
             sessionID = (requestedSession?.isEmpty == false ? requestedSession : nil) ?? graphDefaultSessionID ?? fallbackSession

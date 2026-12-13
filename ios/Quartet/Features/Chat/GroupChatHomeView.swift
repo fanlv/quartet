@@ -1,12 +1,5 @@
 import SwiftUI
 
-struct GroupChatSessionPage: Identifiable {
-    let id: String
-    let detail: JobDetail
-
-    var route: ChatRoute { ChatRoute(summary: detail.summary, targetSessionID: id) }
-}
-
 struct GroupChatHomeView<HomeActions: View>: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.scenePhase) private var scenePhase
@@ -14,7 +7,6 @@ struct GroupChatHomeView<HomeActions: View>: View {
     @Environment(\.locale) private var locale
     @FocusState private var composerFocused: Bool
     let isVisible: Bool
-    @Binding var sessionPage: GroupChatSessionPage?
     let onOpen: (ChatRoute) -> Void
     let onOpenJobDetails: (JobSummary) -> Void
     @ViewBuilder let homeActions: () -> HomeActions
@@ -29,7 +21,7 @@ struct GroupChatHomeView<HomeActions: View>: View {
     @State private var providerID: String?
     @State private var modelID: String?
     @State private var thoughtID: String?
-    @State private var uploads: [PendingUpload] = []
+    @State private var pendingAttachments: [PendingUpload] = []
     @State private var uploaded: [UUID: FileAttachment] = [:]
     @State private var attachmentImportCount = 0
     @State private var showsMessageLibrary = false
@@ -47,6 +39,7 @@ struct GroupChatHomeView<HomeActions: View>: View {
     @State private var webDestination: ChatWebDestination?
     @State private var serverClock = ChatServerClock()
     @State private var showsRunningSessions = false
+    @State private var previewedRunningSessionID: String?
     @State private var isOpeningConversation = false
 
     private struct SendPayload: Equatable {
@@ -126,7 +119,7 @@ struct GroupChatHomeView<HomeActions: View>: View {
     }
 
     private var loadContext: LoadContext {
-        LoadContext(generation: model.currentConnectionGeneration, active: isVisible && sessionPage == nil && scenePhase == .active,
+        LoadContext(generation: model.currentConnectionGeneration, active: isVisible && scenePhase == .active,
                     connected: model.connectionState.isConnected)
     }
 
@@ -138,8 +131,11 @@ struct GroupChatHomeView<HomeActions: View>: View {
     private var workdir: String? { reply?.workdir ?? target?.workdir }
     private var agentID: String? { reply?.agentId ?? target?.id }
     private var canSend: Bool { model.can("job.execute") }
+    private var draftAttachments: ChatDraftAttachments { ChatDraftAttachments(local: $pendingAttachments, model: model) }
+    private var isImportingAttachments: Bool { attachmentImportCount > 0 || model.chatFileImportCount > 0 }
     private var sendDisabled: Bool {
-        isSending || attachmentImportCount > 0 || (draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && uploads.isEmpty)
+        isSending || isImportingAttachments
+            || (draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && draftAttachments.all.isEmpty)
     }
     private var providers: [AIProviderSummary] { providerCatalog.filter(\.available) }
     private var defaultProvider: AIProviderSummary? {
@@ -234,6 +230,7 @@ struct GroupChatHomeView<HomeActions: View>: View {
 
     private var chatContent: some View {
         let rows = history.rows
+        let sessions = runningSessions
         let showsWelcome = (!history.pages.isEmpty || !model.can("job.read")) &&
             rows.isEmpty && nextCursor == nil && loadError == nil
         let rowPresentation = RowPresentation(
@@ -246,8 +243,8 @@ struct GroupChatHomeView<HomeActions: View>: View {
             let compact = geometry.size.height < 400
             ScrollViewReader { reader in
                 VStack(spacing: 0) {
-                    if let first = runningSessions.first {
-                        runningSessionsBar(first)
+                    if !sessions.isEmpty {
+                        runningSessionsBar(sessions)
                     }
                     ScrollView {
                         VStack(spacing: 12) {
@@ -321,6 +318,7 @@ struct GroupChatHomeView<HomeActions: View>: View {
                     }
                     if canSend {
                         composer
+                            .tracksChatComposerVisibility()
                             .padding(.horizontal, 12)
                             .padding(.top, 10)
                             .padding(.bottom, 12)
@@ -361,7 +359,7 @@ struct GroupChatHomeView<HomeActions: View>: View {
             draft = ""
             resetTarget()
             intent = nil
-            uploads = []
+            pendingAttachments = []
             uploaded = [:]
             sentMessageHistory = []
             showsMessageLibrary = false
@@ -369,6 +367,12 @@ struct GroupChatHomeView<HomeActions: View>: View {
             loadError = nil
             serverClock.reset()
             showsRunningSessions = false
+            previewedRunningSessionID = nil
+        }
+        .onChange(of: sessions.map(\.id)) { _, sessionIDs in
+            if let previewedRunningSessionID, !sessionIDs.contains(previewedRunningSessionID) {
+                self.previewedRunningSessionID = sessionIDs.first
+            }
         }
         .confirmationDialog("取消引用，改为新对话", isPresented: Binding(
             get: { agentToConfirm != nil },
@@ -550,7 +554,7 @@ struct GroupChatHomeView<HomeActions: View>: View {
         }
         if !row.sessionId.isEmpty {
             Button {
-                Task { await openConversation(jobID: row.jobId, sessionID: row.sessionId, inSeparatePage: true) }
+                Task { await openConversation(jobID: row.jobId, sessionID: row.sessionId) }
             } label: {
                 ChatFooterIcon(systemName: "arrow.up.right.square")
             }
@@ -611,23 +615,15 @@ struct GroupChatHomeView<HomeActions: View>: View {
                     .scrollIndicators(.hidden)
                 }
             }
-            if !uploads.isEmpty {
-                ScrollView(.horizontal) {
-                    HStack {
-                        ForEach(uploads) { upload in
-                            Button {
-                                uploads.removeAll { $0.id == upload.id }
-                                uploaded.removeValue(forKey: upload.id)
-                            } label: {
-                                Label(upload.filename, systemImage: "xmark.circle")
-                            }
-                            .disabled(isSending)
-                            .accessibilityIdentifier("group-chat-remove-attachment-\(upload.id)")
-                        }
-                    }.padding(.horizontal, 15)
-                }
-            }
-            if attachmentImportCount > 0 {
+            ChatPendingAttachmentStrip(
+                uploads: draftAttachments.all,
+                dismissKeyboard: { composerFocused = false },
+                replaceAttachment: replaceAttachment,
+                presentError: model.present,
+                accessibilityPrefix: "group-chat"
+            )
+            .disabled(isSending)
+            if isImportingAttachments {
                 ChatComposerAttachmentProgress()
             }
             ChatComposerInput(placeholder: targetID == nil && reply == nil ? "发给主 Agent，输入 @ 可切换" : "输入消息，用 # 引用文件", text: $draft,
@@ -687,12 +683,12 @@ struct GroupChatHomeView<HomeActions: View>: View {
                     loadSentMessageHistory()
                     showsMessageLibrary = true
                 }
-                .disabled(attachmentImportCount > 0)
+                .disabled(isImportingAttachments)
 
                 ChatComposerAttachmentButton(
-                    hasAttachments: !uploads.isEmpty,
+                    hasAttachments: !draftAttachments.all.isEmpty,
                     dismissKeyboard: { composerFocused = false },
-                    uploads: $uploads,
+                    uploads: $pendingAttachments,
                     importCount: $attachmentImportCount,
                     presentError: model.present,
                     identifier: "group-chat-attachment"
@@ -818,9 +814,15 @@ struct GroupChatHomeView<HomeActions: View>: View {
         }
     }
 
+    private func replaceAttachment(_ id: PendingUpload.ID, with replacement: PendingUpload?) -> Bool {
+        guard draftAttachments.replace(id: id, with: replacement) else { return false }
+        uploaded.removeValue(forKey: id)
+        return true
+    }
+
     private func applyHistory(_ item: SentMessageHistoryItem) -> Bool {
         do {
-            uploads = try model.sentMessageHistoryAttachments(for: item)
+            pendingAttachments = try model.sentMessageHistoryAttachments(for: item)
             uploaded = [:]
             draft = item.composerContent
             return true
@@ -867,7 +869,7 @@ struct GroupChatHomeView<HomeActions: View>: View {
         thoughtID = nil
     }
 
-    private func runningSessionsBar(_ session: RunningChatSession) -> some View {
+    private func runningSessionsBar(_ sessions: [RunningChatSession]) -> some View {
         let status = QuartetRecordStatus(title: runningSessionsCount,
                                         tint: runningSessionsStale ? QuartetTheme.stopped : QuartetTheme.running,
                                         isRunning: !runningSessionsStale && isVisible && scenePhase == .active)
@@ -878,11 +880,12 @@ struct GroupChatHomeView<HomeActions: View>: View {
             Text("查看全部")
                 .font(.quartet(.detail, weight: .semibold))
                 .foregroundStyle(QuartetTheme.accentDeep)
-                .frame(minHeight: 44)
+                .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("running-chat-sessions-view-all")
+        let preview = runningSessionsPreview(sessions)
 
         return Group {
             if dynamicTypeSize.isAccessibilitySize {
@@ -892,12 +895,12 @@ struct GroupChatHomeView<HomeActions: View>: View {
                         Spacer(minLength: 4)
                         viewAll
                     }
-                    runningSessionButton(session, compact: true)
+                    preview
                 }
             } else {
                 HStack(spacing: 8) {
                     status.fixedSize()
-                    runningSessionButton(session, compact: true)
+                    preview
                     viewAll.fixedSize()
                 }
             }
@@ -905,7 +908,31 @@ struct GroupChatHomeView<HomeActions: View>: View {
         .padding(.horizontal, QuartetChatMetrics.timelineHorizontalPadding)
         .padding(.vertical, 2)
         .overlay(alignment: .bottom) { Divider().overlay(QuartetTheme.divider).allowsHitTesting(false) }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("running-chat-sessions")
+    }
+
+    @ViewBuilder
+    private func runningSessionsPreview(_ sessions: [RunningChatSession]) -> some View {
+        if sessions.count == 1, let session = sessions.first {
+            runningSessionButton(session, preview: true)
+        } else {
+            ScrollView(.horizontal) {
+                LazyHStack(spacing: 0) {
+                    ForEach(sessions) { session in
+                        runningSessionButton(session, preview: true)
+                            .containerRelativeFrame(.horizontal)
+                    }
+                }
+                .scrollTargetLayout()
+            }
+            .scrollTargetBehavior(.viewAligned(limitBehavior: .alwaysByOne))
+            .scrollPosition(id: $previewedRunningSessionID, anchor: .leading)
+            .scrollIndicators(.hidden)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("running-chat-sessions-preview")
+        }
     }
 
     private var runningSessionsSheet: some View {
@@ -921,18 +948,22 @@ struct GroupChatHomeView<HomeActions: View>: View {
                     LazyVStack(spacing: 0) {
                         ForEach(runningSessions) { session in
                             if session.id != runningSessions.first?.id {
-                                Divider().overlay(QuartetTheme.divider).padding(.leading, 36)
+                                Divider()
+                                    .overlay(QuartetTheme.divider)
+                                    .padding(.leading, 48)
+                                    .padding(.trailing, 14)
                             }
-                            runningSessionButton(session, compact: false)
+                            runningSessionButton(session, preview: false)
                         }
                     }
                     .quartetRecordListStyle()
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
+                    .padding(.horizontal, QuartetChatMetrics.timelineHorizontalPadding)
+                    .padding(.vertical, 12)
                 }
             }
             .background(QuartetTheme.canvas)
             .quartetNavigationTitle(runningSessionsStale ? Text(verbatim: runningSessionsCount) : Text("运行中的会话"))
+            .accessibilityElement(children: .contain)
             .accessibilityIdentifier("running-chat-sessions-list")
             .accessibilityAction(.escape) { showsRunningSessions = false }
         }
@@ -942,36 +973,49 @@ struct GroupChatHomeView<HomeActions: View>: View {
         .quartetSheetStyle()
     }
 
-    private func runningSessionButton(_ session: RunningChatSession, compact: Bool) -> some View {
+    private func runningSessionButton(_ session: RunningChatSession, preview: Bool) -> some View {
         let title = session.title.trimmingCharacters(in: .whitespacesAndNewlines)
         let agentName = session.agent.name.isEmpty ? "Agent" : session.agent.name
+        let titleLabel = Text(verbatim: title.isEmpty ? "未命名会话".localizedForApp : title)
+            .font(.quartet(preview ? .detail : .regular, weight: .semibold))
+            .foregroundStyle(QuartetTheme.primaryText)
+
         return Button {
             showsRunningSessions = false
             Task { await openConversation(jobID: session.jobId, sessionID: session.sessionId) }
         } label: {
-            HStack(spacing: 6) {
+            HStack(spacing: preview ? 6 : 10) {
                 AgentAvatarView(name: agentName, url: session.agent.avatarUrl,
-                                tint: QuartetTheme.agentTint(session.agent.id, color: session.agent.color), size: 18)
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(verbatim: title.isEmpty ? "未命名会话".localizedForApp : title)
-                        .font(.quartet(compact ? .detail : .regular, weight: .semibold))
-                        .foregroundStyle(QuartetTheme.primaryText)
-                    Text(verbatim: agentName)
-                        .font(.quartet(.compact))
-                        .foregroundStyle(QuartetTheme.secondaryText)
+                                tint: QuartetTheme.agentTint(session.agent.id, color: session.agent.color),
+                                size: preview ? 18 : 24)
+                Group {
+                    if preview {
+                        VStack(alignment: .leading, spacing: 0) {
+                            titleLabel
+                            Text(verbatim: agentName)
+                                .font(.quartet(.compact))
+                                .foregroundStyle(QuartetTheme.secondaryText)
+                        }
+                        .lineLimit(1)
+                    } else {
+                        titleLabel.fixedSize(horizontal: false, vertical: true)
+                    }
                 }
-                .lineLimit(compact ? 1 : nil)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                TimelineView(.periodic(from: .now, by: 1)) { _ in
-                    Text(ChatViewModel.formatDuration(max(0, serverClock.now() - session.startedAt)))
-                        .font(.quartet(.compact))
-                        .monospacedDigit()
-                        .foregroundStyle(QuartetTheme.secondaryText)
-                        .fixedSize()
+
+                if preview {
+                    TimelineView(.periodic(from: .now, by: 1)) { _ in
+                        Text(ChatViewModel.formatDuration(max(0, serverClock.now() - session.startedAt)))
+                            .font(.quartet(.compact))
+                            .monospacedDigit()
+                            .foregroundStyle(QuartetTheme.secondaryText)
+                            .fixedSize()
+                    }
                 }
             }
-            .padding(.horizontal, 8)
-            .frame(minHeight: 44)
+            .padding(.horizontal, preview ? 8 : 14)
+            .padding(.vertical, preview ? 0 : 10)
+            .frame(minHeight: preview ? 44 : 52)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -1034,14 +1078,14 @@ struct GroupChatHomeView<HomeActions: View>: View {
         }
     }
 
-    private func openConversation(jobID: String, sessionID: String, inSeparatePage: Bool = false) async {
+    private func openConversation(jobID: String, sessionID: String) async {
+        guard isVisible, !isOpeningConversation else { return }
+        if let summary = model.jobSummary(id: jobID) {
+            onOpen(ChatRoute(summary: summary, targetSessionID: sessionID))
+            return
+        }
         await withJobDetail(jobID) { detail in
-            if inSeparatePage {
-                quartetDismissKeyboard()
-                sessionPage = GroupChatSessionPage(id: sessionID, detail: detail)
-            } else {
-                onOpen(ChatRoute(summary: detail.summary, targetSessionID: sessionID))
-            }
+            onOpen(ChatRoute(summary: detail.summary, targetSessionID: sessionID))
         }
     }
 
@@ -1102,7 +1146,8 @@ struct GroupChatHomeView<HomeActions: View>: View {
         let generation = loadContext.generation
         let chosenModel = selectedModel
         let chosenThought = selectedThought
-        let pendingUploads = uploads
+        let submittedImports = model.importedChatAttachments
+        let pendingUploads = pendingAttachments + submittedImports
         let content = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         isSending = true
         defer { isSending = false }
@@ -1158,8 +1203,9 @@ struct GroupChatHomeView<HomeActions: View>: View {
             isNearBottom = true
             draft = ""
             resetTarget()
-            uploads = []
+            pendingAttachments = []
             uploaded = [:]
+            model.consumeImportedChatAttachments(submittedImports)
             do {
                 try model.recordSentMessage(content, attachments: pendingUploads, agentID: historyAgentID)
             } catch {
