@@ -270,36 +270,45 @@ struct APIClient: @unchecked Sendable {
         )
     }
 
-    func createWorkspace(_ body: CreateWorkspaceRequest) async throws -> WorkspaceSummary {
-        try await request(path: "api/v1/workspace/create", method: "POST", body: body)
+    func agents() async throws -> AgentsResponse {
+        try await request(path: "api/v1/agent/list")
     }
 
-    func updateWorkspace(id: String, body: WorkspacePatchRequest) async throws -> WorkspaceSummary {
-        try await request(path: "api/v1/workspace/\(id)", method: "PATCH", body: body)
+    func agent(id: String) async throws -> AgentDetails {
+        try await request(path: "api/v1/agent/\(id)")
     }
 
-    func setWorkspaceFavorite(id: String, favorite: Bool) async throws -> WorkspacesResponse {
+    func defaultAgentWorkdir() async throws -> WorkspaceDefaultWorkdirResponse {
+        try await request(path: "api/v1/agent/default-workdir")
+    }
+
+    func saveAgent(id: String?, body: SaveAgentRequest) async throws -> AgentDetails {
+        let path = "api/v1/agent/\(id ?? "create")"
+        return try await request(path: path, method: id == nil ? "POST" : "PATCH", body: body)
+    }
+
+    func setAgentFavorite(id: String, favorite: Bool) async throws -> AgentsResponse {
         try await request(
-            path: "api/v1/workspace/\(id)/favorite",
+            path: "api/v1/agent/\(id)/favorite",
             method: "PUT",
             body: WorkspaceFavoriteRequest(favorite: favorite)
         )
     }
 
-    func reorderWorkspaces(_ workspaceIDs: [String]) async throws -> WorkspacesResponse {
+    func reorderAgents(_ agentIDs: [String]) async throws -> AgentsResponse {
         try await request(
-            path: "api/v1/workspace/order",
+            path: "api/v1/agent/order",
             method: "PUT",
-            body: WorkspaceReorderRequest(workspaceIds: workspaceIDs)
+            body: AgentReorderRequest(agentIds: agentIDs)
         )
     }
 
-    func regenerateWorkspaceColors() async throws -> WorkspacesResponse {
-        try await request(path: "api/v1/workspace/regenerate-colors", method: "POST")
+    func regenerateAgentColors() async throws -> AgentsResponse {
+        try await request(path: "api/v1/agent/regenerate-colors", method: "POST")
     }
 
-    func deleteWorkspace(id: String) async throws {
-        let _: StatusResponse = try await request(path: "api/v1/workspace/\(id)", method: "DELETE")
+    func deleteAgent(id: String) async throws {
+        let _: StatusResponse = try await request(path: "api/v1/agent/\(id)", method: "DELETE")
     }
 
     func listDirectory(path: String, showFiles: Bool = true, includeAncestors: Bool = false) async throws -> DirectoryListingResponse {
@@ -1445,7 +1454,7 @@ struct APIClient: @unchecked Sendable {
            let scheme = remoteURL.scheme?.lowercased(),
            scheme == "https" || scheme == "http" {
             endpoint = remoteURL
-        } else if path.hasPrefix("/api/v1/icon"),
+        } else if path.hasPrefix("/api/v1/icon") || path.hasPrefix("/api/v1/agent/"),
                   let relativeURL = URL(string: path, relativeTo: baseURL)?.absoluteURL {
             endpoint = relativeURL
         } else {

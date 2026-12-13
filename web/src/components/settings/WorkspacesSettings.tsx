@@ -1,31 +1,41 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useAuthPrincipal } from '../../auth';
+import { useACPThoughtLevels } from '../../hooks/useACPThoughtLevels';
+import { AgentAvatar } from '../AgentAvatar';
 import { DirPicker } from '../DirPicker';
 import type { AIProviderInfo, WorkspaceRecord } from '../../types';
 import {
   DEFAULT_WORKSPACE_ID,
   isDefaultWorkspace,
-  loadWorkspacePrefs,
   registerWorkspacePrefs,
   registerWorkspaceColors,
-  saveWorkspacePrefs,
-  validWorkspaceDefaultModel,
   workspaceColor,
   type WorkspacePrefs,
 } from '../../utils/workspace';
 import './WorkspacesSettings.css';
 
 type WorkspaceItem = WorkspaceRecord;
+type AgentSettings = WorkspaceItem & { instructions: string };
+
+async function readResponseError(res: Response) {
+  const body = await res.text().catch((err) => String(err));
+  return body || `HTTP ${res.status} ${res.statusText}`;
+}
 
 export function WorkspacesSettings() {
   const { t } = useTranslation();
+  const canWrite = useAuthPrincipal()?.permissions.includes('config.write') === true;
   const [workspaces, setWorkspaces] = useState<WorkspaceItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [formState, setFormState] = useState<{ mode: 'closed' } | { mode: 'create' } | { mode: 'edit'; ws: WorkspaceItem }>({ mode: 'closed' });
+  const [formState, setFormState] = useState<{ mode: 'closed' } | { mode: 'create' } | { mode: 'edit'; ws: AgentSettings }>({ mode: 'closed' });
   const [deleteConfirm, setDeleteConfirm] = useState<WorkspaceItem | null>(null);
   const [aiProviders, setAIProviders] = useState<AIProviderInfo[]>([]);
   const [regenerating, setRegenerating] = useState(false);
   const [organizing, setOrganizing] = useState(false);
+  const [opening, setOpening] = useState(false);
+  const [error, setError] = useState('');
+  const [warnings, setWarnings] = useState<string[]>([]);
 
   const applyWorkspaceList = useCallback((list: WorkspaceItem[]) => {
     registerWorkspaceColors(list);
@@ -37,17 +47,33 @@ export function WorkspacesSettings() {
   }, []);
 
   const refresh = useCallback(async () => {
+    setError('');
     try {
-      const res = await fetch('/api/v1/workspace/list');
-      if (!res.ok) return;
-      const data = await res.json();
-      const list: WorkspaceItem[] = data?.workspaces || [];
-      registerWorkspaceColors(list);
-      setWorkspaces(list);
+      const res = await fetch('/api/v1/agent/list');
+      if (!res.ok) throw new Error(await readResponseError(res));
+      const data = await res.json() as { agents: WorkspaceItem[]; warnings?: string[] };
+      applyWorkspaceList(data.agents);
+      setWarnings(data.warnings ?? []);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [applyWorkspaceList]);
+
+  const openAgent = async (id: string) => {
+    setOpening(true);
+    setError('');
+    try {
+      const res = await fetch(`/api/v1/agent/${encodeURIComponent(id)}`);
+      if (!res.ok) throw new Error(await readResponseError(res));
+      setFormState({ mode: 'edit', ws: await res.json() as AgentSettings });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setOpening(false);
+    }
+  };
 
   useEffect(() => {
     void refresh();
@@ -61,14 +87,13 @@ export function WorkspacesSettings() {
     if (regenerating) return;
     setRegenerating(true);
     try {
-      const res = await fetch('/api/v1/workspace/regenerate-colors', { method: 'POST' });
+      const res = await fetch('/api/v1/agent/regenerate-colors', { method: 'POST' });
       if (!res.ok) {
-        const err = await res.json().catch(() => null);
-        alert(`${t('settings.workspace.regenerateFailed')}: ${err?.error || res.status}`);
+        alert(`${t('settings.workspace.regenerateFailed')}: ${await readResponseError(res)}`);
         return;
       }
       const data = await res.json();
-      const list: WorkspaceItem[] = data?.workspaces || [];
+      const list: WorkspaceItem[] = data.agents;
       applyWorkspaceList(list);
     } catch (err) {
       alert(`${t('settings.workspace.regenerateFailed')}: ${err instanceof Error ? err.message : String(err)}`);
@@ -77,16 +102,11 @@ export function WorkspacesSettings() {
     }
   }, [applyWorkspaceList, regenerating, t]);
 
-  const readResponseError = useCallback(async (res: Response) => {
-    const body = await res.text().catch((err) => String(err));
-    return body || `HTTP ${res.status} ${res.statusText}`;
-  }, []);
-
   const handleFavorite = useCallback(async (ws: WorkspaceItem) => {
     if (organizing) return;
     setOrganizing(true);
     try {
-      const res = await fetch(`/api/v1/workspace/${ws.id}/favorite`, {
+      const res = await fetch(`/api/v1/agent/${encodeURIComponent(ws.id)}/favorite`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ favorite: !ws.favorite }),
@@ -96,13 +116,13 @@ export function WorkspacesSettings() {
         return;
       }
       const data = await res.json();
-      applyWorkspaceList((data?.workspaces || []) as WorkspaceItem[]);
+      applyWorkspaceList(data.agents as WorkspaceItem[]);
     } catch (err) {
       alert(`${t('settings.workspace.favoriteFailed')}: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
       setOrganizing(false);
     }
-  }, [applyWorkspaceList, organizing, readResponseError, t]);
+  }, [applyWorkspaceList, organizing, t]);
 
   const handleMove = useCallback(async (index: number, direction: -1 | 1) => {
     if (organizing) return;
@@ -115,33 +135,32 @@ export function WorkspacesSettings() {
     [reordered[index], reordered[targetIndex]] = [reordered[targetIndex], reordered[index]];
     setOrganizing(true);
     try {
-      const res = await fetch('/api/v1/workspace/order', {
+      const res = await fetch('/api/v1/agent/order', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ workspaceIds: reordered.map((item) => item.id) }),
+        body: JSON.stringify({ agentIds: reordered.map((item) => item.id) }),
       });
       if (!res.ok) {
         alert(`${t('settings.workspace.orderFailed')}: ${await readResponseError(res)}`);
         return;
       }
       const data = await res.json();
-      applyWorkspaceList((data?.workspaces || []) as WorkspaceItem[]);
+      applyWorkspaceList(data.agents as WorkspaceItem[]);
     } catch (err) {
       alert(`${t('settings.workspace.orderFailed')}: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
       setOrganizing(false);
     }
-  }, [applyWorkspaceList, organizing, readResponseError, t, workspaces]);
+  }, [applyWorkspaceList, organizing, t, workspaces]);
 
   const handleDelete = useCallback(async () => {
     if (!deleteConfirm) return;
     const id = deleteConfirm.id;
     setDeleteConfirm(null);
     try {
-      const res = await fetch(`/api/v1/workspace/${id}`, { method: 'DELETE' });
+      const res = await fetch(`/api/v1/agent/${encodeURIComponent(id)}`, { method: 'DELETE' });
       if (!res.ok) {
-        const err = await res.json().catch(() => null);
-        alert(`${t('settings.workspace.deleteFailed')}: ${err?.error || res.status}`);
+        alert(`${t('settings.workspace.deleteFailed')}: ${await readResponseError(res)}`);
         return;
       }
       try { localStorage.removeItem(`workspace_${id}`); } catch { /* ignore */ }
@@ -156,7 +175,7 @@ export function WorkspacesSettings() {
     <div className="ws-settings">
       <div className="ws-settings-header">
         <h3>{t('settings.workspace.title')}</h3>
-        <div className="ws-settings-header-actions">
+        {canWrite && <div className="ws-settings-header-actions">
           <button
             className="ws-settings-regen"
             onClick={handleRegenerateColors}
@@ -171,15 +190,17 @@ export function WorkspacesSettings() {
             </svg>
             {regenerating ? t('settings.workspace.regenerating') : t('settings.workspace.regenerateColors')}
           </button>
-          <button className="ws-settings-create" onClick={() => setFormState({ mode: 'create' })}>
+          <button className="ws-settings-create" disabled={opening} onClick={() => setFormState({ mode: 'create' })}>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
               <line x1="12" y1="5" x2="12" y2="19" />
               <line x1="5" y1="12" x2="19" y2="12" />
             </svg>
             {t('settings.workspace.createWorkspace')}
           </button>
-        </div>
+        </div>}
       </div>
+      {error && <p role="alert" className="ws-form-error">{error}</p>}
+      {warnings.map((warning) => <p key={warning} className="ws-form-error">{warning}</p>)}
 
       {loading ? (
         <div className="ws-settings-empty">{t('common.loading')}</div>
@@ -189,25 +210,24 @@ export function WorkspacesSettings() {
         <div className="ws-settings-list">
           {workspaces.map((ws, index) => {
             const isDefault = isDefaultWorkspace(ws.id);
-            const prefs = loadWorkspacePrefs(ws.id);
-            const canMoveUp = index > 0 && workspaces[index - 1].favorite === ws.favorite;
-            const canMoveDown = index < workspaces.length - 1 && workspaces[index + 1].favorite === ws.favorite;
+            const canMoveUp = !isDefault && index > 0 && !isDefaultWorkspace(workspaces[index - 1].id) && workspaces[index - 1].favorite === ws.favorite;
+            const canMoveDown = !isDefault && index < workspaces.length - 1 && workspaces[index + 1].favorite === ws.favorite;
             return (
               <div key={ws.id} className="ws-settings-row">
-                <span className="ws-settings-row-color" style={{ backgroundColor: workspaceColor(ws) }} />
+                <AgentAvatar name={ws.title || ws.id} avatarUrl={ws.avatarUrl} color={workspaceColor(ws)} size={36} />
                 <div className="ws-settings-row-main">
                   <div className="ws-settings-row-title">
                     {ws.title || ws.id}
                     {isDefault && <span className="ws-settings-row-badge">{t('settings.workspace.defaultBadge')}</span>}
                   </div>
-                  <div className="ws-settings-row-path">{ws.workdir}</div>
-                  {(prefs.defaultAIProvider || prefs.defaultModel) && (
+                  <div className="ws-settings-row-path">{ws.workdir || t('settings.workspace.noWorkdir')}</div>
+                  {(ws.defaultAIProvider || ws.defaultModel) && (
                     <div className="ws-settings-row-prefs">
-                      {t('settings.workspace.defaultPrefs', { aiProvider: prefs.defaultAIProvider || '—', model: prefs.defaultModel || '—' })}
+                      {t('settings.workspace.defaultPrefs', { aiProvider: ws.defaultAIProvider || '—', model: ws.defaultModel || '—' })}
                     </div>
                   )}
                 </div>
-                <div className="ws-settings-row-order">
+                {canWrite && <div className="ws-settings-row-order">
                   <button
                     className={`ws-settings-favorite${ws.favorite ? ' active' : ''}`}
                     onClick={() => void handleFavorite(ws)}
@@ -227,15 +247,14 @@ export function WorkspacesSettings() {
                     aria-label={t('settings.workspace.moveDown')}
                     title={t('settings.workspace.moveDown')}
                   >↓</button>
-                </div>
+                </div>}
                 <div className="ws-settings-row-actions">
-                  <button onClick={() => setFormState({ mode: 'edit', ws })}>{t('common.edit')}</button>
-                  <button
+                  <button disabled={opening} onClick={() => void openAgent(ws.id)}>{canWrite ? t('common.edit') : t('settings.workspace.view')}</button>
+                  {canWrite && !isDefault && <button
                     className="danger"
                     onClick={() => setDeleteConfirm(ws)}
-                    disabled={isDefault}
-                    title={isDefault ? t('settings.workspace.cannotDeleteDefault') : t('common.delete')}
-                  >{t('common.delete')}</button>
+                    title={t('common.delete')}
+                  >{t('common.delete')}</button>}
                 </div>
               </div>
             );
@@ -248,6 +267,7 @@ export function WorkspacesSettings() {
           mode={formState.mode}
           initial={formState.mode === 'edit' ? formState.ws : undefined}
           aiProviders={aiProviders}
+          canWrite={canWrite}
           onClose={() => setFormState({ mode: 'closed' })}
           onSaved={() => { setFormState({ mode: 'closed' }); void refresh(); }}
         />
@@ -273,20 +293,28 @@ export function WorkspacesSettings() {
 
 interface FormProps {
   mode: 'create' | 'edit';
-  initial?: WorkspaceItem;
+  initial?: AgentSettings;
   aiProviders: AIProviderInfo[];
+  canWrite: boolean;
   onClose: () => void;
   onSaved: () => void;
 }
 
-function WorkspaceFormModal({ mode, initial, aiProviders, onClose, onSaved }: FormProps) {
+function WorkspaceFormModal({ mode, initial, aiProviders, canWrite, onClose, onSaved }: FormProps) {
   const { t } = useTranslation();
   const [title, setTitle] = useState(initial?.title || '');
   const [description, setDescription] = useState(initial?.description || '');
   const [workdir, setWorkdir] = useState(initial?.workdir || '');
   const [baselineWorkdir, setBaselineWorkdir] = useState(initial?.workdir || '');
   const [showDirPicker, setShowDirPicker] = useState(false);
-  const [prefs, setPrefs] = useState<WorkspacePrefs>(() => (initial ? loadWorkspacePrefs(initial.id) : {}));
+  const [prefs, setPrefs] = useState<WorkspacePrefs>(() => ({
+    defaultAIProvider: initial?.defaultAIProvider,
+    defaultModel: initial?.defaultModel,
+  }));
+  const [thoughtLevel, setThoughtLevel] = useState(initial?.defaultThoughtLevel || '');
+  const [instructions, setInstructions] = useState(initial?.instructions || '');
+  const [avatarDataUrl, setAvatarDataUrl] = useState<string>();
+  const [readingAvatar, setReadingAvatar] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -297,7 +325,7 @@ function WorkspaceFormModal({ mode, initial, aiProviders, onClose, onSaved }: Fo
   useEffect(() => {
     if (mode !== 'create') return;
     let cancelled = false;
-    fetch('/api/v1/workspace/default-workdir')
+    fetch('/api/v1/agent/default-workdir')
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (cancelled || !data || typeof data.workdir !== 'string') return;
@@ -312,13 +340,15 @@ function WorkspaceFormModal({ mode, initial, aiProviders, onClose, onSaved }: Fo
     };
   }, [mode]);
 
-  const initialPrefs = initial ? loadWorkspacePrefs(initial.id) : {};
   const isDirty =
     title !== (initial?.title || '') ||
     description !== (initial?.description || '') ||
     workdir !== baselineWorkdir ||
-    (prefs.defaultAIProvider || '') !== (initialPrefs.defaultAIProvider || '') ||
-    (prefs.defaultModel || '') !== (initialPrefs.defaultModel || '');
+    (prefs.defaultAIProvider || '') !== (initial?.defaultAIProvider || '') ||
+    (prefs.defaultModel || '') !== (initial?.defaultModel || '') ||
+    thoughtLevel !== (initial?.defaultThoughtLevel || '') ||
+    instructions !== (initial?.instructions || '') ||
+    avatarDataUrl !== undefined;
 
   const requestClose = useCallback(() => {
     if (isDirty && !window.confirm(t('settings.workspace.discardConfirm'))) return;
@@ -340,11 +370,34 @@ function WorkspaceFormModal({ mode, initial, aiProviders, onClose, onSaved }: Fo
   const isDefault = initial ? isDefaultWorkspace(initial.id) : false;
 
   const selectedAIProviderInfo = prefs.defaultAIProvider
-    ? aiProviders.find((a) => a.type === prefs.defaultAIProvider)
+    ? aiProviders.find((a) => a.ai_provider_id === prefs.defaultAIProvider || a.type === prefs.defaultAIProvider)
     : undefined;
   const availableModels = selectedAIProviderInfo?.models?.availableModels || [];
+  const thought = useACPThoughtLevels(
+    selectedAIProviderInfo?.type || '',
+    prefs.defaultModel || selectedAIProviderInfo?.models?.currentModelId || selectedAIProviderInfo?.model_id || '',
+    canWrite,
+  );
+  const thoughtOptions = thought.state?.availableThoughtLevels ?? [];
 
-  const canSave = title.trim() && workdir.trim() && !saving;
+  const canSave = canWrite && title.trim() && !saving && !readingAvatar;
+  const avatarUrl = avatarDataUrl ?? initial?.avatarUrl;
+
+  const readAvatar = (file: File | undefined) => {
+    if (!file) return;
+    setReadingAvatar(true);
+    setError('');
+    const reader = new FileReader();
+    reader.onload = () => {
+      setAvatarDataUrl(String(reader.result));
+      setReadingAvatar(false);
+    };
+    reader.onerror = () => {
+      setError(reader.error?.message || t('settings.workspace.avatarReadError'));
+      setReadingAvatar(false);
+    };
+    reader.readAsDataURL(file);
+  };
 
   const handleSave = async () => {
     if (!canSave) return;
@@ -356,45 +409,28 @@ function WorkspaceFormModal({ mode, initial, aiProviders, onClose, onSaved }: Fo
         description: description.trim(),
         workdir: workdir.trim(),
         defaultAIProvider: prefs.defaultAIProvider || '',
-        defaultModel: validWorkspaceDefaultModel(prefs.defaultModel, availableModels) || '',
+        defaultModel: prefs.defaultModel || '',
+        defaultThoughtLevel: thoughtLevel,
+        instructions,
+        avatarBase64: avatarDataUrl?.split(',', 2).at(1) ?? avatarDataUrl,
+        expectedVersion: initial?.version,
       };
-      const url = mode === 'edit' ? `/api/v1/workspace/${initial!.id}` : '/api/v1/workspace/create';
+      const url = initial ? `/api/v1/agent/${encodeURIComponent(initial.id)}` : '/api/v1/agent/create';
       const res = await fetch(url, {
         method: mode === 'edit' ? 'PATCH' : 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(mode === 'edit' ? {
-          expectedVersion: initial!.version,
-          title: body.title,
-          description: body.description,
-          workdir: body.workdir,
-          defaultAIProvider: body.defaultAIProvider,
-          defaultModel: body.defaultModel,
-        } : body),
+        body: JSON.stringify(body),
       });
       if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data?.msg || data?.error || `HTTP ${res.status}`);
+        throw new Error(await readResponseError(res));
       }
-      const data = await res.json();
-      const savedId = (data?.id as string | undefined) ?? initial?.id;
-      if (savedId) {
-        const supportsSharedPrefs = Object.prototype.hasOwnProperty.call(data, 'defaultAIProvider')
-          || Object.prototype.hasOwnProperty.call(data, 'defaultModel');
-        if (supportsSharedPrefs) {
-          registerWorkspacePrefs(savedId, {
-            defaultAIProvider: data?.defaultAIProvider || undefined,
-            defaultModel: data?.defaultModel || undefined,
-          });
-          try { localStorage.removeItem(`workspacePrefs_${savedId}`); } catch { /* ignore */ }
-        } else {
-          saveWorkspacePrefs(savedId, prefs);
-        }
-        try {
-          const cached = data as WorkspaceItem;
-          localStorage.setItem(`workspace_${savedId}`, JSON.stringify(cached));
-          window.dispatchEvent(new CustomEvent('quartet:workspace-updated', { detail: cached }));
-        } catch { /* ignore */ }
-      }
+      const { instructions: _instructions, ...saved } = await res.json() as AgentSettings;
+      registerWorkspacePrefs(saved.id, saved);
+      try {
+        localStorage.removeItem(`workspacePrefs_${saved.id}`);
+        localStorage.setItem(`workspace_${saved.id}`, JSON.stringify(saved));
+      } catch { /* ignore */ }
+      window.dispatchEvent(new CustomEvent('quartet:workspace-updated', { detail: saved }));
       onSaved();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -406,57 +442,89 @@ function WorkspaceFormModal({ mode, initial, aiProviders, onClose, onSaved }: Fo
   return (
     <>
       <div className="ws-settings-modal-overlay">
-        <div className="ws-settings-modal ws-form-modal">
-          <h3>{mode === 'edit' ? t('settings.workspace.formEdit') : t('settings.workspace.formCreate')}</h3>
+        <div className="ws-settings-modal ws-form-modal" role="dialog" aria-modal="true" aria-labelledby="agent-settings-heading">
+          <h3 id="agent-settings-heading">{canWrite ? t(mode === 'edit' ? 'settings.workspace.formEdit' : 'settings.workspace.formCreate') : t('settings.workspace.title')}</h3>
           {isDefault && <p className="ws-form-hint">{t('settings.workspace.formDefaultHint', { id: DEFAULT_WORKSPACE_ID })}</p>}
-          <div className="ws-form-field">
-            <label>{t('settings.workspace.formName')}</label>
-            <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t('settings.workspace.formNamePlaceholder')} />
-          </div>
-          <div className="ws-form-field">
-            <label>{t('settings.workspace.formDescription')}</label>
-            <textarea value={description} onChange={(e) => setDescription(e.target.value)} placeholder={t('settings.workspace.formDescPlaceholder')} rows={2} />
-          </div>
-          <div className="ws-form-field">
-            <label>{t('settings.workspace.formWorkdir')}</label>
-            <div className="ws-form-workdir">
-              <input value={workdir} onChange={(e) => setWorkdir(e.target.value)} placeholder={t('settings.workspace.formWorkdirPlaceholder')} />
-              <button onClick={() => setShowDirPicker(true)}>{t('common.browse')}</button>
-            </div>
-          </div>
-          <div className="ws-form-field">
-            <label>{t('settings.workspace.formDefaultAIProvider')}</label>
-            <select
-              value={prefs.defaultAIProvider || ''}
-              onChange={(e) => setPrefs({ defaultAIProvider: e.target.value || undefined, defaultModel: undefined })}
-            >
-              <option value="">{t('settings.workspace.formDefaultAIProviderOption')}</option>
-              {aiProviders.map((a) => (
-                <option key={a.type} value={a.type}>{a.display_name || a.type}</option>
-              ))}
-            </select>
-            <span className="ws-form-hint">{t('settings.workspace.formDefaultAIProviderHint')}</span>
-          </div>
-          {availableModels.length > 0 && (
+          <fieldset className="ws-form-fields" disabled={!canWrite || saving}>
             <div className="ws-form-field">
-              <label>{t('settings.workspace.formDefaultModel')}</label>
-              <select
-                value={prefs.defaultModel || ''}
-                onChange={(e) => setPrefs({ ...prefs, defaultModel: e.target.value || undefined })}
-              >
-                <option value="">{t('settings.workspace.formDefaultModelOption')}</option>
-                {availableModels.map((m) => (
-                  <option key={m.modelId} value={m.modelId}>{m.name}</option>
-                ))}
-              </select>
+              <label htmlFor="agent-avatar-input">{t('settings.workspace.avatar')}</label>
+              <div className="ws-form-avatar">
+                <AgentAvatar name={title} avatarUrl={avatarUrl} color={initial?.color} size={44} />
+                {canWrite && <input id="agent-avatar-input" type="file" accept="image/png,image/jpeg,image/gif,image/webp"
+                  disabled={readingAvatar} onChange={(e) => { readAvatar(e.target.files?.[0]); e.target.value = ''; }} />}
+                {canWrite && avatarUrl && <button type="button" disabled={readingAvatar} onClick={() => setAvatarDataUrl('')}>{t('settings.workspace.removeAvatar')}</button>}
+              </div>
             </div>
-          )}
-          {error && <div className="ws-form-error">{error}</div>}
+            <div className="ws-form-field">
+              <label htmlFor="agent-name">{t('settings.workspace.formName')}</label>
+              <input id="agent-name" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t('settings.workspace.formNamePlaceholder')} />
+            </div>
+            <div className="ws-form-field">
+              <label htmlFor="agent-description">{t('settings.workspace.formDescription')}</label>
+              <textarea id="agent-description" value={description} onChange={(e) => setDescription(e.target.value)} placeholder={t('settings.workspace.formDescPlaceholder')} rows={2} />
+            </div>
+            <div className="ws-form-field">
+              <label htmlFor="agent-workdir">{t('settings.workspace.formWorkdir')}</label>
+              <div className="ws-form-workdir">
+                <input id="agent-workdir" value={workdir} onChange={(e) => setWorkdir(e.target.value)} placeholder={t('settings.workspace.formWorkdirPlaceholder')} />
+                <button onClick={() => setShowDirPicker(true)}>{t('common.browse')}</button>
+              </div>
+              <span className="ws-form-hint">{t('settings.workspace.workdirHint')}</span>
+            </div>
+            <div className="ws-form-field">
+              <label htmlFor="agent-provider">{t('settings.workspace.formDefaultAIProvider')}</label>
+              <select
+                id="agent-provider"
+                value={prefs.defaultAIProvider || ''}
+                onChange={(e) => { setPrefs({ defaultAIProvider: e.target.value || undefined }); setThoughtLevel(''); }}
+              >
+                <option value="">{t('settings.workspace.formDefaultAIProviderOption')}</option>
+                {prefs.defaultAIProvider && !selectedAIProviderInfo && <option value={prefs.defaultAIProvider}>{prefs.defaultAIProvider}</option>}
+                {aiProviders.map((a) => {
+                  const value = selectedAIProviderInfo === a ? prefs.defaultAIProvider : a.ai_provider_id || a.type;
+                  return <option key={a.type} value={value}>{a.display_name || a.type}</option>;
+                })}
+              </select>
+              <span className="ws-form-hint">{t('settings.workspace.formDefaultAIProviderHint')}</span>
+            </div>
+            {(availableModels.length > 0 || prefs.defaultModel) && (
+              <div className="ws-form-field">
+                <label htmlFor="agent-model">{t('settings.workspace.formDefaultModel')}</label>
+                <select
+                  id="agent-model"
+                  value={prefs.defaultModel || ''}
+                  onChange={(e) => { setPrefs({ ...prefs, defaultModel: e.target.value || undefined }); setThoughtLevel(''); }}
+                >
+                  <option value="">{t('settings.workspace.formDefaultModelOption')}</option>
+                  {prefs.defaultModel && !availableModels.some((m) => m.modelId === prefs.defaultModel) && <option value={prefs.defaultModel}>{prefs.defaultModel}</option>}
+                  {availableModels.map((m) => (
+                    <option key={m.modelId} value={m.modelId}>{m.name}</option>
+                  ))}
+                </select>
+              </div>
+            )}
+            {prefs.defaultAIProvider && (
+              <div className="ws-form-field">
+                <label htmlFor="agent-thought-level">{t('settings.workspace.thoughtLevel')}</label>
+                <select id="agent-thought-level" value={thoughtLevel} onChange={(e) => setThoughtLevel(e.target.value)} disabled={thought.loading}>
+                  <option value="">{t('settings.workspace.formDefaultModelOption')}</option>
+                  {thoughtLevel && !thoughtOptions.some((level) => level.id === thoughtLevel) && <option value={thoughtLevel}>{thoughtLevel}</option>}
+                  {thoughtOptions.map((level) => <option key={level.id} value={level.id}>{level.name || level.id}</option>)}
+                </select>
+                {thought.error && <span className="ws-form-error" role="alert">{thought.error}</span>}
+              </div>
+            )}
+            <div className="ws-form-field">
+              <label htmlFor="agent-instructions">AGENTS.md</label>
+              <textarea id="agent-instructions" value={instructions} onChange={(e) => setInstructions(e.target.value)} rows={5} spellCheck={false} />
+            </div>
+          </fieldset>
+          {error && <div role="alert" className="ws-form-error">{error}</div>}
           <div className="ws-settings-modal-actions">
             <button type="button" onClick={requestClose}>{t('common.cancel')}</button>
-            <button className="primary" onClick={handleSave} disabled={!canSave}>
+            {canWrite && <button className="primary" onClick={handleSave} disabled={!canSave}>
               {saving ? t('common.saving') : (mode === 'edit' ? t('common.save') : t('common.create'))}
-            </button>
+            </button>}
           </div>
         </div>
       </div>

@@ -32,6 +32,7 @@ type Service interface {
 	UpdateACPMode(sid, acpMode string) error
 	// UpdateACPThoughtLevel is the thought_level counterpart to UpdateACPMode.
 	UpdateACPThoughtLevel(sid, acpThoughtLevel string) error
+	UpdateAgentInstructionsSession(sid, acpSessionID string) error
 	// UpdateTitle atomically sets Title + UpdatedAt and persists.
 	UpdateTitle(sid, title string) error
 	// UpdateACPState atomically sets ACPSessionID + the ACP sync

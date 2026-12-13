@@ -341,12 +341,24 @@ func (s *serviceImpl) load() {
 	// doesn't prevent other jobs from loading.
 	ctx := context.Background()
 	start := time.Now()
-	workspaces := s.wsSvc.List()
-	loadedJobs := 0
-	for _, ws := range workspaces {
-		repo, err := s.getOrCreateRepo(ws.ID)
+	scopeIDs := make(map[string]struct{})
+	for _, ws := range s.wsSvc.List() {
+		scopeIDs[ws.ID] = struct{}{}
+	}
+	if historical, ok := s.wsSvc.(interface{ JobStorageIDs() ([]string, error) }); ok {
+		ids, err := historical.JobStorageIDs()
 		if err != nil {
-			logger.Errorf(ctx, "[job.Service] create repo failed: workspace=%s err=%v", ws.ID, err)
+			logger.Errorf(ctx, "[job.Service] list historical scopes: %v", err)
+		}
+		for _, id := range ids {
+			scopeIDs[id] = struct{}{}
+		}
+	}
+	loadedJobs := 0
+	for id := range scopeIDs {
+		repo, err := s.getOrCreateRepo(id)
+		if err != nil {
+			logger.Errorf(ctx, "[job.Service] create repo failed: scope=%s err=%v", id, err)
 			continue
 		}
 		// Complete any two-phase deletion interrupted after its durable
@@ -354,11 +366,11 @@ func (s *serviceImpl) load() {
 		// failed removals remain tombstoned and LoadAll below keeps them out of
 		// memory, while a later process restart retries the physical cleanup.
 		if err := repo.SweepDeleted(); err != nil {
-			logger.Errorf(ctx, "[job.Service] sweep deleted jobs failed: workspace=%s err=%v", ws.ID, err)
+			logger.Errorf(ctx, "[job.Service] sweep deleted jobs failed: scope=%s err=%v", id, err)
 		}
 		jobs, err := repo.LoadAll()
 		if err != nil {
-			logger.Errorf(ctx, "[job.Service] load jobs failed: workspace=%s err=%v", ws.ID, err)
+			logger.Errorf(ctx, "[job.Service] load jobs failed: scope=%s err=%v", id, err)
 			continue
 		}
 		for _, j := range jobs {
@@ -368,7 +380,7 @@ func (s *serviceImpl) load() {
 			}
 		}
 	}
-	logger.Infof(ctx, "[job.Service] startup load done: workspaces=%d jobs=%d durMs=%d", len(workspaces), loadedJobs, time.Since(start).Milliseconds())
+	logger.Infof(ctx, "[job.Service] startup load done: scopes=%d jobs=%d durMs=%d", len(scopeIDs), loadedJobs, time.Since(start).Milliseconds())
 }
 
 // reconcileLoadedJob applies startup-only repair and denormalization to one

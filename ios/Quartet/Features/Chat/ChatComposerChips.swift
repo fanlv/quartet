@@ -142,6 +142,7 @@ struct ChatComposerWorkspaceFooter: View {
     let workspaceID: String?
     let name: String?
     let workdir: String?
+    var avatarUrl: String?
     var gitBranch = ""
     let dismissKeyboard: () -> Void
 
@@ -163,7 +164,7 @@ struct ChatComposerWorkspaceFooter: View {
     }
 
     private var abbreviatedPath: String {
-        guard let path else { return "—" }
+        guard let path else { return "未设置本机目录".localizedForApp }
         let components = path.split(separator: "/", omittingEmptySubsequences: true)
         guard components.count > 2, let first = components.first, let last = components.last else {
             return path
@@ -182,7 +183,7 @@ struct ChatComposerWorkspaceFooter: View {
             }
         } label: {
             ViewThatFits(in: .horizontal) {
-                workspaceFooterLine(path: path ?? "—")
+                workspaceFooterLine(path: path ?? "未设置本机目录".localizedForApp)
                     .fixedSize(horizontal: true, vertical: false)
                 workspaceFooterLine(path: abbreviatedPath)
             }
@@ -193,10 +194,10 @@ struct ChatComposerWorkspaceFooter: View {
         }
         .buttonStyle(.plain)
         .disabled(workspacePickerRequest == nil && path == nil)
-        .accessibilityLabel(AppLanguage.localizedFormat("工作空间，当前为%@", name ?? "—"))
+        .accessibilityLabel(AppLanguage.localizedFormat("Agent，当前为%@", name ?? "—"))
         .accessibilityValue([path ?? "", gitBranch].filter { !$0.isEmpty }.joined(separator: ", "))
         .accessibilityHint(
-            (workspacePickerRequest == nil ? "轻点查看完整路径" : "点按选择其他工作空间").localizedForApp
+            (workspacePickerRequest == nil ? "轻点查看完整路径" : "点按选择其他 Agent").localizedForApp
         )
         .accessibilityIdentifier("workspace-footer")
         .popover(
@@ -225,9 +226,8 @@ struct ChatComposerWorkspaceFooter: View {
 
     private func workspaceFooterLine(path: String) -> some View {
         HStack(spacing: 6) {
-            Image(systemName: "square.stack.3d.up")
-                .foregroundStyle(QuartetTheme.accent)
-            Text("\(name ?? "—")：")
+            AgentAvatarView(name: name ?? "", url: avatarUrl, tint: QuartetTheme.workspaceTint(workspaceID), size: 20)
+            Text(name ?? "—")
                 .font(.chat(.detail, weight: .semibold))
                 .foregroundStyle(QuartetTheme.primaryText)
                 .lineLimit(1)

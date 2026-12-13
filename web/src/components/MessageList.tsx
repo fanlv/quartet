@@ -1,9 +1,10 @@
 import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useCallback, useState, type UIEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Message, MessageRoleEnum, ToolCallStatusEnum, type ToolMessage } from '../types';
+import { Message, MessageRoleEnum, ToolCallStatusEnum, type JobAgentIdentity, type ToolMessage } from '../types';
 import { toolActivityKind, toolActivityName, toolActivityTarget, type ToolActivityKind } from '../utils/chatToolActivity';
 import { projectChatTimeline, timelineTurnStart, type ReplyProcess } from '../utils/chatTimeline';
 import { AIProviderIdentityIcon } from './AIProviderIdentityIcon';
+import { AgentAvatar } from './AgentAvatar';
 import { DurationBadge } from './DurationBadge';
 import { MessageItem } from './MessageItem';
 import { ChatActivityIcon } from './ComposerIcons';
@@ -18,7 +19,8 @@ interface MessageListProps {
   onSendMessage?: (message: string, imageUrls?: string[]) => void;
   aiProviderIconUrl?: string;
   aiProviderDisplayName?: string;
-  resolveAIProviderForSession?: (sessionId?: string) => { iconUrl?: string; displayName?: string };
+  resolveAIProviderForSession?: (sessionId?: string) => { iconUrl?: string; displayName?: string; modelId?: string };
+  agent?: JobAgentIdentity;
   jobId?: string;
   workdir?: string;
   shareToken?: string;
@@ -27,7 +29,7 @@ interface MessageListProps {
   activeRoundStartedAt?: number;
   scrollContextKey?: string;
   hasMoreEarlier?: boolean;
-  onNeedEarlier?: () => Promise<number>;
+  onNeedEarlier?: (minimumTurns: number, pageLimit?: number, signal?: AbortSignal) => Promise<number>;
   controlsRef?: React.RefObject<MessageListHandle | null>;
   onTimelineViewChange?: (state: TimelineViewState) => void;
 }
@@ -59,7 +61,8 @@ export interface MessageListHandle {
 }
 
 const INITIAL_MESSAGE_COUNT = 80;
-const EARLIER_PAGE_SIZE = 80;
+const EARLIER_TURN_COUNT = 4;
+const AUTOMATIC_HISTORY_PAGE_LIMIT = 8;
 const TOP_LOAD_THRESHOLD_PX = 48;
 
 interface TimelineWindowState {
@@ -73,6 +76,12 @@ interface PrependAnchor {
   top: number;
   scrollHeight: number;
   scrollTop: number;
+}
+
+interface EarlierPageRequest {
+  anchor: PrependAnchor | null;
+  automatic: boolean;
+  controller: AbortController;
 }
 
 /**
@@ -196,6 +205,7 @@ export function MessageList({
   aiProviderIconUrl,
   aiProviderDisplayName,
   resolveAIProviderForSession,
+  agent,
   jobId,
   workdir,
   shareToken,
@@ -210,6 +220,9 @@ export function MessageList({
 }: MessageListProps) {
   const { t } = useTranslation();
   const containerRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const historyControlRef = useRef<HTMLDivElement>(null);
+  const lastScrollTopRef = useRef(0);
   const prevIsLoadingRef = useRef(isLoading);
   const prevFollowBottomRef = useRef(followBottom);
   const prevScrollContextKeyRef = useRef<string | undefined>(undefined);
@@ -217,7 +230,7 @@ export function MessageList({
   // When true, we stop auto-scrolling so the user can read history in peace.
   const userScrolledUpRef = useRef(false);
   const pendingPrependAnchorRef = useRef<PrependAnchor | null>(null);
-  const earlierPageRequestRef = useRef<{ anchor: PrependAnchor | null } | null>(null);
+  const earlierPageRequestRef = useRef<EarlierPageRequest | null>(null);
   // Latest-bubble fingerprint taken the moment browsing started; any drift
   // means new content arrived while the user was reading history.
   const browsingFingerprintRef = useRef<string | null>(null);
@@ -228,6 +241,9 @@ export function MessageList({
   const [timelineWindow, setTimelineWindow] = useState<TimelineWindowState>({
     contextKey: scrollContextKey,
   });
+  const [timelineScrollable, setTimelineScrollable] = useState<boolean>();
+  const [automaticHistoryPages, setAutomaticHistoryPages] = useState(0);
+  const [loadingEarlier, setLoadingEarlier] = useState(false);
   const [openToolGroups, setOpenToolGroups] = useState(() => new Set<string>());
   const [openToolCalls, setOpenToolCalls] = useState(() => new Set<string>());
   const [openProcesses, setOpenProcesses] = useState(() => new Set<string>());
@@ -282,6 +298,28 @@ export function MessageList({
     messages, pinnedHeadCount + skippedMessageCount, pinnedHeadCount, timelineSessionId,
   );
   const hiddenMessageCount = firstVisibleMessageIndex - pinnedHeadCount;
+  const hasEarlierHistory = hiddenMessageCount > 0 || (hasMoreEarlier && !!onNeedEarlier);
+  const hasTimelineContent = messages.length > 0 || hasEarlierHistory;
+  const canScrollTimeline = useCallback(() => {
+    const el = containerRef.current;
+    if (!el?.clientHeight) return undefined;
+    // A history control can itself create overflow in an otherwise short list.
+    const controlHeight = historyControlRef.current?.offsetHeight ?? 0;
+    return el.scrollHeight - el.clientHeight - controlHeight > 1;
+  }, []);
+
+  useLayoutEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const measure = () => setTimelineScrollable(canScrollTimeline());
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    if (contentRef.current) observer.observe(contentRef.current);
+    return () => observer.disconnect();
+  }, [canScrollTimeline, hasTimelineContent]);
+
   const { rows: timelineRows, hasLiveProcess } = useMemo(() => projectChatTimeline([
     ...messages.slice(0, pinnedHeadCount),
     ...messages.slice(firstVisibleMessageIndex),
@@ -294,9 +332,10 @@ export function MessageList({
   const shareInfo = useMemo(() => shareToken && jobId ? { shareToken, jobId } : null, [jobId, shareToken]);
 
   const scrollToBottom = useCallback(() => {
-    if (containerRef.current) {
-      containerRef.current.scrollTop = containerRef.current.scrollHeight;
-    }
+    const el = containerRef.current;
+    if (!el) return;
+    el.scrollTop = el.scrollHeight;
+    lastScrollTopRef.current = el.scrollTop;
   }, []);
 
   /**
@@ -326,6 +365,12 @@ export function MessageList({
   const beginBrowsing = useCallback(() => {
     if (userScrolledUpRef.current) return;
     userScrolledUpRef.current = true;
+    const request = earlierPageRequestRef.current;
+    if (request?.automatic) {
+      request.controller.abort();
+      earlierPageRequestRef.current = null;
+      setLoadingEarlier(false);
+    }
     if (fixedSkip !== hiddenMessageCount) {
       setTimelineWindow({ contextKey: scrollContextKey, skippedMessageCount: hiddenMessageCount });
     }
@@ -406,52 +451,53 @@ export function MessageList({
     onTimelineViewChange?.({ browsing: timelineBrowsing, hasPending: timelineHasPending });
   }, [onTimelineViewChange, timelineBrowsing, timelineHasPending]);
 
-  // The message one page below the top of what is loaded. Reaching it means the
-  // user has scrolled into the topmost loaded page and the next one should be
-  // fetched NOW — waiting until they hit the very top makes them stall there on
-  // every page. Null when less than a page is loaded above the newest one:
-  // there is nothing to measure against, so any upward scroll is the signal.
-  const earlierBufferSentinelId = messages.length - pinnedHeadCount > EARLIER_PAGE_SIZE
-    ? messages[pinnedHeadCount + EARLIER_PAGE_SIZE].id
-    : null;
-  const hasScrolledIntoTopLoadedPage = useCallback((el: HTMLElement) => {
-    if (!earlierBufferSentinelId) return true;
-    const sentinel = findMessageElement(el, earlierBufferSentinelId);
-    if (!sentinel) return false;
-    return sentinel.getBoundingClientRect().top <= el.getBoundingClientRect().bottom;
-  }, [earlierBufferSentinelId]);
-
-  const loadEarlierMessages = useCallback(() => {
+  const loadEarlierMessages = useCallback((automatically = false) => {
     const el = containerRef.current;
-    if (!el || pendingPrependAnchorRef.current || earlierPageRequestRef.current) return;
+    if (!el || !hasEarlierHistory || pendingPrependAnchorRef.current || earlierPageRequestRef.current) return;
+    if (automatically) setAutomaticHistoryPages((count) => count + 1);
 
-    const element = firstMessageElement(el);
-    const anchor: PrependAnchor = {
+    const element = automatically ? null : firstMessageElement(el);
+    const anchor: PrependAnchor | null = automatically ? null : {
       element,
       messageId: element?.dataset.messageId ?? element?.dataset.timelineAnchor,
-      top: element?.getBoundingClientRect().top ?? 0,
+      top: element ? element.getBoundingClientRect().top - el.getBoundingClientRect().top : 0,
       scrollHeight: el.scrollHeight,
       scrollTop: el.scrollTop,
     };
-    const nextSkip = Math.max(0, hiddenMessageCount - EARLIER_PAGE_SIZE);
-    if (hiddenMessageCount > 0) {
-      pendingPrependAnchorRef.current = anchor;
-      setTimelineWindow({ contextKey: scrollContextKey, skippedMessageCount: nextSkip });
-    }
 
-    if (nextSkip !== 0 || !hasMoreEarlier || !onNeedEarlier) return;
-    earlierPageRequestRef.current = { anchor };
-    const request = earlierPageRequestRef.current;
+    // Reveal whole turns already in memory before spending the network budget.
+    let remainingTurns = automatically ? 1 : EARLIER_TURN_COUNT;
+    let nextIndex = firstVisibleMessageIndex;
+    while (nextIndex > pinnedHeadCount && remainingTurns > 0) {
+      nextIndex--;
+      if (messages[nextIndex].role === MessageRoleEnum.USER) remainingTurns--;
+    }
+    const nextSkip = nextIndex - pinnedHeadCount;
+    const revealHistory = (restoreAnchor: PrependAnchor | null) => {
+      pendingPrependAnchorRef.current = restoreAnchor;
+      setTimelineWindow({ contextKey: scrollContextKey, skippedMessageCount: nextSkip });
+    };
+
+    if (remainingTurns === 0 || !hasMoreEarlier || !onNeedEarlier) {
+      if (nextSkip < hiddenMessageCount) revealHistory(anchor);
+      return;
+    }
+    const request = { anchor, automatic: automatically, controller: new AbortController() };
+    earlierPageRequestRef.current = request;
+    setLoadingEarlier(true);
     const finish = (loadedCount: number) => {
       if (earlierPageRequestRef.current !== request) return;
       earlierPageRequestRef.current = null;
-      if (loadedCount > 0) {
-        pendingPrependAnchorRef.current = request.anchor;
-        setTimelineWindow({ contextKey: scrollContextKey, skippedMessageCount: 0 });
-      }
+      setLoadingEarlier(false);
+      if (loadedCount > 0 || nextSkip < hiddenMessageCount) revealHistory(request.anchor);
     };
-    void onNeedEarlier().then(finish, () => finish(0));
-  }, [hasMoreEarlier, hiddenMessageCount, onNeedEarlier, scrollContextKey]);
+    void onNeedEarlier(remainingTurns, automatically ? 1 : undefined, request.controller.signal).then(finish, () => {
+      if (automatically && earlierPageRequestRef.current === request) {
+        setAutomaticHistoryPages(AUTOMATIC_HISTORY_PAGE_LIMIT);
+      }
+      finish(0);
+    });
+  }, [firstVisibleMessageIndex, hasEarlierHistory, hasMoreEarlier, hiddenMessageCount, messages, onNeedEarlier, pinnedHeadCount, scrollContextKey]);
 
   // Restore the viewport after prepending a page. Prefer the first existing
   // message as a real DOM anchor because message heights are variable; fall
@@ -466,10 +512,11 @@ export function MessageList({
         ? pending.element
         : pending.messageId && findMessageElement(el, pending.messageId);
       if (element) {
-        el.scrollTop += element.getBoundingClientRect().top - pending.top;
+        el.scrollTop += element.getBoundingClientRect().top - el.getBoundingClientRect().top - pending.top;
       } else {
         el.scrollTop = pending.scrollTop + el.scrollHeight - pending.scrollHeight;
       }
+      lastScrollTopRef.current = el.scrollTop;
       pendingPrependAnchorRef.current = null;
     }
   }, [timelineWindow]);
@@ -478,41 +525,33 @@ export function MessageList({
   const handleScroll = useCallback((event: UIEvent<HTMLDivElement>) => {
     const el = event.currentTarget;
     const { scrollTop, scrollHeight, clientHeight } = el;
-    const nearBottom = scrollHeight - scrollTop - clientHeight < 80;
-    const nearTop = scrollTop <= TOP_LOAD_THRESHOLD_PX;
-
-    // Bottom is checked first on purpose: on a list only slightly taller than
-    // the viewport both ends are "near", and treating that as browsing latches
-    // userScrolledUp for good — follow-the-bottom then stays off and every new
-    // message (including the one the user just sent) lands below the fold.
-    if (nearBottom) {
-      if (userScrolledUpRef.current) markFollowing();
-      return;
+    const movedUp = scrollTop < lastScrollTopRef.current;
+    lastScrollTopRef.current = scrollTop;
+    const anchor = earlierPageRequestRef.current?.anchor;
+    if (anchor && anchor.scrollTop !== scrollTop) {
+      anchor.top += anchor.scrollTop - scrollTop;
+      anchor.scrollTop = scrollTop;
     }
-
-    // Latch browsing even when followBottom is false (Graph viewing a
-    // pre-latest session): that timeline is frozen, but the user scrolling
-    // away from its bottom still deserves the "回到底部" affordance. The
-    // flag is harmless there — auto-scroll is gated on followBottom anyway —
-    // and the grant-back effect below clears it when the license returns.
-    beginBrowsing();
-    if ((nearTop || hasScrolledIntoTopLoadedPage(el)) && (hiddenMessageCount > 0 || hasMoreEarlier)) {
+    const scrollRange = scrollHeight - clientHeight;
+    if (scrollRange <= 1) return;
+    if (movedUp && hasEarlierHistory && scrollTop <= Math.min(TOP_LOAD_THRESHOLD_PX, scrollRange / 2)) {
+      beginBrowsing();
       loadEarlierMessages();
+    } else if (scrollRange - scrollTop <= Math.min(80, scrollRange / 2)) {
+      if (userScrolledUpRef.current) markFollowing();
+    } else if (movedUp) {
+      beginBrowsing();
     }
-  }, [beginBrowsing, hasMoreEarlier, hasScrolledIntoTopLoadedPage, hiddenMessageCount, loadEarlierMessages, markFollowing]);
+  }, [beginBrowsing, hasEarlierHistory, loadEarlierMessages, markFollowing]);
 
-  // Prime the conversation to two pages. The first paint deliberately renders
-  // one page only, but a single page leaves nothing above the viewport to
-  // measure against, so "fetch the next page before the user reaches the top"
-  // cannot work on the first scroll up. Runs once per conversation, after the
-  // first paint, and consumes the page the hook already prefetched — so it adds
-  // no request, only makes the buffer visible.
-  const primedContextRef = useRef<string | undefined>(undefined);
   useEffect(() => {
-    if (primedContextRef.current === scrollContextKey || messages.length === 0) return;
-    primedContextRef.current = scrollContextKey;
-    if (hasMoreEarlier || hiddenMessageCount > 0) loadEarlierMessages();
-  }, [hasMoreEarlier, hiddenMessageCount, loadEarlierMessages, messages.length, scrollContextKey]);
+    if (timelineScrollable !== false || !hasEarlierHistory || automaticHistoryPages >= AUTOMATIC_HISTORY_PAGE_LIMIT
+      || loadingEarlier || userScrolledUpRef.current) return;
+    if (canScrollTimeline() === false) loadEarlierMessages(true);
+  }, [automaticHistoryPages, canScrollTimeline, hasEarlierHistory, loadingEarlier, loadEarlierMessages, timelineScrollable]);
+
+  const showEarlierControl = hasEarlierHistory && (timelineScrollable === true || timelineBrowsing
+    || (automaticHistoryPages >= AUTOMATIC_HISTORY_PAGE_LIMIT && !loadingEarlier));
 
   // When switching jobs/sessions, always land at the bottom once so the latest
   // content in that context is visible immediately.
@@ -523,7 +562,10 @@ export function MessageList({
     browsingFingerprintRef.current = null;
     hasPendingNewMessagesRef.current = false;
     pendingPrependAnchorRef.current = null;
+    earlierPageRequestRef.current?.controller.abort();
     earlierPageRequestRef.current = null;
+    setAutomaticHistoryPages(0);
+    setLoadingEarlier(false);
     pendingJumpRef.current = null;
     setOpenToolGroups(new Set());
     setOpenToolCalls(new Set());
@@ -547,7 +589,7 @@ export function MessageList({
     if (followBottom && !userScrolledUpRef.current) {
       scrollToBottom();
     }
-  }, [followBottom, messages, scrollToBottom]);
+  }, [followBottom, scrollToBottom, timelineRows]);
 
   // `followBottom=false` (Graph viewing a pre-latest session) freezes the
   // timeline: the auto-scroll effect above skips it, and the user may have
@@ -570,7 +612,14 @@ export function MessageList({
       data-loading={isLoading ? 'true' : 'false'}
       onScroll={handleScroll}
     >
-      {messages.length === 0 ? (
+      {showEarlierControl && (
+        <div className="message-history-loader" ref={historyControlRef} data-testid="message-history-loader">
+          <button type="button" disabled={loadingEarlier} onClick={() => { beginBrowsing(); loadEarlierMessages(); }}>
+            {loadingEarlier ? t('chat.loadingEarlierMessages') : t('chat.loadEarlierMessages')}
+          </button>
+        </div>
+      )}
+      {!hasTimelineContent ? (
         <div className="empty-state" data-testid="message-list-empty">
           <WelcomeHero
             onSuggestionClick={onSendMessage}
@@ -578,28 +627,28 @@ export function MessageList({
           />
         </div>
       ) : (
-        <>
-          {(hiddenMessageCount > 0 || hasMoreEarlier) && (
-            <div
-              className="message-history-loader"
-              data-testid="message-history-loader"
-            >
-              <button type="button" onClick={() => { beginBrowsing(); loadEarlierMessages(); }}>{t('chat.loadEarlierMessages')}</button>
-            </div>
-          )}
+        <div className="message-list-content" ref={contentRef}>
           {timelineRows.map((row) => {
             if ('replyProvider' in row) {
               const resolved = resolveAIProviderForSession?.(row.replyProvider.sessionId);
               const displayName = resolved?.displayName ?? aiProviderDisplayName;
               return (
                 <div className="assistant-reply-provider" key={'provider:' + row.replyProvider.id}>
-                  <AIProviderIdentityIcon
-                    iconUrl={resolved?.iconUrl ?? aiProviderIconUrl}
-                    displayName={displayName}
-                    shareInfo={shareInfo}
-                    className="assistant-bubble-icon-img"
-                  />
-                  <span>{displayName || t('chat.assistant')}</span>
+                  {agent ? (
+                    <AgentAvatar name={agent.name} avatarUrl={agent.avatarUrl} color={agent.color} size={22} />
+                  ) : (
+                    <AIProviderIdentityIcon
+                      iconUrl={resolved?.iconUrl ?? aiProviderIconUrl}
+                      displayName={displayName}
+                      shareInfo={shareInfo}
+                      className="assistant-bubble-icon-img"
+                    />
+                  )}
+                  <span>{[
+                    agent?.name,
+                    displayName || t('chat.assistant'),
+                    agent ? resolved?.modelId : undefined,
+                  ].filter(Boolean).join(' · ')}</span>
                 </div>
               );
             }
@@ -690,7 +739,7 @@ export function MessageList({
               <span>{loadingLabel ?? 'AI 正在思考...'}</span>
             </div>
           )}
-        </>
+        </div>
       )}
     </div>
   );

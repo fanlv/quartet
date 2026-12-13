@@ -79,9 +79,13 @@ enum QuartetTheme {
     }
 
     static func workspaceTint(_ workspace: WorkspaceSummary) -> Color {
-        guard let configuredColor = workspace.color,
+        workspaceTint(workspace.id, color: workspace.color)
+    }
+
+    static func workspaceTint(_ id: String, color configured: String?) -> Color {
+        guard let configuredColor = configured,
               let color = color(hex: configuredColor) else {
-            return workspaceTint(workspace.id)
+            return workspaceTint(id)
         }
         return color
     }

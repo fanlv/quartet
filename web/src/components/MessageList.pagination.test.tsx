@@ -1,7 +1,7 @@
-import { render, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import { useCallback, useState } from 'react'
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { MessageList } from './MessageList'
 import { MessageRoleEnum, MessageStatusEnum, type Message } from '../types'
 
@@ -22,8 +22,8 @@ function record(index: number): Message {
  * page and reports how many records it added.
  *
  * `newestPageSize` is deliberately larger than the render window. That is the
- * real shape of a newest page — the server extends the page start backwards
- * through an assistant/tool block so a round is never split — and it is what
+ * real shape of a newest page because it can include a tool block or expand
+ * into more display records. This is what
  * leaves records loaded but not yet rendered above the window.
  */
 function PagedTranscript({
@@ -39,20 +39,15 @@ function PagedTranscript({
   )
 
   const onNeedEarlier = useCallback(async () => {
-    let added = 0
-    setOldestLoaded((current) => {
-      const nextOldest = Math.max(0, current - PAGE_SIZE)
-      added = current - nextOldest
-      if (added > 0) {
-        setMessages((prev) => [
-          ...Array.from({ length: added }, (_, i) => record(nextOldest + i)),
-          ...prev,
-        ])
-      }
-      return nextOldest
-    })
+    const nextOldest = Math.max(0, oldestLoaded - PAGE_SIZE)
+    const added = oldestLoaded - nextOldest
+    setOldestLoaded(nextOldest)
+    setMessages((prev) => [
+      ...Array.from({ length: added }, (_, i) => record(nextOldest + i)),
+      ...prev,
+    ])
     return added
-  }, [])
+  }, [oldestLoaded])
 
   return (
     <MessageList
@@ -71,17 +66,22 @@ function renderedIds(container: HTMLElement): string[] {
 }
 
 describe('MessageList backwards pagination window', () => {
-  it('buffers a second page after the first paint instead of waiting for the user to hit the top', async () => {
-    const { container } = render(<PagedTranscript newestPageSize={PAGE_SIZE} totalRecords={400} />)
-
-    await waitFor(() => {
-      expect(renderedIds(container).length).toBeGreaterThan(PAGE_SIZE)
+  beforeEach(() => {
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(400)
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return Math.max(400, this.querySelectorAll('[data-message-id]').length * 40)
     })
-    // Two pages loaded, and every loaded record is rendered - a record parked
-    // above the window is invisible and cannot anchor the next fetch.
-    const ids = renderedIds(container)
-    expect(ids).toHaveLength(PAGE_SIZE * 2)
-    expect(ids[0]).toBe('rec-240')
+  })
+
+  it('keeps the newest page on screen until the user views earlier messages', async () => {
+    const { container } = render(<PagedTranscript newestPageSize={PAGE_SIZE} totalRecords={400} />)
+    expect(renderedIds(container)).toHaveLength(PAGE_SIZE)
+
+    fireEvent.click(screen.getByRole('button', { name: 'View earlier messages' }))
+    await waitFor(() => {
+      expect(renderedIds(container)).toHaveLength(PAGE_SIZE * 2)
+    })
+    expect(renderedIds(container)[0]).toBe('rec-240')
   })
 
   it('never leaves a prepended page parked above the render window', async () => {
@@ -91,9 +91,7 @@ describe('MessageList backwards pagination window', () => {
     // the top of the transcript the user was reading - silently un-rendered.
     const { container } = render(<PagedTranscript newestPageSize={83} totalRecords={163} />)
 
-    await waitFor(() => {
-      expect(renderedIds(container).length).toBeGreaterThan(83)
-    })
+    fireEvent.click(screen.getByRole('button', { name: 'View earlier messages' }))
     await waitFor(() => {
       expect(renderedIds(container)).toHaveLength(163)
     })

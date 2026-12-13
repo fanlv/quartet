@@ -14,6 +14,7 @@ import (
 	wechatlisten "github.com/fanlv/quartet/backend/pkg/messaging/wechat"
 	"github.com/fanlv/quartet/backend/pkg/messaging/wechat/ilink"
 	"github.com/fanlv/quartet/backend/repository"
+	"github.com/fanlv/quartet/backend/services/agent"
 	"github.com/fanlv/quartet/backend/services/aiprovider/acp"
 	"github.com/fanlv/quartet/backend/services/aiprovider/authentication"
 	"github.com/fanlv/quartet/backend/services/aiprovider/catalog"
@@ -132,6 +133,7 @@ type Handler struct {
 	userInputService         userinput.Service
 	transcriptStore          session.TranscriptStore
 	workspaceService         workspace.Service
+	agents                   *agent.Service
 	scheduleDefinitions      repository.ScheduleRepo
 	timers                   *schedule.TimerManager
 	usageStats               usagestats.Service
@@ -214,10 +216,24 @@ func newHandler(ctx context.Context, startupCheck bool) (*Handler, error) {
 		return nil, fmt.Errorf("initialize auth service: %w", err)
 	}
 
-	wss, err := workspace.NewService()
+	aiProviderCatalog, err := catalog.NewService()
 	if err != nil {
 		return nil, err
 	}
+	agents, err := agent.NewService(ctx, workspace.DefaultWorkdir(), func(ctx context.Context, id string) (string, error) {
+		provider, found, err := aiProviderCatalog.Resolve(ctx, id)
+		if err != nil {
+			return "", err
+		}
+		if !found {
+			return "", fmt.Errorf("unknown AI Provider %q", id)
+		}
+		return provider.AIProviderID, nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("initialize Agents: %w", err)
+	}
+	wss := workspace.NewAgentBackedService(agents)
 
 	// Trust each user-created workspace's workdir as an additional file-
 	// handler root. Without this, a workspace whose workdir sits outside
@@ -290,11 +306,6 @@ func newHandler(ctx context.Context, startupCheck bool) (*Handler, error) {
 		return nil, err
 	}
 
-	aiProviderCatalog, err := catalog.NewService()
-	if err != nil {
-		return nil, err
-	}
-
 	usageStats, err := usagestats.NewService(ctx, func(workspaceID string) string {
 		ws, ok := wss.Get(workspaceID)
 		if !ok || ws == nil {
@@ -330,6 +341,7 @@ func newHandler(ctx context.Context, startupCheck bool) (*Handler, error) {
 		userInputService:     userinput.NewService(),
 		transcriptStore:      session.NewTranscriptStore(),
 		workspaceService:     wss,
+		agents:               agents,
 		scheduleDefinitions:  scheduleDefinitions,
 		usageStats:           usageStats,
 		systemStats:          systemstats.NewService(ctx),

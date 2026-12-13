@@ -142,6 +142,7 @@ final class ChatViewModel: ObservableObject {
     @Published var serverQueue = MessageQueueSnapshot(jobId: "", version: 0, paused: false, pauseReason: nil, willContinue: false, active: nil, items: [])
     @Published var deletingQueueIDs: Set<String> = []
     @Published var title = ""
+    @Published private(set) var jobAgent: JobAgentIdentity?
     @Published private(set) var authoritativeTitleVersion = 0
     @Published var status = "pending"
     @Published var loading = true
@@ -351,6 +352,7 @@ final class ChatViewModel: ObservableObject {
         self.client = client
         jobID = route.summary.id
         isGraph = route.summary.mode == "graph"
+        jobAgent = nil
         title = route.summary.displayTitle
         status = route.summary.status
         preferredSessionID = route.targetSessionID
@@ -384,6 +386,7 @@ final class ChatViewModel: ObservableObject {
                 }
             }
             applyAuthoritativeTitle(detail.title)
+            jobAgent = detail.agent
             status = detail.status
             applyInteractiveAccumulatedDuration(detail.totalTurnDurationMs)
             runStartedAt = detail.status == "running" ? detail.startedAt : nil
@@ -465,6 +468,7 @@ final class ChatViewModel: ObservableObject {
         jobID = route.summary.id
         isGraph = route.summary.mode == "graph"
         graphRunLive = isGraph && ["pending", "running", "stepStopping", "sessionStopping"].contains(route.summary.status)
+        jobAgent = nil
         title = route.summary.displayTitle
         status = route.summary.status
         sessionID = "session-preview"
@@ -704,7 +708,7 @@ final class ChatViewModel: ObservableObject {
         let response = try await client.sessionMessages(id: sessionID, limit: Self.historyPageSize)
         let aiProviderInfo = await resolveAIProviderDisplayInfo(for: response)
         applySessionMetadata(response, aiProviderInfo: aiProviderInfo)
-        let historyMessages = convertHistoryMessages(response.messages, aiProviderInfo: aiProviderInfo)
+        let historyMessages = convertHistoryMessages(response.messages, aiProviderInfo: aiProviderInfo, modelID: response.modelId)
         // 上面有 await，缓冲里可能又攒了新 delta；紧贴写入点 flush，别让它们在替换之后才落地。
         flushPendingDeltas()
         applyNewestHistoryPage(historyMessages, sessionID: sessionID)
@@ -737,7 +741,7 @@ final class ChatViewModel: ObservableObject {
         }
         let response = try await client.sessionMessages(id: currentSessionID, limit: Self.historyPageSize)
         let aiProviderInfo = await resolveAIProviderDisplayInfo(for: response)
-        let combined = convertHistoryMessages(response.messages, aiProviderInfo: aiProviderInfo)
+        let combined = convertHistoryMessages(response.messages, aiProviderInfo: aiProviderInfo, modelID: response.modelId)
         applySessionMetadata(response, aiProviderInfo: aiProviderInfo)
         if !continuesSameSession {
             historyPageInfoBySession[currentSessionID] = response.page ?? MessagePageInfo(hasMoreBefore: false, beforeCursor: nil)
@@ -785,59 +789,72 @@ final class ChatViewModel: ObservableObject {
         historyWindowEstablished = true
     }
 
-    func loadEarlierMessages() async -> Int {
-        guard !Task.isCancelled else { return 0 }
+    func loadEarlierMessages(minimumTurns: Int, fillingViewport: Bool) async throws -> Int {
+        guard !Task.isCancelled, hasMoreEarlierMessages else { return 0 }
         let expectedGeneration = historyGeneration
-        var collected: [ChatMessage] = []
-        var collectedIDs: Set<String> = []
-        // 一页可能整页都是列表里已经有的记录（游标重叠、别的客户端并发写入）。这种页
-        // 拿回来等于什么都没加载，用户会觉得「上滑一次没反应」，所以继续往前取；上限
-        // 兜住任何「游标不推进」的异常，避免在这里空转。
-        var remainingAttempts = 8
-        while remainingAttempts > 0 {
-            remainingAttempts -= 1
-            if prefetchedHistoryPage == nil {
-                if let historyPrefetchTask {
-                    await historyPrefetchTask.value
-                } else {
-                    await ensureEarlierPagePrefetched()
+        let oldestIndex = oldestLoadedSessionIndex
+        guard historySessionIDs.indices.contains(oldestIndex) else { return 0 }
+        let oldestSessionID = historySessionIDs[oldestIndex]
+        let beforeCursor = historyPageInfoBySession[oldestSessionID]?.beforeCursor
+        if let historyPrefetchTask { await historyPrefetchTask.value }
+        guard !Task.isCancelled, historyGeneration == expectedGeneration else { return 0 }
+
+        let pageLimit = fillingViewport ? 1 : 8
+        var pages: [PrefetchedHistoryPage] = []
+        var knownIDs = Set(messages.lazy.filter { !$0.isRoundHeadPinned }.map(\.id))
+        var turns = 0
+        var failed = false
+        do {
+            var next = prefetchedHistoryPage
+            var index = oldestIndex
+            var pageInfo = historyPageInfoBySession[oldestSessionID]
+            while pages.count < pageLimit {
+                if next == nil {
+                    next = try await fetchEarlierPage(generation: expectedGeneration, from: index, after: pageInfo)
                 }
+                guard !Task.isCancelled, historyGeneration == expectedGeneration else { return 0 }
+                guard let page = next else { break }
+                pages.append(page)
+                for message in page.messages where knownIDs.insert(message.id).inserted {
+                    if message.kind == .user { turns += 1 }
+                }
+                if turns >= minimumTurns || (!page.page.hasMoreBefore && page.sessionIndex == 0) { break }
+                index = page.sessionIndex
+                pageInfo = page.page
+                next = nil
             }
-            guard !Task.isCancelled else { return 0 }
-            guard let prefetched = prefetchedHistoryPage else { break }
-            guard historyGeneration == expectedGeneration else { return 0 }
-            prefetchedHistoryPage = nil
-            historyPageInfoBySession[prefetched.sessionID] = prefetched.page
-            oldestLoadedSessionIndex = prefetched.sessionIndex
-            updateHasMoreEarlierMessages()
-            // 轮首占位是「窗口之上那条记录」的替身，页把真实记录带回来时它才算被顶掉，
-            // 所以它不能让那条真实记录看起来像重复的——判断新增时要排除它。
-            let pinnedIDs = Set(messages.filter(\.isRoundHeadPinned).map(\.id))
-            let known = Set(messages.map(\.id)).subtracting(pinnedIDs).union(collectedIDs)
-            let broughtNewRecords = prefetched.messages.contains { !known.contains($0.id) }
-            // 每一轮取到的页都比上一轮更老，所以要插在前面：`collected` 必须保持时间升序，
-            // prepend 才会把它按正确顺序接到列表头部。
-            collected.insert(contentsOf: prefetched.messages, at: 0)
-            collectedIDs.formUnion(prefetched.messages.map(\.id))
-            if broughtNewRecords || !hasMoreEarlierMessages { break }
+        } catch {
+            guard !Task.isCancelled, historyGeneration == expectedGeneration else { return 0 }
+            errorDetail = errorText(error)
+            if pages.isEmpty { throw error }
+            failed = true
         }
-        guard !Task.isCancelled else { return 0 }
+
+        // Commit the fetched prefix and its cursor together. A cancelled request
+        // must leave the previous cursor available to the next reader.
+        guard !Task.isCancelled, historyGeneration == expectedGeneration,
+              oldestIndex == oldestLoadedSessionIndex,
+              beforeCursor == historyPageInfoBySession[oldestSessionID]?.beforeCursor,
+              let oldest = pages.last else { return 0 }
+        prefetchedHistoryPage = nil
+        for page in pages { historyPageInfoBySession[page.sessionID] = page.page }
+        oldestLoadedSessionIndex = oldest.sessionIndex
+        updateHasMoreEarlierMessages()
+
+        let collected = pages.reversed().flatMap(\.messages)
+        flushPendingDeltas()
         let pinnedIDs = Set(messages.filter(\.isRoundHeadPinned).map(\.id))
-        let existingIDs = Set(messages.map(\.id)).subtracting(pinnedIDs)
-        // 跨页也要去重：连着取了几页时两页可能有交集，重复的 id 进到列表里会让
-        // 渲染层拿到两条同 id 的记录。
-        var seenIDs = existingIDs
+        var seenIDs = Set(messages.map(\.id)).subtracting(pinnedIDs)
         var uniqueEarlier: [ChatMessage] = []
         for message in collected where !seenIDs.contains(message.id) {
             seenIDs.insert(message.id)
             uniqueEarlier.append(message)
         }
-        if !uniqueEarlier.isEmpty || !pinnedIDs.isEmpty {
-            flushPendingDeltas()
+        if !uniqueEarlier.isEmpty {
+            let collectedIDs = Set(uniqueEarlier.map(\.id))
             messages = Self.prependEarlierPage(uniqueEarlier, into: messages, pageIDs: collectedIDs)
-            bumpScrollAnchor()
         }
-        preloadEarlierMessages()
+        if !failed { preloadEarlierMessages() }
         return uniqueEarlier.count
     }
 
@@ -863,29 +880,18 @@ final class ChatViewModel: ObservableObject {
         return pinned + earlier + body
     }
 
-    private func fetchEarlierPage(generation: UInt64) async throws -> PrefetchedHistoryPage? {
+    private func fetchEarlierPage(
+        generation: UInt64, from oldestIndex: Int, after pageInfo: MessagePageInfo?
+    ) async throws -> PrefetchedHistoryPage? {
         guard let client else { return nil }
-        guard oldestLoadedSessionIndex >= 0, oldestLoadedSessionIndex < historySessionIDs.count else {
-            hasMoreEarlierMessages = false
-            return nil
-        }
-
-        var index = oldestLoadedSessionIndex
-        var currentSessionID = historySessionIDs[index]
-        var pageInfo = historyPageInfoBySession[currentSessionID]
-        if pageInfo?.hasMoreBefore != true || pageInfo?.beforeCursor == nil {
-            guard index > 0 else {
-                hasMoreEarlierMessages = false
-                return nil
-            }
-            index -= 1
-            currentSessionID = historySessionIDs[index]
-            pageInfo = nil
-        }
+        let beforeCursor = pageInfo?.hasMoreBefore == true ? pageInfo?.beforeCursor : nil
+        let index = beforeCursor != nil ? oldestIndex : oldestIndex - 1
+        guard historySessionIDs.indices.contains(index) else { return nil }
+        let currentSessionID = historySessionIDs[index]
 
         let response = try await client.sessionMessages(
             id: currentSessionID,
-            beforeCursor: pageInfo?.beforeCursor,
+            beforeCursor: beforeCursor,
             limit: Self.historyPageSize
         )
         guard historyGeneration == generation, historySessionIDs.indices.contains(index),
@@ -896,9 +902,15 @@ final class ChatViewModel: ObservableObject {
         let earlier = convertHistoryMessages(
             response.messages,
             idPrefix: isNewestInteractiveSession || isGraph ? nil : currentSessionID,
-            aiProviderInfo: aiProviderInfo
+            aiProviderInfo: aiProviderInfo,
+            modelID: response.modelId
         )
-        let nextPage = response.page ?? MessagePageInfo(hasMoreBefore: false, beforeCursor: nil)
+        let nextPage = if let page = response.page, page.hasMoreBefore,
+                          let cursor = page.beforeCursor, !cursor.isEmpty, cursor != beforeCursor {
+            page
+        } else {
+            MessagePageInfo(hasMoreBefore: false, beforeCursor: nil)
+        }
         return PrefetchedHistoryPage(
             sessionID: currentSessionID, sessionIndex: index, messages: earlier, page: nextPage
         )
@@ -906,12 +918,14 @@ final class ChatViewModel: ObservableObject {
 
     private func ensureEarlierPagePrefetched() async {
         guard prefetchedHistoryPage == nil, hasMoreEarlierMessages else { return }
+        let index = oldestLoadedSessionIndex
+        guard historySessionIDs.indices.contains(index) else { return }
         let generation = historyGeneration
+        let pageInfo = historyPageInfoBySession[historySessionIDs[index]]
         do {
-            let page = try await fetchEarlierPage(generation: generation)
+            let page = try await fetchEarlierPage(generation: generation, from: index, after: pageInfo)
             if historyGeneration == generation {
                 prefetchedHistoryPage = page
-                if page != nil { hasMoreEarlierMessages = true }
             }
         } catch {
             if historyGeneration == generation { errorDetail = errorText(error) }
@@ -956,7 +970,8 @@ final class ChatViewModel: ObservableObject {
     private func convertHistoryMessages(
         _ history: [HistoryMessage],
         idPrefix: String? = nil,
-        aiProviderInfo: AIProviderDisplayInfo? = nil
+        aiProviderInfo: AIProviderDisplayInfo?,
+        modelID: String
     ) -> [ChatMessage] {
         func scopedID(_ id: String) -> String {
             idPrefix.map { "\($0):\(id)" } ?? id
@@ -1042,6 +1057,7 @@ final class ChatViewModel: ObservableObject {
         for index in converted.indices where converted[index].kind != .user && converted[index].kind != .system {
             converted[index].aiProviderDisplayName = resolvedAIProviderName(aiProviderInfo)
             converted[index].aiProviderIconUrl = displayValue(aiProviderInfo?.iconUrl)
+            converted[index].replyModelID = displayValue(modelID)
         }
         return converted
     }
@@ -1428,6 +1444,7 @@ final class ChatViewModel: ObservableObject {
             catch { errorDetail = errorText(error) }
         }
         applyAuthoritativeTitle(snapshot.title)
+        jobAgent = snapshot.agent
         status = snapshot.status
         applyInteractiveAccumulatedDuration(snapshot.totalTurnDurationMs)
         runStartedAt = snapshot.status == "running" ? snapshot.startedAt : nil
@@ -1959,7 +1976,10 @@ final class ChatViewModel: ObservableObject {
             detail: detail,
             isFinished: finished,
             isFailed: failed,
-            timestamp: timestamp
+            timestamp: timestamp,
+            aiProviderDisplayName: kind == .assistant || kind == .thought ? aiProviderDisplayLabel : nil,
+            aiProviderIconUrl: kind == .assistant || kind == .thought ? aiProviderDisplayIconUrl : nil,
+            replyModelID: kind == .assistant || kind == .thought ? modelIDForDisplay : nil
         ))
         bumpScrollAnchor()
     }
@@ -1980,7 +2000,10 @@ final class ChatViewModel: ObservableObject {
                 detail: nil,
                 isFinished: false,
                 isFailed: false,
-                timestamp: timestamp
+                timestamp: timestamp,
+                aiProviderDisplayName: kind == .assistant || kind == .thought ? aiProviderDisplayLabel : nil,
+                aiProviderIconUrl: kind == .assistant || kind == .thought ? aiProviderDisplayIconUrl : nil,
+                replyModelID: kind == .assistant || kind == .thought ? modelIDForDisplay : nil
             ))
         }
     }

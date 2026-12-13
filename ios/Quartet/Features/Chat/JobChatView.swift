@@ -42,7 +42,9 @@ private enum ChatTimelineMode: Equatable {
 private enum ChatTimelineWindow {
     /// 默认非懒加载窗口有明确上限，避免长会话首次创建几百个 Markdown 视图。
     static let initialMessageCount = 80
-    static let earlierPageSize = 80
+    static let earlierTurnCount = 4
+    static let automaticPageLimit = 8
+    static let earlierControlHeight: CGFloat = 44
     /// 顶部翻页哨兵只负责可见性检测，保持固定的 1pt 高度，不把首条消息下推。
     /// 加载指示器放在 ScrollView 浮层中，状态切换不改变内容高度。
     static let earlierSentinelHeight: CGFloat = 1
@@ -82,6 +84,8 @@ struct JobChatView<HomeActions: View>: View {
     @State private var userIsScrollingTimeline = false
     @State private var timelineTopIsVisible = false
     @State private var timelineBottomIsVisible = true
+    @State private var timelineScrollable: Bool?
+    @State private var automaticHistoryPages = 0
     /// 渲染窗口的起点：body 开头要跳过多少条更早历史。
     ///
     /// 首次打开时从最新一页开始。浏览历史后，保留已展开的起点，流式追加和回到底部
@@ -361,6 +365,19 @@ struct JobChatView<HomeActions: View>: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 8)
             }
+            if let agent = chat.jobAgent {
+                HStack(spacing: 6) {
+                    AgentAvatarView(name: agent.name, url: agent.avatarUrl, tint: QuartetTheme.workspaceTint(agent.id, color: agent.color), size: 24)
+                    Text(agent.name).lineLimit(1)
+                    if agent.deleted == true { Text("已删除") }
+                }
+                .font(.chat(.detail, weight: .semibold))
+                .foregroundStyle(QuartetTheme.secondaryText)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 18)
+                .padding(.vertical, 5)
+                .accessibilityIdentifier("chat-agent-identity")
+            }
             messageList
             composer.tracksChatComposerVisibility()
         }
@@ -457,6 +474,22 @@ struct JobChatView<HomeActions: View>: View {
         return max(0, fixed)
     }
 
+    private var hasEarlierTimelineHistory: Bool {
+        hiddenTimelineMessageCount > 0 || chat.hasMoreEarlierMessages
+    }
+
+    private var showEarlierHistoryControl: Bool {
+        hasEarlierTimelineHistory && (timelineScrollable == true || !timelineMode.isFollowing
+            || (automaticHistoryPages >= ChatTimelineWindow.automaticPageLimit && !earlierPageLoadInFlight))
+    }
+
+    private var automaticHistoryStep: Int? {
+        guard timelineScrollable == false, timelineMode.isFollowing, !chat.loading,
+              hasEarlierTimelineHistory, !earlierPageLoadInFlight,
+              automaticHistoryPages < ChatTimelineWindow.automaticPageLimit else { return nil }
+        return automaticHistoryPages
+    }
+
     private var timelineHasPendingUpdates: Bool {
         guard let anchor = timelineMode.browsingAnchor else { return false }
         return anchor != chat.scrollAnchor
@@ -464,6 +497,7 @@ struct JobChatView<HomeActions: View>: View {
 
     private func beginTimelineBrowsing() {
         guard timelineMode.isFollowing else { return }
+        cancelEarlierPageLoad()
         // 首次浏览时固定起点，以便后续在浏览和跟随之间切换时继续使用同一窗口。
         hiddenEarlierMessageCount = hiddenTimelineMessageCount
         timelineMode = .browsing(anchor: chat.scrollAnchor)
@@ -478,9 +512,7 @@ struct JobChatView<HomeActions: View>: View {
 
     /// 回到跟随最新时保留已展开的历史，并撤销还没完成的历史定位。
     private func enterTimelineFollow() {
-        guard !timelineMode.isFollowing
-            || earlierPageLoadInFlight
-            || earlierPageTask != nil else { return }
+        guard !timelineMode.isFollowing else { return }
         cancelEarlierPageLoad()
         timelineMode = .following
     }
@@ -497,38 +529,49 @@ struct JobChatView<HomeActions: View>: View {
         pendingTimelineAnchorID = nil
     }
 
-    /// 取更早的历史。
-    ///
-    /// 只在用户已经滚到列表顶部（顶部哨兵可见）时触发，所以渲染列表的第一条消息就是
-    /// 视口顶部那条，用它当还原锚点是精确的——不必去猜视口里正显示着哪一条。这也是
-    /// 为什么这里不再提前一页取：提前取的话锚点就不在视口里，还原就成了盲对齐。
-    private func loadEarlierTimelineMessages() {
+    /// 列表填满前逐页补齐。在顶部翻页时，合并够一批对话轮后再恢复阅读位置。
+    private func loadEarlierTimelineMessages(automatically: Bool = false) {
         guard !earlierPageLoadInFlight, pendingTimelineAnchorID == nil else { return }
-        guard let anchorID = timelineMessages.first(where: { !$0.isRoundHeadPinned })?.id else { return }
-
-        // 已经加载进内存、只是被窗口挡住的那部分先揭示出来，这一步不用等网络。
+        guard hasEarlierTimelineHistory else { return }
+        let anchorID = automatically ? nil : timelineMessages.first(where: { !$0.isRoundHeadPinned })?.id
         let hidden = hiddenTimelineMessageCount
-        if hidden > 0 {
-            earlierPageLoadInFlight = true
-            hiddenEarlierMessageCount = skipToTurnStart(max(0, hidden - ChatTimelineWindow.earlierPageSize))
-            requestTimelineAnchorRestore(anchorID)
+        let pinnedCount = pinnedRoundHeadCount
+        var nextIndex = pinnedCount + hidden
+        var remainingTurns = automatically ? 1 : ChatTimelineWindow.earlierTurnCount
+        while nextIndex > pinnedCount, remainingTurns > 0 {
+            nextIndex -= 1
+            if chat.messages[nextIndex].kind == .user { remainingTurns -= 1 }
+        }
+        let nextSkip = nextIndex - pinnedCount
+        if automatically { automaticHistoryPages += 1 }
+
+        if remainingTurns == 0 || !chat.hasMoreEarlierMessages {
+            if nextSkip < hidden { revealEarlierHistory(skipping: nextSkip, anchorID: anchorID) }
             return
         }
 
-        guard chat.hasMoreEarlierMessages else { return }
         earlierPageLoadInFlight = true
         earlierPageTask = Task {
-            let loadedCount = await chat.loadEarlierMessages()
+            var loadedCount = 0
+            do {
+                loadedCount = try await chat.loadEarlierMessages(minimumTurns: remainingTurns, fillingViewport: automatically)
+            } catch {
+                if automatically, !Task.isCancelled { automaticHistoryPages = ChatTimelineWindow.automaticPageLimit }
+            }
             guard !Task.isCancelled else { return }
             earlierPageTask = nil
-            guard loadedCount > 0 else {
-                // 这一页拉回来全是已有内容（游标重叠）。窗口不动，闸门放开，
-                // 让用户下一次上滑接着往前取。
+            if loadedCount > 0 || nextSkip < hidden {
+                revealEarlierHistory(skipping: nextSkip, anchorID: anchorID)
+            } else {
                 earlierPageLoadInFlight = false
-                return
             }
-            // 窗口起点是「跳过多少条」，这里 hidden 已经是 0，prepend 进来的一页
-            // 自然全部落在渲染区内，不需要改窗口。
+        }
+    }
+
+    private func revealEarlierHistory(skipping count: Int, anchorID: String?) {
+        hiddenEarlierMessageCount = count
+        earlierPageLoadInFlight = anchorID != nil
+        if let anchorID {
             requestTimelineAnchorRestore(anchorID)
         }
     }
@@ -585,7 +628,7 @@ struct JobChatView<HomeActions: View>: View {
                         .frame(height: ChatTimelineWindow.earlierSentinelHeight)
                         .onScrollVisibilityChange { isVisible in
                             timelineTopIsVisible = isVisible
-                            guard isVisible, !timelineMode.isFollowing else { return }
+                            guard isVisible, userIsScrollingTimeline, timelineScrollable == true else { return }
                             loadEarlierTimelineMessages()
                         }
 
@@ -599,7 +642,7 @@ struct JobChatView<HomeActions: View>: View {
                             }
                             .padding(.top, 80)
                         }
-                        if hiddenTimelineMessageCount > 0 || chat.hasMoreEarlierMessages {
+                        if showEarlierHistoryControl {
                             Button {
                                 beginTimelineBrowsing()
                                 loadEarlierTimelineMessages()
@@ -607,7 +650,7 @@ struct JobChatView<HomeActions: View>: View {
                                 Text("查看更早消息".localizedForApp)
                                     .font(.chat(.detail))
                                     .foregroundStyle(QuartetTheme.secondaryText)
-                                    .frame(minHeight: 44)
+                                    .frame(height: ChatTimelineWindow.earlierControlHeight)
                                     .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
@@ -630,8 +673,13 @@ struct JobChatView<HomeActions: View>: View {
                                             )
                                             .equatable()
                                             .accessibilityIdentifier("chat-message-\(message.id)")
-                                        case .provider(_, let name, let iconUrl):
-                                            ChatReplyProvider(name: name ?? chat.aiProviderDisplayLabel, iconUrl: iconUrl ?? chat.aiProviderDisplayIconUrl)
+                                        case .provider(_, let name, let iconUrl, let modelID):
+                                            ChatReplyProvider(
+                                                name: name ?? chat.aiProviderDisplayLabel,
+                                                iconUrl: iconUrl ?? chat.aiProviderDisplayIconUrl,
+                                                agent: chat.jobAgent,
+                                                modelID: modelID ?? chat.modelIDForDisplay
+                                            )
                                         case .tools(let messages):
                                             ToolActivityGroup(messages: messages, openGroups: $openToolGroups, openCalls: $openToolCalls)
                                         case .process(let process, let expanded):
@@ -699,6 +747,13 @@ struct JobChatView<HomeActions: View>: View {
             // 浏览态交回默认行为（保持内容偏移），新内容不会把视口从阅读位置拽走。
             .defaultScrollAnchor(timelineMode.isFollowing ? .bottom : nil, for: .sizeChanges)
             .accessibilityIdentifier("chat-timeline")
+            .onScrollGeometryChange(for: Bool.self) { geometry in
+                let controlHeight = showEarlierHistoryControl ? ChatTimelineWindow.earlierControlHeight + rowSpacing : 0
+                let overflow = geometry.contentSize.height - geometry.containerSize.height
+                return overflow > controlHeight + 1
+            } action: { _, scrollable in
+                timelineScrollable = scrollable
+            }
             .overlay(alignment: .top) {
                 if earlierPageLoadInFlight {
                     ProgressView()
@@ -726,13 +781,22 @@ struct JobChatView<HomeActions: View>: View {
                 openReplyProcesses.removeAll()
                 openToolGroups.removeAll()
                 openToolCalls.removeAll()
+                automaticHistoryPages = 0
+                if route.summary.mode == "graph" {
+                    cancelEarlierPageLoad()
+                    hiddenEarlierMessageCount = nil
+                    timelineMode = .following
+                }
+            }
+            .onChange(of: automaticHistoryStep, initial: true) { _, step in
+                if step != nil { loadEarlierTimelineMessages(automatically: true) }
             }
             .simultaneousGesture(TapGesture().onEnded { composerFocused = false })
             .onScrollPhaseChange { oldPhase, newPhase in
                 let wasUserScrolling = oldPhase.isScrolling && oldPhase != .animating
                 let isUserScrolling = newPhase.isScrolling && newPhase != .animating
                 userIsScrollingTimeline = isUserScrolling
-                if isUserScrolling {
+                if isUserScrolling, timelineScrollable == true {
                     beginTimelineBrowsing()
                     // 可见性回调只在「变化」时触发，用户停在顶部再次起滑时不会重放，
                     // 所以这里按当前状态补一次。
@@ -756,6 +820,7 @@ struct JobChatView<HomeActions: View>: View {
                 cancelEarlierPageLoad()
                 timelineMode = .following
                 hiddenEarlierMessageCount = nil
+                automaticHistoryPages = 0
                 userIsScrollingTimeline = false
                 timelineTopIsVisible = false
                 timelineBottomIsVisible = true

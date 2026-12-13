@@ -83,6 +83,7 @@ type CreateJobRequest struct {
 	Mode            JobMode `json:"mode,omitempty"`
 	Workdir         string  `json:"workdir,omitempty"`
 	WorkspaceID     string  `json:"workspaceId"`
+	AgentID         string  `json:"agentId,omitempty"`
 }
 
 type JobMessageRequest struct {

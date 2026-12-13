@@ -55,7 +55,7 @@ const categoryDefs = [
     labelKey: 'settings.categories.workspace',
     icon: '🗂️',
     tabs: [
-      { key: 'workspace', labelKey: 'settings.tabs.workspace', anyPermissions: ['workspace.write'] },
+      { key: 'workspace', labelKey: 'settings.tabs.workspace', anyPermissions: ['config.read'] },
       { key: 'message-presets', labelKey: 'settings.tabs.messagePresets', anyPermissions: ['config.read', 'workspace.read'] },
       { key: 'skill', labelKey: 'settings.tabs.skill', anyPermissions: ['skills.read'] },
       { key: 'prompt', labelKey: 'settings.tabs.prompt', anyPermissions: ['config.write'] },

@@ -20,6 +20,11 @@ type Workspace struct {
 	CreatedAt         time.Time `json:"createdAt"`
 	UpdatedAt         time.Time `json:"updatedAt"`
 	Deleted           bool      `json:"deleted,omitempty"`
+
+	// Agent metadata is projected for consumers that still use workspace IDs.
+	Agent               bool   `json:"-"`
+	DefaultThoughtLevel string `json:"-"`
+	AvatarURL           string `json:"-"`
 }
 
 func NewWorkspace(title, description, workdir string) *Workspace {

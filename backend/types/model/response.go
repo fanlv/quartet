@@ -309,18 +309,21 @@ type DailyStatsEntry struct {
 }
 
 type WorkspaceInfo struct {
-	ID                string `json:"id"`
-	Version           uint64 `json:"version"`
-	Title             string `json:"title"`
-	Description       string `json:"description"`
-	Workdir           string `json:"workdir"`
-	DefaultAIProvider string `json:"defaultAIProvider"`
-	DefaultModel      string `json:"defaultModel"`
-	Color             string `json:"color,omitempty"`
-	Favorite          bool   `json:"favorite"`
-	SortOrder         int    `json:"sortOrder"`
-	CreatedAt         int64  `json:"createdAt"`
-	UpdatedAt         int64  `json:"updatedAt"`
+	ID                  string `json:"id"`
+	Version             uint64 `json:"version"`
+	Title               string `json:"title"`
+	Description         string `json:"description"`
+	Workdir             string `json:"workdir"`
+	DefaultAIProvider   string `json:"defaultAIProvider"`
+	DefaultModel        string `json:"defaultModel"`
+	Color               string `json:"color,omitempty"`
+	Favorite            bool   `json:"favorite"`
+	SortOrder           int    `json:"sortOrder"`
+	CreatedAt           int64  `json:"createdAt"`
+	UpdatedAt           int64  `json:"updatedAt"`
+	Agent               bool   `json:"agent,omitempty"`
+	DefaultThoughtLevel string `json:"defaultThoughtLevel,omitempty"`
+	AvatarURL           string `json:"avatarUrl,omitempty"`
 }
 
 type ListWorkspacesResponse struct {

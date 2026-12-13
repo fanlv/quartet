@@ -51,7 +51,8 @@ type stubSessionStore struct {
 	updateErr         error
 }
 
-func (s *stubSessionStore) Get(string) (*model.Session, bool) { return nil, false }
+func (s *stubSessionStore) Get(string) (*model.Session, bool)                   { return nil, false }
+func (s *stubSessionStore) UpdateAgentInstructionsSession(string, string) error { return nil }
 func (s *stubSessionStore) UpdateACPState(string, string, repository.MessagesFingerprint) error {
 	return nil
 }

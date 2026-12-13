@@ -201,18 +201,21 @@ func isInvalidWorkdirErr(err error) bool {
 
 func toWorkspaceInfo(ws *model.Workspace) model.WorkspaceInfo {
 	return model.WorkspaceInfo{
-		ID:                ws.ID,
-		Version:           ws.Version,
-		Title:             ws.Title,
-		Description:       ws.Description,
-		Workdir:           ws.Workdir,
-		DefaultAIProvider: ws.DefaultAIProvider,
-		DefaultModel:      ws.DefaultModel,
-		Color:             ws.Color,
-		Favorite:          ws.Favorite,
-		SortOrder:         ws.SortOrder,
-		CreatedAt:         ws.CreatedAt.UnixMilli(),
-		UpdatedAt:         ws.UpdatedAt.UnixMilli(),
+		ID:                  ws.ID,
+		Version:             ws.Version,
+		Title:               ws.Title,
+		Description:         ws.Description,
+		Workdir:             ws.Workdir,
+		DefaultAIProvider:   ws.DefaultAIProvider,
+		DefaultModel:        ws.DefaultModel,
+		Color:               ws.Color,
+		Favorite:            ws.Favorite,
+		SortOrder:           ws.SortOrder,
+		CreatedAt:           ws.CreatedAt.UnixMilli(),
+		UpdatedAt:           ws.UpdatedAt.UnixMilli(),
+		Agent:               ws.Agent,
+		DefaultThoughtLevel: ws.DefaultThoughtLevel,
+		AvatarURL:           ws.AvatarURL,
 	}
 }
 
@@ -272,6 +275,10 @@ func (h *Handler) WorkspaceRegenerateColors(ctx context.Context, c *app.RequestC
 }
 
 func (h *Handler) WorkspaceDelete(ctx context.Context, c *app.RequestContext) {
+	if h.agents != nil {
+		h.AgentDelete(ctx, c)
+		return
+	}
 	id := c.Param("id")
 
 	if id == consts.DefaultWorkspaceID {

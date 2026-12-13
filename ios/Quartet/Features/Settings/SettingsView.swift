@@ -186,20 +186,21 @@ struct SettingsView: View {
     @ViewBuilder
     private var workspaceResourcesSection: some View {
         let canReadWorkspaces = model.can("workspace.read")
+        let canReadAgents = model.can("config.read")
         let canReadPresets = canReadWorkspaces || model.can("config.read")
         let canReadSkills = model.can("skills.read")
 
-        if canReadPresets || canReadSkills {
-            settingsSection("工作空间与资源") {
-                if canReadWorkspaces {
+        if canReadAgents || canReadPresets || canReadSkills {
+            settingsSection("Agent 与资源") {
+                if canReadAgents {
                     settingsLink(
-                        title: "工作空间",
+                        title: "Agent",
                         icon: "folder.badge.gearshape",
                         identifier: "settings-workspaces"
                     ) { WorkspaceSettingsView() }
                 }
                 if canReadPresets {
-                    if canReadWorkspaces { settingsDivider }
+                    if canReadAgents { settingsDivider }
                     settingsLink(
                         title: "预置消息",
                         icon: "text.bubble",

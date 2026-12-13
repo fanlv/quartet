@@ -704,6 +704,9 @@ struct WorkspaceSummary: Codable, Identifiable, Hashable, Sendable {
     var sortOrder: Int
     var createdAt: Int64
     var updatedAt: Int64
+    var defaultThoughtLevel: String?
+    var avatarUrl: String?
+    var agent: Bool?
 
     var displayName: String {
         title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? id : title
@@ -714,50 +717,56 @@ struct WorkspacesResponse: Decodable, Sendable {
     let workspaces: [WorkspaceSummary]
 }
 
+struct AgentsResponse: Decodable, Sendable {
+    let agents: [WorkspaceSummary]
+    let warnings: [String]?
+}
+
+struct AgentDetails: Decodable, Identifiable, Sendable {
+    let summary: WorkspaceSummary
+    let instructions: String
+    var id: String { summary.id }
+
+    private enum CodingKeys: String, CodingKey { case instructions }
+
+    init(from decoder: Decoder) throws {
+        summary = try WorkspaceSummary(from: decoder)
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        instructions = try values.decode(String.self, forKey: .instructions)
+    }
+}
+
 struct WorkspaceDefaultWorkdirResponse: Decodable, Sendable {
     let code: Int
     let workdir: String
 }
 
-struct CreateWorkspaceRequest: Encodable, Sendable {
+struct SaveAgentRequest: Encodable, Sendable {
+    let expectedVersion: UInt64?
     let title: String
     let description: String
     let workdir: String
     let defaultAIProvider: String
     let defaultModel: String
-}
-
-struct WorkspacePatchRequest: Encodable, Sendable {
-    let expectedVersion: UInt64
-    let title: String?
-    let description: String?
-    let workdir: String?
-    let defaultAIProvider: String?
-    let defaultModel: String?
-
-    init(
-        expectedVersion: UInt64,
-        title: String? = nil,
-        description: String? = nil,
-        workdir: String? = nil,
-        defaultAIProvider: String? = nil,
-        defaultModel: String? = nil
-    ) {
-        self.expectedVersion = expectedVersion
-        self.title = title
-        self.description = description
-        self.workdir = workdir
-        self.defaultAIProvider = defaultAIProvider
-        self.defaultModel = defaultModel
-    }
+    let defaultThoughtLevel: String
+    let instructions: String
+    let avatarBase64: String?
 }
 
 struct WorkspaceFavoriteRequest: Encodable, Sendable {
     let favorite: Bool
 }
 
-struct WorkspaceReorderRequest: Encodable, Sendable {
-    let workspaceIds: [String]
+struct AgentReorderRequest: Encodable, Sendable {
+    let agentIds: [String]
+}
+
+struct JobAgentIdentity: Codable, Hashable, Sendable {
+    let id: String
+    let name: String
+    let avatarUrl: String?
+    let color: String?
+    let deleted: Bool?
 }
 
 struct DirectoryFileEntry: Decodable, Identifiable, Hashable, Sendable {
@@ -1849,6 +1858,7 @@ struct JobDetail: Decodable, Identifiable, Sendable {
     let initialAcpMode: String?
     let initialAcpThoughtLevel: String?
     let lastEventSeq: UInt64
+    let agent: JobAgentIdentity?
 
     var isActive: Bool { status == "running" || status == "pending" }
 
@@ -1877,7 +1887,7 @@ struct JobDetail: Decodable, Identifiable, Sendable {
         case id, title, status, mode, workspaceId, workdir, scheduleId
         case createdAt, updatedAt, startedAt, finishedAt, totalTurnDurationMs, serverTime, graphRunId
         case sessionIds, graphSessionIds, progress, lastRunOutcome, firstModelId
-        case initialAIProviderId, initialAcpMode, initialAcpThoughtLevel, lastEventSeq
+        case initialAIProviderId, initialAcpMode, initialAcpThoughtLevel, lastEventSeq, agent
     }
 
     init(from decoder: Decoder) throws {
@@ -1905,6 +1915,7 @@ struct JobDetail: Decodable, Identifiable, Sendable {
         initialAcpMode = try values.decodeIfPresent(String.self, forKey: .initialAcpMode)
         initialAcpThoughtLevel = try values.decodeIfPresent(String.self, forKey: .initialAcpThoughtLevel)
         lastEventSeq = try values.decodeIfPresent(UInt64.self, forKey: .lastEventSeq) ?? 0
+        agent = try values.decodeIfPresent(JobAgentIdentity.self, forKey: .agent)
     }
 
 }
@@ -2028,6 +2039,7 @@ struct ChatMessage: Identifiable, Hashable, Sendable {
     var placeholderReason: String?
     var aiProviderDisplayName: String?
     var aiProviderIconUrl: String?
+    var replyModelID: String?
     var isOptimistic: Bool
     var sourceSessionID: String?
     /// True for the stand-in copy of the user message that opened the round the
@@ -2058,6 +2070,7 @@ struct ChatMessage: Identifiable, Hashable, Sendable {
         placeholderReason: String? = nil,
         aiProviderDisplayName: String? = nil,
         aiProviderIconUrl: String? = nil,
+        replyModelID: String? = nil,
         isOptimistic: Bool = false,
         sourceSessionID: String? = nil,
         isRoundHeadPinned: Bool = false
@@ -2084,6 +2097,7 @@ struct ChatMessage: Identifiable, Hashable, Sendable {
         self.placeholderReason = placeholderReason
         self.aiProviderDisplayName = aiProviderDisplayName
         self.aiProviderIconUrl = aiProviderIconUrl
+        self.replyModelID = replyModelID
         self.isOptimistic = isOptimistic
         self.sourceSessionID = sourceSessionID
         self.isRoundHeadPinned = isRoundHeadPinned

@@ -336,6 +336,25 @@ func (m *serviceImpl) UpdateACPThoughtLevel(sid, acpThoughtLevel string) error {
 	return nil
 }
 
+func (m *serviceImpl) UpdateAgentInstructionsSession(sid, acpSessionID string) error {
+	state := m.persistState(sid)
+	state.mu.Lock()
+	defer state.mu.Unlock()
+	if state.deleted {
+		return nil
+	}
+	cp, ok := m.snapshot(sid)
+	if !ok || cp.ACPSessionID != acpSessionID || cp.AgentInstructionsSessionID == acpSessionID {
+		return nil
+	}
+	cp.AgentInstructionsSessionID = acpSessionID
+	if err := m.repo.Save(cp.ID, &cp); err != nil {
+		return err
+	}
+	m.commit(sid, func(s *model.Session) { s.AgentInstructionsSessionID = acpSessionID })
+	return nil
+}
+
 func (m *serviceImpl) UpdateTitle(sid, title string) error {
 	state := m.persistState(sid)
 	state.mu.Lock()

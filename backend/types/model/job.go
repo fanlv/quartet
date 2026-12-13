@@ -153,9 +153,11 @@ type Job struct {
 	TitleGenerationError   string `json:"titleGenerationError,omitempty"`
 
 	// --- Immutable after creation ---
-	WorkspaceID    string `json:"workspaceId"`
-	ScheduleID     string `json:"scheduleId,omitempty"`
-	TimeoutMinutes int    `json:"timeoutMinutes,omitempty"`
+	WorkspaceID            string           `json:"workspaceId"`
+	Agent                  JobAgentIdentity `json:"agent,omitzero"`
+	AgentInstructionsAsset string           `json:"-"`
+	ScheduleID             string           `json:"scheduleId,omitempty"`
+	TimeoutMinutes         int              `json:"timeoutMinutes,omitempty"`
 	// Initial* preserves the configuration chosen when an interactive Job is
 	// created. A Job has no Session yet at that point, so session metadata cannot
 	// recover these values for list rendering or the first send after a client

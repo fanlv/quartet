@@ -153,18 +153,25 @@ extension EnvironmentValues {
 struct ChatReplyProvider: View {
     let name: String
     let iconUrl: String?
+    var agent: JobAgentIdentity?
+    var modelID: String?
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         HStack(spacing: 5) {
-            AIProviderIdentityIcon(iconUrl: iconUrl)
-                .background {
-                    if colorScheme == .dark, iconUrl != nil {
-                        RoundedRectangle(cornerRadius: 5)
-                            .fill(QuartetTheme.secondaryText.opacity(0.66))
+            if let agent {
+                AgentAvatarView(name: agent.name, url: agent.avatarUrl, tint: QuartetTheme.workspaceTint(agent.id, color: agent.color), size: 22)
+            } else {
+                AIProviderIdentityIcon(iconUrl: iconUrl)
+                    .background {
+                        if colorScheme == .dark, iconUrl != nil {
+                            RoundedRectangle(cornerRadius: 5)
+                                .fill(QuartetTheme.secondaryText.opacity(0.66))
+                        }
                     }
-                }
-            Text(name).font(.chat(.detail, weight: .semibold))
+            }
+            Text([agent?.name, name, agent == nil ? nil : modelID].compactMap { $0 }.joined(separator: " · "))
+                .font(.chat(.detail, weight: .semibold))
         }
         .foregroundStyle(QuartetTheme.secondaryText)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -628,14 +635,14 @@ struct ChatReplyProcess {
 
 enum ChatTimelineRow: Identifiable {
     case message(ChatMessage, showThinking: Bool)
-    case provider(messageID: String, name: String?, iconUrl: String?)
+    case provider(messageID: String, name: String?, iconUrl: String?, modelID: String?)
     case tools([ChatMessage])
     case process(ChatReplyProcess, expanded: Bool)
 
     var id: String {
         switch self {
         case .message(let message, _): message.id
-        case .provider(let messageID, _, _): "provider:\(messageID)"
+        case .provider(let messageID, _, _, _): "provider:\(messageID)"
         case .tools(let tools): tools[0].id
         case .process(let process, _): "process:\(process.messageIDs[0])"
         }
@@ -789,7 +796,10 @@ enum ChatTimelineRow: Identifiable {
         var tools: [ChatMessage] = []
         for message in turn {
             if message.id == firstReply?.id {
-                rows.append(.provider(messageID: message.id, name: provider?.aiProviderDisplayName, iconUrl: provider?.aiProviderIconUrl))
+                rows.append(.provider(
+                    messageID: message.id, name: provider?.aiProviderDisplayName,
+                    iconUrl: provider?.aiProviderIconUrl, modelID: provider?.replyModelID
+                ))
             }
             if message.id == firstActivity { rows.append(.process(process, expanded: expanded)) }
             if message.kind == .tool {

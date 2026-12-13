@@ -191,6 +191,22 @@ func QuartetStateDir() (string, error) {
 	return filepath.Join(dir, stateDir), nil
 }
 
+func AgentConfigDir() (string, error) {
+	dir, err := QuartetConfigDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "agents"), nil
+}
+
+func AgentStateDir() (string, error) {
+	dir, err := QuartetStateDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "agents"), nil
+}
+
 func QuartetSecretsDir() (string, error) {
 	dir, err := QuartetRuntimeDir()
 	if err != nil {

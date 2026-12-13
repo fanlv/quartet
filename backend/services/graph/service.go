@@ -914,6 +914,9 @@ func resolveGraphRunWorkspace(requestedWorkspaceID, requestedWorkdir string, wor
 	if !ok {
 		return "", "", fmt.Errorf("%w: workspace %s not found", ErrWorkflowBadRequest, wsID)
 	}
+	if ws != nil && ws.Agent && ws.Workdir == "" {
+		return "", "", fmt.Errorf("%w: Agent %q has no local working directory", ErrWorkflowBadRequest, ws.Title)
+	}
 	if workdir == "" && ws != nil {
 		workdir = ws.Workdir
 	}

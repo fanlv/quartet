@@ -304,6 +304,22 @@
   white-space: nowrap;
 }
 
+.header-agent-identity {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 160px;
+  font-size: var(--text-caption);
+}
+
+.header-agent-identity > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .chatbot-container .header-logo-text {
   font-size: var(--text-control);
 }

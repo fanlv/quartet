@@ -11,6 +11,7 @@ import { StepOutline } from './StepOutline';
 import { FileBrowser } from './FileBrowser';
 import { WorkspaceInstructionsEditor } from './WorkspaceInstructionsEditor';
 import { AIProviderIdentityIcon } from './AIProviderIdentityIcon';
+import { AgentAvatar } from './AgentAvatar';
 import { BackButton } from './BackButton';
 import { TaskListButton, TaskListDialog } from './TaskListDialog';
 import { TerminalDialog } from './TerminalDialog';
@@ -168,6 +169,7 @@ export function JobChat(props: JobChatProps) {
   const {
     jobId,
     jobTitle,
+    jobAgent,
     setJobTitle,
     jobShareToken: initialShareToken,
     jobShareShowWorkspaceName: initialShareShowWorkspaceName,
@@ -554,15 +556,16 @@ export function JobChat(props: JobChatProps) {
   // suffix and unresolvable references render as「未知 AI 提供商」. In share mode
   // the cache is primed by the public responses' AI Providers maps; privately the
   // batch resolve endpoint fills it (see the effect below).
-  const resolveAIProviderForSession = useCallback((sessionId?: string): { iconUrl?: string; displayName?: string; deleted?: boolean; unknown?: boolean } => {
+  const resolveAIProviderForSession = useCallback((sessionId?: string): { iconUrl?: string; displayName?: string; deleted?: boolean; unknown?: boolean; modelId?: string } => {
     const meta = sessionId ? getSessionMeta(sessionId) : null;
+    const modelId = meta?.modelId ?? undefined;
     // The main session's messages carry no sessionId; its reference is the
     // active session type reported by the history response.
     const ref = meta?.type || (!sessionId ? activeAIProviderReference : null);
     if (ref) {
       const matched = aiProviders.find((a) => matchesAIProviderReference(a, ref));
       if (matched) {
-        return { iconUrl: matched.icon_url, displayName: matched.display_name };
+        return { iconUrl: matched.icon_url, displayName: matched.display_name, modelId };
       }
       const info = peekAIProviderDisplay(ref);
       if (info) {
@@ -570,20 +573,20 @@ export function JobChat(props: JobChatProps) {
           iconUrl: info.iconUrl || undefined,
           displayName: info.deleted ? t('chat.aiProviderDeletedName', { name: info.displayName }) : info.displayName,
           deleted: info.deleted,
+          modelId,
         };
       }
       if (info === null) {
         return { displayName: t('chat.unknownAIProvider'), unknown: true };
       }
-      return { displayName: ref };
+      return { displayName: ref, modelId };
     }
     // No type recorded (very old sessions): keep the historical model-id
     // matching, then the selectedAIProvider fallback.
-    const modelId = meta?.modelId;
     if (modelId) {
       const matched = aiProviders.find((a) => matchesAIProviderModel(a, modelId));
       if (matched) {
-        return { iconUrl: matched.icon_url, displayName: matched.display_name };
+        return { iconUrl: matched.icon_url, displayName: matched.display_name, modelId };
       }
     }
     return { iconUrl: selectedAIProvider?.icon_url, displayName: selectedAIProvider?.display_name };
@@ -997,7 +1000,12 @@ export function JobChat(props: JobChatProps) {
             <BackButton label={t('chat.headerActions.home')} onClick={handleNewChat} />
           )}
           <span className="header-logo">
-            {userAvatarUrl ? (
+            {jobAgent ? (
+              <span className="header-agent-identity" title={jobAgent.name}>
+                <AgentAvatar name={jobAgent.name} avatarUrl={jobAgent.avatarUrl} color={jobAgent.color} size={26} />
+                <span>{jobAgent.name}{jobAgent.deleted ? ` · ${t('settings.workspace.deletedBadge')}` : ''}</span>
+              </span>
+            ) : userAvatarUrl ? (
               <img src={userAvatarUrl} alt="" className="header-user-avatar" referrerPolicy="no-referrer" />
             ) : (
               '🤖'
@@ -1388,6 +1396,7 @@ export function JobChat(props: JobChatProps) {
             loadingLabel={phaseLabel(activePhase)}
             onSendMessage={canExecuteJobs && !aiProviderSendDisabled ? handleSendMessage : undefined}
             resolveAIProviderForSession={resolveAIProviderForSession}
+            agent={jobAgent}
             jobId={jobId || undefined}
             workdir={workdir || undefined}
             shareToken={shareToken}

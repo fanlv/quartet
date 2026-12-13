@@ -370,8 +370,8 @@ function WorkspaceApp() {
       });
       if (!response.ok) {
         clearJobCreateIntent('start-chat', createIntentID);
-        const errData = await response.json().catch(() => null);
-        throw new Error(errData?.error || `HTTP ${response.status}`);
+        const detail = await response.text();
+        throw new Error(detail || `HTTP ${response.status}`);
       }
       const data = await response.json();
       const jobId = data.jobId;
@@ -391,10 +391,12 @@ function WorkspaceApp() {
       setInitialAIProviderType(type);
       setInitialAcpThoughtLevel(acpThoughtLevel);
       setShowChat(true);
+      return true;
     } catch (err) {
       console.error('Failed to create job:', err);
       const msg = err instanceof Error ? err.message : String(err);
       alert(`Failed to start chat: ${msg}`);
+      return false;
     } finally {
       setIsInitializing(false);
     }

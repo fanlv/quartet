@@ -12,8 +12,8 @@ func TestInteractiveChatPagesNewestSessionAndKeepsGraphTargetScoped(t *testing.T
 		"loadInteractiveHistory(sessionIDs: interactiveSessions)",
 		"guard let currentSessionID = nonEmptySessionIDs.last else { return }",
 		"historySessionIDs = nonEmptySessionIDs",
-		"func loadEarlierMessages() async",
-		"beforeCursor: pageInfo?.beforeCursor",
+		"func loadEarlierMessages(minimumTurns: Int, fillingViewport: Bool) async throws -> Int",
+		"beforeCursor: beforeCursor",
 		"preloadEarlierMessages()",
 		"private static let historyPageSize = 80",
 		"if requestedSession?.isEmpty == false, let sessionID",
@@ -444,7 +444,7 @@ func TestBackwardsPagingRestoresTheReadingPositionExplicitly(t *testing.T) {
 		"proxy.scrollTo(\"chat-bottom\", anchor: .bottom)",
 		// The anchor is the first rendered record, valid because paging only starts
 		// once the user has reached the top sentinel.
-		"guard let anchorID = timelineMessages.first(where: { !$0.isRoundHeadPinned })?.id else { return }",
+		"let anchorID = automatically ? nil : timelineMessages.first(where: { !$0.isRoundHeadPinned })?.id",
 		// Content change and restore land in the same view update, keyed off a
 		// dedicated counter so streaming appends cannot trigger a restore.
 		"private func requestTimelineAnchorRestore(_ anchorID: String) {",
@@ -488,10 +488,11 @@ func TestBackwardsPagingRestoresTheReadingPositionExplicitly(t *testing.T) {
 		"&& nonEmptySessionIDs.starts(with: historySessionIDs)",
 		"private func updateHasMoreEarlierMessages() {",
 		"pageInfo?.hasMoreBefore == true && pageInfo?.beforeCursor != nil",
-		// A page carrying only records already on screen must not end up reported as
-		// "loaded nothing"; keep walking back, with a hard attempt ceiling.
-		"var remainingAttempts = 8",
-		"if broughtNewRecords || !hasMoreEarlierMessages { break }",
+		// Count distinct prompts across transport pages, with a hard attempt ceiling.
+		"let pageLimit = fillingViewport ? 1 : 8",
+		"for message in page.messages where knownIDs.insert(message.id).inserted {",
+		"if turns >= minimumTurns || (!page.page.hasMoreBefore && page.sessionIndex == 0) { break }",
+		"oldestIndex == oldestLoadedSessionIndex",
 		// Several pages in one call may overlap each other, not just the list.
 		"for message in collected where !seenIDs.contains(message.id) {",
 	} {
@@ -499,7 +500,7 @@ func TestBackwardsPagingRestoresTheReadingPositionExplicitly(t *testing.T) {
 			t.Fatalf("earlier-page fetch contract missing %q", contract)
 		}
 	}
-	if got := strings.Count(model, "guard !Task.isCancelled else { return 0 }"); got < 3 {
+	if got := strings.Count(model, "guard !Task.isCancelled, historyGeneration == expectedGeneration"); got < 3 {
 		t.Fatalf("a cancelled earlier-page load must not prepend history: got %d cancellation guards", got)
 	}
 }

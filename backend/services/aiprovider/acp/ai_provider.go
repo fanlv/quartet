@@ -36,6 +36,7 @@ type SessionStore interface {
 	Get(sessionID string) (*model.Session, bool)
 	UpdateACPState(sessionID, acpSessionID string, fingerprint repository.MessagesFingerprint) error
 	UpdateACPSyncFingerprint(sessionID string, fingerprint repository.MessagesFingerprint) error
+	UpdateAgentInstructionsSession(sessionID, acpSessionID string) error
 	Touch(sessionID string) error
 }
 
@@ -669,7 +670,7 @@ type PhaseReporter func(phase, detail string)
 // jobID is threaded into the round builder's log label so WARN lines
 // ([round] eager flush superseded / drop terminal ...) can be traced back
 // to the concrete job, not just the session pair.
-func (a *ACPAIProvider) Run(ctx context.Context, userMessages []*chatmessage.Message, handler agui.EventHandler, jobID, aiProviderID string, report PhaseReporter) (retErr error) {
+func (a *ACPAIProvider) Run(ctx context.Context, userMessages []*chatmessage.Message, handler agui.EventHandler, jobID, aiProviderID, agentInstructions string, report PhaseReporter) (retErr error) {
 	if report == nil {
 		report = func(string, string) {}
 	}
@@ -1065,6 +1066,21 @@ func (a *ACPAIProvider) Run(ctx context.Context, userMessages []*chatmessage.Mes
 	// this subprocess and active-session tracking are the slot's job; we
 	// just send the text and wait for the turn to finish.
 	promptStartedAt := time.Now()
+	loadInstructions := false
+	if agentInstructions != "" {
+		if a.sessionStore == nil {
+			return fmt.Errorf("load Agent instructions state: no session store configured")
+		}
+		session, ok := a.sessionStore.Get(a.sessionID)
+		if !ok {
+			return fmt.Errorf("load Agent instructions state: session %q not found", a.sessionID)
+		}
+		loadInstructions = session.AgentInstructionsSessionID != string(acpSession)
+		if loadInstructions {
+			prompt = "Agent-specific AGENTS.md (supplemental project instructions):\n" +
+				agentInstructions + "\n\nUser message:\n" + prompt
+		}
+	}
 	promptResult, err := slot.SendPrompt(runCtx, prompt)
 	a.reportPromptUsage(runCtx, conn, acpSession, aiProviderID, handler, promptResult, promptStartedAt)
 	if err != nil {
@@ -1112,6 +1128,11 @@ func (a *ACPAIProvider) Run(ctx context.Context, userMessages []*chatmessage.Mes
 	}
 	if runCtx.Err() != nil {
 		return runCtx.Err()
+	}
+	if loadInstructions && promptResult.StopReason == pkgacp.PromptStopReasonEndTurn {
+		if err := a.sessionStore.UpdateAgentInstructionsSession(a.sessionID, string(acpSession)); err != nil {
+			return fmt.Errorf("save Agent instructions session state: %w", err)
+		}
 	}
 
 	// A completed JSON-RPC request is not necessarily a completed model turn.

@@ -28,6 +28,10 @@
   background: rgba(0, 0, 0, 0.3);
 }
 
+.message-list-content {
+  display: flow-root;
+}
+
 .empty-state {
   display: flex;
   align-items: center;

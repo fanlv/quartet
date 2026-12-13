@@ -58,6 +58,8 @@ export function registerWorkspaceColors(
     color?: string | null;
     defaultAIProvider?: string | null;
     defaultModel?: string | null;
+    defaultThoughtLevel?: string | null;
+    agent?: boolean;
   }> | undefined | null,
 ) {
   if (!items) return;
@@ -70,6 +72,8 @@ export function registerWorkspaceColors(
       serverPrefsRegistry.set(w.id, {
         defaultAIProvider: w.defaultAIProvider || undefined,
         defaultModel: w.defaultModel || undefined,
+        defaultThoughtLevel: w.defaultThoughtLevel || undefined,
+        agent: w.agent,
       });
     }
   }
@@ -99,6 +103,8 @@ function hslToHex(h: number, s: number, l: number): string {
 export interface WorkspacePrefs {
   defaultAIProvider?: string;
   defaultModel?: string;
+  defaultThoughtLevel?: string;
+  agent?: boolean;
 }
 
 export function validWorkspaceDefaultModel(
@@ -186,6 +192,8 @@ export function registerWorkspacePrefs(wsId: string, prefs: WorkspacePrefs) {
   serverPrefsRegistry.set(wsId, {
     defaultAIProvider: prefs.defaultAIProvider || undefined,
     defaultModel: prefs.defaultModel || undefined,
+    defaultThoughtLevel: prefs.defaultThoughtLevel || undefined,
+    agent: prefs.agent,
   });
 }
 
@@ -225,7 +233,13 @@ export async function migrateWorkspacePrefsToServer(
   const sharedRaw: WorkspacePrefs = {
     defaultAIProvider: typeof workspace?.defaultAIProvider === 'string' && workspace.defaultAIProvider ? workspace.defaultAIProvider : undefined,
     defaultModel: typeof workspace?.defaultModel === 'string' && workspace.defaultModel ? workspace.defaultModel : undefined,
+    defaultThoughtLevel: typeof workspace.defaultThoughtLevel === 'string' ? workspace.defaultThoughtLevel : undefined,
+    agent: workspace.agent === true,
   };
+  if (sharedRaw.agent && (sharedRaw.defaultAIProvider || sharedRaw.defaultModel)) {
+    registerWorkspacePrefs(wsId, sharedRaw);
+    return sharedRaw;
+  }
   const resolvedSharedAIProvider = sharedRaw.defaultAIProvider && resolveAIProvider
     ? resolveAIProvider(sharedRaw.defaultAIProvider)
     : sharedRaw.defaultAIProvider;
@@ -237,7 +251,7 @@ export async function migrateWorkspacePrefsToServer(
   } : {};
   const rawHasShared = !!(sharedRaw.defaultAIProvider || sharedRaw.defaultModel);
   const hasShared = !!(shared.defaultAIProvider || shared.defaultModel);
-  const source = hasShared ? shared : local;
+  const source = { ...(hasShared ? shared : local), agent: sharedRaw.agent || undefined };
   const sharedAlreadyCanonical = shared.defaultAIProvider === sharedRaw.defaultAIProvider
     && shared.defaultModel === sharedRaw.defaultModel;
   if ((hasShared && sharedAlreadyCanonical) || (!rawHasShared && !local.defaultAIProvider && !local.defaultModel)) {
@@ -264,6 +278,8 @@ export async function migrateWorkspacePrefsToServer(
   const migrated = {
     defaultAIProvider: saved?.defaultAIProvider || source.defaultAIProvider,
     defaultModel: saved?.defaultModel || source.defaultModel,
+    defaultThoughtLevel: saved?.defaultThoughtLevel || undefined,
+    agent: sharedRaw.agent || undefined,
   };
   registerWorkspacePrefs(wsId, migrated);
   try { localStorage.removeItem(prefsKey(wsId)); } catch { /* ignore */ }

@@ -142,6 +142,10 @@ func (h *Handler) PublicServeSharedFile(_ context.Context, c *app.RequestContext
 }
 
 func (h *Handler) publicReadFileContent(c *app.RequestContext, filePath string) {
+	if isPrivateFilePath(filePath) {
+		c.JSON(http.StatusForbidden, map[string]string{"error": "access denied: path is outside allowed directories"})
+		return
+	}
 	sb := fileserver.GetFileManager()
 	stat, err := sb.FileStat(&fsmodel.FileStatRequest{Path: filePath})
 	if err != nil {

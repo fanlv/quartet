@@ -42,7 +42,7 @@ func directoryBrowsePaths() map[string]bool {
 	}
 	sb := fileserver.GetFileManager()
 	for _, root := range allowedRoots() {
-		if !filepath.IsAbs(root) || isTaskPushPrivatePath(root) {
+		if !filepath.IsAbs(root) || isPrivateFilePath(root) {
 			continue
 		}
 		add(root)
@@ -87,7 +87,7 @@ func (h *Handler) ListDir(ctx context.Context, c *app.RequestContext) {
 		browsePaths = directoryBrowsePaths()
 	}
 	canBrowse := func(path string) bool {
-		return browsePaths[path] && !isTaskPushPrivatePath(path)
+		return browsePaths[path] && !isPrivateFilePath(path)
 	}
 	if !canReadContents && !canBrowse(dirPath) {
 		c.JSON(http.StatusForbidden, httputil.ErrResponse{Code: -1, Msg: "access denied: path is outside allowed directories"})
@@ -112,6 +112,9 @@ func (h *Handler) ListDir(ctx context.Context, c *app.RequestContext) {
 	files := make([]fileInfo, 0)
 
 	for _, f := range listResult.Files {
+		if isPrivateFilePath(f.Path) {
+			continue
+		}
 		if !canReadContents {
 			if !canBrowse(f.Path) {
 				continue
@@ -309,12 +312,12 @@ func (h *Handler) SearchFiles(ctx context.Context, c *app.RequestContext) {
 				continue
 			}
 			if f.IsDir {
-				if skipDirs[name] {
+				if skipDirs[name] || isPrivateFilePath(f.Path) {
 					continue
 				}
 				walk(filepath.Join(dir, name), depth+1)
 			} else {
-				if keyword == "" || strings.Contains(strings.ToLower(name), keywordLower) {
+				if (keyword == "" || strings.Contains(strings.ToLower(name), keywordLower)) && !isPrivateFilePath(f.Path) {
 					relDir, _ := filepath.Rel(dirPath, dir)
 					if relDir == "." {
 						relDir = ""

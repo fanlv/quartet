@@ -226,19 +226,13 @@ test('the running message stays above the loaded window instead of below its rep
   expect(new Set(idsAfterPaging).size).toBe(idsAfterPaging.length)
 })
 
-// Scrolling up must never leave the user stalled at the top of what is loaded,
-// and a page that arrives while they read must not push content they were
-// already looking at into the un-rendered region above the window.
-test('keeps two pages buffered and never un-renders the top while paging back', async ({ page }) => {
+test('keeps the newest page on open and retains revealed history after returning to the bottom', async ({ page }) => {
   test.setTimeout(180_000)
   await openPagedHistoryJob(page)
 
-  // Two pages are buffered right after the first paint, without the user
-  // having to reach the top.
-  await expect.poll(async () => (await renderedMessageIDs(page)).length, {
-    timeout: 30_000,
-    message: 'the second page was never primed',
-  }).toBeGreaterThan(120)
+  // The newest page already fills the viewport. Prefetching the previous page
+  // must not insert its messages before the reader scrolls up.
+  expect(await renderedMessageIDs(page)).toHaveLength(80)
 
   const list = page.getByTestId('message-list')
   const firstQuestion = page.getByText(e2ePagedHistoryFirstQuestion, { exact: true })
@@ -261,4 +255,62 @@ test('keeps two pages buffered and never un-renders the top while paging back', 
   await expect.poll(() => list.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight)).toBeLessThan(2)
   expect(await renderedMessageIDs(page)).toEqual(ids)
   await expect(page.getByTestId('message-history-loader')).toHaveCount(0)
+})
+
+const foldedThoughts = Array.from({ length: 79 }, (_, index) => ({
+  id: `thought-${index}`,
+  role: 'assistant',
+  content: 'A step in the process',
+  isThinking: true,
+}))
+
+test('automatically fills a short collapsed transcript and hides the history control', async ({ page }) => {
+  await page.route(`**${historyURLFragment}*`, async (route) => {
+    const before = new URL(route.request().url()).searchParams.get('before')
+    const messages = before === 'opening'
+      ? [{ id: 'question', role: 'user', content: 'Opening question in the compact transcript' }]
+      : before === 'process'
+        ? foldedThoughts
+        : [{ id: 'latest', role: 'assistant', content: e2ePagedHistoryLastAnswer }]
+    const nextCursor = before === 'opening' ? undefined : before === 'process' ? 'opening' : 'process'
+    await route.fulfill({ json: { messages, page: { hasMoreBefore: !!nextCursor, beforeCursor: nextCursor } } })
+  })
+
+  await openPagedHistoryJob(page)
+  await expect(page.getByText('Opening question in the compact transcript')).toBeVisible()
+  await expect(page.getByTestId('reply-process-header')).toHaveCount(1)
+  await expect(page.getByTestId('message-history-loader')).toHaveCount(0)
+  expect(await page.getByTestId('message-list').evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1)
+})
+
+test('loads several turns in one action when a raw page contains only one visible reply', async ({ page }) => {
+  await page.route(`**${historyURLFragment}*`, async (route) => {
+    const before = new URL(route.request().url()).searchParams.get('before')
+    if (!before) {
+      await route.continue()
+      return
+    }
+    if (before === 'older-turns') {
+      const messages = Array.from({ length: 4 }, (_, index) => [
+        { id: `old-question-${index}`, role: 'user', content: `Earlier question ${index + 1}` },
+        { id: `old-answer-${index}`, role: 'assistant', content: `Earlier answer ${index + 1}` },
+      ]).flat()
+      await route.fulfill({ json: { messages, page: { hasMoreBefore: false } } })
+      return
+    }
+    const messages = [...foldedThoughts, { id: 'reply', role: 'assistant', content: 'Previous reply' }]
+    await route.fulfill({ json: { messages, page: { hasMoreBefore: true, beforeCursor: 'older-turns' } } })
+  })
+
+  await openPagedHistoryJob(page)
+  const latestAnswer = page.getByText(e2ePagedHistoryLastAnswer, { exact: true })
+  const before = await latestAnswer.evaluate((el) => el.getBoundingClientRect().top)
+  await page.getByRole('button', { name: 'View earlier messages' }).evaluate((button: HTMLButtonElement) => button.click())
+
+  await expect(page.getByText('Earlier question 1', { exact: true })).toHaveCount(1)
+  await expect(page.getByText('Earlier answer 4', { exact: true })).toHaveCount(1)
+  await expect(page.getByText('Previous reply', { exact: true })).toHaveCount(1)
+  await expect(page.getByTestId('message-history-loader')).toHaveCount(0)
+  const after = await latestAnswer.evaluate((el) => el.getBoundingClientRect().top)
+  expect(Math.abs(after - before)).toBeLessThan(3)
 })

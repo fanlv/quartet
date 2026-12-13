@@ -57,7 +57,7 @@
 .ws-settings-list { display: flex; flex-direction: column; gap: 10px; }
 .ws-settings-row {
   display: grid;
-  grid-template-columns: 8px minmax(0, 1fr) auto auto;
+  grid-template-columns: 36px minmax(0, 1fr) auto auto;
   gap: 14px;
   align-items: center;
   padding: 14px 16px;
@@ -70,12 +70,6 @@
   background: var(--surface);
   border-color: #e0e4ea;
   box-shadow: 0 2px 8px rgba(0,0,0,.04);
-}
-.ws-settings-row-color {
-  width: 5px;
-  border-radius: 3px;
-  align-self: stretch;
-  min-height: 32px;
 }
 .ws-settings-row-main { min-width: 0; }
 .ws-settings-row-title {
@@ -194,7 +188,14 @@
   max-width: 520px;
   box-shadow: 0 20px 60px rgba(0,0,0,.15);
 }
-.ws-form-modal { width: 480px; max-width: calc(100vw - 32px); }
+.ws-form-modal {
+  width: 480px;
+  max-width: calc(100vw - 32px);
+  min-width: 0;
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  box-sizing: border-box;
+}
 .ws-settings-modal h3 { margin: 0 0 16px 0; font-size: var(--text-reading); font-weight: 600; color: #0f1812; }
 .ws-settings-modal p { color: #4a5a4f; font-size: var(--text-small); margin: 0 0 12px; line-height: 1.5; }
 .ws-settings-modal-actions {
@@ -229,6 +230,11 @@
 .ws-settings-modal-actions button.danger:hover { background: #dc2626; }
 
 /* Form fields */
+.ws-form-fields { border: 0; padding: 0; margin: 0; min-width: 0; }
+.ws-form-avatar { display: flex; align-items: center; gap: 8px; }
+.ws-form-avatar input { min-width: 0; }
+.ws-form-avatar button { flex: none; }
+.ws-form-error { overflow-wrap: anywhere; white-space: pre-wrap; }
 .ws-form-field { margin-bottom: 14px; }
 .ws-form-field label {
   display: block;
@@ -312,15 +318,12 @@
 
   .ws-settings-list { gap: 8px; }
   .ws-settings-row {
-    grid-template-columns: 5px 1fr;
+    grid-template-columns: 36px minmax(0, 1fr);
     grid-template-rows: auto auto;
     gap: 8px 10px;
     padding: 12px;
   }
-  .ws-settings-row-color {
-    grid-row: 1 / -1;
-    min-height: unset;
-  }
+  .ws-settings-row > .agent-avatar { grid-row: 1 / -1; align-self: start; }
   .ws-settings-row-main { grid-column: 2; }
   .ws-settings-row-title { font-size: var(--text-control); }
   .ws-settings-row-path { font-size: 11px; }

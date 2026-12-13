@@ -20,6 +20,7 @@ import (
 	fsmodel "github.com/fanlv/quartet/backend/pkg/fileserver/model"
 	"github.com/fanlv/quartet/backend/pkg/httputil"
 	"github.com/fanlv/quartet/backend/pkg/logger"
+	"github.com/fanlv/quartet/backend/services/agent"
 	"github.com/fanlv/quartet/backend/services/auth"
 	jobsvc "github.com/fanlv/quartet/backend/services/job"
 	"github.com/fanlv/quartet/backend/types/model"
@@ -29,7 +30,7 @@ func (h *Handler) JobCreate(ctx context.Context, c *app.RequestContext) {
 	var req model.CreateJobRequest
 	if err := c.BindJSON(&req); err != nil {
 		logger.Warnf(ctx, "[job] create: parse request failed: %v", err)
-		httputil.BadRequest(c, "Invalid request body")
+		httputil.BadRequest(c, err.Error())
 		return
 	}
 
@@ -56,6 +57,31 @@ func (h *Handler) JobCreate(ctx context.Context, c *app.RequestContext) {
 }
 
 func (h *Handler) createJobIdempotent(ctx context.Context, req *model.CreateJobRequest) (*model.Job, bool, error) {
+	if req.AgentID != "" {
+		if req.WorkspaceID != "" && req.WorkspaceID != req.AgentID {
+			return nil, false, fmt.Errorf("agentId and workspaceId reference different Agents")
+		}
+		req.WorkspaceID = req.AgentID
+	}
+	if req.Mode == "" {
+		req.Mode = model.JobModeInteractive
+	}
+	if h.agents != nil && req.ClientMessageID != "" {
+		if existing, ok := h.jobService.Get(jobsvc.IdempotentJobID(req.ClientMessageID)); ok && !existing.Deleted {
+			if req.Workdir == "" {
+				req.Workdir = existing.Workdir
+			}
+			hash, err := createJobPayloadHash(req)
+			if err != nil {
+				return nil, false, err
+			}
+			if existing.CreationClientMessageID != req.ClientMessageID || existing.CreationPayloadHash != hash {
+				return nil, false, fmt.Errorf("%w: %q", jobsvc.ErrClientMessageIDConflict, req.ClientMessageID)
+			}
+			return existing, true, nil
+		}
+	}
+
 	job, err := h.buildJob(ctx, req)
 	if err != nil {
 		return nil, false, err
@@ -66,23 +92,12 @@ func (h *Handler) createJobIdempotent(ctx context.Context, req *model.CreateJobR
 		}
 		return job, false, nil
 	}
-	payload := struct {
-		ModelID         string        `json:"modelId"`
-		AIProviderType  string        `json:"aiProviderType"`
-		ACPMode         string        `json:"acpMode"`
-		ACPThoughtLevel string        `json:"acpThoughtLevel"`
-		Mode            model.JobMode `json:"mode"`
-		Workdir         string        `json:"workdir"`
-		WorkspaceID     string        `json:"workspaceId"`
-	}{req.ModelID, req.AIProviderType, req.ACPMode, req.ACPThoughtLevel, req.Mode, req.Workdir, req.WorkspaceID}
-	data, err := model.MarshalProviderFingerprint(payload)
+	job.CreationPayloadHash, err = createJobPayloadHash(req)
 	if err != nil {
-		return nil, false, fmt.Errorf("hash create job payload: %w", err)
+		return nil, false, err
 	}
-	sum := sha256.Sum256(data)
 	job.ID = jobsvc.IdempotentJobID(req.ClientMessageID)
 	job.CreationClientMessageID = req.ClientMessageID
-	job.CreationPayloadHash = hex.EncodeToString(sum[:])
 	created, duplicate, err := h.jobService.CreateIdempotent(job)
 	if err != nil {
 		if errors.Is(err, jobsvc.ErrClientMessageIDConflict) {
@@ -96,6 +111,24 @@ func (h *Handler) createJobIdempotent(ctx context.Context, req *model.CreateJobR
 		}
 	}
 	return created, duplicate, nil
+}
+
+func createJobPayloadHash(req *model.CreateJobRequest) (string, error) {
+	payload := struct {
+		ModelID         string        `json:"modelId"`
+		AIProviderType  string        `json:"aiProviderType"`
+		ACPMode         string        `json:"acpMode"`
+		ACPThoughtLevel string        `json:"acpThoughtLevel"`
+		Mode            model.JobMode `json:"mode"`
+		Workdir         string        `json:"workdir"`
+		WorkspaceID     string        `json:"workspaceId"`
+	}{req.ModelID, req.AIProviderType, req.ACPMode, req.ACPThoughtLevel, req.Mode, req.Workdir, req.WorkspaceID}
+	data, err := model.MarshalProviderFingerprint(payload)
+	if err != nil {
+		return "", fmt.Errorf("hash create job payload: %w", err)
+	}
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:]), nil
 }
 
 // errJobPersistFailed wraps errors from persisting a newly created job so
@@ -117,9 +150,27 @@ func (h *Handler) buildJob(ctx context.Context, req *model.CreateJobRequest) (*m
 	if req.WorkspaceID == "" {
 		return nil, fmt.Errorf("workspaceId is required")
 	}
-	ws, ok := h.workspaceService.Get(req.WorkspaceID)
-	if !ok {
-		return nil, fmt.Errorf("workspace not found")
+	var ws *model.Workspace
+	var entry agent.Entry
+	if h.agents != nil {
+		var err error
+		entry, err = h.agents.Get(req.WorkspaceID)
+		if err != nil {
+			return nil, err
+		}
+		ws = entry.Workspace()
+		if ws.Workdir == "" {
+			return nil, fmt.Errorf("Agent %q has no local working directory", ws.Title)
+		}
+		if err := agent.ValidateDirectory(ws.Workdir); err != nil {
+			return nil, err
+		}
+	} else {
+		var ok bool
+		ws, ok = h.workspaceService.Get(req.WorkspaceID)
+		if !ok {
+			return nil, fmt.Errorf("workspace not found")
+		}
 	}
 
 	// Front-end can momentarily send an empty / stale workdir while its
@@ -148,6 +199,13 @@ func (h *Handler) buildJob(ctx context.Context, req *model.CreateJobRequest) (*m
 	job.FirstModelID = req.ModelID
 	job.InitialACPMode = req.ACPMode
 	job.InitialACPThoughtLevel = req.ACPThoughtLevel
+	if h.agents != nil {
+		job.Agent = entry.Identity()
+		job.AgentInstructionsAsset = entry.Config.InstructionsAsset
+		if _, err := h.agents.Instructions(job.Agent.ID, job.AgentInstructionsAsset); err != nil {
+			return nil, fmt.Errorf("load Agent %q AGENTS.md: %w", job.Agent.Name, err)
+		}
+	}
 
 	return job, nil
 }
@@ -316,6 +374,15 @@ func (h *Handler) JobGet(ctx context.Context, c *app.RequestContext) {
 	principal, _ := CurrentPrincipal(c)
 	if !h.authService.HasPermission(principal, auth.PermissionJobShare) {
 		job.ShareToken = ""
+	}
+	if h.agents != nil {
+		if entry, err := h.agents.Read(job.WorkspaceID); err == nil {
+			if job.Agent.ID == "" {
+				job.Agent = entry.Identity()
+			} else {
+				job.Agent.Deleted = entry.Config.Deleted
+			}
+		}
 	}
 
 	// Marshal as a flat envelope so the existing client shape (model.Job

@@ -246,17 +246,29 @@ func registerRoutes(s *server.Hertz, h *handler.Handler) {
 	jobGroup.PUT("/:jobId/graph-run/version", permit(auth.PermissionJobExecute), h.UpdateJobGraphRunVersion)
 	jobGroup.DELETE("/:jobId/graph-run", permit(auth.PermissionJobManage), h.DeleteJobGraphRun)
 
-	// Workspace routes
+	agents := api.Group("/agent")
+	agents.GET("/list", h.AgentList)
+	agents.GET("/default-workdir", permit(auth.PermissionConfigRead), h.WorkspaceDefaultWorkdir)
+	agents.GET("/:id/avatar", h.AgentAvatar)
+	agents.GET("/:id", permit(auth.PermissionConfigRead), h.AgentGet)
+	agents.POST("/create", permit(auth.PermissionConfigWrite), h.AgentCreate)
+	agents.PATCH("/:id", permit(auth.PermissionConfigWrite), h.AgentUpdate)
+	agents.DELETE("/:id", permit(auth.PermissionConfigWrite), h.AgentDelete)
+	agents.PUT("/:id/favorite", permit(auth.PermissionConfigWrite), h.AgentFavorite)
+	agents.PUT("/order", permit(auth.PermissionConfigWrite), h.AgentReorder)
+	agents.POST("/regenerate-colors", permit(auth.PermissionConfigWrite), h.AgentRegenerateColors)
+
+	// Compatibility routes for clients and features that still pass scope IDs.
 	wsGroup := api.Group("/workspace")
-	wsGroup.POST("/create", permit(auth.PermissionWorkspaceWrite), h.WorkspaceCreate)
+	wsGroup.POST("/create", permit(auth.PermissionConfigWrite), h.WorkspaceCreate)
 	wsGroup.GET("/list", permit(auth.PermissionWorkspaceRead), h.WorkspaceList)
 	wsGroup.GET("/default-workdir", permit(auth.PermissionWorkspaceRead), h.WorkspaceDefaultWorkdir)
-	wsGroup.POST("/regenerate-colors", permit(auth.PermissionWorkspaceWrite), h.WorkspaceRegenerateColors)
-	wsGroup.PUT("/order", permit(auth.PermissionWorkspaceWrite), h.WorkspaceReorder)
+	wsGroup.POST("/regenerate-colors", permit(auth.PermissionConfigWrite), h.WorkspaceRegenerateColors)
+	wsGroup.PUT("/order", permit(auth.PermissionConfigWrite), h.WorkspaceReorder)
 	wsGroup.GET("/:id", permit(auth.PermissionWorkspaceRead), h.WorkspaceGet)
-	wsGroup.PATCH("/:id", permit(auth.PermissionWorkspaceWrite), h.WorkspaceUpdate)
-	wsGroup.PUT("/:id/favorite", permit(auth.PermissionWorkspaceWrite), h.WorkspaceUpdateFavorite)
-	wsGroup.DELETE("/:id", permit(auth.PermissionWorkspaceWrite), h.WorkspaceDelete)
+	wsGroup.PATCH("/:id", permit(auth.PermissionConfigWrite), h.WorkspaceUpdate)
+	wsGroup.PUT("/:id/favorite", permit(auth.PermissionConfigWrite), h.WorkspaceUpdateFavorite)
+	wsGroup.DELETE("/:id", permit(auth.PermissionConfigWrite), h.WorkspaceDelete)
 
 	// Usage stats routes
 	statsGroup := api.Group("/stats")

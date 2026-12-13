@@ -38,6 +38,9 @@ func (h *Handler) resolveTimerTarget(ctx context.Context, task *model.ScheduledT
 	if !found {
 		return nil, fmt.Errorf("workspace %s not found", t.WorkspaceID)
 	}
+	if ws.Agent && ws.Workdir == "" {
+		return nil, fmt.Errorf("Agent %q has no local working directory", ws.Title)
+	}
 	if t.Workdir == "" {
 		t.Workdir = ws.Workdir
 	}
@@ -110,6 +113,9 @@ func (h *Handler) prepareTimerJob(ctx context.Context, entry *model.TimerEntry) 
 	ws, found := h.workspaceService.Get(t.WorkspaceID)
 	if !found {
 		return nil, fmt.Errorf("workspace %s not found", t.WorkspaceID)
+	}
+	if ws.Agent && ws.Workdir == "" {
+		return nil, fmt.Errorf("Agent %q has no local working directory", ws.Title)
 	}
 	if err := validateWorkdir(t.Workdir); err != nil {
 		return nil, err

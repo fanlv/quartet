@@ -572,7 +572,7 @@ func isPathAllowedForServe(filePath string) bool {
 // isPathInAllowedRegion is the shared filesystem whitelist check used by the
 // local file read/write/serve handlers.
 func isPathInAllowedRegion(filePath string) bool {
-	if filePath == "" || isTaskPushPrivatePath(filePath) {
+	if filePath == "" || isPrivateFilePath(filePath) {
 		return false
 	}
 	candidates := allowedRoots()
@@ -585,6 +585,16 @@ func isPathInAllowedRegion(filePath string) bool {
 		}
 	}
 	return false
+}
+
+func isPrivateFilePath(filePath string) bool {
+	if dir, err := typepath.AgentConfigDir(); err == nil && hasPathPrefix(filePath, dir) {
+		return true
+	}
+	if dir, err := typepath.AgentStateDir(); err == nil && hasPathPrefix(filePath, dir) {
+		return true
+	}
+	return isTaskPushPrivatePath(filePath)
 }
 
 // allowedRoots returns the filesystem roots the local file handlers are

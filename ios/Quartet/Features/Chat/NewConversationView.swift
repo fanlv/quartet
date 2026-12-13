@@ -151,6 +151,7 @@ struct NewConversationView: View {
             || isLinkingThoughtLevels
             || isImportingAttachments
             || workspaceID.isEmpty
+            || (workspace?.agent == true && workspace?.workdir.isEmpty == true)
             || aiProvider?.available != true
             || (message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && draftAttachments.all.isEmpty)
     }
@@ -358,6 +359,7 @@ struct NewConversationView: View {
                     workspaceID: workspace.id,
                     name: workspace.displayName,
                     workdir: workspace.workdir,
+                    avatarUrl: workspace.avatarUrl,
                     dismissKeyboard: { composerFocused = false }
                 )
             }
@@ -516,10 +518,12 @@ struct NewConversationView: View {
             aiProviderID = aiProviders.first(where: {
                 $0.available && ($0.type == requested || $0.aiProviderId == requested)
             })?.id ?? fallback?.id ?? ""
+        } else if workspace?.agent == true {
+            aiProviderID = fallback?.id ?? ""
         } else {
             aiProviderID = rememberedAIProvider?.id ?? fallback?.id ?? ""
         }
-        let selectedRemembered = !hasWorkspaceDefault && rememberedAIProvider?.id == aiProviderID
+        let selectedRemembered = workspace?.agent != true && !hasWorkspaceDefault && rememberedAIProvider?.id == aiProviderID
         applyAIProviderDefaults(includeWorkspaceDefault: true, remembered: selectedRemembered ? remembered : nil)
     }
 
@@ -571,7 +575,8 @@ struct NewConversationView: View {
             ?? availableModels.first?.modelId
             ?? aiProvider.modelId
 
-        preferredThoughtLevelID = modelID == remembered?.modelID ? remembered?.thoughtLevelID : nil
+        let workspaceThoughtLevel = includeWorkspaceDefault && workspaceMatchesAIProvider ? workspace?.defaultThoughtLevel : nil
+        preferredThoughtLevelID = workspaceThoughtLevel ?? (modelID == remembered?.modelID ? remembered?.thoughtLevelID : nil)
         invalidateThoughtLevelsIfNeeded()
     }
 
@@ -972,7 +977,7 @@ struct NewConversationView: View {
     }
 }
 
-/// 对话、任务列表和启动页共用的工作空间弹窗。
+/// 对话、任务列表和启动页共用的 Agent 选择器。
 struct WorkspaceLaunchPicker: View {
     @Environment(\.dismiss) private var dismiss
 
@@ -988,9 +993,8 @@ struct WorkspaceLaunchPicker: View {
             Group {
                 if workspaces.isEmpty, !includesAllOption {
                     ContentUnavailableView(
-                        "没有可用的工作空间",
-                        systemImage: "square.stack.3d.up.slash",
-                        description: Text("请先在 Web 端创建工作空间。")
+                        "暂无 Agent",
+                        systemImage: "square.stack.3d.up.slash"
                     )
                 } else {
                     ScrollView {
@@ -998,8 +1002,8 @@ struct WorkspaceLaunchPicker: View {
                             if includesAllOption {
                                 workspaceRow(
                                     id: nil,
-                                    title: "ALL",
-                                    detail: "显示所有工作空间的任务",
+                                    title: "全部 Agent",
+                                    detail: "",
                                     tint: QuartetTheme.accent
                                 )
                             }
@@ -1013,8 +1017,9 @@ struct WorkspaceLaunchPicker: View {
                                 workspaceRow(
                                     id: workspace.id,
                                     title: workspace.displayName,
-                                    detail: workspace.workdir,
-                                    tint: QuartetTheme.workspaceTint(workspace)
+                                    detail: workspace.workdir.isEmpty ? "未设置本机目录".localizedForApp : workspace.workdir,
+                                    tint: QuartetTheme.workspaceTint(workspace),
+                                    avatarUrl: workspace.avatarUrl
                                 )
                             }
                         }
@@ -1033,7 +1038,7 @@ struct WorkspaceLaunchPicker: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .principal) {
-                    Text("选择工作空间")
+                    Text("选择 Agent")
                         .font(.quartet(.regular, weight: .semibold))
                         .foregroundStyle(QuartetTheme.primaryText)
                         .accessibilityAddTraits(.isHeader)
@@ -1046,7 +1051,8 @@ struct WorkspaceLaunchPicker: View {
         id: String?,
         title: String,
         detail: String,
-        tint: Color
+        tint: Color,
+        avatarUrl: String? = nil
     ) -> some View {
         let selected = id == selectedWorkspaceID
         return Button {
@@ -1054,15 +1060,7 @@ struct WorkspaceLaunchPicker: View {
             dismiss()
         } label: {
             HStack(spacing: 12) {
-                Circle()
-                    .fill(tint.opacity(0.11))
-                    .frame(width: 38, height: 38)
-                    .overlay {
-                        Circle()
-                            .fill(tint)
-                            .frame(width: 10, height: 10)
-                    }
-                    .accessibilityHidden(true)
+                AgentAvatarView(name: title, url: avatarUrl, tint: tint, size: 38)
 
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title.localizedForApp)

@@ -1,6 +1,45 @@
 import SwiftUI
 import UIKit
 
+struct AgentAvatarView: View {
+    @EnvironmentObject private var model: AppModel
+    let name: String
+    let url: String?
+    let tint: Color
+    let size: CGFloat
+    var preview: UIImage?
+    @State private var loadedImage: UIImage?
+    @State private var loadedURL: String?
+
+    var body: some View {
+        Group {
+            if let image = preview ?? (loadedURL == url ? loadedImage : nil) {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                Text(name.trimmingCharacters(in: .whitespacesAndNewlines).first.map { String($0).uppercased() } ?? "A")
+                    .font(.system(size: size * 0.43, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(tint)
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(Circle())
+        .accessibilityHidden(true)
+        .task(id: url) {
+            guard let url, preview == nil, let client = try? model.apiClient() else { return }
+            let image = try? await ChatImageLoader.shared.image(path: url, namespace: model.serverAddress, maxPixelSize: size) {
+                try await client.fileData(path: url)
+            }
+            guard !Task.isCancelled else { return }
+            loadedURL = url
+            loadedImage = image
+        }
+    }
+}
+
 /// 消息图片的统一入口。时间线只加载 280pt 缩略图；进入查看器后再按原尺寸解码，
 /// 避免普通滚动为了少数会被打开的图片长期占用大块位图内存。
 struct AuthenticatedMessageImage: View {

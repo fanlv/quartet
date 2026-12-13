@@ -42,6 +42,16 @@ func (h *Handler) runACPInternal(ctx context.Context, s *model.Session, userMess
 	if err != nil {
 		return fmt.Errorf("get session service: %w", err)
 	}
+	var instructions string
+	if h.agents != nil {
+		if job, ok := h.jobService.Get(s.JobID); ok {
+			instructions, err = h.agents.Instructions(job.Agent.ID, job.AgentInstructionsAsset)
+			if err != nil {
+				loadErr := fmt.Errorf("load Agent %q AGENTS.md for job %q: %w", job.Agent.Name, job.ID, err)
+				return errors.Join(loadErr, h.acpAIProviderService.PersistPendingMessages(ctx, ss, s.WorkspaceID, s.JobID, s.ID, userMessages))
+			}
+		}
+	}
 	releaseExecution, err := h.acquireSessionExecution(ctx, s)
 	if err != nil {
 		return err
@@ -107,7 +117,7 @@ func (h *Handler) runACPInternal(ctx context.Context, s *model.Session, userMess
 	// AI Provider under us via concurrent eviction or Delete.
 	defer lease.Release()
 
-	return lease.Value.Run(ctx, userMessages, handler, s.JobID, binding.AIProviderID, report)
+	return lease.Value.Run(ctx, userMessages, handler, s.JobID, binding.AIProviderID, instructions, report)
 }
 
 func (h *Handler) acquireSessionExecution(

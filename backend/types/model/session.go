@@ -10,22 +10,23 @@ import (
 )
 
 type Session struct {
-	ID                   string                      `json:"id"`
-	Title                string                      `json:"title"`
-	CreatedAt            time.Time                   `json:"created_at"`
-	UpdatedAt            time.Time                   `json:"updated_at"`
-	Deleted              bool                        `json:"deleted,omitempty"`
-	ModelID              string                      `json:"model_id,omitempty"`
-	Type                 string                      `json:"type,omitempty"` // legacy ACP serve command / runtime key
-	AIProviderID         string                      `json:"ai_provider_id,omitempty"`
-	AIProviderRevision   string                      `json:"ai_provider_revision,omitempty"`
-	AIProviderRuntimeKey string                      `json:"ai_provider_runtime_key,omitempty"`
-	AIProviderDefinition AIProviderRuntimeDefinition `json:"ai_provider_definition,omitempty"`
-	Workdir              string                      `json:"workdir,omitempty"`      // working directory for ACP AI Providers
-	JobID                string                      `json:"job_id,omitempty"`       // associated job
-	WorkspaceID          string                      `json:"workspace_id,omitempty"` // associated workspace
-	ACPSessionID         string                      `json:"acp_session_id,omitempty"`
-	ACPMode              string                      `json:"acp_mode,omitempty"`
+	ID                         string                      `json:"id"`
+	Title                      string                      `json:"title"`
+	CreatedAt                  time.Time                   `json:"created_at"`
+	UpdatedAt                  time.Time                   `json:"updated_at"`
+	Deleted                    bool                        `json:"deleted,omitempty"`
+	ModelID                    string                      `json:"model_id,omitempty"`
+	Type                       string                      `json:"type,omitempty"` // legacy ACP serve command / runtime key
+	AIProviderID               string                      `json:"ai_provider_id,omitempty"`
+	AIProviderRevision         string                      `json:"ai_provider_revision,omitempty"`
+	AIProviderRuntimeKey       string                      `json:"ai_provider_runtime_key,omitempty"`
+	AIProviderDefinition       AIProviderRuntimeDefinition `json:"ai_provider_definition,omitempty"`
+	Workdir                    string                      `json:"workdir,omitempty"`      // working directory for ACP AI Providers
+	JobID                      string                      `json:"job_id,omitempty"`       // associated job
+	WorkspaceID                string                      `json:"workspace_id,omitempty"` // associated workspace
+	ACPSessionID               string                      `json:"acp_session_id,omitempty"`
+	AgentInstructionsSessionID string                      `json:"agent_instructions_session_id,omitempty"`
+	ACPMode                    string                      `json:"acp_mode,omitempty"`
 	// ACPThoughtLevel is the thought_level config selection (e.g. "high")
 	// last applied to the ACP subprocess session. Like ACPMode it is
 	// persisted so a Run re-applies it after reconnect / restart.

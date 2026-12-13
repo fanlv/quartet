@@ -188,7 +188,7 @@
   margin-bottom: 8px;
 }
 
-#root .message-list > .chat-activity-item:has(+ .chat-activity-item) {
+#root .message-list-content > .chat-activity-item:has(+ .chat-activity-item) {
   margin-bottom: 0;
 }
 

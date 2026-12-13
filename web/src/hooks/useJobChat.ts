@@ -17,6 +17,7 @@ import {
   type GraphRunStatus,
   type GraphRunStatusResponse,
   type GraphEvent,
+  type JobAgentIdentity,
 } from '../types';
 import { SSEClient } from '../utils/sse-client';
 import { GraphSSEClient } from '../utils/graph-sse-client';
@@ -104,6 +105,7 @@ async function readHTTPError(response: Response, prefix?: string): Promise<strin
 
 const INITIAL_HISTORY_PAGE_SIZE = 80;
 const EARLIER_HISTORY_PAGE_SIZE = 80;
+const MAX_EARLIER_HISTORY_PAGES = 8;
 
 interface HistoryPageInfo {
   hasMoreBefore: boolean;
@@ -120,17 +122,15 @@ interface LoadedHistoryPage {
   };
 }
 
-interface SessionHistoryPageState {
-  beforeCursor?: string;
-  hasMoreBefore: boolean;
+interface SessionHistoryPageState extends HistoryPageInfo {
   tagSessionId?: string;
 }
 
-interface PrefetchedHistoryPage {
+interface EarlierHistoryPage {
   sessionId: string;
   sessionIndex: number;
-  tagSessionId?: string;
-  page: LoadedHistoryPage;
+  state: SessionHistoryPageState;
+  messages: Message[];
   hasMoreAfter: boolean;
 }
 
@@ -373,6 +373,7 @@ export function useJobChat(options: UseJobChatOptions = {}) {
     }).catch((err) => console.debug('[useJobChat] viewer-state report failed:', err));
   }, [isPublic]);
   const [jobTitle, setJobTitle] = useState('');
+  const [jobAgent, setJobAgent] = useState<JobAgentIdentity>();
   const [jobShareTokenState, setJobShareTokenState] = useState<string | null>(null);
   const [jobShareShowWorkspaceName, setJobShareShowWorkspaceName] = useState(false);
   const [publicWorkspaceName, setPublicWorkspaceName] = useState<string | null>(null);
@@ -772,8 +773,8 @@ export function useJobChat(options: UseJobChatOptions = {}) {
   const historySessionIdsRef = useRef<string[]>([]);
   const oldestLoadedSessionIndexRef = useRef(-1);
   const historyPagingSessionRef = useRef<string | null>(null);
-  const prefetchedHistoryRef = useRef<PrefetchedHistoryPage | null>(null);
-  const earlierHistoryLoadRef = useRef<Promise<PrefetchedHistoryPage | null> | null>(null);
+  const prefetchedHistoryRef = useRef<EarlierHistoryPage | null>(null);
+  const earlierHistoryLoadRef = useRef<Promise<EarlierHistoryPage | null> | null>(null);
   // Resume sequence handed back by the snapshot endpoint (job.lastEventSeq).
   // Updated whenever syncJobState fetches the snapshot and consumed by the
   // SSE connect path so reconnects after a 410 / page refresh resume from
@@ -917,6 +918,7 @@ export function useJobChat(options: UseJobChatOptions = {}) {
     lastEventSeqRef.current = '';
     setJobId(existingJobId || null);
     setJobTitle('');
+    setJobAgent(undefined);
     setJobShareShowWorkspaceName(false);
     setPublicWorkspaceName(null);
     setMessages(initialUserMessage ? [initialUserMessage] : []);
@@ -1705,10 +1707,11 @@ export function useJobChat(options: UseJobChatOptions = {}) {
         }
       }
 
-      const page: HistoryPageInfo = {
-        hasMoreBefore: data.page?.hasMoreBefore === true,
-        beforeCursor: typeof data.page?.beforeCursor === 'string' ? data.page.beforeCursor : undefined,
-      };
+      const nextCursor = data.page?.beforeCursor;
+      const page: HistoryPageInfo = data.page?.hasMoreBefore === true
+        && typeof nextCursor === 'string' && nextCursor !== '' && nextCursor !== beforeCursor
+        ? { hasMoreBefore: true, beforeCursor: nextCursor }
+        : { hasMoreBefore: false };
       if (!beforeCursor && applyPrimaryMetadata && !isPublic) {
         const refreshUsage = () => {
           void refreshSessionTokenUsage(sid, requestJobId).catch((err) => {
@@ -1769,59 +1772,59 @@ export function useJobChat(options: UseJobChatOptions = {}) {
     return page.messages;
   }, [loadHistoryPage]);
 
-  // Called when the user enters the already-buffered page above the visible
-  // one. The newly fetched page is prepended but remains outside the render
-  // window, becoming the buffer for the next upward scroll.
-  const prefetchEarlierMessages = useCallback((): Promise<PrefetchedHistoryPage | null> => {
+  const fetchEarlierHistoryPage = useCallback(async (
+    oldestIndex: number,
+    state?: SessionHistoryPageState,
+  ): Promise<EarlierHistoryPage | null> => {
+    const before = state?.hasMoreBefore ? state.beforeCursor : undefined;
+    const sessionIndex = before ? oldestIndex : oldestIndex - 1;
+    const sessionId = historySessionIdsRef.current[sessionIndex];
+    if (!sessionId) return null;
+    const tagSessionId = before ? state?.tagSessionId : sessionId;
+    const page = await loadHistoryPage(sessionId, tagSessionId, before, EARLIER_HISTORY_PAGE_SIZE, false);
+    return {
+      sessionId,
+      sessionIndex,
+      state: { ...page.page, tagSessionId },
+      messages: page.messages,
+      hasMoreAfter: page.page.hasMoreBefore || sessionIndex > 0,
+    };
+  }, [loadHistoryPage]);
+
+  const captureHistoryPosition = useCallback(() => {
+    const jobId = jobIdRef.current;
+    const pagingSession = historyPagingSessionRef.current;
+    const generation = historyHydrationGenerationRef.current;
+    const oldestIndex = oldestLoadedSessionIndexRef.current;
+    const oldestSessionId = historySessionIdsRef.current[oldestIndex];
+    const state = historyPageStateRef.current.get(oldestSessionId);
+    return {
+      oldestIndex,
+      state,
+      isCurrent: () => jobIdRef.current === jobId
+        && historyPagingSessionRef.current === pagingSession
+        && historyHydrationGenerationRef.current === generation
+        && oldestLoadedSessionIndexRef.current === oldestIndex
+        && historyPageStateRef.current.get(oldestSessionId) === state,
+    };
+  }, []);
+
+  // Keep one transport page ready without expanding the rendered timeline.
+  const prefetchEarlierMessages = useCallback((): Promise<EarlierHistoryPage | null> => {
     if (prefetchedHistoryRef.current) return Promise.resolve(prefetchedHistoryRef.current);
     if (earlierHistoryLoadRef.current) return earlierHistoryLoadRef.current;
 
     const request = (async () => {
-      const targetJobId = jobIdRef.current;
+      const { oldestIndex, state, isCurrent } = captureHistoryPosition();
       try {
-        let sessionIndex: number;
-        let sid: string | undefined;
-        let tagSessionId: string | undefined;
-        sessionIndex = oldestLoadedSessionIndexRef.current;
-        sid = historySessionIdsRef.current[sessionIndex];
-        if (!sid) {
-          setHasMoreEarlierMessages(false);
-          return null;
-        }
-
-        let state = historyPageStateRef.current.get(sid);
-        tagSessionId = state?.tagSessionId;
-        if (!state?.hasMoreBefore || !state.beforeCursor) {
-          if (sessionIndex <= 0) {
-            setHasMoreEarlierMessages(false);
-            return null;
-          }
-          sessionIndex -= 1;
-          sid = historySessionIdsRef.current[sessionIndex];
-          tagSessionId = sid;
-          state = undefined;
-        }
-
-        const page = await loadHistoryPage(
-          sid,
-          tagSessionId,
-          state?.beforeCursor,
-          EARLIER_HISTORY_PAGE_SIZE,
-          false,
-        );
-        if (jobIdRef.current !== targetJobId || historySessionIdsRef.current[sessionIndex] !== sid) {
-          return null;
-        }
-        const prefetched = {
-          sessionId: sid, sessionIndex, tagSessionId, page,
-          hasMoreAfter: page.page.hasMoreBefore || sessionIndex > 0,
-        };
+        const prefetched = await fetchEarlierHistoryPage(oldestIndex, state);
+        if (!isCurrent()) return null;
         prefetchedHistoryRef.current = prefetched;
-        setHasMoreEarlierMessages(true);
+        if (!prefetched) setHasMoreEarlierMessages(false);
         return prefetched;
       } catch (err) {
         const detail = err instanceof Error ? err.message : String(err);
-        if (jobIdRef.current === targetJobId) setError(detail);
+        if (isCurrent()) setError(detail);
         throw err;
       }
     })();
@@ -1830,42 +1833,63 @@ export function useJobChat(options: UseJobChatOptions = {}) {
       if (earlierHistoryLoadRef.current === request) earlierHistoryLoadRef.current = null;
     }).catch(() => {});
     return request;
-  }, [loadHistoryPage]);
+  }, [captureHistoryPosition, fetchEarlierHistoryPage]);
 
-  const loadEarlierMessages = useCallback(async (): Promise<number> => {
-    const targetJobId = jobIdRef.current;
-    const targetPagingSession = historyPagingSessionRef.current;
-    let prefetched = prefetchedHistoryRef.current || await prefetchEarlierMessages();
-    if (!prefetched) return 0;
-    if (jobIdRef.current !== targetJobId || historyPagingSessionRef.current !== targetPagingSession) return 0;
-    const collected: Message[] = [];
-    while (prefetched) {
-      if (prefetchedHistoryRef.current === prefetched) prefetchedHistoryRef.current = null;
-      historyPageStateRef.current.set(prefetched.sessionId, {
-        beforeCursor: prefetched.page.page.beforeCursor,
-        hasMoreBefore: prefetched.page.page.hasMoreBefore,
-        tagSessionId: prefetched.tagSessionId,
-      });
-      sessionMetaMapRef.current.set(prefetched.sessionId, prefetched.page.metadata);
-      oldestLoadedSessionIndexRef.current = prefetched.sessionIndex;
-      collected.push(...prefetched.page.messages);
-      setHasMoreEarlierMessages(prefetched.hasMoreAfter);
-      if (prefetched.page.messages.length > 0 || !prefetched.hasMoreAfter) break;
-      prefetched = await prefetchEarlierMessages();
-      if (jobIdRef.current !== targetJobId || historyPagingSessionRef.current !== targetPagingSession) return 0;
+  const loadEarlierMessages = useCallback(async (
+    minimumTurns: number,
+    pageLimit = MAX_EARLIER_HISTORY_PAGES,
+    signal?: AbortSignal,
+  ): Promise<number> => {
+    const position = captureHistoryPosition();
+    const isCurrent = () => !signal?.aborted && position.isCurrent();
+
+    const pages: EarlierHistoryPage[] = [];
+    const knownIds = new Set(messages.filter((message) => !message.roundHeadPinned).map((message) => message.id));
+    let turns = 0;
+    let addedCount = 0;
+    let failed = false;
+    try {
+      let next = await prefetchEarlierMessages();
+      while (next && isCurrent()) {
+        pages.push(next);
+        for (const message of next.messages) {
+          if (knownIds.has(message.id)) continue;
+          if (message.role === MessageRoleEnum.USER) turns++;
+          knownIds.add(message.id);
+          addedCount++;
+        }
+        if (turns >= minimumTurns || !next.hasMoreAfter || pages.length >= pageLimit) break;
+        next = await fetchEarlierHistoryPage(next.sessionIndex, next.state);
+      }
+    } catch (err) {
+      if (!isCurrent()) return 0;
+      setError(err instanceof Error ? err.message : String(err));
+      if (pages.length === 0) throw err;
+      failed = true;
     }
+
+    // Publish the pages with their cursor, including any pages already read
+    // before an error, so retries start at the first uncommitted boundary.
+    const oldest = pages.at(-1);
+    if (!oldest || !isCurrent()) return 0;
+    if (prefetchedHistoryRef.current === pages[0]) prefetchedHistoryRef.current = null;
+    for (const page of pages) {
+      historyPageStateRef.current.set(page.sessionId, page.state);
+    }
+    oldestLoadedSessionIndexRef.current = oldest.sessionIndex;
+    setHasMoreEarlierMessages(oldest.hasMoreAfter);
+    const collected = pages.reverse().flatMap((page) => page.messages);
     if (collected.length > 0) {
-      // No toolCallId dedup on this path: an older page can only re-declare a
-      // tool call id that is already rendered when the AI Provider reuses ids across
-      // rounds (`call_1`, `call_2`, …), and dropping the *newer* bubble for an
-      // older namesake would delete it from the visible tail. Genuine overlap
-      // is already covered by id dedup — a tool message's id IS its toolCallId
-      // on every path that creates one.
-      setMessages((prev) => mergeMessages(prev, collected));
+      // Keep overlapping records in their current positions. A real round
+      // head from history can still replace a pinned stand-in.
+      setMessages((prev) => {
+        const existingIds = new Set(prev.filter((message) => !message.roundHeadPinned).map((message) => message.id));
+        return mergeMessages(prev, collected.filter((message) => !existingIds.has(message.id)));
+      });
     }
-    if (prefetched?.hasMoreAfter) void prefetchEarlierMessages().catch(() => {});
-    return collected.length;
-  }, [prefetchEarlierMessages]);
+    if (oldest.hasMoreAfter && !failed) void prefetchEarlierMessages().catch(() => {});
+    return addedCount;
+  }, [captureHistoryPosition, fetchEarlierHistoryPage, messages, prefetchEarlierMessages]);
 
   // Records the paging state after a newest-page reload (reconnect recovery,
   // idle-watchdog resync, 410 rebuild) and reports whether earlier history is
@@ -1892,6 +1916,7 @@ export function useJobChat(options: UseJobChatOptions = {}) {
         hasMoreBefore: latestPage.page.hasMoreBefore,
       });
       prefetchedHistoryRef.current = null;
+      earlierHistoryLoadRef.current = null;
     }
     const oldestSid = sessionIds[oldestLoadedSessionIndexRef.current];
     const oldestState = oldestSid ? historyPageStateRef.current.get(oldestSid) : undefined;
@@ -1940,6 +1965,7 @@ export function useJobChat(options: UseJobChatOptions = {}) {
       if (job.title) {
         setJobTitle(job.title);
       }
+      if (!isPublic) setJobAgent(job.agent);
       if (isPublic) {
         primeAIProviderDisplays(job.aiProviders);
         const sharedWorkspaceName = typeof job.shareContext?.workspaceName === 'string'
@@ -3039,6 +3065,7 @@ export function useJobChat(options: UseJobChatOptions = {}) {
           console.debug(`[JobEvents][TRACE-SEQ0] hydration NO lastEventSeq jobId=${existingJobId} typeof=${typeof job.lastEventSeq} value=${JSON.stringify(job.lastEventSeq)}`);
         }
         setJobTitle(job.title || '');
+        if (!isPublic) setJobAgent(job.agent);
         if (isPublic) {
           primeAIProviderDisplays(job.aiProviders);
           const sharedWorkspaceName = typeof job.shareContext?.workspaceName === 'string'
@@ -3248,6 +3275,7 @@ export function useJobChat(options: UseJobChatOptions = {}) {
       oldestLoadedSessionIndexRef.current = 0;
       prefetchedHistoryRef.current = null;
       earlierHistoryLoadRef.current = null;
+      setHasMoreEarlierMessages(false);
     }
     const pageState = historyPageStateRef.current.get(activeSessionId);
     if (loadedSessionIds.has(activeSessionId)) {
@@ -3412,6 +3440,7 @@ export function useJobChat(options: UseJobChatOptions = {}) {
   return {
     jobId,
     jobTitle,
+    jobAgent,
     setJobTitle,
     jobShareToken: jobShareTokenState,
     jobShareShowWorkspaceName,
