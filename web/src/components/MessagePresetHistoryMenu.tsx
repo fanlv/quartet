@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useMessagePresets } from '../hooks/useMessagePresets';
@@ -34,7 +34,57 @@ export function MessagePresetHistoryMenu({
   const [open, setOpen] = useState(false);
   const [pendingPreset, setPendingPreset] = useState<MessagePreset | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const presets = useMessagePresets(agentId, !disabled, open);
+
+  useLayoutEffect(() => {
+    if (!open || isMobile) return;
+    const anchor = rootRef.current;
+    const menu = menuRef.current;
+    if (!anchor || !menu) return;
+
+    const composer = anchor.closest('.chat-input-wrapper');
+    const viewport = window.visualViewport;
+    const gap = 8;
+    const margin = 8;
+    const maxHeight = 320;
+
+    const positionMenu = () => {
+      const trigger = anchor.getBoundingClientRect();
+      const composerBounds = composer?.getBoundingClientRect();
+      const viewportLeft = viewport?.offsetLeft ?? 0;
+      const viewportTop = viewport?.offsetTop ?? 0;
+      const viewportRight = viewportLeft + (viewport?.width ?? window.innerWidth);
+      const viewportBottom = viewportTop + (viewport?.height ?? window.innerHeight);
+
+      // Keep the menu inside the composer column when a sidebar narrows the chat.
+      const left = Math.max(viewportLeft, composerBounds?.left ?? viewportLeft) + margin;
+      const right = Math.min(viewportRight, composerBounds?.right ?? viewportRight) - margin;
+      menu.style.setProperty('--chat-history-available-width', `${Math.max(0, right - left)}px`);
+
+      const above = trigger.top - viewportTop - gap - margin;
+      const below = viewportBottom - trigger.bottom - gap - margin;
+      const openAbove = above >= Math.min(maxHeight, menu.scrollHeight + 2) || above >= below;
+      menu.style.maxHeight = `${Math.max(0, Math.min(maxHeight, openAbove ? above : below))}px`;
+      const { width, height } = menu.getBoundingClientRect();
+      menu.style.left = `${Math.max(left, Math.min(trigger.right, right) - width)}px`;
+      menu.style.top = `${openAbove ? trigger.top - gap - height : trigger.bottom + gap}px`;
+    };
+
+    positionMenu();
+    const observer = new ResizeObserver(positionMenu);
+    observer.observe(menu);
+    observer.observe(composer ?? anchor);
+    window.addEventListener('resize', positionMenu);
+    viewport?.addEventListener('resize', positionMenu);
+    viewport?.addEventListener('scroll', positionMenu);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', positionMenu);
+      viewport?.removeEventListener('resize', positionMenu);
+      viewport?.removeEventListener('scroll', positionMenu);
+    };
+  }, [open, isMobile]);
 
   useEffect(() => {
     if (!open) return;
@@ -87,7 +137,7 @@ export function MessagePresetHistoryMenu({
     </section>;
   };
 
-  const content = <div className={`chat-history-dropdown${isMobile ? ' chat-history-dropdown-mobile' : ''}`} role="listbox" aria-label={t('chat.presetsAndHistory')}>
+  const content = <div ref={menuRef} className={`chat-history-dropdown${isMobile ? ' chat-history-dropdown-mobile' : ''}`} role="listbox" aria-label={t('chat.presetsAndHistory')}>
     {presets.loading && <div className="chat-history-empty">{t('common.loading')}</div>}
     {presets.errors.map((error) => <div className="chat-history-error" key={`${error.scope}:${error.file}:${error.error}`}>{error.file ? `${error.file}: ` : ''}{error.error}</div>)}
     {renderPresetGroup(t('chat.currentProjectPresets'), presets.project, 'project')}
@@ -108,7 +158,7 @@ export function MessagePresetHistoryMenu({
   </div>;
 
   return <div className="chat-model-selector chat-history-selector" ref={rootRef}>
-    <button type="button" className="chat-btn history-btn" onClick={() => !disabled && setOpen((value) => !value)} disabled={disabled} title={t('chat.presetsAndHistory')} aria-label={t('chat.presetsAndHistory')}>
+    <button type="button" className="chat-btn history-btn" aria-expanded={open} onClick={() => !disabled && setOpen((value) => !value)} disabled={disabled} title={t('chat.presetsAndHistory')} aria-label={t('chat.presetsAndHistory')}>
       <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 8v5l3 2" /><circle cx="12" cy="12" r="9" /></svg>
     </button>
     {open && (isMobile ? createPortal(<div className="mobile-dropdown-overlay" onClick={() => setOpen(false)}><div className="mobile-dropdown-sheet" onClick={(event) => event.stopPropagation()}>{content}</div></div>, document.body) : content)}

@@ -7,7 +7,7 @@ struct GroupChatSessionPage: Identifiable {
     var route: ChatRoute { ChatRoute(summary: detail.summary, targetSessionID: id) }
 }
 
-struct GroupChatHomeView: View {
+struct GroupChatHomeView<HomeActions: View>: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -16,6 +16,8 @@ struct GroupChatHomeView: View {
     let isVisible: Bool
     @Binding var sessionPage: GroupChatSessionPage?
     let onOpen: (ChatRoute) -> Void
+    let onOpenJobDetails: (JobSummary) -> Void
+    @ViewBuilder let homeActions: () -> HomeActions
 
     @State private var history = History()
     @State private var providerCatalog: [AIProviderSummary] = []
@@ -187,13 +189,58 @@ struct GroupChatHomeView: View {
     }
 
     var body: some View {
+        let agentName = reply?.agent.name ?? target?.displayName
+        VStack(spacing: 0) {
+            HomeActionBar {
+                homeActions()
+                conversationActions
+            }
+            chatContent
+        }
+        .quartetNavigationTitle(agentName.map { Text(verbatim: $0) } ?? Text("群聊"),
+                                accessibilityIdentifier: "home-agent-title")
+    }
+
+    @ViewBuilder
+    private var conversationActions: some View {
+        if let terminalTarget {
+            TerminalToolbarButton(target: terminalTarget, identifier: "chat-terminal")
+        }
+        AgentDirectoryToolbarButton(
+            agentTitle: reply?.agent.name ?? target?.displayName ?? "Agent",
+            agentRoot: workdir,
+            identifier: "chat-agent-files",
+            width: 44
+        )
+        let jobID = reply?.jobId ?? target.flatMap { agent in
+            history.rows.last(where: { $0.agentId == agent.id })?.jobId
+        }
+        toolbarButton("Job 详情", icon: "info.circle", identifier: "home-job-details") {
+            guard let jobID, model.can("job.read"), !isOpeningConversation else { return }
+            quartetDismissKeyboard()
+            if let summary = model.jobSummary(id: jobID) {
+                onOpenJobDetails(summary)
+            } else {
+                Task { await withJobDetail(jobID) { onOpenJobDetails($0.summary) } }
+            }
+        }
+        .disabled(jobID == nil || !model.can("job.read") || isOpeningConversation)
+    }
+
+    private var terminalTarget: TerminalTarget? {
+        if let reply { return .job(id: reply.jobId) }
+        return target.map { .agent(id: $0.id) }
+    }
+
+    private var chatContent: some View {
         let rows = history.rows
-        let isEmpty = rows.isEmpty && nextCursor == nil && loadError == nil
+        let showsWelcome = (!history.pages.isEmpty || !model.can("job.read")) &&
+            rows.isEmpty && nextCursor == nil && loadError == nil
         let rowPresentation = RowPresentation(
             providers: providerCatalog, canSend: canSend, isSending: isSending,
             locale: locale, dynamicTypeSize: dynamicTypeSize, loadContext: loadContext
         )
-        GeometryReader { geometry in
+        return GeometryReader { geometry in
             let horizontalPadding = QuartetChatMetrics.timelineHorizontalPadding
             let contentWidth = max(0, geometry.size.width - 2 * horizontalPadding)
             let compact = geometry.size.height < 400
@@ -235,10 +282,8 @@ struct GroupChatHomeView: View {
                         .padding(.vertical, 14)
                         .frame(maxWidth: .infinity)
                     }
-                    .frame(height: isEmpty ? 0 : nil)
                     .defaultScrollAnchor(.bottom, for: .alignment)
                     .defaultScrollAnchor(isNearBottom ? .bottom : nil, for: .sizeChanges)
-                    .accessibilityHidden(isEmpty)
                     .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.1) { timelineTracking.visibleIDs = $0 }
                     .onScrollGeometryChange(for: Bool.self) { position in
                         position.contentSize.height - position.visibleRect.maxY < 90
@@ -256,6 +301,11 @@ struct GroupChatHomeView: View {
                         reader.scrollTo(anchor, anchor: .top)
                         restoredAnchor = nil
                     }
+                    .overlay {
+                        if showsWelcome && (!compact || !composerFocused) {
+                            welcome(compact: compact)
+                        }
+                    }
                     if showsNewMessages, let latest = rows.last {
                         Button("有新消息") {
                             reader.scrollTo(latest.id, anchor: .bottom)
@@ -269,20 +319,13 @@ struct GroupChatHomeView: View {
                         Button("查看完整错误") { model.present(loadError) }
                             .accessibilityIdentifier("group-chat-load-error")
                     }
-                    if isEmpty {
-                        Spacer(minLength: 0)
-                        if !compact || !composerFocused {
-                            welcome(compact: compact)
-                        }
-                    }
                     if canSend {
                         composer
                             .padding(.horizontal, 12)
                             .padding(.top, 10)
                             .padding(.bottom, 12)
-                            .frame(maxWidth: isEmpty ? 720 : .infinity)
+                            .frame(maxWidth: .infinity)
                     }
-                    if isEmpty { Spacer(minLength: 0) }
                 }
             }
         }
@@ -434,11 +477,11 @@ struct GroupChatHomeView: View {
                     agent: row.agent
                 )
             }
-            if let reference = row.replyTo ?? row.questionId {
+            if isUser, let reference = row.replyTo {
                 Button {
                     onReference(reference)
                 } label: {
-                    Text(ChatFileReference.display(row.quote ?? row.question ?? "引用的消息".localizedForApp))
+                    Text(ChatFileReference.display(row.quote ?? "引用的消息".localizedForApp))
                         .lineLimit(1).font(.chat(.detail))
                         .foregroundStyle(QuartetTheme.secondaryText)
                         .padding(.horizontal, 9)
@@ -992,21 +1035,27 @@ struct GroupChatHomeView: View {
     }
 
     private func openConversation(jobID: String, sessionID: String, inSeparatePage: Bool = false) async {
-        guard !isOpeningConversation else { return }
-        let context = loadContext
-        isOpeningConversation = true
-        defer { isOpeningConversation = false }
-        do {
-            let detail = try await model.jobDetail(id: jobID)
-            guard loadContext == context else { return }
+        await withJobDetail(jobID) { detail in
             if inSeparatePage {
                 quartetDismissKeyboard()
                 sessionPage = GroupChatSessionPage(id: sessionID, detail: detail)
             } else {
                 onOpen(ChatRoute(summary: detail.summary, targetSessionID: sessionID))
             }
+        }
+    }
+
+    private func withJobDetail(_ jobID: String, action: (JobDetail) -> Void) async {
+        guard !isOpeningConversation else { return }
+        let context = loadContext
+        isOpeningConversation = true
+        defer { isOpeningConversation = false }
+        do {
+            let detail = try await model.jobDetail(id: jobID)
+            guard !Task.isCancelled, loadContext == context else { return }
+            action(detail)
         } catch {
-            if loadContext == context { model.present(error) }
+            if !Task.isCancelled, loadContext == context { model.present(error) }
         }
     }
 

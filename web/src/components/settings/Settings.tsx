@@ -14,6 +14,7 @@ const SettingsPanel = lazy(() =>
 interface SettingsCategory {
   key: string;
   labelKey: string;
+  icon: string;
   tabs: readonly { key: string; labelKey: string; anyPermissions?: readonly string[] }[];
 }
 
@@ -21,6 +22,7 @@ const categoryDefs = [
   {
     key: 'account',
     labelKey: 'settings.categories.account',
+    icon: '👤',
     tabs: [
       { key: 'account', labelKey: 'settings.tabs.account' },
       { key: 'general', labelKey: 'settings.general.sectionTitle', anyPermissions: ['config.write'] },
@@ -31,6 +33,7 @@ const categoryDefs = [
   {
     key: 'notifications',
     labelKey: 'settings.categories.notifications',
+    icon: '🔔',
     tabs: [
       { key: 'lark', labelKey: 'settings.tabs.lark', anyPermissions: ['config.write'] },
       { key: 'wechat', labelKey: 'settings.tabs.wechat', anyPermissions: ['im.manage'] },
@@ -40,6 +43,7 @@ const categoryDefs = [
   {
     key: 'aiProviders',
     labelKey: 'settings.categories.aiProviders',
+    icon: '📦',
     tabs: [
       { key: 'aiProviders', labelKey: 'settings.aiProviderManagement.tabs.catalog', anyPermissions: ['ai-provider.manage'] },
       { key: 'codex', labelKey: 'settings.codexAccounts.title', anyPermissions: ['ai-provider.manage'] },
@@ -51,6 +55,7 @@ const categoryDefs = [
   {
     key: 'agent',
     labelKey: 'settings.categories.agent',
+    icon: '🗂️',
     tabs: [
       { key: 'agent', labelKey: 'settings.tabs.agent', anyPermissions: ['config.read'] },
       { key: 'message-presets', labelKey: 'settings.tabs.messagePresets', anyPermissions: ['config.read', 'message-presets.read'] },
@@ -61,6 +66,7 @@ const categoryDefs = [
   {
     key: 'system',
     labelKey: 'settings.categories.system',
+    icon: '⚙️',
     tabs: [
       { key: 'proxy', labelKey: 'settings.proxy.title', anyPermissions: ['system.manage'] },
       { key: 'storage', labelKey: 'settings.tabs.storage', anyPermissions: ['system.manage'] },
@@ -164,7 +170,8 @@ export function Settings({ onClose, onSettingsChanged, initialTab = 'general', a
               data-testid="settings-tab"
               data-settings-tab={category.key}
             >
-              {t(category.labelKey)}
+              <span className="settings-nav-icon" aria-hidden="true">{category.icon}</span>
+              <span>{t(category.labelKey)}</span>
             </button>
           ))}
         </nav>

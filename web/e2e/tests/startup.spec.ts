@@ -135,10 +135,16 @@ function waitForTimestampTick() {
   return new Promise((resolve) => setTimeout(resolve, 50))
 }
 
-test('boots isolated backend and frontend with a user session', async ({ page }) => {
+test('boots isolated backend and frontend with a user session', async ({ page, request }, testInfo) => {
+  const workdir = testInfo.outputPath('home-agent')
+  const agentName = 'E2E Home Agent'
+  await fs.mkdir(workdir, { recursive: true })
+  await createAgent(request, agentName, workdir)
   await openAppWithAuth(page)
   await expectAgentReady(page)
   const groupChat = page.getByTestId('group-chat-home')
+  const header = groupChat.getByTestId('home-header')
+  await expect(header.getByRole('heading')).toHaveText('Main Agent')
   await expect(groupChat.getByRole('button', { name: 'All agents', exact: true })).toHaveCount(0)
   await expect(groupChat.getByRole('button', { name: 'New conversation', exact: true })).toHaveCount(0)
   const picker = groupChat.getByRole('group', { name: 'Select an agent' })
@@ -162,6 +168,12 @@ test('boots isolated backend and frontend with a user session', async ({ page })
   await mainAgent.press('Enter')
   await expect(composer).toHaveValue('Draft ')
   await expect(groupChat.getByText('@Main Agent', { exact: true })).toBeVisible()
+
+  await groupChat.getByRole('button', { name: 'Select an agent' }).click()
+  await picker.getByRole('button', { name: agentName, exact: true }).click()
+  await expect(header.getByRole('heading')).toHaveText(agentName)
+  await groupChat.locator('.group-chat-target').getByRole('button', { name: 'Close' }).click()
+  await expect(header.getByRole('heading')).toHaveText('Main Agent')
 })
 
 test('group chat opens a job session using only its job and session IDs', async ({ page }) => {
@@ -481,6 +493,7 @@ test('auth gate shows probe failure and retry can recover in a real browser', as
 })
 
 test('settings opens without resizing the agent while its content loads', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
   const { promise: settingsModuleReady, resolve: releaseSettingsModule } = Promise.withResolvers<void>()
   await page.route(url => url.pathname.endsWith('/settings/GeneralSettings.tsx'), async (route) => {
     await settingsModuleReady
@@ -491,8 +504,15 @@ test('settings opens without resizing the agent while its content loads', async 
   const settingsButton = page.getByTestId('settings-open-button')
   const modal = page.getByTestId('settings-modal')
   const agent = page.locator('.app-main')
+  const title = page.getByTestId('home-header').getByRole('heading')
   await expect(settingsButton).toBeVisible()
-  const agentBounds = await agent.boundingBox()
+  await expect(title).toBeVisible()
+  const [settingsBounds, titleBounds, agentBounds] = await Promise.all([
+    settingsButton.boundingBox(), title.boundingBox(), agent.boundingBox(),
+  ])
+  expect(settingsBounds!.x).toBeGreaterThan(titleBounds!.x + titleBounds!.width)
+  expect(settingsBounds!.y).toBeLessThanOrEqual(titleBounds!.y)
+  expect(settingsBounds!.y + settingsBounds!.height).toBeGreaterThanOrEqual(titleBounds!.y + titleBounds!.height)
 
   try {
     await settingsButton.click()
@@ -661,7 +681,7 @@ test('home resumes the last opened conversation in each agent', async ({ page, r
   await switchAgent(lab.agentId)
   await expectHomeReady(page)
   await expect(page.getByTestId('agent-footer')).toContainText('E2E Conversation Lab')
-  await expect(page.getByTestId('home-header')).not.toContainText('E2E Conversation Lab')
+  await expect(page.getByTestId('home-header').getByRole('heading')).toHaveText('E2E Conversation Lab')
 
   await page.goto(`/?agentId=${studio.agentId}&jobId=${labChat.jobId}`)
   await expect(header).toContainText('E2E Lab Conversation')

@@ -76,8 +76,7 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
   const canRead = principal?.permissions.includes('job.read') ?? false;
   const canExecute = principal?.permissions.includes('job.execute') ?? false;
   const canReadFiles = principal?.permissions.includes('file.read') ?? false;
-  const canResolveInstructionsDirectory = principal?.permissions.includes('file.write') &&
-    principal.permissions.includes('agent.read');
+  const canReadAgents = principal?.permissions.includes('agent.read') ?? false;
   const canReadStats = principal?.permissions.includes('stats.read') ?? false;
   const canReadAIProviders = principal?.permissions.includes('ai-provider.read') ?? false;
   const attachments = usePendingAttachments(uploadChatAttachment);
@@ -154,7 +153,7 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
   useEffect(() => {
     if (!active) return;
     let cancelled = false;
-    if (canExecute || canResolveInstructionsDirectory) {
+    if (canExecute || canReadAgents) {
       void requestJSON<{ agents: AgentSummary[] }>('/api/v1/agent/list')
         .then(({ agents }) => { if (!cancelled) setAgentList({ agents, refreshKey: navigation.refreshKey }); })
         .catch(err => { if (!cancelled) setError(String(err)); });
@@ -163,7 +162,7 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
       .then(data => { if (!cancelled) { setProviderCatalog(data.aiProviders); setJobEnabled(data.jobEnable); } })
       .catch(err => { if (!cancelled) setError(String(err)); });
     return () => { cancelled = true; };
-  }, [active, canExecute, canReadAIProviders, canResolveInstructionsDirectory, navigation.refreshKey]);
+  }, [active, canExecute, canReadAgents, canReadAIProviders, navigation.refreshKey]);
 
   const refresh = useCallback(async (signal?: AbortSignal) => {
     if (!canRead) return;
@@ -218,8 +217,8 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
       : last;
   }, undefined);
   const nextCursor = pages.at(-1)?.nextCursor;
-  const empty = rows.length === 0 && !nextCursor && !loadError;
-  useMessageListScrollbarGutter(timeline, active && !empty);
+  const showWelcome = (!canRead || pages.length > 0) && rows.length === 0 && !nextCursor && !loadError;
+  useMessageListScrollbarGutter(timeline, active);
 
   useLayoutEffect(() => {
     const node = timeline.current;
@@ -392,6 +391,7 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
     <section className="group-chat-home" aria-label={t('groupChat.title')} data-testid="group-chat-home">
       <HomeNavigation
         {...navigation}
+        agentTitle={targetName || t('groupChat.title')}
         instructionsWorkdir={instructionsWorkdir}
         jobListCache={taskList.cache}
         taskListButton={canRead && <TaskListButton onClick={taskList.open} />}
@@ -401,8 +401,8 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
           <RunningChatSessions sessions={pages[0]?.runningSessions ?? []} stale={!!loadError} onOpen={onOpenConversation} />
         </ServerClockProvider>
       )}
-      <div className={`chatbot-main group-chat-content${empty ? ' is-empty' : ''}`}>
-        <div className="message-list group-chat-timeline" hidden={empty} ref={timeline} onScroll={event => {
+      <div className={`chatbot-main group-chat-content${showWelcome ? ' is-empty' : ''}`}>
+        <div className="message-list group-chat-timeline" ref={timeline} onScroll={event => {
           if (!active) return;
           const node = event.currentTarget;
           scrollMemory.current = node.scrollTop;
@@ -410,6 +410,15 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
           if (stick.current) setNewMessages(false);
         }}>
           <div className="group-chat-rows">
+            {showWelcome && <div className="group-chat-welcome">
+              <span className="group-chat-welcome-mark" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M15.5 3H5A2 2 0 0 0 3 5v9l3.5-3h9a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2Z" />
+                  <path d="M7.5 14.5v2a2 2 0 0 0 2 2H17l4 3V12a2 2 0 0 0-2-2" />
+                </svg>
+              </span>
+              <h2>{t(canExecute ? 'groupChat.empty' : 'groupChat.noMessages')}</h2>
+            </div>}
             {nextCursor && <button type="button" className="group-chat-button group-chat-history-button"
               disabled={olderLoading} onClick={() => void loadOlder()}>{t('groupChat.older')}</button>}
             {loadError && <pre className="group-chat-error-detail" role="alert">{loadError}</pre>}
@@ -418,7 +427,7 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
               const replyProvider = providerCatalog.find(item => providerID(item) === row.aiProviderId || item.type === row.aiProviderId);
               const providerName = replyProvider?.display_name || row.aiProviderId;
               const { modelName, thoughtLevelName } = aiProviderConfigurationLabels(replyProvider, row.modelId, row.thoughtLevel);
-              const reference = row.replyTo || row.questionId;
+              const reference = row.replyTo;
               const footerActions = <>
                 {row.sessionId && canExecute && <button type="button" className="message-action-btn" disabled={sending}
                   title={t('groupChat.reply')} aria-label={t('groupChat.reply')} onClick={() => {
@@ -459,8 +468,8 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
                       {t(`groupChat.state.${row.state}`, { defaultValue: row.state })}
                     </span>}
                   </div>
-                  {reference && <button type="button" className="group-chat-reference" onClick={() => reveal(row, reference)}>
-                    {projectFileMentions(row.quote || row.question || t('groupChat.quoted')).text}
+                  {!assistant && reference && <button type="button" className="group-chat-reference" onClick={() => reveal(row, reference)}>
+                    {projectFileMentions(row.quote || t('groupChat.quoted')).text}
                   </button>}
                   {assistant ? (
                     <GroupChatReply row={row} footerActions={footerActions} onBrowse={() => { stick.current = false; }} />
@@ -480,15 +489,6 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
           stick.current = true; if (timeline.current) timeline.current.scrollTop = timeline.current.scrollHeight; setNewMessages(false);
         }}>{t('groupChat.newMessages')}</button>}
         <div className="chat-input-container group-chat-dock">
-          {empty && <div className="group-chat-welcome">
-            <span className="group-chat-welcome-mark" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M15.5 3H5A2 2 0 0 0 3 5v9l3.5-3h9a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2Z" />
-                <path d="M7.5 14.5v2a2 2 0 0 0 2 2H17l4 3V12a2 2 0 0 0-2-2" />
-              </svg>
-            </span>
-            <h1>{t(canExecute ? 'groupChat.empty' : 'groupChat.noMessages')}</h1>
-          </div>}
           {error && <div className="group-chat-error" role="alert">
             <pre className="group-chat-error-detail">{error}</pre>
             <button className="chat-btn upload-btn" type="button" aria-label={t('common.close')} onClick={() => setError('')}>×</button>

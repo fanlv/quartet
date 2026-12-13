@@ -171,13 +171,22 @@ struct JobsView: View {
                     connectionStatusButton
                 }
                 .sharedBackgroundVisibility(.hidden)
-                ToolbarItem(placement: .topBarTrailing) {
-                    toolbarButton("新建对话", icon: "plus", identifier: "new-conversation-button") {
-                        guard let scope = homeScope else { return }
-                        quartetDismissKeyboard()
-                        homeSelection = HomeSelection(scope: scope)
+                if !showsGroupChatHome {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        toolbarButton("新建对话", icon: "plus", identifier: "new-conversation-button") {
+                            guard let scope = homeScope else { return }
+                            quartetDismissKeyboard()
+                            homeSelection = HomeSelection(scope: scope)
+                        }
+                        .disabled(homeScope == nil || activeHomeSelection?.isCreating == true)
                     }
-                    .disabled(homeScope == nil || activeHomeSelection?.isCreating == true)
+                    .sharedBackgroundVisibility(.hidden)
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    toolbarButton("设置", icon: "gearshape", identifier: "home-settings-button") {
+                        quartetDismissKeyboard()
+                        path.append(.settings)
+                    }
                 }
                 .sharedBackgroundVisibility(.hidden)
             }
@@ -204,7 +213,21 @@ struct JobsView: View {
 
     @ViewBuilder
     private var homeContent: some View {
-        if let selection = activeHomeSelection, let chat = selection.chat {
+        if showsGroupChatHome {
+            GroupChatHomeView(
+                isVisible: path.isEmpty,
+                sessionPage: $groupChatSession,
+                onOpen: { route in
+                    quartetDismissKeyboard()
+                    path.append(.job(route))
+                },
+                onOpenJobDetails: { summary in
+                    guard path.isEmpty else { return }
+                    path.append(.jobDetail(summary))
+                },
+                homeActions: { homeActions }
+            )
+        } else if let selection = activeHomeSelection, let chat = selection.chat {
             JobChatView(
                 route: chat.route,
                 initialDetail: chat.initialDetail,
@@ -229,7 +252,8 @@ struct JobsView: View {
                 }
                 homeWithoutConversation
             }
-            .quartetNavigationTitle(activeHomeSelection == nil && homeAgentOverride == nil ? "群聊" : "对话")
+            .quartetNavigationTitle(homeAgent.map { Text(verbatim: $0.displayName) } ?? Text("对话"),
+                                    accessibilityIdentifier: "home-agent-title")
         }
     }
 
@@ -247,11 +271,6 @@ struct JobsView: View {
                 }
             )
             .id(selection.id)
-        } else if homeAgentOverride == nil {
-            GroupChatHomeView(isVisible: path.isEmpty, sessionPage: $groupChatSession) { route in
-                quartetDismissKeyboard()
-                path.append(.job(route))
-            }
         } else if let failure = homeRestoreFailure, failure.request == homeRestoreRequest {
             ContentUnavailableView {
                 Label("无法打开对话", systemImage: "bubble.left")
@@ -297,6 +316,10 @@ struct JobsView: View {
     private var activeHomeSelection: HomeSelection? {
         guard let homeSelection, homeSelection.scope == homeScope else { return nil }
         return homeSelection
+    }
+
+    private var showsGroupChatHome: Bool {
+        activeHomeSelection == nil && homeAgentOverride == nil
     }
 
     private var homeRestoreRequest: HomeRestoreRequest? {
@@ -456,11 +479,6 @@ struct JobsView: View {
             quartetDismissKeyboard()
             path.append(.stats)
         }
-
-        toolbarButton("设置", icon: "slider.horizontal.3", identifier: "home-settings-button") {
-            quartetDismissKeyboard()
-            path.append(.settings)
-        }
     }
 
     private func requestTimerJob(_ jobID: String) {
@@ -502,19 +520,6 @@ extension EnvironmentValues {
     @Entry var taskListChatID: Binding<String?>? = nil
 }
 
-struct HomeActionBar<Content: View>: View {
-    @ViewBuilder let content: Content
-
-    var body: some View {
-        WrappingHStack(spacing: 0, rowAlignment: .center) {
-            content
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 8)
-        .background(QuartetTheme.canvas)
-    }
-}
-
 struct TaskListToolbarButton: View {
     let action: () -> Void
 
@@ -524,29 +529,6 @@ struct TaskListToolbarButton: View {
             action()
         }
     }
-}
-
-@MainActor
-private func toolbarButton(
-    _ title: LocalizedStringKey,
-    icon: String,
-    identifier: String,
-    action: @escaping () -> Void
-) -> some View {
-    Button(action: action) {
-        toolbarIcon(icon)
-    }
-    .buttonStyle(.plain)
-    .accessibilityLabel(Text(title))
-    .accessibilityIdentifier(identifier)
-}
-
-private func toolbarIcon(_ name: String) -> some View {
-    Image(systemName: name)
-        .font(.quartet(.regular, weight: .semibold))
-        .foregroundStyle(QuartetTheme.accent)
-        .frame(minWidth: 44, minHeight: 44)
-        .contentShape(Rectangle())
 }
 
 @MainActor

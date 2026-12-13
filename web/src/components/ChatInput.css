@@ -987,13 +987,10 @@
 }
 
 .chat-history-dropdown {
-  position: absolute;
-  bottom: calc(100% + 8px);
-  left: auto;
-  right: 0;
-  min-width: 260px;
-  max-width: 480px;
-  max-height: 320px;
+  position: fixed;
+  width: max-content;
+  min-width: min(260px, var(--chat-history-available-width, 100vw));
+  max-width: min(480px, var(--chat-history-available-width, 100vw));
   overflow-y: auto;
   background: var(--surface);
   border: 1px solid #cdd9d0;
@@ -1064,9 +1061,9 @@
 /* Mobile bottom-sheet variant: fill the sheet and allow multi-line previews. */
 .mobile-dropdown-sheet .chat-history-dropdown-mobile {
   position: static;
+  width: auto;
   min-width: 0;
   max-width: none;
-  max-height: none;
   border: none;
   border-radius: 0;
   box-shadow: none;

@@ -914,6 +914,38 @@ func quartetDismissKeyboard() {
     UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
 }
 
+@MainActor
+func toolbarButton(
+    _ title: LocalizedStringKey,
+    icon: String,
+    identifier: String,
+    action: @escaping () -> Void
+) -> some View {
+    Button(action: action) {
+        Image(systemName: icon)
+            .font(.quartet(.regular, weight: .semibold))
+            .foregroundStyle(QuartetTheme.accent)
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel(Text(title))
+    .accessibilityIdentifier(identifier)
+}
+
+struct HomeActionBar<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        WrappingHStack(spacing: 0, rowAlignment: .center) {
+            content
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 8)
+        .background(QuartetTheme.canvas)
+    }
+}
+
 /// 宽度不够就折行的横向排布。聊天页输入框页脚、统计页元信息和选择弹窗的用量角标共用它。
 struct WrappingHStack: Layout {
     enum RowAlignment: Equatable {

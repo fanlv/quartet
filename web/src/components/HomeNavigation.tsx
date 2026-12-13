@@ -27,6 +27,7 @@ interface WebHealthProbe {
 
 export interface HomeNavigationProps {
   agentId?: string;
+  agentTitle?: string;
   workdir?: string;
   instructionsWorkdir?: string;
   refreshKey?: number;
@@ -104,6 +105,7 @@ async function fetchUserSettings(): Promise<{ avatarUrl: string }> {
 
 export function HomeNavigation({
   agentId,
+  agentTitle,
   workdir = '',
   instructionsWorkdir = workdir,
   refreshKey,
@@ -262,7 +264,7 @@ export function HomeNavigation({
           ) : (
             <div className="header-logo">
               {navigationMark}
-              <span className="header-logo-text">Quartet</span>
+              <h1 className="header-logo-text" title={agentTitle}>{agentTitle || 'Quartet'}</h1>
               <ConnectionIndicator cache={jobListCache} />
               {localizedBuildTime.full && (
                 <span className="home-build-time" title={`${t('home.buildTime')}: ${buildTime}`} data-testid="home-build-time">
@@ -348,21 +350,22 @@ export function HomeNavigation({
               </svg>
             </button>
           )}
-          {onOpenSettings && (
-            <button
-              className="header-settings-btn"
-              onClick={onOpenSettings}
-              title={t('chat.headerActions.settings')}
-              aria-label={t('chat.headerActions.settings')}
-              data-testid="settings-open-button"
-            >
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <circle cx="12" cy="12" r="3" />
-                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09A1.65 1.65 0 0 0 19.4 15z" />
-              </svg>
-            </button>
-          )}
         </nav>
+        {onOpenSettings && (
+          <button
+            type="button"
+            className="header-settings-btn home-navigation-settings"
+            onClick={onOpenSettings}
+            title={t('chat.headerActions.settings')}
+            aria-label={t('chat.headerActions.settings')}
+            data-testid="settings-open-button"
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="3" />
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09A1.65 1.65 0 0 0 19.4 15z" />
+            </svg>
+          </button>
+        )}
       </header>
 
       {canOpenTerminal && terminalTarget && terminalTarget.agentId === agentId && (

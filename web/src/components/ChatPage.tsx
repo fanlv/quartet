@@ -756,6 +756,7 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, agentWorkdir
     <div className="home-page" data-testid="home-page">
       <HomeNavigation
         agentId={agentId}
+        agentTitle={agentTitle}
         workdir={workdir}
         instructionsWorkdir={agentWorkdir ?? ''}
         refreshKey={refreshKey}

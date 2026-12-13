@@ -372,24 +372,21 @@ struct JobChatView<HomeActions: View>: View {
             identifier: "chat-agent-files",
             width: openHomeJobDetails == nil ? 30 : 44
         )
-        Group {
-            if let openHomeJobDetails {
-                Button { openHomeJobDetails(currentJobSummary) } label: { jobDetailsIcon }
-                    .accessibilityIdentifier("home-job-details")
-            } else {
-                NavigationLink { JobDetailView(summary: currentJobSummary) } label: { jobDetailsIcon }
+        if let openHomeJobDetails {
+            toolbarButton("Job 详情", icon: "info.circle", identifier: "home-job-details") {
+                openHomeJobDetails(currentJobSummary)
             }
+        } else {
+            NavigationLink { JobDetailView(summary: currentJobSummary) } label: {
+                Image(systemName: "info.circle")
+                    .font(.quartet(.regular, weight: .semibold))
+                    .foregroundStyle(QuartetTheme.accent)
+                    .frame(width: 30, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Job 详情")
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Job 详情")
-    }
-
-    private var jobDetailsIcon: some View {
-        Image(systemName: "info.circle")
-            .font(.quartet(.regular, weight: .semibold))
-            .foregroundStyle(QuartetTheme.accent)
-            .frame(width: openHomeJobDetails == nil ? 30 : 44, height: 44)
-            .contentShape(Rectangle())
     }
 
     private var currentJobSummary: JobSummary {

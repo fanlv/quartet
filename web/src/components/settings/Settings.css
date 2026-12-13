@@ -46,8 +46,18 @@
 }
 
 .settings-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   text-align: start;
   white-space: normal;
+}
+
+.settings-nav-icon {
+  flex: 0 0 1.25em;
+  font-size: var(--text-reading);
+  line-height: 1;
+  text-align: center;
 }
 
 :is(.settings-nav-item, .settings-subtab):hover {
