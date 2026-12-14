@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { codexRequest, fetchCodexAccounts, fetchCodexAccountUsage, fetchSavedCodexAccountUsage, mutateCodexAccount, newCodexOperationID, redeemCodexReset } from '../../api/codexAccounts';
-import type { CodexAccount, CodexAccountsResponse, CodexAccountUsageResponse, CodexLogin, CodexResetCard } from '../../api/codexAccounts';
+import { codexRequest, fetchCodexAccounts, mutateCodexAccount, newCodexOperationID, redeemCodexReset } from '../../api/codexAccounts';
+import type { CodexAccount, CodexAccountsResponse, CodexLogin, CodexResetCard } from '../../api/codexAccounts';
+import { useCodexAccountUsage } from '../../hooks/useCodexAccountUsage';
 import { codexPlanLabel, notifyCodexAccountChanged, notifyCodexUsageChanged } from '../../utils/aiProviderUsage';
 import { copyToClipboard } from '../../utils/clipboard';
 import { CodexAccountQuota, CodexAccountUsagePanel } from './CodexAccountUsagePanel';
@@ -18,12 +19,6 @@ interface AccountForm {
   auth?: File;
   config?: File;
   removeConfig: boolean;
-}
-
-interface AccountUsageState {
-  key: string;
-  snapshot?: CodexAccountUsageResponse;
-  error?: string;
 }
 
 interface ResetIntent {
@@ -75,30 +70,14 @@ function CodexAccountRow({
 }: CodexAccountRowProps) {
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState(false);
-  const [usage, setUsage] = useState<AccountUsageState | null>(null);
   const detailsID = useId();
-  const accountID = account.id;
   const isCurrent = !!current;
   const highlighted = isCurrent && !current.blocked_reason;
-  const requestKey = account.auth_type === 'chatgpt' && !current?.blocked_reason
-    ? `${isCurrent ? 'current' : accountID}/${revision}/${refresh}` : undefined;
-  const shownUsage = usage?.key === requestKey ? usage : null;
-  const loading = !!requestKey && !shownUsage;
-
-  useEffect(() => {
-    if (!requestKey) return;
-    const controller = new AbortController();
-    const request = isCurrent ? fetchCodexAccountUsage(revision, controller.signal)
-      : fetchSavedCodexAccountUsage(accountID, revision, controller.signal);
-    void request.then((snapshot) => {
-      if (!controller.signal.aborted) setUsage({ key: requestKey, snapshot });
-    }).catch((err) => {
-      if (!controller.signal.aborted) setUsage({ key: requestKey, error: String(err) });
-    });
-    return () => controller.abort();
-  }, [accountID, isCurrent, requestKey, revision]);
-
-  const snapshot = shownUsage?.snapshot;
+  const { snapshot, error: usageError, loading } = useCodexAccountUsage(
+    isCurrent ? undefined : account.id,
+    account.auth_type === 'chatgpt' && !current?.blocked_reason ? revision : undefined,
+    refresh,
+  );
   const email = account.email?.toLowerCase() === name.toLowerCase() ? undefined : account.email;
   const plan = codexPlanLabel(snapshot?.usage.plan_type, t);
   const subtitle = [email, plan || (account.auth_type === 'api_key' ? t(`${baseKey}.apiKey`) : undefined)].filter(Boolean).join(' · ');
@@ -136,7 +115,7 @@ function CodexAccountRow({
     </div>
     <div id={detailsID} className="codex-account-expanded" hidden={!expanded}>
       {expanded && <>
-        {shownUsage?.error && <AccountErrorDetails detail={shownUsage.error} summary={t(`${baseKey}.usageError`)} />}
+        {usageError && <AccountErrorDetails detail={usageError} summary={t(`${baseKey}.usageError`)} />}
         <div className="codex-account-detail-panels">
           {snapshot && <CodexAccountUsagePanel snapshot={snapshot} formatTime={formatTime} disabled={disabled} onRedeem={onRedeem} />}
           {children}

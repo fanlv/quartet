@@ -267,7 +267,7 @@ struct NewConversationView: View {
                     SystemResourcesCard(placement: .composer)
                 }
                 if let aiProvider {
-                    AIProviderUsageStrip(command: aiProvider.type, displayName: aiProviderName)
+                    AIProviderUsageStrip(command: aiProvider.type, displayName: aiProviderName, allowsCodexAccountSwitch: true)
                         .id(aiProvider.type)
                 }
             }

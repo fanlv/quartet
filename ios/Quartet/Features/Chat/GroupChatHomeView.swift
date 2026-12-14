@@ -842,7 +842,10 @@ struct GroupChatHomeView<HomeActions: View>: View {
                 SystemResourcesCard(placement: .composer)
             }
             if model.can("ai-provider.read"), let quotaCommand {
-                AIProviderUsageStrip(command: quotaCommand, displayName: quotaProvider?.displayName ?? quotaCommand, refreshKey: lastQuotaTurn)
+                AIProviderUsageStrip(
+                    command: quotaCommand, displayName: quotaProvider?.displayName ?? quotaCommand,
+                    refreshKey: lastQuotaTurn, allowsCodexAccountSwitch: true
+                )
             }
         }
     }

@@ -1535,12 +1535,14 @@ struct AIProviderUsageStrip: View {
     let displayName: String
     var showsPercentages = false
     var refreshKey: Int64? = nil
+    var allowsCodexAccountSwitch = false
 
     @State private var usage: AIProviderUsageResponse?
     @State private var version = ""
     @State private var loading = false
     @State private var requestError: APIError?
     @State private var detail: AIProviderUsageDetail?
+    @State private var showsCodexAccountSwitcher = false
 
     private var provider: AIProviderUsageProvider? {
         AIProviderUsageProvider.resolve(command: command, displayName: displayName)
@@ -1598,6 +1600,11 @@ struct AIProviderUsageStrip: View {
             }
             await refresh()
         }
+        .sheet(isPresented: $showsCodexAccountSwitcher) {
+            CodexAccountSwitchSheet()
+                .presentationDetents([.medium, .large])
+                .quartetSheetStyle()
+        }
         .popover(item: $detail, attachmentAnchor: .rect(.bounds), arrowEdge: .bottom) { value in
             VStack(alignment: .leading, spacing: 6) {
                 Text(value.title)
@@ -1624,7 +1631,7 @@ struct AIProviderUsageStrip: View {
             }
             switch provider {
             case .codex:
-                if let value = usage.codex { codexContent(value) }
+                codexContent(usage.codex)
             case .claude:
                 if let value = usage.claude { claudeContent(value) }
             case .antigravity:
@@ -1638,21 +1645,44 @@ struct AIProviderUsageStrip: View {
             case .codebuddy:
                 if let value = usage.codebuddy { codebuddyContent(value) }
             }
-        } else if !version.isEmpty {
-            versionLabel(version)
+        } else {
+            if !version.isEmpty { versionLabel(version) }
+            if provider == .codex { codexPlan(nil) }
         }
     }
 
-    private func codexContent(_ value: CodexAIProviderUsage) -> some View {
+    private func codexContent(_ value: CodexAIProviderUsage?) -> some View {
         Group {
-            if let version = displayValue(value.version) { versionLabel(version) }
-            if let plan = AIProviderUsageFormat.codexPlan(value.planType, locale: locale) { planLabel(plan) }
-            if !value.hasQuotaDetails {
-                Text("暂未提供用量".localized(in: locale))
-                    .font(.chat(.compact))
-                    .foregroundStyle(QuartetTheme.secondaryText)
+            if let version = displayValue(value?.version) { versionLabel(version) }
+            codexPlan(value?.planType)
+            if let value {
+                if !value.hasQuotaDetails {
+                    Text("暂未提供用量".localized(in: locale))
+                        .font(.chat(.compact))
+                        .foregroundStyle(QuartetTheme.secondaryText)
+                }
+                CodexUsageIndicators(usage: value, identifierPrefix: "chat-codex", spendIdentifier: "chat-codex-spend-limit", showsPercentages: showsPercentages)
             }
-            CodexUsageIndicators(usage: value, identifierPrefix: "chat-codex", spendIdentifier: "chat-codex-spend-limit", showsPercentages: showsPercentages)
+        }
+    }
+
+    @ViewBuilder
+    private func codexPlan(_ planType: String?) -> some View {
+        let plan = AIProviderUsageFormat.codexPlan(planType, locale: locale)
+        if allowsCodexAccountSwitch, appModel.can("ai-provider.manage") {
+            Button {
+                showsCodexAccountSwitcher = true
+            } label: {
+                planLabel(plan ?? "Codex 账号".localized(in: locale), showsChevron: true)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("切换 Codex 账号")
+            .accessibilityValue(plan ?? "")
+            .accessibilityIdentifier("composer-codex-account-switcher")
+        } else if let plan {
+            planLabel(plan)
         }
     }
 
@@ -1835,15 +1865,21 @@ struct AIProviderUsageStrip: View {
         }
     }
 
-    private func planLabel(_ value: String) -> some View {
-        Text(value)
-            .font(.chat(.compact, weight: .semibold))
-            .foregroundStyle(QuartetTheme.secondaryText)
-            .lineLimit(1)
-            .padding(.horizontal, 7)
-            .padding(.vertical, 3)
-            .background(QuartetTheme.elevated, in: Capsule())
-            .accessibilityLabel("\("套餐".localizedForApp) \(value)")
+    private func planLabel(_ value: String, showsChevron: Bool = false) -> some View {
+        HStack(spacing: 4) {
+            Text(value).lineLimit(1)
+            if showsChevron {
+                Image(systemName: "chevron.down")
+                    .font(.chat(.micro, weight: .semibold))
+                    .accessibilityHidden(true)
+            }
+        }
+        .font(.chat(.compact, weight: .semibold))
+        .foregroundStyle(QuartetTheme.secondaryText)
+        .padding(.horizontal, 7)
+        .padding(.vertical, 3)
+        .background(QuartetTheme.elevated, in: Capsule())
+        .accessibilityLabel("\("套餐".localizedForApp) \(value)")
     }
 
     private func lanePill(label: String, window: AIProviderUsageWindow) -> some View {

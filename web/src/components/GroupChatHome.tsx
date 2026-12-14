@@ -672,7 +672,7 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
               {canReadStats && <SystemStatsRings />}
               {canReadAIProviders && quotaProviderType && (
                 <AIProviderUsageCard aiProviderType={quotaProviderType} displayName={quotaProvider?.display_name}
-                  refreshKey={usageRefreshKey} />
+                  refreshKey={usageRefreshKey} canSwitchCodexAccount={active && principal?.permissions.includes('ai-provider.manage')} />
               )}
             </div>
           </form>}

@@ -1138,6 +1138,8 @@ struct QuartetChoice: Identifiable {
     let disabled: Bool
     let detailTruncationMode: Text.TruncationMode
     let tint: Color?
+    /// 可独立交互的行内容，放在选中按钮下方。
+    let supplementaryContent: AnyView?
 
     init(
         id: String,
@@ -1150,7 +1152,8 @@ struct QuartetChoice: Identifiable {
         footnoteRetry: (() -> Void)? = nil,
         disabled: Bool = false,
         detailTruncationMode: Text.TruncationMode = .tail,
-        tint: Color? = nil
+        tint: Color? = nil,
+        supplementaryContent: AnyView? = nil
     ) {
         self.id = id
         self.title = title
@@ -1163,6 +1166,7 @@ struct QuartetChoice: Identifiable {
         self.disabled = disabled
         self.detailTruncationMode = detailTruncationMode
         self.tint = tint
+        self.supplementaryContent = supplementaryContent
     }
 }
 
@@ -1181,6 +1185,8 @@ struct QuartetChoiceSheet: View {
     @Binding var selection: String
     let accessibilityPrefix: String
     let favoriteIDs: Set<String>
+    let statusMessage: String?
+    let dismissOnSelection: Bool
 
     /// 行内 `footnote` 对应的完整错误。用弹窗内的二级 sheet 展示，
     /// 避免和根视图的错误 sheet 抢同一个 presentation。
@@ -1192,7 +1198,9 @@ struct QuartetChoiceSheet: View {
         sections: [Section] = [],
         selection: Binding<String>,
         accessibilityPrefix: String,
-        favoriteIDs: Set<String> = []
+        favoriteIDs: Set<String> = [],
+        statusMessage: String? = nil,
+        dismissOnSelection: Bool = true
     ) {
         self.title = title
         self.choices = choices
@@ -1200,6 +1208,8 @@ struct QuartetChoiceSheet: View {
         _selection = selection
         self.accessibilityPrefix = accessibilityPrefix
         self.favoriteIDs = favoriteIDs
+        self.statusMessage = statusMessage
+        self.dismissOnSelection = dismissOnSelection
     }
 
     private var favoriteChoices: [QuartetChoice] {
@@ -1214,6 +1224,12 @@ struct QuartetChoiceSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
+                    if let statusMessage {
+                        Text(statusMessage.localizedForApp)
+                            .font(.quartet(.detail))
+                            .foregroundStyle(QuartetTheme.secondaryText)
+                            .padding(.horizontal, 4)
+                    }
                     if !sections.isEmpty {
                         ForEach(sections.indices, id: \.self) { index in
                             let section = sections[index]
@@ -1254,6 +1270,12 @@ struct QuartetChoiceSheet: View {
             LazyVStack(spacing: 0) {
                 ForEach(Array(groupChoices.enumerated()), id: \.element.id) { index, choice in
                     choiceRow(choice)
+                    if let content = choice.supplementaryContent {
+                        content
+                            .padding(.leading, 54)
+                            .padding(.trailing, 14)
+                            .padding(.bottom, 10)
+                    }
                     if index < groupChoices.count - 1 {
                         Divider()
                             .overlay(QuartetTheme.divider)
@@ -1277,7 +1299,7 @@ struct QuartetChoiceSheet: View {
         return HStack(spacing: 0) {
             Button {
                 selection = choice.id
-                dismiss()
+                if dismissOnSelection { dismiss() }
             } label: {
                 HStack(spacing: 12) {
                     Image(systemName: choiceIcon(choice, selected: selected))
@@ -1342,7 +1364,7 @@ struct QuartetChoiceSheet: View {
             .opacity(choice.disabled ? 0.45 : 1)
             .accessibilityLabel(choiceLabel(choice))
             .accessibilityAddTraits(selected ? .isSelected : [])
-            .accessibilityHint("选择此项并关闭弹窗".localizedForApp)
+            .accessibilityHint(dismissOnSelection ? "选择此项并关闭弹窗".localizedForApp : "")
             .accessibilityIdentifier("\(accessibilityPrefix)-\(choice.id)")
 
             if let footnoteDetail = choice.footnoteDetail?.trimmingCharacters(in: .whitespacesAndNewlines),

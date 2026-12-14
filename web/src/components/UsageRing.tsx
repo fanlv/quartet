@@ -87,7 +87,7 @@ export function HoverTip({ tip, children, ariaLabel, onActivate, placement = 'to
         >
           {tip}
         </span>,
-        document.body,
+        ref.current?.closest('dialog[open]') ?? document.body,
       )}
     </button>
   );

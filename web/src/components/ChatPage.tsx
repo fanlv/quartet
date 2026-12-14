@@ -951,6 +951,7 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, agentWorkdir
               <AIProviderUsageCard
                 aiProviderType={selectedAIProvider.type}
                 displayName={selectedAIProvider.display_name}
+                canSwitchCodexAccount={principal?.permissions.includes('ai-provider.manage')}
               />
             )}
           </div>

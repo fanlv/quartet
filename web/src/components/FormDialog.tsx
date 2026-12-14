@@ -11,7 +11,7 @@ export function FormDialog({ title, busy = false, onClose, onSubmit, children, a
   onClose: () => void;
   onSubmit: FormEventHandler<HTMLFormElement>;
   children: ReactNode;
-  actions: ReactNode;
+  actions?: ReactNode;
   compact?: boolean;
   descriptionId?: string;
   initialFocus?: RefObject<HTMLElement | null>;
@@ -54,7 +54,7 @@ export function FormDialog({ title, busy = false, onClose, onSubmit, children, a
           </button>
         </header>
         <div ref={bodyRef} className="form-dialog-body">{children}</div>
-        <footer className="form-dialog-footer">{actions}</footer>
+        {actions && <footer className="form-dialog-footer">{actions}</footer>}
       </form>
     </dialog>
   );

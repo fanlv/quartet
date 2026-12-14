@@ -5,6 +5,7 @@ import {
   type CodexSpendLimit, type CodexUsage,
 } from '../utils/aiProviderUsage';
 import { HoverTip, UsageRing } from './UsageRing';
+import './CodexUsageIndicators.css';
 
 type UsageDisplay = 'ring' | 'bar';
 

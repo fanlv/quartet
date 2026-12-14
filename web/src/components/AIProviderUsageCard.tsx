@@ -26,6 +26,7 @@ import {
   type UsageWindow,
 } from '../utils/aiProviderUsage';
 import { CodexUsageIndicators } from './CodexUsageIndicators';
+import { CodexAccountSwitcher } from './CodexAccountSwitcher';
 import { HoverTip, UsageErrorTip, UsageRing } from './UsageRing';
 import './AIProviderUsageCard.css';
 
@@ -34,6 +35,7 @@ interface AIProviderUsageCardProps {
   displayName?: string;
   refreshKey?: number;
   showPercentages?: boolean;
+  canSwitchCodexAccount?: boolean;
 }
 
 function pctClass(pct: number): string {
@@ -179,21 +181,24 @@ function RefreshButton({ loading, onClick }: { loading: boolean; onClick: () => 
   );
 }
 
-function CodexQuotaDetails({ value, showPercentages }: { value: CodexUsage; showPercentages: boolean }) {
+function CodexQuotaDetails({ value, showPercentages, canSwitchAccount }: {
+  value: CodexUsage | null; showPercentages: boolean; canSwitchAccount: boolean;
+}) {
   const { t } = useTranslation();
-  const planLabel = codexPlanLabel(value.plan_type, t);
-  const email = value.email?.trim();
-  const planChip = <span className="usage-inline-plan">{planLabel || t('aiProviderUsage.codexAccount')}</span>;
-  const hasRateWindow = Boolean(value.primary_window || value.secondary_window);
+  const planLabel = codexPlanLabel(value?.plan_type, t);
+  const email = value?.email?.trim();
+  const plan = planLabel || t('aiProviderUsage.codexAccount');
+  const planChip = <span className="usage-inline-plan">{plan}</span>;
 
   return (
     <>
-      {value.version && <span className="usage-inline-ver">{value.version}</span>}
-      {email ? <HoverTip tip={email}>{planChip}</HoverTip> : planLabel && planChip}
-      {!hasRateWindow && !value.spend_limit && (
+      {value?.version && <span className="usage-inline-ver">{value.version}</span>}
+      {canSwitchAccount ? <CodexAccountSwitcher plan={plan} email={email} />
+        : email ? <HoverTip tip={email}>{planChip}</HoverTip> : planLabel && planChip}
+      {value && !value.primary_window && !value.secondary_window && !value.spend_limit && (
         <span className="usage-lane-label">{t('aiProviderUsage.codexUsageUnavailable')}</span>
       )}
-      <CodexUsageIndicators usage={value} showPercentages={showPercentages} />
+      {value && <CodexUsageIndicators usage={value} showPercentages={showPercentages} />}
     </>
   );
 }
@@ -202,9 +207,12 @@ function CodexQuotaDetails({ value, showPercentages }: { value: CodexUsage; show
  *  image-upload button). Supported providers get their quota view; every other
  *  known ACP aiProvider gets a version chip. Returns null for aiProviders that are
  *  neither (no quota view and no parseable version, e.g. the built-in runner). */
-export function AIProviderUsageCard({ aiProviderType, displayName, refreshKey, showPercentages = false }: AIProviderUsageCardProps) {
+export function AIProviderUsageCard({
+  aiProviderType, displayName, refreshKey, showPercentages = false, canSwitchCodexAccount = false,
+}: AIProviderUsageCardProps) {
   const provider = aiProviderUsageProvider(aiProviderType, displayName);
-  if (provider && aiProviderType) return <AIProviderQuotaCard provider={provider} command={aiProviderType} refreshKey={refreshKey} showPercentages={showPercentages} />;
+  if (provider && aiProviderType) return <AIProviderQuotaCard provider={provider} command={aiProviderType}
+    refreshKey={refreshKey} showPercentages={showPercentages} canSwitchCodexAccount={canSwitchCodexAccount} />;
   if (aiProviderType) return <AIProviderVersionChip command={aiProviderType} refreshKey={refreshKey} />;
   return null;
 }
@@ -217,8 +225,8 @@ export function AIProviderUsageCard({ aiProviderType, displayName, refreshKey, s
  *  asynchronously — the new data swaps in only once its request returns, so
  *  there is no loading flash. A failed refresh keeps the last cached data and
  *  exposes the full error through a compact warning control. */
-function AIProviderQuotaCard({ provider, command, refreshKey, showPercentages }: {
-  provider: AIProviderUsageProvider; command: string; refreshKey?: number; showPercentages: boolean;
+function AIProviderQuotaCard({ provider, command, refreshKey, showPercentages, canSwitchCodexAccount }: {
+  provider: AIProviderUsageProvider; command: string; refreshKey?: number; showPercentages: boolean; canSwitchCodexAccount: boolean;
 }) {
   const { t } = useTranslation();
 
@@ -339,10 +347,10 @@ function AIProviderQuotaCard({ provider, command, refreshKey, showPercentages }:
        *  plan / quota / spend info. Payloads without a version fall back to
        *  the probed CLI version here. */}
       {!currentVersion && fallbackVersion && <span className="usage-inline-ver">{fallbackVersion}</span>}
+      {provider === 'codex' && <CodexQuotaDetails value={codex} showPercentages={showPercentages}
+        canSwitchAccount={canSwitchCodexAccount} />}
       {loading && !current ? (
         <span className="usage-spin" aria-label={t('aiProviderUsage.loading')} />
-      ) : provider === 'codex' && codex ? (
-        <CodexQuotaDetails value={codex} showPercentages={showPercentages} />
       ) : provider === 'claude' && claude ? (
         <>
           {claude.version && <span className="usage-inline-ver">{claude.version}</span>}

@@ -23722,6 +23722,70 @@
         }
       }
     },
+    "切换 Codex 账号" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switch Codex account"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "切换 Codex 账号"
+          }
+        }
+      }
+    },
+    "没有其他已保存的账号" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No other saved accounts"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有其他已保存的账号"
+          }
+        }
+      }
+    },
+    "Codex 账号加载失败" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't load Codex accounts"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Codex 账号加载失败"
+          }
+        }
+      }
+    },
+    "Codex 账号切换失败" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't switch Codex accounts"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Codex 账号切换失败"
+          }
+        }
+      }
+    },
     "保存多个登录态，按需切换后端机器当前使用的 Codex 账号。" : {
       "localizations" : {
         "en" : {

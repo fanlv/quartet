@@ -1217,6 +1217,10 @@
     },
     "codexAccounts": {
       "title": "Codex 账号",
+      "switchTitle": "切换 Codex 账号",
+      "loadingAccounts": "正在加载 Codex 账号…",
+      "switchingAccount": "正在切换账号…",
+      "noOtherAccounts": "没有其他已保存的账号",
       "refresh": "刷新额度",
       "refreshing": "刷新中…",
       "localAccount": "本机账号",

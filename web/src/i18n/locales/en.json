@@ -1237,6 +1237,10 @@
     },
     "codexAccounts": {
       "title": "Codex accounts",
+      "switchTitle": "Switch Codex account",
+      "loadingAccounts": "Loading Codex accounts…",
+      "switchingAccount": "Switching account…",
+      "noOtherAccounts": "No other saved accounts",
       "refresh": "Refresh quotas",
       "refreshing": "Refreshing…",
       "localAccount": "Local account",

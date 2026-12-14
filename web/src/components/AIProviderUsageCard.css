@@ -281,6 +281,127 @@
   flex-shrink: 0;
 }
 
+.usage-inline-switch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.usage-inline-switch .usage-inline-plan {
+  gap: 4px;
+}
+
+.usage-inline-switch:hover .usage-inline-plan {
+  background: var(--elevated);
+}
+
+.usage-inline-switch:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (max-width: 768px), (pointer: coarse) {
+  .usage-inline-switch {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+.codex-switch-list {
+  display: grid;
+  gap: 6px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.codex-switch-list + p {
+  margin-bottom: 0;
+}
+
+.codex-switch-account {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+}
+
+.form-dialog .codex-switch-option {
+  width: 100%;
+  min-height: 44px;
+  justify-content: space-between;
+  text-align: start;
+  border: 0;
+}
+
+.codex-switch-option:focus-visible {
+  outline-offset: -2px;
+}
+
+.codex-switch-option[aria-current='true'] {
+  opacity: 1;
+}
+
+.codex-switch-identity {
+  min-width: 0;
+  display: grid;
+  overflow-wrap: anywhere;
+}
+
+.codex-switch-identity small {
+  font-size: var(--text-caption);
+  color: var(--muted);
+}
+
+.codex-switch-current {
+  color: var(--accent-deep);
+}
+
+.codex-switch-usage {
+  display: grid;
+  gap: 4px;
+  padding: 0 11px 8px;
+  color: var(--muted);
+  font-size: var(--text-caption);
+}
+
+.codex-switch-usage-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+}
+
+.codex-switch-usage-heading strong {
+  color: var(--fg);
+}
+
+.codex-switch-usage .usage-tip-anchor {
+  min-height: var(--compact-control-height);
+  color: var(--fg);
+}
+
+.codex-switch-usage-error summary {
+  color: var(--danger);
+  cursor: pointer;
+}
+
+.codex-switch-usage-error[open] summary {
+  margin-bottom: 6px;
+}
+
+.codex-switch-error {
+  margin: 0 0 8px;
+  color: var(--danger);
+  font-size: var(--text-control);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .ai-provider-usage-inline .usage-inline-refresh {
   display: inline-flex;
   align-items: center;
