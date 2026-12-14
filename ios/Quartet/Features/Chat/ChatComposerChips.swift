@@ -31,142 +31,475 @@ extension View {
 
 struct ChatComposerInput: View {
     @EnvironmentObject private var appModel: AppModel
-    let placeholder: LocalizedStringKey
+    @Environment(\.locale) private var locale
+    @ScaledMetric(relativeTo: .body) private var scaledSuggestionHeight: CGFloat = 44
+    let placeholder: String
     @Binding var text: String
-    let focus: FocusState<Bool>.Binding
+    @Binding var focus: Bool
     var identifier = "chat-composer"
     var workdir: String?
+    var agents: [AgentSummary]?
+    var agentMentionRequest = 0
+    @State private var selection: NSRange?
     @State private var results: [ChatFileMatch] = []
     @State private var resolvedSearch: FileSearch?
     @State private var searchError: Error?
 
+    private var suggestionHeight: CGFloat { max(44, scaledSuggestionHeight) }
+
+    private struct MentionQuery: Equatable {
+        let range: NSRange
+        let keyword: String
+    }
+
     private struct FileSearch: Equatable {
         let source: String
         let workdir: String
-        let keyword: String
+        let query: MentionQuery
         let generation: UInt64
     }
 
-    private var search: FileSearch? {
-        guard focus.wrappedValue, appModel.can("file.read"), let workdir, !workdir.isEmpty,
-              let token = text.split(whereSeparator: \.isWhitespace).last,
-              text.last?.isWhitespace == false, token.first == "#" else { return nil }
-        return FileSearch(source: text, workdir: workdir, keyword: String(token.dropFirst()), generation: appModel.currentConnectionGeneration)
+    private func query(for trigger: Character, in projection: ChatComposerReferences) -> MentionQuery? {
+        let visible = projection.display as NSString
+        let caret = selection?.location ?? visible.length
+        guard (selection?.length ?? 0) == 0, caret > 0, caret <= visible.length else { return nil }
+        let before = visible.substring(to: caret)
+        guard let token = before.split(whereSeparator: \.isWhitespace).last,
+              before.last?.isWhitespace == false, token.first == trigger,
+              !token.dropFirst().contains(trigger) else { return nil }
+        let start = caret - token.utf16.count
+        guard !projection.references.contains(where: { NSLocationInRange(start, $0.range) }) else { return nil }
+        return MentionQuery(range: NSRange(location: start, length: token.utf16.count), keyword: String(token.dropFirst()))
+    }
+
+    private func fileSearch(in projection: ChatComposerReferences) -> FileSearch? {
+        guard focus, appModel.can("file.read"), let workdir, !workdir.isEmpty,
+              let query = query(for: "#", in: projection) else { return nil }
+        return FileSearch(source: text, workdir: workdir, query: query, generation: appModel.currentConnectionGeneration)
     }
 
     var body: some View {
+        let projection = ChatComposerReferences(text, includeAgents: agents != nil)
+        let search = fileSearch(in: projection)
         VStack(spacing: 0) {
+            if focus, let agents, let query = query(for: "@", in: projection) {
+                let mentioned = Set(projection.agentIDs)
+                let matches = agents.filter { agent in
+                    !mentioned.contains(agent.id) && (query.keyword.isEmpty || agent.displayName.localizedCaseInsensitiveContains(query.keyword))
+                }
+                suggestions("提及 Agent", symbol: "@", count: matches.count) {
+                    if matches.isEmpty {
+                        Text("没有匹配的 Agent")
+                            .font(.chat(.detail))
+                            .foregroundStyle(QuartetTheme.secondaryText)
+                    }
+                    ForEach(matches) { agent in
+                        suggestion(name: agent.displayName, detail: agent.workdir) {
+                            AgentAvatarView(name: agent.displayName, url: agent.avatarUrl, tint: QuartetTheme.agentTint(agent), size: 26)
+                        } action: {
+                            insert(ChatComposerReferences.agentLink(agent), at: query.range, in: projection)
+                        }
+                        .accessibilityIdentifier("\(identifier)-agent-\(agent.id)")
+                    }
+                }
+            }
             if let search, resolvedSearch == search {
                 if let searchError {
                     Button("查看完整错误") { appModel.present(searchError) }
                         .accessibilityIdentifier("\(identifier)-files-error")
-                } else if !results.isEmpty {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 0) {
-                            ForEach(results) { file in
-                                Button {
-                                    guard self.search == search else { return }
-                                    text = String(text.dropLast(search.keyword.count + 1)) + ChatFileReference.link(for: file) + " "
-                                } label: {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text("#\(file.name)").font(.chat(.reading))
-                                        Text(file.dir).font(.chat(.detail)).foregroundStyle(QuartetTheme.secondaryText)
-                                    }
-                                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                                    .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityIdentifier("\(identifier)-file-\(file.path)")
-                            }
+                } else {
+                    suggestions("引用文件", symbol: "#", count: results.count) {
+                        if results.isEmpty {
+                            Text("没有匹配的文件")
+                                .font(.chat(.detail))
+                                .foregroundStyle(QuartetTheme.secondaryText)
                         }
-                        .padding(.horizontal, 15)
+                        ForEach(results) { file in
+                            suggestion(name: file.name, detail: file.dir) {
+                                Image(systemName: "doc")
+                                    .foregroundStyle(QuartetTheme.accentDeep)
+                                    .frame(width: 26)
+                                    .accessibilityHidden(true)
+                            } action: {
+                                insert(ChatComposerReferences.fileLink(file), at: search.query.range, in: projection)
+                            }
+                            .accessibilityIdentifier("\(identifier)-file-\(file.path)")
+                        }
                     }
-                    .frame(maxHeight: 160)
                 }
             }
-            TextField(placeholder, text: Binding(
-                get: { ChatFileReference.display(text) },
-                set: { text = ChatFileReference.edit(text, display: $0) }
-            ), prompt: Text(placeholder).foregroundColor(QuartetTheme.secondaryText), axis: .vertical)
-                .font(.chat(.reading))
-                .lineLimit(1...6)
-                .focused(focus)
-                .padding(.horizontal, 15)
-                .padding(.vertical, 14)
-                .frame(minHeight: 54, alignment: .topLeading)
-                .accessibilityIdentifier(identifier)
+            ChatComposerEditor(source: $text, focus: $focus, selection: $selection,
+                               projection: projection, placeholder: placeholder.localized(in: locale), identifier: identifier)
+        }
+        .onChange(of: agentMentionRequest) { _, _ in
+            guard agents != nil else { return }
+            let projection = ChatComposerReferences(text, includeAgents: agents != nil)
+            if query(for: "@", in: projection) == nil {
+                var range = projection.clamp(selection)
+                if range.length == 0,
+                   let reference = projection.references.first(where: { range.location > $0.range.location && NSLocationInRange(range.location, $0.range) }) {
+                    range.location = NSMaxRange(reference.range)
+                }
+                let prefix = (projection.display as NSString).substring(to: range.location)
+                let separator = prefix.last?.isWhitespace == false ? " " : ""
+                replace(range, with: separator + "@", in: projection)
+            }
+            focus = true
         }
         .task(id: search) {
             guard let search else { return }
             do {
                 try await Task.sleep(for: .milliseconds(200))
-                let files = try await appModel.apiClient().searchChatFiles(keyword: search.keyword, workdir: search.workdir)
-                guard !Task.isCancelled, self.search == search else { return }
+                let files = try await appModel.apiClient().searchChatFiles(keyword: search.query.keyword, workdir: search.workdir)
+                guard !Task.isCancelled, fileSearch(in: ChatComposerReferences(text, includeAgents: agents != nil)) == search else { return }
                 results = files
                 searchError = nil
                 resolvedSearch = search
             } catch {
-                guard !Task.isCancelled, self.search == search else { return }
+                guard !Task.isCancelled, fileSearch(in: ChatComposerReferences(text, includeAgents: agents != nil)) == search else { return }
                 searchError = error
                 resolvedSearch = search
             }
         }
     }
+
+    private func replace(_ range: NSRange, with replacement: String, in projection: ChatComposerReferences) {
+        let prefix = projection.slice(0..<range.location) + replacement
+        text = prefix + projection.slice(NSMaxRange(range)..<projection.display.utf16.count)
+        selection = NSRange(location: ChatComposerReferences(prefix, includeAgents: projection.includesAgents).display.utf16.count, length: 0)
+    }
+
+    private func insert(_ reference: String, at range: NSRange, in projection: ChatComposerReferences) {
+        guard projection.source == text, selection == NSRange(location: NSMaxRange(range), length: 0) else { return }
+        replace(range, with: reference + " ", in: projection)
+        focus = true
+    }
+
+    private func suggestions<Content: View>(_ title: LocalizedStringKey, symbol: String, count: Int,
+                                            @ViewBuilder rows: () -> Content) -> some View {
+        let visibleRows = CGFloat(min(3, count))
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Text(symbol)
+                    .foregroundStyle(QuartetTheme.accentDeep)
+                    .accessibilityHidden(true)
+                Text(title).foregroundStyle(QuartetTheme.secondaryText)
+            }
+            .font(.chat(.detail, weight: .semibold))
+            .padding(.horizontal, 8)
+            .padding(.top, 7)
+            Divider()
+            if visibleRows == 0 {
+                rows()
+                    .padding(.horizontal, 8)
+                    .padding(.bottom, 4)
+            } else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 2, content: rows)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(height: visibleRows * suggestionHeight + (visibleRows - 1) * 2)
+                .scrollBounceBehavior(.basedOnSize)
+            }
+        }
+        .padding(5)
+        .background(QuartetTheme.elevated, in: RoundedRectangle(cornerRadius: 12))
+        .padding(.horizontal, 8)
+        .padding(.top, 8)
+    }
+
+    private func suggestion<Icon: View>(name: String, detail: String,
+                                        @ViewBuilder icon: () -> Icon, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                icon()
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(name).font(.chat(.reading, weight: .semibold))
+                    if !detail.isEmpty {
+                        Text(detail)
+                            .font(.chat(.detail))
+                            .foregroundStyle(QuartetTheme.secondaryText)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                }
+            }
+            .padding(.horizontal, 8)
+            .frame(maxWidth: .infinity, minHeight: suggestionHeight, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+private struct ChatComposerEditor: UIViewRepresentable {
+    @Environment(\.isEnabled) private var isEnabled
+    @Binding var source: String
+    @Binding var focus: Bool
+    @Binding var selection: NSRange?
+    let projection: ChatComposerReferences
+    let placeholder: String
+    let identifier: String
+
+    final class EditorView: UITextView {
+        let prompt = UILabel()
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            let inset = textContainerInset
+            prompt.frame = CGRect(x: inset.left, y: inset.top, width: bounds.width - inset.left - inset.right,
+                                  height: font?.lineHeight ?? 0)
+        }
+    }
+
+    func makeUIView(context: Context) -> EditorView {
+        let view = EditorView()
+        view.delegate = context.coordinator
+        view.backgroundColor = .clear
+        view.tintColor = UIColor(QuartetTheme.accent)
+        view.textContainerInset = UIEdgeInsets(top: 14, left: 15, bottom: 14, right: 15)
+        view.textContainer.lineFragmentPadding = 0
+        view.showsVerticalScrollIndicator = false
+        view.accessibilityIdentifier = identifier
+        view.prompt.textColor = UIColor(QuartetTheme.secondaryText)
+        view.prompt.isAccessibilityElement = false
+        view.addSubview(view.prompt)
+        return view
+    }
+
+    func updateUIView(_ view: EditorView, context: Context) {
+        let coordinator = context.coordinator
+        coordinator.editor = self
+        coordinator.isUpdating = true
+        defer { coordinator.isUpdating = false }
+        view.isEditable = isEnabled
+        view.accessibilityLabel = placeholder
+        view.prompt.text = placeholder
+        if view.markedTextRange == nil {
+            let font = QuartetTypeface.uiFont(.reading, scale: .chat)
+            if view.font != font {
+                view.font = font
+                view.prompt.font = font
+            }
+            if view.text != projection.display { view.text = projection.display }
+            let range = projection.clamp(selection)
+            if view.selectedRange != range { view.selectedRange = range }
+            coordinator.highlight(view, font: font)
+        }
+        view.prompt.isHidden = !view.text.isEmpty
+        if view.isFirstResponder != (focus && isEnabled) {
+            Task { @MainActor [weak coordinator, weak view] in
+                guard let coordinator, let view, view.window != nil else { return }
+                if coordinator.editor.focus && coordinator.editor.isEnabled {
+                    view.becomeFirstResponder()
+                } else {
+                    view.resignFirstResponder()
+                }
+            }
+        }
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: EditorView, context: Context) -> CGSize? {
+        guard let width = proposal.width else { return nil }
+        let font = QuartetTypeface.uiFont(.reading, scale: .chat)
+        let naturalSize = uiView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
+        let maxHeight = font.lineHeight * 6 + uiView.textContainerInset.top + uiView.textContainerInset.bottom
+        return CGSize(width: width, height: max(54, min(maxHeight, ceil(naturalSize.height))))
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(editor: self) }
+
+    @MainActor
+    final class Coordinator: NSObject, UITextViewDelegate {
+        var editor: ChatComposerEditor
+        var isUpdating = false
+        private var painted: ChatComposerReferences?
+        private var paintedFont: UIFont?
+
+        init(editor: ChatComposerEditor) { self.editor = editor }
+
+        func highlight(_ view: EditorView, font: UIFont) {
+            let projection = editor.projection
+            guard painted != projection || paintedFont != font else { return }
+            painted = projection
+            paintedFont = font
+            let normal: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: UIColor(QuartetTheme.primaryText)]
+            view.textStorage.beginEditing()
+            view.textStorage.setAttributes(normal, range: NSRange(location: 0, length: view.textStorage.length))
+            for reference in projection.references {
+                let color: Color = switch reference.target {
+                case .file: QuartetTheme.accentDeep
+                case .agent: QuartetTheme.chartBlue
+                }
+                view.textStorage.addAttributes([
+                    .foregroundColor: UIColor(color),
+                    .backgroundColor: UIColor(color.opacity(0.13))
+                ], range: reference.range)
+            }
+            view.textStorage.endEditing()
+            view.typingAttributes = normal
+        }
+
+        func textViewDidBeginEditing(_ textView: UITextView) {
+            if !isUpdating, !editor.focus { editor.focus = true }
+        }
+
+        func textViewDidEndEditing(_ textView: UITextView) {
+            if !isUpdating, editor.focus { editor.focus = false }
+        }
+
+        func textViewDidChange(_ textView: UITextView) {
+            (textView as? EditorView)?.prompt.isHidden = !textView.text.isEmpty
+            guard !isUpdating, textView.markedTextRange == nil else { return }
+            let projection = ChatComposerReferences(editor.source, includeAgents: editor.projection.includesAgents)
+            editor.source = projection.edit(textView.text, caret: textView.selectedRange.location)
+            editor.selection = textView.selectedRange
+        }
+
+        func textViewDidChangeSelection(_ textView: UITextView) {
+            guard !isUpdating, textView.isFirstResponder, textView.markedTextRange == nil,
+                  textView.text == ChatComposerReferences(editor.source, includeAgents: editor.projection.includesAgents).display,
+                  editor.selection != textView.selectedRange else { return }
+            editor.selection = textView.selectedRange
+        }
+    }
 }
 
 @MainActor
-enum ChatFileReference {
-    private static let pattern = /\[([#@](?:\\.|[^\[\]\\\n])*)\]\(file:\/\/(\/[^\s()]+)\)/
+struct ChatComposerReferences: Equatable {
+    enum Target: Equatable {
+        case file(String)
+        case agent(String)
+    }
 
-    static func link(for file: ChatFileMatch) -> String {
-        let label = file.name.replacingOccurrences(of: #"([\\`*_[\]<>~&])"#, with: #"\\$1"#, options: .regularExpression)
+    struct Reference: Equatable {
+        let target: Target
+        let range: NSRange
+        let sourceRange: NSRange
+    }
+
+    private static let pattern = /\[([#@](?:\\.|[^\[\]\\\n])*)\]\((file:\/\/\/[^\s()]+|quartet-agent:[^\s()]+)\)/
+    let source: String
+    let display: String
+    let references: [Reference]
+    let includesAgents: Bool
+
+    init(_ source: String, includeAgents: Bool = false) {
+        self.source = source
+        includesAgents = includeAgents
+        var display = ""
+        var references: [Reference] = []
+        var end = source.startIndex
+        for match in source.matches(of: Self.pattern) {
+            let label = match.1.dropFirst().replacingOccurrences(of: #"\\(.)"#, with: "$1", options: .regularExpression)
+            let target: Target
+            let trigger: String
+            if match.2.hasPrefix("file://") {
+                let rawPath = String(match.2.dropFirst("file://".count))
+                let path = rawPath.removingPercentEncoding ?? rawPath
+                guard !path.hasPrefix("//") else { continue }
+                target = .file(path)
+                trigger = "#"
+            } else {
+                guard includesAgents, match.1.first == "@", !label.isEmpty else { continue }
+                let rawID = String(match.2.dropFirst("quartet-agent:".count))
+                target = .agent(rawID.removingPercentEncoding ?? rawID)
+                trigger = "@"
+            }
+            display += source[end..<match.range.lowerBound]
+            references.append(Reference(target: target, range: NSRange(location: display.utf16.count, length: (trigger + label).utf16.count),
+                                        sourceRange: NSRange(match.range, in: source)))
+            display += trigger + label
+            end = match.range.upperBound
+        }
+        self.display = display + source[end...]
+        self.references = references
+    }
+
+    private static func escapeLabel(_ raw: String) -> String {
+        raw.replacingOccurrences(of: #"[\r\n\t]"#, with: " ", options: .regularExpression)
+            .replacingOccurrences(of: #"([\\`*_[\]<>~&])"#, with: #"\\$1"#, options: .regularExpression)
+    }
+
+    static func fileLink(_ file: ChatFileMatch) -> String {
         var allowed = CharacterSet.urlPathAllowed
         allowed.remove(charactersIn: "%()#?")
         let path = file.path.addingPercentEncoding(withAllowedCharacters: allowed) ?? file.path
-        return "[#\(label)](file://\(path))"
+        return "[#\(escapeLabel(file.name))](file://\(path))"
     }
 
-    private static func projection(_ source: String) -> (display: String, replacements: [(Range<Int>, String)]) {
-        var display = ""
-        var replacements: [(Range<Int>, String)] = []
-        var end = source.startIndex
-        for match in source.matches(of: pattern) {
-            display += source[end..<match.range.lowerBound]
-            let label = "#" + match.1.dropFirst().replacingOccurrences(of: #"\\(.)"#, with: "$1", options: .regularExpression)
-            replacements.append((display.count..<(display.count + label.count), String(match.0)))
-            display += label
-            end = match.range.upperBound
+    static func agentLink(_ agent: AgentSummary) -> String {
+        let id = agent.id.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? agent.id
+        return "[@\(escapeLabel(agent.displayName))](quartet-agent:\(id))"
+    }
+
+    var paths: [String] {
+        references.compactMap { if case .file(let path) = $0.target { path } else { nil } }
+    }
+
+    var agentIDs: [String] {
+        var seen: Set<String> = []
+        return references.compactMap {
+            guard case .agent(let id) = $0.target, seen.insert(id).inserted else { return nil }
+            return id
         }
-        display += source[end...]
-        return (display, replacements)
     }
 
-    static func display(_ source: String) -> String { projection(source).display }
-
-    static func paths(_ source: String) -> [String] {
-        source.matches(of: pattern).compactMap { $0.2.removingPercentEncoding }
-    }
-
-    static func edit(_ source: String, display: String) -> String {
-        let old = projection(source)
-        guard old.display != display else { return source }
-        let previous = Array(old.display)
-        let next = Array(display)
-        var prefix = 0
-        while prefix < min(previous.count, next.count), previous[prefix] == next[prefix] { prefix += 1 }
-        var suffix = 0
-        while suffix < min(previous.count, next.count) - prefix,
-              previous[previous.count - 1 - suffix] == next[next.count - 1 - suffix] { suffix += 1 }
-        var result = next.map(String.init)
-        for (range, link) in old.replacements.reversed() {
-            if range.upperBound <= prefix {
-                result.replaceSubrange(range, with: [link])
-            } else if range.lowerBound >= previous.count - suffix {
-                let shift = next.count - previous.count
-                result.replaceSubrange((range.lowerBound + shift)..<(range.upperBound + shift), with: [link])
+    var withoutAgents: String {
+        let original = source as NSString
+        var output = ""
+        var offset = 0
+        for reference in references {
+            guard case .agent = reference.target else { continue }
+            output += original.substring(with: NSRange(location: offset, length: reference.sourceRange.location - offset))
+            offset = NSMaxRange(reference.sourceRange)
+            if output.last?.isWhitespace != false, offset < original.length, original.character(at: offset) == 32 {
+                offset += 1
             }
         }
-        return result.joined()
+        return output + original.substring(from: offset)
+    }
+
+    func clamp(_ range: NSRange?) -> NSRange {
+        let length = display.utf16.count
+        let location = min(range?.location ?? length, length)
+        return NSRange(location: location, length: min(range?.length ?? 0, length - location))
+    }
+
+    func slice(_ range: Range<Int>) -> String {
+        let visible = display as NSString
+        let original = source as NSString
+        var output = ""
+        var offset = range.lowerBound
+        for reference in references where reference.range.location >= range.lowerBound && NSMaxRange(reference.range) <= range.upperBound {
+            output += visible.substring(with: NSRange(location: offset, length: reference.range.location - offset))
+            output += original.substring(with: reference.sourceRange)
+            offset = NSMaxRange(reference.range)
+        }
+        return output + visible.substring(with: NSRange(location: offset, length: range.upperBound - offset))
+    }
+
+    func edit(_ next: String, caret: Int) -> String {
+        guard !references.isEmpty else { return next }
+        guard next != display else { return source }
+        var previousEnd = display.endIndex
+        var nextEnd = next.endIndex
+        let caret = String.Index(utf16Offset: min(caret, next.utf16.count), in: next)
+        while nextEnd > caret, previousEnd > display.startIndex {
+            let previous = display.index(before: previousEnd)
+            let current = next.index(before: nextEnd)
+            guard display[previous] == next[current] else { break }
+            nextEnd = current
+            previousEnd = previous
+        }
+        var start = display.startIndex
+        var nextStart = next.startIndex
+        while start < previousEnd, nextStart < nextEnd, display[start] == next[nextStart] {
+            display.formIndex(after: &start)
+            next.formIndex(after: &nextStart)
+        }
+        return slice(0..<start.utf16Offset(in: display)) + next[nextStart..<nextEnd]
+            + slice(previousEnd.utf16Offset(in: display)..<display.utf16.count)
     }
 }
 

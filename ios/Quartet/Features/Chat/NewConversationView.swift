@@ -91,7 +91,7 @@ struct NewConversationView: View {
     @State private var waitingForValidation = false
     @State private var validationTimedOut = false
     @State private var localError: PresentedError?
-    @FocusState private var composerFocused: Bool
+    @State private var composerFocused = false
 
     private var agent: AgentSummary? { model.agents.first { $0.id == agentID } }
     private var draftAttachments: ChatDraftAttachments { ChatDraftAttachments(local: $pendingAttachments, model: model) }

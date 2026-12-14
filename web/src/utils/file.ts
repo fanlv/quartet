@@ -31,11 +31,8 @@ export const maxEmbeddedFileSize = 10 * 1024 * 1024;
 // Mirrors the backend /api/v1/write-file limit for text content.
 export const maxEditableFileSize = 1024 * 1024;
 
-export function buildServeFileUrl(path: string, fileShareToken?: string): string {
-  const query = `path=${encodeURIComponent(path)}`;
-  return fileShareToken
-    ? `/api/v1/public/file-preview/serve-file?${query}&fileShareToken=${encodeURIComponent(fileShareToken)}`
-    : `/api/v1/serve-file?${query}`;
+export function buildServeFileUrl(path: string): string {
+  return `/api/v1/serve-file?path=${encodeURIComponent(path)}`;
 }
 
 // File APIs take literal paths. A Markdown destination or a path pasted
@@ -88,6 +85,7 @@ export function buildFilePreviewUrl(path: string, jobId?: string, location?: { l
   const url = new URL(window.location.href);
   url.searchParams.set('view', 'file-preview');
   url.searchParams.set('path', path);
+  url.searchParams.delete('fileShareToken');
   if (jobId) url.searchParams.set('jobId', jobId);
   url.searchParams.delete('line');
   url.searchParams.delete('endLine');

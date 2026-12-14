@@ -1,15 +1,18 @@
 import { decodePathTarget, fileNameFromPath } from './file';
 
-const mentionLink = /\[([#@](?:\\.|[^[\]\\\n])*)\]\(file:\/\/(\/[^\s()]+)\)/g;
+const mentionLink = /\[([#@](?:\\.|[^[\]\\\n])*)\]\((file:\/\/\/[^\s()]+|quartet-agent:[^\s()]+)\)/g;
 const bareMentionPath = /^\/(?:[\p{L}\p{M}\p{N}._+-]+\/)*[\p{L}\p{M}\p{N}._+-]+\.[a-zA-Z]\w*$/u;
 
-export interface FileMentionRange {
+interface MentionRange {
   start: number;
   end: number;
   sourceStart: number;
   sourceEnd: number;
-  path: string;
 }
+
+type FileMentionRange = MentionRange & { kind: 'file'; path: string };
+type AgentMentionRange = MentionRange & { kind: 'agent'; agentId: string };
+export type ComposerMentionRange = FileMentionRange | AgentMentionRange;
 
 export function fileMentionLabel(path: string): string {
   return '#' + fileNameFromPath(path).replace(/[\r\n\t]/g, ' ');
@@ -26,36 +29,69 @@ export function createFileMention(path: string): string {
   return `[${label}](file://${target})`;
 }
 
-/** Display a short token in the native textarea and keep the link in the draft. */
-export function projectFileMentions(source: string) {
-  const mentions: FileMentionRange[] = [];
+export function createAgentMention(agentId: string, name: string): string {
+  const label = escapeMentionLabel('@' + name.replace(/[\r\n\t]/g, ' '));
+  const target = encodeURIComponent(agentId).replace(/[()]/g, (char) => char === '(' ? '%28' : '%29');
+  return '[' + label + '](quartet-agent:' + target + ')';
+}
+
+/** Display short labels in the textarea and keep their references in the draft. */
+export function projectComposerMentions(source: string, includeAgents = false) {
+  const mentions: ComposerMentionRange[] = [];
   let text = '';
   let offset = 0;
   for (const match of source.matchAll(mentionLink)) {
-    const path = decodePathTarget(match[2]);
-    const label = fileMentionLabel(path);
-    const expected = escapeMentionLabel(label);
-    if (path.startsWith('//') || (match[1] !== expected && match[1] !== '@' + expected.slice(1))) continue;
+    const [, rawLabel, target] = match;
     const sourceStart = match.index;
     const sourceEnd = sourceStart + match[0].length;
-    text += source.slice(offset, sourceStart);
-    const start = text.length;
-    text += label;
-    mentions.push({ start, end: text.length, sourceStart, sourceEnd, path });
+    const start = text.length + sourceStart - offset;
+    let label: string;
+    if (target.startsWith('file://')) {
+      const path = decodePathTarget(target.slice('file://'.length));
+      label = fileMentionLabel(path);
+      const expected = escapeMentionLabel(label);
+      if (path.startsWith('//') || (rawLabel !== expected && rawLabel !== '@' + expected.slice(1))) continue;
+      mentions.push({ kind: 'file', start, end: start + label.length, sourceStart, sourceEnd, path });
+    } else {
+      if (!includeAgents || !rawLabel.startsWith('@') || rawLabel.length < 2) continue;
+      const agentId = decodePathTarget(target.slice('quartet-agent:'.length));
+      label = rawLabel.replace(/\\(.)/g, '$1');
+      mentions.push({ kind: 'agent', start, end: start + label.length, sourceStart, sourceEnd, agentId });
+    }
+    text += source.slice(offset, sourceStart) + label;
     offset = sourceEnd;
   }
   return { text: text + source.slice(offset), mentions };
 }
 
-type Projection = ReturnType<typeof projectFileMentions>;
+export function projectFileMentions(source: string) {
+  return projectComposerMentions(source);
+}
+
+type Projection = ReturnType<typeof projectComposerMentions>;
+
+export function removeAgentMentions(source: string, projection: Projection): string {
+  let result = '';
+  let offset = 0;
+  for (const { kind, sourceStart, sourceEnd } of projection.mentions) {
+    if (kind !== 'agent') continue;
+    result += source.slice(offset, sourceStart);
+    offset = sourceEnd;
+    if ((!result || /\s$/.test(result)) && source[offset] === ' ') offset += 1;
+  }
+  return result + source.slice(offset);
+}
 
 /** Keep whole references within the range. A partial label is ordinary text. */
-export function sliceComposerText(source: string, projection: Projection, start: number, end: number): string {
+export function sliceComposerText(source: string, projection: Projection, start: number, end: number, plainAgents = false): string {
   let result = '';
   let offset = start;
   for (const mention of projection.mentions) {
     if (mention.start < start || mention.end > end) continue;
-    result += projection.text.slice(offset, mention.start) + source.slice(mention.sourceStart, mention.sourceEnd);
+    const reference = plainAgents && mention.kind === 'agent'
+      ? projection.text.slice(mention.start, mention.end)
+      : source.slice(mention.sourceStart, mention.sourceEnd);
+    result += projection.text.slice(offset, mention.start) + reference;
     offset = mention.end;
   }
   return result + projection.text.slice(offset, end);
@@ -82,10 +118,12 @@ export function applyComposerEdit(source: string, projection: Projection, next: 
 }
 
 /** Retain the existing @/path form where it can be read as a bare path. */
-export function fileMentionPrompt(source: string, mentions: FileMentionRange[]): string {
+export function fileMentionPrompt(source: string, mentions: ComposerMentionRange[]): string {
   let result = '';
   let offset = 0;
-  for (const { path, sourceStart, sourceEnd } of mentions) {
+  for (const mention of mentions) {
+    if (mention.kind !== 'file') continue;
+    const { path, sourceStart, sourceEnd } = mention;
     if (!source.startsWith('[@', sourceStart)) continue;
     const after = source[sourceEnd];
     if (after && !/\s/.test(after)) continue;

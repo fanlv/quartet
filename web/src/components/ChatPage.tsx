@@ -23,7 +23,7 @@ import { ConfigurationIcon, SendIcon } from './ComposerIcons';
 import { HomeNavigation } from './HomeNavigation';
 import { TaskListButton, TaskListDialog } from './TaskListDialog';
 import { MessagePresetHistoryMenu } from './MessagePresetHistoryMenu';
-import { appendLocalSentMessage, readLocalSentMessages, type SentMessageHistoryItem } from '../utils/sentMessageHistory';
+import { appendLocalSentMessage, composerDraftFromHistory, readLocalSentMessages, type SentMessageHistoryItem } from '../utils/sentMessageHistory';
 import { copyToClipboard } from '../utils/clipboard';
 import { useIsMobile } from '../hooks/useIsMobile';
 import { useGitBranch } from '../hooks/useGitBranch';
@@ -37,9 +37,10 @@ import { isImeComposing } from '../utils/keyboard';
 import { showToast } from '../utils/toast';
 import { fetchAvailableAIProviderList } from '../api/aiProviders';
 import { useLocalComposerDraft } from '../hooks/useLocalComposerDraft';
-import { useFileMention } from '../hooks/useFileMention';
+import { useComposerMention } from '../hooks/useComposerMention';
 import { useAutosizeTextarea } from '../hooks/useAutosizeTextarea';
 import { useAttachmentDrop } from '../hooks/useAttachmentDrop';
+import { useSentMessageHistoryNavigation } from '../hooks/useSentMessageHistoryNavigation';
 
 interface ChatPageProps {
   onStartChat: (message: string, modelId: string, type: string, workdir?: string, imageUrls?: string[], fileAttachments?: FileAttachment[], acpThoughtLevel?: string) => Promise<boolean>;
@@ -190,15 +191,18 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, agentWorkdir
   // Local cache of "sent" messages (recorded on click send, regardless of server success/failure)
   const localHistoryStorageKey = `quartet:sent_history:${agentId || 'default'}`;
   const [historyItems, setHistoryItems] = useState<SentMessageHistoryItem[]>(() => readLocalSentMessages(localHistoryStorageKey));
-  const historyCursorRef = useRef<number | null>(null);
-  const historyDraftRef = useRef<{ input: string; pickedImageUrls: string[]; pickedFileAttachments: FileAttachment[] } | null>(null);
+  const { keyDown: historyKeyDown, reset: resetHistoryNavigation } = useSentMessageHistoryNavigation({
+    items: historyItems,
+    hasDraft: input.length > 0 || pendingAttachments.length > 0 || pickedImageUrls.length > 0 || pickedFileAttachments.length > 0,
+    onRecall: applyHistoryItem,
+    onRestore: clearComposerDraft,
+  });
 
   useEffect(() => {
     // When switching agent, load the corresponding history.
     setHistoryItems(readLocalSentMessages(localHistoryStorageKey));
-    historyCursorRef.current = null;
-    historyDraftRef.current = null;
-  }, [localHistoryStorageKey]);
+    resetHistoryNavigation();
+  }, [localHistoryStorageKey, resetHistoryNavigation]);
 
   useEffect(() => {
     clearAttachments();
@@ -277,7 +281,7 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, agentWorkdir
   const gitBranch = useGitBranch(workdir, canReadFiles);
 
   const composerLocked = isInitializing || !jobEnable || !connected;
-  const fileMention = useFileMention({
+  const fileMention = useComposerMention({
     source: input,
     setSource: setInput,
     textareaRef,
@@ -624,8 +628,7 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, agentWorkdir
     clearAttachments();
     fileMention.close();
     closeSlash();
-    historyCursorRef.current = null;
-    historyDraftRef.current = null;
+    resetHistoryNavigation();
   };
 
   const handleRemovePickedImage = useCallback((url: string) => {
@@ -636,12 +639,24 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, agentWorkdir
     setPickedFileAttachments((previous) => previous.filter((file) => file.path !== path));
   }, [setPickedFileAttachments]);
 
+  function applyHistoryItem(item: SentMessageHistoryItem) {
+    setComposerDraft(composerDraftFromHistory(item));
+    clearAttachments();
+    fileMention.close();
+    closeSlash();
+    requestAnimationFrame(() => {
+      const textarea = textareaRef.current;
+      if (!textarea) return;
+      textarea.focus();
+      textarea.setSelectionRange(textarea.value.length, textarea.value.length);
+    });
+  }
+
   const handleInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     const { value, selectionStart } = e.currentTarget;
     const mentionActive = fileMention.update(value, selectionStart, (e.nativeEvent as InputEvent).inputType);
     // Any manual edits exit history navigation.
-    historyCursorRef.current = null;
-    historyDraftRef.current = null;
+    resetHistoryNavigation();
     updateSlash(value, mentionActive);
   };
 
@@ -654,90 +669,7 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, agentWorkdir
     }
     if (fileMention.keyDown(e)) return;
 
-    // Local sent-message history navigation (home page):
-    // ArrowUp when empty recalls previous; ArrowDown restores draft.
-    if (slashPrefix == null && !fileMention.open && (e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
-      const textarea = e.currentTarget;
-      const selStart = textarea.selectionStart ?? 0;
-      const selEnd = textarea.selectionEnd ?? 0;
-      const caretAtStart = selStart === 0 && selEnd === 0;
-      const cursor = historyCursorRef.current;
-      const allowEnterHistory = caretAtStart && input.length === 0 && pendingAttachments.length === 0 && pickedImageUrls.length === 0 && pickedFileAttachments.length === 0;
-
-      if (e.key === 'ArrowUp' && (cursor != null || allowEnterHistory)) {
-        if (historyItems.length > 0) {
-          e.preventDefault();
-          if (cursor == null) {
-            historyDraftRef.current = { input, pickedImageUrls, pickedFileAttachments };
-            historyCursorRef.current = 0;
-            const it = historyItems[0];
-            const nextInput = (it.content === '[image]' || it.content === '[file]') && ((it.imageUrls?.length ?? 0) + (it.fileAttachments?.length ?? 0) > 0) ? '' : it.content;
-            setInput(nextInput);
-            setPickedImageUrls(it.imageUrls || []);
-            setPickedFileAttachments(it.fileAttachments || []);
-            clearAttachments();
-            requestAnimationFrame(() => {
-              textareaRef.current?.focus();
-              if (textareaRef.current) {
-                const pos = textareaRef.current.value.length;
-                textareaRef.current.selectionStart = textareaRef.current.selectionEnd = pos;
-              }
-            });
-          } else {
-            const nextIdx = Math.min(historyItems.length - 1, cursor + 1);
-            historyCursorRef.current = nextIdx;
-            const it = historyItems[nextIdx];
-            const nextInput = (it.content === '[image]' || it.content === '[file]') && ((it.imageUrls?.length ?? 0) + (it.fileAttachments?.length ?? 0) > 0) ? '' : it.content;
-            setInput(nextInput);
-            setPickedImageUrls(it.imageUrls || []);
-            setPickedFileAttachments(it.fileAttachments || []);
-            clearAttachments();
-            requestAnimationFrame(() => {
-              textareaRef.current?.focus();
-              if (textareaRef.current) {
-                const pos = textareaRef.current.value.length;
-                textareaRef.current.selectionStart = textareaRef.current.selectionEnd = pos;
-              }
-            });
-          }
-        }
-      }
-
-      if (e.key === 'ArrowDown' && cursor != null) {
-        e.preventDefault();
-        const nextIdx = cursor - 1;
-        if (nextIdx < 0) {
-          historyCursorRef.current = null;
-          const draft = historyDraftRef.current;
-          historyDraftRef.current = null;
-          if (draft) {
-            setInput(draft.input);
-            setPickedImageUrls(draft.pickedImageUrls);
-            setPickedFileAttachments(draft.pickedFileAttachments);
-          } else {
-            setInput('');
-            setPickedImageUrls([]);
-            setPickedFileAttachments([]);
-          }
-        } else {
-          historyCursorRef.current = nextIdx;
-          const it = historyItems[nextIdx];
-          const nextInput = (it.content === '[image]' || it.content === '[file]') && ((it.imageUrls?.length ?? 0) + (it.fileAttachments?.length ?? 0) > 0) ? '' : it.content;
-          setInput(nextInput);
-          setPickedImageUrls(it.imageUrls || []);
-          setPickedFileAttachments(it.fileAttachments || []);
-          clearAttachments();
-          requestAnimationFrame(() => {
-            textareaRef.current?.focus();
-            if (textareaRef.current) {
-              const pos = textareaRef.current.value.length;
-              textareaRef.current.selectionStart = textareaRef.current.selectionEnd = pos;
-            }
-          });
-        }
-        return;
-      }
-    }
+    if (slashPrefix == null && !fileMention.open && historyKeyDown(e)) return;
 
     if (e.key === 'Enter') {
       if (e.metaKey || e.ctrlKey) {
@@ -812,7 +744,7 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, agentWorkdir
           <div className={`chat-input-editor${imeComposing ? ' composing' : ''}`}>
             <ComposerBackdrop
               input={fileMention.text}
-              fileMentions={fileMention.mentions}
+              mentions={fileMention.mentions}
               skillNameSet={skillNameSet}
               backdropRef={backdropRef}
             />
@@ -983,29 +915,15 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, agentWorkdir
                   }));
                   fileMention.close();
                   closeSlash();
-                  historyCursorRef.current = null;
-                  historyDraftRef.current = null;
+                  resetHistoryNavigation();
                   requestAnimationFrame(() => {
                     textareaRef.current?.focus();
                     if (textareaRef.current) textareaRef.current.selectionStart = textareaRef.current.selectionEnd = textareaRef.current.value.length;
                   });
                 }}
                 onApplyHistory={(item) => {
-                  const nextInput = (item.content === '[image]' || item.content === '[file]') && ((item.imageUrls?.length ?? 0) + (item.fileAttachments?.length ?? 0) > 0) ? '' : item.content;
-                  setComposerDraft({
-                    text: nextInput,
-                    imageUrls: item.imageUrls || [],
-                    fileAttachments: item.fileAttachments || [],
-                  });
-                  clearAttachments();
-                  fileMention.close();
-                  closeSlash();
-                  historyCursorRef.current = null;
-                  historyDraftRef.current = null;
-                  requestAnimationFrame(() => {
-                    textareaRef.current?.focus();
-                    if (textareaRef.current) textareaRef.current.selectionStart = textareaRef.current.selectionEnd = textareaRef.current.value.length;
-                  });
+                  resetHistoryNavigation();
+                  applyHistoryItem(item);
                 }}
               />
               {canWriteFiles && <button

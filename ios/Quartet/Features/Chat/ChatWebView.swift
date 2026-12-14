@@ -162,6 +162,19 @@ enum ChatLinkTarget {
         return components.url
     }
 
+    static func normalizedFileShareURL(_ url: URL) -> URL {
+        guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              let items = components.queryItems,
+              items.first(where: { $0.name == "view" })?.value == "file-preview",
+              let token = items.first(where: { $0.name == "fileShareToken" })?.value,
+              !token.isEmpty,
+              items.contains(where: { $0.name == "path" }) else {
+            return url
+        }
+        components.queryItems = items.filter { $0.name != "path" }
+        return components.url ?? url
+    }
+
     /// 把普通 Markdown 链接中的文件路径和正文里的裸文件路径都标成内部文件链接。
     static func decorateFileLinks(in attributed: inout AttributedString) {
         let markdownLinks = attributed.runs.compactMap { run -> (Range<AttributedString.Index>, URL)? in
@@ -257,10 +270,11 @@ final class ChatLinkOpener {
             ))
             return
         }
+        let previewURL = ChatLinkTarget.normalizedFileShareURL(destinationURL)
         presentDestination?(ChatWebDestination(
-            url: destinationURL,
-            title: destinationURL.host ?? "网页",
-            copyTarget: .webLink(destinationURL)
+            url: previewURL,
+            title: previewURL.host ?? "网页",
+            copyTarget: .webLink(previewURL)
         ))
     }
 

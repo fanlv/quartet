@@ -308,6 +308,7 @@ func registerRoutes(s *server.Hertz, h *handler.Handler) {
 	fileShare.POST("/create", permit(auth.PermissionFileShare), h.FileShareCreate)
 	fileShare.POST("/delete", permit(auth.PermissionFileShare), h.FileShareDelete)
 	fileShare.GET("/get", permit(auth.PermissionFileShare), h.FileShareGet)
+	fileShare.GET("/resolve", permit(auth.PermissionFileRead), h.FileShareResolve)
 
 	// Public read-only routes (no auth, validated by shareToken)
 	pub := s.Group("/api/v1/public", shareTokenMiddleware(h.GetJobService()))

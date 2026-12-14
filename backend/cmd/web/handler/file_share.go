@@ -13,6 +13,7 @@ import (
 	"github.com/fanlv/quartet/backend/pkg/fileserver"
 	fsmodel "github.com/fanlv/quartet/backend/pkg/fileserver/model"
 	"github.com/fanlv/quartet/backend/pkg/httputil"
+	"github.com/fanlv/quartet/backend/types/model"
 )
 
 func (h *Handler) FileShareCreate(_ context.Context, c *app.RequestContext) {
@@ -92,53 +93,69 @@ func (h *Handler) FileShareGet(_ context.Context, c *app.RequestContext) {
 	c.JSON(http.StatusOK, map[string]any{"code": 0, "shared": true, "token": share.Token})
 }
 
-func (h *Handler) PublicReadFile(_ context.Context, c *app.RequestContext) {
+func (h *Handler) fileShareForPreview(c *app.RequestContext) (*model.FileShare, bool) {
+	c.Header("Cache-Control", "no-store")
 	token := strings.TrimSpace(string(c.Query("fileShareToken")))
 	if token == "" {
 		c.JSON(http.StatusForbidden, map[string]string{"error": "fileShareToken is required"})
-		return
+		return nil, false
 	}
 
 	share, ok := h.fileShareService.Get(token)
 	if !ok {
 		c.JSON(http.StatusForbidden, map[string]string{"error": "invalid file share token"})
+	}
+	return share, ok
+}
+
+func (h *Handler) FileShareResolve(_ context.Context, c *app.RequestContext) {
+	share, ok := h.fileShareForPreview(c)
+	if !ok {
 		return
 	}
+	if !isPathInAllowedRegion(share.Path) {
+		c.JSON(http.StatusForbidden, httputil.ErrResponse{Code: -1, Msg: "access denied: path is outside allowed directories"})
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"path": share.Path})
+}
 
-	c.Set("publicReadFilePath", share.Path)
+func (h *Handler) PublicReadFile(_ context.Context, c *app.RequestContext) {
+	share, ok := h.fileShareForPreview(c)
+	if !ok {
+		return
+	}
 	h.publicReadFileContent(c, share.Path)
 }
 
-func (h *Handler) PublicServeSharedFile(_ context.Context, c *app.RequestContext) {
-	token := strings.TrimSpace(string(c.Query("fileShareToken")))
-	if token == "" {
-		c.JSON(http.StatusForbidden, map[string]string{"error": "fileShareToken is required"})
-		return
-	}
-
-	share, ok := h.fileShareService.Get(token)
+func (h *Handler) PublicServeSharedFile(ctx context.Context, c *app.RequestContext) {
+	share, ok := h.fileShareForPreview(c)
 	if !ok {
-		c.JSON(http.StatusForbidden, map[string]string{"error": "invalid file share token"})
 		return
 	}
 
-	requestedPath := strings.TrimSpace(string(c.Query("path")))
-	if requestedPath == "" {
-		requestedPath = share.Path
-	} else {
-		requestedPath = filepath.Clean(requestedPath)
+	asset := strings.TrimSpace(string(c.Query("asset")))
+	if asset == "" {
+		asset = strings.TrimSpace(string(c.Query("path")))
+	}
+	filePath := share.Path
+	if asset != "" {
 		sharedDir := filepath.Dir(share.Path)
-		if !strings.HasPrefix(requestedPath, sharedDir+string(filepath.Separator)) && requestedPath != share.Path {
-			c.JSON(http.StatusForbidden, map[string]string{"error": "access denied: path is outside shared directory"})
-			return
+		filePath = filepath.Clean(asset)
+		if !filepath.IsAbs(filePath) {
+			filePath = filepath.Join(sharedDir, filePath)
+		}
+		if filePath != share.Path {
+			relative, err := filepath.Rel(sharedDir, filePath)
+			if err != nil || !filepath.IsLocal(relative) || !hasPathPrefix(filePath, sharedDir) {
+				c.JSON(http.StatusForbidden, map[string]string{"error": "access denied: path is outside shared directory"})
+				return
+			}
 		}
 	}
 
-	c.Request.SetRequestURI("/api/v1/public/file-preview/serve-file?path=" + requestedPath)
-	c.Request.URI().QueryArgs().Set("path", requestedPath)
-	// Share links stay on the preview size cap.
-	c.Request.URI().QueryArgs().Del("download")
-	h.ServeFile(context.Background(), c)
+	c.Header("Referrer-Policy", "no-referrer")
+	h.serveFile(ctx, c, filePath, true)
 }
 
 func (h *Handler) publicReadFileContent(c *app.RequestContext, filePath string) {
@@ -160,15 +177,13 @@ func (h *Handler) publicReadFileContent(c *app.RequestContext, filePath string) 
 		c.JSON(http.StatusBadRequest, map[string]string{"error": "path is a directory"})
 		return
 	}
+	response := map[string]any{"code": 0, "name": filepath.Base(filePath), "size": stat.Size}
 	readLimit := previewReadFileSizeLimit(filePath)
 	if stat.Size > readLimit {
-		c.JSON(http.StatusOK, map[string]any{
-			"code":      0,
-			"content":   fmt.Sprintf("[File too large to display inline: %d bytes, max %d.]", stat.Size, readLimit),
-			"truncated": true,
-			"size":      stat.Size,
-			"tooLarge":  true,
-		})
+		response["content"] = fmt.Sprintf("[File too large to display inline: %d bytes, max %d.]", stat.Size, readLimit)
+		response["truncated"] = true
+		response["tooLarge"] = true
+		c.JSON(http.StatusOK, response)
 		return
 	}
 
@@ -185,13 +200,10 @@ func (h *Handler) publicReadFileContent(c *app.RequestContext, filePath string) 
 		return
 	}
 	if int64(len(data)) > readLimit {
-		c.JSON(http.StatusOK, map[string]any{
-			"code":      0,
-			"content":   fmt.Sprintf("[File too large to display inline: >%d bytes.]", readLimit),
-			"truncated": true,
-			"size":      stat.Size,
-			"tooLarge":  true,
-		})
+		response["content"] = fmt.Sprintf("[File too large to display inline: >%d bytes.]", readLimit)
+		response["truncated"] = true
+		response["tooLarge"] = true
+		c.JSON(http.StatusOK, response)
 		return
 	}
 
@@ -202,19 +214,13 @@ func (h *Handler) publicReadFileContent(c *app.RequestContext, filePath string) 
 		sample = sample[:len(sample)-1]
 	}
 	if (sampleOrigLen > 0 && len(sample) == 0) || !utf8.Valid(sample) || strings.ContainsRune(string(sample), 0) {
-		c.JSON(http.StatusOK, map[string]any{
-			"code":    0,
-			"content": "[Binary file — cannot display]",
-			"binary":  true,
-			"size":    stat.Size,
-		})
+		response["content"] = "[Binary file — cannot display]"
+		response["binary"] = true
+		c.JSON(http.StatusOK, response)
 		return
 	}
 
-	c.JSON(http.StatusOK, map[string]any{
-		"code":      0,
-		"content":   string(data),
-		"size":      stat.Size,
-		"truncated": false,
-	})
+	response["content"] = string(data)
+	response["truncated"] = false
+	c.JSON(http.StatusOK, response)
 }

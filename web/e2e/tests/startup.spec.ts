@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import type { Route } from '@playwright/test'
 
 import { expect, showNewConversation, test, type APIRequestContext, type Page } from '../fixtures/test'
 import {
@@ -148,26 +149,24 @@ test('boots isolated backend and frontend with a user session', async ({ page, r
   await expect(groupChat.getByRole('button', { name: 'All agents', exact: true })).toHaveCount(0)
   await expect(groupChat.getByRole('button', { name: 'New conversation', exact: true })).toHaveCount(0)
   const picker = groupChat.getByRole('group', { name: 'Select an agent' })
-  const mainAgent = picker.getByRole('button', { name: 'Main Agent', exact: true })
+  const mentions = groupChat.getByRole('listbox', { name: 'Mention an agent' })
+  const mainAgent = mentions.getByRole('option', { name: /^Main Agent/ })
   const composer = groupChat.getByRole('textbox', { name: 'Message' })
-  await groupChat.getByRole('button', { name: 'Select an agent' }).click()
+  await groupChat.getByRole('button', { name: 'Mention an agent' }).click()
   await expect(mainAgent).toBeVisible()
-  await expect(picker.getByRole('searchbox')).toHaveCount(0)
-  await picker.getByRole('button', { name: 'Close' }).click()
   await expect(composer).toBeFocused()
+  await composer.press('Escape')
+  await expect(mentions).toHaveCount(0)
 
-  await composer.fill('Draft @')
-  await expect(mainAgent).toBeVisible()
-  await composer.pressSequentially('sample')
-  await expect(picker).toHaveCount(0)
+  await composer.fill('Draft @sample')
+  await expect(mentions.getByRole('option')).toHaveCount(0)
   await expect(composer).toHaveValue('Draft @sample')
 
-  await composer.fill('Draft @')
-  await composer.press('ArrowDown')
-  await expect(mainAgent).toBeFocused()
-  await mainAgent.press('Enter')
-  await expect(composer).toHaveValue('Draft ')
-  await expect(groupChat.getByText('@Main Agent', { exact: true })).toBeVisible()
+  await composer.fill('Draft @Main')
+  await expect(mainAgent).toBeVisible()
+  await composer.press('Enter')
+  await expect(composer).toHaveValue('Draft @Main Agent ')
+  await expect(groupChat.locator('.composer-agent-mention')).toHaveText('@Main Agent')
 
   await header.getByRole('button', { name: 'Main Agent', exact: true }).click()
   await picker.getByRole('button', { name: agentName, exact: true }).click()
@@ -175,6 +174,94 @@ test('boots isolated backend and frontend with a user session', async ({ page, r
   await expect(composer).toHaveValue('Draft ')
   await groupChat.locator('.group-chat-target').getByRole('button', { name: 'Close' }).click()
   await expect(header.getByRole('heading')).toHaveText('Main Agent')
+})
+
+test('group chat sends mentions in parallel and retries the failed Agent', async ({ page, request }, testInfo) => {
+  const alphaDir = testInfo.outputPath('alpha')
+  const betaDir = testInfo.outputPath('beta')
+  await Promise.all([fs.mkdir(alphaDir, { recursive: true }), fs.mkdir(betaDir, { recursive: true })])
+  await fs.writeFile(path.join(alphaDir, 'guide.md'), '# Guide\n')
+  const alpha = await createAgent(request, 'Dispatch Alpha', alphaDir)
+  const beta = await createAgent(request, 'Dispatch Beta', betaDir)
+  const outgoing: Route[] = []
+  const creates: string[] = []
+  await page.route('**/api/v1/ai-provider/list', route => route.fulfill({
+    json: { code: 0, job_enable: true, ai_provider_list: [{
+      ai_provider_id: 'mention-e2e', type: 'mention-e2e', model_id: 'mention-model',
+      display_name: 'Mention E2E', available: true,
+    }] },
+  }))
+  await page.route('**/api/v1/job/create', route => {
+    const { agentId } = route.request().postDataJSON()
+    creates.push(agentId)
+    return route.fulfill({ json: { jobId: 'mention-' + agentId } })
+  })
+  await page.route(url => url.pathname.startsWith('/api/v1/job/mention-') && url.pathname.endsWith('/message'),
+    route => { outgoing.push(route) })
+  const quote = {
+    id: 'quote-e2e', jobId: 'quoted-job', sessionId: 'quoted-session', agentId: alpha.agentId,
+    agent: { id: alpha.agentId, name: 'Dispatch Alpha' }, workdir: alphaDir, title: 'Quoted conversation',
+    role: 'assistant', content: 'Original group reply', timestamp: Date.now(),
+  }
+  await page.route(url => url.pathname === '/api/v1/job/group-chat', route =>
+    route.fulfill({ json: { messages: [quote], nextCursor: '', revision: 'mention-e2e' } }))
+
+  await openAppWithAuth(page)
+  const groupChat = page.getByTestId('group-chat-home')
+  await expect(groupChat.getByRole('heading', { name: 'Main Agent' })).toBeVisible()
+  const composer = groupChat.getByRole('textbox', { name: 'Message' })
+  await composer.fill('Review @Alpha')
+  const mentionList = groupChat.getByRole('listbox', { name: 'Mention an agent' })
+  await expect(mentionList.getByRole('option', { name: /Dispatch Alpha/ })).toBeVisible()
+  await composer.press('Tab')
+  await composer.pressSequentially('@Beta')
+  await expect(mentionList.getByRole('option', { name: /Dispatch Beta/ })).toBeVisible()
+  await composer.press('Enter')
+  await expect(composer).toHaveValue('Review @Dispatch Alpha @Dispatch Beta ')
+  await composer.pressSequentially('#guide')
+  const guide = page.getByRole('option', { name: /guide\.md/ })
+  await expect(guide).toBeVisible()
+  await guide.click()
+  await expect(composer).toHaveValue('Review @Dispatch Alpha @Dispatch Beta #guide.md ')
+  const fileMention = groupChat.locator('.composer-file-mention')
+  await expect(fileMention).toHaveText('#guide.md')
+  const fileColor = await fileMention.evaluate(element => getComputedStyle(element).color)
+  await expect(groupChat.locator('.chat-input-backdrop')).not.toHaveCSS('color', fileColor)
+
+  await groupChat.getByRole('button', { name: 'Send', exact: true }).click()
+  await expect.poll(() => outgoing.length).toBe(2)
+  expect(creates.sort()).toEqual([alpha.agentId, beta.agentId].sort())
+  const success = outgoing.find(route => route.request().url().includes('mention-' + alpha.agentId))!
+  const failure = outgoing.find(route => route.request().url().includes('mention-' + beta.agentId))!
+  const alphaBody = success.request().postDataJSON()
+  const betaBody = failure.request().postDataJSON()
+  expect(alphaBody.messages[0].content).toBe(betaBody.messages[0].content)
+  expect(alphaBody.messages[0].content).toMatch(/^Review \[#guide\.md\]\(file:\/\//)
+  expect(alphaBody.clientMessageId).not.toBe(betaBody.clientMessageId)
+  await Promise.all([
+    success.fulfill({ json: { clientMessageId: alphaBody.clientMessageId } }),
+    failure.fulfill({ status: 503, body: 'Beta temporarily unavailable' }),
+  ])
+  await expect(groupChat.getByRole('alert').filter({ hasText: 'Beta temporarily unavailable' })).toContainText('Dispatch Beta')
+  await composer.press('Enter')
+  await expect.poll(() => outgoing.length).toBe(3)
+  expect(outgoing[2].request().url()).toBe(failure.request().url())
+  expect(outgoing[2].request().postDataJSON()).toEqual(betaBody)
+  expect(creates.filter(id => id === alpha.agentId)).toHaveLength(1)
+  await outgoing[2].fulfill({ json: { clientMessageId: betaBody.clientMessageId } })
+  await expect(composer).toHaveValue('')
+
+  await composer.fill('Draft @Beta')
+  await expect(mentionList.getByRole('option', { name: /Dispatch Beta/ })).toBeVisible()
+  await composer.press('Enter')
+  await expect(composer).toHaveValue('Draft @Dispatch Beta ')
+  const reply = groupChat.locator('.group-chat-message').filter({ hasText: quote.content })
+  await reply.getByRole('button', { name: 'Reply', exact: true }).click()
+  await expect(composer).toHaveValue('Draft ')
+  await composer.fill('Quoted @Alpha')
+  await expect(mentionList).toHaveCount(0)
+  await expect(groupChat.getByRole('button', { name: 'Mention an agent' })).toHaveCount(0)
+  await expect(composer).toHaveValue('Quoted @Alpha')
 })
 
 test('running sessions reveal home replies and the task list opens the single-session view', async ({ page }) => {

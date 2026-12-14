@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ClipboardEvent, KeyboardEvent, RefObject, SyntheticEvent } from 'react';
 import type { FileResult } from '../components/FileMention';
-import { applyComposerEdit, createFileMention, projectFileMentions, sliceComposerText } from '../utils/fileMentions';
+import { applyComposerEdit, createFileMention, projectComposerMentions, sliceComposerText } from '../utils/fileMentions';
 
-interface FileSearch {
+interface MentionSearch {
+  kind: 'agent' | 'file';
   keyword: string;
   start: number;
   end: number;
@@ -18,21 +19,24 @@ interface ComposerEdit {
 
 const composerEditLimit = 32;
 
-export function useFileMention({
-  source, setSource, textareaRef, workdir,
+export function useComposerMention({
+  source, setSource, textareaRef, workdir = '', includeAgents = false, allowAgentSearch = includeAgents,
 }: {
   source: string;
   setSource: (text: string) => void;
   textareaRef: RefObject<HTMLTextAreaElement | null>;
   workdir?: string;
+  includeAgents?: boolean;
+  allowAgentSearch?: boolean;
 }) {
-  const projection = useMemo(() => projectFileMentions(source), [source]);
+  const projection = useMemo(() => projectComposerMentions(source, includeAgents), [source, includeAgents]);
   const listId = useId();
-  const [search, setSearch] = useState<FileSearch | null>(null);
+  const [search, setSearch] = useState<MentionSearch | null>(null);
   const [activeIndex, setActiveIndex] = useState(-1);
   const pendingCaret = useRef<number | null>(null);
   const editHistory = useRef<{ entries: ComposerEdit[]; index: number } | null>(null);
-  const open = search?.source === source && search.workdir === workdir ? search : null;
+  const open = search?.source === source && search.workdir === workdir &&
+    (search.kind === 'file' || allowAgentSearch) ? search : null;
 
   useLayoutEffect(() => {
     if (pendingCaret.current === null) return;
@@ -46,6 +50,20 @@ export function useFileMention({
     editHistory.current = null;
     close();
   }, [workdir, close]);
+
+  const searchAt = (nextSource: string, next: typeof projection, caret: number, inputType?: string) => {
+    const match = /(?:^|\s)(#[^\s#]*|@[^\s@]*)$/.exec(next.text.slice(0, caret));
+    const start = match ? caret - match[1].length : -1;
+    const kind = match?.[1].startsWith('@') ? 'agent' : 'file';
+    if (!match || (kind === 'file' ? !workdir : !allowAgentSearch || inputType === 'insertFromPaste') ||
+      next.mentions.some((mention) => start >= mention.start && start < mention.end)) {
+      close();
+      return false;
+    }
+    setSearch({ kind, keyword: match[1].slice(1), start, end: caret, source: nextSource, workdir });
+    setActiveIndex(-1);
+    return true;
+  };
 
   const update = (value: string, caret: number, inputType?: string) => {
     const recorded = editHistory.current;
@@ -63,7 +81,7 @@ export function useFileMention({
       }
     }
     const nextSource = history?.entries[restoredIndex]?.source ?? applyComposerEdit(source, projection, value, caret);
-    const next = projectFileMentions(nextSource);
+    const next = projectComposerMentions(nextSource, includeAgents);
     if (history && restoredIndex >= 0) {
       history.index = restoredIndex;
     } else if (history || projection.mentions.length || next.mentions.length) {
@@ -78,36 +96,47 @@ export function useFileMention({
     if (nextCaret !== caret) pendingCaret.current = nextCaret;
     setSource(nextSource);
 
-    const match = /(?:^|\s)(#[^\s#]*)$/.exec(next.text.slice(0, nextCaret));
-    const start = match ? nextCaret - match[1].length : -1;
-    if (!workdir || !match || next.mentions.some((mention) => start >= mention.start && start < mention.end)) {
-      close();
-      return false;
-    }
-    setSearch({ keyword: match[1].slice(1), start, end: nextCaret, source: nextSource, workdir });
-    setActiveIndex(-1);
-    return true;
+    return searchAt(nextSource, next, nextCaret, inputType);
   };
 
-  const replace = (start: number, end: number, replacement: string) => {
+  const replace = (start: number, end: number, replacement: string, search = false) => {
     const prefix = sliceComposerText(source, projection, 0, start);
     const suffix = sliceComposerText(source, projection, end, projection.text.length);
     const inserted = prefix + replacement;
+    const nextSource = inserted + suffix;
     editHistory.current = null;
-    pendingCaret.current = projectFileMentions(inserted).text.length;
-    setSource(inserted + suffix);
-    close();
+    pendingCaret.current = projectComposerMentions(inserted, includeAgents).text.length;
+    setSource(nextSource);
+    if (search) searchAt(nextSource, projectComposerMentions(nextSource, includeAgents), pendingCaret.current);
+    else close();
   };
 
-  const select = (file: FileResult) => {
-    if (!open || textareaRef.current?.selectionEnd !== open.end) return;
-    textareaRef.current.focus({ preventScroll: true });
-    replace(open.start, open.end, createFileMention(file.path) + ' ');
+  const selectMention = (reference: string) => {
+    const input = textareaRef.current;
+    if (!open || !input || input.selectionStart !== open.end || input.selectionEnd !== open.end) return;
+    input.focus({ preventScroll: true });
+    replace(open.start, open.end, reference + ' ');
+  };
+
+  const select = (file: FileResult) => selectMention(createFileMention(file.path));
+
+  const startAgentMention = () => {
+    const input = textareaRef.current;
+    if (!input || !allowAgentSearch) return;
+    input.focus({ preventScroll: true });
+    let { selectionStart: start, selectionEnd: end } = input;
+    if (start === end) {
+      const existing = projection.mentions.find(mention => start > mention.start && start <= mention.end);
+      if (existing) start = end = existing.end;
+      else if (/(?:^|\s)@[^\s@]*$/.test(projection.text.slice(0, start)) && searchAt(source, projection, start)) return;
+    }
+    const separator = start && !/\s/.test(projection.text[start - 1]) ? ' ' : '';
+    replace(start, end, separator + '@', true);
   };
 
   const keyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (!open) return false;
     const { key, shiftKey, altKey, metaKey, ctrlKey } = event;
+    if (!open) return false;
     if (key === 'Escape') {
       event.preventDefault();
       close();
@@ -115,14 +144,14 @@ export function useFileMention({
     }
     if (key === 'Tab' && shiftKey) close();
     if (shiftKey || altKey || metaKey || ctrlKey) return false;
+    const option = document.getElementById(listId)?.querySelector<HTMLButtonElement>('[role="option"][aria-selected="true"]');
     if (key === 'ArrowDown' || key === 'ArrowUp') {
-      if (activeIndex < 0) return false;
+      if (!option) return false;
       event.preventDefault();
-      setActiveIndex((index) => Math.max(0, index + (key === 'ArrowDown' ? 1 : -1)));
+      setActiveIndex((index) => Math.max(0, Math.max(0, index) + (key === 'ArrowDown' ? 1 : -1)));
       return true;
     }
     if (key === 'Enter' || key === 'Tab') {
-      const option = document.getElementById(`${listId}-option-${activeIndex}`);
       if (!option && key === 'Tab') {
         close();
         return false;
@@ -141,7 +170,7 @@ export function useFileMention({
 
   const copySelection = (event: ClipboardEvent<HTMLTextAreaElement>, cut = false) => {
     const { selectionStart, selectionEnd } = event.currentTarget;
-    const selected = sliceComposerText(source, projection, selectionStart, selectionEnd);
+    const selected = sliceComposerText(source, projection, selectionStart, selectionEnd, true);
     if (selected === projection.text.slice(selectionStart, selectionEnd)) return;
     event.preventDefault();
     event.clipboardData.setData('text/plain', selected);
@@ -149,9 +178,9 @@ export function useFileMention({
   };
 
   return {
-    ...projection, open, listId, activeIndex, setActiveIndex, update, replace, select, keyDown, close,
+    ...projection, open, listId, activeIndex, setActiveIndex, update, replace, select, selectMention, startAgentMention, keyDown, close,
     textareaProps: {
-      'aria-autocomplete': workdir ? 'list' as const : undefined,
+      'aria-autocomplete': workdir || allowAgentSearch ? 'list' as const : undefined,
       'aria-controls': open ? listId : undefined,
       'aria-activedescendant': open && activeIndex >= 0 ? `${listId}-option-${activeIndex}` : undefined,
       onSelect,

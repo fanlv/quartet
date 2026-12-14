@@ -6,7 +6,7 @@ import type { RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { splitSkillSegments } from '../utils/slashCompletion';
 import type { SlashItem } from '../utils/slashCompletion';
-import type { FileMentionRange } from '../utils/fileMentions';
+import type { ComposerMentionRange } from '../utils/fileMentions';
 
 /** Grouped floater listing commands + skills. Anchored above the input via
  *  .chat-slash-floater (absolute); the caller renders it inside a
@@ -63,17 +63,17 @@ export function SlashFloater({ items, activeIdx, onPick, onActiveIdxChange }: {
 }
 
 /** Highlight layer under a transparent-text textarea with matching text metrics. */
-export function ComposerBackdrop({ input, skillNameSet, fileMentions, backdropRef }: {
+export function ComposerBackdrop({ input, skillNameSet, mentions, backdropRef }: {
   input: string;
-  skillNameSet: ReadonlySet<string>;
-  fileMentions: FileMentionRange[];
+  skillNameSet?: ReadonlySet<string>;
+  mentions: ComposerMentionRange[];
   backdropRef: RefObject<HTMLDivElement | null>;
 }) {
-  const renderSkills = (text: string) => splitSkillSegments(text, skillNameSet).map((segment, index) => (
+  const renderSkills = (text: string) => skillNameSet?.size ? splitSkillSegments(text, skillNameSet).map((segment, index) => (
     <Fragment key={index}>
       {segment.chip ? <span className="chat-skill-chip">{segment.text}</span> : segment.text}
     </Fragment>
-  ));
+  )) : text;
 
   return (
     <div
@@ -81,13 +81,13 @@ export function ComposerBackdrop({ input, skillNameSet, fileMentions, backdropRe
       ref={backdropRef}
       aria-hidden="true"
     >
-      {fileMentions.map(({ start, end }, index) => (
+      {mentions.map(({ start, end, kind }, index) => (
         <Fragment key={start}>
-          {renderSkills(input.slice(fileMentions[index - 1]?.end ?? 0, start))}
-          <span className="composer-file-mention">{input.slice(start, end)}</span>
+          {renderSkills(input.slice(mentions[index - 1]?.end ?? 0, start))}
+          <span className={`composer-mention composer-${kind}-mention`}>{input.slice(start, end)}</span>
         </Fragment>
       ))}
-      {renderSkills(input.slice(fileMentions.at(-1)?.end ?? 0))}
+      {renderSkills(input.slice(mentions.at(-1)?.end ?? 0))}
       {input.endsWith('\n') ? ' ' : ''}
     </div>
   );

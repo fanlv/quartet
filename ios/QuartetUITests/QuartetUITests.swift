@@ -104,12 +104,19 @@ final class QuartetUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["优化 iOS 交互体验"].exists)
 
         app.closeTaskList()
-        XCTAssertTrue(app.textFields["group-chat-composer"].waitForExistence(timeout: 3))
+        let composer = app.textViews["group-chat-composer"]
+        XCTAssertTrue(composer.waitForExistence(timeout: 3))
 
-        app.buttons["group-chat-mention-button"].tap()
+        let mention = app.buttons["group-chat-mention-button"]
+        mention.tap()
+        let mentionLab = app.buttons["group-chat-composer-agent-agent-lab"]
+        XCTAssertTrue(mentionLab.waitForExistence(timeout: 3))
+        mentionLab.tap()
+        XCTAssertEqual(composer.value as? String, "@实验室 ")
+        mention.tap()
+        app.buttons["group-chat-composer-agent-agent-studio"].tap()
+        XCTAssertEqual(composer.value as? String, "@实验室 @Quartet Studio ")
         let lab = app.buttons["group-chat-agent-picker-agent-lab"]
-        XCTAssertTrue(lab.waitForExistence(timeout: 3))
-        lab.tap()
         let labTitle = app.navigationBars["实验室"].buttons["home-agent-title"]
         XCTAssertTrue(labTitle.waitForExistence(timeout: 3))
         labTitle.tap()
@@ -154,7 +161,7 @@ final class QuartetUITests: XCTestCase {
         XCTAssertEqual(homeBar.buttons.count, 3)
         XCTAssertFalse(app.descendants(matching: .any)["main-tab-bar"].exists)
         XCTAssertFalse(app.tabBars.firstMatch.exists)
-        XCTAssertTrue(app.textFields["chat-composer"].exists)
+        XCTAssertTrue(app.textViews["chat-composer"].exists)
         XCTAssertTrue(app.buttons["chat-send"].isHittable)
         let timeline = app.scrollViews["chat-timeline"]
         let lastAction = app.buttons["home-job-details"]
@@ -192,20 +199,20 @@ final class QuartetUITests: XCTestCase {
         app.terminate()
         app.launchArguments.append("--preserve-ui-test-defaults")
         app.launch()
-        XCTAssertTrue(app.textFields["group-chat-composer"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.textViews["group-chat-composer"].waitForExistence(timeout: 5))
         openStudioConversationHome()
 
         XCTAssertTrue(app.staticTexts["home-conversation-title"].waitForExistence(timeout: 5))
         XCTAssertEqual(app.staticTexts["home-conversation-title"].label, "优化 iOS 交互体验")
         XCTAssertTrue(app.staticTexts["已完成第一轮检查。运行状态和操作反馈都已同步。"].exists)
-        XCTAssertTrue(app.textFields["chat-composer"].exists)
+        XCTAssertTrue(app.textViews["chat-composer"].exists)
         XCTAssertFalse(app.buttons["job-job-chat-running"].exists)
 
         let agentFooter = app.buttons["agent-footer"]
         agentFooter.tap()
         XCTAssertEqual(app.buttons["home-agent-agent-studio"].value as? String, "已选择")
         app.buttons["home-agent-agent-lab"].tap()
-        XCTAssertTrue(app.textFields["new-conversation-message"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.textViews["new-conversation-message"].waitForExistence(timeout: 3))
         XCTAssertFalse(app.scrollViews["chat-timeline"].exists)
         XCTAssertTrue(agentFooter.label.contains("实验室"))
         agentFooter.tap()
@@ -466,7 +473,7 @@ final class QuartetUITests: XCTestCase {
             XCTAssertTrue(app.navigationBars["使用统计"].waitForExistence(timeout: 3))
             XCTAssertTrue(app.staticTexts["stats-usage-total"].waitForExistence(timeout: 3))
             app.navigationBars.buttons["返回"].tap()
-            XCTAssertTrue(app.textFields["chat-composer"].waitForExistence(timeout: 3))
+            XCTAssertTrue(app.textViews["chat-composer"].waitForExistence(timeout: 3))
         }
     }
 
@@ -474,7 +481,7 @@ final class QuartetUITests: XCTestCase {
         launchDashboard()
 
         openRunningChat()
-        XCTAssertTrue(app.textFields["chat-composer"].waitForExistence(timeout: 2))
+        XCTAssertTrue(app.textViews["chat-composer"].waitForExistence(timeout: 2))
         // Sample several frames so a transient gap beneath the composer is visible.
         let rects = [
             CGRect(x: 0.05, y: 0.955, width: 0.25, height: 0.03),
@@ -516,7 +523,7 @@ final class QuartetUITests: XCTestCase {
         let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5))
         start.press(forDuration: 0.05, thenDragTo: end)
 
-        XCTAssertTrue(app.textFields["group-chat-composer"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.textViews["group-chat-composer"].waitForExistence(timeout: 3))
         XCTAssertFalse(app.buttons["new-conversation-button"].exists)
     }
 
@@ -713,7 +720,7 @@ final class QuartetUITests: XCTestCase {
         let newConversation = app.buttons["new-conversation-button"]
         XCTAssertTrue(newConversation.waitForExistence(timeout: 5))
         newConversation.tap()
-        let newDraft = app.textFields["new-conversation-message"]
+        let newDraft = app.textViews["new-conversation-message"]
         XCTAssertTrue(newDraft.waitForExistence(timeout: 5))
         newDraft.tap()
         newDraft.typeText("已有草稿")
@@ -735,7 +742,7 @@ final class QuartetUITests: XCTestCase {
         XCTAssertFalse(app.scrollViews["chat-timeline"].exists)
 
         openRunningChat()
-        let chatDraft = app.textFields["chat-composer"]
+        let chatDraft = app.textViews["chat-composer"]
         XCTAssertTrue(chatDraft.waitForExistence(timeout: 5))
         microphone.tap()
         XCTAssertTrue(recorder.waitForExistence(timeout: 3))
@@ -758,7 +765,7 @@ final class QuartetUITests: XCTestCase {
 
         openStudioConversationHome()
         app.buttons["new-conversation-button"].tap()
-        let message = app.textFields["new-conversation-message"]
+        let message = app.textViews["new-conversation-message"]
         XCTAssertTrue(message.waitForExistence(timeout: 3))
         let aiProviderSelector = app.buttons["new-task-aiProvider-selector"]
         let modelSelector = app.buttons["new-task-model-selector"]
@@ -789,7 +796,7 @@ final class QuartetUITests: XCTestCase {
         message.typeText(prompt)
         app.buttons["new-conversation-create"].tap()
 
-        XCTAssertTrue(app.textFields["chat-composer"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.textViews["chat-composer"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts[prompt].exists)
 
         app.buttons["new-conversation-button"].tap()
@@ -810,7 +817,7 @@ final class QuartetUITests: XCTestCase {
         let newConversation = app.buttons["new-conversation-button"]
         XCTAssertTrue(newConversation.waitForExistence(timeout: 5))
         newConversation.tap()
-        let message = app.textFields["new-conversation-message"]
+        let message = app.textViews["new-conversation-message"]
         XCTAssertTrue(message.waitForExistence(timeout: 5))
         message.tap()
         let prompt = "验证打开统计后的新任务"
@@ -821,7 +828,7 @@ final class QuartetUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["使用统计"].waitForExistence(timeout: 3))
 
         app.navigationBars.buttons["返回"].tap()
-        XCTAssertTrue(app.textFields["chat-composer"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.textViews["chat-composer"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts[prompt].exists)
     }
 
@@ -861,14 +868,14 @@ final class QuartetUITests: XCTestCase {
         launchDashboard()
         openStudioConversationHome()
         app.buttons["new-conversation-button"].tap()
-        XCTAssertTrue(app.textFields["new-conversation-message"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.textViews["new-conversation-message"].waitForExistence(timeout: 5))
         app.buttons["new-task-message-history"].tap()
         XCTAssertTrue(app.navigationBars["预置消息与历史"].waitForExistence(timeout: 2))
         XCTAssertTrue(app.buttons["message-preset-project-ios-ui-test-project-preset"].exists)
         XCTAssertTrue(app.buttons["message-preset-global-ios-ui-test-global-preset"].exists)
         app.buttons["检查当前改动"].tap()
 
-        let message = app.textFields["new-conversation-message"]
+        let message = app.textViews["new-conversation-message"]
         XCTAssertTrue(message.waitForExistence(timeout: 2))
         XCTAssertEqual(message.value as? String, "请检查当前Agent的改动并给出风险清单。")
 
@@ -877,7 +884,7 @@ final class QuartetUITests: XCTestCase {
         XCTAssertTrue(app.buttons["追加"].waitForExistence(timeout: 2))
         app.buttons["追加"].tap()
         XCTAssertEqual(
-            app.textFields["new-conversation-message"].value as? String,
+            app.textViews["new-conversation-message"].value as? String,
             "请检查当前Agent的改动并给出风险清单。\n\n请总结当前进展、遗留问题和下一步建议。"
         )
 
@@ -889,7 +896,7 @@ final class QuartetUITests: XCTestCase {
         XCTAssertTrue(app.buttons["替换"].waitForExistence(timeout: 2))
         app.buttons["替换"].tap()
         XCTAssertEqual(
-            app.textFields["new-conversation-message"].value as? String,
+            app.textViews["new-conversation-message"].value as? String,
             "请总结当前进展、遗留问题和下一步建议。"
         )
     }
@@ -918,7 +925,7 @@ final class QuartetUITests: XCTestCase {
         let conversation = app.navigationBars["优化 iOS 交互体验"]
         XCTAssertTrue(conversation.buttons["返回"].waitForExistence(timeout: 5))
         XCTAssertTrue(conversation.buttons["task-list-button"].exists)
-        XCTAssertTrue(app.textFields["chat-composer"].exists)
+        XCTAssertTrue(app.textViews["chat-composer"].exists)
         XCTAssertFalse(app.buttons["home-settings-button"].exists)
         conversation.buttons["返回"].tap()
         XCTAssertTrue(app.navigationBars["任务列表"].waitForExistence(timeout: 5))
@@ -931,7 +938,7 @@ final class QuartetUITests: XCTestCase {
         XCTAssertTrue(agentFooter.waitForExistence(timeout: 5))
         agentFooter.tap()
         app.buttons["home-agent-agent-lab"].tap()
-        XCTAssertTrue(app.textFields["new-conversation-message"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.textViews["new-conversation-message"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.navigationBars["任务列表"].exists)
     }
 
@@ -941,7 +948,7 @@ final class QuartetUITests: XCTestCase {
         }
 
         app.launch()
-        let message = app.textFields["group-chat-composer"]
+        let message = app.textViews["group-chat-composer"]
         XCTAssertTrue(message.waitForExistence(timeout: 30))
         let prompt = "请从 1 数到 100，每个数字单独一行，最后输出 IOS_E2E_STREAM_OK。不要使用工具。"
         message.tap()
@@ -978,7 +985,7 @@ final class QuartetUITests: XCTestCase {
         var openedChat = false
         for index in 0..<jobButtons.count {
             jobButtons.element(boundBy: index).tap()
-            if app.textFields["chat-composer"].waitForExistence(timeout: 8) {
+            if app.textViews["chat-composer"].waitForExistence(timeout: 8) {
                 openedChat = true
                 break
             }
@@ -1037,7 +1044,7 @@ final class QuartetUITests: XCTestCase {
         XCTAssertTrue(targetJob.waitForExistence(timeout: 10), "Target node job not found in dashboard")
         targetJob.tap()
 
-        XCTAssertTrue(app.textFields["chat-composer"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.textViews["chat-composer"].waitForExistence(timeout: 15))
 
         let earliestMessage = app.staticTexts.matching(
             NSPredicate(format: "label CONTAINS %@", earliestText)
@@ -1343,7 +1350,7 @@ final class QuartetUITests: XCTestCase {
     private func launchDashboard() {
         app.launchArguments = ["--ui-testing-dashboard"]
         app.launch()
-        XCTAssertTrue(app.textFields["group-chat-composer"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.textViews["group-chat-composer"].waitForExistence(timeout: 5))
     }
 }
 
@@ -1529,7 +1536,7 @@ final class QuartetScreenshotCapture: XCTestCase {
             let job = jobButtons.element(boundBy: index)
             guard job.exists, job.isHittable else { continue }
             job.tap()
-            if app.textFields["chat-composer"].waitForExistence(timeout: 12) {
+            if app.textViews["chat-composer"].waitForExistence(timeout: 12) {
                 openedChat = true
                 Thread.sleep(forTimeInterval: 3)
                 capture("ios-chat")

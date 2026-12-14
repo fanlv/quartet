@@ -347,9 +347,14 @@ function handleAuthResponse(response: Response): Response {
 }
 
 markBootStage('react-render-start')
+const pageUrl = new URL(window.location.href)
+const view = pageUrl.searchParams.get('view')
+if (view === 'file-preview' && pageUrl.searchParams.get('fileShareToken') && pageUrl.searchParams.has('path')) {
+  pageUrl.searchParams.delete('path')
+  window.history.replaceState(window.history.state, '', pageUrl)
+}
 normalizeAgentUrl()
 migrateAgentStorage()
-const view = new URLSearchParams(window.location.search).get('view')
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <BootComplete />

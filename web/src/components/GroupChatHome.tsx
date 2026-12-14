@@ -1,21 +1,22 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAuthPrincipal } from '../auth';
 import { fetchAIProviderList } from '../api/aiProviders';
 import { ServerClockProvider } from '../contexts/ServerClock';
 import { useAttachmentDrop } from '../hooks/useAttachmentDrop';
-import { useFileMention } from '../hooks/useFileMention';
+import { useComposerMention } from '../hooks/useComposerMention';
 import { groupChatRowID, useGroupChatTimeline, type GroupChatPage } from '../hooks/useGroupChatTimeline';
 import { useIsMobile } from '../hooks/useIsMobile';
 import { useMessageListScrollbarGutter } from '../hooks/useMessageListScrollbarGutter';
 import { usePendingAttachments, uploadChatAttachment } from '../hooks/usePendingAttachments';
+import { useSentMessageHistoryNavigation } from '../hooks/useSentMessageHistoryNavigation';
 import { useTaskList } from '../hooks/useTaskList';
 import { MessageRoleEnum, MessageStatusEnum, type AIProviderInfo, type AgentSummary } from '../types';
 import { aiProviderConfigurationLabels } from '../utils/aiProviderDisplay';
 import { jobListEntryUrl } from '../utils/appRoute';
-import { projectFileMentions } from '../utils/fileMentions';
+import { createAgentMention, projectComposerMentions, projectFileMentions, removeAgentMentions } from '../utils/fileMentions';
 import { isImeComposing } from '../utils/keyboard';
-import { appendLocalSentMessage, readLocalSentMessages, type SentMessageHistoryItem } from '../utils/sentMessageHistory';
+import { appendLocalSentMessage, composerDraftFromHistory, readLocalSentMessages, type SentMessageHistoryItem } from '../utils/sentMessageHistory';
 import { findMainAgent } from '../utils/agent';
 import { AgentAvatar } from './AgentAvatar';
 import { AIProviderPicker, ModelPicker, ThoughtLevelPicker } from './AIProviderModelPicker';
@@ -23,11 +24,13 @@ import { AIProviderUsageCard } from './AIProviderUsageCard';
 import { PendingAttachmentPreviews, UploadedFilePreviews, UploadedImagePreviews } from './AttachmentPreviews';
 import { ConfigurationIcon, SendIcon } from './ComposerIcons';
 import { FileMention } from './FileMention';
+import { MentionPicker } from './MentionPicker';
 import { GroupChatReply, type GroupMessage } from './GroupChatReply';
 import { HomeNavigation, type HomeNavigationProps } from './HomeNavigation';
 import { MessageItem } from './MessageItem';
 import { MessagePresetHistoryMenu } from './MessagePresetHistoryMenu';
 import { RunningChatSessions, type RunningChatSession } from './RunningChatSessions';
+import { ComposerBackdrop } from './SlashCompletion';
 import { SystemStatsRings } from './stats/SystemStatsRings';
 import { TaskListButton, TaskListDialog } from './TaskListDialog';
 import { TimelineBackToBottom } from './TimelineBackToBottom';
@@ -62,6 +65,29 @@ function groupPage({ before, revision, runningJobId, signal }: {
 
 const providerID = (provider: AIProviderInfo) => provider.ai_provider_id || provider.type;
 
+function agentConfiguration(agent: AgentSummary | undefined, providers: AIProviderInfo[], choices?: {
+  provider: string; model: string; thought: string;
+}) {
+  const defaultProvider = providers.find(item => agent?.defaultAIProvider === providerID(item) || agent?.defaultAIProvider === item.type);
+  const provider = providers.find(item => providerID(item) === choices?.provider) || defaultProvider || providers[0];
+  const models = provider?.models?.availableModels ?? [];
+  const defaultModel = provider === defaultProvider ? agent?.defaultModel : undefined;
+  const modelId = choices?.model || (models.some(model => model.modelId === defaultModel) ? defaultModel : '') ||
+    provider?.models?.currentModelId || provider?.model_id || '';
+  const levels = provider?.thoughtLevels?.availableThoughtLevels ?? [];
+  const defaultLevel = provider === defaultProvider && !choices?.model ? agent?.defaultThoughtLevel : undefined;
+  const thoughtLevel = choices?.thought || (levels.some(level => level.id === defaultLevel) ? defaultLevel : '') ||
+    provider?.thoughtLevels?.currentThoughtLevelId || '';
+  return { provider, models, modelId, levels, thoughtLevel };
+}
+
+interface SendIntent {
+  key: string;
+  id: string;
+  timestamp: number;
+  accepted: boolean;
+}
+
 export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
   active: boolean;
   onOpenConversation: (jobId: string, agentId?: string, sessionId?: string) => void;
@@ -89,16 +115,14 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
   const [providerChoice, setProviderChoice] = useState('');
   const [modelChoice, setModelChoice] = useState('');
   const [thoughtChoice, setThoughtChoice] = useState('');
-  const [agentPicker, setAgentPicker] = useState<{ mentionEnd?: number }>();
+  const [agentPicker, setAgentPicker] = useState(false);
+  const [composing, setComposing] = useState(false);
   const [error, setError] = useState('');
   const [sending, setSending] = useState(false);
-  const { isDraggingAttachment, attachmentDropHandlers } = useAttachmentDrop(
-    attachments.addAttachments,
-    !active || !canExecute || sending,
-  );
-  const intent = useRef<{ key: string; id: string; timestamp: number } | undefined>(undefined);
+  const intents = useRef(new Map<string, SendIntent>());
   const submitting = useRef(false);
   const textarea = useRef<HTMLTextAreaElement>(null);
+  const backdrop = useRef<HTMLDivElement>(null);
   const attachmentInput = useRef<HTMLInputElement>(null);
   const agentPickerElement = useRef<HTMLDivElement>(null);
   const agentPickerId = useId();
@@ -109,36 +133,51 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
   } = useGroupChatTimeline(active, canRead, groupPage);
 
   const agents = agentList?.agents ?? [];
-  const target = targetId ? agents.find(agent => agent.id === targetId) : findMainAgent(agents);
+  const projection = useMemo(() => projectComposerMentions(draft, !reply), [draft, reply]);
+  const mentionedIds = reply ? [] : [...new Set(projection.mentions.flatMap(item => item.kind === 'agent' ? [item.agentId] : []))];
+  const primaryId = mentionedIds[0] ?? targetId;
+  const target = primaryId ? agents.find(agent => agent.id === primaryId) : findMainAgent(agents);
+  const messageContent = removeAgentMentions(draft, projection).trim();
   const workdir = reply?.workdir ?? target?.workdir ?? '';
   const instructionsWorkdir = reply || agentList?.refreshKey === navigation.refreshKey ? workdir : '';
   const agentId = reply?.agentId ?? target?.id;
   const terminalTarget = reply ? { jobId: reply.jobId } : target && { agentId: target.id };
   const historyStorageKey = `quartet:sent_history:${agentId || 'default'}`;
+  const historyItems = sentHistory?.key === historyStorageKey ? sentHistory.items : [];
   const restoredImages = restoredAttachments.imageUrls ?? [];
   const restoredFiles = restoredAttachments.fileAttachments ?? [];
   const hasAttachments = attachments.pendingAttachments.length > 0 || restoredImages.length > 0 || restoredFiles.length > 0;
-  const file = useFileMention({ source: draft, setSource: setDraft, textareaRef: textarea, workdir: canReadFiles ? workdir : '' });
-  const defaultProvider = providers.find(item => target?.defaultAIProvider === providerID(item) || target?.defaultAIProvider === item.type);
-  const provider = providers.find(item => providerID(item) === providerChoice) || defaultProvider || providers[0];
+  const { keyDown: historyKeyDown, reset: resetHistoryNavigation } = useSentMessageHistoryNavigation({
+    items: historyItems,
+    hasDraft: draft.length > 0 || hasAttachments,
+    onRecall: applyHistoryItem,
+    onRestore: clearDraft,
+  });
+  const { isDraggingAttachment, attachmentDropHandlers } = useAttachmentDrop(addAttachments, !active || !canExecute || sending);
+  const composer = useComposerMention({
+    source: draft,
+    setSource: text => {
+      resetHistoryNavigation();
+      setDraft(text);
+    },
+    textareaRef: textarea,
+    workdir: canReadFiles && !sending ? workdir : '',
+    includeAgents: !reply, allowAgentSearch: !reply && !sending,
+  });
+  const { provider, models, modelId, levels, thoughtLevel } = agentConfiguration(target, providers, {
+    provider: providerChoice, model: modelChoice, thought: thoughtChoice,
+  });
   const quotaProvider = reply
     ? providerCatalog.find(item => providerID(item) === reply.aiProviderId || item.type === reply.aiProviderId)
     : provider;
   const quotaProviderType = quotaProvider?.type ?? reply?.aiProviderId;
-  const models = provider?.models?.availableModels || [];
-  const defaultModel = provider && provider === defaultProvider ? target?.defaultModel : undefined;
-  const modelId = modelChoice || (models.some(model => model.modelId === defaultModel) ? defaultModel : '') ||
-    provider?.models?.currentModelId || provider?.model_id || '';
-  const levels = provider?.thoughtLevels?.availableThoughtLevels ?? [];
-  const defaultLevel = provider === defaultProvider && !modelChoice ? target?.defaultThoughtLevel : undefined;
-  const thoughtLevel = thoughtChoice || (levels.some(level => level.id === defaultLevel) ? defaultLevel : '') ||
-    provider?.thoughtLevels?.currentThoughtLevelId || '';
   const replyConfiguration = aiProviderConfigurationLabels(quotaProvider, reply?.modelId, reply?.thoughtLevel);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    resetHistoryNavigation();
     if (!active || !canExecute) return;
     setSentHistory({ key: historyStorageKey, items: readLocalSentMessages(historyStorageKey) });
-  }, [active, canExecute, historyStorageKey]);
+  }, [active, canExecute, historyStorageKey, resetHistoryNavigation]);
 
   useEffect(() => {
     if (!active) return;
@@ -155,32 +194,43 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
   }, [active, canExecute, canReadAgents, canReadAIProviders, navigation.refreshKey]);
 
   const quotaProviderId = quotaProvider ? providerID(quotaProvider) : quotaProviderType;
-  const usageRefreshKey = useMemo(() => head?.messages.reduce<number | undefined>((last, row) => {
+  const usageRefreshKey = head?.messages.reduce<number | undefined>((last, row) => {
     const matchesProvider = row.aiProviderId && (row.aiProviderId === quotaProviderId || row.aiProviderId === quotaProviderType);
     return matchesProvider && row.role === MessageRoleEnum.ASSISTANT && row.finishedAt
       ? Math.max(last ?? 0, row.finishedAt)
       : last;
-  }, undefined), [head, quotaProviderId, quotaProviderType]);
+  }, undefined);
   const showWelcome = (!canRead || !!head) && !rows.length && !hasEarlier && !loadError;
   useMessageListScrollbarGutter(timeline, active);
 
-  const resetTarget = useCallback(() => {
-    setReply(undefined);
-    setTargetId('');
+  const resetConfiguration = useCallback(() => {
     setProviderChoice('');
     setModelChoice('');
     setThoughtChoice('');
   }, []);
 
+  useEffect(() => { resetConfiguration(); }, [primaryId, resetConfiguration]);
+
+  const resetTarget = useCallback(() => {
+    resetHistoryNavigation();
+    setReply(undefined);
+    setTargetId('');
+    resetConfiguration();
+  }, [resetConfiguration, resetHistoryNavigation]);
+
+  const startReply = useCallback((row: GroupMessage) => {
+    resetTarget();
+    setDraft(source => removeAgentMentions(source, projectComposerMentions(source, true)));
+    setReply(row);
+    setAgentPicker(false);
+    textarea.current?.focus();
+  }, [resetTarget]);
+
   function chooseAgent(agent: AgentSummary) {
-    if (reply && !window.confirm(t('groupChat.switchToNew'))) return;
-    const mentionEnd = agentPicker?.mentionEnd;
-    if (mentionEnd !== undefined && file.text[mentionEnd - 1] === '@') {
-      file.replace(mentionEnd - 1, mentionEnd, '');
-    }
+    setDraft(source => removeAgentMentions(source, projectComposerMentions(source, true)));
     resetTarget();
     setTargetId(agent.id);
-    setAgentPicker(undefined);
+    setAgentPicker(false);
     textarea.current?.focus();
   }
 
@@ -189,20 +239,21 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
   }
 
   function openAgentPicker() {
-    file.close();
-    setAgentPicker(current => current ?? {});
+    if (reply) return;
+    composer.close();
+    setAgentPicker(true);
     requestAnimationFrame(focusAgentPicker);
   }
 
   function closeAgentPicker() {
-    setAgentPicker(undefined);
+    setAgentPicker(false);
     textarea.current?.focus({ preventScroll: true });
   }
 
   function applyComposerText(text: string) {
     setDraft(text);
-    file.close();
-    setAgentPicker(undefined);
+    composer.close();
+    setAgentPicker(false);
     requestAnimationFrame(() => {
       const input = textarea.current;
       if (!input) return;
@@ -211,22 +262,49 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
     });
   }
 
+  function applyHistoryItem(item: SentMessageHistoryItem) {
+    const { text, imageUrls, fileAttachments } = composerDraftFromHistory(item);
+    attachments.clearAttachments();
+    setRestoredAttachments({ imageUrls, fileAttachments });
+    applyComposerText(text);
+  }
+
+  function clearDraft() {
+    setDraft('');
+    setRestoredAttachments({});
+  }
+
+  function addAttachments(files: FileList | null) {
+    if (!files?.length) return;
+    resetHistoryNavigation();
+    return attachments.addAttachments(files);
+  }
+
   async function send() {
     if (submitting.current || !canExecute || attachments.pendingAttachments.some(item => item.uploading || item.error)) return;
-    if (!draft.trim() && !hasAttachments) return;
-    if (!reply && !target && !targetId) {
+    if (!messageContent && !hasAttachments) return;
+    if (!reply && !target && !primaryId) {
       setError(t('groupChat.selectMainAgent'));
       return;
     }
-    const create = !reply && target && provider ? {
-      groupChat: true, agentId: target.id, mode: 'interactive', aiProviderType: providerID(provider),
-      modelId, acpThoughtLevel: thoughtLevel, workdir,
-    } : undefined;
-    if (!reply && (!create || !jobEnabled || !workdir)) {
-      setError(t('groupChat.unavailableAgent'));
+    const destinations = reply
+      ? [{ id: reply.agentId, name: reply.agent.name, workdir, jobId: reply.jobId, sessionId: reply.sessionId }]
+      : (mentionedIds.length ? mentionedIds : [primaryId || target?.id || '']).map(id => {
+        const agent = agents.find(item => item.id === id);
+        const config = agent === target ? { provider, modelId, thoughtLevel } : agentConfiguration(agent, providers);
+        const create = agent?.workdir && config.provider && jobEnabled ? {
+          groupChat: true, agentId: id, mode: 'interactive', workdir: agent.workdir, aiProviderType: providerID(config.provider),
+          modelId: config.modelId, acpThoughtLevel: config.thoughtLevel,
+        } : undefined;
+        return { id, name: agent?.title || id, workdir: agent?.workdir ?? '', create };
+      });
+    const unavailable = destinations.filter(destination => !('jobId' in destination) && !destination.create);
+    if (unavailable.length) {
+      setError(unavailable.map(({ name }) => name + '\n' + t('groupChat.unavailableAgent')).join('\n\n'));
       return;
     }
-    if (projectFileMentions(draft).mentions.some(({ path }) => !workdir || !path.startsWith(workdir.replace(/\/$/, '') + '/'))) {
+    if (projection.mentions.some(item => item.kind === 'file' && !destinations.some(({ workdir }) =>
+      workdir && item.path.startsWith(workdir.replace(/\/$/, '') + '/')))) {
       setError(t('groupChat.fileOutsideDirectory', { workdir }));
       return;
     }
@@ -238,37 +316,59 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
       ...uploaded.filter(item => !item.isImage).map(({ path, name, size, mimeType }) => ({ path, name, size, mimeType })),
     ];
     const quote = reply ? [...projectFileMentions(reply.content).text].slice(0, 500).join('') : undefined;
-    const message = { content: draft.trim(), imageUrls, fileAttachments, replyTo: reply?.id, quote, type: 'text', role: 'user' };
-    const key = JSON.stringify([create, reply?.jobId, reply?.sessionId, message]);
-    if (intent.current?.key !== key) {
-      const timestamp = Date.now();
-      const id = crypto.randomUUID?.() ?? `${timestamp}-${Math.random().toString(36).slice(2)}`;
-      intent.current = { key, id, timestamp };
-    }
-    const { id, timestamp } = intent.current;
+    const message = { content: messageContent, imageUrls, fileAttachments, replyTo: reply?.id, quote, type: 'text', role: 'user' };
+
     submitting.current = true;
     setSending(true);
+    composer.close();
+    setAgentPicker(false);
     setError('');
     try {
-      const jobId = reply?.jobId || (await requestJSON<{ jobId: string }>('/api/v1/job/create', post({ ...create, clientMessageId: id }))).jobId;
-      const receipt = await requestJSON<{ clientMessageId?: string; messageState?: string }>(`/api/v1/job/${encodeURIComponent(jobId)}/message`, post({
-        messages: [{ ...message, id, timestamp }], clientMessageId: id, sessionId: reply?.sessionId,
-        aiProviderType: create?.aiProviderType, modelId: create?.modelId, acpThoughtLevel: create?.acpThoughtLevel,
-        bypassCommand: true,
+      const results = await Promise.allSettled(destinations.map(async destination => {
+        const create = 'create' in destination ? destination.create : undefined;
+        const existingJob = 'jobId' in destination ? destination.jobId : undefined;
+        const sessionId = 'sessionId' in destination ? destination.sessionId : undefined;
+        const address = JSON.stringify([destination.id, existingJob, sessionId]);
+        const key = JSON.stringify([create, message]);
+        let intent = intents.current.get(address);
+        if (intent?.key !== key) {
+          const timestamp = Date.now();
+          const id = crypto.randomUUID?.() ?? (timestamp + '-' + Math.random().toString(36).slice(2));
+          intent = { key, id, timestamp, accepted: false };
+          intents.current.set(address, intent);
+        }
+        if (intent.accepted) return false;
+        const { id, timestamp } = intent;
+        const jobId = existingJob || (await requestJSON<{ jobId: string }>('/api/v1/job/create', post({ ...create, clientMessageId: id }))).jobId;
+        const endpoint = '/api/v1/job/' + encodeURIComponent(jobId) + '/message';
+        const receipt = await requestJSON<{ clientMessageId?: string; messageState?: string }>(endpoint, post({
+          messages: [{ ...message, id, timestamp }], clientMessageId: id, sessionId,
+          aiProviderType: create?.aiProviderType, modelId: create?.modelId, acpThoughtLevel: create?.acpThoughtLevel,
+          bypassCommand: true,
+        }));
+        if (receipt.clientMessageId !== id || receipt.messageState === 'deleted') {
+          throw new Error('POST ' + endpoint + '\n' + JSON.stringify(receipt));
+        }
+        intent.accepted = true;
+        const historyKey = 'quartet:sent_history:' + (destination.id || 'default');
+        const items = appendLocalSentMessage(historyKey, { content: message.content, imageUrls, fileAttachments });
+        setSentHistory(current => current?.key === historyKey ? { key: historyKey, items } : current);
+        return true;
       }));
-      if (receipt.clientMessageId !== id || receipt.messageState === 'deleted') throw new Error(JSON.stringify(receipt));
-      const items = appendLocalSentMessage(historyStorageKey, { content: message.content, imageUrls, fileAttachments });
-      setSentHistory(current => current?.key === historyStorageKey ? { key: historyStorageKey, items } : current);
-      intent.current = undefined;
-      follow();
-      setDraft('');
-      setRestoredAttachments({});
-      resetTarget();
-      setAgentPicker(undefined);
-      attachments.clearAttachments();
-      await refresh();
-    } catch (err) {
-      setError(String(err));
+      const errors = results.flatMap((result, index) => result.status === 'rejected'
+        ? [destinations[index].name + '\n' + String(result.reason)] : []);
+      if (errors.length) {
+        setError(errors.join('\n\n'));
+      } else {
+        intents.current.clear();
+        clearDraft();
+        resetTarget();
+        attachments.clearAttachments();
+      }
+      if (!errors.length || results.some(result => result.status === 'fulfilled' && result.value)) {
+        follow();
+        await refresh();
+      }
     } finally {
       submitting.current = false;
       setSending(false);
@@ -298,9 +398,7 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
     const reference = row.replyTo;
     const footerActions = <>
       {row.sessionId && canExecute && <button type="button" className="message-action-btn" disabled={sending}
-        title={t('groupChat.reply')} aria-label={t('groupChat.reply')} onClick={() => {
-          resetTarget(); setReply(row); setAgentPicker(undefined); textarea.current?.focus();
-        }}>
+        title={t('groupChat.reply')} aria-label={t('groupChat.reply')} onClick={() => startReply(row)}>
         <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M9 10l-5 5 5 5M4 15h11a4 4 0 0 0 4-4V6" />
         </svg>
@@ -350,10 +448,13 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
         </details>}
       </article>
     );
-  }), [beginBrowsing, canExecute, providerCatalog, refresh, resetTarget, reveal, sending, t, visibleRows]);
+  }), [beginBrowsing, canExecute, providerCatalog, refresh, reveal, sending, startReply, t, visibleRows]);
 
+  const mentionKeyword = composer.open?.kind === 'agent' ? composer.open.keyword.toLocaleLowerCase() : undefined;
+  const matchingAgents = mentionKeyword === undefined ? [] : agents.filter(agent =>
+    !mentionedIds.includes(agent.id) && agent.title.toLocaleLowerCase().includes(mentionKeyword));
   const targetName = reply?.agent.name ?? target?.title ?? '';
-  const sendDisabled = sending || (!draft.trim() && !hasAttachments) ||
+  const sendDisabled = sending || (!messageContent && !hasAttachments) ||
     attachments.pendingAttachments.some(item => item.uploading || item.error);
   if (!active) return null;
   return (
@@ -361,7 +462,7 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
       <HomeNavigation
         {...navigation}
         agentTitle={targetName || t('groupChat.title')}
-        agentPicker={canExecute ? {
+        agentPicker={canExecute && !reply ? {
           onOpen: openAgentPicker,
           panelId: agentPicker ? agentPickerId : undefined,
           disabled: sending,
@@ -429,7 +530,7 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
                 {t('chat.dropAttachment')}
               </div>
             )}
-            {(reply || (targetId && target)) && <div className="group-chat-target">
+            {(reply || (targetId && !mentionedIds.length && target)) && <div className="group-chat-target">
               <AgentAvatar name={targetName} avatarUrl={reply ? reply.agent.avatarUrl : target?.avatarUrl}
                 color={reply ? reply.agent.color : target?.color} size={24} />
               <div className="group-chat-target-info">
@@ -461,45 +562,58 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
               </div>
               <button type="button" className="chat-btn upload-btn group-chat-dismiss" aria-label={t('common.close')} onClick={closeAgentPicker}>×</button>
             </div>}
-            {file.open && <FileMention listId={file.listId} keyword={file.open.keyword} workdir={file.open.workdir}
-              activeIndex={file.activeIndex} onActiveIndexChange={file.setActiveIndex} onClose={file.close} onSelect={file.select} />}
+            {composer.open?.kind === 'file' && <FileMention listId={composer.listId} keyword={composer.open.keyword} workdir={composer.open.workdir}
+              activeIndex={composer.activeIndex} onActiveIndexChange={composer.setActiveIndex} onClose={composer.close} onSelect={composer.select} />}
+            {composer.open?.kind === 'agent' && <MentionPicker listId={composer.listId} trigger="@" title={t('groupChat.mentionAgent')}
+              activeIndex={composer.activeIndex} onActiveIndexChange={composer.setActiveIndex} onClose={composer.close}
+              options={matchingAgents.map(agent => ({
+                id: agent.id,
+                name: agent.title,
+                description: agent.workdir,
+                icon: <AgentAvatar name={agent.title} size={28} avatarUrl={agent.avatarUrl} color={agent.color} />,
+                onSelect: () => composer.selectMention(createAgentMention(agent.id, agent.title)),
+              }))}
+              status={t('groupChat.noMatchingAgents')} />}
             <UploadedImagePreviews imageUrls={restoredImages} onRemove={path => {
+              resetHistoryNavigation();
               setRestoredAttachments(current => ({ ...current, imageUrls: current.imageUrls?.filter(image => image !== path) }));
             }} />
             <UploadedFilePreviews attachments={restoredFiles} onRemove={path => {
+              resetHistoryNavigation();
               setRestoredAttachments(current => ({ ...current, fileAttachments: current.fileAttachments?.filter(file => file.path !== path) }));
             }} />
             <PendingAttachmentPreviews attachments={attachments.pendingAttachments} onRemove={attachments.removeAttachment} />
             {attachments.pendingAttachments.filter(item => item.error).map(item => <pre className="group-chat-error-detail" role="alert" key={item.id}>{item.error}</pre>)}
-            <textarea {...file.textareaProps} className="chat-input group-chat-input" ref={textarea} rows={2} disabled={sending} aria-label={t('groupChat.message')}
-              placeholder={t(targetId || reply ? 'groupChat.messagePlaceholder' : 'groupChat.placeholder')} value={file.text}
-              onChange={event => {
-                const { value, selectionStart } = event.currentTarget;
-                const inputType = (event.nativeEvent as InputEvent).inputType;
-                file.update(value, selectionStart, inputType);
-                const typedMention = inputType !== 'insertFromPaste' && /(?:^|\s)@$/.test(value.slice(0, selectionStart)) &&
-                  !file.mentions.some(item => selectionStart > item.start && selectionStart <= item.end);
-                setAgentPicker(typedMention ? { mentionEnd: selectionStart } : undefined);
-              }}
-              onPaste={event => { if (event.clipboardData.files.length) void attachments.addAttachments(event.clipboardData.files); }}
-              onKeyDown={event => {
-                if (isImeComposing(event) || file.keyDown(event)) return;
-                if (agentPicker && event.key === 'Escape') {
-                  event.preventDefault();
-                  closeAgentPicker();
-                }
-                if (agentPicker && event.key === 'ArrowDown' && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) {
-                  event.preventDefault();
-                  focusAgentPicker();
-                }
-                if (event.key === 'Enter' && !event.shiftKey) {
-                  event.preventDefault();
-                  if (agentPicker) {
-                    if (agents.length) chooseAgent(agents[0]);
-                  } else void send();
-                }
-              }}
-            />
+            <div className={composing ? 'chat-input-editor composing' : 'chat-input-editor'}>
+              <ComposerBackdrop input={composer.text} mentions={composer.mentions} backdropRef={backdrop} />
+              <textarea {...composer.textareaProps} className="chat-input group-chat-input" ref={textarea} rows={2}
+                disabled={sending} aria-label={t('groupChat.message')}
+                placeholder={t(reply ? 'groupChat.messagePlaceholder' : primaryId ? 'groupChat.mentionPlaceholder' : 'groupChat.placeholder')}
+                value={composer.text}
+                onChange={event => {
+                  const { value, selectionStart } = event.currentTarget;
+                  composer.update(value, selectionStart, (event.nativeEvent as InputEvent).inputType);
+                  setAgentPicker(false);
+                }}
+                onCompositionStart={() => setComposing(true)}
+                onCompositionEnd={() => setComposing(false)}
+                onScroll={event => { if (backdrop.current) backdrop.current.scrollTop = event.currentTarget.scrollTop; }}
+                onPaste={event => { void addAttachments(event.clipboardData.files); }}
+                onKeyDown={event => {
+                  if (isImeComposing(event) || composer.keyDown(event)) return;
+                  if (agentPicker && event.key === 'Escape') {
+                    event.preventDefault();
+                    closeAgentPicker();
+                    return;
+                  }
+                  if (!agentPicker && !composer.open && historyKeyDown(event)) return;
+                  if (event.key === 'Enter' && !event.shiftKey) {
+                    event.preventDefault();
+                    void send();
+                  }
+                }}
+              />
+            </div>
             <div className="chat-input-footer" data-testid="chat-input-footer">
               {target && provider && !reply && <div className="chat-input-options">
                 <AIProviderPicker label={t('groupChat.provider')} aiProviders={providers} value={providerID(provider)} disabled={sending}
@@ -523,29 +637,27 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
                 </span>}
               </div>}
               <div className="chat-input-actions">
-                <button className="chat-btn upload-btn group-chat-at" type="button" disabled={sending}
-                  aria-label={t('groupChat.selectAgent')} title={t('groupChat.selectAgent')} aria-expanded={!!agentPicker}
-                  aria-controls={agentPicker ? agentPickerId : undefined} onClick={openAgentPicker}>@</button>
+                {!reply && <button className="chat-btn upload-btn group-chat-at" type="button" disabled={sending}
+                  aria-label={t('groupChat.mentionAgent')} title={t('groupChat.mentionAgent')} aria-expanded={composer.open?.kind === 'agent'}
+                  aria-controls={composer.open?.kind === 'agent' ? composer.listId : undefined}
+                  onMouseDown={event => event.preventDefault()} onClick={() => { setAgentPicker(false); composer.startAgentMention(); }}>@</button>}
                 <MessagePresetHistoryMenu
                   agentId={agentId}
                   disabled={sending}
                   isMobile={isMobile}
-                  currentInput={file.text}
-                  historyItems={sentHistory?.key === historyStorageKey ? sentHistory.items : []}
+                  currentInput={composer.text}
+                  historyItems={historyItems}
                   onApplyPreset={(content, mode) => {
+                    resetHistoryNavigation();
                     applyComposerText(mode === 'append' && draft ? `${draft}\n\n${content}` : content);
                   }}
                   onApplyHistory={(item) => {
-                    const { content, imageUrls, fileAttachments } = item;
-                    const attachmentOnly = (content === '[image]' || content === '[file]') &&
-                      ((imageUrls?.length ?? 0) + (fileAttachments?.length ?? 0) > 0);
-                    attachments.clearAttachments();
-                    setRestoredAttachments({ imageUrls, fileAttachments });
-                    applyComposerText(attachmentOnly ? '' : content);
+                    resetHistoryNavigation();
+                    applyHistoryItem(item);
                   }}
                 />
                 <input ref={attachmentInput} type="file" hidden multiple disabled={sending} onChange={event => {
-                  void attachments.addAttachments(event.currentTarget.files); event.currentTarget.value = '';
+                  void addAttachments(event.currentTarget.files); event.currentTarget.value = '';
                 }} />
                 <button className="chat-btn upload-btn" type="button" disabled={sending}
                   aria-label={t('groupChat.attachment')} title={t('groupChat.attachment')} onClick={() => attachmentInput.current?.click()}>

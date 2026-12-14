@@ -104,7 +104,7 @@ struct JobChatView<HomeActions: View>: View {
     @State private var gitBranch = ""
     @State private var linkOpener = ChatLinkOpener()
     @State private var webDestination: ChatWebDestination?
-    @FocusState private var composerFocused: Bool
+    @State private var composerFocused = false
 
     private var draftAttachments: ChatDraftAttachments { ChatDraftAttachments(local: $pendingAttachments, model: appModel) }
     private var isImportingAttachments: Bool { attachmentImportCount > 0 || appModel.chatFileImportCount > 0 }

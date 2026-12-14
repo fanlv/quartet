@@ -262,7 +262,10 @@ func (h *Handler) WriteFile(ctx context.Context, c *app.RequestContext) {
 
 // ServeFile returns raw file content with proper Content-Type for image preview etc.
 func (h *Handler) ServeFile(ctx context.Context, c *app.RequestContext) {
-	filePath := strings.TrimSpace(string(c.Query("path")))
+	h.serveFile(ctx, c, strings.TrimSpace(string(c.Query("path"))), false)
+}
+
+func (h *Handler) serveFile(ctx context.Context, c *app.RequestContext, filePath string, sharedPreview bool) {
 	if filePath == "" {
 		httputil.BadRequest(c, "path is required")
 		return
@@ -278,10 +281,19 @@ func (h *Handler) ServeFile(ctx context.Context, c *app.RequestContext) {
 		return
 	}
 
+	reportError := func(op string, err error) {
+		if sharedPreview {
+			logger.Errorf(ctx, "[%s] %v", op, err)
+			httputil.InternalError(c, "could not read shared file")
+			return
+		}
+		httputil.InternalErrorLog(ctx, c, op, err)
+	}
+
 	sb := fileserver.GetFileManager()
 	stat, err := sb.FileStat(&fsmodel.FileStatRequest{Path: filePath})
 	if err != nil {
-		httputil.InternalErrorLog(ctx, c, "ServeFile/stat", err)
+		reportError("ServeFile/stat", err)
 		return
 	}
 	if !stat.Exists {
@@ -293,9 +305,8 @@ func (h *Handler) ServeFile(ctx context.Context, c *app.RequestContext) {
 		return
 	}
 	// Inline preview stays capped. download=1 streams the file as an
-	// attachment with no size cap. Public handlers strip the flag so a
-	// share link cannot lift the cap.
-	forceDownload := strings.TrimSpace(string(c.Query("download"))) == "1"
+	// attachment with no size cap. Only authenticated requests can lift the cap.
+	forceDownload := !sharedPreview && strings.TrimSpace(string(c.Query("download"))) == "1"
 	if !forceDownload && stat.Size > maxServeFileSize {
 		httputil.BadRequest(c, "file too large")
 		return
@@ -347,7 +358,7 @@ func (h *Handler) ServeFile(ctx context.Context, c *app.RequestContext) {
 
 	reader, err := sb.FileDownload(filePath)
 	if err != nil {
-		httputil.InternalErrorLog(ctx, c, "ServeFile/download", err)
+		reportError("ServeFile/download", err)
 		return
 	}
 	// NOTE: do not defer reader.Close() here. Hertz reads the stream

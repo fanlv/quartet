@@ -73,8 +73,7 @@
   padding: 14px 16px;
   font-family: inherit;
   scrollbar-width: none;
-  /* Text is painted by .chat-input-backdrop (which adds skill chips); the
-     textarea itself only shows the caret and selection. */
+  /* The backdrop paints text and highlights beneath the caret and selection. */
   color: transparent;
   caret-color: var(--fg);
   position: relative;
@@ -129,12 +128,17 @@
   -webkit-box-decoration-break: clone;
 }
 
-.composer-file-mention {
+.composer-mention {
   border-radius: 4px;
-  background: var(--accent-soft);
-  color: var(--accent-deep);
+  background: var(--mention-background, var(--accent-soft));
+  color: var(--mention-color, var(--accent-deep));
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
+}
+
+.composer-agent-mention {
+  --mention-color: var(--chart-blue);
+  --mention-background: color-mix(in srgb, var(--chart-blue) 13%, transparent);
 }
 
 .chat-input::-webkit-scrollbar {

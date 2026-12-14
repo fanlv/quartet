@@ -308,8 +308,6 @@
   field-sizing: content;
   min-height: 64px;
   max-height: min(120px, 28dvh);
-  color: var(--fg);
-  z-index: auto;
 }
 
 .group-chat-input::placeholder {

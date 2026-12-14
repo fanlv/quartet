@@ -7,7 +7,7 @@ struct GroupChatHomeView<HomeActions: View>: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.locale) private var locale
-    @FocusState private var composerFocused: Bool
+    @State private var composerFocused = false
     let isVisible: Bool
     let onOpen: (ChatRoute) -> Void
     let onOpenJobDetails: (JobSummary) -> Void
@@ -20,7 +20,7 @@ struct GroupChatHomeView<HomeActions: View>: View {
     @State private var draft = ""
     @State private var targetID: String?
     @State private var reply: GroupChatMessage?
-    @State private var agentToConfirm: (agent: AgentSummary, replacesMention: Bool)?
+    @State private var agentMentionRequest = 0
     @State private var providerID: String?
     @State private var modelID: String?
     @State private var thoughtID: String?
@@ -41,7 +41,7 @@ struct GroupChatHomeView<HomeActions: View>: View {
     @State private var failedHistoryCursor: String?
     @State private var earlierPageTask: Task<Void, Never>?
     @State private var loadError: Error?
-    @State private var intent: SendIntent?
+    @State private var intents: [String: GroupChatSendIntent] = [:]
     @State private var timelineTracking = TimelineTracking()
     @State private var pendingScroll: TimelineScroll?
     @State private var scrollRequests = 0
@@ -50,27 +50,6 @@ struct GroupChatHomeView<HomeActions: View>: View {
     @State private var showsRunningSessions = false
     @State private var previewedRunningSessionID: String?
     @State private var isOpeningConversation = false
-
-    private struct SendPayload: Equatable {
-        let agentID: String?
-        let workdir: String
-        let jobID: String?
-        let sessionID: String?
-        let provider: String?
-        let model: String?
-        let thought: String?
-        let content: String
-        let imagePaths: [String]
-        let files: [FileAttachment]
-        let replyTo: String?
-        let quote: String?
-    }
-
-    private struct SendIntent {
-        let payload: SendPayload
-        let id: String
-        let timestamp: Int64
-    }
 
     private struct LoadContext: Equatable {
         let generation: UInt64
@@ -183,9 +162,11 @@ struct GroupChatHomeView<HomeActions: View>: View {
     }
 
     private var agents: [AgentSummary] { model.agents }
+    private var mentionedIDs: [String] { reply == nil ? ChatComposerReferences(draft, includeAgents: true).agentIDs : [] }
+    private var primaryID: String? { mentionedIDs.first ?? targetID }
     private var target: AgentSummary? {
-        guard let targetID else { return model.mainAgent }
-        return agents.first { $0.id == targetID }
+        guard let primaryID else { return model.mainAgent }
+        return agents.first { $0.id == primaryID }
     }
     private var workdir: String? { reply?.workdir ?? target?.workdir }
     private var agentID: String? { reply?.agentId ?? target?.id }
@@ -193,36 +174,45 @@ struct GroupChatHomeView<HomeActions: View>: View {
     private var draftAttachments: ChatDraftAttachments { ChatDraftAttachments(local: $pendingAttachments, model: model) }
     private var isImportingAttachments: Bool { attachmentImportCount > 0 || model.chatFileImportCount > 0 }
     private var sendDisabled: Bool {
-        isSending || isImportingAttachments
-            || (draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && draftAttachments.all.isEmpty)
+        let text = ChatComposerReferences(draft, includeAgents: reply == nil).withoutAgents
+        return isSending || isImportingAttachments
+            || (text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && draftAttachments.all.isEmpty)
     }
     private var providers: [AIProviderSummary] { providerCatalog.filter(\.available) }
-    private var defaultProvider: AIProviderSummary? {
-        providers.first { $0.id == target?.defaultAIProvider || $0.type == target?.defaultAIProvider }
+    private struct LaunchConfiguration {
+        let provider: AIProviderSummary?
+        let model: String
+        let thought: String
     }
-    private var provider: AIProviderSummary? { providers.first { $0.id == providerID } ?? defaultProvider ?? providers.first }
+
+    private func launchConfiguration(for agent: AgentSummary?, usingChoices: Bool = false) -> LaunchConfiguration {
+        let defaultProvider = providers.first { $0.id == agent?.defaultAIProvider || $0.type == agent?.defaultAIProvider }
+        let chosenProvider = usingChoices ? providers.first { $0.id == providerID } : nil
+        let provider = chosenProvider ?? defaultProvider ?? providers.first
+        let chosenModel = usingChoices ? modelID : nil
+        let models = provider?.models?.availableModels ?? []
+        let defaultModel = provider == defaultProvider ? agent?.defaultModel : nil
+        let model = chosenModel
+            ?? defaultModel.flatMap { id in models.contains(where: { $0.modelId == id }) ? id : nil }
+            ?? provider?.models?.currentModelId ?? provider?.modelId ?? ""
+        let levels = provider?.thoughtLevels?.availableThoughtLevels ?? []
+        let defaultThought = provider == defaultProvider && chosenModel == nil ? agent?.defaultThoughtLevel : nil
+        let thought = (usingChoices ? thoughtID : nil)
+            ?? defaultThought.flatMap { id in levels.contains(where: { $0.id == id }) ? id : nil }
+            ?? provider?.thoughtLevels?.currentThoughtLevelId ?? ""
+        return LaunchConfiguration(provider: provider, model: model, thought: thought)
+    }
+
+    private var configuration: LaunchConfiguration { launchConfiguration(for: target, usingChoices: true) }
+    private var provider: AIProviderSummary? { configuration.provider }
     private var quotaProvider: AIProviderSummary? {
         guard let reply else { return provider }
         return providerCatalog.first { $0.id == reply.aiProviderId || $0.type == reply.aiProviderId }
     }
     private var availableModels: [AIProviderModel] { provider?.models?.availableModels ?? [] }
     private var availableLevels: [AIProviderOption] { provider?.thoughtLevels?.availableThoughtLevels ?? [] }
-    private var selectedModel: String {
-        if let modelID { return modelID }
-        if let value = target?.defaultModel, provider == defaultProvider,
-           availableModels.contains(where: { $0.modelId == value }) { return value }
-        return provider?.models?.currentModelId ?? provider?.modelId ?? ""
-    }
-    private var selectedThought: String {
-        if let thoughtID { return thoughtID }
-        if let value = target?.defaultThoughtLevel, provider == defaultProvider, modelID == nil,
-           availableLevels.contains(where: { $0.id == value }) { return value }
-        return provider?.thoughtLevels?.currentThoughtLevelId ?? ""
-    }
-    private var hasAgentMention: Bool {
-        guard draft.last == "@" else { return false }
-        return draft.dropLast().last?.isWhitespace ?? true
-    }
+    private var selectedModel: String { configuration.model }
+    private var selectedThought: String { configuration.thought }
 
     private var nextCursor: String? {
         guard let cursor = history.pages.last?.nextCursor, !cursor.isEmpty else { return nil }
@@ -276,7 +266,7 @@ struct GroupChatHomeView<HomeActions: View>: View {
             chatContent
         }
         .quartetNavigationTitle(title, accessibilityIdentifier: "home-agent-title") {
-            if canSend {
+            if canSend && reply == nil {
                 Button(action: openAgentPicker) {
                     HStack(spacing: 5) {
                         title
@@ -417,7 +407,7 @@ struct GroupChatHomeView<HomeActions: View>: View {
             providerCatalog = []
             draft = ""
             resetTarget()
-            intent = nil
+            intents = [:]
             pendingAttachments = []
             uploaded = [:]
             sentMessageHistory = []
@@ -433,23 +423,12 @@ struct GroupChatHomeView<HomeActions: View>: View {
                 self.previewedRunningSessionID = sessionIDs.first
             }
         }
-        .confirmationDialog("取消引用，改为新对话", isPresented: Binding(
-            get: { agentToConfirm != nil },
-            set: { if !$0 { agentToConfirm = nil } }
-        ), titleVisibility: .visible) {
-            Button("新建对话") {
-                if let selection = agentToConfirm {
-                    select(selection.agent, replacingMention: selection.replacesMention)
-                }
-                agentToConfirm = nil
-            }
-            Button("取消", role: .cancel) { agentToConfirm = nil }
-        }
+        .onChange(of: primaryID) { _, _ in resetConfiguration() }
         .sheet(isPresented: $showsAgents) {
             AgentLaunchPicker(agents: agents, selectedAgentID: reply == nil ? target?.id : nil,
                                   accessibilityIdentifierPrefix: "group-chat-agent-picker-") { id in
                 showsAgents = false
-                if let agent = agents.first(where: { $0.id == id }) { choose(agent) }
+                if let id { selectAgent(id) }
             }
             .quartetSheetStyle()
         }
@@ -593,24 +572,6 @@ struct GroupChatHomeView<HomeActions: View>: View {
         requestTimelineScroll(.row(id, .center))
     }
 
-    private func agentMentionButton(_ agent: AgentSummary) -> some View {
-        Button { choose(agent, replacingMention: true) } label: {
-            HStack(spacing: 6) {
-                AgentAvatarView(name: agent.displayName, url: agent.avatarUrl, tint: QuartetTheme.agentTint(agent), size: 22)
-                Text(agent.displayName)
-                    .font(.chat(.detail))
-                    .lineLimit(1)
-            }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 5)
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .disabled(!canSend || isSending)
-        .accessibilityIdentifier("group-chat-mention-\(agent.id)")
-    }
-
     private func welcome(compact: Bool) -> some View {
         let title: LocalizedStringKey = canSend ? "开始一段对话" : "暂无群聊消息"
         return VStack(spacing: 10) {
@@ -659,7 +620,7 @@ struct GroupChatHomeView<HomeActions: View>: View {
                 Button {
                     onReference(reference)
                 } label: {
-                    Text(ChatFileReference.display(row.quote ?? "引用的消息".localizedForApp))
+                    Text(ChatComposerReferences(row.quote ?? "引用的消息".localizedForApp).display)
                         .lineLimit(1).font(.chat(.detail))
                         .foregroundStyle(QuartetTheme.secondaryText)
                         .padding(.horizontal, 9)
@@ -702,9 +663,7 @@ struct GroupChatHomeView<HomeActions: View>: View {
         .contextMenu {
             if canSend, !row.sessionId.isEmpty {
                 Button("回复", systemImage: "arrowshape.turn.up.left") {
-                    resetTarget()
-                    reply = row
-                    composerFocused = true
+                    startReply(row)
                 }
                 .disabled(isSending)
             }
@@ -715,9 +674,7 @@ struct GroupChatHomeView<HomeActions: View>: View {
     private func messageActions(_ row: GroupChatMessage) -> some View {
         if canSend, !row.sessionId.isEmpty {
             Button {
-                resetTarget()
-                reply = row
-                composerFocused = true
+                startReply(row)
             } label: {
                 ChatFooterIcon(systemName: "arrowshape.turn.up.left")
             }
@@ -761,33 +718,15 @@ struct GroupChatHomeView<HomeActions: View>: View {
                                             tint: QuartetTheme.agentTint(reply.agent.id, color: reply.agent.color), size: 24),
                     title: "\("回复".localizedForApp) \(reply.agent.name) · \(reply.title)",
                     workdir: reply.workdir,
-                    quote: ChatFileReference.display(reply.content)
+                    quote: ChatComposerReferences(reply.content).display
                 )
-            } else if targetID != nil, let target {
+            } else if targetID != nil, mentionedIDs.isEmpty, let target {
                 targetHeader(
                     avatar: AgentAvatarView(name: target.displayName, url: target.avatarUrl,
                                             tint: QuartetTheme.agentTint(target), size: 24),
                     title: "@\(target.displayName)",
                     workdir: target.workdir
                 )
-            }
-            if !isSending, composerFocused, hasAgentMention {
-                if agents.isEmpty {
-                    Text("暂无 Agent")
-                        .font(.chat(.detail))
-                        .foregroundStyle(QuartetTheme.secondaryText)
-                        .padding(.horizontal, 8)
-                } else {
-                    ScrollView(.horizontal) {
-                        HStack(spacing: 4) {
-                            ForEach(agents) { agent in
-                                agentMentionButton(agent)
-                            }
-                        }
-                        .padding(.horizontal, 8)
-                    }
-                    .scrollIndicators(.hidden)
-                }
             }
             ChatPendingAttachmentStrip(
                 uploads: draftAttachments.all,
@@ -800,9 +739,13 @@ struct GroupChatHomeView<HomeActions: View>: View {
             if isImportingAttachments {
                 ChatComposerAttachmentProgress()
             }
-            ChatComposerInput(placeholder: targetID == nil && reply == nil ? "发给主 Agent，输入 @ 可切换" : "输入消息，用 # 引用文件", text: $draft,
-                              focus: $composerFocused, identifier: "group-chat-composer", workdir: workdir)
-                .disabled(isSending)
+            ChatComposerInput(
+                placeholder: reply != nil ? "输入消息，用 # 引用文件"
+                    : primaryID == nil ? "发给主 Agent，或用 @ 提及 Agent" : "用 @ 提及 Agent，用 # 引用文件",
+                text: $draft, focus: $composerFocused, identifier: "group-chat-composer", workdir: workdir,
+                agents: reply == nil ? agents : nil, agentMentionRequest: agentMentionRequest
+            )
+            .disabled(isSending)
             composerToolbar
         }
     }
@@ -845,12 +788,14 @@ struct GroupChatHomeView<HomeActions: View>: View {
             Group {
                 composerConfiguration
 
-                Button(action: openAgentPicker) {
-                    ChatComposerActionIcon(icon: "at")
+                if reply == nil {
+                    Button { agentMentionRequest += 1 } label: {
+                        ChatComposerActionIcon(icon: "at")
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("提及 Agent")
+                    .accessibilityIdentifier("group-chat-mention-button")
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("选择 Agent")
-                .accessibilityIdentifier("group-chat-mention-button")
 
                 ChatComposerHistoryButton(identifier: "group-chat-message-history") {
                     composerFocused = false
@@ -900,7 +845,6 @@ struct GroupChatHomeView<HomeActions: View>: View {
                 AIProviderUsageStrip(command: quotaCommand, displayName: quotaProvider?.displayName ?? quotaCommand, refreshKey: lastQuotaTurn)
             }
         }
-        .simultaneousGesture(TapGesture().onEnded { composerFocused = false })
     }
 
     @ViewBuilder
@@ -1025,24 +969,27 @@ struct GroupChatHomeView<HomeActions: View>: View {
         showsAgents = true
     }
 
-    private func choose(_ agent: AgentSummary, replacingMention: Bool = false) {
-        if reply != nil {
-            agentToConfirm = (agent, replacingMention)
-        } else {
-            select(agent, replacingMention: replacingMention)
-        }
+    private func selectAgent(_ id: String) {
+        draft = ChatComposerReferences(draft, includeAgents: true).withoutAgents
+        resetTarget()
+        targetID = id
+        composerFocused = true
     }
 
-    private func select(_ agent: AgentSummary, replacingMention: Bool) {
-        if replacingMention, hasAgentMention { draft.removeLast() }
+    private func startReply(_ row: GroupChatMessage) {
+        draft = ChatComposerReferences(draft, includeAgents: true).withoutAgents
         resetTarget()
-        targetID = agent.id
+        reply = row
         composerFocused = true
     }
 
     private func resetTarget() {
         reply = nil
         targetID = nil
+        resetConfiguration()
+    }
+
+    private func resetConfiguration() {
         providerID = nil
         modelID = nil
         thoughtID = nil
@@ -1437,30 +1384,38 @@ struct GroupChatHomeView<HomeActions: View>: View {
 
     private func send() async {
         guard canSend, !sendDisabled else { return }
-        let directory = workdir ?? ""
         let currentReply = reply
-        let historyAgentID = agentID
-        let newSessionAgentID = currentReply == nil ? target?.id : nil
-        let currentProvider = provider
-        if currentReply == nil, newSessionAgentID == nil, targetID == nil {
+        let references = ChatComposerReferences(draft, includeAgents: currentReply == nil)
+        let content = references.withoutAgents.trimmingCharacters(in: .whitespacesAndNewlines)
+        let mentioned = references.agentIDs
+        let ids = mentioned.isEmpty ? [target?.id ?? primaryID ?? ""] : mentioned
+        let recipients: [(id: String, name: String, directory: String, configuration: LaunchConfiguration)]
+        recipients = currentReply == nil ? ids.map { id in
+            let agent = agents.first { $0.id == id }
+            return (id: id, name: agent?.displayName ?? id, directory: agent?.workdir ?? "",
+                    configuration: launchConfiguration(for: agent, usingChoices: id == target?.id))
+        } : []
+        if currentReply == nil, ids.first?.isEmpty == true {
             model.present(APIError(summary: "Agent 不可用", detail: "请在设置中选择主 Agent，或用 @ 选择本次对话的 Agent。".localizedForApp))
             return
         }
-        if currentReply == nil, newSessionAgentID == nil || currentProvider == nil || !jobEnabled || directory.isEmpty {
-            model.present(APIError(summary: "Agent 不可用", detail: "当前 Agent 缺少可用的工作目录或 AI 提供商。".localizedForApp))
+        let unavailable = recipients.filter { $0.directory.isEmpty || $0.configuration.provider == nil || !jobEnabled }
+        if !unavailable.isEmpty {
+            let detail = unavailable.map { $0.name + "\n" + "当前 Agent 缺少可用的工作目录或 AI 提供商。".localizedForApp }
+            model.present(APIError(summary: "Agent 不可用", detail: detail.joined(separator: "\n\n")))
             return
         }
-        guard ChatFileReference.paths(draft).allSatisfy({ !directory.isEmpty && $0.hasPrefix(directory.hasSuffix("/") ? directory : directory + "/") }) else {
-            model.present(APIError(summary: "请重新引用文件", detail: directory))
+        let directories = currentReply.map { [$0.workdir] } ?? recipients.map(\.directory)
+        guard references.paths.allSatisfy({ path in directories.contains {
+            !$0.isEmpty && path.hasPrefix($0.hasSuffix("/") ? $0 : $0 + "/")
+        } }) else {
+            model.present(APIError(summary: "请重新引用文件", detail: directories.joined(separator: "\n")))
             return
         }
 
         let generation = loadContext.generation
-        let chosenModel = selectedModel
-        let chosenThought = selectedThought
         let submittedImports = model.importedChatAttachments
         let pendingUploads = pendingAttachments + submittedImports
-        let content = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         isSending = true
         defer { isSending = false }
         do {
@@ -1476,56 +1431,145 @@ struct GroupChatHomeView<HomeActions: View>: View {
                 }
                 if upload.isImage { images.append(file.path) } else { files.append(file) }
             }
-            let payload = SendPayload(
-                agentID: newSessionAgentID, workdir: directory, jobID: currentReply?.jobId, sessionID: currentReply?.sessionId,
-                provider: currentReply == nil ? currentProvider?.id : nil,
-                model: currentReply == nil ? chosenModel : nil,
-                thought: currentReply == nil ? chosenThought : nil,
-                content: content, imagePaths: images, files: files, replyTo: currentReply?.referenceID,
-                quote: currentReply.map { String(ChatFileReference.display($0.content).unicodeScalars.prefix(500)) }
-            )
-            if intent?.payload != payload {
-                intent = SendIntent(payload: payload, id: UUID().uuidString.lowercased(), timestamp: Int64(Date().timeIntervalSince1970 * 1000))
-            }
-            guard let intent else { return }
-            let jobID: String
-            if let existing = payload.jobID {
-                jobID = existing
-            } else if let agent = payload.agentID, let provider = payload.provider {
-                jobID = try await model.createJob(request: CreateJobRequest(
-                    modelId: payload.model ?? "", aiProviderType: provider, acpThoughtLevel: payload.thought,
-                    workdir: payload.workdir, agentId: agent, clientMessageId: intent.id, groupChat: true
-                ))
+
+            let quote = currentReply.map { String(ChatComposerReferences($0.content).display.unicodeScalars.prefix(500)) }
+            let deliveries: [(address: String, name: String, payload: GroupChatSendPayload)]
+            if let currentReply {
+                deliveries = [("job:\(currentReply.jobId)", currentReply.agent.name, GroupChatSendPayload(
+                    agentID: currentReply.agentId, workdir: currentReply.workdir, jobID: currentReply.jobId, sessionID: currentReply.sessionId,
+                    provider: nil, model: nil, thought: nil, content: content, imagePaths: images, files: files,
+                    replyTo: currentReply.referenceID, quote: quote
+                ))]
             } else {
-                return
+                deliveries = recipients.map { recipient in
+                    let config = recipient.configuration
+                    return ("agent:\(recipient.id)", recipient.name, GroupChatSendPayload(
+                        agentID: recipient.id, workdir: recipient.directory, jobID: nil, sessionID: nil,
+                        provider: config.provider?.id, model: config.model, thought: config.thought,
+                        content: content, imagePaths: images, files: files, replyTo: nil, quote: nil
+                    ))
+                }
+            }
+
+            let pending = deliveries.compactMap { delivery -> (String, GroupChatSendIntent)? in
+                if let existing = intents[delivery.address], existing.payload == delivery.payload {
+                    return existing.accepted ? nil : (delivery.address, existing)
+                }
+                let intent = GroupChatSendIntent(payload: delivery.payload, id: UUID().uuidString.lowercased(),
+                                        timestamp: Int64(Date().timeIntervalSince1970 * 1000))
+                intents[delivery.address] = intent
+                return (delivery.address, intent)
+            }
+            let results = await withTaskGroup(of: (String, Result<Void, Error>).self) { group in
+                for (address, intent) in pending {
+                    group.addTask { [model] in
+                        do {
+                            try await intent.deliver(client: client, model: model, generation: generation)
+                            return (address, .success(()))
+                        } catch {
+                            return (address, .failure(error))
+                        }
+                    }
+                }
+                var results: [String: Result<Void, Error>] = [:]
+                for await (address, result) in group { results[address] = result }
+                return results
             }
             guard generation == loadContext.generation else { return }
-            let response = try await client.sendMessage(jobID: jobID, body: SendMessageRequest(
-                messages: [.init(id: intent.id, content: payload.content, timestamp: intent.timestamp,
-                                 imageUrls: payload.imagePaths, fileAttachments: payload.files,
-                                 replyTo: payload.replyTo, quote: payload.quote)],
-                modelId: payload.model, aiProviderType: payload.provider, sessionId: payload.sessionID,
-                clientMessageId: intent.id, acpThoughtLevel: payload.thought, bypassCommand: true
-            ))
+
+            var errors: [String] = []
+            var historyErrors: [String] = []
+            var accepted = false
+            for delivery in deliveries {
+                guard let result = results[delivery.address] else { continue }
+                switch result {
+                case .success:
+                    accepted = true
+                    intents[delivery.address]?.accepted = true
+                    do {
+                        try model.recordSentMessage(content, attachments: pendingUploads, agentID: delivery.payload.agentID)
+                    } catch {
+                        historyErrors.append(errorDetails(error))
+                    }
+                case .failure(let error):
+                    errors.append(delivery.name + "\n" + errorDetails(error))
+                }
+            }
+            if errors.isEmpty {
+                intents = [:]
+                draft = ""
+                resetTarget()
+                pendingAttachments = []
+                uploaded = [:]
+                model.consumeImportedChatAttachments(submittedImports)
+            }
+            if accepted || errors.isEmpty {
+                followLatest()
+                await refresh(loadContext)
+            }
             guard generation == loadContext.generation else { return }
-            guard response.clientMessageId == intent.id, response.messageState != "deleted" else {
-                throw APIError(summary: "发送失败", detail: "POST /api/v1/job/\(jobID)/message\n\(String(reflecting: response))")
+            if !errors.isEmpty {
+                model.present(APIError(summary: "发送失败", detail: (errors + historyErrors).joined(separator: "\n\n")))
+            } else if !historyErrors.isEmpty {
+                model.present(APIError(summary: "无法保存发送历史", detail: historyErrors.joined(separator: "\n\n")))
             }
-            self.intent = nil
-            followLatest()
-            draft = ""
-            resetTarget()
-            pendingAttachments = []
-            uploaded = [:]
-            model.consumeImportedChatAttachments(submittedImports)
-            do {
-                try model.recordSentMessage(content, attachments: pendingUploads, agentID: historyAgentID)
-            } catch {
-                model.present(error)
-            }
-            await refresh(loadContext)
         } catch {
             if generation == loadContext.generation { model.present(error) }
+        }
+    }
+
+    private func errorDetails(_ error: Error) -> String {
+        if let error = error as? APIError { return error.summary.localizedForApp + "\n" + error.detail }
+        return String(describing: error)
+    }
+
+}
+
+private struct GroupChatSendPayload: Equatable, Sendable {
+    let agentID: String
+    let workdir: String
+    let jobID: String?
+    let sessionID: String?
+    let provider: String?
+    let model: String?
+    let thought: String?
+    let content: String
+    let imagePaths: [String]
+    let files: [FileAttachment]
+    let replyTo: String?
+    let quote: String?
+}
+
+private struct GroupChatSendIntent: Sendable {
+    let payload: GroupChatSendPayload
+    let id: String
+    let timestamp: Int64
+    var accepted = false
+
+    @MainActor
+    func deliver(client: APIClient, model: AppModel, generation: UInt64) async throws {
+        guard generation == model.currentConnectionGeneration else { throw CancellationError() }
+        let jobID: String
+        if let existing = payload.jobID {
+            jobID = existing
+        } else if let provider = payload.provider {
+            jobID = try await model.createJob(request: CreateJobRequest(
+                modelId: payload.model ?? "", aiProviderType: provider, acpThoughtLevel: payload.thought,
+                workdir: payload.workdir, agentId: payload.agentID, clientMessageId: id, groupChat: true
+            ))
+        } else {
+            throw APIError(summary: "Agent 不可用", detail: payload.agentID)
+        }
+        guard generation == model.currentConnectionGeneration else { throw CancellationError() }
+        let response = try await client.sendMessage(jobID: jobID, body: SendMessageRequest(
+            messages: [.init(id: id, content: payload.content, timestamp: timestamp,
+                             imageUrls: payload.imagePaths, fileAttachments: payload.files,
+                             replyTo: payload.replyTo, quote: payload.quote)],
+            modelId: payload.model, aiProviderType: payload.provider, sessionId: payload.sessionID,
+            clientMessageId: id, acpThoughtLevel: payload.thought, bypassCommand: true
+        ))
+        guard response.clientMessageId == id, response.messageState != "deleted" else {
+            throw APIError(summary: "发送失败", detail: "POST /api/v1/job/\(jobID)/message\n\(String(reflecting: response))")
         }
     }
 }

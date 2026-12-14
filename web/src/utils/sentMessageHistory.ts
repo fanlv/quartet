@@ -8,6 +8,12 @@ export interface SentMessageHistoryItem {
   fileAttachments?: FileAttachment[];
 }
 
+export function composerDraftFromHistory({ content, imageUrls = [], fileAttachments = [] }: SentMessageHistoryItem) {
+  const attachmentOnly = (content === '[image]' || content === '[file]') &&
+    (imageUrls.length > 0 || fileAttachments.length > 0);
+  return { text: attachmentOnly ? '' : content, imageUrls, fileAttachments };
+}
+
 interface LocalSentMessagePayload {
   v: 1;
   items: SentMessageHistoryItem[];
