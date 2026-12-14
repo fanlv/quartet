@@ -7572,6 +7572,23 @@
         }
       }
     },
+    "保存常用消息，在对话中选用后填入输入框，可编辑后发送。" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save messages you use often. Select a preset in chat to fill the composer and edit it before sending."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存常用消息，在对话中选用后填入输入框，可编辑后发送。"
+          }
+        }
+      }
+    },
     "保存预置消息" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -14963,6 +14980,22 @@
         }
       }
     },
+    "当前没有可定位的回复。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No active reply is available to jump to."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当前没有可定位的回复。"
+          }
+        }
+      }
+    },
     "暂无运行中的会话" : {
       "localizations" : {
         "en" : {
@@ -19486,23 +19519,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "继续队列"
-          }
-        }
-      }
-    },
-    "维护全部项目或指定项目可复用的消息文本。选择后只填入输入框，不会自动发送。" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Maintain reusable message text for all projects or a specific project. Selecting one only fills the input field and does not send it."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "维护全部项目或指定项目可复用的消息文本。选择后只填入输入框，不会自动发送。"
           }
         }
       }

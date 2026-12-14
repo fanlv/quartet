@@ -61,6 +61,10 @@ func groupChatKey(job *model.Job) string {
 }
 
 func (h *Handler) GroupChat(ctx context.Context, c *app.RequestContext) {
+	if jobID := string(c.Query("runningJobId")); jobID != "" {
+		h.groupChatRunningReply(ctx, c, jobID)
+		return
+	}
 	before := string(c.Query("before"))
 	jobs := slices.DeleteFunc(h.jobService.ListGroupChatJobs(), func(job *model.Job) bool {
 		return (len(job.SessionIDs) == 0 && len(job.MessageQueue) == 0 && job.Status == model.JobStatusPending) ||
@@ -136,6 +140,30 @@ func (h *Handler) GroupChat(ctx context.Context, c *app.RequestContext) {
 			return strings.Compare(a.ID, b.ID)
 		}
 	})
+	page.ServerTime = time.Now().UnixMilli()
+	c.JSON(http.StatusOK, page)
+}
+
+func (h *Handler) groupChatRunningReply(ctx context.Context, c *app.RequestContext, jobID string) {
+	page := groupChatPage{Messages: make([]groupChatMessage, 0)}
+	c.Header("Cache-Control", "no-store")
+	job, ok := h.jobService.Get(jobID)
+	if ok && !job.Deleted && job.Mode == model.JobModeInteractive && job.Status == model.JobStatusRunning {
+		start, tail := h.jobService.SnapshotSeq(jobID), h.jobService.BufferStats(jobID).NextSeq
+		if run := h.groupChatLiveRun(ctx, jobID, start, tail); run != nil {
+			job.SessionIDs = []string{run.sessionID}
+			rows, err := h.groupChatJobMessages(ctx, job, run)
+			if err != nil {
+				httputil.InternalError(c, err.Error())
+				return
+			}
+			for _, row := range rows {
+				if row.SessionID == run.sessionID && row.State == "streaming" {
+					page.Messages = append(page.Messages, row)
+				}
+			}
+		}
+	}
 	page.ServerTime = time.Now().UnixMilli()
 	c.JSON(http.StatusOK, page)
 }

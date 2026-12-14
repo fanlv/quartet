@@ -1,25 +1,208 @@
-.preset-settings { min-width: 0; color: var(--fg); }
-.preset-settings-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
-.preset-settings-header h3 { margin: 0; font-size: var(--text-reading); }
-.preset-settings-header p { margin: 5px 0 0; color: var(--muted); font-size: var(--text-control); line-height: 1.5; }
-.preset-settings-header select, .preset-orphan-actions select { width: min(100%, 280px); flex: none; }
-.preset-list { display: flex; flex-direction: column; gap: 10px; }
-.preset-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; align-items: start; padding: 10px; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--surface); }
-.preset-fields { display: grid; gap: 8px; }
-.preset-fields textarea { resize: vertical; font-family: ui-monospace, 'SF Mono', monospace; line-height: 1.45; }
-.preset-order { display: flex; flex-direction: column; gap: 5px; }
-.preset-order button { width: var(--compact-control-height); padding: 0; }
-.preset-footer { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-.preset-empty { padding: 28px 12px; text-align: center; color: var(--muted); font-size: var(--text-control); }
-.preset-orphan-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 12px; margin-bottom: 12px; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--warn-soft); }
-.preset-orphan-actions > div { flex: 1; min-width: 0; display: grid; gap: 3px; }
-.preset-orphan-actions span { color: var(--muted); font-size: var(--text-caption); overflow-wrap: anywhere; }
+.preset-settings {
+  container: message-presets / inline-size;
+  min-width: 0;
+  color: var(--fg);
+}
 
-@media (max-width: 720px) {
-  .preset-settings-header,
-  .preset-orphan-actions { flex-direction: column; align-items: stretch; }
-  .preset-settings-header select,
-  .preset-orphan-actions select { width: 100%; }
-  .preset-row { grid-template-columns: auto minmax(0, 1fr); }
-  .preset-row > button { grid-column: 2; justify-self: end; }
+.preset-settings-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 20rem);
+  align-items: start;
+  gap: 12px 24px;
+  margin-bottom: 16px;
+}
+
+.preset-settings-intro h3 {
+  margin: 0;
+  font-size: var(--text-reading);
+}
+
+.preset-settings-intro p {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: var(--text-control);
+  line-height: 1.55;
+}
+
+.preset-select {
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.preset-scope-workdir {
+  margin-top: 5px;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-caption);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+@media (hover: hover) and (pointer: fine) and (forced-colors: none) {
+  @supports (appearance: base-select) and selector(select::picker(select)) {
+    select.preset-select:not([multiple], [size]:not([size='1'])) {
+      &::picker(select) {
+        inline-size: anchor-size(width);
+        max-block-size: min(25rem, 56dvh);
+      }
+
+      & optgroup {
+        margin-block-start: 4px;
+        border-block-start: 1px solid var(--border);
+      }
+
+      & optgroup::before {
+        padding: 6px 10px 4px;
+        color: var(--muted);
+        font-size: var(--text-caption);
+        font-weight: 600;
+      }
+
+      & option {
+        position: relative;
+        display: block;
+        padding-inline-start: 30px;
+      }
+
+      & option::checkmark {
+        position: absolute;
+        inset-block-start: 7px;
+        inset-inline-start: 10px;
+      }
+
+      & option[data-workdir]::after {
+        display: block;
+        margin-top: 2px;
+        color: var(--muted);
+        font-size: var(--text-caption);
+        content: attr(data-workdir);
+      }
+    }
+  }
+}
+
+.preset-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 24px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  color: var(--muted);
+  background: var(--surface);
+  font-size: var(--text-control);
+  text-align: center;
+}
+
+.preset-empty strong {
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.preset-list {
+  display: grid;
+  gap: 10px;
+}
+
+.preset-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+
+.preset-row textarea {
+  grid-column: 1 / -1;
+  resize: vertical;
+  font-family: ui-monospace, 'SF Mono', monospace;
+  line-height: 1.45;
+}
+
+.preset-row-actions {
+  display: flex;
+  grid-column: 2;
+  grid-row: 1;
+  gap: 6px;
+  justify-self: end;
+}
+
+.preset-row-actions .preset-order-button {
+  width: var(--compact-control-height);
+  padding: 0;
+}
+
+.preset-footer {
+  position: sticky;
+  inset-block-end: calc(-1 * var(--settings-content-padding));
+  z-index: 1;
+  margin-top: 12px;
+  padding: 10px 0 max(10px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border);
+  background: var(--canvas);
+}
+
+.preset-footer .settings-message {
+  max-height: min(12rem, 24dvh);
+  margin: 0 0 8px;
+  overflow: auto;
+}
+
+.preset-footer-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.preset-footer-buttons .settings-btn-primary {
+  margin-inline-start: auto;
+}
+
+.preset-orphan-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 12px;
+  margin-bottom: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  color: var(--fg);
+  background: var(--warn-soft);
+  font-size: var(--text-control);
+}
+
+.preset-orphan-controls {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  flex: 0 1 24rem;
+  min-width: 0;
+}
+
+.preset-orphan-controls button {
+  flex: none;
+}
+
+@container message-presets (max-width: 36rem) {
+  .preset-settings-header {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container message-presets (max-width: 27rem) {
+  .preset-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .preset-row-actions {
+    grid-column: 1;
+    grid-row: auto;
+  }
 }

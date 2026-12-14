@@ -1136,6 +1136,8 @@ struct QuartetChoice: Identifiable {
     /// 重新读取 `footnote` 的动作。非空时行尾出现刷新按钮，供读取失败后重试。
     let footnoteRetry: (() -> Void)?
     let disabled: Bool
+    let detailTruncationMode: Text.TruncationMode
+    let tint: Color?
 
     init(
         id: String,
@@ -1146,7 +1148,9 @@ struct QuartetChoice: Identifiable {
         badges: [QuartetUsageBadge] = [],
         footnoteDetail: String? = nil,
         footnoteRetry: (() -> Void)? = nil,
-        disabled: Bool = false
+        disabled: Bool = false,
+        detailTruncationMode: Text.TruncationMode = .tail,
+        tint: Color? = nil
     ) {
         self.id = id
         self.title = title
@@ -1157,15 +1161,23 @@ struct QuartetChoice: Identifiable {
         self.footnoteDetail = footnoteDetail
         self.footnoteRetry = footnoteRetry
         self.disabled = disabled
+        self.detailTruncationMode = detailTruncationMode
+        self.tint = tint
     }
 }
 
 /// 全局统一的“选一个”弹窗，样式、布局与间距跟随首页“任务操作”弹窗。
 struct QuartetChoiceSheet: View {
+    struct Section {
+        let title: String?
+        let choices: [QuartetChoice]
+    }
+
     @Environment(\.dismiss) private var dismiss
 
     let title: String
     let choices: [QuartetChoice]
+    private let sections: [Section]
     @Binding var selection: String
     let accessibilityPrefix: String
     let favoriteIDs: Set<String>
@@ -1176,13 +1188,15 @@ struct QuartetChoiceSheet: View {
 
     init(
         title: String,
-        choices: [QuartetChoice],
+        choices: [QuartetChoice] = [],
+        sections: [Section] = [],
         selection: Binding<String>,
         accessibilityPrefix: String,
         favoriteIDs: Set<String> = []
     ) {
         self.title = title
         self.choices = choices
+        self.sections = sections
         _selection = selection
         self.accessibilityPrefix = accessibilityPrefix
         self.favoriteIDs = favoriteIDs
@@ -1200,7 +1214,12 @@ struct QuartetChoiceSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    if favoriteChoices.isEmpty {
+                    if !sections.isEmpty {
+                        ForEach(sections.indices, id: \.self) { index in
+                            let section = sections[index]
+                            choiceGroup(section.choices, title: section.title?.localizedForApp)
+                        }
+                    } else if favoriteChoices.isEmpty {
                         choiceGroup(choices)
                     } else {
                         choiceGroup(favoriteChoices, title: "收藏".localizedForApp)
@@ -1229,6 +1248,7 @@ struct QuartetChoiceSheet: View {
                     .font(.quartet(.detail, weight: .semibold))
                     .foregroundStyle(QuartetTheme.secondaryText)
                     .padding(.horizontal, 4)
+                    .accessibilityAddTraits(.isHeader)
             }
 
             LazyVStack(spacing: 0) {
@@ -1265,7 +1285,7 @@ struct QuartetChoiceSheet: View {
                         .foregroundStyle(
                             selected || favoriteIDs.contains(choice.id)
                                 ? QuartetTheme.accent
-                                : QuartetTheme.secondaryText
+                                : choice.tint ?? QuartetTheme.secondaryText
                         )
                         .frame(width: 28)
                         .accessibilityHidden(true)
@@ -1298,7 +1318,7 @@ struct QuartetChoiceSheet: View {
                                 }
                             }
                             .lineLimit(1)
-                            .truncationMode(.tail)
+                            .truncationMode(choice.detailTruncationMode)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         }
                         if !choice.badges.isEmpty {

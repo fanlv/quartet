@@ -1179,10 +1179,11 @@ struct APIClient: @unchecked Sendable {
         try await request(path: "api/v1/job/\(jobID)/message", method: "POST", body: body)
     }
 
-    func groupChat(before: String? = nil, revision: String? = nil) async throws -> GroupChatPage {
+    func groupChat(before: String? = nil, revision: String? = nil, runningJobID: String? = nil) async throws -> GroupChatPage {
         var query: [URLQueryItem] = []
         if let before { query.append(URLQueryItem(name: "before", value: before)) }
         if let revision { query.append(URLQueryItem(name: "revision", value: revision)) }
+        if let runningJobID { query.append(URLQueryItem(name: "runningJobId", value: runningJobID)) }
         return try await request(path: "api/v1/job/group-chat", query: query)
     }
 

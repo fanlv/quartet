@@ -17,10 +17,10 @@ export interface RunningChatSession {
   startedAt: number;
 }
 
-export function RunningChatSessions({ sessions, stale, onOpen }: {
+export function RunningChatSessions({ sessions, stale, onLocate }: {
   sessions: RunningChatSession[];
   stale: boolean;
-  onOpen: (jobId: string, agentId: string, sessionId: string) => void;
+  onLocate: (session: RunningChatSession) => void;
 }) {
   const { t } = useTranslation();
   const [showAll, setShowAll] = useState(false);
@@ -36,7 +36,7 @@ export function RunningChatSessions({ sessions, stale, onOpen }: {
         data-session-id={session.sessionId} title={preview ? `${agentName} · ${sessionTitle}` : sessionTitle}
         onClick={() => {
           setShowAll(false);
-          onOpen(session.jobId, session.agentId, session.sessionId);
+          onLocate(session);
         }}>
         <AgentAvatar name={agentName} avatarUrl={session.agent.avatarUrl} color={session.agent.color} size={24} />
         <span className="running-chat-session-details">

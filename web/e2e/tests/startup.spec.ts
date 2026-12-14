@@ -177,7 +177,7 @@ test('boots isolated backend and frontend with a user session', async ({ page, r
   await expect(header.getByRole('heading')).toHaveText('Main Agent')
 })
 
-test('group chat and the task list open the same single-session view', async ({ page }) => {
+test('running sessions reveal home replies and the task list opens the single-session view', async ({ page }) => {
   const session = {
     jobId: e2ePagedHistoryJobID,
     sessionId: e2ePagedHistorySessionID,
@@ -186,26 +186,60 @@ test('group chat and the task list open the same single-session view', async ({ 
     title: 'E2E Group Session',
     startedAt: Date.now(),
   }
-  await page.route(url => url.pathname === '/api/v1/job/group-chat', route => route.fulfill({ json: {
-    messages: [{ ...session, id: 'group-chat-link-fixture', role: 'user', content: 'Group chat link fixture', timestamp: session.startedAt }],
-    runningSessions: [session],
-    nextCursor: '',
-    revision: 'group-chat-link-fixture',
-  } }))
+  const reply = {
+    ...session, id: 'group-chat-running-reply', role: 'assistant', state: 'streaming',
+    content: 'Group chat active reply', timestamp: session.startedAt, replying: true,
+  }
+  const otherSession = { ...session, jobId: 'another-job', sessionId: 'another-session', title: 'E2E Other Session' }
+  const otherReply = { ...reply, ...otherSession, id: 'other-reply', content: 'Other active reply' }
+  const recentMessages = Array.from({ length: 85 }, (_, index) => ({
+    ...session, id: `recent-${index}`, role: 'user', content: `Recent message ${index}`,
+    timestamp: session.startedAt + index + 1,
+  }))
+  await page.route(requestUrl => requestUrl.pathname === '/api/v1/job/group-chat', route => {
+    const requestedJobId = new URL(route.request().url()).searchParams.get('runningJobId')
+    return route.fulfill({ json: {
+      messages: requestedJobId === otherSession.jobId ? [otherReply] : [reply, ...recentMessages],
+      runningSessions: [session, otherSession],
+      nextCursor: '',
+      revision: 'group-chat-link-fixture',
+    } })
+  })
 
   await openAppWithAuth(page)
-  const url = new URL(`/?jobId=${session.jobId}&sessionId=${session.sessionId}`, page.url()).href
-  await expect(page.getByRole('link', { name: 'Open conversation' })).toHaveAttribute('href', url)
-  await page.getByTestId('running-chat-sessions').getByRole('button', { name: /E2E Group Session/ }).click()
-  await expect(page).toHaveURL(url)
-  await expect(page.getByText(e2ePagedHistoryLastAnswer, { exact: true })).toBeVisible()
-  await expect(page.getByTestId('agent-footer').locator('.workdir-label')).toHaveText('Main Agent')
+  const homeUrl = page.url()
+  const url = new URL(`/?jobId=${session.jobId}&sessionId=${session.sessionId}`, homeUrl).href
+  const runningSessions = page.getByTestId('running-chat-sessions')
+  const replyRow = page.getByRole('article').filter({ hasText: reply.content })
+  await expect(replyRow).toHaveCount(0)
+  await runningSessions.getByRole('button', { name: /E2E Group Session/ }).click()
+  await expect(page).toHaveURL(homeUrl)
+  await expect(replyRow).toBeInViewport()
+  await expect(replyRow).toBeFocused()
+  await expect(replyRow.getByRole('link', { name: 'Open conversation' })).toHaveAttribute('href', url)
 
-  await page.reload()
-  await expect(page).toHaveURL(url)
-  await expect(page.getByText(e2ePagedHistoryLastAnswer, { exact: true })).toBeVisible()
-  await page.getByRole('button', { name: 'Back to home' }).click()
+  const [conversation] = await Promise.all([
+    page.waitForEvent('popup'),
+    replyRow.getByRole('link', { name: 'Open conversation' }).click(),
+  ])
+  await expect(conversation).toHaveURL(url)
+  await expect(conversation.getByText(e2ePagedHistoryLastAnswer, { exact: true })).toBeVisible()
+  await expect(conversation.getByTestId('agent-footer').locator('.workdir-label')).toHaveText('Main Agent')
+
+  await conversation.reload()
+  await expect(conversation).toHaveURL(url)
+  await expect(conversation.getByText(e2ePagedHistoryLastAnswer, { exact: true })).toBeVisible()
+  await conversation.close()
   await expectAgentReady(page)
+
+  await runningSessions.getByRole('button', { name: 'View all' }).click()
+  const allSessions = page.getByRole('dialog', { name: 'Running conversations' })
+  await allSessions.getByRole('button', { name: otherSession.title }).click()
+  const otherReplyRow = page.getByRole('article').filter({ hasText: otherReply.content })
+  await expect(allSessions).toHaveCount(0)
+  await expect(page).toHaveURL(homeUrl)
+  await expect(otherReplyRow).toBeInViewport()
+  await expect(otherReplyRow).toBeFocused()
 
   const previousSessionId = 'e2e-previous-session'
   await page.route(requestUrl => requestUrl.pathname === `/api/v1/job/${session.jobId}`, async route => {

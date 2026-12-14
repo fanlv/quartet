@@ -100,9 +100,11 @@ struct GroupChatHomeView<HomeActions: View>: View {
     private struct History {
         let pages: [GroupChatPage]
         let rows: [GroupChatMessage]
+        let locatedReply: GroupChatMessage?
 
-        init(pages: [GroupChatPage] = []) {
+        init(pages: [GroupChatPage] = [], locatedReply: GroupChatMessage? = nil) {
             self.pages = pages
+            self.locatedReply = locatedReply
             var unique: [String: GroupChatMessage] = [:]
             var seenJobs: Set<String> = []
             for page in pages {
@@ -113,6 +115,7 @@ struct GroupChatHomeView<HomeActions: View>: View {
                 }
                 seenJobs.formUnion(page.messages.lazy.map(\.jobId))
             }
+            if let locatedReply { unique[locatedReply.id] = locatedReply }
             rows = unique.values.sorted { first, second in
                 if first.timestamp != second.timestamp { return first.timestamp < second.timestamp }
                 let firstIsUser = first.role == "user"
@@ -147,6 +150,7 @@ struct GroupChatHomeView<HomeActions: View>: View {
     private final class TimelineTracking {
         var refreshGeneration: UInt = 0
         var earlierGeneration: UInt = 0
+        var locateGeneration: UInt = 0
         var userIsScrolling = false
         var visibleIDs: [String] = []
     }
@@ -389,11 +393,15 @@ struct GroupChatHomeView<HomeActions: View>: View {
         }
         .onChange(of: loadContext) { _, context in
             if !context.active || !context.connected {
+                timelineTracking.locateGeneration &+= 1
                 cancelEarlierPage()
                 timelineTracking.userIsScrolling = false
             }
         }
-        .onDisappear { cancelEarlierPage() }
+        .onDisappear {
+            timelineTracking.locateGeneration &+= 1
+            cancelEarlierPage()
+        }
         .onChange(of: loadContext.generation) { _, _ in
             cancelEarlierPage()
             history = History()
@@ -537,7 +545,7 @@ struct GroupChatHomeView<HomeActions: View>: View {
             .overlay(alignment: .top) { earlierHistoryControl }
             .overlay(alignment: .bottom) {
                 let hasPending = livePages.first?.messages != history.pages.first?.messages
-                if !isFollowing, !timelineEdges.atBottom || hasPending {
+                if !isFollowing, !timelineEdges.atBottom || hasPending || history.locatedReply != nil {
                     ChatBackToBottomButton(
                         hasPending: hasPending,
                         accessibilityID: "group-chat-back-to-bottom"
@@ -1173,7 +1181,8 @@ struct GroupChatHomeView<HomeActions: View>: View {
 
         return Button {
             showsRunningSessions = false
-            Task { await openConversation(jobID: session.jobId, sessionID: session.sessionId) }
+            composerFocused = false
+            Task { await revealRunningReply(session) }
         } label: {
             HStack(spacing: preview ? 6 : 10) {
                 AgentAvatarView(name: agentName, url: session.agent.avatarUrl,
@@ -1210,8 +1219,43 @@ struct GroupChatHomeView<HomeActions: View>: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(isOpeningConversation)
         .accessibilityIdentifier("running-chat-session-\(session.sessionId)")
+    }
+
+    private func revealRunningReply(_ session: RunningChatSession) async {
+        let context = loadContext
+        guard context.active, model.can("job.read") else { return }
+        timelineTracking.locateGeneration &+= 1
+        let generation = timelineTracking.locateGeneration
+        func matches(_ row: GroupChatMessage) -> Bool {
+            row.jobId == session.jobId && row.sessionId == session.sessionId &&
+                row.role == "assistant" && row.state == "streaming"
+        }
+        func liveReply() -> GroupChatMessage? {
+            livePages.first { $0.messages.contains { $0.jobId == session.jobId } }?.messages.first(where: matches)
+        }
+        do {
+            var locatedReply: GroupChatMessage?
+            if liveReply() == nil {
+                let page = try await model.apiClient().groupChat(runningJobID: session.jobId)
+                guard !Task.isCancelled, loadContext == context, generation == timelineTracking.locateGeneration else { return }
+                locatedReply = page.messages.first(where: matches)
+            }
+            let latest = liveReply()
+            guard let row = latest ?? locatedReply else {
+                model.present(APIError(summary: "正在回复", detail: "当前没有可定位的回复。".localizedForApp))
+                return
+            }
+            cancelEarlierPage()
+            isFollowing = false
+            history = History(pages: livePages, locatedReply: latest == nil ? locatedReply : nil)
+            windowStart = WindowStart(id: row.id, earlierRows: groupChatPageRows - 1)
+            requestTimelineScroll(.row(row.id, .top))
+        } catch {
+            if !Task.isCancelled, loadContext == context, generation == timelineTracking.locateGeneration {
+                model.present(error)
+            }
+        }
     }
 
     private func statusLabel(_ state: String) -> String {
@@ -1249,6 +1293,7 @@ struct GroupChatHomeView<HomeActions: View>: View {
     }
 
     private func followLatest() {
+        timelineTracking.locateGeneration &+= 1
         cancelEarlierPage()
         if !isFollowing {
             followingRowCount = max(groupChatPageRows, history.rows.count - hiddenRows)
@@ -1334,7 +1379,7 @@ struct GroupChatHomeView<HomeActions: View>: View {
                     windowStart = WindowStart(id: first.id, earlierRows: groupChatPageRows)
                 }
                 if livePages.last?.nextCursor == before { livePages.append(page) }
-                history = History(pages: history.pages + [page])
+                history = History(pages: history.pages + [page], locatedReply: history.locatedReply)
                 if let anchor { requestTimelineScroll(.row(anchor, .top)) }
             } catch {
                 guard !Task.isCancelled, loadContext == context, generation == timelineTracking.earlierGeneration,

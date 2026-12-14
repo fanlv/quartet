@@ -27,7 +27,7 @@ import { GroupChatReply, type GroupMessage } from './GroupChatReply';
 import { HomeNavigation, type HomeNavigationProps } from './HomeNavigation';
 import { MessageItem } from './MessageItem';
 import { MessagePresetHistoryMenu } from './MessagePresetHistoryMenu';
-import { RunningChatSessions } from './RunningChatSessions';
+import { RunningChatSessions, type RunningChatSession } from './RunningChatSessions';
 import { SystemStatsRings } from './stats/SystemStatsRings';
 import { TaskListButton, TaskListDialog } from './TaskListDialog';
 import { TimelineBackToBottom } from './TimelineBackToBottom';
@@ -50,10 +50,13 @@ const post = (body: unknown): RequestInit => ({
   method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
 });
 
-function groupPage({ before, revision, signal }: { before?: string; revision?: string; signal?: AbortSignal }) {
+function groupPage({ before, revision, runningJobId, signal }: {
+  before?: string; revision?: string; runningJobId?: string; signal?: AbortSignal;
+}) {
   const params = new URLSearchParams();
   if (before) params.set('before', before);
   if (revision) params.set('revision', revision);
+  if (runningJobId) params.set('runningJobId', runningJobId);
   return requestJSON<GroupChatPage>(`/api/v1/job/group-chat?${params}`, { signal });
 }
 
@@ -101,7 +104,8 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
   const agentPickerId = useId();
   const {
     timeline, content, rows, visibleRows, head, hasEarlier, loadError, earlierFailure, loadingEarlier, showEarlierButton,
-    showBackToBottom, hasPendingUpdates, getServerNow, refresh, onScroll, follow, beginBrowsing, jumpToRow, loadEarlier,
+    showBackToBottom, hasPendingUpdates, getServerNow, refresh, onScroll, follow, beginBrowsing, jumpToRow,
+    jumpToRunningReply, loadEarlier,
   } = useGroupChatTimeline(active, canRead, groupPage);
 
   const agents = agentList?.agents ?? [];
@@ -278,6 +282,14 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
     else onOpenConversation(row.jobId, row.agentId, row.sessionId);
   }, [jumpToRow, onOpenConversation, rows]);
 
+  async function locateRunningReply(session: RunningChatSession) {
+    try {
+      if (await jumpToRunningReply(session) === false) setError(t('groupChat.runningSessions.replyUnavailable'));
+    } catch (err) {
+      setError(String(err));
+    }
+  }
+
   const messageRows = useMemo(() => visibleRows.map(row => {
     const assistant = row.role === MessageRoleEnum.ASSISTANT;
     const replyProvider = providerCatalog.find(item => providerID(item) === row.aiProviderId || item.type === row.aiProviderId);
@@ -361,7 +373,8 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
       />
       {canRead && (
         <ServerClockProvider getServerNow={getServerNow}>
-          <RunningChatSessions sessions={head?.runningSessions ?? []} stale={!!loadError} onOpen={onOpenConversation} />
+          <RunningChatSessions sessions={head?.runningSessions ?? []} stale={!!loadError}
+            onLocate={session => void locateRunningReply(session)} />
         </ServerClockProvider>
       )}
       <div className={`chatbot-main group-chat-content${showWelcome ? ' is-empty' : ''}`}>

@@ -44,111 +44,6 @@ private enum MessagePresetPicker: String, Identifiable {
     var id: String { rawValue }
 }
 
-/// 配置范围弹窗的一行。颜色与首页Agent选择器使用同一套Agent标识规则。
-private struct MessagePresetScopeChoice: Identifiable {
-    let id: String
-    let title: String
-    let detail: String?
-    let tint: Color
-}
-
-/// 配置范围与首页“选择Agent”保持同一套标题、容器、行高、标识和选中态。
-private struct MessagePresetScopePickerSheet: View {
-    @Environment(\.dismiss) private var dismiss
-
-    let choices: [MessagePresetScopeChoice]
-    let selectedID: String
-    let onSelect: (String) -> Void
-
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                LazyVStack(spacing: 0) {
-                    ForEach(Array(choices.enumerated()), id: \.element.id) { index, choice in
-                        if index > 0 {
-                            Divider()
-                                .overlay(QuartetTheme.divider)
-                                .padding(.leading, 62)
-                        }
-                        choiceRow(choice)
-                    }
-                }
-                .background(QuartetTheme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .stroke(QuartetTheme.divider.opacity(0.8), lineWidth: 1)
-                }
-                .padding(.horizontal, 20)
-                .padding(.top, 8)
-                .padding(.bottom, 20)
-            }
-            .background(QuartetTheme.canvas)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .principal) {
-                    Text("配置范围".localizedForApp)
-                        .font(.quartet(.regular, weight: .semibold))
-                        .foregroundStyle(QuartetTheme.primaryText)
-                        .accessibilityAddTraits(.isHeader)
-                }
-            }
-        }
-    }
-
-    private func choiceRow(_ choice: MessagePresetScopeChoice) -> some View {
-        let selected = choice.id == selectedID
-        let detail = choice.detail?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-
-        return Button {
-            onSelect(choice.id)
-            dismiss()
-        } label: {
-            HStack(spacing: 12) {
-                Circle()
-                    .fill(choice.tint.opacity(0.11))
-                    .frame(width: 38, height: 38)
-                    .overlay {
-                        Circle()
-                            .fill(choice.tint)
-                            .frame(width: 10, height: 10)
-                    }
-                    .accessibilityHidden(true)
-
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(choice.title.localizedForApp)
-                        .font(.quartet(.regular, weight: .semibold))
-                        .foregroundStyle(QuartetTheme.primaryText)
-                        .lineLimit(1)
-                    if !detail.isEmpty {
-                        Text(detail.localizedForApp)
-                            .font(.quartet(.detail))
-                            .foregroundStyle(QuartetTheme.secondaryText)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                    }
-                }
-
-                Spacer(minLength: 8)
-
-                if selected {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.quartet(.regular, weight: .semibold))
-                        .foregroundStyle(QuartetTheme.accent)
-                        .accessibilityHidden(true)
-                }
-            }
-            .padding(.horizontal, 13)
-            .frame(minHeight: 64)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel([choice.title.localizedForApp, detail.localizedForApp].filter { !$0.isEmpty }.joined(separator: "，"))
-        .accessibilityValue(selected ? "已选择".localizedForApp : "")
-        .accessibilityHint("选择此配置范围并关闭弹窗".localizedForApp)
-        .accessibilityIdentifier("message-preset-scope-\(choice.id)")
-    }
-}
-
 /// 与 Web 端“预置消息”设置一致：维护全部项目或单个项目可复用的消息文本，
 /// 并处理Agent删除后残留的未绑定配置。
 @MainActor
@@ -189,6 +84,10 @@ struct MessagePresetSettingsView: View {
         }
     }
 
+    private var canEditPresets: Bool {
+        canWriteScope && !isLoading && !isSaving && loadError.isEmpty
+    }
+
     private var isOrphanScope: Bool {
         if case .orphan = activeScope { return true }
         return false
@@ -203,7 +102,7 @@ struct MessagePresetSettingsView: View {
         Group {
             if isLoading && rows.isEmpty && scopeKey.isEmpty {
                 AIProviderSettingsLoadingView(title: "正在加载预置消息…")
-            } else if scopeChoices.isEmpty {
+            } else if scopeKey.isEmpty {
                 emptyState
             } else {
                 editor
@@ -247,7 +146,7 @@ struct MessagePresetSettingsView: View {
     private var emptyState: some View {
         ScrollView {
             AIProviderSettingsCard("预置消息", systemImage: "text.bubble") {
-                aiProviderSettingsHint("维护全部项目或指定项目可复用的消息文本。选择后只填入输入框，不会自动发送。")
+                aiProviderSettingsHint("保存常用消息，在对话中选用后填入输入框，可编辑后发送。")
                 aiProviderSettingsHint(canReadGlobal || canReadAgent
                     ? "当前还没有可配置的项目，请先在 Web 端创建Agent。"
                     : "当前账号没有 config.read 或 message-presets.read 权限，无法查看预置消息。")
@@ -279,7 +178,7 @@ struct MessagePresetSettingsView: View {
                     AIProviderSettingsCard {
                         aiProviderSettingsHint("正在加载预置消息…")
                     }
-                } else {
+                } else if loadError.isEmpty {
                     presetList
                 }
             }
@@ -288,12 +187,12 @@ struct MessagePresetSettingsView: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if canWriteScope {
+            if canWriteScope && !isLoading && loadError.isEmpty && (!rows.isEmpty || isDirty) {
                 AIProviderSettingsSaveBar(
                     title: "保存预置消息",
                     savingTitle: "正在保存…",
                     isSaving: isSaving,
-                    isEnabled: isDirty && !isLoading,
+                    isEnabled: isDirty,
                     message: message,
                     identifier: "message-preset-save",
                     action: { save() }
@@ -309,13 +208,14 @@ struct MessagePresetSettingsView: View {
     }
 
     private var scopeCard: some View {
-        AIProviderSettingsCard("预置消息", systemImage: "text.bubble") {
-            aiProviderSettingsHint("维护全部项目或指定项目可复用的消息文本。选择后只填入输入框，不会自动发送。")
+        AIProviderSettingsCard {
+            aiProviderSettingsHint("保存常用消息，在对话中选用后填入输入框，可编辑后发送。")
             AIProviderSettingsSelectionRow(
                 title: "配置范围",
                 value: activeScopeTitle,
                 identifier: "message-preset-scope-picker"
             ) { picker = .scope }
+            .disabled(isSaving)
             if !activeScopeWorkdir.isEmpty {
                 AIProviderSettingsMonoRow(label: "工作目录", value: activeScopeWorkdir)
             }
@@ -382,38 +282,52 @@ struct MessagePresetSettingsView: View {
     private var presetList: some View {
         if rows.isEmpty {
             AIProviderSettingsCard {
-                aiProviderSettingsHint("当前范围暂无预置消息")
+                VStack(spacing: 12) {
+                    Text("当前范围暂无预置消息".localizedForApp)
+                        .font(.quartet(.control, weight: .semibold))
+                        .foregroundStyle(QuartetTheme.primaryText)
+                        .multilineTextAlignment(.center)
+                    if canWriteScope {
+                        addPresetButton(prominent: true)
+                    }
+                }
+                .frame(maxWidth: .infinity)
             }
         } else {
             ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                 presetCard(row, index: index)
             }
-        }
-        if canWriteScope {
-            AIProviderSettingsCard {
-                Button {
-                    quartetDismissKeyboard()
-                    addRow()
-                } label: {
-                    Label("添加预置消息", systemImage: "plus")
-                        .font(.quartet(.control, weight: .semibold))
-                        .foregroundStyle(QuartetTheme.accent)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 46)
-                        .background(
-                            QuartetTheme.accent.opacity(0.1),
-                            in: RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        )
+            if canWriteScope {
+                AIProviderSettingsCard {
+                    addPresetButton(prominent: false)
+                    aiProviderSettingsHint(rows.count >= Self.maxPresetsPerScope
+                        ? "已达到 100 条上限，先删除一些条目再添加。"
+                        : "名称最多 80 个字符，正文最多 32 KB，单个范围最多 100 条。")
                 }
-                .buttonStyle(.plain)
-                .disabled(rows.count >= Self.maxPresetsPerScope)
-                .opacity(rows.count >= Self.maxPresetsPerScope ? 0.45 : 1)
-                .accessibilityIdentifier("message-preset-add")
-                aiProviderSettingsHint(rows.count >= Self.maxPresetsPerScope
-                    ? "已达到 100 条上限，先删除一些条目再添加。"
-                    : "名称最多 80 个字符，正文最多 32 KB，单个范围最多 100 条。")
             }
         }
+    }
+
+    private func addPresetButton(prominent: Bool) -> some View {
+        let disabled = !canEditPresets || rows.count >= Self.maxPresetsPerScope
+        return Button {
+            quartetDismissKeyboard()
+            addRow()
+        } label: {
+            Label("添加预置消息", systemImage: "plus")
+                .font(.quartet(.control, weight: .semibold))
+                .foregroundStyle(prominent ? QuartetTheme.onAccent : QuartetTheme.accent)
+                .padding(.vertical, 8)
+                .frame(maxWidth: .infinity, minHeight: 46)
+                .background(
+                    prominent ? QuartetTheme.accent : QuartetTheme.accent.opacity(0.1),
+                    in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                )
+        }
+        .buttonStyle(.plain)
+        .disabled(disabled)
+        .opacity(disabled ? 0.45 : 1)
+        .accessibilityIdentifier("message-preset-add")
     }
 
     private func presetCard(_ row: MessagePresetRow, index: Int) -> some View {
@@ -449,7 +363,7 @@ struct MessagePresetSettingsView: View {
             TextField("名称（选填，最多 80 个字符）", text: binding.name)
                 .font(.quartet(.control))
                 .autocorrectionDisabled()
-                .disabled(!canWriteScope)
+                .disabled(!canEditPresets)
                 .quartetSettingsField()
                 .accessibilityIdentifier("message-preset-name-field")
             contentEditor(binding.content)
@@ -497,7 +411,7 @@ struct MessagePresetSettingsView: View {
             TextEditor(text: text)
                 .font(.quartet(.control))
                 .scrollContentBackground(.hidden)
-                .disabled(!canWriteScope)
+                .disabled(!canEditPresets)
                 .padding(10)
                 .frame(minHeight: 120)
         }
@@ -512,10 +426,11 @@ struct MessagePresetSettingsView: View {
     private func pickerSheet(_ picker: MessagePresetPicker) -> some View {
         switch picker {
         case .scope:
-            MessagePresetScopePickerSheet(
-                choices: scopeChoices,
-                selectedID: scopeKey,
-                onSelect: requestScope
+            QuartetChoiceSheet(
+                title: "配置范围",
+                sections: scopeSections,
+                selection: Binding(get: { scopeKey }, set: requestScope),
+                accessibilityPrefix: "message-preset-scope"
             )
             .presentationDetents([.medium, .large])
             .quartetSheetStyle()
@@ -523,7 +438,7 @@ struct MessagePresetSettingsView: View {
             QuartetChoiceSheet(
                 title: "重新绑定到项目",
                 choices: rebindTargets.map { agent in
-                    QuartetChoice(id: agent.id, title: agent.displayName, detail: agent.workdir)
+                    QuartetChoice(id: agent.id, title: agent.displayName, detail: agent.workdir, detailTruncationMode: .middle)
                 },
                 selection: Binding(get: { "" }, set: { rebind(to: $0) }),
                 accessibilityPrefix: "message-preset-rebind-target"
@@ -542,38 +457,36 @@ struct MessagePresetSettingsView: View {
 
     // MARK: - 配置范围
 
-    private var scopeChoices: [MessagePresetScopeChoice] {
-        var choices: [MessagePresetScopeChoice] = []
+    private var scopeSections: [QuartetChoiceSheet.Section] {
+        var sections: [QuartetChoiceSheet.Section] = []
         if canReadGlobal {
-            choices.append(MessagePresetScopeChoice(
-                id: MessagePresetScope.global.key,
-                title: "全部项目",
-                detail: "所有项目都能用到的预置消息",
-                tint: QuartetTheme.accent
-            ))
+            sections.append(.init(title: nil, choices: [
+                QuartetChoice(id: MessagePresetScope.global.key, title: "全部项目"),
+            ]))
         }
-        if canReadAgent {
-            for agent in model.agents {
-                choices.append(MessagePresetScopeChoice(
+        if canReadAgent && !model.agents.isEmpty {
+            sections.append(.init(title: "项目", choices: model.agents.map { agent in
+                QuartetChoice(
                     id: MessagePresetScope.agent(agent.id).key,
                     title: agent.displayName,
                     detail: agent.workdir,
+                    detailTruncationMode: .middle,
                     tint: QuartetTheme.agentTint(agent)
-                ))
-            }
+                )
+            }))
         }
-        if canReadGlobal {
-            for orphan in orphans {
-                let id = orphan.config.agentId ?? ""
-                choices.append(MessagePresetScopeChoice(
-                    id: MessagePresetScope.orphan(id).key,
-                    title: orphanTitle(orphan),
+        if canReadGlobal && !orphans.isEmpty {
+            sections.append(.init(title: "未绑定配置", choices: orphans.map { orphan in
+                QuartetChoice(
+                    id: MessagePresetScope.orphan(orphan.config.agentId ?? "").key,
+                    title: orphanName(orphan),
                     detail: orphan.config.agentWorkdir,
+                    detailTruncationMode: .middle,
                     tint: QuartetTheme.warning
-                ))
-            }
+                )
+            }))
         }
-        return choices
+        return sections
     }
 
     private var rebindTargets: [AgentSummary] {
@@ -590,7 +503,7 @@ struct MessagePresetSettingsView: View {
             return model.agents.first { $0.id == id }?.displayName ?? id
         case .orphan:
             guard let activeOrphan else { return scopeKey }
-            return orphanTitle(activeOrphan)
+            return AppLanguage.localizedFormat("未绑定：%@", orphanName(activeOrphan))
         }
     }
 
@@ -612,10 +525,10 @@ struct MessagePresetSettingsView: View {
         return "当前账号没有 message-presets.write 权限，只能查看这个项目的预置消息。"
     }
 
-    private func orphanTitle(_ orphan: OrphanMessagePreset) -> String {
+    private func orphanName(_ orphan: OrphanMessagePreset) -> String {
         let id = orphan.config.agentId ?? ""
         let title = orphan.config.agentTitle?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return AppLanguage.localizedFormat("未绑定：%@", title.isEmpty ? id : title)
+        return title.isEmpty ? id : title
     }
 
     private func defaultScopeKey() -> String {
@@ -718,7 +631,7 @@ struct MessagePresetSettingsView: View {
     }
 
     private func save() {
-        guard canWriteScope else { return }
+        guard canEditPresets && isDirty else { return }
         // 范围和修订都在进 Task 前取好：保存过程中用户切换范围时，不能把两个范围的状态混起来。
         let scope = activeScope
         let savedRevision = revision
@@ -821,7 +734,7 @@ struct MessagePresetSettingsView: View {
     // MARK: - 条目编辑
 
     private func addRow() {
-        guard canWriteScope, rows.count < Self.maxPresetsPerScope else { return }
+        guard canEditPresets, rows.count < Self.maxPresetsPerScope else { return }
         rows.append(MessagePresetRow(presetID: "preset-\(UUID().uuidString)", name: "", content: ""))
         isDirty = true
         message = nil

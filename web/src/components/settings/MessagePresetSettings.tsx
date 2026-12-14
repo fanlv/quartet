@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAuthPrincipal } from '../../auth';
 import {
@@ -21,6 +21,10 @@ function newPreset(): MessagePreset {
 }
 function cloneMessages(items: MessagePreset[]) { return items.map((item) => ({ ...item })); }
 
+function ProjectOption({ value, name, workdir }: { value: string; name: string; workdir?: string }) {
+  return <option value={value} data-workdir={workdir || undefined} aria-label={workdir ? `${name}, ${workdir}` : undefined}>{name}</option>;
+}
+
 export function MessagePresetSettings({ onDirtyChange }: Props) {
   const { t } = useTranslation();
   const principal = useAuthPrincipal();
@@ -32,21 +36,32 @@ export function MessagePresetSettings({ onDirtyChange }: Props) {
   const [orphans, setOrphans] = useState<OrphanMessagePreset[]>([]);
   const orphansRef = useRef<OrphanMessagePreset[]>([]);
   const scopeLoadSequence = useRef(0);
+  const newPresetToFocus = useRef<string | null>(null);
+  const scopeSelectId = useId();
+  const scopeWorkdirId = useId();
   const [orphanErrors, setOrphanErrors] = useState<MessagePresetLoadError[]>([]);
   const [scope, setScope] = useState<Scope>(() => canReadGlobal ? { type: 'global' } : { type: 'agent', id: '' });
   const [revision, setRevision] = useState('missing');
   const [messages, setMessages] = useState<MessagePreset[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadingAgents, setLoadingAgents] = useState(canReadAgent);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [notice, setNotice] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
 
   const canWriteScope = scope.type === 'global' ? canWriteGlobal : scope.type === 'agent' ? canWriteAgent : false;
   const selectedOrphan = scope.type === 'orphan' ? orphans.find((item) => item.config.agentId === scope.id) : undefined;
+  const selectedAgent = scope.type === 'agent' ? agents.find((agent) => agent.id === scope.id) : undefined;
+  const workdir = selectedAgent?.workdir || selectedOrphan?.config.agentWorkdir;
+  const firstAgentId = agents[0]?.id || '';
+  const scopeValue = scope.type === 'global' ? 'global' : scope.id ? `${scope.type}:${scope.id}` : '';
+  const canEdit = Boolean(scopeValue) && canWriteScope && !loading && !saving && !loadError;
 
   const loadScope = useCallback(async (nextScope: Scope) => {
     const request = ++scopeLoadSequence.current;
     setLoading(true);
+    setLoadError(null);
     try {
       if (nextScope.type === 'orphan') {
         const item = orphansRef.current.find((candidate) => candidate.config.agentId === nextScope.id);
@@ -67,7 +82,7 @@ export function MessagePresetSettings({ onDirtyChange }: Props) {
     } catch (error) {
       if (request !== scopeLoadSequence.current) return;
       setMessages([]);
-      setNotice({ kind: 'error', text: error instanceof Error ? error.message : String(error) });
+      setLoadError(error instanceof Error ? error.message : String(error));
       setDirty(false);
     } finally {
       if (request === scopeLoadSequence.current) setLoading(false);
@@ -80,7 +95,7 @@ export function MessagePresetSettings({ onDirtyChange }: Props) {
       if (!response.ok) throw new Error(await responseError(response));
       const body = await response.json();
       setAgents(body.agents || []);
-    }));
+    }).finally(() => setLoadingAgents(false)));
     if (canReadGlobal) requests.push(fetch('/api/v1/config/message-presets/orphans', { cache: 'no-store' }).then(async (response) => {
       if (!response.ok) throw new Error(await responseError(response));
       const body = await response.json() as { configs?: OrphanMessagePreset[]; errors?: MessagePresetLoadError[] };
@@ -95,11 +110,11 @@ export function MessagePresetSettings({ onDirtyChange }: Props) {
   useEffect(() => { void loadMetadata(); }, [loadMetadata]);
   useEffect(() => {
     if (scope.type === 'global' && !canReadGlobal) {
-      setScope({ type: 'agent', id: agents[0]?.id || '' });
+      setScope({ type: 'agent', id: firstAgentId });
       return;
     }
-    if (scope.type === 'agent' && !scope.id && agents.length > 0) {
-      setScope({ type: 'agent', id: agents[0].id });
+    if (scope.type === 'agent' && !scope.id && firstAgentId) {
+      setScope({ type: 'agent', id: firstAgentId });
       return;
     }
     if (scope.type === 'agent' && !scope.id) {
@@ -107,7 +122,7 @@ export function MessagePresetSettings({ onDirtyChange }: Props) {
       return;
     }
     void loadScope(scope);
-  }, [canReadGlobal, loadScope, scope, agents]);
+  }, [canReadGlobal, firstAgentId, loadScope, scope]);
   useEffect(() => { onDirtyChange?.(dirty); }, [dirty, onDirtyChange]);
   useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
   useEffect(() => {
@@ -116,18 +131,24 @@ export function MessagePresetSettings({ onDirtyChange }: Props) {
     return () => window.removeEventListener('beforeunload', beforeUnload);
   }, [dirty]);
 
-  const scopeValue = scope.type === 'global' ? 'global' : `${scope.type}:${scope.id}`;
   const chooseScope = (value: string) => {
+    if (!value || value === scopeValue || saving) return;
     if (dirty && !window.confirm(t('settings.messagePresets.discardConfirm'))) return;
+    setLoading(true);
     setNotice(null);
     if (value === 'global') setScope({ type: 'global' });
     else if (value.startsWith('agent:')) setScope({ type: 'agent', id: value.slice('agent:'.length) });
     else setScope({ type: 'orphan', id: value.slice('orphan:'.length) });
   };
   const changeMessages = (next: MessagePreset[]) => { setMessages(next); setDirty(true); setNotice(null); };
+  const addPreset = () => {
+    const preset = newPreset();
+    newPresetToFocus.current = preset.id;
+    changeMessages([...messages, preset]);
+  };
 
   const save = async () => {
-    if (!canWriteScope || scope.type === 'orphan') return;
+    if (!canEdit || !dirty || scope.type === 'orphan') return;
     setSaving(true); setNotice(null);
     try {
       const url = scope.type === 'global' ? '/api/v1/config/message-presets/global' : `/api/v1/config/message-presets/agents/${encodeURIComponent(scope.id)}`;
@@ -149,7 +170,9 @@ export function MessagePresetSettings({ onDirtyChange }: Props) {
       const id = selectedOrphan.config.agentId || '';
       const response = await fetch(`/api/v1/config/message-presets/orphans/${encodeURIComponent(id)}?revision=${encodeURIComponent(selectedOrphan.revision)}`, { method: 'DELETE' });
       if (!response.ok) throw new Error(await responseError(response));
-      await loadMetadata(); setScope(canReadGlobal ? { type: 'global' } : { type: 'agent', id: agents[0]?.id || '' });
+      await loadMetadata();
+      setLoading(true);
+      setScope(canReadGlobal ? { type: 'global' } : { type: 'agent', id: firstAgentId });
       setNotice({ kind: 'success', text: t('settings.messagePresets.deleted') });
     } catch (error) { setNotice({ kind: 'error', text: error instanceof Error ? error.message : String(error) }); }
     finally { setSaving(false); }
@@ -167,7 +190,9 @@ export function MessagePresetSettings({ onDirtyChange }: Props) {
       const response = await fetch(`/api/v1/config/message-presets/orphans/${encodeURIComponent(sourceID)}/rebind`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ revision: selectedOrphan.revision, targetAgentId }) });
       if (!response.ok) throw new Error(await responseError(response));
       await dispatchMessagePresetsChanged(principal?.user.id, targetAgentId);
-      await loadMetadata(); setScope({ type: 'agent', id: targetAgentId });
+      await loadMetadata();
+      setLoading(true);
+      setScope({ type: 'agent', id: targetAgentId });
       setNotice({ kind: 'success', text: t('settings.messagePresets.rebound') });
     } catch (error) { setNotice({ kind: 'error', text: error instanceof Error ? error.message : String(error) }); }
     finally { setSaving(false); }
@@ -175,29 +200,160 @@ export function MessagePresetSettings({ onDirtyChange }: Props) {
 
   const availableRebindTargets = useMemo(() => agents.filter((agent) => !orphans.some((item) => item.config.agentId === agent.id)), [orphans, agents]);
 
-  return <div className="preset-settings" data-testid="message-preset-settings">
-    <div className="preset-settings-header"><div><h3>{t('settings.messagePresets.title')}</h3><p>{t('settings.messagePresets.description')}</p></div>
-      <select className="settings-input" value={scopeValue} disabled={saving} onChange={(event) => chooseScope(event.target.value)} aria-label={t('settings.messagePresets.scope')}>
-        {canReadGlobal && <option value="global">{t('settings.messagePresets.global')}</option>}
-        {canReadAgent && agents.map((agent) => <option key={agent.id} value={`agent:${agent.id}`}>{agent.title || agent.id} — {agent.workdir}</option>)}
-        {canReadGlobal && orphans.map((item) => <option key={item.config.agentId} value={`orphan:${item.config.agentId}`}>{t('settings.messagePresets.orphanLabel', { name: item.config.agentTitle || item.config.agentId })}</option>)}
-      </select>
+  const movePreset = (index: number, offset: number) => {
+    const target = index + offset;
+    const next = [...messages];
+    [next[index], next[target]] = [next[target], next[index]];
+    changeMessages(next);
+  };
+  const updatePreset = (index: number, fields: Partial<Pick<MessagePreset, 'name' | 'content'>>) => {
+    changeMessages(messages.map((item, i) => i === index ? { ...item, ...fields } : item));
+  };
+
+  const busy = loading || (!scopeValue && canReadAgent && loadingAgents);
+  const empty = messages.length === 0;
+  const showFooter = canWriteScope && Boolean(scopeValue) && !busy && !loadError && (!empty || dirty);
+  const feedback = notice && (
+    <div className={`settings-message ${notice.kind}`} role={notice.kind === 'error' ? 'alert' : 'status'}>{notice.text}</div>
+  );
+
+  return (
+    <div className="preset-settings" data-testid="message-preset-settings">
+      <header className="preset-settings-header">
+        <div className="preset-settings-intro">
+          <h3>{t('settings.messagePresets.title')}</h3>
+          <p>{t('settings.messagePresets.description')}</p>
+        </div>
+        <div className="preset-scope">
+          <label className="settings-label" htmlFor={scopeSelectId}>{t('settings.messagePresets.scope')}</label>
+          <select
+            id={scopeSelectId}
+            className="settings-input preset-select"
+            value={scopeValue}
+            disabled={saving || !scopeValue}
+            onChange={(event) => chooseScope(event.target.value)}
+            aria-describedby={workdir ? scopeWorkdirId : undefined}
+          >
+            {!scopeValue && <option value="">{busy ? t('common.loading') : t('settings.messagePresets.noProjects')}</option>}
+            {canReadGlobal && <option value="global">{t('settings.messagePresets.global')}</option>}
+            {canReadAgent && agents.length > 0 && (
+              <optgroup label={t('settings.messagePresets.projects')}>
+                {agents.map((agent) => <ProjectOption key={agent.id} value={`agent:${agent.id}`} name={agent.title || agent.id} workdir={agent.workdir} />)}
+              </optgroup>
+            )}
+            {canReadGlobal && orphans.length > 0 && (
+              <optgroup label={t('settings.messagePresets.unbound')}>
+                {orphans.map(({ config }) => (
+                  <ProjectOption
+                    key={config.agentId}
+                    value={`orphan:${config.agentId}`}
+                    name={t('settings.messagePresets.orphanLabel', { name: config.agentTitle || config.agentId })}
+                    workdir={config.agentWorkdir}
+                  />
+                ))}
+              </optgroup>
+            )}
+          </select>
+          {workdir && <div id={scopeWorkdirId} className="preset-scope-workdir">{workdir}</div>}
+        </div>
+      </header>
+
+      {orphanErrors.map((error) => <div key={`${error.file}:${error.error}`} className="settings-message error" role="alert">{error.file}: {error.error}</div>)}
+      {!showFooter && feedback}
+      {selectedOrphan && (
+        <div className="preset-orphan-actions">
+          <strong>{t('settings.messagePresets.unbound')}</strong>
+          {canWriteGlobal && (
+            <div className="preset-orphan-controls">
+              {canWriteAgent && (
+                <select
+                  className="settings-input preset-select"
+                  aria-label={t('settings.messagePresets.rebind')}
+                  value=""
+                  onChange={(event) => void rebindOrphan(event.target.value)}
+                  disabled={saving || availableRebindTargets.length === 0}
+                >
+                  <option value="" disabled>
+                    {availableRebindTargets.length > 0 ? t('settings.messagePresets.rebind') : t('settings.messagePresets.noRebindTargets')}
+                  </option>
+                  {availableRebindTargets.map((agent) => <ProjectOption key={agent.id} value={agent.id} name={agent.title || agent.id} workdir={agent.workdir} />)}
+                </select>
+              )}
+              <button type="button" className="settings-btn settings-btn-danger" onClick={() => void deleteOrphan()} disabled={saving}>
+                {t('common.delete')}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {busy && <div className="preset-empty" role="status">{t('common.loading')}</div>}
+      {!busy && loadError && <div className="settings-message error" role="alert">{loadError}</div>}
+      {!busy && !loadError && scopeValue && empty && (
+        <div className="preset-empty">
+          <strong>{t('settings.messagePresets.empty')}</strong>
+          {canWriteScope && (
+            <button type="button" className="settings-btn settings-btn-primary" onClick={addPreset} disabled={!canEdit}>
+              <span aria-hidden="true">+</span>{t('settings.messagePresets.add')}
+            </button>
+          )}
+        </div>
+      )}
+      {!busy && !loadError && !empty && (
+        <div className="preset-list">
+          {messages.map((item, index) => (
+            <div className="preset-row" key={item.id}>
+              <input
+                ref={(input) => {
+                  if (input && item.id === newPresetToFocus.current) {
+                    newPresetToFocus.current = null;
+                    input.focus();
+                  }
+                }}
+                className="settings-input"
+                aria-label={t('settings.messagePresets.namePlaceholder')}
+                value={item.name || ''}
+                readOnly={!canWriteScope}
+                disabled={saving}
+                placeholder={t('settings.messagePresets.namePlaceholder')}
+                onChange={(event) => updatePreset(index, { name: event.target.value })}
+              />
+              <textarea
+                className="settings-input"
+                aria-label={t('settings.messagePresets.contentPlaceholder')}
+                value={item.content}
+                readOnly={!canWriteScope}
+                disabled={saving}
+                rows={4}
+                placeholder={t('settings.messagePresets.contentPlaceholder')}
+                onChange={(event) => updatePreset(index, { content: event.target.value })}
+              />
+              {canWriteScope && (
+                <div className="preset-row-actions">
+                  <button type="button" className="settings-btn preset-order-button" aria-label={t('settings.agent.moveUp')} disabled={saving || index === 0} onClick={() => movePreset(index, -1)}>↑</button>
+                  <button type="button" className="settings-btn preset-order-button" aria-label={t('settings.agent.moveDown')} disabled={saving || index === messages.length - 1} onClick={() => movePreset(index, 1)}>↓</button>
+                  <button type="button" className="settings-btn settings-btn-danger" onClick={() => changeMessages(messages.filter((_, i) => i !== index))} disabled={saving}>{t('common.delete')}</button>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+      {showFooter && (
+        <footer className="preset-footer">
+          {feedback}
+          <div className="preset-footer-buttons">
+            {!empty && (
+              <button type="button" className="settings-btn" onClick={addPreset} disabled={!canEdit}>
+                <span aria-hidden="true">+</span>{t('settings.messagePresets.add')}
+              </button>
+            )}
+            <button type="button" className="settings-btn settings-btn-primary" onClick={() => void save()} disabled={!canEdit || !dirty}>
+              {saving ? t('common.saving') : t('common.save')}
+            </button>
+          </div>
+        </footer>
+      )}
     </div>
-    {orphanErrors.map((error) => <div key={`${error.file}:${error.error}`} className="settings-message error" role="alert">{error.file}: {error.error}</div>)}
-    {notice && <div className={`settings-message ${notice.kind}`} role={notice.kind === 'error' ? 'alert' : 'status'}>{notice.text}</div>}
-    {scope.type === 'orphan' && selectedOrphan && <div className="preset-orphan-actions"><div><strong>{selectedOrphan.config.agentTitle || selectedOrphan.config.agentId}</strong><span>{selectedOrphan.config.agentWorkdir}</span></div>
-      {canWriteGlobal && canWriteAgent && <select className="settings-input" aria-label={t('settings.messagePresets.rebind')} defaultValue="" onChange={(event) => { if (event.target.value) void rebindOrphan(event.target.value); }} disabled={saving}><option value="">{t('settings.messagePresets.rebind')}</option>{availableRebindTargets.map((agent) => <option key={agent.id} value={agent.id}>{agent.title} — {agent.workdir}</option>)}</select>}
-      {canWriteGlobal && <button type="button" className="settings-btn settings-btn-danger" onClick={() => void deleteOrphan()} disabled={saving}>{t('common.delete')}</button>}
-    </div>}
-    {loading ? <div className="preset-empty">{t('common.loading')}</div> : <div className="preset-list">
-      {messages.length === 0 && <div className="preset-empty">{t('settings.messagePresets.empty')}</div>}
-      {messages.map((item, index) => <div className="preset-row" key={item.id}><div className="preset-order">
-        <button type="button" className="settings-btn" aria-label={t('settings.agent.moveUp')} disabled={!canWriteScope || index === 0} onClick={() => { const next = [...messages]; [next[index - 1], next[index]] = [next[index], next[index - 1]]; changeMessages(next); }}>↑</button>
-        <button type="button" className="settings-btn" aria-label={t('settings.agent.moveDown')} disabled={!canWriteScope || index === messages.length - 1} onClick={() => { const next = [...messages]; [next[index], next[index + 1]] = [next[index + 1], next[index]]; changeMessages(next); }}>↓</button>
-      </div><div className="preset-fields"><input className="settings-input" aria-label={t('settings.messagePresets.namePlaceholder')} value={item.name || ''} disabled={!canWriteScope} placeholder={t('settings.messagePresets.namePlaceholder')} onChange={(event) => changeMessages(messages.map((candidate, i) => i === index ? { ...candidate, name: event.target.value } : candidate))}/>
-        <textarea className="settings-input" aria-label={t('settings.messagePresets.contentPlaceholder')} value={item.content} disabled={!canWriteScope} rows={4} placeholder={t('settings.messagePresets.contentPlaceholder')} onChange={(event) => changeMessages(messages.map((candidate, i) => i === index ? { ...candidate, content: event.target.value } : candidate))}/></div>
-        {canWriteScope && <button type="button" className="settings-btn settings-btn-danger" onClick={() => changeMessages(messages.filter((_, i) => i !== index))}>{t('common.delete')}</button>}</div>)}
-    </div>}
-    {scope.type !== 'orphan' && canWriteScope && <div className="preset-footer"><button type="button" className="settings-btn" onClick={() => changeMessages([...messages, newPreset()])}>{t('settings.messagePresets.add')}</button><button type="button" className="settings-btn settings-btn-primary" onClick={() => void save()} disabled={saving || !dirty}>{saving ? t('common.saving') : t('common.save')}</button></div>}
-  </div>;
+  );
 }
