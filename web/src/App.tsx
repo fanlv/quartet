@@ -1005,8 +1005,10 @@ function AgentApp() {
         <div className="app-main">
           <HomeNavigation
             activeView={agentView}
-            agentId={agentView === 'graph' ? undefined : currentAgent?.id}
             workdir={agentView === 'graph' ? undefined : currentAgent?.workdir}
+            terminalTarget={agentView !== 'graph' && currentAgent
+              ? { agentId: currentAgent.id, workdir: currentAgent.workdir || undefined }
+              : undefined}
             onBack={() => handleChangeAgentView()}
             backLabel={agentView === 'stats' && showChat && currentJobId ? t('chat.headerActions.backToChat') : undefined}
             {...navigation}

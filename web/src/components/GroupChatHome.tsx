@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useAuthPrincipal } from '../auth';
 import { fetchAIProviderList } from '../api/aiProviders';
 import { ServerClockProvider } from '../contexts/ServerClock';
+import { useAttachmentDrop } from '../hooks/useAttachmentDrop';
 import { useFileMention } from '../hooks/useFileMention';
 import { groupChatRowID, useGroupChatTimeline, type GroupChatPage } from '../hooks/useGroupChatTimeline';
 import { useIsMobile } from '../hooks/useIsMobile';
@@ -88,6 +89,10 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
   const [agentPicker, setAgentPicker] = useState<{ mentionEnd?: number }>();
   const [error, setError] = useState('');
   const [sending, setSending] = useState(false);
+  const { isDraggingAttachment, attachmentDropHandlers } = useAttachmentDrop(
+    attachments.addAttachments,
+    !active || !canExecute || sending,
+  );
   const intent = useRef<{ key: string; id: string; timestamp: number } | undefined>(undefined);
   const submitting = useRef(false);
   const textarea = useRef<HTMLTextAreaElement>(null);
@@ -104,6 +109,7 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
   const workdir = reply?.workdir ?? target?.workdir ?? '';
   const instructionsWorkdir = reply || agentList?.refreshKey === navigation.refreshKey ? workdir : '';
   const agentId = reply?.agentId ?? target?.id;
+  const terminalTarget = reply ? { jobId: reply.jobId } : target && { agentId: target.id };
   const historyStorageKey = `quartet:sent_history:${agentId || 'default'}`;
   const restoredImages = restoredAttachments.imageUrls ?? [];
   const restoredFiles = restoredAttachments.fileAttachments ?? [];
@@ -349,6 +355,7 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
           disabled: sending,
         } : undefined}
         instructionsWorkdir={instructionsWorkdir}
+        terminalTarget={terminalTarget}
         jobListCache={taskList.cache}
         taskListButton={canRead && <TaskListButton onClick={taskList.open} />}
       />
@@ -399,7 +406,16 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
             <pre className="group-chat-error-detail">{error}</pre>
             <button className="chat-btn upload-btn" type="button" aria-label={t('common.close')} onClick={() => setError('')}>×</button>
           </div>}
-          {canExecute && <form className="group-chat-composer chat-input-wrapper" onSubmit={event => { event.preventDefault(); void send(); }}>
+          {canExecute && <form
+            className={`group-chat-composer chat-input-wrapper${isDraggingAttachment ? ' attachment-drag-active' : ''}`}
+            onSubmit={event => { event.preventDefault(); void send(); }}
+            {...attachmentDropHandlers}
+          >
+            {isDraggingAttachment && (
+              <div className="attachment-drop-overlay" data-testid="attachment-drop-overlay">
+                {t('chat.dropAttachment')}
+              </div>
+            )}
             {(reply || (targetId && target)) && <div className="group-chat-target">
               <AgentAvatar name={targetName} avatarUrl={reply ? reply.agent.avatarUrl : target?.avatarUrl}
                 color={reply ? reply.agent.color : target?.color} size={24} />

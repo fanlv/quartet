@@ -755,10 +755,10 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, agentWorkdir
   return (
     <div className="home-page" data-testid="home-page">
       <HomeNavigation
-        agentId={agentId}
         agentTitle={agentTitle}
         workdir={workdir}
         instructionsWorkdir={agentWorkdir ?? ''}
+        terminalTarget={agentId ? { agentId, workdir: workdir || undefined } : undefined}
         refreshKey={refreshKey}
         jobListCache={taskList.cache}
         onOpenSettings={onOpenSettings}

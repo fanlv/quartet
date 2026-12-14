@@ -26,7 +26,6 @@ interface WebHealthProbe {
 }
 
 export interface HomeNavigationProps {
-  agentId?: string;
   agentTitle?: string;
   agentPicker?: {
     onOpen: () => void;
@@ -35,6 +34,7 @@ export interface HomeNavigationProps {
   };
   workdir?: string;
   instructionsWorkdir?: string;
+  terminalTarget?: TerminalTarget;
   refreshKey?: number;
   jobListCache?: JobListCache;
   activeView?: AgentView;
@@ -109,11 +109,11 @@ async function fetchUserSettings(): Promise<{ avatarUrl: string }> {
 }
 
 export function HomeNavigation({
-  agentId,
   agentTitle,
   agentPicker,
   workdir = '',
   instructionsWorkdir = workdir,
+  terminalTarget,
   refreshKey,
   jobListCache,
   activeView,
@@ -139,10 +139,12 @@ export function HomeNavigation({
   const [instructionsTarget, setInstructionsTarget] = useState('');
   const [webRestarting, setWebRestarting] = useState(false);
   const [restartConfirmOpen, setRestartConfirmOpen] = useState(false);
-  const [terminalTarget, setTerminalTarget] = useState<TerminalTarget | null>(null);
+  const [openedTerminal, setOpenedTerminal] = useState<TerminalTarget | null>(null);
+  const terminalAgentId = terminalTarget?.agentId;
+  const terminalJobId = terminalTarget?.jobId;
   const isHome = !activeView;
 
-  useEffect(() => setTerminalTarget(null), [agentId]);
+  useEffect(() => setOpenedTerminal(null), [terminalAgentId, terminalJobId]);
 
   useEffect(() => {
     if (!isHome || !canReadConfig) {
@@ -329,13 +331,13 @@ export function HomeNavigation({
               </svg>
             </button>
           ))}
-          {canOpenTerminal && agentId && (
+          {canOpenTerminal && terminalTarget && (
             <button
               type="button"
               className="header-filebrowser-btn"
               title={t('terminal.open')}
               aria-label={t('terminal.open')}
-              onClick={() => setTerminalTarget({ agentId, workdir: workdir || undefined })}
+              onClick={() => setOpenedTerminal(terminalTarget)}
             >
               <TerminalIcon />
             </button>
@@ -391,9 +393,10 @@ export function HomeNavigation({
         )}
       </header>
 
-      {canOpenTerminal && terminalTarget && terminalTarget.agentId === agentId && (
-        <TerminalDialog target={terminalTarget} workdir={terminalTarget.workdir} onClose={() => setTerminalTarget(null)} />
-      )}
+      {canOpenTerminal && openedTerminal &&
+        openedTerminal.agentId === terminalAgentId && openedTerminal.jobId === terminalJobId && (
+          <TerminalDialog target={openedTerminal} workdir={openedTerminal.workdir} onClose={() => setOpenedTerminal(null)} />
+        )}
       {canReadFiles && fileBrowserOpen && createPortal(
         <FileBrowser rootPath={workdir} onClose={() => setFileBrowserOpen(false)} />,
         document.body,

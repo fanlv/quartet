@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { devices, type Locator } from '@playwright/test'
+import type { AgentSummary } from '../../src/types/agent'
 import { expect, test, type APIRequestContext, type Page } from '../fixtures/test'
 import { e2eAIProviderType, e2eFrontendURL, installE2EAuthCookie } from '../fixtures/e2e-environment'
 
@@ -105,6 +106,32 @@ test('Terminal runs in the Job directory, resizes, interrupts and releases its p
   await dialog.getByRole('button', { name: closeTerminal }).click()
   await expect(dialog).toHaveCount(0)
   await expect.poll(() => pids.filter(processRunning)).toEqual([])
+})
+
+test('Home terminal follows the selected Agent', async ({ page, request }) => {
+  const owner = await agent(request)
+  const response = await request.get('/api/v1/agent/list')
+  expect(response.ok(), await response.text()).toBe(true)
+  const { agents } = await response.json() as { agents: AgentSummary[] }
+  const main = agents.find(agent => agent.isMain)
+  if (!main) throw new Error('The isolated backend has no main Agent')
+
+  await page.goto('/')
+  const home = page.getByTestId('group-chat-home')
+  const header = home.getByTestId('home-header')
+  const terminalButton = header.getByRole('button', { name: openTerminal })
+  await terminalButton.click()
+  const dialog = await readyTerminal(page)
+  await expect(dialog.locator('.terminal-location code')).toHaveText(await fs.realpath(main.workdir))
+  await dialog.getByRole('button', { name: closeTerminal }).click()
+
+  await header.getByRole('button', { name: main.title, exact: true }).click()
+  const picker = home.getByRole('group', { name: /^(Select an agent|选择 Agent)$/ })
+  await picker.getByRole('button', { name: path.basename(owner.workdir), exact: true }).click()
+  await terminalButton.click()
+  await readyTerminal(page)
+  await expect(dialog.locator('.terminal-location code')).toHaveText(owner.workdir)
+  await dialog.getByRole('button', { name: closeTerminal }).click()
 })
 
 test('Terminal opens directly from the mobile agent and task toolbars', async ({ browser, request }) => {
