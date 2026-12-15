@@ -7,10 +7,12 @@ private struct PushArticleRoute: Hashable {
 
 struct PushMessagesView: View {
     @ObservedObject var archive: PushArchive
+    var opensFirstUnread = true
     @Environment(\.locale) private var locale
     @Environment(\.calendar) private var calendar
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var showsOnlyUnread = false
+    @State private var initialSelectionPending = true
     @State private var selectedMessageID: String?
     @State private var presentedError: PresentedError?
 
@@ -32,7 +34,10 @@ struct PushMessagesView: View {
         }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button { showsOnlyUnread.toggle() } label: {
+                Button {
+                    initialSelectionPending = false
+                    showsOnlyUnread.toggle()
+                } label: {
                     Image(systemName: showsOnlyUnread
                           ? "line.3.horizontal.decrease.circle.fill"
                           : "line.3.horizontal.decrease.circle")
@@ -60,8 +65,29 @@ struct PushMessagesView: View {
             .sharedBackgroundVisibility(.hidden)
         }
         .accessibilityIdentifier("push-message-library")
-        .task { archive.refresh() }
+        .onChange(of: archive.snapshot?.revision, initial: true) { _, _ in
+            selectFirstUnread()
+        }
+        .task {
+            let sync = archive.refresh()
+            guard opensFirstUnread, initialSelectionPending else { return }
+            await sync?.value
+            guard !Task.isCancelled else { return }
+            selectFirstUnread()
+            initialSelectionPending = false
+        }
         .sheet(item: $presentedError) { ErrorDetailView(error: $0) }
+    }
+
+    private func selectFirstUnread() {
+        guard opensFirstUnread, initialSelectionPending, let snapshot = archive.snapshot else { return }
+        let firstUnread = snapshot.messages.values.lazy
+            .filter { !snapshot.isRead($0) }
+            .max { ($0.createdAt, $0.id) < ($1.createdAt, $1.id) }
+        if let firstUnread {
+            initialSelectionPending = false
+            selectedMessageID = firstUnread.id
+        }
     }
 
     private func messageList(_ snapshot: PushArchiveSnapshot) -> some View {
@@ -107,6 +133,7 @@ struct PushMessagesView: View {
 
                             ForEach(messages) { message in
                                 Button {
+                                    initialSelectionPending = false
                                     selectedMessageID = message.id
                                 } label: {
                                     messageRow(message, snapshot: snapshot)
@@ -322,11 +349,6 @@ private struct PushMessageDetailView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 HStack(spacing: 0) {
                     PushReaderSettingsButton(preferences: preferences, palette: palette)
-                    readerAction(appearance == .dark ? "sun.max" : "moon",
-                                 label: appearance == .dark ? "切换浅色模式" : "切换夜间模式",
-                                 id: "push-message-appearance", palette: palette) {
-                        preferences.wrappedValue.appearance = appearance == .dark ? .light : .dark
-                    }
                     readerAction(showsSource ? "eye" : "chevron.left.forwardslash.chevron.right",
                                  label: showsSource ? "返回阅读" : "查看原文",
                                  id: "push-message-view-source", palette: palette) {
@@ -473,7 +495,7 @@ struct PushArchiveSheet: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            PushMessagesView(archive: archive)
+            PushMessagesView(archive: archive, opensFirstUnread: false)
                 .quartetNavigationTitle("推送消息")
                 .navigationDestination(for: PushArticleRoute.self) { route in
                     PushMessageDetailView(archive: archive, id: route.id)

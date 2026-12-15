@@ -1,4 +1,4 @@
-import { isValidElement, memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type Ref } from 'react';
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { useTranslation } from 'react-i18next';
 import ReactMarkdown from 'react-markdown';
 import type { Components } from 'react-markdown';
@@ -6,10 +6,9 @@ import remarkGfm from 'remark-gfm';
 import { loadPushMessage, loadPushMessages, markPushMessageRead } from '../api/pushMessages';
 import type { PushMessage, PushMessagePage, PushMessageSummary } from '../api/pushMessages';
 import { assignMarkdownHeadingIds, type MarkdownOutlineItem } from '../utils/markdownOutline';
-import { loadReaderPreferences, pushMessageFileName, saveReaderPreferences, type PushReaderPreferences, type ReaderAppearance } from '../utils/pushReader';
-import { tokenizeLine } from '../utils/syntaxHighlight';
-import { MermaidDiagram } from './MermaidDiagram';
-import { PushReaderSettings } from './PushReaderSettings';
+import { useReaderPreferences, type ReaderPreferences, type ReaderAppearance } from '../hooks/useReaderPreferences';
+import { ReaderCodeBlock } from './ReaderCodeBlock';
+import { ReaderIcon, ReaderOutline, ReaderSettings } from './ReaderControls';
 import { RefreshButton } from './RefreshButton';
 import './RecordList.css';
 import './PushMessagesPage.css';
@@ -18,23 +17,8 @@ function messageVersion({ id, createdAt }: PushMessageSummary) {
   return `${id}:${createdAt}`;
 }
 
-const darkModeQuery = '(prefers-color-scheme: dark)';
-
-function systemAppearance(): ReaderAppearance {
-  const applicationTheme = document.documentElement.dataset.theme;
-  if (applicationTheme === 'light' || applicationTheme === 'dark') return applicationTheme;
-  return window.matchMedia?.(darkModeQuery).matches ? 'dark' : 'light';
-}
-
-function watchSystemAppearance(onChange: () => void) {
-  const media = window.matchMedia?.(darkModeQuery);
-  media?.addEventListener('change', onChange);
-  const observer = new MutationObserver(onChange);
-  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-  return () => {
-    media?.removeEventListener('change', onChange);
-    observer.disconnect();
-  };
+function pushMessageFileName(title: string) {
+  return /\.(?:md|markdown)$/i.test(title) ? title : `${title}.md`;
 }
 
 export default function PushMessagesPage({ refreshKey }: { refreshKey: number }) {
@@ -45,10 +29,9 @@ export default function PushMessagesPage({ refreshKey }: { refreshKey: number })
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [selectedId, setSelectedId] = useState<string>();
   const [readReceipts, setReadReceipts] = useState<Record<string, number>>({});
-  const [preferences, setPreferences] = useState(loadReaderPreferences);
-  const systemTheme = useSyncExternalStore(watchSystemAppearance, systemAppearance);
-  const appearance = preferences.appearance === 'system' ? systemTheme : preferences.appearance;
+  const { preferences, appearance, style, setPreferences } = useReaderPreferences('quartet-push-reader');
   const listRequest = useRef<AbortController | null>(null);
+  const initialSelectionPending = useRef(true);
   const selectedButton = useRef<HTMLButtonElement>(null);
   const unreadFilter = useRef<HTMLButtonElement>(null);
 
@@ -72,6 +55,16 @@ export default function PushMessagesPage({ refreshKey }: { refreshKey: number })
         ...next,
         messages: cursor ? [...(previous?.messages ?? []), ...next.messages] : next.messages,
       }));
+      if (!cursor && initialSelectionPending.current) {
+        let firstUnread = next.messages.find(item => !item.readAt);
+        if (!firstUnread && next.nextCursor) {
+          const unreadPage = await loadPushMessages(undefined, true, request.signal);
+          firstUnread = unreadPage.messages[0];
+        }
+        if (request.signal.aborted || !initialSelectionPending.current) return;
+        initialSelectionPending.current = false;
+        if (firstUnread) setSelectedId(firstUnread.id);
+      }
     } catch (cause) {
       if (!request.signal.aborted) setError(String(cause));
     } finally {
@@ -84,8 +77,6 @@ export default function PushMessagesPage({ refreshKey }: { refreshKey: number })
     return () => listRequest.current?.abort();
   }, [fetchList, refreshKey]);
 
-  useEffect(() => { saveReaderPreferences(preferences); }, [preferences]);
-
   useEffect(() => {
     if (selectedId || !selectedButton.current) return;
     const target = selectedButton.current.isConnected ? selectedButton.current : unreadFilter.current;
@@ -94,6 +85,7 @@ export default function PushMessagesPage({ refreshKey }: { refreshKey: number })
   }, [selectedId]);
 
   const toggleUnreadFilter = () => {
+    initialSelectionPending.current = false;
     listRequest.current?.abort();
     setPage(undefined);
     setError('');
@@ -116,14 +108,10 @@ export default function PushMessagesPage({ refreshKey }: { refreshKey: number })
 
   return (
     <main
-      className={'push-messages-page' + (selectedId ? ' is-reading' : '')}
+      className={'push-messages-page markdown-reader-theme' + (selectedId ? ' is-reading' : '')}
       data-appearance={appearance}
       data-reader-font={preferences.font}
-      style={{
-        '--push-reader-size': `${preferences.size / 16}rem`,
-        '--push-reader-leading': preferences.line,
-        '--push-reader-measure': `${preferences.width / 16}rem`,
-      } as CSSProperties}
+      style={style}
     >
       <aside className="push-message-library" aria-label={t('pushMessages.inbox')}>
         <div className="push-message-controls">
@@ -152,6 +140,7 @@ export default function PushMessagesPage({ refreshKey }: { refreshKey: number })
                       <button
                         type="button"
                         onClick={event => {
+                          initialSelectionPending.current = false;
                           selectedButton.current = event.currentTarget;
                           setSelectedId(item.id);
                         }}
@@ -198,7 +187,10 @@ export default function PushMessagesPage({ refreshKey }: { refreshKey: number })
           appearance={appearance}
           onPreferencesChange={setPreferences}
           onRead={recordRead}
-          onBack={() => setSelectedId(undefined)}
+          onBack={() => {
+            selectedButton.current ??= unreadFilter.current;
+            setSelectedId(undefined);
+          }}
         />
       ) : days.size > 0 && (
         <div className="push-message-unselected">
@@ -225,15 +217,7 @@ const iconPaths = {
   bell: 'M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4',
   calendar: 'M8 3v4m8-4v4M4 11h16M6 5h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z',
   check: 'm5 12 4 4L19 6',
-  close: 'm6 6 12 12M18 6 6 18',
-  code: 'm8 6-6 6 6 6m8-12 6 6-6 6m-3-14-2 16',
-  contents: 'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01',
-  eye: 'M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6-10-6-10-6zm13 0a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
-  expand: 'M9 3H3v6m12-6h6v6M3 15v6h6m6 0h6v-6',
-  collapse: 'M3 9h6V3m6 0v6h6M3 15h6v6m6 0v-6h6',
   file: 'M6 3h8l4 4v14H6zM14 3v5h4M9 12h6m-6 4h6',
-  moon: 'M20.9 13.35A9 9 0 0 1 10.65 3.1 9 9 0 1 0 20.9 13.35z',
-  sun: 'M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5m-3 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0z',
   top: 'm6 10 6-6 6 6m-6-6v16',
 };
 
@@ -250,9 +234,9 @@ function PushMessageDetail({ id, initialTitle, dateTime, readReceipts, preferenc
   initialTitle?: string;
   dateTime: Intl.DateTimeFormat;
   readReceipts: Record<string, number>;
-  preferences: PushReaderPreferences;
+  preferences: ReaderPreferences;
   appearance: ReaderAppearance;
-  onPreferencesChange: (preferences: PushReaderPreferences) => void;
+  onPreferencesChange: (preferences?: ReaderPreferences) => void;
   onRead: (message: PushMessageSummary, readAt: number) => void;
   onBack: () => void;
 }) {
@@ -275,7 +259,6 @@ function PushMessageDetail({ id, initialTitle, dateTime, readReceipts, preferenc
   const fullscreenButton = useRef<HTMLButtonElement>(null);
   const outlineButton = useRef<HTMLButtonElement>(null);
   const outlineCloseButton = useRef<HTMLButtonElement>(null);
-  const outlineList = useRef<HTMLUListElement>(null);
   const settingsButton = useRef<HTMLButtonElement>(null);
   const settingsCloseButton = useRef<HTMLButtonElement>(null);
   const settingsPanel = useRef<HTMLElement>(null);
@@ -306,16 +289,6 @@ function PushMessageDetail({ id, initialTitle, dateTime, readReceipts, preferenc
     resize.observe(scroll);
     return () => resize.disconnect();
   }, [outlineOpen]);
-
-  useLayoutEffect(() => {
-    const list = outlineList.current;
-    const active = list?.querySelector('[aria-current="location"]');
-    if (!list?.clientHeight || !active) return;
-    const row = active.getBoundingClientRect();
-    const viewport = list.getBoundingClientRect();
-    if (row.bottom > viewport.bottom) list.scrollTop += row.bottom - viewport.bottom;
-    else if (row.top < viewport.top) list.scrollTop += row.top - viewport.top;
-  }, [currentHeading, outlineOpen]);
 
   const rememberPosition = useCallback(() => {
     const scroll = readerScroll.current;
@@ -359,7 +332,7 @@ function PushMessageDetail({ id, initialTitle, dateTime, readReceipts, preferenc
     setSettingsOpen(false);
   }, [rememberPosition]);
 
-  const changePreferences = (next: PushReaderPreferences) => {
+  const changePreferences = (next?: ReaderPreferences) => {
     rememberPosition();
     onPreferencesChange(next);
   };
@@ -474,7 +447,6 @@ function PushMessageDetail({ id, initialTitle, dateTime, readReceipts, preferenc
   const isRead = !!message && !!(message.readAt || readReceipts[messageVersion(message)]);
   const fullscreenLabel = t(isFullscreen ? 'pushMessages.exitFullscreen' : 'pushMessages.fullscreen');
   const sourceLabel = t(source ? 'pushMessages.returnToReading' : 'pushMessages.viewSource');
-  const appearanceLabel = t(appearance === 'dark' ? 'pushMessages.useLightAppearance' : 'pushMessages.useDarkAppearance');
   const title = message?.title ?? initialTitle;
   const fileName = title ? pushMessageFileName(title) : '';
 
@@ -505,12 +477,8 @@ function PushMessageDetail({ id, initialTitle, dateTime, readReceipts, preferenc
             <button type="button" className="push-message-type" ref={settingsButton} aria-label={t('pushMessages.settings')} title={t('pushMessages.settings')}
               aria-haspopup="dialog" aria-expanded={settingsOpen} aria-controls={settingsOpen ? settingsId : undefined}
               onClick={() => { setOutlineOpen(false); setSettingsOpen(open => !open); }}>Aa</button>
-            <button type="button" className="push-message-appearance" aria-label={appearanceLabel} title={appearanceLabel}
-              onClick={() => changePreferences({ ...preferences, appearance: appearance === 'dark' ? 'light' : 'dark' })}>
-              <PushMessageIcon name={appearance === 'dark' ? 'sun' : 'moon'} />
-            </button>
             <button type="button" className="push-message-source-toggle" aria-label={sourceLabel} title={sourceLabel} aria-pressed={source} onClick={() => changeSource(!source)}>
-              <PushMessageIcon name={source ? 'eye' : 'code'} />
+              <ReaderIcon name={source ? 'eye' : 'code'} />
             </button>
           </>}
           {!source && outline.length > 0 && (
@@ -523,7 +491,7 @@ function PushMessageDetail({ id, initialTitle, dateTime, readReceipts, preferenc
               aria-label={t('pushMessages.outline')}
               title={t('pushMessages.outline')}
               onClick={() => outlineOpen ? closeOutline() : setOutlineOpen(true)}
-            ><PushMessageIcon name="contents" /></button>
+            ><ReaderIcon name="contents" /></button>
           )}
           <button
             type="button"
@@ -532,11 +500,19 @@ function PushMessageDetail({ id, initialTitle, dateTime, readReceipts, preferenc
             aria-keyshortcuts={isFullscreen ? 'Escape' : undefined}
             aria-label={fullscreenLabel}
             title={fullscreenLabel}
-          ><PushMessageIcon name={isFullscreen ? 'collapse' : 'expand'} /></button>
+          ><ReaderIcon name={isFullscreen ? 'collapse' : 'expand'} /></button>
         </div>
         {settingsOpen && (
-          <PushReaderSettings id={settingsId} panelRef={settingsPanel} closeRef={settingsCloseButton} preferences={preferences} source={source}
-            onChange={changePreferences} onClose={closeSettings} onToggleSource={() => changeSource(!source)} />
+          <ReaderSettings
+            id={settingsId}
+            panelRef={settingsPanel}
+            closeRef={settingsCloseButton}
+            preferences={preferences}
+            onChange={changePreferences}
+            onReset={() => changePreferences()}
+            onClose={closeSettings}
+            sourceAction={{ showingSource: source, onToggle: () => changeSource(!source) }}
+          />
         )}
       </header>
       {message && !source && (
@@ -565,35 +541,26 @@ function PushMessageDetail({ id, initialTitle, dateTime, readReceipts, preferenc
           <button type="button" className="push-message-outline-scrim" tabIndex={-1} aria-label={t('common.close')} onClick={closeOutline} />
         )}
         {!source && outline.length > 0 && (
-          <nav className={'push-message-outline' + (outlineOpen ? ' is-open' : '')} id={outlineId} aria-label={t('pushMessages.outline')}>
-            <div className="push-message-outline-heading">
-              <PushMessageIcon name="contents" />
-              <h3>{t('pushMessages.outline')}</h3>
-              <button type="button" ref={outlineCloseButton} onClick={closeOutline} aria-label={t('common.close')} title={t('common.close')}>
-                <PushMessageIcon name="close" />
-              </button>
-            </div>
-            <ul ref={outlineList}>
-              {outline.map(item => (
-                <li key={item.id}>
-                  <button
-                    type="button"
-                    style={{ paddingInlineStart: 12 + item.depth * 10 }}
-                    aria-current={currentHeading === item.id ? 'location' : undefined}
-                    onClick={() => jumpTo(item.id)}
-                  >{item.label}</button>
-                </li>
-              ))}
-            </ul>
-            <div className="push-message-outline-footer">
-              <div className="push-message-progress-label">
-                <span>{t('pushMessages.readingProgress')}</span>
-                <span>{(progress / 100).toLocaleString(i18n.resolvedLanguage, { style: 'percent' })}</span>
+          <ReaderOutline
+            id={outlineId}
+            className="push-message-outline"
+            open={outlineOpen}
+            items={outline}
+            activeId={currentHeading}
+            closeRef={outlineCloseButton}
+            onClose={closeOutline}
+            onSelect={jumpTo}
+            footer={(
+              <div className="push-message-outline-footer">
+                <div className="push-message-progress-label">
+                  <span>{t('pushMessages.readingProgress')}</span>
+                  <span>{(progress / 100).toLocaleString(i18n.resolvedLanguage, { style: 'percent' })}</span>
+                </div>
+                <progress className="push-message-progress" max={100} value={progress} aria-hidden="true" />
+                <button type="button" onClick={() => jumpTo()}><PushMessageIcon name="top" />{t('pushMessages.backToTop')}</button>
               </div>
-              <progress className="push-message-progress" max={100} value={progress} aria-hidden="true" />
-              <button type="button" onClick={() => jumpTo()}><PushMessageIcon name="top" />{t('pushMessages.backToTop')}</button>
-            </div>
-          </nav>
+            )}
+          />
         )}
       </div>
     </section>
@@ -608,27 +575,10 @@ const PushMessageArticle = memo(function PushMessageArticle({ message, dateTime,
 }) {
   const markdownComponents = useMemo<Components>(() => ({
     table({ node: _node, ...props }) {
-      return <div className="push-message-table"><table {...props} /></div>;
+      return <div className="reader-table"><table {...props} /></div>;
     },
-    pre({ node: _node, children, ...props }) {
-      if (!isValidElement<{ className?: string; children?: ReactNode }>(children) || typeof children.props.children !== 'string') {
-        return <pre {...props}>{children}</pre>;
-      }
-      const language = children.props.className?.match(/\blanguage-([\w+.-]+)/)?.[1].toLowerCase();
-      const code = children.props.children;
-      if (language === 'mermaid') return <MermaidDiagram source={code.trimEnd()} appearance={appearance} />;
-      if (!language) return <pre {...props}>{children}</pre>;
-      const lines = code.length <= 60_000 ? code.split('\n') : null;
-      return (
-        <div className="push-message-code">
-          <div className="push-message-code-language">{language}</div>
-          <pre {...props}><code>{lines ? lines.map((line, index) => (
-            <span key={index}>{index > 0 && '\n'}{tokenizeLine(line, language).map((token, tokenIndex) => (
-              token.type ? <span key={tokenIndex} className={`hl-${token.type}`}>{token.value}</span> : token.value
-            ))}</span>
-          )) : code}</code></pre>
-        </div>
-      );
+    pre({ node: _node, ...props }) {
+      return <ReaderCodeBlock {...props} appearance={appearance} />;
     },
   }), [appearance]);
   return (
@@ -639,7 +589,7 @@ const PushMessageArticle = memo(function PushMessageArticle({ message, dateTime,
           <PushMessageIcon name="calendar" />{dateTime.format(message.createdAt)}
         </time>
       </header>
-      <div className="push-message-markdown" ref={bodyRef}>
+      <div className="push-message-markdown reader-markdown" ref={bodyRef}>
         <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>{message.content}</ReactMarkdown>
       </div>
     </article>

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { ReaderAppearance } from '../utils/pushReader';
+import type { ReaderAppearance } from '../hooks/useReaderPreferences';
 import './MermaidDiagram.css';
 
 type MermaidAPI = typeof import('mermaid')['default'];

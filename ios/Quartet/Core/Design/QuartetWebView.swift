@@ -5,6 +5,7 @@ import WebKit
 struct QuartetWebView: UIViewRepresentable {
     let url: URL
     var terminalSession = false
+    var allowsElementFullscreen = false
     let onError: (APIError) -> Void
 
     func makeCoordinator() -> Coordinator {
@@ -14,6 +15,7 @@ struct QuartetWebView: UIViewRepresentable {
     func makeUIView(context: Context) -> WKWebView {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = terminalSession ? .nonPersistent() : .default()
+        configuration.preferences.isElementFullscreenEnabled = allowsElementFullscreen
         let webView: WKWebView
         if terminalSession {
             webView = TerminalInputWebView(frame: .zero, configuration: configuration)

@@ -322,8 +322,13 @@ struct ChatWebViewPage: View {
     /// 保持纯预览。
     var onEdit: (() -> Void)? = nil
 
+    private var isFilePreview: Bool {
+        if case .filePath = destination.copyTarget { return true }
+        return false
+    }
+
     var body: some View {
-        QuartetWebView(url: destination.url, onError: onError)
+        QuartetWebView(url: destination.url, allowsElementFullscreen: isFilePreview, onError: onError)
             .ignoresSafeArea(.container, edges: .bottom)
             .quartetNavigationTitle(destination.title)
             .toolbar {
@@ -334,7 +339,7 @@ struct ChatWebViewPage: View {
                 // 文件预览页已经在正文工具栏里提供「复制内容」和「复制路径」，
                 // 原生导航栏只保留编辑入口。普通网页没有这套正文工具栏，继续在
                 // 导航栏提供复制 URL。
-                if case .webLink = destination.copyTarget {
+                if !isFilePreview {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button { copyDestination() } label: {
                             Label(

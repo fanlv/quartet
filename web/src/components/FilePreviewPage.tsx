@@ -1,5 +1,4 @@
-import { Children, isValidElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import type { Components } from 'react-markdown';
 import rehypeRaw from 'rehype-raw';
@@ -13,8 +12,11 @@ import { useAuthPrincipal } from '../auth';
 import type { AgentSummary } from '../types';
 import { findMainAgent, getLastUsedAgentId } from '../utils/agent';
 import { FileBrowser } from './FileBrowser';
-import { MermaidDiagram } from './MermaidDiagram';
+import { ReaderCodeBlock } from './ReaderCodeBlock';
+import { ReaderIcon, ReaderOutline, ReaderSettings } from './ReaderControls';
 import { SourceCode } from './FileViewer/SourceCode';
+import { useIsMobile } from '../hooks/useIsMobile';
+import { defaultReaderPreferences, useReaderPreferences, type ReaderPreferences } from '../hooks/useReaderPreferences';
 import { assignMarkdownHeadingIds, type MarkdownOutlineItem } from '../utils/markdownOutline';
 import './FilePreviewPage.css';
 
@@ -22,6 +24,8 @@ const markdownExtensions = new Set(['.md', '.markdown', '.mdown', '.mkd', '.mkdn
 const htmlExtensions = new Set(['.html', '.htm']);
 const externalUrlPattern = /^(?:https?:|mailto:|tel:|data:)/i;
 const externalResourceUrlPattern = /^(?:https?:|data:|blob:)/i;
+const fileReaderDefaults: ReaderPreferences = { ...defaultReaderPreferences, font: 'serif' };
+const narrowFileReaderDefaults = { ...fileReaderDefaults, size: 16 };
 const markdownSanitizeSchema = {
   ...defaultSchema,
   attributes: {
@@ -164,26 +168,13 @@ function PreviewIcon() {
   );
 }
 
-function nodeText(node: ReactNode): string {
-  return Children.toArray(node).map((child) => {
-    if (typeof child === 'string' || typeof child === 'number') return String(child);
-    if (isValidElement<{ children?: ReactNode }>(child)) return nodeText(child.props.children);
-    return '';
-  }).join('');
-}
-
 const headingScrollKeys = new Set(['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'Home', 'End', ' ']);
-
-function headingAlignmentDelta(stage: HTMLElement, heading: HTMLElement): number {
-  const margin = Number.parseFloat(getComputedStyle(heading).scrollMarginTop) || 0;
-  return heading.getBoundingClientRect().top - stage.getBoundingClientRect().top - margin;
-}
 
 // Images and diagrams above a heading often have no height until their bytes
 // arrive. A one-shot smooth scroll records the destination before that growth
 // and then stops, leaving the viewport a few sections short of the heading.
-function layoutPendingAbove(article: HTMLElement, heading: HTMLElement): boolean {
-  const limit = heading.getBoundingClientRect().top + 4;
+function layoutPendingAbove(article: HTMLElement, block: Element): boolean {
+  const limit = block.getBoundingClientRect().top + 4;
   const pending = article.querySelectorAll<HTMLElement>('img, .file-preview-image-loading, .mermaid-diagram.is-loading');
   for (const node of pending) {
     if (node.getBoundingClientRect().top > limit) continue;
@@ -193,16 +184,16 @@ function layoutPendingAbove(article: HTMLElement, heading: HTMLElement): boolean
   return false;
 }
 
-function scrollStageToHeading(
+function scrollStageToBlock(
   stage: HTMLElement,
   article: HTMLElement,
-  headingId: string,
+  findBlock: () => Element | null,
+  inset: (block: Element) => number,
   behavior: ScrollBehavior,
 ): () => void {
-  const findHeading = () => article.querySelector<HTMLElement>(`#${CSS.escape(headingId)}`);
-  const initial = findHeading();
-  if (!initial) return () => {};
+  if (!findBlock()) return () => {};
 
+  const alignmentDelta = (block: Element) => block.getBoundingClientRect().top - stage.getBoundingClientRect().top - inset(block);
   const deadline = performance.now() + 8000;
   const previousAnchor = stage.style.overflowAnchor;
   let stopped = false;
@@ -239,6 +230,7 @@ function scrollStageToHeading(
   const observer = new ResizeObserver(wake);
   stage.style.overflowAnchor = 'none';
   observer.observe(article);
+  observer.observe(stage);
   article.addEventListener('load', wake, true);
   article.addEventListener('error', wake, true);
   stage.addEventListener('wheel', onUser, { passive: true });
@@ -249,14 +241,14 @@ function scrollStageToHeading(
   const tick = () => {
     raf = 0;
     if (stopped) return;
-    const heading = findHeading();
-    if (!heading) {
+    const block = findBlock();
+    if (!block) {
       stop();
       return;
     }
 
-    const delta = headingAlignmentDelta(stage, heading);
-    const pending = layoutPendingAbove(article, heading);
+    const delta = alignmentDelta(block);
+    const pending = layoutPendingAbove(article, block);
     const timedOut = performance.now() > deadline;
 
     if (Math.abs(delta) > 2) {
@@ -286,12 +278,12 @@ function scrollStageToHeading(
     settleTimer = window.setTimeout(() => {
       settleTimer = 0;
       if (stopped) return;
-      const node = findHeading();
+      const node = findBlock();
       if (!node) {
         stop();
         return;
       }
-      const stillOff = Math.abs(headingAlignmentDelta(stage, node)) > 2;
+      const stillOff = Math.abs(alignmentDelta(node)) > 2;
       const stillPending = layoutPendingAbove(article, node) && performance.now() <= deadline;
       if (stillOff || stillPending) {
         wake();
@@ -305,6 +297,16 @@ function scrollStageToHeading(
   return stop;
 }
 
+function scrollStageToHeading(stage: HTMLElement, article: HTMLElement, headingId: string, behavior: ScrollBehavior) {
+  return scrollStageToBlock(
+    stage,
+    article,
+    () => article.querySelector(`#${CSS.escape(headingId)}`),
+    heading => Number.parseFloat(getComputedStyle(heading).scrollMarginTop) || 0,
+    behavior,
+  );
+}
+
 function HtmlPreviewDocument({ content, title }: { content: string; title: string }) {
   return (
     <iframe
@@ -315,17 +317,6 @@ function HtmlPreviewDocument({ content, title }: { content: string; title: strin
       referrerPolicy="no-referrer"
     />
   );
-}
-
-function MarkdownPre({ children }: { children?: ReactNode }) {
-  const child = Children.toArray(children)[0];
-  if (isValidElement<{ className?: string; children?: ReactNode }>(child)) {
-    const className = child.props.className || '';
-    if (/\blanguage-mermaid\b/i.test(className)) {
-      return <MermaidDiagram source={nodeText(child.props.children).replace(/\n$/, '')} />;
-    }
-  }
-  return <pre>{children}</pre>;
 }
 
 function MarkdownPreviewImage({ basePath, src, alt, fileShareToken }: { basePath: string; src: string; alt: string; fileShareToken: string }) {
@@ -458,7 +449,6 @@ export function FilePreviewPage() {
   const image = isImageFile(name);
   const svg = extensionFromPath(name) === '.svg';
   const pdf = isPdfFile(name);
-  const renderedDocument = markdown || html || svg;
   const { line, endLine } = filePreviewLines();
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(!!(requestedPath || fileShareToken));
@@ -485,13 +475,129 @@ export function FilePreviewPage() {
   const [browserError, setBrowserError] = useState('');
   const [markdownOutline, setMarkdownOutline] = useState<MarkdownOutlineItem[]>([]);
   const [activeHeadingId, setActiveHeadingId] = useState('');
+  const [openPanel, setOpenPanel] = useState<'files' | 'settings' | 'outline' | null>(null);
+  const [fullscreen, setFullscreen] = useState(false);
+  const fullscreenRequested = useRef(false);
+  const pageRef = useRef<HTMLDivElement>(null);
+  const toolbarRef = useRef<HTMLElement>(null);
+  const toolbarPanelRef = useRef<HTMLElement>(null);
+  const settingsCloseRef = useRef<HTMLButtonElement>(null);
+  const outlineCloseRef = useRef<HTMLButtonElement>(null);
+  const filesId = useId();
+  const settingsId = useId();
+  const outlineId = useId();
   const stageRef = useRef<HTMLElement>(null);
   const markdownArticleRef = useRef<HTMLElement>(null);
-  const cancelHeadingScrollRef = useRef<(() => void) | null>(null);
+  const cancelReadingScrollRef = useRef<(() => void) | null>(null);
+  const initialHeadingPending = useRef(true);
+  const readingPosition = useRef<{ index: number; offset: number; top: number } | null>(null);
   const dirty = editing && draft !== data?.content;
   const previewContent = editing ? draft : data?.content ?? '';
   const hasSource = !!data && !data.binary && !data.truncated && !pdf && (!image || svg);
   const canEdit = canWriteFiles && hasSource && !loading && !error && data.size <= maxEditableFileSize;
+  const markdownReady = markdown && hasSource && !loading;
+  const hasOutline = markdownReady && !showSource && markdownOutline.length > 0;
+  const narrowOutline = useIsMobile(1023);
+  const defaults = useIsMobile(860) ? narrowFileReaderDefaults : fileReaderDefaults;
+  const { preferences, appearance, style, setPreferences } = useReaderPreferences('quartet-file-reader', defaults);
+
+  const rememberReadingPosition = useCallback(() => {
+    const article = markdownArticleRef.current;
+    const stage = stageRef.current;
+    if (!article || !stage || readingPosition.current) return;
+    cancelReadingScrollRef.current?.();
+    const top = stage.getBoundingClientRect().top;
+    const index = Array.from(article.children).findIndex(block => block.getBoundingClientRect().bottom > top);
+    const block = article.children[index];
+    readingPosition.current = {
+      index,
+      offset: block ? block.getBoundingClientRect().top - top : 0,
+      top: stage.scrollTop,
+    };
+  }, []);
+
+  const changeSource = useCallback((show: boolean) => {
+    if (show) rememberReadingPosition();
+    setOpenPanel(null);
+    setShowSource(show);
+  }, [rememberReadingPosition]);
+
+  const changeFullscreen = useCallback((enabled: boolean) => {
+    rememberReadingPosition();
+    fullscreenRequested.current = enabled;
+    setFullscreen(enabled);
+    setOpenPanel(null);
+    if (enabled) setFileBrowserOpen(false);
+
+    const page = pageRef.current;
+    if (enabled && page && document.fullscreenEnabled) {
+      void page.requestFullscreen().then(() => {
+        if (!fullscreenRequested.current && document.fullscreenElement === page) return document.exitFullscreen();
+      }).catch(() => {
+        // The focus layout also works in browsers that deny element fullscreen.
+      });
+    } else if (!enabled && page && document.fullscreenElement === page) {
+      void document.exitFullscreen().catch(() => {});
+    }
+  }, [rememberReadingPosition]);
+
+  const closePanel = useCallback(() => {
+    setOpenPanel(null);
+    toolbarRef.current?.querySelector<HTMLButtonElement>('.reader-button[aria-expanded="true"]')?.focus({ preventScroll: true });
+  }, []);
+
+  useEffect(() => {
+    let nativeFullscreen = false;
+    const onFullscreenChange = () => {
+      const previous = nativeFullscreen;
+      nativeFullscreen = document.fullscreenElement === pageRef.current;
+      if (previous && !nativeFullscreen && fullscreenRequested.current) {
+        rememberReadingPosition();
+        fullscreenRequested.current = false;
+        setFullscreen(false);
+        setOpenPanel(null);
+      }
+    };
+    document.addEventListener('fullscreenchange', onFullscreenChange);
+    return () => document.removeEventListener('fullscreenchange', onFullscreenChange);
+  }, [rememberReadingPosition]);
+
+  useEffect(() => {
+    if (openPanel === 'outline') {
+      if (!narrowOutline && !fullscreen) setOpenPanel(null);
+      else outlineCloseRef.current?.focus({ preventScroll: true });
+      return;
+    }
+    if (!openPanel) return;
+    if (openPanel === 'settings') settingsCloseRef.current?.focus({ preventScroll: true });
+    else toolbarPanelRef.current?.querySelector<HTMLElement>('button:not(:disabled), a[href]')?.focus({ preventScroll: true });
+
+    const dismiss = (event: PointerEvent) => {
+      const target = event.target;
+      if (target instanceof Node && !toolbarPanelRef.current?.contains(target)
+        && !toolbarRef.current?.querySelector('.reader-button[aria-expanded="true"]')?.contains(target)) {
+        setOpenPanel(null);
+      }
+    };
+    document.addEventListener('pointerdown', dismiss);
+    return () => document.removeEventListener('pointerdown', dismiss);
+  }, [openPanel, narrowOutline, fullscreen]);
+
+  useEffect(() => {
+    if (!openPanel && !fullscreen && !(markdownReady && showSource && !editing)) return;
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      event.preventDefault();
+      if (openPanel) closePanel();
+      else if (fullscreen) changeFullscreen(false);
+      else {
+        changeSource(false);
+        stageRef.current?.focus({ preventScroll: true });
+      }
+    };
+    document.addEventListener('keydown', onEscape);
+    return () => document.removeEventListener('keydown', onEscape);
+  }, [openPanel, fullscreen, markdownReady, showSource, editing, closePanel, changeFullscreen, changeSource]);
 
   useEffect(() => {
     if (!canBrowseFiles || !fileBrowserOpen || browserRootPath || (fileShareToken && loading)) return;
@@ -527,6 +633,7 @@ export function FilePreviewPage() {
     if (target.requestedPath === requestedPath && target.fileShareToken === fileShareToken) return true;
     if (savingRef.current || shareLoading || (dirty && !window.confirm(t('filePreview.discardChanges')))) return false;
     if (updateHistory) window.history.pushState(window.history.state, '', buildFilePreviewUrl(target.requestedPath));
+    if (fullscreen) changeFullscreen(false);
     setTarget(target);
     setResolvedPath('');
     setData(null);
@@ -541,13 +648,16 @@ export function FilePreviewPage() {
     setPathCopied(false);
     setShareToken('');
     setShareCopied(false);
+    setOpenPanel(null);
     setMarkdownOutline([]);
     setActiveHeadingId('');
-    cancelHeadingScrollRef.current?.();
-    cancelHeadingScrollRef.current = null;
+    initialHeadingPending.current = true;
+    readingPosition.current = null;
+    cancelReadingScrollRef.current?.();
+    cancelReadingScrollRef.current = null;
     stageRef.current?.scrollTo({ top: 0, left: 0 });
     return true;
-  }, [requestedPath, fileShareToken, shareLoading, dirty, t]);
+  }, [requestedPath, fileShareToken, shareLoading, dirty, fullscreen, changeFullscreen, t]);
 
   useEffect(() => {
     if (isSharedLink) return;
@@ -688,12 +798,8 @@ export function FilePreviewPage() {
     return () => controller.abort();
   }, [jobId, requestedPath, fileShareToken, isPublic]);
 
-  useEffect(() => {
-    if (!markdown || showSource || !hasSource) {
-      setMarkdownOutline([]);
-      setActiveHeadingId('');
-      return;
-    }
+  useLayoutEffect(() => {
+    if (!markdownReady || showSource) return;
 
     const article = markdownArticleRef.current;
     const stage = stageRef.current;
@@ -714,7 +820,8 @@ export function FilePreviewPage() {
       animationFrame = 0;
       const stageTop = stage.getBoundingClientRect().top;
       const activationLine = stageTop + 36;
-      const isAtBottom = stage.scrollHeight - stage.scrollTop - stage.clientHeight < 2;
+      const maxOffset = stage.scrollHeight - stage.clientHeight;
+      const isAtBottom = maxOffset > 0 && maxOffset - stage.scrollTop < 2;
       let activeId = outline[0].id;
 
       if (isAtBottom) {
@@ -732,30 +839,47 @@ export function FilePreviewPage() {
     };
 
     stage.addEventListener('scroll', scheduleActiveHeadingUpdate, { passive: true });
-    window.addEventListener('resize', scheduleActiveHeadingUpdate);
+    const resize = new ResizeObserver(scheduleActiveHeadingUpdate);
+    resize.observe(stage);
+    resize.observe(article);
     scheduleActiveHeadingUpdate();
 
-    const rawHash = window.location.hash.slice(1);
-    let hash = rawHash;
-    try {
-      hash = decodeURIComponent(rawHash);
-    } catch {
-      // Keep a malformed hash literal instead of letting it break the preview.
-    }
-    const hashTarget = headings.find((heading) => heading.id === hash);
-    if (hashTarget) {
-      cancelHeadingScrollRef.current?.();
-      cancelHeadingScrollRef.current = scrollStageToHeading(stage, article, hashTarget.id, 'auto');
+    if (initialHeadingPending.current) {
+      initialHeadingPending.current = false;
+      let hash = window.location.hash.slice(1);
+      try {
+        hash = decodeURIComponent(hash);
+      } catch {
+        // Keep a malformed hash literal instead of letting it break the preview.
+      }
+      if (headings.some(heading => heading.id === hash)) {
+        cancelReadingScrollRef.current = scrollStageToHeading(stage, article, hash, 'auto');
+      }
     }
 
     return () => {
       stage.removeEventListener('scroll', scheduleActiveHeadingUpdate);
-      window.removeEventListener('resize', scheduleActiveHeadingUpdate);
+      resize.disconnect();
       if (animationFrame !== 0) window.cancelAnimationFrame(animationFrame);
-      cancelHeadingScrollRef.current?.();
-      cancelHeadingScrollRef.current = null;
+      cancelReadingScrollRef.current?.();
+      cancelReadingScrollRef.current = null;
     };
-  }, [hasSource, markdown, showSource, previewContent]);
+  }, [markdownReady, showSource, previewContent]);
+
+  useLayoutEffect(() => {
+    const position = readingPosition.current;
+    const stage = stageRef.current;
+    const article = markdownArticleRef.current;
+    if (!position || !stage || !article || !markdownReady || showSource) return;
+    const findBlock = () => article.children.item(position.index);
+    cancelReadingScrollRef.current?.();
+    if (position.top > 0 && findBlock()) {
+      cancelReadingScrollRef.current = scrollStageToBlock(stage, article, findBlock, () => position.offset, 'auto');
+    } else {
+      stage.scrollTop = position.top;
+    }
+    readingPosition.current = null;
+  }, [fullscreen, markdownReady, preferences, showSource]);
 
   const sourceLines = useMemo(() => hasSource ? data.content.split('\n') : [], [data, hasSource]);
   const lineCount = sourceLines.length;
@@ -843,15 +967,17 @@ export function FilePreviewPage() {
   const handleOutlineSelect = useCallback((id: string) => {
     const article = markdownArticleRef.current;
     if (!article) return;
-    const heading = Array.from(article.querySelectorAll<HTMLHeadingElement>('h1, h2, h3, h4, h5, h6'))
-      .find((candidate) => candidate.id === id);
+    const heading = article.querySelector<HTMLElement>(`#${CSS.escape(id)}`);
     if (!heading) return;
 
+    setOpenPanel(null);
+    heading.tabIndex = -1;
+    window.requestAnimationFrame(() => heading.focus({ preventScroll: true }));
     const stage = stageRef.current;
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (stage) {
-      cancelHeadingScrollRef.current?.();
-      cancelHeadingScrollRef.current = scrollStageToHeading(stage, article, id, reduceMotion ? 'auto' : 'smooth');
+      cancelReadingScrollRef.current?.();
+      cancelReadingScrollRef.current = scrollStageToHeading(stage, article, id, reduceMotion ? 'auto' : 'smooth');
     }
     setActiveHeadingId(id);
     const url = new URL(window.location.href);
@@ -874,16 +1000,90 @@ export function FilePreviewPage() {
       const target = typeof src === 'string' ? src : '';
       return <MarkdownPreviewImage basePath={path} src={target} alt={alt || ''} fileShareToken={isPublic ? fileShareToken : ''} />;
     },
-    table: ({ children }) => <div className="file-preview-table-wrap"><table>{children}</table></div>,
-    code: ({ className, children }) => <code className={className}>{children}</code>,
-    pre: ({ children }) => <MarkdownPre>{children}</MarkdownPre>,
+    table: ({ children }) => <div className="reader-table"><table>{children}</table></div>,
   }), [path, fileShareToken, isPublic]);
+  const markdownBody = useMemo(() => {
+    const components: Components = {
+      ...markdownComponents,
+      pre: ({ node: _node, ...props }) => <ReaderCodeBlock {...props} appearance={appearance} />,
+    };
+    return (
+      <ReactMarkdown
+        remarkPlugins={[remarkGfm]}
+        rehypePlugins={[rehypeRaw, [rehypeSanitize, markdownSanitizeSchema]]}
+        components={components}
+      >
+        {previewContent}
+      </ReactMarkdown>
+    );
+  }, [markdownComponents, appearance, previewContent]);
 
   const serveUrl = isPublic ? buildSharedFileServeUrl(fileShareToken) : buildServeFileUrl(path);
 
+  const sourceLabel = t(showSource ? 'pushMessages.returnToReading' : 'pushMessages.viewSource');
+  const fullscreenLabel = t(fullscreen ? 'pushMessages.exitFullscreen' : 'pushMessages.fullscreen');
+  const togglePanel = (panel: NonNullable<typeof openPanel>) => setOpenPanel(current => current === panel ? null : panel);
+  const changePreferences = (next?: ReaderPreferences) => {
+    rememberReadingPosition();
+    setPreferences(next);
+  };
+
+  const fileActions = (
+    <>
+      {hasSource && showSource && (
+        <button type="button" className={`file-preview-button ${wrapText ? 'active' : ''}`} aria-pressed={wrapText} onClick={() => setWrapText((value) => !value)}>
+          {t('filePreview.wrapText')}
+        </button>
+      )}
+      {hasSource && !isSharedLink && (!image || showSource) && (
+        <button type="button" className="file-preview-button" onClick={handleCopy}>
+          {t(copied ? 'filePreview.copied' : 'filePreview.copyContent')}
+        </button>
+      )}
+      {data && displayPath && !isSharedLink && (
+        <button type="button" className="file-preview-button" onClick={handleCopyPath}>
+          {t(pathCopied ? 'filePreview.copied' : 'filePreview.copyPath')}
+        </button>
+      )}
+      {data && displayPath && !isSharedLink && (
+        <a
+          className="file-preview-button"
+          href={`${serveUrl}&download=1`}
+          download={name}
+        >
+          {t('filePreview.download')}
+        </a>
+      )}
+      {canShareFiles && data && !shareToken && (
+        <button type="button" className="file-preview-button" onClick={handleShare} disabled={shareLoading}>
+          {t(shareLoading ? 'filePreview.sharing' : 'filePreview.share')}
+        </button>
+      )}
+      {canShareFiles && shareToken && (
+        <>
+          <button type="button" className="file-preview-button" onClick={handleCopyShareLink}>
+            {t(shareCopied ? 'filePreview.copied' : 'filePreview.copyShareLink')}
+          </button>
+          <button type="button" className="file-preview-button" onClick={handleUnshare} disabled={shareLoading}>
+            {t('filePreview.stopSharing')}
+          </button>
+        </>
+      )}
+      {!isPublic && (
+        <a className="file-preview-button file-preview-return" href={buildReturnUrl()}>{t('filePreview.returnToQuartet')}</a>
+      )}
+    </>
+  );
+
   return (
-    <div className="file-preview-page">
-      <header className="file-preview-toolbar">
+    <div
+      ref={pageRef}
+      className={`file-preview-page${markdown ? ' markdown-preview markdown-reader-theme' : ''}${fullscreen ? ' is-reading-fullscreen' : ''}`}
+      data-appearance={markdown ? appearance : undefined}
+      data-reader-font={markdown ? preferences.font : undefined}
+      style={markdown ? style : undefined}
+    >
+      <header className="file-preview-toolbar" ref={toolbarRef}>
         <div className="file-preview-identity">
           <button
             type="button"
@@ -906,14 +1106,14 @@ export function FilePreviewPage() {
               </>
             )}
           </div>
-          <span className="file-preview-type">{typeLabel}</span>
+          {!markdown && <span className="file-preview-type">{typeLabel}</span>}
           {data && <span className="file-preview-meta">{formatFileSize(data.size)}{hasSource && (!image || showSource) && ` · ${t('filePreview.lines', { count: lineCount })}`}</span>}
         </div>
 
         <div className="file-preview-actions">
-          {renderedDocument && hasSource && (
+          {(html || svg) && hasSource && (
             <div className="file-preview-segmented" role="group" aria-label={t('filePreview.viewMode')}>
-              <button type="button" className={!showSource ? 'active' : ''} aria-pressed={!showSource} disabled={saving} onClick={() => setShowSource(false)}>{t(markdown ? 'filePreview.reading' : 'filePreview.preview')}</button>
+              <button type="button" className={!showSource ? 'active' : ''} aria-pressed={!showSource} disabled={saving} onClick={() => setShowSource(false)}>{t('filePreview.preview')}</button>
               <button type="button" className={showSource ? 'active' : ''} aria-pressed={showSource} disabled={saving} onClick={() => setShowSource(true)}>{t('filePreview.source')}</button>
             </div>
           )}
@@ -934,49 +1134,63 @@ export function FilePreviewPage() {
             </>
           )}
           {saved && !saveError && <span className="file-preview-edit-status" role="status">{t('filePreview.saved')}</span>}
-          {hasSource && showSource && (
-            <button type="button" className={`file-preview-button ${wrapText ? 'active' : ''}`} onClick={() => setWrapText((value) => !value)}>
-              {t('filePreview.wrapText')}
-            </button>
-          )}
-          {hasSource && !isSharedLink && (!image || showSource) && (
-            <button type="button" className="file-preview-button" onClick={handleCopy}>
-              {t(copied ? 'filePreview.copied' : 'filePreview.copyContent')}
-            </button>
-          )}
-          {data && displayPath && !isSharedLink && (
-            <button type="button" className="file-preview-button" onClick={handleCopyPath}>
-              {t(pathCopied ? 'filePreview.copied' : 'filePreview.copyPath')}
-            </button>
-          )}
-          {data && displayPath && !isSharedLink && (
-            <a
-              className="file-preview-button"
-              href={`${serveUrl}&download=1`}
-              download={name}
-            >
-              {t('filePreview.download')}
-            </a>
-          )}
-          {canShareFiles && data && !shareToken && (
-            <button type="button" className="file-preview-button" onClick={handleShare} disabled={shareLoading}>
-              {t(shareLoading ? 'filePreview.sharing' : 'filePreview.share')}
-            </button>
-          )}
-          {canShareFiles && shareToken && (
+          {markdownReady ? (
             <>
-              <button type="button" className="file-preview-button" onClick={handleCopyShareLink}>
-                {t(shareCopied ? 'filePreview.copied' : 'filePreview.copyShareLink')}
-              </button>
-              <button type="button" className="file-preview-button" onClick={handleUnshare} disabled={shareLoading}>
-                {t('filePreview.stopSharing')}
-              </button>
+              {!fullscreen && (!isPublic || showSource) && (
+                <button
+                  type="button" className="reader-button file-preview-more"
+                  aria-label={t('filePreview.actions')} title={t('filePreview.actions')}
+                  aria-haspopup="dialog" aria-expanded={openPanel === 'files'}
+                  aria-controls={openPanel === 'files' ? filesId : undefined}
+                  onClick={() => togglePanel('files')}
+                ><ReaderIcon name="more" /></button>
+              )}
+              <div className="file-preview-reader-actions" role="group" aria-label={t('filePreview.readingActions')}>
+                <button
+                  type="button" className="reader-button file-preview-reading-settings"
+                  aria-label={t('pushMessages.settings')} title={t('pushMessages.settings')}
+                  aria-haspopup="dialog" aria-expanded={openPanel === 'settings'}
+                  aria-controls={openPanel === 'settings' ? settingsId : undefined}
+                  onClick={() => togglePanel('settings')}
+                >Aa</button>
+                <button
+                  type="button" className="reader-button file-preview-source-toggle"
+                  aria-label={sourceLabel} title={sourceLabel} aria-pressed={showSource}
+                  onClick={() => changeSource(!showSource)} disabled={saving}
+                >
+                  <ReaderIcon name={showSource ? 'eye' : 'code'} />
+                  <span>{sourceLabel}</span>
+                </button>
+                {hasOutline && (narrowOutline || fullscreen) && (
+                  <button
+                    type="button" className="reader-button"
+                    aria-label={t('pushMessages.outline')} title={t('pushMessages.outline')}
+                    aria-expanded={openPanel === 'outline'} aria-controls={outlineId}
+                    onClick={() => togglePanel('outline')}
+                  ><ReaderIcon name="contents" /></button>
+                )}
+                <button
+                  type="button" className="reader-button"
+                  aria-label={fullscreenLabel} title={fullscreenLabel}
+                  aria-keyshortcuts={fullscreen ? 'Escape' : undefined}
+                  onClick={() => changeFullscreen(!fullscreen)}
+                ><ReaderIcon name={fullscreen ? 'collapse' : 'expand'} /></button>
+              </div>
             </>
-          )}
-          {!isPublic && (
-            <a className="file-preview-button file-preview-return" href={buildReturnUrl()}>{t('filePreview.returnToQuartet')}</a>
-          )}
+          ) : fileActions}
         </div>
+        {openPanel === 'files' && (
+          <section id={filesId} className="file-preview-file-menu" ref={toolbarPanelRef} role="dialog" aria-label={t('filePreview.actions')}>
+            {fileActions}
+          </section>
+        )}
+        {openPanel === 'settings' && (
+          <ReaderSettings
+            id={settingsId} panelRef={toolbarPanelRef} closeRef={settingsCloseRef}
+            preferences={preferences} onChange={changePreferences}
+            onReset={() => changePreferences()} onClose={closePanel}
+          />
+        )}
       </header>
 
       {saveError && <pre className="file-preview-save-error" role="alert">{saveError}</pre>}
@@ -1002,133 +1216,121 @@ export function FilePreviewPage() {
         </div>
       )}
 
-      <main ref={stageRef} className={`file-preview-stage ${pdf ? 'pdf-mode' : showSource ? 'source-mode' : html ? 'html-mode' : 'reading-mode'}`}>
-        {loading && (
-          <div className="file-preview-state" role="status">
-            <span className="file-preview-spinner" />
-            <strong>{t('filePreview.loadingFile')}</strong>
-            {displayPath && <span>{displayPath}</span>}
-          </div>
-        )}
-
-        {!loading && error && (
-          <div className="file-preview-error" role="alert">
-            <span>{t('filePreview.loadFailed')}</span>
-            <h1>{fileLabel}</h1>
-            <pre>{error}</pre>
-          </div>
-        )}
-
-        {!loading && data && pdf && (
-          data.size > maxEmbeddedFileSize ? (
+      <div className="file-preview-workspace">
+        <main
+          ref={stageRef}
+          className={`file-preview-stage ${pdf ? 'pdf-mode' : showSource ? 'source-mode' : html ? 'html-mode' : 'reading-mode'}`}
+          tabIndex={markdownReady ? 0 : undefined}
+          inert={openPanel === 'outline'}
+        >
+          {loading && (
             <div className="file-preview-state" role="status">
-              <strong>{t('filePreview.pdfTooLarge')}</strong>
-              {!isSharedLink && <span>{t('filePreview.pdfTooLargeHint')}</span>}
+              <span className="file-preview-spinner" />
+              <strong>{t('filePreview.loadingFile')}</strong>
+              {displayPath && <span>{displayPath}</span>}
             </div>
-          ) : (
-            <iframe
-              className="file-preview-pdf-frame"
-              title={t('filePreview.pdfFrameTitle', { name })}
-              src={serveUrl}
-              referrerPolicy={isPublic ? 'no-referrer' : undefined}
-            />
-          )
-        )}
+          )}
 
-        {!loading && data && image && !showSource && (
-          data.size > maxEmbeddedFileSize ? (
-            <div className="file-preview-state" role="status">
-              <strong>{t('filePreview.imageTooLarge')}</strong>
-              {!isSharedLink && <span>{t('filePreview.pdfTooLargeHint')}</span>}
+          {!loading && error && (
+            <div className="file-preview-error" role="alert">
+              <span>{t('filePreview.loadFailed')}</span>
+              <h1>{fileLabel}</h1>
+              <pre>{error}</pre>
             </div>
-          ) : <FilePreviewImage key={serveUrl} name={name} src={serveUrl} />
-        )}
+          )}
 
-        {!loading && data?.binary && !pdf && !image && (
-          <div className="file-preview-state" role="status">
-            <strong>{t('filePreview.binaryFile')}</strong>
-            <span>{t('filePreview.supportedFormats')}</span>
-          </div>
-        )}
-
-        {!loading && hasSource && !showSource && markdown && (
-          <div className={`file-preview-reading-layout${markdownOutline.length > 0 ? ' has-outline' : ''}`}>
-            {markdownOutline.length > 0 && (
-              <aside className="file-preview-outline" aria-label={t('filePreview.outline')}>
-                <div className="file-preview-outline-title">
-                  <svg viewBox="0 0 24 24" aria-hidden="true">
-                    <path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" />
-                  </svg>
-                  <span>{t('filePreview.outline')}</span>
-                </div>
-                <nav className="file-preview-outline-nav">
-                  <ol>
-                    {markdownOutline.map((item) => (
-                      <li key={item.id} className={`file-preview-outline-item depth-${item.depth}`}>
-                        <button
-                          type="button"
-                          className={activeHeadingId === item.id ? 'active' : ''}
-                          aria-current={activeHeadingId === item.id ? 'location' : undefined}
-                          onClick={() => handleOutlineSelect(item.id)}
-                        >
-                          {item.label}
-                        </button>
-                      </li>
-                    ))}
-                  </ol>
-                </nav>
-              </aside>
-            )}
-            <article ref={markdownArticleRef} className="file-preview-document">
-              <ReactMarkdown
-                remarkPlugins={[remarkGfm]}
-                rehypePlugins={[rehypeRaw, [rehypeSanitize, markdownSanitizeSchema]]}
-                components={markdownComponents}
-              >
-                {previewContent}
-              </ReactMarkdown>
-            </article>
-          </div>
-        )}
-
-        {!loading && hasSource && !showSource && html && (
-          <HtmlPreviewDocument content={previewContent} title={name} />
-        )}
-
-        {!loading && hasSource && (showSource || editing) && (
-          <section className="file-preview-source" aria-label={t('filePreview.source')} hidden={!showSource}>
-            {editing ? (
-              <textarea
-                className="file-preview-editor"
-                aria-label={t('filePreview.editor')}
-                value={draft}
-                onChange={(event) => {
-                  // Browsers normalize textarea newlines to LF. Preserve files
-                  // that consistently use CRLF when editing their source.
-                  const value = event.target.value;
-                  const crlf = data.content.includes('\r\n') && !/(?<!\r)\n/.test(data.content);
-                  setDraft(crlf ? value.replace(/\r?\n/g, '\r\n') : value);
-                  setSaved(false);
-                }}
-                readOnly={saving}
-                wrap={wrapText ? 'soft' : 'off'}
-                spellCheck={false}
-                autoCapitalize="off"
-                autoCorrect="off"
-                autoFocus
+          {!loading && data && pdf && (
+            data.size > maxEmbeddedFileSize ? (
+              <div className="file-preview-state" role="status">
+                <strong>{t('filePreview.pdfTooLarge')}</strong>
+                {!isSharedLink && <span>{t('filePreview.pdfTooLargeHint')}</span>}
+              </div>
+            ) : (
+              <iframe
+                className="file-preview-pdf-frame"
+                title={t('filePreview.pdfFrameTitle', { name })}
+                src={serveUrl}
+                referrerPolicy={isPublic ? 'no-referrer' : undefined}
               />
-            ) : <SourceCode
-              lines={sourceLines}
-              path={name}
-              classPrefix="file-preview-source"
-              scrollClassName="file-preview-source-scroll"
-              wrapText={wrapText}
-              line={line}
-              endLine={endLine}
-            />}
-          </section>
+            )
+          )}
+
+          {!loading && data && image && !showSource && (
+            data.size > maxEmbeddedFileSize ? (
+              <div className="file-preview-state" role="status">
+                <strong>{t('filePreview.imageTooLarge')}</strong>
+                {!isSharedLink && <span>{t('filePreview.pdfTooLargeHint')}</span>}
+              </div>
+            ) : <FilePreviewImage key={serveUrl} name={name} src={serveUrl} />
+          )}
+
+          {!loading && data?.binary && !pdf && !image && (
+            <div className="file-preview-state" role="status">
+              <strong>{t('filePreview.binaryFile')}</strong>
+              <span>{t('filePreview.supportedFormats')}</span>
+            </div>
+          )}
+
+          {markdownReady && !showSource && (
+            <article ref={markdownArticleRef} className="file-preview-document reader-markdown">
+              {markdownBody}
+            </article>
+          )}
+
+          {!loading && hasSource && !showSource && html && (
+            <HtmlPreviewDocument content={previewContent} title={name} />
+          )}
+
+          {!loading && hasSource && (showSource || editing) && (
+            <section className="file-preview-source" aria-label={t('filePreview.source')} hidden={!showSource}>
+              {editing ? (
+                <textarea
+                  className="file-preview-editor"
+                  aria-label={t('filePreview.editor')}
+                  value={draft}
+                  onChange={(event) => {
+                    // Browsers normalize textarea newlines to LF. Preserve files
+                    // that consistently use CRLF when editing their source.
+                    const value = event.target.value;
+                    const crlf = data.content.includes('\r\n') && !/(?<!\r)\n/.test(data.content);
+                    setDraft(crlf ? value.replace(/\r?\n/g, '\r\n') : value);
+                    setSaved(false);
+                  }}
+                  readOnly={saving}
+                  wrap={wrapText ? 'soft' : 'off'}
+                  spellCheck={false}
+                  autoCapitalize="off"
+                  autoCorrect="off"
+                  autoFocus
+                />
+              ) : <SourceCode
+                lines={sourceLines}
+                path={name}
+                classPrefix="file-preview-source"
+                scrollClassName="file-preview-source-scroll"
+                wrapText={wrapText}
+                line={line}
+                endLine={endLine}
+              />}
+            </section>
+          )}
+        </main>
+        {openPanel === 'outline' && (
+          <button type="button" className="file-preview-outline-scrim" tabIndex={-1} aria-label={t('common.close')} onClick={closePanel} />
         )}
-      </main>
+        {hasOutline && (
+          <ReaderOutline
+            id={outlineId}
+            className="file-preview-outline"
+            open={openPanel === 'outline'}
+            items={markdownOutline}
+            activeId={activeHeadingId}
+            closeRef={outlineCloseRef}
+            onClose={closePanel}
+            onSelect={handleOutlineSelect}
+          />
+        )}
+      </div>
     </div>
   );
 }

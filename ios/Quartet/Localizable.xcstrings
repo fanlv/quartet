@@ -3058,12 +3058,6 @@
     "宽": {
       "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Wide" } } }
     },
-    "切换夜间模式": {
-      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Switch to night mode" } } }
-    },
-    "切换浅色模式": {
-      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Switch to light mode" } } }
-    },
     "恢复默认设置": {
       "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Reset settings" } } }
     },
