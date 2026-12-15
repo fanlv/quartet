@@ -18580,6 +18580,23 @@
         }
       }
     },
+    "目录路径" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Directory path"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "目录路径"
+          }
+        }
+      }
+    },
     "目录选择器浏览的是 Quartet 服务所在设备，而不是当前 iPhone。" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -20798,6 +20815,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "跟随默认"
+          }
+        }
+      }
+    },
+    "跳转" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Go"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "跳转"
           }
         }
       }

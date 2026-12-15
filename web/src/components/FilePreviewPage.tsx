@@ -78,6 +78,17 @@ function normalizeLocalPath(baseFilePath: string, target: string): string {
   return baseParts.join('/') || '/';
 }
 
+function normalizeAbsoluteFilePath(path: string): string {
+  if (!path.startsWith('/')) return '';
+  const parts: string[] = [];
+  for (const part of path.split('/')) {
+    if (!part || part === '.') continue;
+    if (part === '..') parts.pop();
+    else parts.push(part);
+  }
+  return '/' + parts.join('/');
+}
+
 function buildReturnUrl(): string {
   const url = new URL(window.location.href);
   url.searchParams.delete('view');
@@ -465,7 +476,11 @@ export function FilePreviewPage() {
   const [shareLoading, setShareLoading] = useState(false);
   const [shareCopied, setShareCopied] = useState(false);
   const [fileBrowserOpen, setFileBrowserOpen] = useState(false);
-  const [browserRootPath, setBrowserRootPath] = useState('');
+  const [browserFallbackPath, setBrowserFallbackPath] = useState('');
+  const browserFilePath = normalizeAbsoluteFilePath(path);
+  const browserRootPath = browserFilePath
+    ? browserFilePath.slice(0, browserFilePath.lastIndexOf('/')) || '/'
+    : browserFallbackPath;
   const [browserLoading, setBrowserLoading] = useState(false);
   const [browserError, setBrowserError] = useState('');
   const [markdownOutline, setMarkdownOutline] = useState<MarkdownOutlineItem[]>([]);
@@ -479,15 +494,15 @@ export function FilePreviewPage() {
   const canEdit = canWriteFiles && hasSource && !loading && !error && data.size <= maxEditableFileSize;
 
   useEffect(() => {
-    if (!canBrowseFiles || !fileBrowserOpen || browserRootPath) return;
+    if (!canBrowseFiles || !fileBrowserOpen || browserRootPath || (fileShareToken && loading)) return;
     const controller = new AbortController();
     setBrowserLoading(true);
     setBrowserError('');
-    const loadAgent = async () => {
+    const loadWorkingDirectory = async () => {
       if (jobId && principal?.permissions.includes('job.read')) {
         const job = await readPreviewContext<{ workdir?: string }>(`/api/v1/job/${encodeURIComponent(jobId)}`, controller.signal);
         if (!job.workdir?.trim()) throw new Error(t('filePreview.jobDirectoryMissing', { id: jobId }));
-        if (!controller.signal.aborted) setBrowserRootPath(job.workdir);
+        if (!controller.signal.aborted) setBrowserFallbackPath(job.workdir);
         return;
       }
       const { agents } = await readPreviewContext<{ agents: AgentSummary[] }>('/api/v1/agent/list', controller.signal);
@@ -497,16 +512,16 @@ export function FilePreviewPage() {
       const agent = selected || findMainAgent(agents);
       if (!agent) throw new Error(t('settings.agent.selectMain'));
       if (!agent.workdir?.trim()) throw new Error(t('filePreview.agentDirectoryMissing', { id: agent.id }));
-      if (!controller.signal.aborted) setBrowserRootPath(agent.workdir);
+      if (!controller.signal.aborted) setBrowserFallbackPath(agent.workdir);
     };
-    void loadAgent().catch((reason: unknown) => {
+    void loadWorkingDirectory().catch((reason: unknown) => {
       if (controller.signal.aborted) return;
       setBrowserError(reason instanceof Error ? reason.stack || reason.message : String(reason));
     }).finally(() => {
       if (!controller.signal.aborted) setBrowserLoading(false);
     });
     return () => controller.abort();
-  }, [canBrowseFiles, fileBrowserOpen, browserRootPath, agentId, jobId, principal, t]);
+  }, [canBrowseFiles, fileBrowserOpen, browserRootPath, fileShareToken, loading, agentId, jobId, principal, t]);
 
   const handleFileSelect = useCallback((target: ReturnType<typeof filePreviewTarget>, updateHistory = true): boolean => {
     if (target.requestedPath === requestedPath && target.fileShareToken === fileShareToken) return true;
@@ -873,8 +888,8 @@ export function FilePreviewPage() {
           <button
             type="button"
             className={`file-preview-icon${fileBrowserOpen ? ' active' : ''}`}
-            title={t(isSharedLink ? 'filePreview.browseDisabledOnShare' : 'filePreview.browseAgent')}
-            aria-label={t('filePreview.browseAgent')}
+            title={t(isSharedLink ? 'filePreview.browseDisabledOnShare' : 'filePreview.browseDirectory')}
+            aria-label={t('filePreview.browseDirectory')}
             aria-expanded={fileBrowserOpen}
             aria-controls="file-preview-browser"
             disabled={!canBrowseFiles}
@@ -965,16 +980,16 @@ export function FilePreviewPage() {
       </header>
 
       {saveError && <pre className="file-preview-save-error" role="alert">{saveError}</pre>}
-      {browserLoading && fileBrowserOpen && <div className="file-preview-notice" role="status">{t('filePreview.loadingAgent')}</div>}
-      {browserError && fileBrowserOpen && <pre className="file-preview-save-error" role="alert">{browserError}</pre>}
+      {browserLoading && fileBrowserOpen && !browserRootPath && <div className="file-preview-notice" role="status">{t('filePreview.loadingDirectory')}</div>}
+      {browserError && fileBrowserOpen && !browserRootPath && <pre className="file-preview-save-error" role="alert">{browserError}</pre>}
       {canBrowseFiles && fileBrowserOpen && browserRootPath && (
         <div id="file-preview-browser">
           <FileBrowser
             rootPath={browserRootPath}
             jobId={jobId}
-            selectedPath={path}
+            selectedPath={browserFilePath}
             onFileSelect={(nextPath) => {
-              if (nextPath === path || handleFileSelect({ requestedPath: nextPath, fileShareToken: '' })) setFileBrowserOpen(false);
+              if (nextPath === browserFilePath || handleFileSelect({ requestedPath: nextPath, fileShareToken: '' })) setFileBrowserOpen(false);
             }}
             onClose={() => setFileBrowserOpen(false)}
           />

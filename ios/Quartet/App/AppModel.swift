@@ -1791,6 +1791,18 @@ final class AppModel: ObservableObject {
         return ConversationHomeAccount(serverAddress: server, userID: userID)
     }
 
+    var lastHomeFileDirectory: String? {
+        guard let account = conversationHomeAccount,
+              let path = defaults.string(forKey: StorageKey.homeFileDirectory(for: account)),
+              path.hasPrefix("/") else { return nil }
+        return path
+    }
+
+    func rememberHomeFileDirectory(_ path: String) {
+        guard let account = conversationHomeAccount else { return }
+        defaults.set(path, forKey: StorageKey.homeFileDirectory(for: account))
+    }
+
     var importedChatAttachments: [PendingUpload] {
         guard let account = conversationHomeAccount else { return [] }
         return importedChatDrafts.compactMap { $0.account == account ? $0.upload : nil }
@@ -3715,6 +3727,11 @@ final class AppModel: ObservableObject {
             let key = "quartet.conversationHome.\(Data(scope.utf8).base64EncodedString())"
             guard let agentID else { return key }
             return "\(key).\(Data(agentID.utf8).base64EncodedString())"
+        }
+
+        static func homeFileDirectory(for account: ConversationHomeAccount) -> String {
+            let scope = "\(account.serverAddress)|\(account.userID)"
+            return "quartet.lastHomeFileDirectory.\(Data(scope.utf8).base64EncodedString())"
         }
 
         static func lastSentMessageAgentID(for serverAddress: String) -> String {

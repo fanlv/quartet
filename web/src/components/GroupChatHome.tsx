@@ -133,10 +133,11 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
   } = useGroupChatTimeline(active, canRead, groupPage);
 
   const agents = agentList?.agents ?? [];
+  const mainAgent = findMainAgent(agents);
   const projection = useMemo(() => projectComposerMentions(draft, !reply), [draft, reply]);
   const mentionedIds = reply ? [] : [...new Set(projection.mentions.flatMap(item => item.kind === 'agent' ? [item.agentId] : []))];
   const primaryId = mentionedIds[0] ?? targetId;
-  const target = primaryId ? agents.find(agent => agent.id === primaryId) : findMainAgent(agents);
+  const target = primaryId ? agents.find(agent => agent.id === primaryId) : mainAgent;
   const messageContent = removeAgentMentions(draft, projection).trim();
   const workdir = reply?.workdir ?? target?.workdir ?? '';
   const instructionsWorkdir = reply || agentList?.refreshKey === navigation.refreshKey ? workdir : '';
@@ -185,7 +186,12 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
     if (canExecute || canReadAgents) {
       void requestJSON<{ agents: AgentSummary[] }>('/api/v1/agent/list')
         .then(({ agents }) => { if (!cancelled) setAgentList({ agents, refreshKey: navigation.refreshKey }); })
-        .catch(err => { if (!cancelled) setError(String(err)); });
+        .catch(err => {
+          if (!cancelled) {
+            setAgentList(current => current ?? { agents: [] });
+            setError(String(err));
+          }
+        });
     }
     if (canReadAIProviders) void fetchAIProviderList()
       .then(data => { if (!cancelled) { setProviderCatalog(data.aiProviders); setJobEnabled(data.jobEnable); } })
@@ -461,6 +467,7 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
     <section className="group-chat-home" aria-label={t('groupChat.title')} data-testid="group-chat-home">
       <HomeNavigation
         {...navigation}
+        homeFileBrowserRoot={agentList || (!canExecute && !canReadAgents) ? mainAgent?.workdir ?? '' : null}
         agentTitle={targetName || t('groupChat.title')}
         agentPicker={canExecute && !reply ? {
           onOpen: openAgentPicker,

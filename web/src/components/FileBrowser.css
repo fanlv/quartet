@@ -17,15 +17,51 @@
 }
 
 .filebrowser-path {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   flex: none;
-  overflow: hidden;
-  padding: 8px 14px;
+  padding: 8px 12px;
   border-bottom: 1px solid var(--border);
-  color: var(--muted);
+}
+
+.filebrowser-path input,
+.filebrowser-path button {
+  min-height: var(--compact-control-height);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--fg);
+}
+
+.filebrowser-path input {
+  flex: 1;
+  min-width: 0;
+  padding-inline: 10px;
   font-family: var(--font-mono);
-  font-size: var(--text-caption);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-size: var(--text-compact-input);
+}
+
+.filebrowser-path button {
+  padding-inline: 12px;
+  font: inherit;
+  font-size: var(--text-control);
+  cursor: pointer;
+}
+
+.filebrowser-path button:hover:not(:disabled) {
+  background: var(--elevated);
+}
+
+.filebrowser-path button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.filebrowser-path :is(input, button):focus-visible,
+.fb-directory-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 
 .filebrowser-content {
@@ -101,8 +137,22 @@
 }
 
 .fb-row-label:disabled,
+.fb-directory-toggle:disabled,
 .fb-row-label[aria-disabled='true'] {
   cursor: default;
+}
+
+.fb-directory-toggle {
+  display: grid;
+  place-items: center;
+  align-self: stretch;
+  flex: none;
+  width: 20px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
 }
 
 .fb-tree-item .fb-icon {
@@ -253,6 +303,14 @@
 }
 
 @media (max-width: 768px) {
+  .filebrowser-path :is(input, button) {
+    min-height: 44px;
+  }
+
+  .fb-directory-toggle {
+    width: 44px;
+  }
+
   /* Larger tap targets on mobile */
   .fb-tree-item {
     padding-inline: 12px;

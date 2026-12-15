@@ -33,6 +33,7 @@ export interface HomeNavigationProps {
     disabled: boolean;
   };
   workdir?: string;
+  homeFileBrowserRoot?: string | null;
   instructionsWorkdir?: string;
   terminalTarget?: TerminalTarget;
   refreshKey?: number;
@@ -112,6 +113,7 @@ export function HomeNavigation({
   agentTitle,
   agentPicker,
   workdir = '',
+  homeFileBrowserRoot,
   instructionsWorkdir = workdir,
   terminalTarget,
   refreshKey,
@@ -143,6 +145,9 @@ export function HomeNavigation({
   const terminalAgentId = terminalTarget?.agentId;
   const terminalJobId = terminalTarget?.jobId;
   const isHome = !activeView;
+  const fileBrowserStorageKey = homeFileBrowserRoot !== undefined && principal
+    ? `quartet:lastHomeFileDirectory:${principal.user.id}`
+    : undefined;
 
   useEffect(() => setOpenedTerminal(null), [terminalAgentId, terminalJobId]);
 
@@ -366,6 +371,7 @@ export function HomeNavigation({
               type="button"
               className={`header-filebrowser-btn ${fileBrowserOpen ? 'active' : ''}`}
               onClick={() => setFileBrowserOpen((open) => !open)}
+              disabled={homeFileBrowserRoot === null}
               title={t('fileBrowser.browseDirectory')}
               aria-label={t('fileBrowser.browseDirectory')}
               aria-expanded={fileBrowserOpen}
@@ -397,8 +403,12 @@ export function HomeNavigation({
         openedTerminal.agentId === terminalAgentId && openedTerminal.jobId === terminalJobId && (
           <TerminalDialog target={openedTerminal} workdir={openedTerminal.workdir} onClose={() => setOpenedTerminal(null)} />
         )}
-      {canReadFiles && fileBrowserOpen && createPortal(
-        <FileBrowser rootPath={workdir} onClose={() => setFileBrowserOpen(false)} />,
+      {canReadFiles && fileBrowserOpen && homeFileBrowserRoot !== null && createPortal(
+        <FileBrowser
+          rootPath={homeFileBrowserRoot ?? workdir}
+          directoryStorageKey={fileBrowserStorageKey}
+          onClose={() => setFileBrowserOpen(false)}
+        />,
         document.body,
       )}
 

@@ -5,6 +5,7 @@ import { useIsMobile } from '../hooks/useIsMobile';
 import { useFileViewer } from '../hooks/useFileViewer';
 import { copyToClipboard } from '../utils/clipboard';
 import { downloadAgentFile, formatFileSize } from '../utils/file';
+import { isImeComposing } from '../utils/keyboard';
 import { showToast } from '../utils/toast';
 import { FileViewer } from './FileViewer/FileViewer';
 import { PanelDialog } from './PanelDialog';
@@ -44,6 +45,14 @@ function directoryNode(path: string, contents?: DirContents): DirNode {
   };
 }
 
+function DirectoryChevron({ expanded }: { expanded: boolean }) {
+  return (
+    <svg className={`fb-arrow ${expanded ? 'expanded' : ''}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+      <path d="M9 18l6-6-6-6" />
+    </svg>
+  );
+}
+
 // Deep-update a node in the tree by path, returning a new root (immutable
 // update). Module-scoped so the recursive self-reference is statically
 // resolvable and React hook deps don't churn on every render.
@@ -61,10 +70,19 @@ function updateNode(root: DirNode, targetPath: string, updater: (n: DirNode) => 
 
 interface FileBrowserProps {
   rootPath: string;
+  directoryStorageKey?: string;
   jobId?: string;
   onClose: () => void;
   onFileSelect?: (path: string) => void;
   selectedPath?: string;
+}
+
+function storedDirectory(key: string | undefined): string | undefined {
+  if (!key) return;
+  try {
+    const path = localStorage.getItem(key);
+    if (path?.startsWith('/')) return path;
+  } catch { /* Storage can be unavailable. */ }
 }
 
 async function fetchDirContents(path: string, signal: AbortSignal): Promise<DirContents> {
@@ -114,19 +132,21 @@ async function loadDirectoryTree(
   return node;
 }
 
-export function FileBrowser({ rootPath, jobId, onClose, onFileSelect, selectedPath }: FileBrowserProps) {
+export function FileBrowser({ rootPath, directoryStorageKey, jobId, onClose, onFileSelect, selectedPath }: FileBrowserProps) {
   const { t } = useTranslation();
   const [root, setRoot] = useState<DirNode | null>(null);
   const [loadingTree, setLoadingTree] = useState(true);
   const [error, setError] = useState('');
   const [locatingPath, setLocatingPath] = useState(selectedPath);
+  const [pathDraft, setPathDraft] = useState<string | null>(null);
   const directoryRequests = useRef<AbortController | null>(null);
+  const treeRef = useRef<HTMLDivElement>(null);
   const selectedFileRef = useRef<HTMLDivElement>(null);
   const { file: viewingFile, open: openViewer, close: closeViewer } = useFileViewer(jobId);
   const [downloadingPath, setDownloadingPath] = useState('');
   const isMobile = useIsMobile();
 
-  const loadTree = useCallback(async (path: string, previous: DirNode | null) => {
+  const loadTree = useCallback(async (path: string, previous: DirNode | null, fallbackPath?: string) => {
     directoryRequests.current?.abort();
     const controller = new AbortController();
     directoryRequests.current = controller;
@@ -135,12 +155,20 @@ export function FileBrowser({ rootPath, jobId, onClose, onFileSelect, selectedPa
     setError('');
     const errors: unknown[] = [];
     try {
-      const tree = await loadDirectoryTree(path, signal, previous, errors);
+      let tree: DirNode;
+      try {
+        tree = await loadDirectoryTree(path, signal, previous, errors);
+      } catch (reason) {
+        if (signal.aborted || fallbackPath === undefined) throw reason;
+        errors.push(reason);
+        tree = await loadDirectoryTree(fallbackPath, signal, null, errors);
+      }
       if (signal.aborted) return;
       setRoot(tree);
       if (errors.length > 0) setError(errors.map(errorDetail).join('\n\n'));
+      return tree;
     } catch (reason) {
-      if (!signal.aborted) setError(errorDetail(reason));
+      if (!signal.aborted) setError([...errors, reason].map(errorDetail).join('\n\n'));
     } finally {
       if (!signal.aborted) setLoadingTree(false);
     }
@@ -148,9 +176,11 @@ export function FileBrowser({ rootPath, jobId, onClose, onFileSelect, selectedPa
 
   useEffect(() => {
     setRoot(null);
-    void loadTree(rootPath, null);
+    setPathDraft(null);
+    const remembered = storedDirectory(directoryStorageKey);
+    void loadTree(remembered ?? rootPath, null, remembered && remembered !== rootPath ? rootPath : undefined);
     return () => directoryRequests.current?.abort();
-  }, [rootPath, loadTree]);
+  }, [rootPath, directoryStorageKey, loadTree]);
 
   // Locate once per selection or root load, so manually collapsing a folder
   // after locating the file does not immediately reopen it.
@@ -257,6 +287,19 @@ export function FileBrowser({ rootPath, jobId, onClose, onFileSelect, selectedPa
     });
   };
 
+  const navigate = async (path: string) => {
+    setLocatingPath(undefined);
+    const tree = await loadTree(path, null);
+    if (!tree) return;
+    setPathDraft((current) => current === pathDraft ? null : current);
+    if (treeRef.current) treeRef.current.scrollTop = 0;
+    if (directoryStorageKey) {
+      try {
+        localStorage.setItem(directoryStorageKey, tree.path);
+      } catch { /* Keep browsing if storage is unavailable. */ }
+    }
+  };
+
   const renderTree = (node: DirNode, depth: number) => {
     const indent = depth * 16;
     return (
@@ -265,16 +308,26 @@ export function FileBrowser({ rootPath, jobId, onClose, onFileSelect, selectedPa
         {node.dirs.map((dir) => (
           <div key={dir.path}>
             <div className="fb-tree-item" style={{ paddingLeft: indent + 10 }}>
+              {directoryStorageKey && (
+                <button
+                  type="button"
+                  className="fb-directory-toggle"
+                  aria-label={t('fileBrowser.toggleDirectory', { name: dir.name })}
+                  aria-expanded={dir.expanded}
+                  disabled={loadingTree}
+                  onClick={() => void toggleDir(dir)}
+                >
+                  <DirectoryChevron expanded={dir.expanded} />
+                </button>
+              )}
               <button
                 type="button"
                 className="fb-row-label"
-                aria-expanded={dir.expanded}
+                aria-expanded={directoryStorageKey ? undefined : dir.expanded}
                 disabled={loadingTree}
-                onClick={() => toggleDir(dir)}
+                onClick={() => directoryStorageKey ? void navigate(dir.path) : void toggleDir(dir)}
               >
-                <svg className={`fb-arrow ${dir.expanded ? 'expanded' : ''}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <path d="M9 18l6-6-6-6" />
-                </svg>
+                {!directoryStorageKey && <DirectoryChevron expanded={dir.expanded} />}
                 <svg className="fb-icon" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" strokeWidth="2">
                   <path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z" />
                 </svg>
@@ -357,6 +410,7 @@ export function FileBrowser({ rootPath, jobId, onClose, onFileSelect, selectedPa
   };
 
   const directoryPath = root?.path || rootPath;
+  const pathInput = pathDraft ?? directoryPath;
   const parentPath = root?.parent;
 
   return (
@@ -382,9 +436,36 @@ export function FileBrowser({ rootPath, jobId, onClose, onFileSelect, selectedPa
         </button>
       }
     >
-      {directoryPath && <div className="filebrowser-path" title={directoryPath}>{directoryPath}</div>}
+      {!(isMobile && viewingFile) && (
+        <form
+          className="filebrowser-path"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!pathInput.trim()) return;
+            const path = pathInput.startsWith('/') || !directoryPath
+              ? pathInput
+              : `${directoryPath === '/' ? '' : directoryPath}/${pathInput}`;
+            void navigate(path);
+          }}
+        >
+          <input
+            aria-label={t('fileBrowser.directoryPath')}
+            placeholder={t('fileBrowser.directoryPath')}
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            enterKeyHint="go"
+            value={pathInput}
+            onChange={(event) => setPathDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && isImeComposing(event)) event.preventDefault();
+            }}
+          />
+          <button type="submit" disabled={!pathInput.trim()}>{t('fileBrowser.goToPath')}</button>
+        </form>
+      )}
       <div className={`filebrowser-content ${isMobile && viewingFile ? 'mobile-viewing' : ''}`}>
-        <div className="filebrowser-tree">
+        <div className="filebrowser-tree" ref={treeRef} aria-busy={loadingTree}>
           {error && <pre className="fb-tree-error" role="alert">{error}</pre>}
           {!root && !error && <div className="fb-tree-loading">{t('common.loading')}</div>}
           {parentPath && parentPath !== directoryPath && (
@@ -394,11 +475,7 @@ export function FileBrowser({ rootPath, jobId, onClose, onFileSelect, selectedPa
                 className="fb-row-label"
                 aria-label={t('fileBrowser.goToParent')}
                 aria-disabled={loadingTree}
-                onClick={() => {
-                  if (loadingTree) return;
-                  setLocatingPath(undefined);
-                  void loadTree(parentPath, null);
-                }}
+                onClick={() => { if (!loadingTree) void navigate(parentPath); }}
               >
                 <span className="fb-arrow placeholder" aria-hidden="true" />
                 <svg className="fb-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">

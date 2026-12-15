@@ -293,10 +293,12 @@ struct GroupChatHomeView<HomeActions: View>: View {
             TerminalToolbarButton(target: terminalTarget, identifier: "chat-terminal")
         }
         AgentDirectoryToolbarButton(
-            agentTitle: reply?.agent.name ?? target?.displayName ?? "Agent",
-            agentRoot: workdir,
+            agentTitle: model.mainAgent?.displayName ?? "查看目录".localizedForApp,
+            agentRoot: model.mainAgent?.workdir,
             identifier: "chat-agent-files",
-            width: 44
+            width: 44,
+            directoryAccessibilityLabel: "查看目录".localizedForApp,
+            remembersHomeDirectory: true
         )
         let jobID = reply?.jobId ?? target.flatMap { agent in
             history.rows.last(where: { $0.agentId == agent.id })?.jobId

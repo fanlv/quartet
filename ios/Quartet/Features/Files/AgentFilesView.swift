@@ -8,6 +8,7 @@ struct AgentDirectoryToolbarButton: View {
     let identifier: String
     var width: CGFloat = 30
     var directoryAccessibilityLabel: String? = nil
+    var remembersHomeDirectory = false
 
     @State private var presentsDirectory = false
 
@@ -23,12 +24,13 @@ struct AgentDirectoryToolbarButton: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(directoryAccessibilityLabel ?? "查看当前Agent目录".localizedForApp)
-        .accessibilityHint(agentRoot ?? "当前Agent没有可浏览的目录。".localizedForApp)
+        .accessibilityHint(remembersHomeDirectory ? "" : agentRoot ?? "当前Agent没有可浏览的目录。".localizedForApp)
         .accessibilityIdentifier(identifier)
         .sheet(isPresented: $presentsDirectory) {
             AgentDirectoryBrowserView(
                 agentTitle: agentTitle,
-                agentRoot: agentRoot ?? ""
+                agentRoot: agentRoot ?? "",
+                remembersHomeDirectory: remembersHomeDirectory
             )
             .id(agentRoot)
             .quartetSheetStyle()
@@ -42,8 +44,10 @@ struct AgentDirectoryBrowserView: View {
 
     let agentTitle: String
     let agentRoot: String
+    var remembersHomeDirectory = false
 
     @State private var routes: [AgentDirectoryRoute] = []
+    @State private var listedRoot: String?
     @State private var fileDestination: AgentFileDestination?
     /// 文件保存成功后 +1，触发已经打开的目录列表重新读取。
     @State private var directoryReloadToken = 0
@@ -58,7 +62,7 @@ struct AgentDirectoryBrowserView: View {
                 .background(QuartetTheme.canvas)
                 .quartetNavigationTitle(agentTitle)
                 .navigationDestination(for: AgentDirectoryRoute.self) { route in
-                    directoryView(route.path)
+                    directoryView(route)
                         .quartetNavigationTitle(route.name)
                         .quartetPlainNavigationBackButton()
                 }
@@ -86,7 +90,7 @@ struct AgentDirectoryBrowserView: View {
                     Text("当前账号缺少 file.read 权限，无法读取Agent目录。".localizedForApp)
                         .font(.quartet(.detail))
                 }
-            } else if normalizedRoot.isEmpty {
+            } else if normalizedRoot.isEmpty && !remembersHomeDirectory {
                 ContentUnavailableView {
                     Label("Agent没有工作目录".localizedForApp, systemImage: "folder.badge.questionmark")
                         .font(.quartet(.control, weight: .semibold))
@@ -95,22 +99,34 @@ struct AgentDirectoryBrowserView: View {
                         .font(.quartet(.detail))
                 }
             } else {
-                directoryView(normalizedRoot)
+                directoryView(nil)
             }
         }
     }
 
-    private func directoryView(_ path: String) -> some View {
+    private func directoryView(_ route: AgentDirectoryRoute?) -> some View {
         AgentDirectoryView(
-            directory: path,
+            directory: route?.path ?? normalizedRoot,
+            initialListing: route?.listing,
+            restoresHomeDirectory: remembersHomeDirectory && route == nil,
             onOpenFile: openFile,
-            onOpenParent: { openParent($0, from: path) }
+            onOpenParent: { openParent($0, from: route) },
+            onJump: { listing in
+                guard routes.last == route else { return }
+                routes.append(AgentDirectoryRoute(path: listing.current, listing: listing))
+            },
+            onVisit: { path, remember in
+                if route == nil { listedRoot = path }
+                if remembersHomeDirectory && remember && routes.last == route {
+                    model.rememberHomeFileDirectory(path)
+                }
+            }
         )
     }
 
-    private func openParent(_ parent: String, from directory: String) {
-        guard directory == (routes.last?.path ?? normalizedRoot) else { return }
-        if !routes.isEmpty, parent == (routes.dropLast().last?.path ?? normalizedRoot) {
+    private func openParent(_ parent: String, from route: AgentDirectoryRoute?) {
+        guard routes.last == route else { return }
+        if !routes.isEmpty, parent == (routes.dropLast().last?.path ?? listedRoot ?? normalizedRoot) {
             routes.removeLast()
         } else {
             routes.append(AgentDirectoryRoute(path: parent))
@@ -133,9 +149,13 @@ struct AgentDirectoryBrowserView: View {
     }
 }
 
-/// 目录下钻的导航值：只带绝对路径，标题从最后一段推导。
 struct AgentDirectoryRoute: Hashable {
     let path: String
+    var listing: DirectoryListingResponse? = nil
+
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.path == rhs.path }
+
+    func hash(into hasher: inout Hasher) { hasher.combine(path) }
 
     var name: String {
         path.split(separator: "/", omittingEmptySubsequences: true).last.map(String.init) ?? path
@@ -162,15 +182,20 @@ private struct AgentDirectoryView: View {
     @Environment(\.agentDirectoryReloadToken) private var reloadToken
 
     let directory: String
+    let initialListing: DirectoryListingResponse?
+    let restoresHomeDirectory: Bool
     let onOpenFile: (String) -> Void
     let onOpenParent: (String) -> Void
+    let onJump: (DirectoryListingResponse) -> Void
+    let onVisit: (String, Bool) -> Void
 
     @State private var listedPath: String?
+    @State private var pathDraft: String?
     @State private var parentPath: String?
     @State private var directories: [String] = []
     @State private var files: [DirectoryFileEntry] = []
     @State private var isLoading = true
-    @State private var error: PresentedError?
+    @State private var failure: (error: PresentedError, jump: String?)?
     @State private var requestGeneration = 0
     @State private var downloadingPath: String?
     @State private var exportRequest: AgentFileExport?
@@ -230,7 +255,18 @@ private struct AgentDirectoryView: View {
             }
             .sharedBackgroundVisibility(.hidden)
         }
-        .task(id: directory) { await load() }
+        .onAppear {
+            if let listedPath { onVisit(listedPath, true) }
+        }
+        .task(id: directory) {
+            if let initialListing, listedPath == nil {
+                apply(initialListing)
+                onVisit(initialListing.current, true)
+                isLoading = false
+            } else {
+                await load()
+            }
+        }
         .onChange(of: reloadToken) { _, _ in
             Task { await load() }
         }
@@ -258,9 +294,9 @@ private struct AgentDirectoryView: View {
             .accessibilityIdentifier("files-parent-directory")
         }
 
-        if let error {
-            AgentBrowserErrorCard(error: error) {
-                Task { await load() }
+        if let failure {
+            AgentBrowserErrorCard(error: failure.error) {
+                Task { await load(jump: failure.jump) }
             }
             .padding(.horizontal, 18)
             .padding(.top, 10)
@@ -270,7 +306,7 @@ private struct AgentDirectoryView: View {
             entryRows
         } else if isLoading {
             loadingCard
-        } else if error == nil {
+        } else if failure == nil {
             emptyCard
         }
     }
@@ -278,7 +314,9 @@ private struct AgentDirectoryView: View {
     private var locationHeader: some View {
         AgentBrowserLocationHeader(
             path: currentPath,
-            detail: error == nil && !isLoading ? entryCountSummary : nil
+            detail: failure == nil && !isLoading ? entryCountSummary : nil,
+            pathInput: Binding(get: { pathDraft ?? currentPath }, set: { pathDraft = $0 }),
+            onSubmitPath: submitPath
         )
         .accessibilityIdentifier("files-location-card")
     }
@@ -366,40 +404,76 @@ private struct AgentDirectoryView: View {
         exportRequest = nil
     }
 
-    private func load() async {
+    private func submitPath() {
+        let input = pathDraft ?? currentPath
+        guard !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        quartetDismissKeyboard()
+        let path = input.hasPrefix("/") || currentPath.isEmpty ? input : Self.join(currentPath, input)
+        Task { await load(jump: path) }
+    }
+
+    private func load(jump: String? = nil) async {
         guard !Task.isCancelled else { return }
         requestGeneration += 1
         let generation = requestGeneration
         let connectionGeneration = model.currentConnectionGeneration
         isLoading = true
-        error = nil
+        failure = nil
         defer {
             if generation == requestGeneration {
                 isLoading = false
             }
         }
 
+        let destination = jump ?? currentPath
+        let remembered = jump == nil && restoresHomeDirectory && listedPath == nil ? model.lastHomeFileDirectory : nil
+        let requestedPath = remembered ?? destination
+        let submittedDraft = pathDraft
+        var failures: [Error] = []
         do {
-            let listing = try await model.apiClient().listDirectory(path: directory, includeAncestors: true)
+            let client = try model.apiClient()
+            let listing: DirectoryListingResponse
+            do {
+                listing = try await client.listDirectory(path: requestedPath, includeAncestors: true)
+            } catch let caught where requestedPath != destination && !(caught is CancellationError) {
+                guard generation == requestGeneration,
+                      connectionGeneration == model.currentConnectionGeneration,
+                      !Task.isCancelled else { return }
+                failures.append(caught)
+                listing = try await client.listDirectory(path: destination, includeAncestors: true)
+            }
             guard generation == requestGeneration,
                   connectionGeneration == model.currentConnectionGeneration,
                   !Task.isCancelled else { return }
-            listedPath = listing.current
-            parentPath = listing.parent.flatMap { $0.isEmpty || $0 == listing.current ? nil : $0 }
-            directories = listing.dirs.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
-            files = listing.files.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+            if jump != nil && pathDraft == submittedDraft { pathDraft = nil }
+            if jump != nil && listing.current != currentPath {
+                onJump(listing)
+            } else {
+                apply(listing)
+                onVisit(listing.current, jump != nil || !restoresHomeDirectory)
+            }
         } catch is CancellationError {
             return
         } catch let caught {
             guard generation == requestGeneration,
                   connectionGeneration == model.currentConnectionGeneration,
                   !Task.isCancelled else { return }
-            if let apiError = caught as? APIError {
-                error = PresentedError(title: apiError.summary, detail: apiError.detail)
-            } else {
-                error = PresentedError(title: "目录读取失败", detail: String(describing: caught))
-            }
+            failures.append(caught)
         }
+        if let lastError = failures.last {
+            let error = PresentedError(
+                title: (lastError as? APIError)?.summary ?? "目录读取失败",
+                detail: failures.map { ($0 as? APIError)?.detail ?? String(describing: $0) }.joined(separator: "\n\n")
+            )
+            failure = (error, jump)
+        }
+    }
+
+    private func apply(_ listing: DirectoryListingResponse) {
+        listedPath = listing.current
+        parentPath = listing.parent.flatMap { $0.isEmpty || $0 == listing.current ? nil : $0 }
+        directories = listing.dirs.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        files = listing.files.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
     /// 目录列表每一行都会用到这两个 formatter，复用同一份避免逐行重建。
@@ -437,6 +511,8 @@ struct AgentBrowserLocationHeader: View {
     var agentRoot: String? = nil
     var agentRootTitle = "当前Agent"
     var detail: String? = nil
+    var pathInput: Binding<String>? = nil
+    var onSubmitPath: (() -> Void)? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -466,14 +542,39 @@ struct AgentBrowserLocationHeader: View {
             .background(QuartetTheme.elevated.opacity(0.72))
 
             HStack(alignment: .center, spacing: 4) {
-                Text(path)
-                    .font(.quartet(.compact, weight: .medium, design: .monospaced))
-                    .foregroundStyle(QuartetTheme.primaryText)
-                    .textSelection(.enabled)
-                    .lineLimit(2)
-                    .truncationMode(.middle)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                if let pathInput, let onSubmitPath {
+                    TextField("目录路径".localizedForApp, text: pathInput)
+                        .font(.quartet(.detail, weight: .medium, design: .monospaced))
+                        .foregroundStyle(QuartetTheme.primaryText)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .submitLabel(.go)
+                        .onSubmit(onSubmitPath)
+                        .padding(.horizontal, 8)
+                        .frame(minHeight: 44)
+                        .background(QuartetTheme.elevated, in: RoundedRectangle(cornerRadius: 8))
+                        .accessibilityIdentifier("files-directory-path")
 
+                    Button(action: onSubmitPath) {
+                        Image(systemName: "arrow.right")
+                            .font(.quartet(.control, weight: .semibold))
+                            .foregroundStyle(QuartetTheme.accent)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(pathInput.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .accessibilityLabel("跳转".localizedForApp)
+                    .accessibilityIdentifier("files-go-to-path")
+                } else {
+                    Text(path)
+                        .font(.quartet(.compact, weight: .medium, design: .monospaced))
+                        .foregroundStyle(QuartetTheme.primaryText)
+                        .textSelection(.enabled)
+                        .lineLimit(2)
+                        .truncationMode(.middle)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
                 AgentPathCopyButton(path: path, kind: pathKind)
             }
             .padding(.leading, 16)
