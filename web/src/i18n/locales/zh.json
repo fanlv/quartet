@@ -2154,6 +2154,8 @@
       "older": "查看更早的消息",
       "empty": "开始一段对话",
       "noMessages": "暂无群聊消息",
+      "loading": "正在加载消息…",
+      "autoUpdate": "新消息会自动显示",
       "selectAgent": "选择 Agent",
       "mentionAgent": "提及 Agent",
       "noMatchingAgents": "没有匹配的 Agent",

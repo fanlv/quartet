@@ -145,6 +145,38 @@
         }
       }
     },
+    "正在加载消息…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loading messages…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在加载消息…"
+          }
+        }
+      }
+    },
+    "新消息会自动显示": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New messages appear automatically."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新消息会自动显示"
+          }
+        }
+      }
+    },
     "发给主 Agent，输入 @ 可切换": {
       "localizations": {
         "en": {

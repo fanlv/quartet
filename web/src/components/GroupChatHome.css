@@ -65,10 +65,6 @@
   cursor: default;
 }
 
-.group-chat-content.is-empty {
-  background: radial-gradient(ellipse 480px 270px at 50% 38%, var(--accent-soft), transparent);
-}
-
 #root .group-chat-dock {
   position: relative;
   bottom: auto;
@@ -79,28 +75,107 @@
   display: none;
 }
 
-.group-chat-welcome {
-  display: grid;
-  justify-items: center;
-  gap: 10px;
-  text-align: center;
-}
-
-.group-chat-welcome-mark {
+.group-chat-placeholder {
+  position: absolute;
+  inset: 0 0 24%;
   display: grid;
   place-items: center;
-  width: 52px;
-  height: 52px;
-  color: var(--accent-deep);
-  background: var(--surface);
-  border: 1px solid var(--accent-border);
-  border-radius: var(--radius-card);
+  padding: 12px 16px;
+  pointer-events: none;
+}
+
+.group-chat-placeholder-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: min(100%, 348px);
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: linear-gradient(115deg, var(--accent-soft), transparent 68%), var(--surface);
   box-shadow: var(--shadow-soft);
 }
 
-.group-chat-welcome h2 {
+.group-chat-placeholder-mark {
+  position: relative;
+  flex: none;
+  width: 56px;
+  height: 46px;
+  color: var(--accent-deep);
+}
+
+.group-chat-placeholder-bubble {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 28px;
+  border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+  background: var(--surface);
+}
+
+.group-chat-placeholder-bubble-back {
+  inset: 0 auto auto 0;
+  border-radius: 11px 11px 11px 4px;
+}
+
+.group-chat-placeholder-bubble-front {
+  inset: auto 0 0 auto;
+  border-radius: 11px 11px 4px 11px;
+  background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--surface);
+}
+
+.group-chat-placeholder-bubble-back::before,
+.group-chat-placeholder-lines::before,
+.group-chat-placeholder-lines::after {
+  display: block;
+  height: 2px;
+  border-radius: 2px;
+  background: currentColor;
+  content: "";
+}
+
+.group-chat-placeholder-bubble-back::before {
+  width: 15px;
+  opacity: 0.28;
+}
+
+.group-chat-placeholder-lines {
+  display: grid;
+  gap: 3px;
+  opacity: 0.65;
+}
+
+.group-chat-placeholder-lines::before {
+  width: 17px;
+}
+
+.group-chat-placeholder-lines::after {
+  width: 10px;
+}
+
+.group-chat-placeholder-spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid color-mix(in srgb, currentColor 24%, transparent);
+  border-top-color: currentColor;
+  border-radius: 50%;
+  animation: spin 0.9s linear infinite;
+}
+
+.group-chat-placeholder-copy {
+  min-width: 0;
+}
+
+.group-chat-placeholder-copy h2 {
   font-size: var(--text-title);
   font-weight: 600;
+}
+
+.group-chat-placeholder-copy p {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: var(--text-control);
 }
 
 .group-chat-timeline {
@@ -145,10 +220,6 @@
   flex: none;
   gap: 14px;
   margin-block-start: auto;
-}
-
-.is-empty .group-chat-rows {
-  margin-block-end: auto;
 }
 
 .group-chat-message {
@@ -352,7 +423,7 @@
 }
 
 @media (max-width: 768px), (pointer: coarse) {
-  .group-chat-welcome h2 {
+  .group-chat-placeholder-copy h2 {
     font-size: var(--text-heading);
   }
 
@@ -368,16 +439,18 @@
   }
 }
 
-@media (max-height: 540px) {
-  .group-chat-welcome {
-    gap: 0;
+@media (prefers-reduced-motion: reduce) {
+  .group-chat-placeholder-spinner {
+    animation: none;
   }
+}
 
-  .group-chat-welcome-mark {
+@media (max-height: 540px) {
+  .group-chat-placeholder-mark {
     display: none;
   }
 
-  .group-chat-home:has(.group-chat-composer:focus-within) .group-chat-welcome {
+  .group-chat-home:has(.group-chat-composer:focus-within) .group-chat-placeholder {
     display: none;
   }
 

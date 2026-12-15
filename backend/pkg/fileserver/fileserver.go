@@ -16,20 +16,25 @@ import (
 	fsmodel "github.com/fanlv/quartet/backend/pkg/fileserver/model"
 )
 
+// FileReader provides file metadata, listings, and content for previews and downloads.
+type FileReader interface {
+	FileList(req *fsmodel.FileListRequest) (*fsmodel.FileListResult, error)
+	FileStat(req *fsmodel.FileStatRequest) (*fsmodel.FileStatResult, error)
+	FileDownload(filePath string) (*os.File, error)
+}
+
 // FileManager provides the file operations used by repositories and handlers.
 type FileManager interface {
+	FileReader
 	FileRead(req *fsmodel.FileReadRequest) (*fsmodel.FileReadResult, error)
 	FileWrite(req *fsmodel.FileWriteRequest) error
-	FileList(req *fsmodel.FileListRequest) (*fsmodel.FileListResult, error)
 	FileDelete(req *fsmodel.FileDeleteRequest) error
 	FileMove(req *fsmodel.FileMoveRequest) error
 	MkDir(req *fsmodel.MkDirRequest) error
 	FileExists(path string) (*fsmodel.FileExistsResult, error)
 	FileUpload(filename string, reader io.Reader, destPath string) (*fsmodel.FileUploadResult, error)
-	FileDownload(filePath string) (io.ReadCloser, error)
 	FileEvalSymlinks(req *fsmodel.FileEvalSymlinksRequest) (*fsmodel.FileEvalSymlinksResult, error)
 	FileAppend(req *fsmodel.FileAppendRequest) error
-	FileStat(req *fsmodel.FileStatRequest) (*fsmodel.FileStatResult, error)
 	TempDir() (*fsmodel.TempDirResult, error)
 	UserHomeDir() (*fsmodel.UserHomeDirResult, error)
 }
@@ -180,6 +185,10 @@ func (localStorage) FileList(req *fsmodel.FileListRequest) (*fsmodel.FileListRes
 	if err != nil {
 		return nil, fmt.Errorf("failed to list directory: %w", err)
 	}
+	return fileListResult(req.Path, entries), nil
+}
+
+func fileListResult(path string, entries []os.DirEntry) *fsmodel.FileListResult {
 	files := make([]fsmodel.FileInfo, 0, len(entries))
 	for _, entry := range entries {
 		info, err := entry.Info()
@@ -188,14 +197,14 @@ func (localStorage) FileList(req *fsmodel.FileListRequest) (*fsmodel.FileListRes
 		}
 		files = append(files, fsmodel.FileInfo{
 			Name:        entry.Name(),
-			Path:        filepath.Join(req.Path, entry.Name()),
+			Path:        filepath.Join(path, entry.Name()),
 			Size:        info.Size(),
 			IsDir:       entry.IsDir(),
 			Mode:        info.Mode().String(),
 			ModTimeUnix: info.ModTime().Unix(),
 		})
 	}
-	return &fsmodel.FileListResult{Files: files}, nil
+	return &fsmodel.FileListResult{Files: files}
 }
 
 func (localStorage) FileDelete(req *fsmodel.FileDeleteRequest) error {
@@ -283,7 +292,7 @@ func (localStorage) FileUpload(filename string, reader io.Reader, destPath strin
 	return &fsmodel.FileUploadResult{File: destPath, Size: size}, nil
 }
 
-func (localStorage) FileDownload(filePath string) (io.ReadCloser, error) {
+func (localStorage) FileDownload(filePath string) (*os.File, error) {
 	file, err := os.Open(filePath)
 	if err != nil {
 		return nil, err
@@ -333,7 +342,10 @@ func (localStorage) FileStat(req *fsmodel.FileStatRequest) (*fsmodel.FileStatRes
 	if err != nil {
 		return nil, err
 	}
-	info, err := os.Stat(path)
+	return fileStatResult(os.Stat(path))
+}
+
+func fileStatResult(info os.FileInfo, err error) (*fsmodel.FileStatResult, error) {
 	if errors.Is(err, os.ErrNotExist) {
 		return &fsmodel.FileStatResult{}, nil
 	}

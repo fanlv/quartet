@@ -206,7 +206,9 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
       ? Math.max(last ?? 0, row.finishedAt)
       : last;
   }, undefined);
-  const showWelcome = (!canRead || !!head) && !rows.length && !hasEarlier && !loadError;
+  const awaitingFirstPage = canRead && !head;
+  const isLoadingTimeline = active && awaitingFirstPage;
+  const showTimelineStatus = !rows.length && !hasEarlier && !loadError && (!awaitingFirstPage || isLoadingTimeline);
   useMessageListScrollbarGutter(timeline, active);
 
   const resetConfiguration = useCallback(() => {
@@ -485,23 +487,32 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
             onLocate={session => void locateRunningReply(session)} />
         </ServerClockProvider>
       )}
-      <div className={`chatbot-main group-chat-content${showWelcome ? ' is-empty' : ''}`}>
+      <div className="chatbot-main">
         <div className="group-chat-timeline-region">
           <div className="message-list group-chat-timeline" ref={timeline} onScroll={onScroll}
             role="region" aria-label={t('groupChat.message')} tabIndex={0}>
             <div className="group-chat-rows" ref={content}>
-              {showWelcome && <div className="group-chat-welcome">
-                <span className="group-chat-welcome-mark" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M15.5 3H5A2 2 0 0 0 3 5v9l3.5-3h9a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2Z" />
-                    <path d="M7.5 14.5v2a2 2 0 0 0 2 2H17l4 3V12a2 2 0 0 0-2-2" />
-                  </svg>
-                </span>
-                <h2>{t(canExecute ? 'groupChat.empty' : 'groupChat.noMessages')}</h2>
-              </div>}
               {messageRows}
             </div>
           </div>
+          {showTimelineStatus && (
+            <div className="group-chat-placeholder">
+              <div className="group-chat-placeholder-card" role={isLoadingTimeline ? 'status' : undefined}>
+                <span className="group-chat-placeholder-mark" aria-hidden="true">
+                  <span className="group-chat-placeholder-bubble group-chat-placeholder-bubble-back" />
+                  <span className="group-chat-placeholder-bubble group-chat-placeholder-bubble-front">
+                    {isLoadingTimeline
+                      ? <span className="group-chat-placeholder-spinner" />
+                      : <span className="group-chat-placeholder-lines" />}
+                  </span>
+                </span>
+                <div className="group-chat-placeholder-copy">
+                  <h2>{t(isLoadingTimeline ? 'groupChat.loading' : canExecute ? 'groupChat.empty' : 'groupChat.noMessages')}</h2>
+                  {!isLoadingTimeline && canRead && !canExecute && <p>{t('groupChat.autoUpdate')}</p>}
+                </div>
+              </div>
+            </div>
+          )}
           {showBackToBottom && <TimelineBackToBottom hasPending={hasPendingUpdates} onClick={() => {
             follow();
             timeline.current?.focus({ preventScroll: true });

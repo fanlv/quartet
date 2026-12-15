@@ -67,15 +67,15 @@ func (h *Handler) ReadFile(ctx context.Context, c *app.RequestContext) {
 		return
 	}
 	filePath := filepath.Clean(req.Path)
-	if !isPathInAllowedRegion(filePath) {
-		c.JSON(http.StatusForbidden, httputil.ErrResponse{Code: -1, Msg: "access denied: path is outside allowed directories"})
+	sb := fileReaderForPath(filePath, true)
+	if sb == nil {
+		filePathForbidden(c)
 		return
 	}
 
-	sb := fileserver.GetFileManager()
 	stat, err := sb.FileStat(&fsmodel.FileStatRequest{Path: filePath})
 	if err != nil {
-		httputil.InternalErrorLog(ctx, c, "ReadFile/stat", err)
+		reportFileReadError(ctx, c, "ReadFile/stat", err)
 		return
 	}
 	if !stat.Exists {
@@ -105,20 +105,16 @@ func (h *Handler) ReadFile(ctx context.Context, c *app.RequestContext) {
 		return
 	}
 
-	// TOCTOU narrowing: re-run the symlink-aware path check immediately
-	// before the read. The first check at the top of the handler can be
-	// invalidated by a concurrent rename/symlink swap of an ancestor dir;
-	// a second check here cannot close the race entirely (the kernel still
-	// re-resolves the path at open time) but it shrinks the attacker window
-	// from handler-wide to just the function-call gap.
-	if !isPathInAllowedRegion(filePath) {
-		c.JSON(http.StatusForbidden, httputil.ErrResponse{Code: -1, Msg: "access denied: path is outside allowed directories"})
+	// Recheck access immediately before opening the file.
+	sb = fileReaderForPath(filePath, true)
+	if sb == nil {
+		filePathForbidden(c)
 		return
 	}
 
 	reader, err := sb.FileDownload(filePath)
 	if err != nil {
-		httputil.InternalErrorLog(ctx, c, "FileRead", err)
+		reportFileReadError(ctx, c, "ReadFile/open", err)
 		return
 	}
 	defer reader.Close()
@@ -276,8 +272,9 @@ func (h *Handler) serveFile(ctx context.Context, c *app.RequestContext, filePath
 	}
 	filePath = filepath.Clean(filePath)
 
-	if !isPathAllowedForServe(filePath) {
-		c.JSON(http.StatusForbidden, httputil.ErrResponse{Code: -1, Msg: "access denied: path is outside allowed directories"})
+	sb := fileReaderForPath(filePath, !sharedPreview)
+	if sb == nil {
+		filePathForbidden(c)
 		return
 	}
 
@@ -287,10 +284,9 @@ func (h *Handler) serveFile(ctx context.Context, c *app.RequestContext, filePath
 			httputil.InternalError(c, "could not read shared file")
 			return
 		}
-		httputil.InternalErrorLog(ctx, c, op, err)
+		reportFileReadError(ctx, c, op, err)
 	}
 
-	sb := fileserver.GetFileManager()
 	stat, err := sb.FileStat(&fsmodel.FileStatRequest{Path: filePath})
 	if err != nil {
 		reportError("ServeFile/stat", err)
@@ -308,6 +304,30 @@ func (h *Handler) serveFile(ctx context.Context, c *app.RequestContext, filePath
 	// attachment with no size cap. Only authenticated requests can lift the cap.
 	forceDownload := !sharedPreview && strings.TrimSpace(string(c.Query("download"))) == "1"
 	if !forceDownload && stat.Size > maxServeFileSize {
+		httputil.BadRequest(c, "file too large")
+		return
+	}
+
+	// Recheck access immediately before opening the stream.
+	sb = fileReaderForPath(filePath, !sharedPreview)
+	if sb == nil {
+		filePathForbidden(c)
+		return
+	}
+	reader, err := sb.FileDownload(filePath)
+	if err != nil {
+		reportError("ServeFile/open", err)
+		return
+	}
+	info, err := reader.Stat()
+	if err != nil {
+		reader.Close()
+		reportError("ServeFile/statOpenFile", err)
+		return
+	}
+	// The file may have been replaced since the initial stat.
+	if !forceDownload && info.Size() > maxServeFileSize {
+		reader.Close()
 		httputil.BadRequest(c, "file too large")
 		return
 	}
@@ -347,20 +367,6 @@ func (h *Handler) serveFile(ctx context.Context, c *app.RequestContext, filePath
 			buildAttachmentDisposition(downloadName))
 	}
 
-	// TOCTOU narrowing: re-validate right before FileDownload opens the
-	// file. The download is a streaming body attached to the response, so
-	// once we cross this call the bytes will reach the client — this is
-	// the last place we can refuse.
-	if !isPathAllowedForServe(filePath) {
-		c.JSON(http.StatusForbidden, httputil.ErrResponse{Code: -1, Msg: "access denied: path is outside allowed directories"})
-		return
-	}
-
-	reader, err := sb.FileDownload(filePath)
-	if err != nil {
-		reportError("ServeFile/download", err)
-		return
-	}
 	// NOTE: do not defer reader.Close() here. Hertz reads the stream
 	// lazily after this handler returns and calls Close() itself via
 	// Response.CloseBodyStream(). Closing early would truncate the
@@ -369,7 +375,7 @@ func (h *Handler) serveFile(ctx context.Context, c *app.RequestContext, filePath
 	c.SetStatusCode(http.StatusOK)
 	// Explicit downloads are not size-capped. Content-Length is only set
 	// when the file size fits in an int; anything larger is chunked until EOF.
-	c.Response.SetBodyStream(reader, serveBodySize(stat.Size))
+	c.Response.SetBodyStream(reader, serveBodySize(info.Size()))
 }
 
 // serveBodySize is the SetBodyStream size argument. A negative value tells
@@ -637,8 +643,8 @@ func allowedRoots() []string {
 // TOCTOU caveat: hasPathPrefix is a best-effort check. Between this call
 // and the actual Read/Write/Serve syscall, a concurrent attacker with
 // write access under root could swap a validated directory or ancestor
-// for a symlink that escapes the allowlist. A fully race-free guarantee
-// requires openat2(RESOLVE_BENEATH) which Go does not expose. The
+// for a symlink that escapes the allowlist. The system temporary directory
+// also uses os.Root to enforce its boundary during the filesystem operation. The
 // deployment model assumes the host filesystem is only writable by trusted
 // local users; operators who cannot make that assumption should run the
 // server inside a container/chroot that makes the allowlisted roots the

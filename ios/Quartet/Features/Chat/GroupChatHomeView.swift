@@ -57,6 +57,13 @@ struct GroupChatHomeView<HomeActions: View>: View {
         let connected: Bool
     }
 
+    private enum TimelineStatus {
+        case connecting
+        case disconnected
+        case loading
+        case empty
+    }
+
     private static var automaticPageLimit: Int { 3 }
 
     private struct WindowStart {
@@ -171,6 +178,8 @@ struct GroupChatHomeView<HomeActions: View>: View {
     private var workdir: String? { reply?.workdir ?? target?.workdir }
     private var agentID: String? { reply?.agentId ?? target?.id }
     private var canSend: Bool { model.can("job.execute") }
+    private var canRead: Bool { model.can("job.read") }
+    private var canFetchTimeline: Bool { canRead && (!model.isRunningUITests || model.seedsGroupChatUITestTimeline) }
     private var draftAttachments: ChatDraftAttachments { ChatDraftAttachments(local: $pendingAttachments, model: model) }
     private var isImportingAttachments: Bool { attachmentImportCount > 0 || model.chatFileImportCount > 0 }
     private var sendDisabled: Bool {
@@ -320,11 +329,18 @@ struct GroupChatHomeView<HomeActions: View>: View {
         return target.map { .agent(id: $0.id) }
     }
 
+    private var timelineStatus: TimelineStatus? {
+        guard history.rows.isEmpty, !hasEarlierHistory, loadError == nil else { return nil }
+        let connection = model.connectionState
+        if !connection.isConnected {
+            return connection.phase == .booting || connection.isReconnecting ? .connecting : .disconnected
+        }
+        if !canRead || !history.pages.isEmpty { return .empty }
+        return canFetchTimeline && loadContext.active ? .loading : nil
+    }
+
     private var chatContent: some View {
-        let rows = history.rows
         let sessions = runningSessions
-        let showsWelcome = (!history.pages.isEmpty || !model.can("job.read")) &&
-            rows.isEmpty && nextCursor == nil && loadError == nil
         let rowPresentation = RowPresentation(
             providers: providerCatalog, canSend: canSend, isSending: isSending,
             locale: locale, dynamicTypeSize: dynamicTypeSize, loadContext: loadContext
@@ -339,8 +355,14 @@ struct GroupChatHomeView<HomeActions: View>: View {
                 }
                 timelineView(width: contentWidth, horizontalPadding: horizontalPadding, presentation: rowPresentation)
                     .overlay {
-                        if showsWelcome && (!compact || !composerFocused) {
-                            welcome(compact: compact)
+                        if let status = timelineStatus, !compact || !composerFocused {
+                            GeometryReader { timeline in
+                                timelineStatusCard(status, compact: compact)
+                                    .padding(.horizontal, 16)
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                    .padding(.bottom, timeline.size.height * 0.24)
+                            }
+                            .allowsHitTesting(false)
                         }
                     }
                 if let loadError {
@@ -375,8 +397,7 @@ struct GroupChatHomeView<HomeActions: View>: View {
         }
         .task(id: loadContext) {
             let context = loadContext
-            guard context.active, context.connected, model.can("job.read"),
-                  !model.isRunningUITests || model.seedsGroupChatUITestTimeline else { return }
+            guard context.active, context.connected, canFetchTimeline else { return }
             while !Task.isCancelled && loadContext == context {
                 await refresh(context)
                 do { try await Task.sleep(for: .milliseconds(1200)) }
@@ -574,25 +595,90 @@ struct GroupChatHomeView<HomeActions: View>: View {
         requestTimelineScroll(.row(id, .center))
     }
 
-    private func welcome(compact: Bool) -> some View {
-        let title: LocalizedStringKey = canSend ? "开始一段对话" : "暂无群聊消息"
-        return VStack(spacing: 10) {
-            if !compact {
-                Image(systemName: "bubble.left.and.bubble.right")
-                    .font(.quartet(.large, weight: .semibold))
-                    .foregroundStyle(QuartetTheme.accentDeep)
-                    .frame(width: 52, height: 52)
-                    .background(QuartetTheme.surface, in: RoundedRectangle(cornerRadius: 16))
-                    .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(QuartetTheme.divider) }
-                    .accessibilityHidden(true)
-            }
-            Text(title)
-                .font(.quartet(.large, weight: .semibold))
-                .foregroundStyle(QuartetTheme.primaryText)
-                .multilineTextAlignment(.center)
-                .accessibilityAddTraits(.isHeader)
+    private func timelineStatusCard(_ status: TimelineStatus, compact: Bool) -> some View {
+        let title: LocalizedStringKey
+        switch status {
+        case .connecting: title = "正在连接"
+        case .disconnected: title = "连接失败"
+        case .loading: title = "正在加载消息…"
+        case .empty: title = canSend ? "开始一段对话" : "暂无群聊消息"
         }
-        .padding(.horizontal, 12)
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        return HStack(spacing: 14) {
+            if !compact && !dynamicTypeSize.isAccessibilitySize {
+                timelineStatusMark(status)
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title)
+                    .font(.quartet(.large, weight: .semibold))
+                    .foregroundStyle(QuartetTheme.primaryText)
+                    .accessibilityAddTraits(.isHeader)
+                if status == .empty, canRead, !canSend {
+                    Text("新消息会自动显示")
+                        .font(.quartet(.detail))
+                        .foregroundStyle(QuartetTheme.secondaryText)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
+        .background {
+            shape.fill(QuartetTheme.surface)
+                .overlay {
+                    shape.fill(LinearGradient(
+                        colors: [QuartetTheme.accent.opacity(0.09), .clear],
+                        startPoint: .topLeading, endPoint: .trailing
+                    ))
+                }
+        }
+        .overlay { shape.strokeBorder(QuartetTheme.divider) }
+        .shadow(color: QuartetTheme.accentDeep.opacity(0.08), radius: 14, y: 5)
+        .frame(maxWidth: 348)
+    }
+
+    private func timelineStatusMark(_ status: TimelineStatus) -> some View {
+        let back = UnevenRoundedRectangle(
+            topLeadingRadius: 11, bottomLeadingRadius: 4, bottomTrailingRadius: 11, topTrailingRadius: 11
+        )
+        let front = UnevenRoundedRectangle(
+            topLeadingRadius: 11, bottomLeadingRadius: 11, bottomTrailingRadius: 4, topTrailingRadius: 11
+        )
+        return ZStack(alignment: .topLeading) {
+            Capsule()
+                .fill(QuartetTheme.accentDeep.opacity(0.28))
+                .frame(width: 15, height: 2)
+                .frame(width: 40, height: 28)
+                .background(QuartetTheme.surface, in: back)
+                .overlay { back.strokeBorder(QuartetTheme.accentDeep.opacity(0.30)) }
+
+            Group {
+                switch status {
+                case .connecting, .loading:
+                    ProgressView()
+                        .controlSize(.mini)
+                        .tint(QuartetTheme.accentDeep)
+                case .disconnected:
+                    Image(systemName: "exclamationmark")
+                        .font(.quartet(.detail, weight: .semibold))
+                        .foregroundStyle(QuartetTheme.failed)
+                case .empty:
+                    VStack(alignment: .leading, spacing: 3) {
+                        Capsule().frame(width: 17, height: 2)
+                        Capsule().frame(width: 10, height: 2)
+                    }
+                    .foregroundStyle(QuartetTheme.accentDeep.opacity(0.65))
+                }
+            }
+            .frame(width: 40, height: 28)
+            .background(QuartetTheme.accent.opacity(0.12), in: front)
+            .background(QuartetTheme.surface, in: front)
+            .overlay { front.strokeBorder(QuartetTheme.accentDeep.opacity(0.30)) }
+            .padding(.leading, 16)
+            .padding(.top, 18)
+        }
+        .accessibilityHidden(true)
     }
 
     private func messageRow(_ row: GroupChatMessage, width: CGFloat, onReference: @escaping (String) -> Void) -> some View {

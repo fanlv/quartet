@@ -110,7 +110,5 @@ func (h *Handler) PublicServeFile(ctx context.Context, c *app.RequestContext) {
 		return
 	}
 
-	// Share links stay on the preview size cap.
-	c.Request.URI().QueryArgs().Del("download")
-	h.ServeFile(ctx, c)
+	h.serveFile(ctx, c, filePath, true)
 }

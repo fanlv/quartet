@@ -2188,6 +2188,8 @@
       "older": "Load earlier messages",
       "empty": "Start a conversation",
       "noMessages": "No messages yet",
+      "loading": "Loading messages…",
+      "autoUpdate": "New messages appear automatically.",
       "selectAgent": "Select an agent",
       "mentionAgent": "Mention an agent",
       "noMatchingAgents": "No matching agents",

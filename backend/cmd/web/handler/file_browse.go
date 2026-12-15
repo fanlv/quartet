@@ -41,7 +41,7 @@ func directoryBrowsePaths() map[string]bool {
 		}
 	}
 	sb := fileserver.GetFileManager()
-	for _, root := range allowedRoots() {
+	for _, root := range append(allowedRoots(), systemTempRoots()...) {
 		if !filepath.IsAbs(root) || isPrivateFilePath(root) {
 			continue
 		}
@@ -80,8 +80,9 @@ func (h *Handler) ListDir(ctx context.Context, c *app.RequestContext) {
 	dirPath = filepath.Clean(dirPath)
 
 	parent := filepath.Dir(dirPath)
-	canReadContents := isPathInAllowedRegion(dirPath)
-	canReadParent := parent != dirPath && isPathInAllowedRegion(parent)
+	sb := fileReaderForPath(dirPath, true)
+	canReadContents := sb != nil
+	canReadParent := parent != dirPath && fileReaderForPath(parent, true) != nil
 	var browsePaths map[string]bool
 	if includeAncestors && (!canReadContents || (parent != dirPath && !canReadParent)) {
 		browsePaths = directoryBrowsePaths()
@@ -89,15 +90,17 @@ func (h *Handler) ListDir(ctx context.Context, c *app.RequestContext) {
 	canBrowse := func(path string) bool {
 		return browsePaths[path] && !isPrivateFilePath(path)
 	}
-	if !canReadContents && !canBrowse(dirPath) {
-		c.JSON(http.StatusForbidden, httputil.ErrResponse{Code: -1, Msg: "access denied: path is outside allowed directories"})
-		return
+	if !canReadContents {
+		if !canBrowse(dirPath) {
+			filePathForbidden(c)
+			return
+		}
+		sb = fileserver.GetFileManager()
 	}
 
-	sb := fileserver.GetFileManager()
 	listResult, err := sb.FileList(&fsmodel.FileListRequest{Path: dirPath})
 	if err != nil {
-		httputil.InternalErrorLog(ctx, c, "ListDir", err)
+		reportFileReadError(ctx, c, "ListDir", err)
 		return
 	}
 
@@ -206,14 +209,14 @@ func (h *Handler) FileExists(ctx context.Context, c *app.RequestContext) {
 		return
 	}
 	cleaned := filepath.Clean(p)
-	if !isPathInAllowedRegion(cleaned) {
+	sb := fileReaderForPath(cleaned, true)
+	if sb == nil {
 		// Refuse to leak existence of files outside the whitelist. Returning
 		// exists:false is intentional — a forbidden signal would let a caller
 		// probe the parent-dir whitelist by brute force.
 		c.JSON(http.StatusOK, map[string]any{"code": 0, "exists": false})
 		return
 	}
-	sb := fileserver.GetFileManager()
 	stat, err := sb.FileStat(&fsmodel.FileStatRequest{Path: cleaned})
 	exists := err == nil && stat.Exists && !stat.IsDir
 	c.JSON(http.StatusOK, map[string]any{"code": 0, "exists": exists})
@@ -239,8 +242,9 @@ func (h *Handler) SearchFiles(ctx context.Context, c *app.RequestContext) {
 	}
 	dirPath = filepath.Clean(dirPath)
 
-	if !isPathInAllowedRegion(dirPath) {
-		c.JSON(http.StatusForbidden, httputil.ErrResponse{Code: -1, Msg: "access denied: path is outside allowed directories"})
+	sb := fileReaderForPath(dirPath, true)
+	if sb == nil {
+		filePathForbidden(c)
 		return
 	}
 
@@ -268,8 +272,6 @@ func (h *Handler) SearchFiles(ctx context.Context, c *app.RequestContext) {
 		"__pycache__": true, ".idea": true, ".vscode": true, "vendor": true,
 		"dist": true, "build": true, ".next": true, "target": true,
 	}
-
-	sb := fileserver.GetFileManager()
 
 	// listDirWithTimeout runs FileList on a background goroutine so a
 	// stalled filesystem call can't outlive searchCtx's deadline. The
@@ -373,16 +375,15 @@ func (h *Handler) AddRecentDir(ctx context.Context, c *app.RequestContext) {
 	}
 	req.Dir = filepath.Clean(req.Dir)
 
-	if !isPathInAllowedRegion(req.Dir) {
-		c.JSON(http.StatusForbidden, httputil.ErrResponse{Code: -1, Msg: "access denied: path is outside allowed directories"})
+	sb := fileReaderForPath(req.Dir, true)
+	if sb == nil {
+		filePathForbidden(c)
 		return
 	}
 
-	sb := fileserver.GetFileManager()
 	stat, err := sb.FileStat(&fsmodel.FileStatRequest{Path: req.Dir})
 	if err != nil {
-		logger.Errorf(ctx, "[recent_dirs] stat failed: dir=%s err=%v", req.Dir, err)
-		httputil.InternalError(c, "failed to stat directory")
+		reportFileReadError(ctx, c, "AddRecentDir/stat", err)
 		return
 	}
 	if !stat.Exists || !stat.IsDir {
