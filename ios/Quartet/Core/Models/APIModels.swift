@@ -334,6 +334,7 @@ struct PushMessage: Codable, Identifiable, Sendable {
     var content: String
     let outline: [PushMessageHeading]?
     var readAt: Int64?
+    var markdownSource: String? = nil
 
     var date: Date { Date(timeIntervalSince1970: Double(createdAt) / 1_000) }
     var summary: PushMessageSummary { PushMessageSummary(id: id, title: title, createdAt: createdAt, readAt: readAt) }

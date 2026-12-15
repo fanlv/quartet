@@ -58,7 +58,7 @@
 }
 
 /* Keep agent pages on the same measure as the dashboard. */
-#root :is(.home-input-container, .timer-shell, .push-messages-page) {
+#root :is(.home-input-container, .timer-shell) {
   max-width: 1220px;
   padding-inline: 28px 22px;
 }
@@ -289,7 +289,7 @@
     height: 32px;
   }
 
-  #root :is(.home-input-container, .timer-shell, .push-messages-page) {
+  #root :is(.home-input-container, .timer-shell) {
     padding-inline: 12px 6px;
   }
 

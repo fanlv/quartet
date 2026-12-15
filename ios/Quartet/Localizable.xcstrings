@@ -3004,6 +3004,120 @@
         "en": { "stringUnit": { "state": "translated", "value": "No push messages" } }
       }
     },
+    "文章大纲": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Article outline" } } }
+    },
+    "阅读设置": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Reading settings" } } }
+    },
+    "外观": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Appearance" } } }
+    },
+    "浅色": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Light" } } }
+    },
+    "纸张": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Paper" } } }
+    },
+    "夜间": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Night" } } }
+    },
+    "字体": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Typeface" } } }
+    },
+    "黑体": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Sans serif" } } }
+    },
+    "宋体": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Serif" } } }
+    },
+    "等宽": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Monospace" } } }
+    },
+    "字号": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Text size" } } }
+    },
+    "行距": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Line spacing" } } }
+    },
+    "紧凑": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Compact" } } }
+    },
+    "宽松": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Relaxed" } } }
+    },
+    "标准": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Standard" } } }
+    },
+    "页宽": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Page width" } } }
+    },
+    "窄": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Narrow" } } }
+    },
+    "宽": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Wide" } } }
+    },
+    "切换夜间模式": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Switch to night mode" } } }
+    },
+    "切换浅色模式": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Switch to light mode" } } }
+    },
+    "恢复默认设置": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Reset settings" } } }
+    },
+    "查看原文": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "View source" } } }
+    },
+    "返回阅读": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Return to reading" } } }
+    },
+    "Markdown 原文": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Markdown source" } } }
+    },
+    "原文尚未下载": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Source not downloaded" } } }
+    },
+    "原文加载失败": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Source failed to load" } } }
+    },
+    "正在加载原文…": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Loading source…" } } }
+    },
+    "联网后即可下载这条推送的 Markdown 原文。": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Connect to download the Markdown source of this push message." } } }
+    },
+    "Mermaid 图表": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Mermaid diagram" } } }
+    },
+    "正在渲染图表…": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Rendering diagram…" } } }
+    },
+    "Mermaid 图表渲染失败": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Mermaid diagram failed to render" } } }
+    },
+    "缩小图表": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Zoom out" } } }
+    },
+    "放大图表": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Zoom in" } } }
+    },
+    "图表适应宽度": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Fit diagram to width" } } }
+    },
+    "查看图表源码": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "View diagram source" } } }
+    },
+    "显示图表": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Show diagram" } } }
+    },
+    "阅读进度": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Reading progress" } } }
+    },
+    "回到顶部": {
+      "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Back to top" } } }
+    },
     "只看未读": {
       "localizations": { "en": { "stringUnit": { "state": "translated", "value": "Unread only" } } }
     },

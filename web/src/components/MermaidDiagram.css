@@ -162,3 +162,49 @@
   cursor: pointer;
   font-weight: 650;
 }
+
+.mermaid-diagram-canvas[hidden] { display: none; }
+.mermaid-diagram:has(> .mermaid-diagram-error) { min-height: 0; }
+.mermaid-diagram > .mermaid-diagram-error { margin: 0; }
+
+.mermaid-diagram[data-appearance] {
+  border-color: var(--border);
+  background: var(--surface);
+}
+.mermaid-diagram[data-appearance] .mermaid-diagram-toolbar {
+  flex-wrap: wrap;
+  gap: 4px;
+  border-color: var(--border);
+  background: var(--canvas);
+  color: var(--muted);
+}
+.mermaid-diagram[data-appearance] .mermaid-diagram-zoom { flex-wrap: wrap; }
+.mermaid-diagram[data-appearance] .mermaid-diagram-zoom button { color: var(--muted); }
+.mermaid-diagram[data-appearance] .mermaid-diagram-zoom button:is(:hover, :focus-visible, [aria-pressed='true']):not(:disabled) {
+  border-color: var(--border-strong);
+  background: var(--surface);
+  color: var(--accent-deep);
+}
+.mermaid-diagram[data-appearance] .mermaid-diagram-zoom button:disabled { opacity: .45; }
+.mermaid-diagram[data-appearance] .mermaid-diagram-loading { background: var(--surface); color: var(--muted); }
+.mermaid-diagram[data-appearance] .mermaid-diagram-spinner { border-color: var(--border-strong); border-top-color: var(--accent); }
+.mermaid-diagram[data-appearance] .mermaid-diagram-canvas { padding: 16px; }
+.mermaid-diagram[data-appearance] .mermaid-diagram-error,
+.mermaid-diagram[data-appearance] .mermaid-diagram-error pre {
+  border-color: var(--border);
+  background: var(--canvas);
+  color: var(--fg);
+}
+.mermaid-diagram[data-appearance] .mermaid-diagram-error strong { color: var(--danger); }
+.mermaid-diagram .mermaid-diagram-source {
+  min-height: 11rem;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  font: var(--text-control)/1.6 var(--font-mono);
+  white-space: pre-wrap;
+}
+
+@media (pointer: coarse), (max-width: 768px) {
+  .mermaid-diagram[data-appearance] .mermaid-diagram-zoom button { width: 44px; height: 44px; }
+}

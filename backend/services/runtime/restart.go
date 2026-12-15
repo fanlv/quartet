@@ -36,7 +36,7 @@ func RestartWeb(_ context.Context) error {
 		return fmt.Errorf("a validated Web release is already waiting to restart; full log: %s", WebRestartLogPath)
 	}
 
-	repoRoot, err := findRepoRoot()
+	repoDir, err := findRepoRoot()
 	if err != nil {
 		return err
 	}
@@ -51,6 +51,11 @@ func RestartWeb(_ context.Context) error {
 		return fmt.Errorf("resolve Web certificate directory: %w", err)
 	}
 
+	// Use the physical repository path that Make reports as CURDIR.
+	repoRoot, err := filepath.EvalSymlinks(repoDir)
+	if err != nil {
+		return fmt.Errorf("resolve Web repository root %q: %w", repoDir, err)
+	}
 	binDir := filepath.Join(repoRoot, "bin")
 	if err := os.MkdirAll(binDir, 0o755); err != nil {
 		return fmt.Errorf("create Web release staging parent %q failed: %w", binDir, err)

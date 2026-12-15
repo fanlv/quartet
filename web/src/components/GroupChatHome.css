@@ -84,6 +84,26 @@
   pointer-events: none;
 }
 
+.group-chat-timeline-loading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: var(--text-small);
+  overflow-wrap: anywhere;
+}
+
+.group-chat-timeline-spinner {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--accent-deep);
+  border: 2px solid color-mix(in srgb, currentColor 24%, transparent);
+  border-top-color: currentColor;
+  border-radius: 50%;
+  animation: spin 0.9s linear infinite;
+}
+
 .group-chat-placeholder-card {
   display: flex;
   align-items: center;
@@ -152,15 +172,6 @@
 
 .group-chat-placeholder-lines::after {
   width: 10px;
-}
-
-.group-chat-placeholder-spinner {
-  width: 14px;
-  height: 14px;
-  border: 2px solid color-mix(in srgb, currentColor 24%, transparent);
-  border-top-color: currentColor;
-  border-radius: 50%;
-  animation: spin 0.9s linear infinite;
 }
 
 .group-chat-placeholder-copy {
@@ -440,7 +451,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .group-chat-placeholder-spinner {
+  .group-chat-timeline-spinner {
     animation: none;
   }
 }

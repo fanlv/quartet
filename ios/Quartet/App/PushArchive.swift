@@ -81,6 +81,28 @@ final class PushArchive: ObservableObject {
         return article
     }
 
+    func source(for message: PushMessage, account: PushArchiveAccount) async throws -> String {
+        let revision = connectionRevision
+        guard self.account == account, snapshot?.messages[message.id]?.createdAt == message.createdAt else {
+            throw CancellationError()
+        }
+        let cached = try await store.article(message.summary, account: account)
+        guard revision == connectionRevision, snapshot?.messages[message.id]?.createdAt == message.createdAt,
+              !Task.isCancelled else { throw CancellationError() }
+        if let source = cached?.markdownSource { return source }
+        guard canSync, let client else {
+            throw APIError(summary: "原文尚未下载", detail: "联网后即可下载这条推送的 Markdown 原文。".localizedForApp)
+        }
+        let original = try await client.pushMessage(id: message.id, renderHTML: false)
+        guard revision == connectionRevision, !Task.isCancelled else { throw CancellationError() }
+        guard original.createdAt == message.createdAt else {
+            throw APIError(summary: "原文加载失败", detail: "The push message changed while its source was loading. Expected creation timestamp \(message.createdAt), got \(original.createdAt).")
+        }
+        try await store.saveSource(original.content, for: message.summary, account: account)
+        guard revision == connectionRevision, !Task.isCancelled else { throw CancellationError() }
+        return original.content
+    }
+
     func markRead(_ message: PushMessage, account: PushArchiveAccount) async throws {
         guard self.account == account else { return }
         let readAt = Int64(Date().timeIntervalSince1970 * 1_000)

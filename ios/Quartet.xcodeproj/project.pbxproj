@@ -21,6 +21,8 @@
 		A10000000000000000000077 /* StorageHistoryCleanupSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000077 /* StorageHistoryCleanupSheet.swift */; };
 		A10000000000000000000078 /* APNSDevicesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000078 /* APNSDevicesView.swift */; };
 		A10000000000000000000079 /* PushMessagesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000079 /* PushMessagesView.swift */; };
+		A100000000000000000000E0 /* PushReaderSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000000000000000000E0 /* PushReaderSettings.swift */; };
+		A100000000000000000000E1 /* Mermaid in Resources */ = {isa = PBXBuildFile; fileRef = A200000000000000000000E1 /* Mermaid */; };
 		A1000000000000000000007B /* PushArchive.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000007B /* PushArchive.swift */; };
 		A1000000000000000000007C /* PushArchiveStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000007C /* PushArchiveStore.swift */; };
 		A10000000000000000000074 /* TaskPush.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000074 /* TaskPush.swift */; };
@@ -134,6 +136,8 @@
 		A20000000000000000000077 /* StorageHistoryCleanupSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StorageHistoryCleanupSheet.swift; sourceTree = "<group>"; };
 		A20000000000000000000078 /* APNSDevicesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APNSDevicesView.swift; sourceTree = "<group>"; };
 		A20000000000000000000079 /* PushMessagesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushMessagesView.swift; sourceTree = "<group>"; };
+		A200000000000000000000E0 /* PushReaderSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushReaderSettings.swift; sourceTree = "<group>"; };
+		A200000000000000000000E1 /* Mermaid */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Resources/Mermaid; sourceTree = "<group>"; };
 		A2000000000000000000007B /* PushArchive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushArchive.swift; sourceTree = "<group>"; };
 		A2000000000000000000007C /* PushArchiveStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushArchiveStore.swift; sourceTree = "<group>"; };
 		A20000000000000000000080 /* SystemResourcesCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemResourcesCard.swift; sourceTree = "<group>"; };
@@ -274,6 +278,7 @@
 				A20000000000000000000037 /* Localizable.xcstrings */,
 				A20000000000000000000038 /* InfoPlist.xcstrings */,
 				A40000000000000000000014 /* Fonts */,
+				A200000000000000000000E1 /* Mermaid */,
 				A40000000000000000000003 /* App */,
 				A40000000000000000000004 /* Core */,
 				A40000000000000000000008 /* Features */,
@@ -417,6 +422,7 @@
 				A20000000000000000000077 /* StorageHistoryCleanupSheet.swift */,
 				A20000000000000000000078 /* APNSDevicesView.swift */,
 				A20000000000000000000079 /* PushMessagesView.swift */,
+				A200000000000000000000E0 /* PushReaderSettings.swift */,
 				A20000000000000000000042 /* AIProviderEnvSettingsView.swift */,
 				A2000000000000000000007F /* AIProviderProxySettingsView.swift */,
 				A20000000000000000000043 /* AIProviderDefaultsSettingsView.swift */,
@@ -652,6 +658,7 @@
 				A10000000000000000000039 /* NotoSansSC-Regular.ttf in Resources */,
 				A1000000000000000000003A /* NotoSansSC-Medium.ttf in Resources */,
 				A1000000000000000000003B /* NotoSansSC-Bold.ttf in Resources */,
+				A100000000000000000000E1 /* Mermaid in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -720,6 +727,7 @@
 				A10000000000000000000077 /* StorageHistoryCleanupSheet.swift in Sources */,
 				A10000000000000000000078 /* APNSDevicesView.swift in Sources */,
 				A10000000000000000000079 /* PushMessagesView.swift in Sources */,
+				A100000000000000000000E0 /* PushReaderSettings.swift in Sources */,
 				A10000000000000000000042 /* AIProviderEnvSettingsView.swift in Sources */,
 				A1000000000000000000007F /* AIProviderProxySettingsView.swift in Sources */,
 				A10000000000000000000043 /* AIProviderDefaultsSettingsView.swift in Sources */,

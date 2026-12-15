@@ -66,9 +66,22 @@ actor PushArchiveStore {
             let url = articleURL(article.summary, account: account)
             if snapshot.bodies[article.id] == .complete, body == .text,
                FileManager.default.fileExists(atPath: url.path) { return }
-            try write(article, to: url)
+            var updated = article
+            if updated.markdownSource == nil {
+                let previous: PushMessage? = try read(url)
+                updated.markdownSource = previous?.markdownSource
+            }
+            try write(updated, to: url)
             snapshot.bodies[article.id] = body
         }
+    }
+
+    func saveSource(_ source: String, for message: PushMessageSummary, account: PushArchiveAccount) throws {
+        try Task.checkCancellation()
+        guard try snapshot(for: account).messages[message.id]?.createdAt == message.createdAt,
+              var article = try article(message, account: account) else { throw CancellationError() }
+        article.markdownSource = source
+        try write(article, to: articleURL(message, account: account))
     }
 
     func markRead(_ message: PushMessageSummary, readAt: Int64, account: PushArchiveAccount) throws -> PushArchiveSnapshot {

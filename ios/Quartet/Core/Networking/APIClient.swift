@@ -175,10 +175,10 @@ struct APIClient: @unchecked Sendable {
         }
     }
 
-    func pushMessage(id: String) async throws -> PushMessage {
+    func pushMessage(id: String, renderHTML: Bool = true) async throws -> PushMessage {
         try await request(
             path: "api/v1/push/messages/\(id)",
-            query: [URLQueryItem(name: "format", value: "html")]
+            query: renderHTML ? [URLQueryItem(name: "format", value: "html")] : []
         ) { message in
             guard message.id == id, message.createdAt > 0 else {
                 return "push message ID or creation timestamp does not match the request"
