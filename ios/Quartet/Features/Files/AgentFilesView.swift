@@ -231,26 +231,9 @@ private struct AgentDirectoryView: View {
         .background(QuartetTheme.canvas)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button {
+                QuartetRefreshButton(isLoading: isLoading) {
                     Task { await load() }
-                } label: {
-                    Group {
-                        if isLoading {
-                            ProgressView()
-                                .controlSize(.small)
-                                .tint(QuartetTheme.accent)
-                        } else {
-                            Image(systemName: "arrow.clockwise")
-                                .font(.quartet(.control, weight: .semibold))
-                                .foregroundStyle(QuartetTheme.accent)
-                        }
-                    }
-                    .frame(minWidth: 44, minHeight: 44)
-                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
-                .disabled(isLoading)
-                .accessibilityLabel("刷新".localizedForApp)
                 .accessibilityIdentifier("files-refresh")
             }
             .sharedBackgroundVisibility(.hidden)

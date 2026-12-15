@@ -1,0 +1,69 @@
+.refresh-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: var(--compact-control-height);
+  min-height: var(--compact-control-height);
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: var(--accent-soft);
+  color: var(--accent-deep);
+  font-size: var(--text-control);
+  line-height: 1.4;
+  cursor: pointer;
+  transition: background var(--motion-fast);
+}
+
+.refresh-button-labeled {
+  padding: 5px 11px;
+}
+
+.refresh-button-compact {
+  min-width: 24px;
+  min-height: 24px;
+  border-radius: 7px;
+}
+
+.refresh-icon {
+  flex: none;
+}
+
+.refresh-button-compact .refresh-icon {
+  width: 14px;
+  height: 14px;
+}
+
+.refresh-button:hover:not(:disabled, [aria-disabled='true']) {
+  background: var(--accent-soft-strong);
+}
+
+.refresh-button:focus-visible {
+  outline: 2px solid var(--accent-deep);
+  outline-offset: 2px;
+}
+
+.refresh-button:is(:disabled, [aria-disabled='true']) {
+  opacity: 0.55;
+  cursor: default;
+}
+
+@media (pointer: coarse) {
+  .refresh-button-compact {
+    min-width: var(--compact-control-height);
+    min-height: var(--compact-control-height);
+    border-radius: var(--radius-control);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .refresh-button[aria-busy='true'] .refresh-icon {
+    animation: refresh-spin 0.8s linear infinite;
+  }
+}
+
+@keyframes refresh-spin {
+  to { transform: rotate(360deg); }
+}

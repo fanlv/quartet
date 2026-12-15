@@ -4,6 +4,7 @@ import type { ScheduleInfo } from '../types';
 import { timerFetch } from '../utils/timers';
 import { ScheduleEditModal, type TimerOptions } from './ScheduleEditModal';
 import { FormDialog } from './FormDialog';
+import { RefreshButton } from './RefreshButton';
 import { TimerConfiguration, TimerIcon } from './TimerPresentation';
 import { TimerExecutionDetail, TimerExecutionRow, TimerJobAction, TimerPlanRow, TimerRecords, type TimerExecution } from './TimerRecords';
 import './TimerManagement.css';
@@ -234,9 +235,14 @@ export default function TimerManagement({ permissions }: { permissions: string[]
     </div>
   );
   const refreshButton = (
-    <button type="button" className="timer-button timer-refresh" onClick={refresh} disabled={historyLoading} aria-label={t('timers.refresh')} title={t('timers.refresh')}>
-      <TimerIcon name="refresh" /><span>{t('timers.refresh')}</span>
-    </button>
+    <RefreshButton
+      className="timer-refresh"
+      label={t('timers.refresh')}
+      showLabel
+      loading={historyLoading}
+      disabled={historyLoading}
+      onClick={refresh}
+    />
   );
 
   return (

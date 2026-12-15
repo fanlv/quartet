@@ -239,7 +239,7 @@ struct AIProviderProxySettingsView: View {
                                         disabled: busy || status.version == nil || !hasNodes) {
                             perform(.init(kind: "test"))
                         }
-                        proxyMenuButton("更新全部", systemImage: "arrow.clockwise", id: "proxy-refresh-all", disabled: busy) {
+                        proxyMenuButton("更新全部", systemImage: QuartetRefreshButton.symbol, id: "proxy-refresh-all", disabled: busy) {
                             perform(.init(kind: "refresh"))
                         }
                         Toggle("按延迟排序", isOn: $sortByDelay)
@@ -393,7 +393,7 @@ struct AIProviderProxySettingsView: View {
                             disabled: busy || !installed || subscription.nodes.isEmpty) {
                 perform(.init(kind: "test", subscriptionID: subscription.id))
             }
-            proxyMenuButton("更新订阅", systemImage: "arrow.clockwise", id: "proxy-refresh-\(subscription.id)", disabled: busy) {
+            proxyMenuButton("更新订阅", systemImage: QuartetRefreshButton.symbol, id: "proxy-refresh-\(subscription.id)", disabled: busy) {
                 perform(.init(kind: "refresh", subscriptionID: subscription.id))
             }
             proxyMenuButton("删除订阅", systemImage: "trash", id: "proxy-delete-\(subscription.id)",

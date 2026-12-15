@@ -197,8 +197,13 @@ struct GraphWorkflowLaunchView: View {
             Text("请先在 Web 端的 Graph Workflows 页面创建并保存一个工作流。")
                 .font(.quartet(.detail))
         } actions: {
-            Button("重新加载") { Task { await load() } }
-                .font(.quartet(.control, weight: .semibold))
+            Button {
+                Task { await load() }
+            } label: {
+                Label("重新加载", systemImage: QuartetRefreshButton.symbol)
+                    .frame(minHeight: 44)
+            }
+            .font(.quartet(.control, weight: .semibold))
         }
         .frame(maxWidth: .infinity)
         .padding(.top, 36)

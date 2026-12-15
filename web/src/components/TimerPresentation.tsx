@@ -9,7 +9,6 @@ const iconPaths = {
   graph: 'M12 2v4m0 4v4m-6 4v-3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v3M10 6h4v4h-4zM4 18h4v4H4zm12 0h4v4h-4z',
   prompt: 'M5 6l6 6-6 6m8 0h6',
   plus: 'M12 5v14m-7-7h14',
-  refresh: 'M20 7v5h-5M4 17v-5h5m-4.5 0a7.5 7.5 0 0 1 13.6-4.4L20 12M4 12l1.9 4.4a7.5 7.5 0 0 0 13.6-4.4',
   chevron: 'm9 6 6 6-6 6',
   calendar: 'M8 3v4m8-4v4M4 11h16M6 5h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z',
   back: 'm10 6-6 6 6 6m-6-6h16',

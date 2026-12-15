@@ -7,6 +7,7 @@ import type { AIProviderProxyBinding, AIProviderProxyStatus, ProxyAction, ProxyN
 import { formatBytes, formatCompactCapacity } from '../../utils/bytes';
 import { ChatActivityIcon } from '../ComposerIcons';
 import { FormDialog } from '../FormDialog';
+import { RefreshIcon } from '../RefreshButton';
 import { TimerIcon } from '../TimerPresentation';
 import './AIProviderProxySettings.css';
 
@@ -374,7 +375,7 @@ function SubscriptionGroup({
           <button type="button" disabled={busy || !installed || nodes.length === 0}
             onClick={() => onAction({ kind: 'test', subscription_id: id })}>{t('testGroup')}</button>
           <button type="button" disabled={busy} onClick={() => onAction({ kind: 'refresh', subscription_id: id })}>
-            {t('refresh')}
+            <span>{t('refresh')}</span><RefreshIcon />
           </button>
           <button type="button" data-destructive disabled={!canDelete}
             onClick={() => onDialog({ kind: 'delete', id, name })}>{t('deleteSubscription')}</button>
@@ -633,7 +634,9 @@ export function AIProviderProxySettings() {
                   <button type="button" disabled={busy || !installed || !hasNodes} onClick={() => act({ kind: 'test' })}>
                     {t('testAll')}
                   </button>
-                  <button type="button" disabled={busy} onClick={() => act({ kind: 'refresh' })}>{t('refreshAll')}</button>
+                  <button type="button" disabled={busy} onClick={() => act({ kind: 'refresh' })}>
+                    <span>{t('refreshAll')}</span><RefreshIcon />
+                  </button>
                   <button type="button" aria-pressed={sortByDelay} disabled={!hasNodes} onClick={() => setSortByDelay(!sortByDelay)}>
                     {t('sort')}{sortByDelay && <TimerIcon name="check" />}
                   </button>

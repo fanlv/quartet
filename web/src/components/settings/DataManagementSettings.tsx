@@ -6,6 +6,7 @@ import type { StorageCleanupResult, StorageHistoryTarget, StorageItem, StorageOv
 import { formatBytes } from '../../utils/bytes';
 import { copyToClipboard } from '../../utils/clipboard';
 import { FormDialog } from '../FormDialog';
+import { RefreshButton } from '../RefreshButton';
 import { StorageHistoryCleanupDialog } from './StorageHistoryCleanupDialog';
 import './DataManagementSettings.css';
 
@@ -183,10 +184,13 @@ export function DataManagementSettings({ onHistoryChanged }: { onHistoryChanged?
       <section className="settings-section data-storage-summary">
         <div className="data-storage-heading">
           <h3 className="settings-section-title">{t(`${key}.overview`)}</h3>
-          <button type="button" className="settings-btn settings-btn-secondary" disabled={loading || isRefreshing || cleaning}
-            onClick={() => reload(report?.refreshing !== undefined)}>
-            {t(loading ? 'common.loading' : `${key}.refresh`)}
-          </button>
+          <RefreshButton
+            label={t(loading ? 'common.loading' : `${key}.refresh`)}
+            showLabel
+            loading={loading || isRefreshing}
+            disabled={loading || isRefreshing || cleaning}
+            onClick={() => reload(report?.refreshing !== undefined)}
+          />
         </div>
         {report?.scannedAt && <p className="data-storage-note">{t(`${key}.lastScan`, { date: date.format(new Date(report.scannedAt)) })}</p>}
         {isRefreshing && <p className="data-storage-note" role="status">{t(`${key}.refreshing`)}</p>}

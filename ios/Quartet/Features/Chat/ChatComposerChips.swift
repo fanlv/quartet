@@ -1559,22 +1559,12 @@ struct AIProviderUsageStrip: View {
         layout {
             usageContent
 
-            if loading {
-                ProgressView()
-                    .controlSize(.mini)
-                    .tint(QuartetTheme.secondaryText)
-                    .accessibilityLabel("正在获取 AI 提供商用量")
-            } else {
-                Button {
-                    Task { await refresh() }
-                } label: {
-                    Image(systemName: "arrow.clockwise")
-                        .font(.chat(.detail, weight: .semibold))
-                        .foregroundStyle(QuartetTheme.secondaryText.opacity(0.72))
-                        .frame(width: 22, height: 22)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("刷新 AI 提供商用量")
+            QuartetRefreshButton(
+                title: loading ? "正在获取 AI 提供商用量" : "刷新 AI 提供商用量",
+                isLoading: loading,
+                compact: true
+            ) {
+                Task { await refresh() }
             }
 
             if let requestError {

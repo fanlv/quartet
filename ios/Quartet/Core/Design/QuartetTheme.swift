@@ -205,6 +205,42 @@ extension Font {
     }
 }
 
+struct QuartetRefreshButton: View {
+    static let symbol = "arrow.clockwise"
+
+    var title: LocalizedStringKey = "刷新"
+    var systemImage = QuartetRefreshButton.symbol
+    var isLoading = false
+    var compact = false
+    let action: () -> Void
+
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        Button(action: action) {
+            Group {
+                if isLoading {
+                    ProgressView()
+                        .controlSize(compact ? .mini : .small)
+                        .tint(QuartetTheme.accentDeep)
+                } else {
+                    Image(systemName: systemImage)
+                        .font(compact ? .chat(.detail, weight: .semibold) : .quartet(.control, weight: .semibold))
+                }
+            }
+            .foregroundStyle(QuartetTheme.accentDeep)
+            .frame(minWidth: compact ? 24 : 34, minHeight: compact ? 24 : 34)
+            .background(QuartetTheme.accent.opacity(0.11), in: RoundedRectangle(cornerRadius: compact ? 7 : 10))
+            .opacity(isEnabled ? 1 : 0.55)
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(isLoading)
+        .accessibilityLabel(Text(title))
+    }
+}
+
 /// 聊天页的布局尺度。
 ///
 /// 用户气泡的宽度上限此前写死一个手机档的磅值：在 iPhone 上它比气泡行实际能给出的空间还大，

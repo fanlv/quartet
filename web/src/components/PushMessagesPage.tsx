@@ -10,6 +10,7 @@ import { loadReaderPreferences, pushMessageFileName, saveReaderPreferences, type
 import { tokenizeLine } from '../utils/syntaxHighlight';
 import { MermaidDiagram } from './MermaidDiagram';
 import { PushReaderSettings } from './PushReaderSettings';
+import { RefreshButton } from './RefreshButton';
 import './RecordList.css';
 import './PushMessagesPage.css';
 
@@ -131,13 +132,12 @@ export default function PushMessagesPage({ refreshKey }: { refreshKey: number })
             <button type="button" ref={unreadFilter} aria-pressed={unreadOnly} onClick={toggleUnreadFilter}>
               {t('pushMessages.unreadOnly')}
             </button>
-            <button
-              type="button"
-              aria-label={t('pushMessages.refresh')}
-              title={t('pushMessages.refresh')}
+            <RefreshButton
+              label={t('pushMessages.refresh')}
+              loading={loading}
               disabled={loading}
               onClick={() => void fetchList()}
-            ><PushMessageIcon name="refresh" /></button>
+            />
           </div>
         </div>
         <div className="push-message-list-scroll">
@@ -233,7 +233,6 @@ const iconPaths = {
   collapse: 'M3 9h6V3m6 0v6h6M3 15h6v6m6 0v-6h6',
   file: 'M6 3h8l4 4v14H6zM14 3v5h4M9 12h6m-6 4h6',
   moon: 'M20.9 13.35A9 9 0 0 1 10.65 3.1 9 9 0 1 0 20.9 13.35z',
-  refresh: 'M20 7v5h-5M4 17v-5h5m-4.5 0a7.5 7.5 0 0 1 13.6-4.4L20 12M4 12l1.9 4.4a7.5 7.5 0 0 0 13.6-4.4',
   sun: 'M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5m-3 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0z',
   top: 'm6 10 6-6 6 6m-6-6v16',
 };

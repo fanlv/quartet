@@ -4,8 +4,9 @@
 .codex-accounts h4 { font-size: var(--text-body); overflow-wrap: anywhere; }
 .codex-accounts-heading, .codex-account-dialog-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .codex-accounts-heading { flex-wrap: wrap; }
-.codex-accounts button:where(:not(.usage-tip-anchor)) { font: inherit; font-size: var(--text-control); font-weight: 600; border: 1px solid var(--border-strong); border-radius: var(--radius-control); background: var(--surface); color: inherit; padding: 5px 11px; cursor: pointer; min-height: var(--compact-control-height); }
-.codex-accounts button:not(:disabled):hover { border-color: var(--accent); }
+.codex-accounts button:where(:not(.usage-tip-anchor, .refresh-button)) { font: inherit; font-size: var(--text-control); font-weight: 600; border: 1px solid var(--border-strong); border-radius: var(--radius-control); background: var(--surface); color: inherit; padding: 5px 11px; cursor: pointer; min-height: var(--compact-control-height); }
+.codex-accounts button:where(:not(.refresh-button)):not(:disabled):hover { border-color: var(--accent); }
+.codex-accounts .refresh-button { font-weight: 600; }
 .codex-accounts button:disabled { opacity: .5; cursor: default; }
 .codex-accounts :is(button, input, textarea, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .codex-accounts .codex-account-primary { background: var(--accent-deep); color: var(--accent-fg); border-color: var(--accent-deep); }

@@ -245,17 +245,9 @@ struct SystemResourcesCard: View {
     }
 
     private var refreshButton: some View {
-        Button { refreshRevision &+= 1 } label: {
-            Image(systemName: "arrow.clockwise")
-                .font(.quartet(.control, weight: .semibold))
-                .foregroundStyle(QuartetTheme.accent)
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .disabled(isLoading)
-        .accessibilityLabel("刷新机器资源")
-        .accessibilityIdentifier("stats-system-refresh")
+        QuartetRefreshButton(title: "刷新机器资源") { refreshRevision &+= 1 }
+            .disabled(isLoading)
+            .accessibilityIdentifier("stats-system-refresh")
     }
 
     private var metricsLayout: AnyLayout {

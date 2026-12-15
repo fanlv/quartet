@@ -60,21 +60,6 @@
   box-shadow: 0 1px 2px var(--border);
 }
 
-.usage-refresh {
-  width: var(--compact-control-height);
-  height: var(--compact-control-height);
-  display: grid;
-  place-items: center;
-  border: 0;
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-}
-
-.usage-refresh:hover { background: var(--elevated); }
-.usage-refresh:disabled { opacity: 0.45; cursor: default; }
-
 .usage-dashboard {
   width: min(100%, 1080px);
   margin: 0 auto;
@@ -306,5 +291,4 @@
   .usage-mode-menu,
   .usage-range-menu,
   .stats-custom-range input[type='date'] { font-size: 16px; }
-  .usage-refresh { width: 44px; height: 44px; }
 }

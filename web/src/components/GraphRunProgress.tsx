@@ -50,6 +50,7 @@ import {
   primeAIProviderDisplays,
   useAIProviderDisplayVersion,
 } from '../utils/aiProviderDisplay';
+import { RefreshIcon } from './RefreshButton';
 import './GraphRunProgress.css';
 
 // The embedded mini canvas visualizes run state. Outside edit mode structural
@@ -923,7 +924,7 @@ export function GraphRunProgress({ jobId, runId, snapshot, streamError, onSnapsh
                   disabled={saving}
                   title={t('graph.runPanel.updateAIProviderRevisionTitle')}
                 >
-                  <GraphActionIcon type="refresh" />
+                  <RefreshIcon />
                   <span>{t('graph.runPanel.updateAIProviderRevision')}</span>
                 </button>
               )}
@@ -1135,7 +1136,7 @@ export function GraphRunProgress({ jobId, runId, snapshot, streamError, onSnapsh
   );
 }
 
-function GraphActionIcon({ type }: { type: 'edit' | 'stepStop' | 'sessionStop' | 'stop' | 'resume' | 'keepRunning' | 'expand' | 'collapse' | 'save' | 'cancel' | 'continue' | 'controls' | 'refresh' }) {
+function GraphActionIcon({ type }: { type: 'edit' | 'stepStop' | 'sessionStop' | 'stop' | 'resume' | 'keepRunning' | 'expand' | 'collapse' | 'save' | 'cancel' | 'continue' | 'controls' }) {
   if (type === 'controls') {
     // Sliders / control-panel glyph for the mobile actions toggle.
     return <svg viewBox="0 0 24 24"><path d="M4 6h10" /><path d="M18 6h2" /><circle cx="16" cy="6" r="2" /><path d="M4 12h4" /><path d="M12 12h8" /><circle cx="10" cy="12" r="2" /><path d="M4 18h10" /><path d="M18 18h2" /><circle cx="16" cy="18" r="2" /></svg>;

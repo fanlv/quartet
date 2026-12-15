@@ -49,17 +49,13 @@ struct PushMessagesView: View {
             }
             .sharedBackgroundVisibility(.hidden)
             ToolbarItem(placement: .topBarTrailing) {
-                Button { archive.refresh() } label: {
-                    Image(systemName: "arrow.down.circle")
-                        .font(.quartet(.control, weight: .semibold))
-                        .frame(minWidth: 44, minHeight: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(QuartetTheme.accent)
-                .disabled(!archive.canSync || archive.isSyncing)
-                .accessibilityLabel("下载推送消息")
-                .accessibilityIdentifier("push-messages-download")
+                QuartetRefreshButton(
+                    title: "下载推送消息",
+                    systemImage: "arrow.down.to.line",
+                    isLoading: archive.isSyncing
+                ) { archive.refresh() }
+                    .disabled(!archive.canSync)
+                    .accessibilityIdentifier("push-messages-download")
             }
             .sharedBackgroundVisibility(.hidden)
         }

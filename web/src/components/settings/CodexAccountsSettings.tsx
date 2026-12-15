@@ -6,6 +6,7 @@ import type { CodexAccount, CodexAccountsResponse, CodexLogin, CodexResetCard } 
 import { useCodexAccountUsage } from '../../hooks/useCodexAccountUsage';
 import { codexPlanLabel, notifyCodexAccountChanged, notifyCodexUsageChanged } from '../../utils/aiProviderUsage';
 import { copyToClipboard } from '../../utils/clipboard';
+import { RefreshButton } from '../RefreshButton';
 import { CodexAccountQuota, CodexAccountUsagePanel } from './CodexAccountUsagePanel';
 import './CodexAccountsSettings.css';
 
@@ -514,8 +515,13 @@ export function CodexAccountsSettings({ onChanged }: { onChanged?: () => void })
           <button type="button" disabled={busy} onClick={() => openForm('import')}>{label('import')}</button>
         </>}
       </div>
-      <button type="button" disabled={busy || refreshing}
-        onClick={() => { void refreshAccountAndUsage(); }}>{label(refreshing ? 'refreshing' : 'refresh')}</button>
+      <RefreshButton
+        label={label(refreshing ? 'refreshing' : 'refresh')}
+        showLabel
+        loading={refreshing}
+        disabled={busy || refreshing}
+        onClick={() => { void refreshAccountAndUsage(); }}
+      />
     </div>
     {error && <AccountErrorDetails detail={error} summary={label('loadError')} />}
     {resetError && <AccountErrorDetails detail={resetError} summary={label('resetError')} />}

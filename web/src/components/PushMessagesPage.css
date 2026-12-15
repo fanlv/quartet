@@ -122,7 +122,7 @@
   gap: 4px;
 }
 
-.push-message-controls button,
+.push-message-controls button:where([aria-pressed]),
 .push-message-toolbar button,
 .push-message-outline button,
 .push-message-more,
@@ -149,7 +149,7 @@
   cursor: default;
 }
 
-.push-message-controls button:hover:not(:disabled),
+.push-message-controls button:where([aria-pressed]):hover:not(:disabled),
 .push-message-toolbar button:hover:not(:disabled),
 .push-message-outline button:hover,
 .push-message-more:hover:not(:disabled),
@@ -717,7 +717,7 @@
 }
 
 @media (max-width: 768px), (pointer: coarse) {
-  .push-message-controls button,
+  .push-message-controls button:where([aria-pressed]),
   .push-message-toolbar button,
   .push-message-outline button,
   .push-message-more,

@@ -402,40 +402,6 @@
   overflow-wrap: anywhere;
 }
 
-.ai-provider-usage-inline .usage-inline-refresh {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  border: none;
-  background: transparent;
-  color: #b0b8c4;
-  border-radius: 6px;
-  cursor: pointer;
-  padding: 0;
-  flex-shrink: 0;
-  transition: background 0.15s, color 0.15s;
-}
-
-.ai-provider-usage-inline .usage-inline-refresh:hover:not(:disabled) {
-  background: #f4f6f9;
-  color: #5d6c62;
-}
-
-.ai-provider-usage-inline .usage-inline-refresh:disabled {
-  cursor: default;
-}
-
-.ai-provider-usage-inline .usage-inline-refresh svg {
-  width: 13px;
-  height: 13px;
-}
-
-.ai-provider-usage-inline .usage-inline-refresh.spinning svg {
-  animation: usage-spin 1s linear infinite;
-}
-
 .ai-provider-usage-inline .usage-spin {
   width: 13px;
   height: 13px;

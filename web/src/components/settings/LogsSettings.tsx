@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { RefreshButton } from '../RefreshButton';
 import './LogsSettings.css';
 
 type LogLevel = 'DEBUG' | 'INFO' | 'WARN' | 'ERROR';
@@ -204,9 +205,7 @@ export function LogsSettings() {
           >
             {paused ? t('settings.logs.resume') : t('settings.logs.pauseScroll')}
           </button>
-          <button type="button" className="settings-btn" onClick={() => fetchOnce(true)}>
-            {t('settings.logs.refresh')}
-          </button>
+          <RefreshButton label={t('settings.logs.refresh')} showLabel onClick={() => fetchOnce(true)} />
           <button type="button" className="settings-btn settings-btn-danger" onClick={onClear}>
             {t('settings.logs.clearBuffer')}
           </button>

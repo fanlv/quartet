@@ -52,15 +52,10 @@ struct DataManagementView: View {
         .background(QuartetTheme.canvas)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button { reload(refresh: report?.refreshing != nil && reportConnection == connection) } label: {
-                    Image(systemName: "arrow.clockwise")
-                        .font(.quartet(.control, weight: .semibold))
-                        .frame(minWidth: 44, minHeight: 44)
+                QuartetRefreshButton(title: "刷新占用", isLoading: isLoading || isRefreshing) {
+                    reload(refresh: report?.refreshing != nil && reportConnection == connection)
                 }
-                .buttonStyle(.plain)
-                .foregroundStyle(QuartetTheme.accent)
-                .disabled(isLoading || isRefreshing || isCleaning)
-                .accessibilityLabel("刷新占用")
+                .disabled(isCleaning)
                 .accessibilityIdentifier("storage-refresh")
             }
             .sharedBackgroundVisibility(.hidden)

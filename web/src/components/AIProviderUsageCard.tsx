@@ -27,6 +27,7 @@ import {
 } from '../utils/aiProviderUsage';
 import { CodexUsageIndicators } from './CodexUsageIndicators';
 import { CodexAccountSwitcher } from './CodexAccountSwitcher';
+import { RefreshButton } from './RefreshButton';
 import { HoverTip, UsageErrorTip, UsageRing } from './UsageRing';
 import './AIProviderUsageCard.css';
 
@@ -161,24 +162,9 @@ function UsageLanePill({
   );
 }
 
-/** Small refresh button shared by the quota card and the version chip. */
-function RefreshButton({ loading, onClick }: { loading: boolean; onClick: () => void }) {
+function UsageRefreshButton({ loading, onClick }: { loading: boolean; onClick: () => void }) {
   const { t } = useTranslation();
-  return (
-    <button
-      type="button"
-      className={`usage-inline-refresh ${loading ? 'spinning' : ''}`}
-      onClick={onClick}
-      disabled={loading}
-      title={t('aiProviderUsage.refresh')}
-      aria-label={t('aiProviderUsage.refresh')}
-    >
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-        <path d="M23 4v6h-6M1 20v-6h6" />
-        <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
-      </svg>
-    </button>
-  );
+  return <RefreshButton label={t('aiProviderUsage.refresh')} compact loading={loading} disabled={loading} onClick={onClick} />;
 }
 
 function CodexQuotaDetails({ value, showPercentages, canSwitchAccount }: {
@@ -575,7 +561,7 @@ function AIProviderQuotaCard({ provider, command, refreshKey, showPercentages, c
         </>
       ) : null}
 
-      <RefreshButton loading={loading} onClick={() => load(provider)} />
+      <UsageRefreshButton loading={loading} onClick={() => load(provider)} />
       {error && <UsageErrorIndicator message={error} />}
     </div>
   );
@@ -631,7 +617,7 @@ function AIProviderVersionChip({ command, refreshKey }: { command: string; refre
   return (
     <div className="ai-provider-usage-inline" data-testid="ai-provider-usage-card" data-provider="version">
       <span className="usage-inline-ver">{version}</span>
-      <RefreshButton loading={loading} onClick={() => load(command)} />
+      <UsageRefreshButton loading={loading} onClick={() => load(command)} />
       {error && <UsageErrorIndicator message={error} />}
     </div>
   );

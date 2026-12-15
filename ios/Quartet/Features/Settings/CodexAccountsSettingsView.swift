@@ -167,13 +167,8 @@ struct CodexAccountsSettingsView: View {
         .refreshable { await refreshAll() }
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
-                Button { Task { await refreshAll() } } label: { Image(systemName: "arrow.clockwise") }
-                    .buttonStyle(.plain)
-                    .font(.quartet(.control))
-                    .frame(minHeight: 44)
-                    .foregroundStyle(QuartetTheme.accent)
+                QuartetRefreshButton(title: "刷新状态") { Task { await refreshAll() } }
                     .disabled(isBusy)
-                    .accessibilityLabel("刷新状态".localizedForApp)
                     .accessibilityIdentifier("codex-account-refresh")
                 accountMenu
             }

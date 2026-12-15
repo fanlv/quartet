@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { RefreshButton } from '../RefreshButton';
 import { ActivityDashboard, type Activity, type ActivityRows, type AgentMetric } from './ActivityDashboard';
 import { UsageDashboardPanel, type UsageDashboard, type UsageAIProvider } from './UsageDashboard';
 import './StatsPage.css';
@@ -178,12 +179,7 @@ export function StatsPage({ currentAgentId, onJumpToAgent, canReadAIProviders = 
                 onChange={(event) => setCustomTo(event.target.value)} />
             </label>
           </div>}
-          <button type="button" className="usage-refresh" aria-label={t('stats.dashboard.refresh')} title={t('stats.dashboard.refresh')}
-            disabled={loading} onClick={retry}>
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M20 7v5h-5M4 17v-5h5M6.1 7a7 7 0 0 1 11.5-1L20 9M4 15l2.4 3A7 7 0 0 0 17.9 17" />
-            </svg>
-          </button>
+          <RefreshButton label={t('stats.dashboard.refresh')} loading={loading} disabled={loading} onClick={retry} />
         </header>
 
         <div className="stats-body" aria-busy={loading}>

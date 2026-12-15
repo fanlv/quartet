@@ -85,17 +85,9 @@ struct StatsView: View {
         }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button {
+                QuartetRefreshButton(title: "刷新使用统计", isLoading: isLoading) {
                     refreshRevision &+= 1
-                } label: {
-                    if isLoading {
-                        ProgressView()
-                    } else {
-                        Image(systemName: "arrow.clockwise")
-                    }
                 }
-                .disabled(isLoading)
-                .accessibilityLabel("刷新使用统计")
                 .accessibilityIdentifier("stats-refresh")
             }
             .sharedBackgroundVisibility(.hidden)
@@ -295,8 +287,13 @@ struct StatsView: View {
             Text("完成一次 AI 提供商运行后，这里会显示耗时、Token、工具调用和趋势。")
                 .font(.quartet(.control))
         } actions: {
-            Button("刷新") { refreshRevision &+= 1 }
-                .font(.quartet(.control, weight: .semibold))
+            Button {
+                refreshRevision &+= 1
+            } label: {
+                Label("刷新", systemImage: QuartetRefreshButton.symbol)
+                    .frame(minHeight: 44)
+            }
+            .font(.quartet(.control, weight: .semibold))
         }
         .frame(maxWidth: .infinity, minHeight: 300)
         .statsCard()

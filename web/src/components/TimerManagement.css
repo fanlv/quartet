@@ -541,12 +541,11 @@
     padding-inline: 6px;
   }
 
-  .timer-content .timer-list-toolbar .timer-refresh {
-    width: var(--compact-control-height);
+  .timer-list-toolbar .timer-refresh {
     padding: 0;
   }
 
-  .timer-list-toolbar .timer-refresh span {
+  .timer-refresh .refresh-button-label {
     display: none;
   }
 

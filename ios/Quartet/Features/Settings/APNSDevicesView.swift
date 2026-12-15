@@ -38,16 +38,9 @@ struct APNSDevicesView: View {
         .background(QuartetTheme.canvas)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button(action: reload) {
-                    Image(systemName: "arrow.clockwise")
-                        .font(.quartet(.control, weight: .semibold))
-                        .frame(minWidth: 44, minHeight: 44)
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(QuartetTheme.accent)
-                .disabled(loadResult?.request != request || !model.can("system.manage"))
-                .accessibilityLabel("刷新")
-                .accessibilityIdentifier("apns-devices-refresh")
+                QuartetRefreshButton(isLoading: loadResult?.request != request, action: reload)
+                    .disabled(!model.can("system.manage"))
+                    .accessibilityIdentifier("apns-devices-refresh")
             }
             .sharedBackgroundVisibility(.hidden)
         }

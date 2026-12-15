@@ -9,6 +9,7 @@ import { isImeComposing } from '../utils/keyboard';
 import { showToast } from '../utils/toast';
 import { FileViewer } from './FileViewer/FileViewer';
 import { PanelDialog } from './PanelDialog';
+import { RefreshButton } from './RefreshButton';
 
 interface FileEntry {
   name: string;
@@ -419,21 +420,14 @@ export function FileBrowser({ rootPath, directoryStorageKey, jobId, onClose, onF
       onClose={onClose}
       onEscape={viewingFile ? closeViewer : onClose}
       headerActions={
-        <button
-          type="button"
-          className="panel-dialog-action fb-refresh-button"
-          title={t('fileBrowser.refresh')}
-          aria-label={t('fileBrowser.refresh')}
-          aria-busy={loadingTree}
+        <RefreshButton
+          label={t('fileBrowser.refresh')}
+          loading={loadingTree}
           aria-disabled={loadingTree}
           onClick={() => {
             if (!loadingTree) void loadTree(directoryPath, root);
           }}
-        >
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M20 7v5h-5M4 17v-5h5M6.1 7a7 7 0 0 1 11.5-1L20 9M4 15l2.4 3A7 7 0 0 0 17.9 17" />
-          </svg>
-        </button>
+        />
       }
     >
       {!(isMobile && viewingFile) && (

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { changeAPNSKey, loadAPNSSettings, testAPNSKey, uploadAPNSKey } from '../../api/apns';
 import type { APNSDeviceRegistration, APNSKeyMetadata, APNSKeyStatus, APNSSettingsStatus } from '../../api/apns';
 import { FormDialog } from '../FormDialog';
+import { RefreshButton } from '../RefreshButton';
 import './APNSSettings.css';
 
 const copy = 'settings.apns';
@@ -110,8 +111,8 @@ export function APNSSettings() {
           </p>
         </div>
         <div className="apns-actions">
-          <button type="button" className="timer-button" disabled={busy}
-            onClick={() => { void run(loadAPNSSettings, setStatus); }}>{t(`${copy}.refresh`)}</button>
+          <RefreshButton label={t(`${copy}.refresh`)} showLabel disabled={busy}
+            onClick={() => { void run(loadAPNSSettings, setStatus); }} />
           <button type="button" className="timer-button timer-button-primary" disabled={busy || !status}
             onClick={startUpload}>{t(`${copy}.upload`)}</button>
         </div>
