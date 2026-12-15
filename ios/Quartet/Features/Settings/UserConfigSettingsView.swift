@@ -1,13 +1,13 @@
 import SwiftUI
 
-/// 与 Web 端设置的“用户配置”对齐：显示语言、头像链接、任务结束默认 Hook。
-/// 显示语言是本机偏好，另外两项存在后端全局 settings 里。
+/// 与 Web 端设置的“用户配置”对齐。
 @MainActor
 struct UserConfigSettingsView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.scenePhase) private var scenePhase
 
-    @State private var config = UserConfig(avatarURL: "", endHookScript: "", snapshot: [:])
+    @State private var config = UserConfig()
+    @State private var savedFileLinkOrigin = ""
     @State private var isLoading = true
     @State private var hasLoaded = false
     @State private var loadError = ""
@@ -86,16 +86,28 @@ struct UserConfigSettingsView: View {
 
     private var userConfigCard: some View {
         AIProviderSettingsCard("用户配置", systemImage: "person.crop.circle") {
-            aiProviderSettingsHint("与 Web 端设置的“用户配置”是同一份配置。显示语言只作用于本机，头像和 Hook 脚本对所有客户端生效。")
+            aiProviderSettingsHint("与 Web 端设置的“用户配置”是同一份配置。显示语言只作用于本机，头像、文件链接域名和 Hook 脚本对所有客户端生效。")
             AIProviderSettingsSelectionRow(
                 title: "显示语言",
                 value: model.appLanguage.localizationKey,
                 identifier: "user-config-language"
             ) { showsLanguagePicker = true }
+            if canRead {
+                aiProviderSettingsDivider()
+                AIProviderSettingsTextField(
+                    title: "文件链接域名",
+                    text: binding(\.fileLinkOrigin),
+                    identifier: "user-config-file-link-origin",
+                    placeholder: "https://example.com",
+                    monospaced: true
+                )
+                .disabled(!canWrite)
+                aiProviderSettingsHint("复制文件预览和分享链接时使用。填写带 http:// 或 https:// 的域名，留空时使用当前访问地址。")
+            }
             if !canRead {
-                aiProviderSettingsHint("当前账号没有 config.read 权限，无法查看头像和任务结束 Hook 配置。")
+                aiProviderSettingsHint("当前账号没有 config.read 权限，无法查看实例配置。")
             } else if !canWrite {
-                aiProviderSettingsHint("当前账号没有 config.write 权限，只能查看头像和任务结束 Hook 配置。")
+                aiProviderSettingsHint("当前账号没有 config.write 权限，只能查看实例配置。")
             }
         }
     }
@@ -211,10 +223,8 @@ struct UserConfigSettingsView: View {
             guard requestRevision == loadRevision else { return }
             if editRevision == startingEditRevision, !isDirty {
                 config = loaded
+                savedFileLinkOrigin = loaded.fileLinkOrigin
                 isDirty = false
-            } else {
-                // 刷新期间用户可能已经继续输入。只更新保存基线，保留屏幕上的新草稿。
-                config.snapshot = loaded.snapshot
             }
             hasLoaded = true
         } catch {
@@ -228,27 +238,32 @@ struct UserConfigSettingsView: View {
 
     private func save() {
         guard canWrite else { return }
-        // 头像链接按 URL 处理，去掉首尾空白；Hook 脚本原样保存，空白在 shell 里有意义。
         var payload = config
         payload.avatarURL = payload.avatarURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        payload.fileLinkOrigin = payload.fileLinkOrigin.trimmingCharacters(in: .whitespacesAndNewlines)
+        let includeFileLinkOrigin = payload.fileLinkOrigin != savedFileLinkOrigin
+        let submittedOrigin = config.fileLinkOrigin
         let submittedEditRevision = editRevision
         isSaving = true
         message = nil
         Task { @MainActor in
             do {
-                let saved = try await model.saveUserConfig(payload)
-                config.snapshot = saved.snapshot
+                let saved = try await model.saveUserConfig(payload, includeFileLinkOrigin: includeFileLinkOrigin)
+                savedFileLinkOrigin = saved.fileLinkOrigin
 
                 if editRevision == submittedEditRevision {
-                    config.avatarURL = saved.avatarURL
-                    config.endHookScript = saved.endHookScript
-                    config.endHookSkipWhenWatched = saved.endHookSkipWhenWatched
+                    config = saved
                     isDirty = false
                     message = .success("用户配置已保存".localizedForApp)
                 } else {
                     // 网络请求进行时仍允许继续输入；这部分不能被保存结果覆盖。
+                    if config.fileLinkOrigin == submittedOrigin {
+                        config.fileLinkOrigin = saved.fileLinkOrigin
+                    }
                     let currentAvatar = config.avatarURL.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let currentOrigin = config.fileLinkOrigin.trimmingCharacters(in: .whitespacesAndNewlines)
                     isDirty = currentAvatar != saved.avatarURL
+                        || currentOrigin != saved.fileLinkOrigin
                         || config.endHookScript != saved.endHookScript
                         || config.endHookSkipWhenWatched != saved.endHookSkipWhenWatched
                     message = .success(

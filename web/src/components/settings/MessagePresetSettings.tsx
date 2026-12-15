@@ -1,14 +1,20 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { fetchAvailableAIProviderList } from '../../api/aiProviders';
 import { useAuthPrincipal } from '../../auth';
+import { useACPThoughtLevels } from '../../hooks/useACPThoughtLevels';
+import type { AIProviderInfo } from '../../types';
 import {
   dispatchMessagePresetsChanged,
+  findMessagePresetAIProvider,
   responseError,
   type MessagePreset,
   type MessagePresetLoadError,
   type MessagePresetScopeResponse,
   type OrphanMessagePreset,
 } from '../../utils/messagePresets';
+import { AIProviderPicker, ModelPicker, ThoughtLevelPicker } from '../AIProviderModelPicker';
+import '../FormControls.css';
 import './MessagePresetSettings.css';
 
 interface AgentOption { id: string; title: string; workdir: string; }
@@ -25,6 +31,67 @@ function ProjectOption({ value, name, workdir }: { value: string; name: string; 
   return <option value={value} data-workdir={workdir || undefined} aria-label={workdir ? `${name}, ${workdir}` : undefined}>{name}</option>;
 }
 
+type PresetConfigurationField = 'aiProviderId' | 'modelId' | 'thoughtLevel';
+
+function PresetConfigurationFields({ preset, providers, disabled, canPreview, onChange }: {
+  preset: MessagePreset;
+  providers: AIProviderInfo[];
+  disabled: boolean;
+  canPreview: boolean;
+  onChange: (field: PresetConfigurationField, value: string) => void;
+}) {
+  const { t } = useTranslation();
+  const id = useId();
+  const [previewThoughtLevels, setPreviewThoughtLevels] = useState(false);
+  const provider = preset.aiProviderId ? findMessagePresetAIProvider(providers, preset.aiProviderId) : undefined;
+  const pool = preset.aiProviderId ? (provider ? [provider] : []) : providers;
+  const models = [...new Map(pool.flatMap(item => item.models?.availableModels ?? []).map(model => [model.modelId, model])).values()];
+  const modelId = preset.modelId || provider?.models?.currentModelId || '';
+  const canLink = Boolean(canPreview && !disabled && provider?.models && modelId);
+  const linked = useACPThoughtLevels(provider?.type ?? '', modelId, canLink && previewThoughtLevels);
+  const catalogLevels = pool.flatMap(item => !preset.modelId || !provider || modelId === item.models?.currentModelId
+    ? item.thoughtLevels?.availableThoughtLevels ?? [] : []);
+  const levels = linked.state?.availableThoughtLevels ?? [...new Map(catalogLevels.map(level => [level.id, level])).values()];
+  const emptyLabel = t('settings.messagePresets.keepCurrent');
+  const fields = {
+    aiProviderId: t('groupChat.provider'),
+    modelId: t('groupChat.model'),
+    thoughtLevel: t('groupChat.thoughtLevel'),
+  };
+  const propsFor = (field: PresetConfigurationField) => ({
+    id: id + field,
+    label: fields[field],
+    value: preset[field] ?? '',
+    disabled,
+    emptyLabel,
+    onChange: (value: string) => onChange(field, value),
+  });
+  const idInput = (field: PresetConfigurationField) => (
+    <input id={id + field} className="settings-input" value={preset[field] ?? ''} placeholder={emptyLabel}
+      readOnly={disabled} spellCheck={false} onChange={event => onChange(field, event.target.value)} />
+  );
+
+  return (
+    <div className="form-picker-fields preset-configuration">
+      <div className="form-picker-field">
+        <label htmlFor={id + 'aiProviderId'}>{fields.aiProviderId}</label>
+        {providers.length ? <AIProviderPicker {...propsFor('aiProviderId')} aiProviders={providers} /> : idInput('aiProviderId')}
+      </div>
+      <div className="form-picker-field">
+        <label htmlFor={id + 'modelId'}>{fields.modelId}</label>
+        {models.length ? <ModelPicker {...propsFor('modelId')} models={models} /> : idInput('modelId')}
+      </div>
+      <div className="form-picker-field" onFocus={() => setPreviewThoughtLevels(true)}>
+        <label htmlFor={id + 'thoughtLevel'}>{fields.thoughtLevel}</label>
+        {levels.length || (canLink && !linked.state && !linked.error)
+          ? <ThoughtLevelPicker {...propsFor('thoughtLevel')} levels={levels} />
+          : idInput('thoughtLevel')}
+      </div>
+      {linked.error && <p className="settings-message error" role="alert">{linked.error}</p>}
+    </div>
+  );
+}
+
 export function MessagePresetSettings({ onDirtyChange }: Props) {
   const { t } = useTranslation();
   const principal = useAuthPrincipal();
@@ -32,6 +99,10 @@ export function MessagePresetSettings({ onDirtyChange }: Props) {
   const canWriteGlobal = principal?.permissions.includes('config.write') ?? false;
   const canReadAgent = principal?.permissions.includes('message-presets.read') ?? false;
   const canWriteAgent = principal?.permissions.includes('message-presets.write') ?? false;
+  const canReadAIProviders = principal?.permissions.includes('ai-provider.read') ?? false;
+  const canPreview = principal?.permissions.includes('job.execute') ?? false;
+  const [providers, setProviders] = useState<AIProviderInfo[]>([]);
+  const [providerLoadError, setProviderLoadError] = useState('');
   const [agents, setAgents] = useState<AgentOption[]>([]);
   const [orphans, setOrphans] = useState<OrphanMessagePreset[]>([]);
   const orphansRef = useRef<OrphanMessagePreset[]>([]);
@@ -108,6 +179,19 @@ export function MessagePresetSettings({ onDirtyChange }: Props) {
   }, [canReadGlobal, canReadAgent]);
 
   useEffect(() => { void loadMetadata(); }, [loadMetadata]);
+  useEffect(() => {
+    if (!canReadAIProviders) return;
+    let cancelled = false;
+    void fetchAvailableAIProviderList().then(({ aiProviders }) => {
+      if (!cancelled) {
+        setProviders(aiProviders);
+        setProviderLoadError('');
+      }
+    }).catch(error => {
+      if (!cancelled) setProviderLoadError(error instanceof Error ? error.message : String(error));
+    });
+    return () => { cancelled = true; };
+  }, [canReadAIProviders]);
   useEffect(() => {
     if (scope.type === 'global' && !canReadGlobal) {
       setScope({ type: 'agent', id: firstAgentId });
@@ -206,7 +290,7 @@ export function MessagePresetSettings({ onDirtyChange }: Props) {
     [next[index], next[target]] = [next[target], next[index]];
     changeMessages(next);
   };
-  const updatePreset = (index: number, fields: Partial<Pick<MessagePreset, 'name' | 'content'>>) => {
+  const updatePreset = (index: number, fields: Partial<Omit<MessagePreset, 'id'>>) => {
     changeMessages(messages.map((item, i) => i === index ? { ...item, ...fields } : item));
   };
 
@@ -259,6 +343,7 @@ export function MessagePresetSettings({ onDirtyChange }: Props) {
       </header>
 
       {orphanErrors.map((error) => <div key={`${error.file}:${error.error}`} className="settings-message error" role="alert">{error.file}: {error.error}</div>)}
+      {providerLoadError && <div className="settings-message error" role="alert">{providerLoadError}</div>}
       {!showFooter && feedback}
       {selectedOrphan && (
         <div className="preset-orphan-actions">
@@ -328,6 +413,8 @@ export function MessagePresetSettings({ onDirtyChange }: Props) {
                 placeholder={t('settings.messagePresets.contentPlaceholder')}
                 onChange={(event) => updatePreset(index, { content: event.target.value })}
               />
+              <PresetConfigurationFields preset={item} providers={providers} disabled={!canEdit} canPreview={canPreview}
+                onChange={(field, value) => updatePreset(index, { [field]: value || undefined })} />
               {canWriteScope && (
                 <div className="preset-row-actions">
                   <button type="button" className="settings-btn preset-order-button" aria-label={t('settings.agent.moveUp')} disabled={saving || index === 0} onClick={() => movePreset(index, -1)}>↑</button>

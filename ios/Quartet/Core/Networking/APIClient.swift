@@ -485,8 +485,6 @@ struct APIClient: @unchecked Sendable {
         try await request(path: "api/v1/config/settings/get")
     }
 
-    /// 读取整份全局 settings。保存接口只接受完整对象，所以“用户配置”页读到的快照
-    /// 要一路带到 `saveSettingsSnapshot`。
     func settingsSnapshot() async throws -> SettingsSnapshotResponse {
         try await request(
             path: "api/v1/config/settings/get",
@@ -498,10 +496,10 @@ struct APIClient: @unchecked Sendable {
         )
     }
 
-    func saveSettingsSnapshot(_ settings: [String: JSONValue]) async throws -> SettingsSaveResponse {
+    func saveUserConfig(_ settings: [String: JSONValue]) async throws -> SettingsSaveResponse {
         try await request(
-            path: "api/v1/config/settings/save",
-            method: "POST",
+            path: "api/v1/config/settings/general",
+            method: "PUT",
             body: settings,
             validate: { response in
                 response.code == 0

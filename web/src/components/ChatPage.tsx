@@ -25,6 +25,7 @@ import { TaskListButton, TaskListDialog } from './TaskListDialog';
 import { MessagePresetHistoryMenu } from './MessagePresetHistoryMenu';
 import { appendLocalSentMessage, composerDraftFromHistory, readLocalSentMessages, type SentMessageHistoryItem } from '../utils/sentMessageHistory';
 import { copyToClipboard } from '../utils/clipboard';
+import { findMessagePresetAIProvider, hasMessagePresetConfiguration, supportsMessagePresetModel, type MessagePreset } from '../utils/messagePresets';
 import { useIsMobile } from '../hooks/useIsMobile';
 import { useGitBranch } from '../hooks/useGitBranch';
 import { uploadChatAttachment, usePendingAttachments, type UploadedAttachment } from '../hooks/usePendingAttachments';
@@ -164,6 +165,8 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, agentWorkdir
   const [aiProviders, setAIProviders] = useState<AIProviderInfo[]>([]);
   const [aiProvidersLoaded, setAIProvidersLoaded] = useState(false);
   const [acpConfigError, setAcpConfigError] = useState<string | null>(null);
+  const [applyingPresetConfiguration, setApplyingPresetConfiguration] = useState(false);
+  const configurationRequest = useRef(0);
   const [aiProviderPrefs, setAIProviderPrefs] = useState<AIProviderPrefsMap>({});
   const [workdir, setWorkdir] = useState('');
   const [showDirPicker, setShowDirPicker] = useState(false);
@@ -336,6 +339,8 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, agentWorkdir
   useEffect(() => {
     if (!canExecuteJobs || !canReadAIProviders) {
       loadedAIProviderRequest.current = null;
+      ++configurationRequest.current;
+      setApplyingPresetConfiguration(false);
       setAIProviders([]);
       setAIProvidersLoaded(true);
       setJobEnable(false);
@@ -344,6 +349,8 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, agentWorkdir
     const request = JSON.stringify([agentId, agentWorkdir, canReadConfig, refreshKey]);
     if (!connected || loadedAIProviderRequest.current === request) return;
     let cancelled = false;
+    const configuration = ++configurationRequest.current;
+    setApplyingPresetConfiguration(false);
     setAIProvidersLoaded(false);
     void migrateStoredAIProviderReferences(agentId)
       .then(() => Promise.all([fetchAIProviderList(), canReadConfig ? fetchAIProviderPrefs() : Promise.resolve({})]))
@@ -398,7 +405,7 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, agentWorkdir
         setSelectedIndex(idx);
         if (selectedModelId) {
           void relinkACPThoughtLevels(selected.type, selectedModelId).then((state) => {
-            if (cancelled) return;
+            if (cancelled || configuration !== configurationRequest.current) return;
             let thoughtLevels = state;
             const preferred = [
               idx === defaultIdx ? prefs.defaultThoughtLevel : undefined,
@@ -413,7 +420,7 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, agentWorkdir
                 : aiProvider
             ));
           }).catch((err) => {
-            if (cancelled) return;
+            if (cancelled || configuration !== configurationRequest.current) return;
             const msg = err instanceof Error ? err.message : String(err);
             setAcpConfigError(msg);
             console.error('[ChatPage] refresh initial ACP thought levels failed:', err);
@@ -461,6 +468,7 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, agentWorkdir
   const handleSelectAIProvider = (id: string) => {
     const idx = aiProviders.findIndex(aiProvider => (aiProvider.ai_provider_id || aiProvider.type) === id);
     if (idx === -1) return;
+    const request = ++configurationRequest.current;
     const aiProvider = aiProviders[idx];
     setSelectedIndex(idx);
     const resolved = resolveAIProviderDefaults(aiProvider, prefsForAIProvider(aiProviderPrefs, aiProvider));
@@ -478,6 +486,7 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, agentWorkdir
 
     setAcpConfigError(null);
     void relinkACPThoughtLevels(selected.type, selectedModelId).then((state) => {
+      if (request !== configurationRequest.current) return;
       let thoughtLevels = state;
       const preferred = prefsForAIProvider(aiProviderPrefs, selected)?.default_thought_level;
       if (preferred && state.availableThoughtLevels.some((level) => level.id === preferred)) {
@@ -489,10 +498,62 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, agentWorkdir
           : a
       ));
     }).catch((err) => {
+      if (request !== configurationRequest.current) return;
       const msg = err instanceof Error ? err.message : String(err);
       setAcpConfigError(msg);
       console.error('[ChatPage] refresh selected ACP thought levels failed:', err);
     });
+  };
+
+  const applyPresetConfiguration = async (preset: MessagePreset) => {
+    if (!hasMessagePresetConfiguration(preset)) return;
+    const provider = preset.aiProviderId ? findMessagePresetAIProvider(aiProviders, preset.aiProviderId) : selectedAIProvider;
+    if (!provider) {
+      setAcpConfigError(t('chat.presetProviderUnavailable', { id: preset.aiProviderId || t('groupChat.provider') }));
+      return;
+    }
+    if (preset.modelId && !supportsMessagePresetModel(provider, preset.modelId)) {
+      setAcpConfigError(t('chat.presetModelUnavailable', { id: preset.modelId, provider: provider.display_name || provider.type }));
+      return;
+    }
+    const previousModel = selectedAIProvider?.models?.currentModelId || selectedAIProvider?.model_id || '';
+    const previousThought = selectedAIProvider?.thoughtLevels?.currentThoughtLevelId;
+    const preferences = prefsForAIProvider(aiProviderPrefs, provider);
+    const defaults = resolveAIProviderDefaults(provider, preferences);
+    const nextModel = preset.modelId || (supportsMessagePresetModel(provider, previousModel) ? previousModel : '') ||
+      defaults.modelId || provider.models?.currentModelId || provider.model_id;
+    if (preset.thoughtLevel && !nextModel) {
+      setAcpConfigError(t('chat.presetThoughtLevelNeedsModel', { id: preset.thoughtLevel }));
+      return;
+    }
+    if (provider === selectedAIProvider && nextModel === previousModel && !preset.thoughtLevel) return;
+
+    const index = aiProviders.indexOf(provider);
+    const request = ++configurationRequest.current;
+    setAcpConfigError(null);
+    setApplyingPresetConfiguration(true);
+    try {
+      let selected = applyDefaultsToAIProvider(provider, { modelId: nextModel });
+      if (preset.thoughtLevel) {
+        const state = await setACPConfig({
+          target: 'thoughtLevel', aiProviderType: provider.type, model: nextModel, thoughtLevel: preset.thoughtLevel,
+        });
+        selected = { ...selected, models: state.models ?? selected.models, thoughtLevels: state.thoughtLevels };
+      } else if (provider.models && nextModel) {
+        const levels = await relinkACPThoughtLevels(provider.type, nextModel);
+        const chosenLevel = [previousThought, preferences?.default_thought_level].find(
+          id => levels.availableThoughtLevels.some(level => level.id === id),
+        );
+        selected = { ...selected, thoughtLevels: { ...levels, currentThoughtLevelId: chosenLevel ?? levels.currentThoughtLevelId } };
+      }
+      if (request !== configurationRequest.current) return;
+      setAIProviders(current => current.map((item, idx) => idx === index ? selected : item));
+      setSelectedIndex(index);
+    } catch (error) {
+      if (request === configurationRequest.current) setAcpConfigError(error instanceof Error ? error.message : String(error));
+    } finally {
+      if (request === configurationRequest.current) setApplyingPresetConfiguration(false);
+    }
   };
 
   // A model switch fetches its thought levels without carrying over the previous selection.
@@ -505,6 +566,7 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, agentWorkdir
     ) => {
       const aiProvider = aiProviders[idx];
       if (!aiProvider) return;
+      const request = ++configurationRequest.current;
       setAcpConfigError(null);
       try {
         const state: ACPConfigState = await setACPConfig({
@@ -513,6 +575,7 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, agentWorkdir
           model: change.model ?? aiProvider.models?.currentModelId,
           thoughtLevel: target === 'model' ? undefined : change.thoughtLevel ?? aiProvider.thoughtLevels?.currentThoughtLevelId,
         });
+        if (request !== configurationRequest.current) return;
         setAIProviders((prev) => prev.map((a, i) =>
           i === idx
             ? {
@@ -523,6 +586,7 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, agentWorkdir
             : a
         ));
       } catch (err) {
+        if (request !== configurationRequest.current) return;
         rollback();
         const msg = err instanceof Error ? err.message : String(err);
         setAcpConfigError(msg);
@@ -586,7 +650,7 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, agentWorkdir
   const handleSubmit = async () => {
     const hasContent = input.trim() || pendingAttachments.length > 0 || pickedImageUrls.length > 0 || pickedFileAttachments.length > 0;
     const allUploaded = pendingAttachments.every((attachment) => attachment.uploaded && !attachment.uploading);
-    if (!hasContent || isInitializing || !selectedAIProvider || !jobEnable || missingAgentDir || submittingRef.current) return;
+    if (!hasContent || isInitializing || applyingPresetConfiguration || !selectedAIProvider || !jobEnable || missingAgentDir || submittingRef.current) return;
     if (pendingAttachments.length > 0 && !allUploaded) {
       const failedUpload = pendingAttachments.find((attachment) => attachment.error)?.error;
       if (failedUpload) showToast(t('chat.attachmentUploadFailed', { error: failedUpload }));
@@ -787,7 +851,7 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, agentWorkdir
             onChange={(e) => { handleImageSelect(e.target.files); e.target.value = ''; }}
           />}
           <div className="chat-input-footer">
-            <div className="chat-input-options">
+            <div className="chat-input-options" aria-busy={applyingPresetConfiguration}>
               {!aiProvidersLoaded ? (
                 <div className="chat-model-selector">
                   <div className="model-tag disabled home-ai-provider-loading" aria-live="polite">
@@ -822,6 +886,7 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, agentWorkdir
                   label={t('sidebar.selectAIProvider')}
                   value={selectedAIProvider?.ai_provider_id || selectedAIProvider?.type || ''}
                   aiProviders={aiProviders}
+                  disabled={applyingPresetConfiguration}
                   onChange={handleSelectAIProvider}
                 />
               )}
@@ -831,14 +896,15 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, agentWorkdir
                   value={selectedAIProvider.models.currentModelId}
                   models={selectedAIProvider.models.availableModels}
                   favoriteIds={prefsForAIProvider(aiProviderPrefs, selectedAIProvider)?.favorite_model_ids}
+                  disabled={applyingPresetConfiguration}
                   onChange={handleSelectModel}
                 />
               ) : null}
-              {selectedAIProvider?.thoughtLevels && (selectedAIProvider.thoughtLevels.availableThoughtLevels?.length ?? 0) > 1 && (
+              {selectedAIProvider?.thoughtLevels && (selectedAIProvider.thoughtLevels.availableThoughtLevels?.length ?? 0) > 0 && (
                 <div className="chat-model-selector" ref={thoughtLevelDropdownRef}>
                   <div
                     className="model-tag"
-                    onClick={() => setShowThoughtLevelDropdown(!showThoughtLevelDropdown)}
+                    onClick={() => !applyingPresetConfiguration && setShowThoughtLevelDropdown(!showThoughtLevelDropdown)}
                   >
                     <ConfigurationIcon kind="thought" />
                     <span>{selectedAIProvider.thoughtLevels.availableThoughtLevels.find(m => m.id === selectedAIProvider.thoughtLevels!.currentThoughtLevelId)?.name || selectedAIProvider.thoughtLevels.currentThoughtLevelId}</span>
@@ -904,11 +970,12 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, agentWorkdir
             <div className="chat-input-actions">
               <MessagePresetHistoryMenu
                 agentId={agentId}
-                disabled={!jobEnable || isInitializing}
+                disabled={!jobEnable || isInitializing || !aiProvidersLoaded || applyingPresetConfiguration}
                 isMobile={isMobile}
                 currentInput={fileMention.text}
                 historyItems={historyItems}
-                onApplyPreset={(content, mode) => {
+                onApplyPreset={(preset, mode) => {
+                  const { content } = preset;
                   setComposerDraft((current) => ({
                     ...current,
                     text: mode === 'append' && current.text ? `${current.text}\n\n${content}` : content,
@@ -916,6 +983,8 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, agentWorkdir
                   fileMention.close();
                   closeSlash();
                   resetHistoryNavigation();
+                  setShowThoughtLevelDropdown(false);
+                  void applyPresetConfiguration(preset);
                   requestAnimationFrame(() => {
                     textareaRef.current?.focus();
                     if (textareaRef.current) textareaRef.current.selectionStart = textareaRef.current.selectionEnd = textareaRef.current.value.length;
@@ -939,7 +1008,7 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, agentWorkdir
               <button
                 className="chat-btn send-btn"
                 onClick={handleSubmit}
-                disabled={(!input.trim() && pendingAttachments.length === 0 && pickedImageUrls.length === 0 && pickedFileAttachments.length === 0) || isInitializing || !selectedAIProvider || !jobEnable || !connected || missingAgentDir || pendingAttachments.some((attachment) => attachment.uploading)}
+                disabled={(!input.trim() && pendingAttachments.length === 0 && pickedImageUrls.length === 0 && pickedFileAttachments.length === 0) || isInitializing || applyingPresetConfiguration || !selectedAIProvider || !jobEnable || !connected || missingAgentDir || pendingAttachments.some((attachment) => attachment.uploading)}
                 aria-label={t('chat.sendMessage')}
                 data-testid="home-send-button"
               >

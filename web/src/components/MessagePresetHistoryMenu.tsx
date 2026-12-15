@@ -12,7 +12,7 @@ interface Props {
   isMobile: boolean;
   currentInput: string;
   historyItems: SentMessageHistoryItem[];
-  onApplyPreset: (content: string, mode: 'replace' | 'append') => void;
+  onApplyPreset: (preset: MessagePreset, mode: 'replace' | 'append') => void;
   onApplyHistory: (item: SentMessageHistoryItem) => void;
 }
 
@@ -108,12 +108,12 @@ export function MessagePresetHistoryMenu({
       setPendingPreset(preset);
       return;
     }
-    onApplyPreset(preset.content, 'replace');
+    onApplyPreset(preset, 'replace');
   };
 
   const applyPending = (mode: 'replace' | 'append') => {
     if (!pendingPreset) return;
-    onApplyPreset(pendingPreset.content, mode);
+    onApplyPreset(pendingPreset, mode);
     setPendingPreset(null);
     setOpen(false);
   };

@@ -21,9 +21,7 @@ struct GroupChatHomeView<HomeActions: View>: View {
     @State private var targetID: String?
     @State private var reply: GroupChatMessage?
     @State private var agentMentionRequest = 0
-    @State private var providerID: String?
-    @State private var modelID: String?
-    @State private var thoughtID: String?
+    @State private var configurationChoices: ConfigurationChoices?
     @State private var pendingAttachments: [PendingUpload] = []
     @State private var uploaded: [UUID: FileAttachment] = [:]
     @State private var attachmentImportCount = 0
@@ -194,11 +192,23 @@ struct GroupChatHomeView<HomeActions: View>: View {
         let thought: String
     }
 
+    private struct ConfigurationChoices {
+        var primaryID: String?
+        var aiProviderID: String?
+        var modelID: String?
+        var thoughtLevelID: String?
+    }
+
+    private var choices: ConfigurationChoices? {
+        configurationChoices?.primaryID == primaryID ? configurationChoices : nil
+    }
+
     private func launchConfiguration(for agent: AgentSummary?, usingChoices: Bool = false) -> LaunchConfiguration {
         let defaultProvider = providers.first { $0.id == agent?.defaultAIProvider || $0.type == agent?.defaultAIProvider }
-        let chosenProvider = usingChoices ? providers.first { $0.id == providerID } : nil
+        let choices = usingChoices ? choices : nil
+        let chosenProvider = providers.first { $0.id == choices?.aiProviderID }
         let provider = chosenProvider ?? defaultProvider ?? providers.first
-        let chosenModel = usingChoices ? modelID : nil
+        let chosenModel = choices?.modelID
         let models = provider?.models?.availableModels ?? []
         let defaultModel = provider == defaultProvider ? agent?.defaultModel : nil
         let model = chosenModel
@@ -206,7 +216,7 @@ struct GroupChatHomeView<HomeActions: View>: View {
             ?? provider?.models?.currentModelId ?? provider?.modelId ?? ""
         let levels = provider?.thoughtLevels?.availableThoughtLevels ?? []
         let defaultThought = provider == defaultProvider && chosenModel == nil ? agent?.defaultThoughtLevel : nil
-        let thought = (usingChoices ? thoughtID : nil)
+        let thought = choices?.thoughtLevelID
             ?? defaultThought.flatMap { id in levels.contains(where: { $0.id == id }) ? id : nil }
             ?? provider?.thoughtLevels?.currentThoughtLevelId ?? ""
         return LaunchConfiguration(provider: provider, model: model, thought: thought)
@@ -446,7 +456,9 @@ struct GroupChatHomeView<HomeActions: View>: View {
                 self.previewedRunningSessionID = sessionIDs.first
             }
         }
-        .onChange(of: primaryID) { _, _ in resetConfiguration() }
+        .onChange(of: primaryID) { _, id in
+            if configurationChoices?.primaryID != id { configurationChoices = nil }
+        }
         .sheet(isPresented: $showsAgents) {
             AgentLaunchPicker(agents: agents, selectedAgentID: reply == nil ? target?.id : nil,
                                   accessibilityIdentifierPrefix: "group-chat-agent-picker-") { id in
@@ -463,7 +475,8 @@ struct GroupChatHomeView<HomeActions: View>: View {
                 currentMessage: $draft,
                 agentID: agentID,
                 history: sentMessageHistory,
-                onApplyHistory: applyHistory
+                onApplyHistory: applyHistory,
+                onApplyPreset: applyPresetConfiguration
             )
             .presentationDetents([.medium, .large])
             .quartetSheetStyle()
@@ -966,7 +979,7 @@ struct GroupChatHomeView<HomeActions: View>: View {
                 configurationButton(.model, label: ComposerMetadataChip(icon: "cpu", text: label, accessibilityLabel: "模型，\(label)"))
                     .disabled(availableModels.isEmpty)
             }
-            if !availableLevels.isEmpty {
+            if !availableLevels.isEmpty || choices?.thoughtLevelID?.isEmpty == false {
                 let label = availableLevels.first { $0.id == selectedThought }?.name
                     ?? (selectedThought.isEmpty ? "选择思考等级".localizedForApp : selectedThought)
                 configurationButton(.thoughtLevel, label: ComposerMetadataChip(icon: "brain.head.profile", text: label, accessibilityLabel: "思考等级，\(label)"))
@@ -1000,18 +1013,52 @@ struct GroupChatHomeView<HomeActions: View>: View {
         switch picker {
         case .aiProvider:
             Binding(get: { provider?.id ?? "" }, set: {
-                providerID = $0
-                modelID = nil
-                thoughtID = nil
+                configurationChoices = ConfigurationChoices(primaryID: primaryID, aiProviderID: $0)
             })
         case .model:
             Binding(get: { selectedModel }, set: {
-                modelID = $0
-                thoughtID = nil
+                configurationChoices = ConfigurationChoices(primaryID: primaryID, aiProviderID: choices?.aiProviderID, modelID: $0)
             })
         case .thoughtLevel:
-            Binding(get: { selectedThought }, set: { thoughtID = $0 })
+            Binding(get: { selectedThought }, set: {
+                configurationChoices = ConfigurationChoices(primaryID: primaryID, aiProviderID: choices?.aiProviderID,
+                                                            modelID: choices?.modelID, thoughtLevelID: $0)
+            })
         }
+    }
+
+    private func applyPresetConfiguration(_ preset: MessagePreset, to text: String) {
+        guard reply == nil else { return }
+        let nextPrimaryID = ChatComposerReferences(text, includeAgents: true).agentIDs.first ?? targetID
+        guard preset.hasConfiguration || nextPrimaryID != primaryID else { return }
+        let current = configuration
+        let selected = preset.aiProviderId.flatMap { MessagePreset.aiProvider(in: providers, matching: $0) }
+            ?? (preset.aiProviderId == nil ? current.provider : nil)
+        guard let selected else {
+            if preset.hasConfiguration {
+                reportPresetConfigurationError(AppLanguage.localizedFormat(
+                    "预置消息的 AI 提供商不可用（%@）。", preset.aiProviderId ?? "AI 提供商".localizedForApp
+                ))
+            }
+            return
+        }
+        if let id = preset.modelId, !MessagePreset.supportsModel(id, in: selected) {
+            reportPresetConfigurationError(AppLanguage.localizedFormat("%@ 不支持预置消息指定的模型 %@。", selected.displayName, id))
+            return
+        }
+        let nextModel = preset.modelId ?? (MessagePreset.supportsModel(current.model, in: selected) ? current.model : nil)
+        let sameModel = selected.id == current.provider?.id && (nextModel ?? "") == current.model
+        let keepThought = sameModel || selected.thoughtLevels?.availableThoughtLevels.contains { $0.id == current.thought } == true
+        configurationChoices = ConfigurationChoices(
+            primaryID: nextPrimaryID,
+            aiProviderID: selected.id,
+            modelID: nextModel,
+            thoughtLevelID: preset.thoughtLevel ?? (keepThought ? current.thought : nil)
+        )
+    }
+
+    private func reportPresetConfigurationError(_ detail: String) {
+        model.present(APIError(summary: "无法应用预置消息的模型配置", detail: detail))
     }
 
     private func loadSentMessageHistory() {
@@ -1077,13 +1124,7 @@ struct GroupChatHomeView<HomeActions: View>: View {
     private func resetTarget() {
         reply = nil
         targetID = nil
-        resetConfiguration()
-    }
-
-    private func resetConfiguration() {
-        providerID = nil
-        modelID = nil
-        thoughtID = nil
+        configurationChoices = nil
     }
 
     private func runningSessionsBar(_ sessions: [RunningChatSession]) -> some View {

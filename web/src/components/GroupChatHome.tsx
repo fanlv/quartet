@@ -16,6 +16,7 @@ import { aiProviderConfigurationLabels } from '../utils/aiProviderDisplay';
 import { jobListEntryUrl } from '../utils/appRoute';
 import { createAgentMention, projectComposerMentions, projectFileMentions, removeAgentMentions } from '../utils/fileMentions';
 import { isImeComposing } from '../utils/keyboard';
+import { findMessagePresetAIProvider, hasMessagePresetConfiguration, supportsMessagePresetModel, type MessagePreset } from '../utils/messagePresets';
 import { appendLocalSentMessage, composerDraftFromHistory, readLocalSentMessages, type SentMessageHistoryItem } from '../utils/sentMessageHistory';
 import { findMainAgent } from '../utils/agent';
 import { AgentAvatar } from './AgentAvatar';
@@ -65,19 +66,24 @@ function groupPage({ before, revision, runningJobId, signal }: {
 
 const providerID = (provider: AIProviderInfo) => provider.ai_provider_id || provider.type;
 
-function agentConfiguration(agent: AgentSummary | undefined, providers: AIProviderInfo[], choices?: {
-  provider: string; model: string; thought: string;
-}) {
+interface ConfigurationChoices {
+  primaryId: string;
+  aiProviderId?: string;
+  modelId?: string;
+  thoughtLevel?: string;
+}
+
+function agentConfiguration(agent: AgentSummary | undefined, providers: AIProviderInfo[], choices?: ConfigurationChoices) {
   const defaultProvider = providers.find(item => agent?.defaultAIProvider === providerID(item) || agent?.defaultAIProvider === item.type);
-  const provider = providers.find(item => providerID(item) === choices?.provider) || defaultProvider || providers[0];
+  const provider = providers.find(item => providerID(item) === choices?.aiProviderId) || defaultProvider || providers[0];
   const models = provider?.models?.availableModels ?? [];
   const defaultModel = provider === defaultProvider ? agent?.defaultModel : undefined;
-  const modelId = choices?.model || (models.some(model => model.modelId === defaultModel) ? defaultModel : '') ||
+  const modelId = choices?.modelId || (models.some(model => model.modelId === defaultModel) ? defaultModel : '') ||
     provider?.models?.currentModelId || provider?.model_id || '';
   const levels = provider?.thoughtLevels?.availableThoughtLevels ?? [];
-  const defaultLevel = provider === defaultProvider && !choices?.model ? agent?.defaultThoughtLevel : undefined;
-  const thoughtLevel = choices?.thought || (levels.some(level => level.id === defaultLevel) ? defaultLevel : '') ||
-    provider?.thoughtLevels?.currentThoughtLevelId || '';
+  const defaultLevel = provider === defaultProvider && !choices?.modelId ? agent?.defaultThoughtLevel : undefined;
+  const thoughtLevel = choices?.thoughtLevel ?? ((levels.some(level => level.id === defaultLevel) ? defaultLevel : '') ||
+    provider?.thoughtLevels?.currentThoughtLevelId || '');
   return { provider, models, modelId, levels, thoughtLevel };
 }
 
@@ -112,9 +118,7 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
   const [sentHistory, setSentHistory] = useState<{ key: string; items: SentMessageHistoryItem[] }>();
   const [targetId, setTargetId] = useState('');
   const [reply, setReply] = useState<GroupMessage>();
-  const [providerChoice, setProviderChoice] = useState('');
-  const [modelChoice, setModelChoice] = useState('');
-  const [thoughtChoice, setThoughtChoice] = useState('');
+  const [configurationChoices, setConfigurationChoices] = useState<ConfigurationChoices>();
   const [agentPicker, setAgentPicker] = useState(false);
   const [composing, setComposing] = useState(false);
   const [error, setError] = useState('');
@@ -165,9 +169,8 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
     workdir: canReadFiles && !sending ? workdir : '',
     includeAgents: !reply, allowAgentSearch: !reply && !sending,
   });
-  const { provider, models, modelId, levels, thoughtLevel } = agentConfiguration(target, providers, {
-    provider: providerChoice, model: modelChoice, thought: thoughtChoice,
-  });
+  const choices = configurationChoices?.primaryId === primaryId ? configurationChoices : undefined;
+  const { provider, models, modelId, levels, thoughtLevel } = agentConfiguration(target, providers, choices);
   const quotaProvider = reply
     ? providerCatalog.find(item => providerID(item) === reply.aiProviderId || item.type === reply.aiProviderId)
     : provider;
@@ -211,20 +214,16 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
   const showTimelineStatus = !rows.length && !hasEarlier && !loadError && (!awaitingFirstPage || isLoadingTimeline);
   useMessageListScrollbarGutter(timeline, active);
 
-  const resetConfiguration = useCallback(() => {
-    setProviderChoice('');
-    setModelChoice('');
-    setThoughtChoice('');
-  }, []);
-
-  useEffect(() => { resetConfiguration(); }, [primaryId, resetConfiguration]);
+  useEffect(() => {
+    setConfigurationChoices(current => current?.primaryId === primaryId ? current : undefined);
+  }, [primaryId]);
 
   const resetTarget = useCallback(() => {
     resetHistoryNavigation();
     setReply(undefined);
     setTargetId('');
-    resetConfiguration();
-  }, [resetConfiguration, resetHistoryNavigation]);
+    setConfigurationChoices(undefined);
+  }, [resetHistoryNavigation]);
 
   const startReply = useCallback((row: GroupMessage) => {
     resetTarget();
@@ -275,6 +274,37 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
     attachments.clearAttachments();
     setRestoredAttachments({ imageUrls, fileAttachments });
     applyComposerText(text);
+  }
+
+  function applyPreset(preset: MessagePreset, mode: 'replace' | 'append') {
+    const text = mode === 'append' && draft ? draft + '\n\n' + preset.content : preset.content;
+    resetHistoryNavigation();
+    applyComposerText(text);
+    if (reply) return;
+
+    const firstMention = projectComposerMentions(text, true).mentions.find(item => item.kind === 'agent');
+    const nextPrimaryId = firstMention?.agentId ?? targetId;
+    const hasConfiguration = hasMessagePresetConfiguration(preset);
+    if (!hasConfiguration && nextPrimaryId === primaryId) return;
+    const selected = preset.aiProviderId ? findMessagePresetAIProvider(providers, preset.aiProviderId) : provider;
+    if (!selected) {
+      if (hasConfiguration) setError(t('chat.presetProviderUnavailable', { id: preset.aiProviderId || t('groupChat.provider') }));
+      return;
+    }
+    if (preset.modelId && !supportsMessagePresetModel(selected, preset.modelId)) {
+      setError(t('chat.presetModelUnavailable', { id: preset.modelId, provider: selected.display_name || providerID(selected) }));
+      return;
+    }
+    const nextModel = preset.modelId || (supportsMessagePresetModel(selected, modelId) ? modelId : undefined);
+    const sameModel = selected === provider && (nextModel ?? '') === modelId;
+    const keepThought = sameModel || selected.thoughtLevels?.availableThoughtLevels.some(level => level.id === thoughtLevel);
+    setConfigurationChoices({
+      primaryId: nextPrimaryId,
+      aiProviderId: providerID(selected),
+      modelId: nextModel,
+      thoughtLevel: preset.thoughtLevel || (keepThought ? thoughtLevel : undefined),
+    });
+    if (hasConfiguration) setError('');
   }
 
   function clearDraft() {
@@ -640,11 +670,11 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
             <div className="chat-input-footer" data-testid="chat-input-footer">
               {target && provider && !reply && <div className="chat-input-options">
                 <AIProviderPicker label={t('groupChat.provider')} aiProviders={providers} value={providerID(provider)} disabled={sending}
-                  onChange={id => { setProviderChoice(id); setModelChoice(''); setThoughtChoice(''); }} />
+                  onChange={id => setConfigurationChoices({ primaryId, aiProviderId: id })} />
                 {!!models.length && <ModelPicker label={t('groupChat.model')} models={models} value={modelId} disabled={sending}
-                  onChange={id => { setModelChoice(id); setThoughtChoice(''); }} />}
-                {!!levels.length && <ThoughtLevelPicker label={t('groupChat.thoughtLevel')} levels={levels} value={thoughtLevel}
-                  disabled={sending} onChange={setThoughtChoice} />}
+                  onChange={id => setConfigurationChoices({ primaryId, aiProviderId: choices?.aiProviderId, modelId: id })} />}
+                {(!!levels.length || !!choices?.thoughtLevel) && <ThoughtLevelPicker label={t('groupChat.thoughtLevel')} levels={levels} value={thoughtLevel}
+                  disabled={sending} onChange={id => setConfigurationChoices({ ...choices, primaryId, thoughtLevel: id || undefined })} />}
               </div>}
               {reply && <div className="chat-input-options">
                 {quotaProviderType && <span className="model-tag">
@@ -670,10 +700,7 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
                   isMobile={isMobile}
                   currentInput={composer.text}
                   historyItems={historyItems}
-                  onApplyPreset={(content, mode) => {
-                    resetHistoryNavigation();
-                    applyComposerText(mode === 'append' && draft ? `${draft}\n\n${content}` : content);
-                  }}
+                  onApplyPreset={applyPreset}
                   onApplyHistory={(item) => {
                     resetHistoryNavigation();
                     applyHistoryItem(item);

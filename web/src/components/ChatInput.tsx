@@ -728,7 +728,7 @@ export function ChatInput({
               isMobile={isMobile}
               currentInput={fileMention.text}
               historyItems={historyItems}
-              onApplyPreset={(content, mode) => {
+              onApplyPreset={({ content }, mode) => {
                 setComposerDraft((current) => ({
                   ...current,
                   text: mode === 'append' && current.text ? `${current.text}\n\n${content}` : content,

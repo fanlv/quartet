@@ -1483,8 +1483,7 @@ enum JSONValue: Codable, Hashable, Sendable {
     }
 }
 
-/// `GET /api/v1/config/settings/get` 的原始响应。`settings` 保留成通用 JSON，
-/// 让保存时能把客户端没建模的键原样带回去。
+/// `GET /api/v1/config/settings/get` 的原始响应。
 struct SettingsSnapshotResponse: Decodable, Sendable {
     let code: Int
     let msg: String?
@@ -1494,28 +1493,31 @@ struct SettingsSnapshotResponse: Decodable, Sendable {
 struct SettingsSaveResponse: Decodable, Sendable {
     let code: Int
     let msg: String?
+    let fileLinkOrigin: String
+
+    enum CodingKeys: String, CodingKey {
+        case code, msg
+        case fileLinkOrigin = "file_link_origin"
+    }
 }
 
-/// “用户配置”页编辑的字段，外加一份完整 settings 快照。后端保存接口接收整份配置，
-/// 只有 AI 提供商角色、ACP 环境变量、AIProviderPrefs 和微信白名单会被服务端保留，其余没送的
-/// 字段会被写成零值，所以 `snapshot` 必须原样回传。
+/// “用户配置”页负责的实例设置。
 struct UserConfig: Sendable {
     var avatarURL: String
     var endHookScript: String
-    /// 对话轮次结束时，若有页面正在实时看这个任务的输出就不执行 Hook。后端缺省即开启，
-    /// 所以快照里没这个键时按 `true` 解析。
     var endHookSkipWhenWatched: Bool
-    var snapshot: [String: JSONValue]
+    var fileLinkOrigin: String
 
-    static let avatarURLKey = "avatar_url"
-    static let endHookScriptKey = "end_hook_script"
-    static let endHookSkipWhenWatchedKey = "end_hook_skip_when_watched"
+    private static let avatarURLKey = "avatar_url"
+    private static let endHookScriptKey = "end_hook_script"
+    private static let endHookSkipWhenWatchedKey = "end_hook_skip_when_watched"
+    private static let fileLinkOriginKey = "file_link_origin"
 
-    init(avatarURL: String, endHookScript: String, endHookSkipWhenWatched: Bool = true, snapshot: [String: JSONValue]) {
+    init(avatarURL: String = "", endHookScript: String = "", endHookSkipWhenWatched: Bool = true, fileLinkOrigin: String = "") {
         self.avatarURL = avatarURL
         self.endHookScript = endHookScript
         self.endHookSkipWhenWatched = endHookSkipWhenWatched
-        self.snapshot = snapshot
+        self.fileLinkOrigin = fileLinkOrigin
     }
 
     init(snapshot: [String: JSONValue]) {
@@ -1523,17 +1525,20 @@ struct UserConfig: Sendable {
             avatarURL: snapshot[Self.avatarURLKey]?.stringValue ?? "",
             endHookScript: snapshot[Self.endHookScriptKey]?.stringValue ?? "",
             endHookSkipWhenWatched: snapshot[Self.endHookSkipWhenWatchedKey]?.boolValue ?? true,
-            snapshot: snapshot
+            fileLinkOrigin: snapshot[Self.fileLinkOriginKey]?.stringValue ?? ""
         )
     }
 
-    /// 把当前编辑值写回快照，得到可以整份提交的 settings 对象。
-    var mergedSnapshot: [String: JSONValue] {
-        var merged = snapshot
-        merged[Self.avatarURLKey] = .string(avatarURL)
-        merged[Self.endHookScriptKey] = .string(endHookScript)
-        merged[Self.endHookSkipWhenWatchedKey] = .bool(endHookSkipWhenWatched)
-        return merged
+    func valuesForSave(includeFileLinkOrigin: Bool) -> [String: JSONValue] {
+        var values: [String: JSONValue] = [
+            Self.avatarURLKey: .string(avatarURL),
+            Self.endHookScriptKey: .string(endHookScript),
+            Self.endHookSkipWhenWatchedKey: .bool(endHookSkipWhenWatched),
+        ]
+        if includeFileLinkOrigin {
+            values[Self.fileLinkOriginKey] = .string(fileLinkOrigin)
+        }
+        return values
     }
 }
 
@@ -1541,6 +1546,23 @@ struct MessagePreset: Codable, Identifiable, Hashable, Sendable {
     let id: String
     let name: String?
     let content: String
+    var aiProviderId: String? = nil
+    var modelId: String? = nil
+    var thoughtLevel: String? = nil
+
+    var hasConfiguration: Bool {
+        aiProviderId?.isEmpty == false || modelId?.isEmpty == false || thoughtLevel?.isEmpty == false
+    }
+
+    static func aiProvider(in providers: [AIProviderSummary], matching id: String) -> AIProviderSummary? {
+        providers.first { $0.aiProviderId == id || $0.type == id }
+    }
+
+    static func supportsModel(_ id: String, in provider: AIProviderSummary) -> Bool {
+        guard !id.isEmpty else { return false }
+        return provider.models?.availableModels.contains { $0.modelId == id } == true
+            || provider.models?.currentModelId == id || provider.modelId == id
+    }
 }
 
 struct MessagePresetLoadError: Decodable, Hashable, Sendable {

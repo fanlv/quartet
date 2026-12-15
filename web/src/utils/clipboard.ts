@@ -1,4 +1,18 @@
-export function copyToClipboard(text: string, container = document.body): Promise<void> {
+export async function copyToClipboard(text: string | Promise<string>, container = document.body): Promise<void> {
+  if (typeof text !== 'string') {
+    if (navigator.clipboard?.write && typeof ClipboardItem !== 'undefined') {
+      // Start the write while the click still grants clipboard access.
+      const data = text.then((value) => new Blob([value], { type: 'text/plain' }));
+      void data.catch(() => {});
+      try {
+        await navigator.clipboard.write([new ClipboardItem({ 'text/plain': data })]);
+        return;
+      } catch {
+        // Retry with the resolved text on browsers that decline the item.
+      }
+    }
+    text = await text;
+  }
   if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
     return navigator.clipboard.writeText(text).catch(() => fallbackCopy(text, container));
   }

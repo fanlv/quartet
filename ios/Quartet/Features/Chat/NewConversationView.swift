@@ -76,6 +76,7 @@ struct NewConversationView: View {
     @State private var modelID = ""
     @State private var thoughtLevelID = ""
     @State private var preferredThoughtLevelID: String?
+    @State private var pendingPresetThoughtLevel: String?
     @State private var hasExplicitConfigurationSelection = false
     @State private var linkedThoughtLevels: AIProviderThoughtLevelState?
     @State private var linkedThoughtLevelSelection: NewConversationAIProviderModelSelection?
@@ -190,7 +191,8 @@ struct NewConversationView: View {
                 currentMessage: $message,
                 agentID: agentID,
                 history: sentMessageHistory,
-                onApplyHistory: applyHistory
+                onApplyHistory: applyHistory,
+                onApplyPreset: { preset, _ in applyPresetConfiguration(preset) }
             )
             .presentationDetents([.medium, .large])
             .quartetSheetStyle()
@@ -449,6 +451,7 @@ struct NewConversationView: View {
     private func selectAIProvider(_ id: String) {
         guard aiProviderID != id else { return }
         hasExplicitConfigurationSelection = true
+        pendingPresetThoughtLevel = nil
         let previousSelection = thoughtLevelSelection
         aiProviderID = id
         applyAIProviderDefaults(includeAgentDefault: false)
@@ -464,10 +467,66 @@ struct NewConversationView: View {
     private func selectModel(_ id: String) {
         guard modelID != id else { return }
         hasExplicitConfigurationSelection = true
+        pendingPresetThoughtLevel = nil
         modelID = id
         preferredThoughtLevelID = nil
         invalidateThoughtLevelsIfNeeded()
         rememberCurrentConfiguration()
+    }
+
+    private func applyPresetConfiguration(_ preset: MessagePreset) {
+        guard preset.hasConfiguration else { return }
+        let provider = preset.aiProviderId.flatMap { MessagePreset.aiProvider(in: aiProviders, matching: $0) }
+            ?? (preset.aiProviderId == nil ? aiProvider : nil)
+        guard let provider, provider.available else {
+            reportPresetConfigurationError(AppLanguage.localizedFormat(
+                "预置消息的 AI 提供商不可用（%@）。", preset.aiProviderId ?? "AI 提供商".localizedForApp
+            ))
+            return
+        }
+        if let id = preset.modelId, !MessagePreset.supportsModel(id, in: provider) {
+            reportPresetConfigurationError(AppLanguage.localizedFormat("%@ 不支持预置消息指定的模型 %@。", provider.displayName, id))
+            return
+        }
+        if let id = preset.thoughtLevel, provider.models == nil {
+            reportPresetConfigurationError(AppLanguage.localizedFormat("请选择模型，以应用预置消息的思考等级 %@。", id))
+            return
+        }
+        let previousModel = modelID
+        let previousThought = thoughtLevelID.isEmpty ? preferredThoughtLevelID : thoughtLevelID
+        hasExplicitConfigurationSelection = true
+        if provider.id != aiProviderID {
+            aiProviderID = provider.id
+            applyAIProviderDefaults()
+            if MessagePreset.supportsModel(previousModel, in: provider) {
+                modelID = previousModel
+            }
+        }
+        if let id = preset.modelId { modelID = id }
+
+        if let selection = thoughtLevelSelection, linkedThoughtLevelSelection == selection {
+            pendingPresetThoughtLevel = nil
+            if let id = preset.thoughtLevel {
+                guard linkedThoughtLevels?.availableThoughtLevels.contains(where: { $0.id == id }) == true else {
+                    reportUnavailablePresetThoughtLevel(id, modelID: modelID)
+                    return
+                }
+                thoughtLevelID = id
+                preferredThoughtLevelID = id
+            }
+        } else {
+            pendingPresetThoughtLevel = preset.thoughtLevel
+            preferredThoughtLevelID = preset.thoughtLevel ?? previousThought
+            invalidateThoughtLevelsIfNeeded()
+        }
+    }
+
+    private func reportUnavailablePresetThoughtLevel(_ id: String, modelID: String) {
+        reportPresetConfigurationError(AppLanguage.localizedFormat("模型 %@ 不支持预置消息指定的思考等级 %@。", modelID, id))
+    }
+
+    private func reportPresetConfigurationError(_ detail: String) {
+        present(APIError(summary: "无法应用预置消息的模型配置", detail: detail))
     }
 
     private func rememberCurrentConfiguration() {
@@ -528,6 +587,12 @@ struct NewConversationView: View {
             let available = state.availableThoughtLevels.map(\.id)
             linkedThoughtLevels = state
             linkedThoughtLevelSelection = selection
+            if let id = pendingPresetThoughtLevel {
+                pendingPresetThoughtLevel = nil
+                if !available.contains(id) {
+                    reportUnavailablePresetThoughtLevel(id, modelID: selection.modelID)
+                }
+            }
             let rememberedThoughtLevel = preferredThoughtLevelID.flatMap { id in
                 id.isEmpty ? "" : validID(id, in: available)
             }
@@ -542,6 +607,7 @@ struct NewConversationView: View {
             return
         } catch {
             guard thoughtLevelSelection == selection, thoughtLevelRequestID == requestID else { return }
+            pendingPresetThoughtLevel = nil
             linkedThoughtLevels = AIProviderThoughtLevelState(
                 availableThoughtLevels: [],
                 currentThoughtLevelId: ""
@@ -609,6 +675,7 @@ struct NewConversationView: View {
         case .thoughtLevel:
             return Binding(get: { thoughtLevelID }, set: {
                 hasExplicitConfigurationSelection = true
+                pendingPresetThoughtLevel = nil
                 thoughtLevelID = $0
                 rememberCurrentConfiguration()
             })
@@ -876,6 +943,7 @@ struct MessagePresetHistorySheet: View {
     let agentID: String?
     let history: [SentMessageHistoryItem]
     let onApplyHistory: (SentMessageHistoryItem) -> Bool
+    var onApplyPreset: ((MessagePreset, String) -> Void)? = nil
 
     @EnvironmentObject private var model: AppModel
     @Environment(\.scenePhase) private var scenePhase
@@ -1050,11 +1118,9 @@ struct MessagePresetHistorySheet: View {
     }
 
     private func applyPreset(_ preset: MessagePreset, append: Bool) {
-        if append, !currentMessage.isEmpty {
-            currentMessage += "\n\n\(preset.content)"
-        } else {
-            currentMessage = preset.content
-        }
+        let text = append && !currentMessage.isEmpty ? currentMessage + "\n\n" + preset.content : preset.content
+        onApplyPreset?(preset, text)
+        currentMessage = text
         dismiss()
     }
 

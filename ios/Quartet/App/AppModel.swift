@@ -1674,43 +1674,23 @@ final class AppModel: ObservableObject {
         return UserConfig(snapshot: response.settings ?? [:])
     }
 
-    /// 保存前重新读取整份 settings，只把本页负责的字段覆盖到最新快照上。这样用户
-    /// 在页面停留期间，Web 端或其它设置页写入的配置不会被旧快照带回去覆盖。
-    /// 返回本次实际提交的快照，供页面在不覆盖保存期间新编辑的前提下更新基线。
-    func saveUserConfig(_ config: UserConfig) async throws -> UserConfig {
+    func saveUserConfig(_ config: UserConfig, includeFileLinkOrigin: Bool) async throws -> UserConfig {
         if isRunningUITests {
-            let saved = UserConfig(snapshot: config.mergedSnapshot)
-            uiTestUserConfig = saved
-            return saved
+            uiTestUserConfig = config
+            return config
         }
 
-        var latest = try await userConfig()
-        latest.avatarURL = config.avatarURL
-        latest.endHookScript = config.endHookScript
-        latest.endHookSkipWhenWatched = config.endHookSkipWhenWatched
-        let submitted = UserConfig(snapshot: latest.mergedSnapshot)
-        let response = try await makeClient().saveSettingsSnapshot(submitted.snapshot)
-        guard response.code == 0 else {
-            let serverMessage = response.msg.map { "\n\n服务端消息：\n\($0)" } ?? ""
-            throw APIError(
-                summary: "无法保存用户配置",
-                detail: "POST /api/v1/config/settings/save 返回 code=\(response.code)。\(serverMessage)"
-            )
-        }
-        return submitted
+        let response = try await makeClient().saveUserConfig(config.valuesForSave(includeFileLinkOrigin: includeFileLinkOrigin))
+        var saved = config
+        saved.fileLinkOrigin = response.fileLinkOrigin
+        return saved
     }
 
-    /// UI 测试模式下第一次读取时补一份示例配置，之后跟随本机保存结果。快照里多留两个
-    /// 不属于本页的键，用来验证保存时确实原样回传、没有被清空。
     private func uiTestUserConfigSnapshot() -> UserConfig {
         if let uiTestUserConfig { return uiTestUserConfig }
         let config = UserConfig(
             avatarURL: "https://example.com/avatar.png",
-            endHookScript: "echo \"$QUARTET_JOB_TITLE 已完成\"",
-            snapshot: [
-                "username": .string("User"),
-                "im_agent_id": .string("agent-studio"),
-            ]
+            endHookScript: "echo \"$QUARTET_JOB_TITLE 已完成\""
         )
         uiTestUserConfig = config
         return config

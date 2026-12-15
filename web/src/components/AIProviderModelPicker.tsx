@@ -67,6 +67,8 @@ function ConfigurationPicker({ id, label, value, onChange, disabled, kind, group
     const picker = pickerRef.current;
     const trigger = triggerRef.current;
     const menu = menuRef.current;
+    const formField = trigger?.closest('.form-picker-field');
+    const dialog = formField?.closest('[role="dialog"]');
 
     const positionMenu = () => {
       if (!trigger || !menu || isMobile) return;
@@ -74,9 +76,9 @@ function ConfigurationPicker({ id, label, value, onChange, disabled, kind, group
       const { left, top, bottom, width } = trigger.getBoundingClientRect();
       const gap = 8;
       const viewportMargin = 12;
-      const above = top - gap - viewportMargin;
-      const below = window.innerHeight - bottom - gap - viewportMargin;
-      const formField = trigger.closest('.form-picker-field');
+      const dialogBounds = dialog?.getBoundingClientRect();
+      const above = top - (dialogBounds?.top ?? 0) - gap - viewportMargin;
+      const below = (dialogBounds?.bottom ?? window.innerHeight) - bottom - gap - viewportMargin;
       if (formField) menu.style.width = `${Math.min(Math.max(width, 220), window.innerWidth - viewportMargin * 2)}px`;
       const menuHeight = Math.min(320, menu.scrollHeight);
       const openAbove = formField ? below < menuHeight && above > below : above >= menuHeight || above >= below;
@@ -89,8 +91,18 @@ function ConfigurationPicker({ id, label, value, onChange, disabled, kind, group
     const dismissOutside = (event: PointerEvent) => {
       if (event.target instanceof Node && !picker?.contains(event.target)) setOpen(false);
     };
-    const dismissOnScroll = (event: Event) => {
-      if (event.target instanceof Node && trigger && event.target.contains(trigger)) setOpen(false);
+    const handleScroll = (event: Event) => {
+      const target = event.target;
+      if (!(target instanceof Node) || !trigger || !target.contains(trigger)) return;
+      if (formField && target instanceof Element) {
+        const bounds = target.getBoundingClientRect();
+        const anchor = trigger.getBoundingClientRect();
+        if (anchor.bottom > bounds.top && anchor.top < bounds.bottom) {
+          positionMenu();
+          return;
+        }
+      }
+      setOpen(false);
     };
     const handleEscape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.isComposing) return;
@@ -108,12 +120,12 @@ function ConfigurationPicker({ id, label, value, onChange, disabled, kind, group
     }
     window.addEventListener('resize', positionMenu);
     document.addEventListener('pointerdown', dismissOutside);
-    if (!isMobile) document.addEventListener('scroll', dismissOnScroll, true);
+    if (!isMobile) document.addEventListener('scroll', handleScroll, true);
     document.addEventListener('keydown', handleEscape, true);
     return () => {
       window.removeEventListener('resize', positionMenu);
       document.removeEventListener('pointerdown', dismissOutside);
-      document.removeEventListener('scroll', dismissOnScroll, true);
+      document.removeEventListener('scroll', handleScroll, true);
       document.removeEventListener('keydown', handleEscape, true);
     };
   }, [isOpen, isMobile]);

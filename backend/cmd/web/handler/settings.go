@@ -2,10 +2,12 @@ package handler
 
 import (
 	"context"
+	"errors"
 
 	"github.com/cloudwego/hertz/pkg/app"
 	"github.com/fanlv/quartet/backend/pkg/httputil"
 	larklisten "github.com/fanlv/quartet/backend/pkg/messaging/lark"
+	"github.com/fanlv/quartet/backend/services/config"
 	"github.com/fanlv/quartet/backend/types/model"
 )
 
@@ -19,6 +21,35 @@ func (h *Handler) GetSettings(ctx context.Context, c *app.RequestContext) {
 		"code":     0,
 		"settings": settings,
 	})
+}
+
+func (h *Handler) GetFileLinkOrigin(_ context.Context, c *app.RequestContext) {
+	settings, err := h.settingsService.GetSettings()
+	if err != nil {
+		httputil.InternalError(c, err.Error())
+		return
+	}
+	c.Header("Cache-Control", "no-store")
+	c.JSON(200, map[string]any{"file_link_origin": settings.FileLinkOrigin})
+}
+
+func (h *Handler) SaveGeneralSettings(_ context.Context, c *app.RequestContext) {
+	var req model.GeneralSettingsUpdate
+	if err := c.BindJSON(&req); err != nil {
+		httputil.BadRequest(c, "invalid request: "+err.Error())
+		return
+	}
+
+	origin, err := h.settingsService.SaveGeneralSettings(req)
+	if errors.Is(err, config.ErrInvalidFileLinkOrigin) {
+		httputil.BadRequest(c, err.Error())
+		return
+	}
+	if err != nil {
+		httputil.InternalError(c, err.Error())
+		return
+	}
+	c.JSON(200, map[string]any{"code": 0, "file_link_origin": origin})
 }
 
 type saveLanguageRequest struct {

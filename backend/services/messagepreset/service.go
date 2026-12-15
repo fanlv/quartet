@@ -95,6 +95,9 @@ func validateAndNormalize(config *model.MessagePresetConfig, global, generateIDs
 			return fmt.Errorf("%w: message at index %d name length %d characters exceeds limit %d", ErrValidation, i, utf8.RuneCountInString(item.Name), maxNameRunes)
 		}
 		item.Name = strings.TrimSpace(item.Name)
+		item.AIProviderID = strings.TrimSpace(item.AIProviderID)
+		item.ModelID = strings.TrimSpace(item.ModelID)
+		item.ThoughtLevel = strings.TrimSpace(item.ThoughtLevel)
 		if strings.TrimSpace(item.ID) == "" {
 			if !generateIDs {
 				return fmt.Errorf("%w: message at index %d id is empty", ErrValidation, i)

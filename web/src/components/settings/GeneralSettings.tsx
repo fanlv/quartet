@@ -1,5 +1,6 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
+import { readAPIResponse } from '../../api/response';
 import { normalizeLanguage, saveLanguagePreference } from '../../utils/languagePreference';
 
 interface GeneralSettingsProps {
@@ -34,10 +35,13 @@ const END_HOOK_ENV_GROUPS = [
 export function GeneralSettings({ onSettingsChanged }: GeneralSettingsProps) {
   const { t, i18n } = useTranslation();
   const [avatarUrl, setAvatarUrl] = useState('');
+  const [fileLinkOrigin, setFileLinkOrigin] = useState('');
+  const savedFileLinkOrigin = useRef('');
   const [endHookScript, setEndHookScript] = useState('');
   // Absent in settings means enabled — see the backend's EndHookSkipWhenWatched.
   const [endHookSkipWhenWatched, setEndHookSkipWhenWatched] = useState(true);
   const [loading, setLoading] = useState(true);
+  const [hasLoaded, setHasLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
@@ -47,15 +51,23 @@ export function GeneralSettings({ onSettingsChanged }: GeneralSettingsProps) {
 
   const fetchSettings = async () => {
     try {
-      const res = await fetch('/api/v1/config/settings/get');
-      const data = await res.json();
-      if (data.code === 0 && data.settings) {
-        setAvatarUrl(data.settings.avatar_url || '');
-        setEndHookScript(data.settings.end_hook_script || '');
-        setEndHookSkipWhenWatched(data.settings.end_hook_skip_when_watched !== false);
-      }
+      const res = await fetch('/api/v1/config/settings/get', { cache: 'no-store' });
+      const { settings } = await readAPIResponse<{
+        settings: {
+          avatar_url?: string;
+          file_link_origin?: string;
+          end_hook_script?: string;
+          end_hook_skip_when_watched?: boolean;
+        };
+      }>(res);
+      setAvatarUrl(settings.avatar_url ?? '');
+      savedFileLinkOrigin.current = settings.file_link_origin ?? '';
+      setFileLinkOrigin(savedFileLinkOrigin.current);
+      setEndHookScript(settings.end_hook_script ?? '');
+      setEndHookSkipWhenWatched(settings.end_hook_skip_when_watched !== false);
+      setHasLoaded(true);
     } catch (err) {
-      console.error('Failed to load settings:', err);
+      setMessage({ type: 'error', text: err instanceof Error ? err.message : String(err) });
     } finally {
       setLoading(false);
     }
@@ -80,30 +92,24 @@ export function GeneralSettings({ onSettingsChanged }: GeneralSettingsProps) {
     setSaving(true);
     setMessage(null);
     try {
-      const settingsRes = await fetch('/api/v1/config/settings/get');
-      const settingsData = await settingsRes.json();
-      const currentSettings = settingsData.code === 0 && settingsData.settings ? settingsData.settings : {};
-
-      const res = await fetch('/api/v1/config/settings/save', {
-        method: 'POST',
+      const origin = fileLinkOrigin.trim();
+      const res = await fetch('/api/v1/config/settings/general', {
+        method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          ...currentSettings,
           avatar_url: avatarUrl,
           end_hook_script: endHookScript,
           end_hook_skip_when_watched: endHookSkipWhenWatched,
+          file_link_origin: origin !== savedFileLinkOrigin.current ? origin : undefined,
         }),
       });
-      const data = await res.json();
-      if (data.code !== 0) {
-        setMessage({ type: 'error', text: data.msg || t('common.saveFailed') });
-        return;
-      }
-
+      const { file_link_origin: savedOrigin } = await readAPIResponse<{ file_link_origin: string }>(res);
+      savedFileLinkOrigin.current = savedOrigin;
+      setFileLinkOrigin((current) => current === fileLinkOrigin ? savedOrigin : current);
       setMessage({ type: 'success', text: t('common.saveSuccess') });
       onSettingsChanged?.();
-    } catch {
-      setMessage({ type: 'error', text: t('common.saveFailed') });
+    } catch (err) {
+      setMessage({ type: 'error', text: err instanceof Error ? err.message : String(err) });
     } finally {
       setSaving(false);
     }
@@ -150,6 +156,25 @@ export function GeneralSettings({ onSettingsChanged }: GeneralSettingsProps) {
               {t('settings.general.avatarDesc')}
             </span>
           </div>
+        </div>
+
+        <div className="settings-form-group">
+          <label htmlFor="general-file-link-origin" className="settings-label">{t('settings.general.fileLinkOrigin')}</label>
+          <input
+            id="general-file-link-origin"
+            aria-describedby="general-file-link-origin-hint"
+            type="url"
+            inputMode="url"
+            autoCapitalize="none"
+            spellCheck={false}
+            className="settings-input"
+            value={fileLinkOrigin}
+            onChange={(e) => setFileLinkOrigin(e.target.value)}
+            placeholder="https://example.com"
+          />
+          <span className="settings-switch-desc" id="general-file-link-origin-hint">
+            {t('settings.general.fileLinkOriginDesc')}
+          </span>
         </div>
 
         <div className="settings-form-group">
@@ -214,7 +239,7 @@ export function GeneralSettings({ onSettingsChanged }: GeneralSettingsProps) {
           <button
             className="settings-btn settings-btn-primary"
             onClick={handleSave}
-            disabled={saving}
+            disabled={saving || !hasLoaded}
             data-testid="settings-save-button"
           >
             {saving ? t('common.saving') : t('common.save')}

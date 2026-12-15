@@ -123,6 +123,11 @@
   line-height: 1.45;
 }
 
+.preset-configuration,
+.preset-configuration > .settings-message {
+  grid-column: 1 / -1;
+}
+
 .preset-row-actions {
   display: flex;
   grid-column: 2;

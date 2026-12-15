@@ -25,6 +25,8 @@ type Settings struct {
 	Username  string `json:"username"`
 	AvatarURL string `json:"avatar_url"`
 
+	FileLinkOrigin string `json:"file_link_origin,omitempty"`
+
 	// Language is the interface language preference ("zh" or "en"). It is
 	// persisted so every client that reaches this instance shares one choice
 	// instead of each browser origin keeping its own.
@@ -45,6 +47,14 @@ type Settings struct {
 	WeChatAdminIDs            []string                    `json:"wechat_admin_ids,omitempty"`
 	EndHookScript             string                      `json:"end_hook_script,omitempty"`
 	EndHookSkipWhenWatched    *bool                       `json:"end_hook_skip_when_watched,omitempty"`
+}
+
+// GeneralSettingsUpdate contains the values owned by the general settings form.
+type GeneralSettingsUpdate struct {
+	AvatarURL              string  `json:"avatar_url"`
+	EndHookScript          string  `json:"end_hook_script"`
+	EndHookSkipWhenWatched bool    `json:"end_hook_skip_when_watched"`
+	FileLinkOrigin         *string `json:"file_link_origin,omitempty"`
 }
 
 // EndHookSkipsWatchedJob reports whether an interactive end hook should stay

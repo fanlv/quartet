@@ -6,6 +6,128 @@ private struct MessagePresetRow: Identifiable, Equatable {
     var presetID: String
     var name: String
     var content: String
+    var aiProviderID = ""
+    var modelID = ""
+    var thoughtLevelID = ""
+}
+
+private struct MessagePresetConfigurationFields: View {
+    @EnvironmentObject private var model: AppModel
+    @Binding var row: MessagePresetRow
+    let providers: [AIProviderSummary]
+    let isEditable: Bool
+
+    @State private var picker: ChatLaunchConfigurationPicker?
+    @StateObject private var linkedThoughtLevels = AIProviderThoughtLevelStore()
+
+    private var provider: AIProviderSummary? { MessagePreset.aiProvider(in: providers, matching: row.aiProviderID) }
+    private var pool: [AIProviderSummary] {
+        if row.aiProviderID.isEmpty { return providers }
+        return provider.map { [$0] } ?? []
+    }
+    private var modelID: String { row.modelID.isEmpty ? provider?.models?.currentModelId ?? "" : row.modelID }
+    private var linkedLevels: AIProviderThoughtLevelState? {
+        provider.flatMap { linkedThoughtLevels.state(aiProviderType: $0.type, modelID: modelID) }
+    }
+    private var canLinkThoughtLevels: Bool {
+        isEditable && model.can("job.execute") && provider?.models != nil && !modelID.isEmpty
+    }
+    private var thoughtLevelError: String? {
+        provider.flatMap { linkedThoughtLevels.error(aiProviderType: $0.type, modelID: modelID) }
+    }
+
+    var body: some View {
+        field(.aiProvider, title: "提供商", value: $row.aiProviderID)
+        field(.model, title: "模型", value: $row.modelID)
+        field(.thoughtLevel, title: "思考等级", value: $row.thoughtLevelID)
+            .sheet(item: $picker) { picker in
+                let value = selection(for: picker)
+                let options = choices(for: picker)
+                QuartetChoiceSheet(
+                    title: picker.title,
+                    choices: [QuartetChoice(id: "", title: "保持当前")] + options,
+                    selection: value,
+                    accessibilityPrefix: "message-preset-\(picker.rawValue)-option",
+                    statusMessage: picker == .thoughtLevel ? thoughtLevelStatus : nil
+                )
+                .presentationDetents([.medium, .large])
+                .quartetSheetStyle()
+                .task {
+                    if picker == .thoughtLevel, let provider, canLinkThoughtLevels {
+                        linkedThoughtLevels.load(aiProviderType: provider.type, modelID: modelID, fallback: nil, using: model)
+                    }
+                }
+            }
+        if let thoughtLevelError {
+            AIProviderSettingsMessageView(kind: .failure, text: thoughtLevelError)
+        }
+    }
+
+    @ViewBuilder
+    private func field(_ picker: ChatLaunchConfigurationPicker, title: String, value: Binding<String>) -> some View {
+        let options = choices(for: picker)
+        let current = value.wrappedValue
+        let identifier = "message-preset-\(picker.rawValue)-field"
+        let canLoadChoices = picker == .thoughtLevel && canLinkThoughtLevels && linkedLevels == nil && thoughtLevelError == nil
+        if options.isEmpty && !canLoadChoices {
+            VStack(alignment: .leading, spacing: 6) {
+                aiProviderSettingsFieldLabel(title)
+                    .accessibilityHidden(true)
+                TextField("保持当前", text: value)
+                    .font(.quartet(.control))
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
+                    .quartetSettingsField()
+                    .accessibilityLabel(title.localizedForApp)
+                    .accessibilityIdentifier(identifier)
+            }
+            .disabled(!isEditable)
+        } else {
+            AIProviderSettingsSelectionRow(
+                title: title,
+                value: current.isEmpty ? "保持当前" : options.first(where: { $0.id == current })?.title ?? current,
+                placeholder: current.isEmpty,
+                identifier: identifier
+            ) { self.picker = picker }
+            .disabled(!isEditable)
+        }
+    }
+
+    private var thoughtLevelStatus: String? {
+        if let thoughtLevelError { return thoughtLevelError }
+        if let provider, linkedThoughtLevels.isLoading(aiProviderType: provider.type, modelID: modelID) {
+            return "正在读取该模型的思考等级…"
+        }
+        return nil
+    }
+
+    private func choices(for picker: ChatLaunchConfigurationPicker) -> [QuartetChoice] {
+        let options: [QuartetChoice]
+        switch picker {
+        case .aiProvider:
+            options = providers.map { QuartetChoice(id: $0.id, title: $0.displayName) }
+        case .model:
+            options = pool.flatMap { $0.models?.availableModels ?? [] }.map(QuartetChoice.composerModel)
+        case .thoughtLevel:
+            let catalogLevels = pool.flatMap { item in
+                row.modelID.isEmpty || provider == nil || modelID == item.models?.currentModelId
+                    ? item.thoughtLevels?.availableThoughtLevels ?? [] : []
+            }
+            options = (linkedLevels?.availableThoughtLevels ?? catalogLevels).map {
+                QuartetChoice(id: $0.id, title: $0.name, detail: $0.description)
+            }
+        }
+        var seen = Set<String>()
+        return options.filter { seen.insert($0.id).inserted }
+    }
+
+    private func selection(for picker: ChatLaunchConfigurationPicker) -> Binding<String> {
+        switch picker {
+        case .aiProvider: $row.aiProviderID
+        case .model: $row.modelID
+        case .thoughtLevel: $row.thoughtLevelID
+        }
+    }
 }
 
 /// 配置范围：全部项目、某个Agent，或Agent已删除后残留的未绑定配置。
@@ -44,7 +166,7 @@ private enum MessagePresetPicker: String, Identifiable {
     var id: String { rawValue }
 }
 
-/// 与 Web 端“预置消息”设置一致：维护全部项目或单个项目可复用的消息文本，
+/// 与 Web 端“预置消息”设置一致：维护全部项目或单个项目可复用的消息和启动配置，
 /// 并处理Agent删除后残留的未绑定配置。
 @MainActor
 struct MessagePresetSettingsView: View {
@@ -58,6 +180,8 @@ struct MessagePresetSettingsView: View {
     @State private var rows: [MessagePresetRow] = []
     @State private var orphans: [OrphanMessagePreset] = []
     @State private var orphanErrors: [String] = []
+    @State private var providers: [AIProviderSummary] = []
+    @State private var providerLoadError = ""
     @State private var isLoading = true
     @State private var loadError = ""
     @State private var isSaving = false
@@ -110,6 +234,20 @@ struct MessagePresetSettingsView: View {
         }
         .background(QuartetTheme.canvas)
         .task { await initialLoad() }
+        .task(id: model.connectionRevision) {
+            guard model.can("ai-provider.read") else { return }
+            do {
+                let catalog = try await model.aiProviderCatalog()
+                try Task.checkCancellation()
+                providers = catalog.filter(\.available)
+                providerLoadError = ""
+            } catch is CancellationError {
+                return
+            } catch {
+                guard !Task.isCancelled else { return }
+                providerLoadError = aiProviderSettingsErrorDetail(error)
+            }
+        }
         .onChange(of: scopeKey) { _, key in
             guard !key.isEmpty else { return }
             Task { await load(scopeKey: key) }
@@ -170,6 +308,9 @@ struct MessagePresetSettingsView: View {
                 }
                 ForEach(orphanErrors, id: \.self) { error in
                     AIProviderSettingsMessageView(kind: .failure, text: error)
+                }
+                if !providerLoadError.isEmpty {
+                    AIProviderSettingsMessageView(kind: .failure, text: providerLoadError)
                 }
                 if !loadError.isEmpty {
                     AIProviderSettingsMessageView(kind: .failure, text: loadError)
@@ -331,7 +472,7 @@ struct MessagePresetSettingsView: View {
     }
 
     private func presetCard(_ row: MessagePresetRow, index: Int) -> some View {
-        let binding = bindingFor(row.id)
+        let binding = bindingFor(row)
         return AIProviderSettingsCard {
             HStack(spacing: 8) {
                 Text(AppLanguage.localizedFormat("第 %d 条", index + 1))
@@ -367,6 +508,7 @@ struct MessagePresetSettingsView: View {
                 .quartetSettingsField()
                 .accessibilityIdentifier("message-preset-name-field")
             contentEditor(binding.content)
+            MessagePresetConfigurationFields(row: binding, providers: providers, isEditable: canEditPresets)
         }
     }
 
@@ -625,7 +767,10 @@ struct MessagePresetSettingsView: View {
     private func apply(_ newRevision: String, messages: [MessagePreset]) {
         revision = newRevision
         rows = messages.map { preset in
-            MessagePresetRow(presetID: preset.id, name: preset.name ?? "", content: preset.content)
+            MessagePresetRow(
+                presetID: preset.id, name: preset.name ?? "", content: preset.content,
+                aiProviderID: preset.aiProviderId ?? "", modelID: preset.modelId ?? "", thoughtLevelID: preset.thoughtLevel ?? ""
+            )
         }
         isDirty = false
     }
@@ -639,7 +784,10 @@ struct MessagePresetSettingsView: View {
             MessagePreset(
                 id: row.presetID,
                 name: row.name.trimmingCharacters(in: .whitespacesAndNewlines),
-                content: row.content
+                content: row.content,
+                aiProviderId: row.aiProviderID.isEmpty ? nil : row.aiProviderID,
+                modelId: row.modelID.isEmpty ? nil : row.modelID,
+                thoughtLevel: row.thoughtLevelID.isEmpty ? nil : row.thoughtLevelID
             )
         }
         isSaving = true
@@ -757,26 +905,16 @@ struct MessagePresetSettingsView: View {
     }
 
     /// 按行 ID 定位，避免在增删和排序过程中把编辑内容写到别的行上。
-    private func bindingFor(_ id: UUID) -> (name: Binding<String>, content: Binding<String>) {
-        let name = Binding<String>(
-            get: { rows.first { $0.id == id }?.name ?? "" },
+    private func bindingFor(_ row: MessagePresetRow) -> Binding<MessagePresetRow> {
+        Binding(
+            get: { rows.first { $0.id == row.id } ?? row },
             set: { newValue in
-                guard let index = rows.firstIndex(where: { $0.id == id }) else { return }
-                rows[index].name = newValue
+                guard canEditPresets, let index = rows.firstIndex(where: { $0.id == row.id }) else { return }
+                rows[index] = newValue
                 isDirty = true
                 message = nil
             }
         )
-        let content = Binding<String>(
-            get: { rows.first { $0.id == id }?.content ?? "" },
-            set: { newValue in
-                guard let index = rows.firstIndex(where: { $0.id == id }) else { return }
-                rows[index].content = newValue
-                isDirty = true
-                message = nil
-            }
-        )
-        return (name, content)
     }
 
     private func presetActionLabel(_ format: String, row: MessagePresetRow, index: Int) -> String {

@@ -6999,19 +6999,19 @@
         }
       }
     },
-    "与 Web 端设置的“用户配置”是同一份配置。显示语言只作用于本机，头像和 Hook 脚本对所有客户端生效。" : {
+    "与 Web 端设置的“用户配置”是同一份配置。显示语言只作用于本机，头像、文件链接域名和 Hook 脚本对所有客户端生效。" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The same configuration as \"User Config\" in the web settings. The display language applies to this device only; the avatar and hook script apply to every client."
+            "value" : "The same configuration as \"User Config\" in the web settings. The display language applies to this device. The avatar, file link domain and hook script apply to every client."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "与 Web 端设置的“用户配置”是同一份配置。显示语言只作用于本机，头像和 Hook 脚本对所有客户端生效。"
+            "value" : "与 Web 端设置的“用户配置”是同一份配置。显示语言只作用于本机，头像、文件链接域名和 Hook 脚本对所有客户端生效。"
           }
         }
       }
@@ -13079,19 +13079,19 @@
         }
       }
     },
-    "当前账号没有 config.read 权限，无法查看头像和任务结束 Hook 配置。" : {
+    "当前账号没有 config.read 权限，无法查看实例配置。" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This account has no config.read permission, so the avatar and task end hook settings cannot be shown."
+            "value" : "Viewing instance settings requires config.read permission."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "当前账号没有 config.read 权限，无法查看头像和任务结束 Hook 配置。"
+            "value" : "当前账号没有 config.read 权限，无法查看实例配置。"
           }
         }
       }
@@ -13130,19 +13130,19 @@
         }
       }
     },
-    "当前账号没有 config.write 权限，只能查看头像和任务结束 Hook 配置。" : {
+    "当前账号没有 config.write 权限，只能查看实例配置。" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This account has no config.write permission; the avatar and task end hook settings are read-only."
+            "value" : "Editing instance settings requires config.write permission."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "当前账号没有 config.write 权限，只能查看头像和任务结束 Hook 配置。"
+            "value" : "当前账号没有 config.write 权限，只能查看实例配置。"
           }
         }
       }
@@ -14660,6 +14660,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "文件"
+          }
+        }
+      }
+    },
+    "复制文件预览和分享链接时使用。填写带 http:// 或 https:// 的域名，留空时使用当前访问地址。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Used when copying file preview and share links. Enter an HTTP or HTTPS origin, or leave blank to use the current address."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "复制文件预览和分享链接时使用。填写带 http:// 或 https:// 的域名，留空时使用当前访问地址。"
+          }
+        }
+      }
+    },
+    "文件链接域名" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "File link domain"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文件链接域名"
           }
         }
       }
@@ -22872,6 +22904,48 @@
             "value" : "预置消息"
           }
         }
+      }
+    },
+    "保持当前" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Keep current" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "保持当前" } }
+      }
+    },
+    "无法应用预置消息的模型配置" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Couldn’t apply the preset configuration" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "无法应用预置消息的模型配置" } }
+      }
+    },
+    "预置消息的 AI 提供商不可用（%@）。" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "The preset AI provider is unavailable (%@)." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "预置消息的 AI 提供商不可用（%@）。" } }
+      }
+    },
+    "%@ 不支持预置消息指定的模型 %@。" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "%1$@ does not support the preset model %2$@." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "%1$@ 不支持预置消息指定的模型 %2$@。" } }
+      }
+    },
+    "请选择模型，以应用预置消息的思考等级 %@。" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Select a model to apply the preset thinking level %@." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "请选择模型，以应用预置消息的思考等级 %@。" } }
+      }
+    },
+    "模型 %@ 不支持预置消息指定的思考等级 %@。" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Model %1$@ does not support the preset thinking level %2$@." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "模型 %1$@ 不支持预置消息指定的思考等级 %2$@。" } }
       }
     },
     "预置消息与历史" : {

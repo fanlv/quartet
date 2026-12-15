@@ -1,9 +1,27 @@
+import type { AIProviderInfo } from '../types';
 import { readCachedMessagePresets, writeCachedMessagePresets } from './messagePresetCache';
 
 export interface MessagePreset {
   id: string;
   name?: string;
   content: string;
+  aiProviderId?: string;
+  modelId?: string;
+  thoughtLevel?: string;
+}
+
+export function hasMessagePresetConfiguration(preset: MessagePreset): boolean {
+  return Boolean(preset.aiProviderId || preset.modelId || preset.thoughtLevel);
+}
+
+export function findMessagePresetAIProvider(aiProviders: AIProviderInfo[], id: string): AIProviderInfo | undefined {
+  return aiProviders.find(provider => provider.ai_provider_id === id || provider.type === id);
+}
+
+export function supportsMessagePresetModel(provider: AIProviderInfo, modelId: string): boolean {
+  if (!modelId) return false;
+  return provider.models?.availableModels?.some(model => model.modelId === modelId) === true ||
+    provider.models?.currentModelId === modelId || provider.model_id === modelId;
 }
 
 export interface MessagePresetConfig {

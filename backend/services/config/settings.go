@@ -2,9 +2,12 @@ package config
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
+	"net/url"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -20,6 +23,7 @@ import (
 type SettingsService interface {
 	GetSettings() (*model.Settings, error)
 	SaveSettings(s *model.Settings) error
+	SaveGeneralSettings(update model.GeneralSettingsUpdate) (fileLinkOrigin string, err error)
 	SaveLanguage(language string) error
 	SaveTitleGenerationAIProvider(config *model.AIProviderRoleConfig) error
 	SaveGroupReplyAIProvider(config *model.AIProviderRoleConfig) error
@@ -97,6 +101,7 @@ func (s *settingsServiceImpl) SaveSettings(settings *model.Settings) error {
 		// The language preference has its own endpoint (SaveLanguage), so a
 		// stale general-settings form must not roll it back.
 		settings.Language = current.Language
+		settings.FileLinkOrigin = current.FileLinkOrigin
 		// AI Provider role settings have dedicated owners. Preserve the latest
 		// service-side values so an old or concurrently opened general page
 		// cannot overwrite them with a stale snapshot.
@@ -111,6 +116,51 @@ func (s *settingsServiceImpl) SaveSettings(settings *model.Settings) error {
 	normalizeACPEnvVars(settings)
 	normalizeAIProviderPrefs(settings)
 	return s.repo.Save(settings)
+}
+
+var ErrInvalidFileLinkOrigin = errors.New("file_link_origin must be an HTTP or HTTPS origin, such as https://example.com")
+
+func normalizeFileLinkOrigin(origin string) (string, error) {
+	origin = strings.TrimSpace(origin)
+	if origin == "" {
+		return "", nil
+	}
+	parsed, err := url.Parse(origin)
+	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") ||
+		parsed.Hostname() == "" || parsed.User != nil || parsed.RawQuery != "" || parsed.ForceQuery ||
+		strings.Contains(origin, "#") || (parsed.EscapedPath() != "" && parsed.EscapedPath() != "/") {
+		return "", ErrInvalidFileLinkOrigin
+	}
+	if port := parsed.Port(); port != "" {
+		if _, err := strconv.ParseUint(port, 10, 16); err != nil {
+			return "", ErrInvalidFileLinkOrigin
+		}
+	}
+	return (&url.URL{Scheme: parsed.Scheme, Host: parsed.Host}).String(), nil
+}
+
+func (s *settingsServiceImpl) SaveGeneralSettings(update model.GeneralSettingsUpdate) (string, error) {
+	if update.FileLinkOrigin != nil {
+		origin, err := normalizeFileLinkOrigin(*update.FileLinkOrigin)
+		if err != nil {
+			return "", err
+		}
+		update.FileLinkOrigin = &origin
+	}
+
+	s.settingsMu.Lock()
+	defer s.settingsMu.Unlock()
+	settings, err := s.repo.Get()
+	if err != nil {
+		return "", err
+	}
+	settings.AvatarURL = update.AvatarURL
+	settings.EndHookScript = update.EndHookScript
+	settings.EndHookSkipWhenWatched = &update.EndHookSkipWhenWatched
+	if update.FileLinkOrigin != nil {
+		settings.FileLinkOrigin = *update.FileLinkOrigin
+	}
+	return settings.FileLinkOrigin, s.repo.Save(settings)
 }
 
 // SaveLanguage persists the interface language preference. Only the languages

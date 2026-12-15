@@ -52,8 +52,7 @@ function parseLineNumber(value: string | null): number | undefined {
   return Number.isSafeInteger(line) && line > 0 ? line : undefined;
 }
 
-function filePreviewLines() {
-  const params = new URLSearchParams(window.location.search);
+function filePreviewLines(params = new URLSearchParams(window.location.search)) {
   return { line: parseLineNumber(params.get('line')), endLine: parseLineNumber(params.get('endLine')) };
 }
 
@@ -103,16 +102,27 @@ function buildReturnUrl(): string {
   return url.toString();
 }
 
-function buildFileShareUrl(fileShareToken: string): string {
-  const url = new URL(window.location.href);
+function buildFileShareUrl(fileShareToken: string, url = new URL(window.location.href)): URL {
   const params = new URLSearchParams({ view: 'file-preview', fileShareToken });
-  const { line, endLine } = filePreviewLines();
+  const { line, endLine } = filePreviewLines(url.searchParams);
   if (line !== undefined) {
     params.set('line', String(line));
     if (endLine !== undefined) params.set('endLine', String(endLine));
   }
   url.search = params.toString();
-  return url.toString();
+  return url;
+}
+
+async function buildConfiguredFileLink(url: URL): Promise<string> {
+  const { file_link_origin: origin } = await requestPreviewJSON<{ file_link_origin: string }>(
+    '/api/v1/config/settings/file-link-origin', { cache: 'no-store' },
+  );
+  if (!origin) return url.href;
+  const link = new URL(origin);
+  link.pathname = url.pathname;
+  link.search = url.search;
+  link.hash = url.hash;
+  return link.href;
 }
 
 function buildSharedFileServeUrl(fileShareToken: string, asset?: string): string {
@@ -127,17 +137,18 @@ function filePreviewTarget() {
   return { fileShareToken, requestedPath: fileShareToken ? '' : params.get('path')?.trim() || '' };
 }
 
-async function readPreviewContext<T>(endpoint: string, signal: AbortSignal): Promise<T> {
-  const response = await fetch(endpoint, { signal });
+async function requestPreviewJSON<T>(endpoint: string, init?: RequestInit): Promise<T> {
+  const request = `${init?.method ?? 'GET'} ${endpoint}`;
+  const response = await fetch(endpoint, init);
   const rawBody = await response.text();
   if (!response.ok) {
     const status = `${response.status}${response.statusText ? ` ${response.statusText}` : ''}`;
-    throw new Error(`GET ${endpoint} returned HTTP ${status}${rawBody ? `\n${rawBody}` : ''}`);
+    throw new Error(`${request} returned HTTP ${status}${rawBody ? `\n${rawBody}` : ''}`);
   }
   try {
     return JSON.parse(rawBody);
   } catch (reason) {
-    throw new Error(`GET ${endpoint} returned invalid JSON\n${rawBody}`, { cause: reason });
+    throw new Error(`${request} returned invalid JSON\n${rawBody}`, { cause: reason });
   }
 }
 
@@ -145,7 +156,7 @@ type PreviewContent = FileContent & { name?: string };
 
 async function readSharedPreviewFile(fileShareToken: string, signal: AbortSignal): Promise<PreviewContent> {
   const endpoint = `/api/v1/public/file-preview/read-file?fileShareToken=${encodeURIComponent(fileShareToken)}`;
-  const data = await readPreviewContext<Partial<PreviewContent> & { code?: number }>(endpoint, signal);
+  const data = await requestPreviewJSON<Partial<PreviewContent> & { code?: number }>(endpoint, { signal });
   if (data.code !== 0) {
     throw new Error(`GET ${endpoint} returned code ${String(data.code)}\n${JSON.stringify(data)}`);
   }
@@ -462,6 +473,8 @@ export function FilePreviewPage() {
   const [wrapText, setWrapText] = useState(true);
   const [copied, setCopied] = useState(false);
   const [pathCopied, setPathCopied] = useState(false);
+  const [linkCopied, setLinkCopied] = useState(false);
+  const [linkError, setLinkError] = useState('');
   const [shareToken, setShareToken] = useState('');
   const [shareLoading, setShareLoading] = useState(false);
   const [shareCopied, setShareCopied] = useState(false);
@@ -598,12 +611,12 @@ export function FilePreviewPage() {
     setBrowserError('');
     const loadWorkingDirectory = async () => {
       if (jobId && principal?.permissions.includes('job.read')) {
-        const job = await readPreviewContext<{ workdir?: string }>(`/api/v1/job/${encodeURIComponent(jobId)}`, controller.signal);
+        const job = await requestPreviewJSON<{ workdir?: string }>(`/api/v1/job/${encodeURIComponent(jobId)}`, { signal: controller.signal });
         if (!job.workdir?.trim()) throw new Error(t('filePreview.jobDirectoryMissing', { id: jobId }));
         if (!controller.signal.aborted) setBrowserFallbackPath(job.workdir);
         return;
       }
-      const { agents } = await readPreviewContext<{ agents: AgentSummary[] }>('/api/v1/agent/list', controller.signal);
+      const { agents } = await requestPreviewJSON<{ agents: AgentSummary[] }>('/api/v1/agent/list', { signal: controller.signal });
       const id = agentId || getLastUsedAgentId();
       const selected = agents.find(item => item.id === id);
       if (agentId && !selected) throw new Error(t('filePreview.agentDirectoryMissing', { id: agentId }));
@@ -638,6 +651,8 @@ export function FilePreviewPage() {
     setSaved(false);
     setCopied(false);
     setPathCopied(false);
+    setLinkCopied(false);
+    setLinkError('');
     setShareToken('');
     setShareCopied(false);
     setOpenPanel(null);
@@ -770,7 +785,7 @@ export function FilePreviewPage() {
       let filePath = requestedPath;
       if (fileShareToken) {
         const endpoint = `/api/v1/file-share/resolve?fileShareToken=${encodeURIComponent(fileShareToken)}`;
-        const resolved = await readPreviewContext<{ path: string }>(endpoint, signal);
+        const resolved = await requestPreviewJSON<{ path: string }>(endpoint, { signal });
         if (signal.aborted) return;
         filePath = resolved.path;
         setResolvedPath(filePath);
@@ -867,47 +882,65 @@ export function FilePreviewPage() {
     });
   }, [displayPath]);
 
-  const handleShare = useCallback(async () => {
-    if (!path || !canShareFiles) return;
-    setShareLoading(true);
+  const copyLink = useCallback(async (link: Promise<string>, setCopied: (copied: boolean) => void) => {
+    setLinkError('');
     try {
-      const res = await fetch('/api/v1/file-share/create', {
+      await copyToClipboard(link);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch (reason) {
+      setLinkError(reason instanceof Error ? reason.message : String(reason));
+    }
+  }, []);
+
+  const handleCopyLink = useCallback(() => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.has('fileShareToken')) {
+      url.searchParams.delete('fileShareToken');
+      url.searchParams.set('path', displayPath);
+    }
+    void copyLink(buildConfiguredFileLink(url), setLinkCopied);
+  }, [copyLink, displayPath]);
+
+  const handleShare = useCallback(async () => {
+    if (!path || !canShareFiles || shareLoading) return;
+    setShareLoading(true);
+    const url = new URL(window.location.href);
+    const createShareLink = async () => {
+      const endpoint = '/api/v1/file-share/create';
+      const data = await requestPreviewJSON<{ token?: string }>(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ path }),
       });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
-      const token = data.token;
-      setShareToken(token);
-      await copyToClipboard(buildFileShareUrl(token));
-      setShareCopied(true);
-      setTimeout(() => setShareCopied(false), 2000);
-    } catch (err) {
-      console.error('Failed to share file:', err);
+      if (!data.token) throw new Error(`POST ${endpoint} returned no token\n${JSON.stringify(data)}`);
+      setShareToken(data.token);
+      return buildConfiguredFileLink(buildFileShareUrl(data.token, url));
+    };
+    try {
+      await copyLink(createShareLink(), setShareCopied);
     } finally {
       setShareLoading(false);
     }
-  }, [path, canShareFiles]);
+  }, [path, canShareFiles, shareLoading, copyLink]);
 
-  const handleCopyShareLink = useCallback(async () => {
+  const handleCopyShareLink = useCallback(() => {
     if (!shareToken) return;
-    await copyToClipboard(buildFileShareUrl(shareToken));
-    setShareCopied(true);
-    setTimeout(() => setShareCopied(false), 2000);
-  }, [shareToken]);
+    void copyLink(buildConfiguredFileLink(buildFileShareUrl(shareToken)), setShareCopied);
+  }, [shareToken, copyLink]);
 
   const handleUnshare = useCallback(async () => {
     if (!shareToken || shareLoading) return;
     setShareLoading(true);
+    setLinkError('');
     try {
-      const res = await fetch('/api/v1/file-share/delete', {
+      await requestPreviewJSON('/api/v1/file-share/delete', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ token: shareToken }),
       });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       setShareToken('');
+      setShareCopied(false);
       if (fileShareToken === shareToken) {
         const url = new URL(window.location.href);
         url.searchParams.delete('fileShareToken');
@@ -916,8 +949,8 @@ export function FilePreviewPage() {
         setTarget({ requestedPath: path, fileShareToken: '' });
         setResolvedPath('');
       }
-    } catch (err) {
-      console.error('Failed to unshare file:', err);
+    } catch (reason) {
+      setLinkError(reason instanceof Error ? reason.message : String(reason));
     } finally {
       setShareLoading(false);
     }
@@ -998,10 +1031,11 @@ export function FilePreviewPage() {
   ) => {
     const label = t(`filePreview.${key}`);
     const title = status ? t(`filePreview.${status}`) : label;
+    const glyph = <ReaderIcon name={status === 'copied' ? 'check' : icon} />;
     return {
       'aria-label': markdownReady ? label : undefined,
       title: markdownReady ? title : undefined,
-      children: markdownReady ? <ReaderIcon name={status === 'copied' ? 'check' : icon} /> : title,
+      children: markdownReady ? glyph : <>{(icon === 'share' || icon === 'unlink') && glyph}{title}</>,
     };
   };
 
@@ -1023,12 +1057,15 @@ export function FilePreviewPage() {
       {data && displayPath && !isSharedLink && (
         <a className={fileActionClass} href={`${serveUrl}&download=1`} download={name} {...fileActionLabel('download', 'download')} />
       )}
+      {data && displayPath && !isSharedLink && (
+        <button type="button" className={fileActionClass} onClick={handleCopyLink} {...fileActionLabel('copyLink', 'clipboard', linkCopied ? 'copied' : undefined)} />
+      )}
       {canShareFiles && data && !shareToken && (
         <button type="button" className={fileActionClass} onClick={handleShare} disabled={shareLoading} {...fileActionLabel('share', 'share', shareLoading ? 'sharing' : undefined)} />
       )}
       {canShareFiles && shareToken && (
         <>
-          <button type="button" className={fileActionClass} onClick={handleCopyShareLink} {...fileActionLabel('copyShareLink', 'link', shareCopied ? 'copied' : undefined)} />
+          <button type="button" className={fileActionClass} onClick={handleCopyShareLink} disabled={shareLoading} {...fileActionLabel('copyShareLink', 'link', shareCopied ? 'copied' : undefined)} />
           <button type="button" className={fileActionClass} onClick={handleUnshare} disabled={shareLoading} {...fileActionLabel('stopSharing', 'unlink')} />
         </>
       )}
@@ -1151,6 +1188,7 @@ export function FilePreviewPage() {
       )}
 
       {saveError && <pre className="file-preview-save-error" role="alert">{saveError}</pre>}
+      {linkError && <pre className="file-preview-save-error" role="alert">{linkError}</pre>}
       {browserLoading && fileBrowserOpen && !browserRootPath && <div className="file-preview-notice" role="status">{t('filePreview.loadingDirectory')}</div>}
       {browserError && fileBrowserOpen && !browserRootPath && <pre className="file-preview-save-error" role="alert">{browserError}</pre>}
       {canBrowseFiles && fileBrowserOpen && browserRootPath && (
