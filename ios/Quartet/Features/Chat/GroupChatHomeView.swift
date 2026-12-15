@@ -58,7 +58,6 @@ struct GroupChatHomeView<HomeActions: View>: View {
     private enum TimelineStatus {
         case connecting
         case disconnected
-        case loading
         case empty
     }
 
@@ -339,14 +338,12 @@ struct GroupChatHomeView<HomeActions: View>: View {
         return target.map { .agent(id: $0.id) }
     }
 
-    private var timelineStatus: TimelineStatus? {
-        guard history.rows.isEmpty, !hasEarlierHistory, loadError == nil else { return nil }
+    private var timelineCardStatus: TimelineStatus? {
         let connection = model.connectionState
         if !connection.isConnected {
             return connection.phase == .booting || connection.isReconnecting ? .connecting : .disconnected
         }
-        if !canRead || !history.pages.isEmpty { return .empty }
-        return canFetchTimeline && loadContext.active ? .loading : nil
+        return !canRead || !history.pages.isEmpty ? .empty : nil
     }
 
     private var chatContent: some View {
@@ -365,12 +362,18 @@ struct GroupChatHomeView<HomeActions: View>: View {
                 }
                 timelineView(width: contentWidth, horizontalPadding: horizontalPadding, presentation: rowPresentation)
                     .overlay {
-                        if let status = timelineStatus, !compact || !composerFocused {
-                            GeometryReader { timeline in
-                                timelineStatusCard(status, compact: compact)
-                                    .padding(.horizontal, 16)
-                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                    .padding(.bottom, timeline.size.height * 0.24)
+                        if history.rows.isEmpty, !hasEarlierHistory, loadError == nil, !compact || !composerFocused {
+                            Group {
+                                if let status = timelineCardStatus {
+                                    GeometryReader { timeline in
+                                        timelineStatusCard(status, compact: compact)
+                                            .padding(.horizontal, 16)
+                                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                            .padding(.bottom, timeline.size.height * 0.24)
+                                    }
+                                } else if canFetchTimeline, loadContext.active {
+                                    timelineLoading(width: contentWidth)
+                                }
                             }
                             .allowsHitTesting(false)
                         }
@@ -608,12 +611,72 @@ struct GroupChatHomeView<HomeActions: View>: View {
         requestTimelineScroll(.row(id, .center))
     }
 
+    private func timelineLoading(width: CGFloat) -> some View {
+        ViewThatFits(in: .vertical) {
+            VStack(spacing: 16) {
+                timelineLoadingRows(width: width)
+                timelineLoadingLabel
+            }
+            .padding(.vertical, 14)
+
+            timelineLoadingLabel
+                .padding(.vertical, 6)
+        }
+        .padding(.horizontal, QuartetChatMetrics.timelineHorizontalPadding)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+        .clipped()
+    }
+
+    private var timelineLoadingLabel: some View {
+        HStack(spacing: 8) {
+            ProgressView()
+                .controlSize(.small)
+                .tint(QuartetTheme.accentDeep)
+                .accessibilityHidden(true)
+            Text("正在加载消息…")
+                .font(.quartet(.detail))
+                .foregroundStyle(QuartetTheme.secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func timelineLoadingRows(width: CGFloat) -> some View {
+        let bubbleWidth = min(width * 0.42, 176)
+        let replyWidth = min(width * 0.62, 284)
+        return VStack(alignment: .leading, spacing: 14) {
+            UnevenRoundedRectangle(
+                topLeadingRadius: 14, bottomLeadingRadius: 14, bottomTrailingRadius: 5, topTrailingRadius: 14
+            )
+            .fill(QuartetTheme.elevated)
+            .frame(width: bubbleWidth, height: 32)
+            .overlay(alignment: .leading) {
+                Capsule()
+                    .fill(QuartetTheme.divider)
+                    .frame(width: bubbleWidth * 0.54, height: 6)
+                    .padding(.leading, 10)
+            }
+            .frame(maxWidth: .infinity, alignment: .trailing)
+
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(QuartetTheme.elevated)
+                        .frame(width: 16, height: 16)
+                    Capsule().frame(width: min(replyWidth * 0.28, 52), height: 6)
+                }
+                Capsule().frame(width: replyWidth, height: 6)
+                Capsule().frame(width: replyWidth * 0.68, height: 6)
+            }
+            .foregroundStyle(QuartetTheme.divider)
+        }
+        .accessibilityHidden(true)
+    }
+
     private func timelineStatusCard(_ status: TimelineStatus, compact: Bool) -> some View {
         let title: LocalizedStringKey
         switch status {
         case .connecting: title = "正在连接"
         case .disconnected: title = "连接失败"
-        case .loading: title = "正在加载消息…"
         case .empty: title = canSend ? "开始一段对话" : "暂无群聊消息"
         }
         let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
@@ -668,7 +731,7 @@ struct GroupChatHomeView<HomeActions: View>: View {
 
             Group {
                 switch status {
-                case .connecting, .loading:
+                case .connecting:
                     ProgressView()
                         .controlSize(.mini)
                         .tint(QuartetTheme.accentDeep)

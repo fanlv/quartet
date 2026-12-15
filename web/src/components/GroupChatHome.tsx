@@ -525,29 +525,37 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
               {messageRows}
             </div>
           </div>
-          {showTimelineStatus && (
-            <div className="group-chat-placeholder">
-              {isLoadingTimeline ? (
-                <div className="group-chat-timeline-loading" role="status">
-                  <span className="group-chat-timeline-spinner" aria-hidden="true" />
-                  {t('groupChat.loading')}
+          {showTimelineStatus && (isLoadingTimeline ? (
+            <div className="group-chat-loading">
+              <div className="group-chat-loading-rows" aria-hidden="true">
+                <div className="group-chat-loading-bubble"><span /></div>
+                <div className="group-chat-loading-reply">
+                  <div className="group-chat-loading-reply-meta"><span /></div>
+                  <span />
+                  <span />
                 </div>
-              ) : (
-                <div className="group-chat-placeholder-card">
-                  <span className="group-chat-placeholder-mark" aria-hidden="true">
-                    <span className="group-chat-placeholder-bubble group-chat-placeholder-bubble-back" />
-                    <span className="group-chat-placeholder-bubble group-chat-placeholder-bubble-front">
-                      <span className="group-chat-placeholder-lines" />
-                    </span>
-                  </span>
-                  <div className="group-chat-placeholder-copy">
-                    <h2>{t(canExecute ? 'groupChat.empty' : 'groupChat.noMessages')}</h2>
-                    {canRead && !canExecute && <p>{t('groupChat.autoUpdate')}</p>}
-                  </div>
-                </div>
-              )}
+              </div>
+              <div className="group-chat-timeline-loading" role="status">
+                <span className="group-chat-timeline-spinner" aria-hidden="true" />
+                {t('groupChat.loading')}
+              </div>
             </div>
-          )}
+          ) : (
+            <div className="group-chat-placeholder">
+              <div className="group-chat-placeholder-card">
+                <span className="group-chat-placeholder-mark" aria-hidden="true">
+                  <span className="group-chat-placeholder-bubble group-chat-placeholder-bubble-back" />
+                  <span className="group-chat-placeholder-bubble group-chat-placeholder-bubble-front">
+                    <span className="group-chat-placeholder-lines" />
+                  </span>
+                </span>
+                <div className="group-chat-placeholder-copy">
+                  <h2>{t(canExecute ? 'groupChat.empty' : 'groupChat.noMessages')}</h2>
+                  {canRead && !canExecute && <p>{t('groupChat.autoUpdate')}</p>}
+                </div>
+              </div>
+            </div>
+          ))}
           {showBackToBottom && <TimelineBackToBottom hasPending={hasPendingUpdates} onClick={() => {
             follow();
             timeline.current?.focus({ preventScroll: true });
