@@ -217,8 +217,14 @@
   box-shadow: var(--shadow-soft);
 }
 
+.reader-layout-outline-start > .reader-outline.is-open {
+  inset-inline: 0 auto;
+  border-inline-start: 0;
+  border-inline-end: 1px solid var(--border);
+}
+
 @container markdown-reader (min-width: 54rem) {
-  .markdown-reader:not(.is-fullscreen) .reader-layout:has(> .reader-outline) > .reader-scroll {
+  .markdown-reader:not(.is-fullscreen) .reader-layout:not(.reader-layout-outline-start):has(> .reader-outline) > .reader-scroll {
     padding-inline-end: calc(var(--reader-outline-width) + var(--reader-scrollbar-lane));
   }
 
@@ -232,6 +238,15 @@
     border: 0;
     background: transparent;
     box-shadow: none;
+  }
+
+  .markdown-reader:not(.is-fullscreen) .reader-layout-outline-start > .reader-outline {
+    position: static;
+    flex: none;
+    align-self: flex-start;
+    margin-block-start: var(--reader-top-inset);
+    margin-inline-start: var(--reader-scrollbar-lane);
+    padding-inline: 16px 12px;
   }
 
   .markdown-reader:not(.is-fullscreen) :is(.reader-outline-toggle, .reader-outline-scrim, .reader-outline-heading button) {

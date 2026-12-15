@@ -1173,7 +1173,18 @@ export function FilePreviewPage() {
         </div>
       )}
 
-      <div className="file-preview-workspace reader-layout">
+      <div className="file-preview-workspace reader-layout reader-layout-outline-start">
+        {hasOutline && (
+          <ReaderOutline
+            id={outlineId}
+            open={openPanel === 'outline'}
+            items={markdownOutline}
+            activeId={activeHeadingId}
+            progress={readingProgress}
+            onClose={closePanel}
+            onSelect={handleOutlineSelect}
+          />
+        )}
         <main
           ref={stageRef}
           className={`file-preview-stage reader-scroll ${pdf ? 'pdf-mode' : showSource ? 'source-mode' : html ? 'html-mode' : 'reading-mode'}`}
@@ -1272,17 +1283,6 @@ export function FilePreviewPage() {
             </section>
           )}
         </main>
-        {hasOutline && (
-          <ReaderOutline
-            id={outlineId}
-            open={openPanel === 'outline'}
-            items={markdownOutline}
-            activeId={activeHeadingId}
-            progress={readingProgress}
-            onClose={closePanel}
-            onSelect={handleOutlineSelect}
-          />
-        )}
       </div>
     </div>
   );
