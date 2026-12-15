@@ -39,3 +39,42 @@ export function assignMarkdownHeadingIds(article: HTMLElement): MarkdownOutlineI
     return { id, label, depth: Math.min(4, Math.max(0, level - minimumLevel)) };
   });
 }
+
+export function observeMarkdownReadingPosition(
+  scroll: HTMLElement,
+  article: HTMLElement,
+  items: MarkdownOutlineItem[],
+  onUpdate: (activeId: string | undefined, progress: number) => void,
+): () => void {
+  const headings = items.flatMap(({ id }) => {
+    const heading = article.querySelector<HTMLElement>('#' + CSS.escape(id));
+    return heading ? [heading] : [];
+  });
+  let frame = 0;
+  const update = () => {
+    frame = 0;
+    const offset = scroll.scrollTop;
+    const max = scroll.scrollHeight - scroll.clientHeight;
+    const progress = max > 0 ? Math.max(0, Math.min(100, Math.round(100 * offset / max))) : 100;
+    const visibleTop = scroll.getBoundingClientRect().top + 32;
+    let activeId = headings[0]?.id;
+    for (const heading of headings) {
+      if (heading.getBoundingClientRect().top > visibleTop) break;
+      activeId = heading.id;
+    }
+    onUpdate(max > 0 && offset >= max - 2 ? headings.at(-1)?.id : activeId, progress);
+  };
+  const scheduleUpdate = () => {
+    if (!frame) frame = requestAnimationFrame(update);
+  };
+  const resize = new ResizeObserver(scheduleUpdate);
+  resize.observe(scroll);
+  resize.observe(article);
+  scroll.addEventListener('scroll', scheduleUpdate, { passive: true });
+  update();
+  return () => {
+    resize.disconnect();
+    scroll.removeEventListener('scroll', scheduleUpdate);
+    cancelAnimationFrame(frame);
+  };
+}

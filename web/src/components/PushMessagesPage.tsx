@@ -5,7 +5,7 @@ import type { Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { loadPushMessage, loadPushMessages, markPushMessageRead } from '../api/pushMessages';
 import type { PushMessage, PushMessagePage, PushMessageSummary } from '../api/pushMessages';
-import { assignMarkdownHeadingIds, type MarkdownOutlineItem } from '../utils/markdownOutline';
+import { assignMarkdownHeadingIds, observeMarkdownReadingPosition, type MarkdownOutlineItem } from '../utils/markdownOutline';
 import { useReaderPreferences, type ReaderPreferences, type ReaderAppearance } from '../hooks/useReaderPreferences';
 import { ReaderCodeBlock } from './ReaderCodeBlock';
 import { ReaderIcon, ReaderOutline, ReaderSettings } from './ReaderControls';
@@ -218,7 +218,6 @@ const iconPaths = {
   calendar: 'M8 3v4m8-4v4M4 11h16M6 5h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z',
   check: 'm5 12 4 4L19 6',
   file: 'M6 3h8l4 4v14H6zM14 3v5h4M9 12h6m-6 4h6',
-  top: 'm6 10 6-6 6 6m-6-6v16',
 };
 
 function PushMessageIcon({ name }: { name: keyof typeof iconPaths }) {
@@ -240,7 +239,7 @@ function PushMessageDetail({ id, initialTitle, dateTime, readReceipts, preferenc
   onRead: (message: PushMessageSummary, readAt: number) => void;
   onBack: () => void;
 }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const [message, setMessage] = useState<PushMessage>();
   const [error, setError] = useState('');
   const [readError, setReadError] = useState('');
@@ -258,7 +257,6 @@ function PushMessageDetail({ id, initialTitle, dateTime, readReceipts, preferenc
   const backButton = useRef<HTMLButtonElement>(null);
   const fullscreenButton = useRef<HTMLButtonElement>(null);
   const outlineButton = useRef<HTMLButtonElement>(null);
-  const outlineCloseButton = useRef<HTMLButtonElement>(null);
   const settingsButton = useRef<HTMLButtonElement>(null);
   const settingsCloseButton = useRef<HTMLButtonElement>(null);
   const settingsPanel = useRef<HTMLElement>(null);
@@ -277,18 +275,6 @@ function PushMessageDetail({ id, initialTitle, dateTime, readReceipts, preferenc
     setOutlineOpen(false);
     outlineButton.current?.focus({ preventScroll: true });
   }, []);
-
-  useEffect(() => {
-    if (!outlineOpen) return;
-    outlineCloseButton.current?.focus({ preventScroll: true });
-    const scroll = readerScroll.current;
-    if (!scroll) return;
-    const resize = new ResizeObserver(() => {
-      if (!outlineButton.current?.getClientRects().length) setOutlineOpen(false);
-    });
-    resize.observe(scroll);
-    return () => resize.disconnect();
-  }, [outlineOpen]);
 
   const rememberPosition = useCallback(() => {
     const scroll = readerScroll.current;
@@ -372,39 +358,10 @@ function PushMessageDetail({ id, initialTitle, dateTime, readReceipts, preferenc
     if (!scroll || !body || source) return;
     const items = assignMarkdownHeadingIds(body);
     setOutline(items);
-    const headings = items.flatMap(item => {
-      const heading = body.querySelector<HTMLHeadingElement>(`#${CSS.escape(item.id)}`);
-      return heading ? [heading] : [];
+    return observeMarkdownReadingPosition(scroll, body, items, (activeId, progress) => {
+      setCurrentHeading(activeId);
+      setProgress(progress);
     });
-
-    let frame = 0;
-    const update = () => {
-      const max = scroll.scrollHeight - scroll.clientHeight;
-      const offset = scroll.scrollTop;
-      setProgress(max > 0 ? Math.max(0, Math.min(100, Math.round(100 * offset / max))) : 100);
-
-      const visibleTop = scroll.getBoundingClientRect().top + 32;
-      let current = headings[0]?.id;
-      for (const heading of headings) {
-        if (heading.getBoundingClientRect().top > visibleTop) break;
-        current = heading.id;
-      }
-      setCurrentHeading(max > 0 && offset >= max - 2 ? headings.at(-1)?.id : current);
-    };
-    const scheduleUpdate = () => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(update);
-    };
-    update();
-    const resize = new ResizeObserver(scheduleUpdate);
-    resize.observe(scroll);
-    if (body.parentElement) resize.observe(body.parentElement);
-    scroll.addEventListener('scroll', scheduleUpdate, { passive: true });
-    return () => {
-      resize.disconnect();
-      scroll.removeEventListener('scroll', scheduleUpdate);
-      cancelAnimationFrame(frame);
-    };
   }, [message, source]);
 
   const jumpTo = (id?: string) => {
@@ -451,7 +408,7 @@ function PushMessageDetail({ id, initialTitle, dateTime, readReceipts, preferenc
   const fileName = title ? pushMessageFileName(title) : '';
 
   return (
-    <section className={'push-message-reader' + (isFullscreen ? ' is-fullscreen' : '')} aria-label={title}>
+    <section className={'push-message-reader markdown-reader' + (isFullscreen ? ' is-fullscreen' : '')} aria-label={title}>
       <header className="push-message-toolbar">
         {!isFullscreen && (
           <button type="button" className="push-message-back" ref={backButton} onClick={onBack} aria-label={t('pushMessages.back')} title={t('pushMessages.back')}>
@@ -484,7 +441,7 @@ function PushMessageDetail({ id, initialTitle, dateTime, readReceipts, preferenc
           {!source && outline.length > 0 && (
             <button
               type="button"
-              className="push-message-outline-toggle"
+              className="reader-outline-toggle"
               ref={outlineButton}
               aria-controls={outlineId}
               aria-expanded={outlineOpen}
@@ -516,11 +473,11 @@ function PushMessageDetail({ id, initialTitle, dateTime, readReceipts, preferenc
         )}
       </header>
       {message && !source && (
-        <progress className="push-message-progress push-message-progress-strip" max={100} value={progress} aria-label={t('pushMessages.readingProgress')} />
+        <progress className="reader-progress reader-progress-strip" max={100} value={progress} aria-label={t('pushMessages.readingProgress')} />
       )}
       {readError && <pre className="push-message-read-error push-message-error" role="alert">{readError}</pre>}
-      <div className="push-message-reader-layout">
-        <div className="push-message-reader-scroll" ref={readerScroll} tabIndex={0} hidden={source}>
+      <div className="reader-layout">
+        <div className="push-message-reader-scroll reader-scroll" ref={readerScroll} tabIndex={0} hidden={source}>
           {message && <PushMessageArticle message={message} dateTime={dateTime} bodyRef={markdown} appearance={appearance} />}
           {error ? (
             <div className="push-message-status push-message-error" role="alert">
@@ -537,29 +494,15 @@ function PushMessageDetail({ id, initialTitle, dateTime, readReceipts, preferenc
             </div>
           </div>
         )}
-        {outlineOpen && (
-          <button type="button" className="push-message-outline-scrim" tabIndex={-1} aria-label={t('common.close')} onClick={closeOutline} />
-        )}
         {!source && outline.length > 0 && (
           <ReaderOutline
             id={outlineId}
-            className="push-message-outline"
             open={outlineOpen}
             items={outline}
             activeId={currentHeading}
-            closeRef={outlineCloseButton}
+            progress={progress}
             onClose={closeOutline}
             onSelect={jumpTo}
-            footer={(
-              <div className="push-message-outline-footer">
-                <div className="push-message-progress-label">
-                  <span>{t('pushMessages.readingProgress')}</span>
-                  <span>{(progress / 100).toLocaleString(i18n.resolvedLanguage, { style: 'percent' })}</span>
-                </div>
-                <progress className="push-message-progress" max={100} value={progress} aria-hidden="true" />
-                <button type="button" onClick={() => jumpTo()}><PushMessageIcon name="top" />{t('pushMessages.backToTop')}</button>
-              </div>
-            )}
           />
         )}
       </div>

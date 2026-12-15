@@ -157,6 +157,88 @@
 .reader-stepper button { flex: 0; }
 .reader-stepper output { min-width: 52px; text-align: center; font-variant-numeric: tabular-nums; }
 
+.markdown-reader {
+  container: markdown-reader / inline-size;
+}
+
+.reader-layout {
+  --reader-top-inset: clamp(27px, 4.3cqw, 52px);
+  --reader-outline-width: clamp(15rem, 23vw, 18rem);
+  --reader-scrollbar-lane: 14px;
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.reader-progress {
+  display: block;
+  flex: none;
+  appearance: none;
+  width: 100%;
+  height: 4px;
+  border-radius: 4px;
+  border: 0;
+  background: var(--elevated);
+}
+
+.reader-progress-strip { height: 2px; border-radius: 0; background: transparent; }
+.reader-progress::-webkit-progress-bar { border-radius: inherit; background: inherit; }
+.reader-progress::-webkit-progress-value { border-radius: inherit; background: var(--accent); }
+.reader-progress::-moz-progress-bar { border-radius: inherit; background: var(--accent); }
+
+.reader-outline-scrim {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  width: 100%;
+  border: 0;
+  background: rgb(18 35 61 / 26%);
+}
+
+.reader-outline {
+  position: absolute;
+  z-index: 2;
+  display: none;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: var(--text-control);
+}
+
+.reader-outline.is-open {
+  inset-block: 0;
+  inset-inline-end: 0;
+  display: flex;
+  width: min(19.375rem, 88%);
+  padding: 12px 16px max(16px, env(safe-area-inset-bottom));
+  border-inline-start: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: var(--shadow-soft);
+}
+
+@container markdown-reader (min-width: 54rem) {
+  .markdown-reader:not(.is-fullscreen) .reader-layout:has(> .reader-outline) > .reader-scroll {
+    padding-inline-end: calc(var(--reader-outline-width) + var(--reader-scrollbar-lane));
+  }
+
+  .markdown-reader:not(.is-fullscreen) .reader-outline {
+    inset-block: var(--reader-top-inset) auto;
+    inset-inline-end: var(--reader-scrollbar-lane);
+    display: flex;
+    width: var(--reader-outline-width);
+    max-height: calc(100% - var(--reader-top-inset) - 24px);
+    padding: 0 16px 0 12px;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .markdown-reader:not(.is-fullscreen) :is(.reader-outline-toggle, .reader-outline-scrim, .reader-outline-heading button) {
+    display: none;
+  }
+}
+
 .reader-outline-heading {
   display: flex;
   flex: none;
@@ -204,6 +286,27 @@
   background: var(--accent);
   content: '';
 }
+
+.reader-outline-footer {
+  display: grid;
+  flex: none;
+  justify-items: start;
+  gap: 8px;
+  margin-block-start: 6px;
+  padding-block-start: 12px;
+  border-block-start: 1px solid var(--border);
+}
+
+.reader-progress-label {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  font-size: var(--text-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.reader-outline-footer button { margin-inline-start: -8px; }
 
 .reader-markdown {
   font-family: var(--reader-font-family, var(--font-sans));
