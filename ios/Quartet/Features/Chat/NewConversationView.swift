@@ -948,7 +948,6 @@ struct MessagePresetHistorySheet: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dismiss) private var dismiss
-    @State private var pendingPreset: MessagePreset?
 
     private struct RefreshRequest: Equatable {
         let agentID: String
@@ -1047,19 +1046,6 @@ struct MessagePresetHistorySheet: View {
             }
             .background(QuartetTheme.canvas)
             .quartetNavigationTitle("预置消息与历史")
-            .alert(
-                "输入框已有内容",
-                isPresented: Binding(
-                    get: { pendingPreset != nil },
-                    set: { if !$0 { pendingPreset = nil } }
-                )
-            ) {
-                Button("追加") { applyPendingPreset(append: true) }
-                Button("替换") { applyPendingPreset(append: false) }
-                Button("关闭", role: .cancel) { pendingPreset = nil }
-            } message: {
-                Text("请选择替换当前草稿，或把预置消息追加到草稿末尾。")
-            }
         }
         .task(id: request) {
             guard let request else { return }
@@ -1097,28 +1083,18 @@ struct MessagePresetHistorySheet: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(preset.name?.isEmpty == false ? preset.name! : messagePreview(preset.content))
                 .accessibilityValue(source.title.localizedForApp)
-                .accessibilityHint(currentMessage.isEmpty ? "填入消息输入框" : "选择追加或替换当前输入内容")
+                .accessibilityHint(currentMessage.isEmpty ? "填入消息输入框" : "追加到当前输入内容")
                 .accessibilityIdentifier("message-preset-\(scope)-\(preset.id)")
             }
         }
     }
 
     private func selectPreset(_ preset: MessagePreset) {
-        if currentMessage.isEmpty {
-            applyPreset(preset, append: false)
-        } else {
-            pendingPreset = preset
-        }
+        applyPreset(preset)
     }
 
-    private func applyPendingPreset(append: Bool) {
-        guard let pendingPreset else { return }
-        self.pendingPreset = nil
-        applyPreset(pendingPreset, append: append)
-    }
-
-    private func applyPreset(_ preset: MessagePreset, append: Bool) {
-        let text = append && !currentMessage.isEmpty ? currentMessage + "\n\n" + preset.content : preset.content
+    private func applyPreset(_ preset: MessagePreset) {
+        let text = currentMessage.isEmpty ? preset.content : currentMessage + "\n\n" + preset.content
         onApplyPreset?(preset, text)
         currentMessage = text
         dismiss()

@@ -119,6 +119,7 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
   const [targetId, setTargetId] = useState('');
   const [reply, setReply] = useState<GroupMessage>();
   const [configurationChoices, setConfigurationChoices] = useState<ConfigurationChoices>();
+  const [replyConfigurationChoices, setReplyConfigurationChoices] = useState<{ replyId: string; modelId?: string; thoughtLevel?: string }>();
   const [agentPicker, setAgentPicker] = useState(false);
   const [composing, setComposing] = useState(false);
   const [error, setError] = useState('');
@@ -176,6 +177,11 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
     : provider;
   const quotaProviderType = quotaProvider?.type ?? reply?.aiProviderId;
   const replyConfiguration = aiProviderConfigurationLabels(quotaProvider, reply?.modelId, reply?.thoughtLevel);
+  const activeReplyChoices = reply && replyConfigurationChoices?.replyId === reply.id ? replyConfigurationChoices : undefined;
+  const replyModels = quotaProvider?.models?.availableModels ?? [];
+  const replyLevels = quotaProvider?.thoughtLevels?.availableThoughtLevels ?? [];
+  const replyModelId = activeReplyChoices?.modelId ?? (reply?.modelId || quotaProvider?.models?.currentModelId || quotaProvider?.model_id || '');
+  const replyThoughtLevel = activeReplyChoices?.thoughtLevel ?? (reply?.thoughtLevel || quotaProvider?.thoughtLevels?.currentThoughtLevelId || '');
 
   useLayoutEffect(() => {
     resetHistoryNavigation();
@@ -221,6 +227,7 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
   const resetTarget = useCallback(() => {
     resetHistoryNavigation();
     setReply(undefined);
+    setReplyConfigurationChoices(undefined);
     setTargetId('');
     setConfigurationChoices(undefined);
   }, [resetHistoryNavigation]);
@@ -276,8 +283,8 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
     applyComposerText(text);
   }
 
-  function applyPreset(preset: MessagePreset, mode: 'replace' | 'append') {
-    const text = mode === 'append' && draft ? draft + '\n\n' + preset.content : preset.content;
+  function applyPreset(preset: MessagePreset) {
+    const text = draft ? draft + '\n\n' + preset.content : preset.content;
     resetHistoryNavigation();
     applyComposerText(text);
     if (reply) return;
@@ -381,7 +388,9 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
         const endpoint = '/api/v1/job/' + encodeURIComponent(jobId) + '/message';
         const receipt = await requestJSON<{ clientMessageId?: string; messageState?: string }>(endpoint, post({
           messages: [{ ...message, id, timestamp }], clientMessageId: id, sessionId,
-          aiProviderType: create?.aiProviderType, modelId: create?.modelId, acpThoughtLevel: create?.acpThoughtLevel,
+          aiProviderType: create?.aiProviderType,
+          modelId: create?.modelId ?? (reply ? replyModelId || undefined : undefined),
+          acpThoughtLevel: create?.acpThoughtLevel ?? (reply ? replyThoughtLevel || undefined : undefined),
           bypassCommand: true,
         }));
         if (receipt.clientMessageId !== id || receipt.messageState === 'deleted') {
@@ -688,14 +697,18 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
                 {quotaProviderType && <span className="model-tag">
                   <span>{quotaProvider?.display_name || quotaProviderType}</span>
                 </span>}
-                {replyConfiguration.modelName && <span className="model-tag">
-                  <ConfigurationIcon kind="model" />
-                  <span>{replyConfiguration.modelName}</span>
-                </span>}
-                {replyConfiguration.thoughtLevelName && <span className="model-tag">
-                  <ConfigurationIcon kind="thought" />
-                  <span>{replyConfiguration.thoughtLevelName}</span>
-                </span>}
+                {replyModels.length ? <ModelPicker label={t('groupChat.model')} models={replyModels} value={replyModelId} disabled={sending}
+                  onChange={id => setReplyConfigurationChoices({ replyId: reply.id, modelId: id, thoughtLevel: replyThoughtLevel })} />
+                  : replyConfiguration.modelName && <span className="model-tag">
+                    <ConfigurationIcon kind="model" />
+                    <span>{replyConfiguration.modelName}</span>
+                  </span>}
+                {replyLevels.length ? <ThoughtLevelPicker label={t('groupChat.thoughtLevel')} levels={replyLevels} value={replyThoughtLevel}
+                  disabled={sending} onChange={id => setReplyConfigurationChoices({ replyId: reply.id, modelId: replyModelId, thoughtLevel: id })} />
+                  : replyConfiguration.thoughtLevelName && <span className="model-tag">
+                    <ConfigurationIcon kind="thought" />
+                    <span>{replyConfiguration.thoughtLevelName}</span>
+                  </span>}
               </div>}
               <div className="chat-input-actions">
                 {!reply && <button className="chat-btn upload-btn group-chat-at" type="button" disabled={sending}
@@ -706,7 +719,6 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
                   agentId={agentId}
                   disabled={sending}
                   isMobile={isMobile}
-                  currentInput={composer.text}
                   historyItems={historyItems}
                   onApplyPreset={applyPreset}
                   onApplyHistory={(item) => {

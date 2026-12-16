@@ -881,8 +881,6 @@ final class QuartetUITests: XCTestCase {
 
         app.buttons["new-task-message-history"].tap()
         app.buttons["总结进展"].tap()
-        XCTAssertTrue(app.buttons["追加"].waitForExistence(timeout: 2))
-        app.buttons["追加"].tap()
         XCTAssertEqual(
             app.textViews["new-conversation-message"].value as? String,
             "请检查当前Agent的改动并给出风险清单。\n\n请总结当前进展、遗留问题和下一步建议。"
@@ -890,14 +888,12 @@ final class QuartetUITests: XCTestCase {
 
         app.buttons["new-task-message-history"].tap()
         XCTAssertTrue(app.navigationBars["预置消息与历史"].waitForExistence(timeout: 2))
-        let replacementPreset = app.buttons["总结进展"]
-        XCTAssertTrue(replacementPreset.waitForExistence(timeout: 2))
-        replacementPreset.tap()
-        XCTAssertTrue(app.buttons["替换"].waitForExistence(timeout: 2))
-        app.buttons["替换"].tap()
+        let appendedPreset = app.buttons["总结进展"]
+        XCTAssertTrue(appendedPreset.waitForExistence(timeout: 2))
+        appendedPreset.tap()
         XCTAssertEqual(
             app.textViews["new-conversation-message"].value as? String,
-            "请总结当前进展、遗留问题和下一步建议。"
+            "请检查当前Agent的改动并给出风险清单。\n\n请总结当前进展、遗留问题和下一步建议。\n\n请总结当前进展、遗留问题和下一步建议。"
         )
     }
 

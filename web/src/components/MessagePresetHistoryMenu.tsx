@@ -10,9 +10,8 @@ interface Props {
   agentId?: string;
   disabled?: boolean;
   isMobile: boolean;
-  currentInput: string;
   historyItems: SentMessageHistoryItem[];
-  onApplyPreset: (preset: MessagePreset, mode: 'replace' | 'append') => void;
+  onApplyPreset: (preset: MessagePreset) => void;
   onApplyHistory: (item: SentMessageHistoryItem) => void;
 }
 
@@ -25,14 +24,12 @@ export function MessagePresetHistoryMenu({
   agentId,
   disabled = false,
   isMobile,
-  currentInput,
   historyItems,
   onApplyPreset,
   onApplyHistory,
 }: Props) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
-  const [pendingPreset, setPendingPreset] = useState<MessagePreset | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const presets = useMessagePresets(agentId, !disabled, open);
@@ -90,7 +87,7 @@ export function MessagePresetHistoryMenu({
     if (!open) return;
     const closeOnOutsideClick = (event: MouseEvent) => {
       const target = event.target as HTMLElement;
-      if (target.closest?.('.mobile-dropdown-overlay') || target.closest?.('.preset-apply-dialog')) return;
+      if (target.closest?.('.mobile-dropdown-overlay')) return;
       if (!rootRef.current?.contains(target)) setOpen(false);
     };
     document.addEventListener('mousedown', closeOnOutsideClick);
@@ -99,23 +96,11 @@ export function MessagePresetHistoryMenu({
 
   useEffect(() => {
     setOpen(false);
-    setPendingPreset(null);
   }, [agentId]);
 
   const selectPreset = (preset: MessagePreset) => {
     setOpen(false);
-    if (currentInput.length > 0) {
-      setPendingPreset(preset);
-      return;
-    }
-    onApplyPreset(preset, 'replace');
-  };
-
-  const applyPending = (mode: 'replace' | 'append') => {
-    if (!pendingPreset) return;
-    onApplyPreset(pendingPreset, mode);
-    setPendingPreset(null);
-    setOpen(false);
+    onApplyPreset(preset);
   };
 
   const renderPresetGroup = (title: string, items: MessagePreset[], scope: 'project' | 'global') => {
@@ -162,9 +147,5 @@ export function MessagePresetHistoryMenu({
       <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 8v5l3 2" /><circle cx="12" cy="12" r="9" /></svg>
     </button>
     {open && (isMobile ? createPortal(<div className="mobile-dropdown-overlay" onClick={() => setOpen(false)}><div className="mobile-dropdown-sheet" onClick={(event) => event.stopPropagation()}>{content}</div></div>, document.body) : content)}
-    {pendingPreset && createPortal(<div className="preset-apply-overlay" onClick={() => setPendingPreset(null)}><div className="preset-apply-dialog" role="dialog" aria-modal="true" aria-label={t('chat.applyPresetTitle')} onClick={(event) => event.stopPropagation()}>
-      <h3>{t('chat.applyPresetTitle')}</h3><p>{t('chat.applyPresetDescription')}</p>
-      <div className="preset-apply-actions"><button type="button" onClick={() => setPendingPreset(null)}>{t('common.cancel')}</button><button type="button" onClick={() => applyPending('append')}>{t('chat.appendPreset')}</button><button type="button" className="primary" onClick={() => applyPending('replace')}>{t('chat.replacePreset')}</button></div>
-    </div></div>, document.body)}
   </div>;
 }

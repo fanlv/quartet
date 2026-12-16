@@ -726,12 +726,11 @@ export function ChatInput({
               agentId={agentId}
               disabled={interactionDisabled}
               isMobile={isMobile}
-              currentInput={fileMention.text}
               historyItems={historyItems}
-              onApplyPreset={({ content }, mode) => {
+              onApplyPreset={({ content }) => {
                 setComposerDraft((current) => ({
                   ...current,
-                  text: mode === 'append' && current.text ? `${current.text}\n\n${content}` : content,
+                  text: current.text ? `${current.text}\n\n${content}` : content,
                 }));
                 fileMention.close();
                 closeSlash();

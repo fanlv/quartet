@@ -972,13 +972,12 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, agentWorkdir
                 agentId={agentId}
                 disabled={!jobEnable || isInitializing || !aiProvidersLoaded || applyingPresetConfiguration}
                 isMobile={isMobile}
-                currentInput={fileMention.text}
                 historyItems={historyItems}
-                onApplyPreset={(preset, mode) => {
+                onApplyPreset={(preset) => {
                   const { content } = preset;
                   setComposerDraft((current) => ({
                     ...current,
-                    text: mode === 'append' && current.text ? `${current.text}\n\n${content}` : content,
+                    text: current.text ? `${current.text}\n\n${content}` : content,
                   }));
                   fileMention.close();
                   closeSlash();

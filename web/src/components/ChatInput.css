@@ -1054,13 +1054,6 @@
 .chat-history-badge-project { color: #047857; background: #ecfdf5; border-color: #a7f3d0; }
 .chat-history-badge-global { color: var(--accent-hover); background: var(--accent-soft-surface); border-color: #b7dfc1; }
 .chat-history-error { margin: 4px; padding: 8px 10px; border-radius: 6px; background: #fef2f2; color: #b91c1c; font-size: var(--text-caption); white-space: pre-wrap; overflow-wrap: anywhere; }
-.preset-apply-overlay { position: fixed; inset: 0; z-index: 1800; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(0, 0, 0, .4); }
-.preset-apply-dialog { width: min(420px, calc(100vw - 32px)); padding: 20px; border-radius: 12px; background: var(--surface); box-shadow: 0 20px 60px rgba(0, 0, 0, .2); }
-.preset-apply-dialog h3 { margin: 0 0 8px; font-size: var(--text-reading); }
-.preset-apply-dialog p { margin: 0; color: #66746b; font-size: var(--text-control); line-height: 1.5; }
-.preset-apply-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
-.preset-apply-actions button { padding: 7px 13px; border: 1px solid #cdd9d0; border-radius: 7px; background: var(--surface); cursor: pointer; }
-.preset-apply-actions button.primary { color: #fff; border-color: var(--accent); background: var(--accent); }
 
 /* Mobile bottom-sheet variant: fill the sheet and allow multi-line previews. */
 .mobile-dropdown-sheet .chat-history-dropdown-mobile {
