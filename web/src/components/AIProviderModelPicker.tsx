@@ -28,7 +28,7 @@ interface PickerGroup {
   options: PickerOption[];
 }
 
-function PickerAIProviderIcon({ url, inMenu = false }: { url?: string; inMenu?: boolean }) {
+export function AIProviderIcon({ url, inMenu = false }: { url?: string; inMenu?: boolean }) {
   if (!url) return inMenu ? <span className="model-dropdown-icon-placeholder" aria-hidden="true" /> : null;
   const prefix = inMenu ? 'model-dropdown' : 'model-tag';
   return isImageUrl(url)
@@ -156,7 +156,7 @@ function ConfigurationPicker({ id, label, value, onChange, disabled, kind, group
         aria-pressed={active}
         onClick={() => { onChange(option.value); closeAndFocus(); }}
       >
-        {kind === 'aiProvider' && <PickerAIProviderIcon url={option.iconUrl} inMenu />}
+        {kind === 'aiProvider' && <AIProviderIcon url={option.iconUrl} inMenu />}
         <span className="model-dropdown-info">
           <span className="model-dropdown-name">{option.label}</span>
           {option.description && <span className="model-dropdown-provider">{option.description}</span>}
@@ -209,7 +209,7 @@ function ConfigurationPicker({ id, label, value, onChange, disabled, kind, group
           }
         }}
       >
-        {kind === 'aiProvider' ? <PickerAIProviderIcon url={selected?.iconUrl} /> : <ConfigurationIcon kind={kind} />}
+        {kind === 'aiProvider' ? <AIProviderIcon url={selected?.iconUrl} /> : <ConfigurationIcon kind={kind} />}
         <span id={valueId}>{displayValue}</span>
         <span className="dropdown-chevron" aria-hidden="true" />
       </button>

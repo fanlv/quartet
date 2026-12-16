@@ -20,7 +20,7 @@ import { findMessagePresetAIProvider, hasMessagePresetConfiguration, supportsMes
 import { appendLocalSentMessage, composerDraftFromHistory, readLocalSentMessages, type SentMessageHistoryItem } from '../utils/sentMessageHistory';
 import { findMainAgent } from '../utils/agent';
 import { AgentAvatar } from './AgentAvatar';
-import { AIProviderPicker, ModelPicker, ThoughtLevelPicker } from './AIProviderModelPicker';
+import { AIProviderIcon, AIProviderPicker, ModelPicker, ThoughtLevelPicker } from './AIProviderModelPicker';
 import { AIProviderUsageCard } from './AIProviderUsageCard';
 import { PendingAttachmentPreviews, UploadedFilePreviews, UploadedImagePreviews } from './AttachmentPreviews';
 import { ConfigurationIcon, SendIcon } from './ComposerIcons';
@@ -695,6 +695,7 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
               </div>}
               {reply && <div className="chat-input-options">
                 {quotaProviderType && <span className="model-tag">
+                  <AIProviderIcon url={quotaProvider?.icon_url} />
                   <span>{quotaProvider?.display_name || quotaProviderType}</span>
                 </span>}
                 {replyModels.length ? <ModelPicker label={t('groupChat.model')} models={replyModels} value={replyModelId} disabled={sending}
