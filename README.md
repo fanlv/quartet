@@ -318,8 +318,8 @@ environments.
 ### 1. Clone and configure local storage
 
 ```bash
-git clone https://github.com/fanlv/quartet.git
-cd quartet
+git clone https://github.com/fanlv/sophia.git
+cd sophia
 
 export LOCAL_MEMORY="$HOME/.quartet-memory"
 mkdir -p "$LOCAL_MEMORY"

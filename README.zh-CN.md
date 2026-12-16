@@ -255,8 +255,8 @@ Quartet 的内置目录目前支持以下 ACP CLI。「AI 提供商」页面可�
 ### 1. 克隆仓库并配置本地存储
 
 ```bash
-git clone https://github.com/fanlv/quartet.git
-cd quartet
+git clone https://github.com/fanlv/sophia.git
+cd sophia
 
 export LOCAL_MEMORY="$HOME/.quartet-memory"
 mkdir -p "$LOCAL_MEMORY"
