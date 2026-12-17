@@ -104,7 +104,6 @@ function AgentApp() {
   const [showSettings, setShowSettings] = useState(false);
   const [settingsInitialTab, setSettingsInitialTab] = useState<SettingsTab>('general');
   const [agentView, setAgentView] = useState(getAgentViewFromUrl);
-  const [graphAgentId, setGraphAgentId] = useState(getAgentIdFromUrl);
   const graphPageUrl = agentView === 'graph' ? window.location.href : undefined;
   const [agentInitializing, setAgentInitializing] = useState(true);
   const homeJobLookupRef = useRef<AbortController | null>(null);
@@ -210,7 +209,6 @@ function AgentApp() {
       if (!jobId || jobId !== currentJobId) resetInitialChat();
       setMissingJobNotice(null);
       setAgentView(nextView);
-      if (nextView === 'graph') setGraphAgentId(getAgentIdFromUrl());
       setCurrentJobId(jobId);
       setInitialSessionId(sid);
       setShowChat(nextView !== 'graph' && !!jobId);
@@ -872,7 +870,6 @@ function AgentApp() {
     // Statistics can also be opened from a conversation and return to it.
     const keepJob = (view ?? agentView) === 'stats' && showChat && !!currentJobId;
     updateUrlWithAgentView(view, { keepJob });
-    if (view === 'graph') setGraphAgentId(getAgentIdFromUrl());
     setAgentView(view);
     setMissingJobNotice(null);
     if (!view && !keepJob) {
@@ -1025,7 +1022,6 @@ function AgentApp() {
             {agentView === 'pushMessages' && <PushMessagesPage key={principal.user.id} refreshKey={homeRefreshKey} />}
             {agentView === 'graph' && (
               <GraphWorkflowPage
-                defaultAgentId={graphAgentId}
                 onDirtyChange={handleGraphDirtyChange}
                 onRunStarted={handleGraphRunStarted}
               />
@@ -1078,6 +1074,7 @@ function AgentApp() {
               agentWorkdir={currentAgent?.workdir}
               agentId={currentAgent?.id}
               agentTitle={currentAgent?.title}
+              agentAvatarUrl={currentAgent?.avatarUrl}
               onSelectAgent={handleOpenAgentHome}
               onSelectJob={handleSelectJob}
               onOpenAIProviderSettings={principal?.permissions.includes('ai-provider.manage') ? handleOpenAIProviderSettings : undefined}

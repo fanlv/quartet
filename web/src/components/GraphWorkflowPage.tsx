@@ -57,7 +57,6 @@ import { createEditorNode, filterNodeRemoveChanges, isNodeDeletable, markEditabl
 import { GraphCanvas, type GraphCanvasFocus } from './graph/GraphCanvas';
 import { GraphInspector, BUILTIN_VARS } from './graph/GraphInspector';
 import { GraphRunInspector } from './graph/GraphRunInspector';
-import { DirPicker } from './DirPicker';
 import { ConfirmDialog } from './ConfirmDialog';
 import { RefreshButton } from './RefreshButton';
 import { useAuthPrincipal } from '../auth';
@@ -65,7 +64,6 @@ import { fetchAgentList } from '../api/agents';
 import './GraphWorkflowPage.css';
 
 interface GraphWorkflowPageProps {
-  defaultAgentId?: string;
   onDirtyChange?: (dirty: boolean) => void;
   // Called after a run is started so the app can jump into the Chat page for the
   // bound Graph Job, mirroring the normal Graph run launch flow.
@@ -572,18 +570,13 @@ function upsertWorkflow(list: GraphWorkflowSummary[], workflow: GraphWorkflow | 
   return [summary, ...list];
 }
 
-export function GraphWorkflowPage({
-  defaultAgentId,
-  onDirtyChange,
-  onRunStarted,
-}: GraphWorkflowPageProps) {
+export function GraphWorkflowPage({ onDirtyChange, onRunStarted }: GraphWorkflowPageProps) {
   const { t } = useTranslation();
   const principal = useAuthPrincipal();
   const canReadWorkflows = principal?.permissions.includes('workflow.read') ?? false;
   const canWriteWorkflows = principal?.permissions.includes('workflow.write') ?? false;
   const canExecuteWorkflows = principal?.permissions.includes('workflow.execute') ?? false;
   const canExecuteJobs = principal?.permissions.includes('job.execute') ?? false;
-  const canReadFiles = principal?.permissions.includes('file.read') ?? false;
   const isMobile = useIsMobile();
   const [workflows, setWorkflows] = useState<GraphWorkflowSummary[]>([]);
   // Which library tab is active: 'user' = workflows authored in this UI,
@@ -678,12 +671,6 @@ export function GraphWorkflowPage({
 
   const [agents, setAgents] = useState<AgentSummary[]>([]);
   const [agentListError, setAgentListError] = useState('');
-  const [runAgentId, setRunAgentId] = useState('');
-  const [runDirectory, setRunDirectory] = useState('');
-  const [runDirectoryPickerOpen, setRunDirectoryPickerOpen] = useState(false);
-  const selectedAgentId = runAgentId || defaultAgentId;
-  const runAgent = selectedAgentId ? agents.find(agent => agent.id === selectedAgentId) : agents.find(agent => agent.isMain);
-  const launchDirectory = runDirectory || meta.workdir || runAgent?.workdir || '';
 
   // Secondary editor actions (validate/reset/delete/save-as) live in an
   // overflow menu on narrow screens; on desktop the wrapper is display:contents
@@ -967,8 +954,8 @@ export function GraphWorkflowPage({
   // (upstream outputs, loop iteration vars). Build from the current canvas so a
   // node moved into/out of a loop body updates its available variables.
   const inspectorConfig = useMemo<GraphConfig>(
-    () => flowToConfig(nodes, edges, { nodes: [], edges: [], ...meta, workdir: viewingRun ? meta.workdir : launchDirectory || undefined }),
-    [nodes, edges, meta, viewingRun, launchDirectory],
+    () => flowToConfig(nodes, edges, { nodes: [], edges: [], ...meta }),
+    [nodes, edges, meta],
   );
 
   // ---- Data loading ----
@@ -1230,7 +1217,6 @@ export function GraphWorkflowPage({
         setName(data.workflow.name);
         setDescription(data.workflow.description || '');
         const loaded = data.workflow.config;
-        setRunDirectory('');
         loadConfigIntoCanvas(loaded);
         // The JSON draft belongs to the document it was seeded from: drop it
         // when loading another workflow, or "Apply to canvas" would push the
@@ -1255,7 +1241,6 @@ export function GraphWorkflowPage({
   const startNew = useCallback(() => {
     workflowLoadSeqRef.current += 1;
     const config = cloneDefaultConfig(t);
-    setRunDirectory('');
     exitRunView();
     // The UI only ever creates 'user'-library workflows, so switch to that tab
     // — otherwise a new workflow saved while the 'cli' tab is active would be
@@ -1464,8 +1449,6 @@ export function GraphWorkflowPage({
         body: JSON.stringify({
           workflowId: selectedId || undefined,
           workflowUpdatedAt: selectedId ? workflowUpdatedAt : undefined,
-          agentId: selectedAgentId || runAgent?.id,
-          workdir: runDirectory || config.workdir || runAgent?.workdir || undefined,
           config,
         }),
       });
@@ -1483,7 +1466,7 @@ export function GraphWorkflowPage({
     } finally {
       setStartingRun(false);
     }
-  }, [canWriteWorkflows, dirty, onRunStarted, save, selectedId, selectedWorkflowUpdatedAt, startingRun, t, validate, selectedAgentId, runAgent, runDirectory]);
+  }, [canWriteWorkflows, dirty, onRunStarted, save, selectedId, selectedWorkflowUpdatedAt, startingRun, t, validate]);
 
   // ---- Run-time version editing (§4 运行配置与版本化编辑) ----
   // Enter an editable canvas seeded from the selected run's current effective
@@ -2321,30 +2304,6 @@ export function GraphWorkflowPage({
                     <GraphButtonIcon name="save" />
                     {selectedWorkflow ? t('graph.editor.save') : t('graph.editor.create')}
                   </button>}
-                  {canExecuteWorkflows && agents.length > 0 && (
-                    <select
-                      className="graph-launch-agent"
-                      data-testid="graph-launch-agent"
-                      aria-label={t('graph.launch.agent')}
-                      value={runAgentId || runAgent?.id || ''}
-                      onChange={(event) => {
-                        const nextId = event.target.value;
-                        setRunAgentId(nextId);
-                        setRunDirectory(agents.find(agent => agent.id === nextId)?.workdir || '');
-                      }}
-                      disabled={editingLocked}
-                    >
-                      <option value="" disabled>{t('graph.launch.agent')}</option>
-                      {agents.map(agent => <option key={agent.id} value={agent.id}>{agent.title || agent.id}</option>)}
-                    </select>
-                  )}
-                  {canExecuteWorkflows && canReadFiles && runAgent?.workdir && (
-                    <button type="button" className="graph-secondary-btn graph-launch-dir" data-testid="graph-launch-directory"
-                      onClick={() => setRunDirectoryPickerOpen(true)} disabled={editingLocked} title={launchDirectory}
-                      aria-label={t('graph.launch.directory')}>
-                      {launchDirectory}
-                    </button>
-                  )}
                   {canExecuteWorkflows && <button className="graph-run-btn" data-testid="graph-run" onClick={() => void startRun()} disabled={editingLocked || viewMode === 'json'} title={viewMode === 'json' ? t('graph.editor.applyJsonFirst') : undefined}>
                     <GraphButtonIcon name="play" />
                     {startingRun ? t('graph.editor.starting') : t('graph.editor.run')}
@@ -2485,19 +2444,6 @@ export function GraphWorkflowPage({
           )}
         </section>
       </main>
-
-      {runDirectoryPickerOpen && runAgent?.workdir && (
-        <DirPicker
-          initialPath={launchDirectory}
-          basePath={runAgent.workdir}
-          title={t('graph.launch.directory')}
-          onCancel={() => setRunDirectoryPickerOpen(false)}
-          onConfirm={(path) => {
-            setRunDirectory(path);
-            setRunDirectoryPickerOpen(false);
-          }}
-        />
-      )}
 
       {deleteTarget && (
         <ConfirmDialog

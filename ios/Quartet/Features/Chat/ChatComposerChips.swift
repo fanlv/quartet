@@ -589,6 +589,7 @@ struct ChatComposerAgentFooter: View {
     let workdir: String?
     var avatarUrl: String?
     var color: String? = nil
+    var isLoadingAgent = false
     var gitBranch = ""
     let dismissKeyboard: () -> Void
 
@@ -673,6 +674,7 @@ struct ChatComposerAgentFooter: View {
     private func agentFooterLine(path: String) -> some View {
         HStack(spacing: 6) {
             AgentAvatarView(name: name ?? "", url: avatarUrl, tint: QuartetTheme.agentTint(agentID ?? "", color: color), size: 20)
+                .opacity(isLoadingAgent ? 0 : 1)
             Text(name ?? "—")
                 .font(.chat(.detail, weight: .semibold))
                 .foregroundStyle(QuartetTheme.primaryText)

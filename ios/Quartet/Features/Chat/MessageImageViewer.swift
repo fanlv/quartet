@@ -2,40 +2,65 @@ import SwiftUI
 import UIKit
 
 struct AgentAvatarView: View {
+    private struct Request: Equatable {
+        let path: String
+        let namespace: String
+        let thumbnailSize: CGFloat
+    }
+
     @EnvironmentObject private var model: AppModel
     let name: String
     let url: String?
     let tint: Color
     let size: CGFloat
     var preview: UIImage?
-    @State private var loadedImage: UIImage?
-    @State private var loadedURL: String?
+    @State private var loaded: (request: Request, image: UIImage?)?
+
+    private var request: Request? {
+        guard preview == nil, let url, !url.isEmpty else { return nil }
+        // 聊天列表、输入栏和设置共用同一份缩略图。
+        return Request(path: url, namespace: model.agentAvatarCacheNamespace, thumbnailSize: max(size, 48))
+    }
 
     var body: some View {
-        Group {
-            if let image = preview ?? (loadedURL == url ? loadedImage : nil) {
+        let request = request
+        let result = loaded?.request == request ? loaded : nil
+        let image = preview ?? result?.image ?? request.flatMap {
+            ChatImageLoader.shared.cachedImage(path: $0.path, namespace: $0.namespace, maxPixelSize: $0.thumbnailSize)
+        }
+        return Group {
+            if let image {
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFill()
-            } else {
+            } else if request == nil || result != nil {
                 Text(name.trimmingCharacters(in: .whitespacesAndNewlines).first.map { String($0).uppercased() } ?? "A")
                     .font(.system(size: size * 0.43, weight: .semibold))
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(tint)
+            } else {
+                Color.clear
             }
         }
         .frame(width: size, height: size)
         .clipShape(Circle())
         .accessibilityHidden(true)
-        .task(id: url) {
-            guard let url, preview == nil, let client = try? model.apiClient() else { return }
-            let image = try? await ChatImageLoader.shared.image(path: url, namespace: model.serverAddress, maxPixelSize: size) {
-                try await client.fileData(path: url)
+        .task(id: request) {
+            guard let request, request.namespace == model.agentAvatarCacheNamespace else { return }
+            let image: UIImage?
+            do {
+                let client = try model.apiClient()
+                image = try await ChatImageLoader.shared.image(
+                    path: request.path, namespace: request.namespace, maxPixelSize: request.thumbnailSize
+                ) {
+                    try await client.fileData(path: request.path)
+                }
+            } catch {
+                image = nil
             }
             guard !Task.isCancelled else { return }
-            loadedURL = url
-            loadedImage = image
+            loaded = (request, image)
         }
     }
 }

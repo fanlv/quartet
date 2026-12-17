@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -869,13 +870,19 @@ func (s *serviceImpl) CreateRunJob(ctx context.Context, req *model.StartGraphRun
 			return existing, nil
 		}
 	}
-	_, cfg, err := s.resolveStartConfig(ctx, req)
+	workflow, cfg, err := s.resolveStartConfig(ctx, req)
 	if err != nil {
 		return nil, err
 	}
-	entry, workdir, err := resolveGraphRunAgent(req.AgentID, firstNonEmpty(req.Workdir, cfg.Workdir), agents)
+	if errs := validateConfig(&cfg); len(errs) > 0 {
+		return nil, &ValidationError{Errors: errs}
+	}
+	entry, workdir, err := resolveGraphRunAgent(cfg, agents)
 	if err != nil {
 		return nil, err
+	}
+	if workflow != nil && req.WorkflowUpdatedAt == nil {
+		req.WorkflowUpdatedAt = &workflow.UpdatedAt
 	}
 	j := model.NewJob(workdir, entry.Config.ID)
 	j.Agent = entry.Identity()
@@ -905,25 +912,30 @@ func isInvalidIDError(err error) bool {
 	return errors.Is(err, os.ErrInvalid) || errors.Is(err, os.ErrPermission)
 }
 
-func resolveGraphRunAgent(agentID, workdir string, agents *agent.Service) (agent.Entry, string, error) {
+func resolveGraphRunAgent(cfg model.GraphConfig, agents *agent.Service) (agent.Entry, string, error) {
 	if agents == nil {
 		return agent.Entry{}, "", fmt.Errorf("Agent service is required")
 	}
-	if strings.TrimSpace(agentID) == "" {
-		var err error
-		agentID, err = agents.MainAgentID()
-		if err != nil {
-			return agent.Entry{}, "", fmt.Errorf("%w: %v", ErrWorkflowBadRequest, err)
-		}
+	nodes := graphNodesInExecutionOrder(cfg)
+	index := slices.IndexFunc(nodes, func(node model.GraphNode) bool {
+		return node.Type == model.GraphNodeTypePrompt && node.Config.SessionStrategy != model.GraphSessionStrategyInherit
+	})
+	if index == -1 {
+		return agent.Entry{}, "", fmt.Errorf("%w: a Prompt node that opens a new session is required to start the workflow", ErrWorkflowBadRequest)
 	}
-	entry, err := agents.Get(strings.TrimSpace(agentID))
+	prompt := nodes[index]
+	agentID := strings.TrimSpace(prompt.Config.AgentID)
+	if agentID == "" {
+		return agent.Entry{}, "", fmt.Errorf("%w: Prompt node %q must select an Agent", ErrWorkflowBadRequest, firstNonEmpty(prompt.Title, prompt.ID))
+	}
+	entry, err := agents.Get(agentID)
 	if err != nil {
 		return agent.Entry{}, "", fmt.Errorf("%w: %v", ErrWorkflowBadRequest, err)
 	}
 	if entry.Directory.Workdir == "" {
 		return agent.Entry{}, "", fmt.Errorf("%w: Agent %q has no local working directory", ErrWorkflowBadRequest, entry.Config.Name)
 	}
-	workdir = firstNonEmpty(workdir, entry.Directory.Workdir)
+	workdir := firstNonEmpty(cfg.Workdir, entry.Directory.Workdir)
 	if err := agent.ValidateDirectory(workdir); err != nil {
 		return agent.Entry{}, "", fmt.Errorf("%w: %v", ErrWorkflowBadRequest, err)
 	}

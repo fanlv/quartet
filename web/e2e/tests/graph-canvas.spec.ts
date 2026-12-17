@@ -2,6 +2,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 
 import { expect, test, type APIRequestContext, type Page } from '../fixtures/test'
+import { graphFixtureProvider, withGraphPrompt } from '../fixtures/graph'
 import { e2eAuthHeaders } from '../fixtures/e2e-environment'
 
 // This suite closes out the "独立 React Flow 画布" module (feature doc tasks 18
@@ -10,12 +11,9 @@ import { e2eAuthHeaders } from '../fixtures/e2e-environment'
 //   Task 18 — create / save / run / error-locate closure.
 //   Task 19 — layout save-reopen + historical run replay stability.
 //
-// It drives the REAL backend (no QUARTET_E2E mode, no replay model). The graphs
-// used here are pure-Shell (start -> Shell(echo) -> end), which run to a
-// terminal `completed` status with NO model/ACP credentials — the harness seeds
-// none by default. Assertions check structural / state signals (run reaches a
-// terminal status, persisted layout round-trips, validation errors locate to a
-// node) rather than model text.
+// The tests drive the backend with Shell graphs and a deterministic Prompt
+// Agent for manual runs. They cover terminal status, persisted layout, and
+// validation error locations.
 
 const AUTH_HEADERS = e2eAuthHeaders()
 type GraphConfig = {
@@ -56,7 +54,7 @@ async function createGraphAgent(request: APIRequestContext, name: string): Promi
   await fs.mkdir(workdir, { recursive: true })
   const res = await request.post('/api/v1/agent/create', {
     headers: AUTH_HEADERS,
-    data: { title: `E2E Graph ${name}`, description: 'E2E graph agent', workdir },
+    data: { title: `E2E Graph ${name}`, description: 'E2E graph agent', workdir, defaultAIProvider: await graphFixtureProvider(request) },
   })
   expect(res.ok(), `agent create failed: ${res.status()} ${await res.text()}`).toBeTruthy()
   const created = await res.json()
@@ -85,7 +83,7 @@ function linearShellConfig(agent: GraphAgent): GraphConfig {
 }
 
 function fixedLoopShellConfig(agent: GraphAgent): GraphConfig {
-  return {
+  return withGraphPrompt({
     nodes: [
       { id: 'start', type: 'start', title: 'Start', layout: { x: 40, y: 160 } },
       { id: 'loop', type: 'loop', title: 'Two rounds', config: { loopMode: 'fixed', fixedCount: 2 }, layout: { x: 240, y: 80, width: 560, height: 320 } },
@@ -104,7 +102,7 @@ function fixedLoopShellConfig(agent: GraphAgent): GraphConfig {
     disabledVars: [],
     runConfig: { concurrencyLimit: 1 },
     workdir: agent.workdir,
-  }
+  }, agent.agentId)
 }
 
 async function openGraphCanvas(page: Page, request: APIRequestContext, name = 'canvas'): Promise<GraphAgent> {
@@ -178,8 +176,9 @@ test('graph canvas: create and save a workflow, then it appears in the library',
   await expect(page.locator('.graph-workflow-row-title', { hasText: unique })).toBeVisible()
 })
 
-test('graph canvas: run a pure-Shell workflow to completion', async ({ page, request }) => {
-  await openGraphCanvas(page, request, 'run')
+test('graph canvas: run a workflow with a Prompt Agent to completion', async ({ page, request }) => {
+  const agent = await openGraphCanvas(page, request, 'run')
+  await applyJsonConfig(page, withGraphPrompt(linearShellConfig(agent), agent.agentId))
   await page.getByTestId('graph-name-input').fill(`e2e-run-${Date.now()}`)
 
   // Capture the run id from the start response so we can poll the backend.
@@ -204,9 +203,8 @@ test('graph canvas: run a pure-Shell workflow to completion', async ({ page, req
   await page.getByTestId('graph-run-progress').click()
   await expect(page.getByTestId('graph-run-canvas')).toBeVisible({ timeout: 10_000 })
 
-  // The run reaches `completed`; a pure-Shell graph needs no credentials.
   const { status, progress } = await waitForRunStatus(request, jobId, ['completed', 'failed', 'timedOut'])
-  expect(status, 'pure-shell graph should complete').toBe('completed')
+  expect(status, 'graph with Prompt Agent should complete').toBe('completed')
   expect(progress, 'completed run should report progress').toBeTruthy()
   expect(progress!.completedCount).toBe(progress!.totalCount)
   expect(progress!.totalCount).toBeGreaterThan(0)
@@ -233,7 +231,7 @@ test('graph canvas: fixed Loop node executes every iteration and renders Graph s
 
   const { status, progress } = await waitForRunStatus(request, jobId, ['completed', 'failed', 'timedOut'])
   expect(status, 'fixed Graph Loop should complete').toBe('completed')
-  expect(progress).toMatchObject({ totalCount: 3, completedCount: 3 })
+  expect(progress).toMatchObject({ totalCount: 4, completedCount: 4 })
 
   const statusResp = await request.get(`/api/v1/job/${encodeURIComponent(jobId)}/graph-run`, { headers: AUTH_HEADERS })
   expect(statusResp.ok(), `loop run status failed: ${statusResp.status()} ${await statusResp.text()}`).toBeTruthy()
@@ -245,8 +243,8 @@ test('graph canvas: fixed Loop node executes every iteration and renders Graph s
 
   await expect(page.getByTestId('job-chat')).toHaveAttribute('data-job-mode', 'graph', { timeout: 10_000 })
   await expect(page.getByTestId('graph-run-progress')).toContainText('Completed', { timeout: 10_000 })
-  await expect(page.getByTestId('graph-run-progress')).toContainText('Session 2 / 2', { timeout: 10_000 })
-  await expect(page.getByTestId('graph-session-sidebar').getByTestId('graph-session-item')).toHaveCount(2)
+  await expect(page.getByTestId('graph-run-progress')).toContainText('Session 3 / 3', { timeout: 10_000 })
+  await expect(page.getByTestId('graph-session-sidebar').getByTestId('graph-session-item')).toHaveCount(3)
 })
 
 test('graph canvas: invalid config surfaces located errors and focuses the node', async ({ page, request }) => {
@@ -354,6 +352,7 @@ test('graph canvas: layout persists across save and reopen', async ({ page, requ
 
 test('graph canvas: historical run replays read-only via ?graphEditJob deep-link', async ({ page, request }) => {
   const agent = await openGraphCanvas(page, request, 'deeplink')
+  await applyJsonConfig(page, withGraphPrompt(linearShellConfig(agent), agent.agentId))
   await page.getByTestId('graph-name-input').fill(`e2e-replay-${Date.now()}`)
 
   const [startResp] = await Promise.all([
@@ -476,7 +475,7 @@ test('graph config management: dirty badge responds to config edits and reset re
 // A graph whose shell exits non-zero, so the run reaches `failed` — a resumable
 // (editable) terminal state, unlike a naturally `completed` run.
 function failingShellConfig(agent: GraphAgent): GraphConfig {
-  return {
+  return withGraphPrompt({
     nodes: [
       { id: 'start', type: 'start', title: 'Start', layout: { x: 80, y: 160 } },
       { id: 'shell', type: 'shell', title: 'Boom', config: { script: 'exit 1' }, layout: { x: 320, y: 160 } },
@@ -490,7 +489,7 @@ function failingShellConfig(agent: GraphAgent): GraphConfig {
     disabledVars: [],
     runConfig: { concurrencyLimit: 4 },
     workdir: agent.workdir,
-  }
+  }, agent.agentId)
 }
 
 test('graph run: edit a failed run in place and save a new version', async ({ page, request }) => {
@@ -585,7 +584,7 @@ test('graph run: version edit rejects changing a succeeded node config (backend 
   }
 
   await page.getByTestId('graph-view-json').click()
-  await page.getByTestId('graph-json-textarea').fill(JSON.stringify(cfg))
+  await page.getByTestId('graph-json-textarea').fill(JSON.stringify(withGraphPrompt(cfg, agent.agentId)))
   await page.getByTestId('graph-json-apply').click()
   await page.getByTestId('graph-name-input').fill(`e2e-frozen-${Date.now()}`)
 

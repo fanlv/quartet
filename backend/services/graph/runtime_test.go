@@ -97,9 +97,10 @@ func TestStartRunMissingWorkflowAndConfigIsBadRequest(t *testing.T) {
 	}
 }
 
-func TestCreateRunJobUsesSelectedAgentWithSavedDirectory(t *testing.T) {
+func TestCreateRunJobUsesFirstPromptAgentWithSavedDirectory(t *testing.T) {
 	uniqueMemoryRoot(t)
-	workflowWorkdir := filepath.Join(t.TempDir(), "workflow-workdir")
+	agentWorkdir := t.TempDir()
+	workflowWorkdir := filepath.Join(agentWorkdir, "workflow-workdir")
 	if err := os.MkdirAll(workflowWorkdir, 0755); err != nil {
 		t.Fatalf("mkdir workflow workdir failed: %v", err)
 	}
@@ -108,7 +109,8 @@ func TestCreateRunJobUsesSelectedAgentWithSavedDirectory(t *testing.T) {
 		t.Fatalf("Agent service failed: %v", err)
 	}
 	title := "Workflow Agent"
-	entry, err := agents.Create(model.AgentSettingsRequest{Title: &title, Workdir: &workflowWorkdir})
+	provider := "codex"
+	entry, err := agents.Create(model.AgentSettingsRequest{Title: &title, Workdir: &agentWorkdir, DefaultAIProvider: &provider})
 	if err != nil {
 		t.Fatalf("create Agent failed: %v", err)
 	}
@@ -120,25 +122,28 @@ func TestCreateRunJobUsesSelectedAgentWithSavedDirectory(t *testing.T) {
 	if err != nil {
 		t.Fatalf("graph service failed: %v", err)
 	}
+	svc.SetAgentService(agents)
 	created, err := svc.CreateWorkflow(context.Background(), &model.CreateGraphWorkflowRequest{
 		Name: "global workflow",
 		Config: model.GraphConfig{
 			Workdir: workflowWorkdir,
 			Nodes: []model.GraphNode{
 				node("s", model.GraphNodeTypeStart),
-				{ID: "sh", Type: model.GraphNodeTypeShell, Config: model.GraphNodeConfig{Script: "echo ok"}},
+				{ID: "second", Type: model.GraphNodeTypePrompt, Config: model.GraphNodeConfig{AIProviderType: provider}},
+				{ID: "first", Type: model.GraphNodeTypePrompt, Config: model.GraphNodeConfig{AgentID: entry.Config.ID}},
 				node("e", model.GraphNodeTypeEnd),
 			},
 			Edges: []model.GraphEdge{
-				edge("e1", "s", "sh"),
-				edge("e2", "sh", "e"),
+				edge("e1", "s", "first"),
+				edge("e2", "first", "second"),
+				edge("e3", "second", "e"),
 			},
 		},
 	})
 	if err != nil {
 		t.Fatalf("create workflow failed: %v", err)
 	}
-	req := &model.StartGraphRunRequest{WorkflowID: created.ID, AgentID: entry.Config.ID}
+	req := &model.StartGraphRunRequest{WorkflowID: created.ID, AgentID: "old-launch-agent"}
 	j, err := svc.CreateRunJob(context.Background(), req, jobs, agents)
 	if err != nil {
 		t.Fatalf("CreateRunJob failed: %v", err)

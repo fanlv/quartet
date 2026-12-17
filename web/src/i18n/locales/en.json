@@ -1752,10 +1752,6 @@
       "refresh": "Refresh",
       "openLibrary": "Open library"
     },
-    "launch": {
-      "agent": "Run Agent",
-      "directory": "Run directory"
-    },
     "sidebar": {
       "library": "Workflow Library",
       "tabUser": "User",

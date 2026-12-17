@@ -324,7 +324,7 @@ struct JobChatView<HomeActions: View>: View {
                     jobActions
                 }
             }
-            if let agent = chat.jobAgent {
+            if let agent = jobAgent {
                 HStack(spacing: 6) {
                     AgentAvatarView(name: agent.name, url: agent.avatarUrl, tint: QuartetTheme.agentTint(agent.id, color: agent.color), size: 24)
                     Text(agent.name).lineLimit(1)
@@ -953,13 +953,14 @@ struct JobChatView<HomeActions: View>: View {
                 }
                 .simultaneousGesture(TapGesture().onEnded { composerFocused = false })
 
-                if chat.jobAgent != nil || route.summary.agentId != nil || agentWorkdir != nil {
+                if jobAgent != nil || route.summary.agentId != nil || agentWorkdir != nil {
                     ChatComposerAgentFooter(
-                        agentID: chat.jobAgent?.id ?? route.summary.agentId,
+                        agentID: jobAgent?.id ?? route.summary.agentId,
                         name: agentName ?? route.summary.agentId,
                         workdir: agentWorkdir,
-                        avatarUrl: chat.jobAgent?.avatarUrl,
-                        color: chat.jobAgent?.color,
+                        avatarUrl: jobAgent?.avatarUrl,
+                        color: jobAgent?.color,
+                        isLoadingAgent: chat.loading && jobAgent == nil,
                         gitBranch: gitBranch,
                         dismissKeyboard: { composerFocused = false }
                     )
@@ -1297,8 +1298,12 @@ struct JobChatView<HomeActions: View>: View {
         }
     }
 
+    private var jobAgent: JobAgentIdentity? {
+        chat.jobAgent ?? (initialDetail?.id == route.summary.id ? initialDetail?.agent : nil)
+    }
+
     private var agentName: String? {
-        chat.jobAgent?.name ?? appModel.agents.first(where: { $0.id == route.summary.agentId })?.displayName
+        jobAgent?.name ?? appModel.agents.first(where: { $0.id == route.summary.agentId })?.displayName
     }
 
     private var agentWorkdir: String? {

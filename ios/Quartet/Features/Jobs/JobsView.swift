@@ -157,6 +157,8 @@ struct JobsView: View {
                             agentID: agent.id,
                             name: agent.displayName,
                             workdir: agent.workdir,
+                            avatarUrl: agent.avatarUrl,
+                            color: agent.color,
                             dismissKeyboard: quartetDismissKeyboard
                         )
                     }

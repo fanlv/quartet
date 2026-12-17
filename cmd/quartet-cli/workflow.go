@@ -238,12 +238,11 @@ func cmdValidate(args []string) error {
 // cmdRun launches a graph run for a saved workflow. Running is read-only with
 // respect to the workflow itself (it creates a new job), so the CLI-managed library
 // boundary does not apply: both user and AI Provider workflows may be launched.
-// The backend selects the current main Agent when --agent is omitted.
+// The backend takes the Agent from the first Prompt that opens a session.
 func cmdRun(args []string) error {
 	fs := flag.NewFlagSet("run", flag.ContinueOnError)
-	agentID := fs.String("agent", "", "Agent ID for this run (default: main Agent)")
-	workdir := fs.String("workdir", "", "working directory override (default: saved workflow directory or Agent directory)")
-	fs.Usage = usageFor("workflow", fs, "run <workflowId> [--agent <id>] [--workdir <dir>]",
+	workdir := fs.String("workdir", "", "working directory within the Prompt Agent's directory (default: workflow or Agent directory)")
+	fs.Usage = usageFor("workflow", fs, "run <workflowId> [--workdir <dir>]",
 		"Start a graph run of a saved workflow. Prints the new runId/jobId as JSON.")
 	id, err := parseIDAndFlags(fs, args, "workflowId")
 	if err != nil {
@@ -252,7 +251,6 @@ func cmdRun(args []string) error {
 
 	resp, err := newClient().startGraphRun(context.Background(), &model.StartGraphRunRequest{
 		WorkflowID: id,
-		AgentID:    strings.TrimSpace(*agentID),
 		Workdir:    strings.TrimSpace(*workdir),
 	})
 	if err != nil {

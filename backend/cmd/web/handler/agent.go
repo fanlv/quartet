@@ -199,7 +199,9 @@ func (h *Handler) AgentAvatar(_ context.Context, c *app.RequestContext) {
 		httputil.MapError(c, err, agentErrorMappings)
 		return
 	}
-	c.Header("Cache-Control", "private, max-age=3600")
+	// The asset digest in the URL changes whenever the image bytes change.
+	c.Header("Cache-Control", "private, max-age=31536000, immutable")
+	c.Response.Header.Add("Vary", "Cookie")
 	c.Header("X-Content-Type-Options", "nosniff")
 	c.Data(http.StatusOK, contentType, data)
 }

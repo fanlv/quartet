@@ -5,6 +5,7 @@ import { devices, type Locator } from '@playwright/test'
 import type { AgentSummary } from '../../src/types/agent'
 import { expect, test, type APIRequestContext, type Page } from '../fixtures/test'
 import { e2eAIProviderType, e2eFrontendURL, installE2EAuthCookie } from '../fixtures/e2e-environment'
+import { graphFixtureProvider, withGraphPrompt } from '../fixtures/graph'
 
 const terminalAPI = '/api/v1/terminal'
 const openTerminal = /^(Open terminal|打开终端)$/
@@ -14,12 +15,12 @@ const closeTerminal = /^(Close|关闭)$/
 // These tests share the administrator's terminal limit in the isolated backend.
 test.describe.configure({ mode: 'default' })
 
-async function agent(request: APIRequestContext) {
+async function agent(request: APIRequestContext, defaultAIProvider?: string) {
   const runDir = process.env.QUARTET_E2E_RUN_DIR
   if (!runDir) throw new Error('The isolated E2E backend is required')
   const workdir = await fs.realpath(await fs.mkdtemp(path.join(runDir, 'terminal-agent-')))
   const response = await request.post('/api/v1/agent/create', {
-    data: { title: path.basename(workdir), workdir },
+    data: { title: path.basename(workdir), workdir, defaultAIProvider },
   })
   expect(response.status(), await response.text()).toBe(200)
   const { id } = await response.json()
@@ -177,13 +178,11 @@ test('Terminal opens directly from the mobile agent and task toolbars', async ({
 
 test('Terminal stays connected while its Graph task completes', async ({ page, request }) => {
   test.skip(process.platform === 'win32', 'The Graph fixture uses a POSIX shell.')
-  const owner = await agent(request)
+  const owner = await agent(request, await graphFixtureProvider(request))
   const marker = 'terminal-' + randomUUID().slice(0, 8)
   const response = await request.post('/api/v1/graph/run/start', {
     data: {
-      agentId: owner.agentId,
-      workdir: owner.workdir,
-      config: {
+      config: withGraphPrompt({
         name: 'Graph terminal E2E',
         nodes: [
           { id: 'start', type: 'start' },
@@ -197,7 +196,7 @@ test('Terminal stays connected while its Graph task completes', async ({ page, r
           { id: 'first', sourceNodeId: 'start', targetNodeId: 'shell' },
           { id: 'second', sourceNodeId: 'shell', targetNodeId: 'end' },
         ],
-      },
+      }, owner.agentId),
     },
   })
   expect(response.status(), await response.text()).toBe(200)

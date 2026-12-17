@@ -99,8 +99,10 @@ release.
 
 ## Graph Workflows
 
-Graph Workflows define visual, reusable processes in a global library. Select
-an Agent and working directory for a manual run, or set them in a schedule.
+Graph Workflows define visual, reusable processes in a global library. For a manual run,
+the first Prompt that opens a session in graph order must select an Agent. That Agent
+owns the task and supplies its default directory. A workflow may set a directory under
+that Agent's root. Schedules can specify their own execution environment.
 
 ### Compose multi-provider processes
 
@@ -155,10 +157,9 @@ surviving issue list to another AI Provider for adversarial verification, and th
 uses the inherited session to fix confirmed problems. Nested loops repeat the
 review and repair cycle so the result can converge over multiple passes.
 
-The demo is a portable graph config. Before running it, select an Agent and
-working directory, adjust the `Code`, `Doc`, `MultiWorker`, `AIProviderCheck`, and `Notice` variables,
-and update the AI Provider and model settings to match the ACP AI Providers available on
-your machine. You can also validate and add it to the CLI-managed workflow library with:
+The demo is a portable graph config. Before running it, select Agents for the nodes
+that open sessions and adjust the `Code`, `Doc`, `MultiWorker`, `AIProviderCheck`, and
+`Notice` variables. These commands validate the config and add it to the CLI-managed library.
 
 ```bash
 quartet-cli workflow validate --config-file docs/demo/review-demo.json
@@ -233,7 +234,7 @@ shared set of Agents, jobs, and sessions.
 - **Presets and history** - reuse message presets scoped to the current
   Agent, presets shared across all Agents, and recently sent messages.
 - **Graph workflows** - launch a saved workflow after reviewing and overriding
-  the Agent, working directory, global run limits, initial variables, and per-node Prompt,
+  global run limits, initial variables, and per-node Prompt,
   Shell, Clarify, and If/Else settings. The run view shows progress, the
   execution trace, per-node AI Provider sessions and shell output, and supports stop,
   stop after the current step, cancel a pending stop, resume, and completing a

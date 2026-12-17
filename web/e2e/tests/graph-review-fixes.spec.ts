@@ -3,12 +3,12 @@ import path from 'node:path'
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 
 import { expect, test, type APIRequestContext, type Page } from '../fixtures/test'
+import { graphFixtureProvider, withGraphPrompt } from '../fixtures/graph'
 import { e2eAuthHeaders, e2ePassword, e2eUsername, findAvailableLoopbackPort } from '../fixtures/e2e-environment'
 
 // This suite verifies the code-review fixes (docs feature task "代码评审修复
-// 2026-06-24"). Like graph-canvas.spec.ts it drives the REAL backend with
-// pure-Shell graphs (no model credentials needed) and asserts structural /
-// state signals through both the UI and the backend API.
+// 2026-06-24"). Like graph-canvas.spec.ts it drives the backend with Shell
+// graphs and a deterministic Prompt Agent for manual runs.
 //
 // Covered review items:
 //   #1 JSON view disables global actions (Validate/Save/Run) + switch-back guard
@@ -34,7 +34,7 @@ import { e2eAuthHeaders, e2ePassword, e2eUsername, findAvailableLoopbackPort } f
 //   #23 corrupted run.json surfaces as a load error, not graph run not found
 //   #24 workflow saves discard legacy Agent bindings and preserve working directories
 //   #25 embedded GraphRun preserves loop nesting, cascades delete, and refreshes condition vars
-//   #26 workflowId-only run/start uses the main Agent
+//   #26 workflowId-only run/start uses the Prompt Agent
 //   #27 delete confirmation is guarded while DELETE is in flight
 //   #28 graph form controls expose reliable accessible names
 //   #29 workflow list dates include the year for older workflows
@@ -60,9 +60,9 @@ import { e2eAuthHeaders, e2ePassword, e2eUsername, findAvailableLoopbackPort } f
 //   #49 schedule modal shows full save / trigger errors
 //   #50 new unsaved workflow shows Draft, not Saved
 //   #51 main canvas can add/delete extra start/end while preserving the last controls
-//   #52 mounted Graph page updates its launch Agent and keeps the global library
+//   #52 mounted Graph page keeps the global library when the URL agent changes
 //   #53 run/start without workflowId and config returns 400 without creating a Job
-//   #54 selecting a run Agent keeps the open workflow in update/delete mode
+//   #54 editing a Prompt Agent keeps the open workflow in update/delete mode
 //   #55 graph-run control action reason is honored
 //   #56 dirty run stops when its pre-run save detects a workflow version conflict
 //   #57 validate/save in-flight locks editing controls
@@ -243,7 +243,7 @@ async function createGraphAgent(request: APIRequestContext, name: string): Promi
   await fs.mkdir(workdir, { recursive: true })
   const res = await request.post('/api/v1/agent/create', {
     headers: AUTH_HEADERS,
-    data: { title: `E2E GraphFix ${name}`, description: 'E2E graph review-fix agent', workdir },
+    data: { title: `E2E GraphFix ${name}`, description: 'E2E graph review-fix agent', workdir, defaultAIProvider: await graphFixtureProvider(request) },
   })
   expect(res.ok(), `agent create failed: ${res.status()} ${await res.text()}`).toBeTruthy()
   const created = await res.json()
@@ -252,7 +252,7 @@ async function createGraphAgent(request: APIRequestContext, name: string): Promi
 }
 
 function linearShellConfig(agent: GraphAgent): GraphConfig {
-  return {
+  return withGraphPrompt({
     nodes: [
       { id: 'start', type: 'start', title: 'Start', layout: { x: 80, y: 160 } },
       { id: 'shell', type: 'shell', title: 'Echo', config: { script: 'echo graph-e2e-ok' }, layout: { x: 320, y: 160 } },
@@ -266,7 +266,7 @@ function linearShellConfig(agent: GraphAgent): GraphConfig {
     disabledVars: [],
     runConfig: { concurrencyLimit: 4 },
     workdir: agent.workdir,
-  }
+  }, agent.agentId)
 }
 
 // A graph with one if-else whose condition is statically false (flag != "yes"),
@@ -274,7 +274,7 @@ function linearShellConfig(agent: GraphAgent): GraphConfig {
 // pure-Shell so the run reaches `completed`. Used to assert edge run-state in
 // replay: the YES edge must render as pruned.
 function branchingShellConfig(agent: GraphAgent): GraphConfig {
-  return {
+  return withGraphPrompt({
     nodes: [
       { id: 'start', type: 'start', title: 'Start', layout: { x: 40, y: 200 } },
       { id: 'gate', type: 'ifElse', title: 'Gate', config: { condition: '{{flag}} == "yes"' }, layout: { x: 240, y: 200 } },
@@ -293,11 +293,11 @@ function branchingShellConfig(agent: GraphAgent): GraphConfig {
     disabledVars: [],
     runConfig: { concurrencyLimit: 4 },
     workdir: agent.workdir,
-  }
+  }, agent.agentId)
 }
 
 function sleepingShellConfig(agent: GraphAgent): GraphConfig {
-  return {
+  return withGraphPrompt({
     nodes: [
       { id: 'start', type: 'start', title: 'Start', layout: { x: 80, y: 160 } },
       { id: 'slow', type: 'shell', title: 'Slow', config: { script: 'sleep 2\necho graph-e2e-slow-done' }, layout: { x: 320, y: 160 } },
@@ -311,11 +311,11 @@ function sleepingShellConfig(agent: GraphAgent): GraphConfig {
     disabledVars: [],
     runConfig: { concurrencyLimit: 1 },
     workdir: agent.workdir,
-  }
+  }, agent.agentId)
 }
 
 function loopShellConfig(agent: GraphAgent): GraphConfig {
-  return {
+  return withGraphPrompt({
     nodes: [
       { id: 'start', type: 'start', title: 'Start', layout: { x: 40, y: 160 } },
       { id: 'boom', type: 'shell', title: 'Boom', config: { script: 'exit 1' }, layout: { x: 220, y: 160 } },
@@ -336,11 +336,11 @@ function loopShellConfig(agent: GraphAgent): GraphConfig {
     disabledVars: [],
     runConfig: { concurrencyLimit: 1 },
     workdir: agent.workdir,
-  }
+  }, agent.agentId)
 }
 
 function failingShellConfig(agent: GraphAgent): GraphConfig {
-  return {
+  return withGraphPrompt({
     nodes: [
       { id: 'start', type: 'start', title: 'Start', layout: { x: 80, y: 160 } },
       { id: 'boom', type: 'shell', title: 'Boom', config: { script: 'exit 1' }, layout: { x: 320, y: 160 } },
@@ -354,11 +354,11 @@ function failingShellConfig(agent: GraphAgent): GraphConfig {
     disabledVars: [],
     runConfig: { concurrencyLimit: 1 },
     workdir: agent.workdir,
-  }
+  }, agent.agentId)
 }
 
 function frozenTitleConfig(agent: GraphAgent): GraphConfig {
-  return {
+  return withGraphPrompt({
     nodes: [
       { id: 'start', type: 'start', title: 'Start', layout: { x: 80, y: 160 } },
       { id: 'done', type: 'shell', title: 'Frozen Title Before', config: { script: 'echo done' }, layout: { x: 300, y: 160 } },
@@ -374,7 +374,7 @@ function frozenTitleConfig(agent: GraphAgent): GraphConfig {
     disabledVars: [],
     runConfig: { concurrencyLimit: 1 },
     workdir: agent.workdir,
-  }
+  }, agent.agentId)
 }
 
 async function dataTransferForNode(page: Page, type: string) {
@@ -580,6 +580,7 @@ test('graph review #39: JSON draft dirty guard covers Back, New, and selecting a
 
 test('graph review #2: Run disables during launch and creates exactly one Graph Job', async ({ page, request }) => {
   const agent = await openGraphCanvas(page, request, 'run-guard')
+  await applyJsonConfig(page, linearShellConfig(agent))
   await page.getByTestId('graph-name-input').fill(`e2e-run-guard-${Date.now()}`)
 
   let startCalls = 0
@@ -1043,13 +1044,13 @@ test('graph review #46: workflow list is global across launch Agents', async ({ 
   await page.addInitScript(() => {
     localStorage.setItem('quartet-language', 'en')
   })
-  // Changing the launch Agent leaves the entire workflow library visible.
+  // The home Agent in the URL leaves the entire workflow library visible.
   await page.goto(`/?agentId=${agentA.agentId}&view=graph`)
   await expect(page.getByTestId(`graph-workflow-row-${wfA.id}`)).toBeVisible({ timeout: 10_000 })
   await expect(page.getByTestId(`graph-workflow-row-${wfB.id}`)).toBeVisible()
 })
 
-test('graph review #54: changing the run Agent keeps the global workflow editable', async ({ page, request }) => {
+test('graph review #54: changing the Prompt Agent keeps the global workflow editable', async ({ page, request }) => {
   const agentA = await createGraphAgent(request, 'cross-agent-save-a')
   const agentB = await createGraphAgent(request, 'cross-agent-save-b')
 
@@ -1057,11 +1058,12 @@ test('graph review #54: changing the run Agent keeps the global workflow editabl
     localStorage.setItem('quartet-language', 'en')
   })
   await page.goto(`/?agentId=${agentA.agentId}&view=graph`)
-  await expect(page.getByTestId('graph-launch-agent')).toBeVisible({ timeout: 10_000 })
+  await expect(page.getByTestId('graph-name-input')).toBeVisible({ timeout: 10_000 })
 
   await applyJsonConfig(page, linearShellConfig(agentA))
   await page.getByTestId('graph-name-input').fill(`e2e-cross-agent-save-${Date.now()}`)
-  await page.getByTestId('graph-launch-agent').selectOption(agentB.agentId)
+  await page.getByTestId('graph-node-fixture-prompt').click()
+  await page.getByLabel('Agent', { exact: true }).selectOption(agentB.agentId)
 
   await page.getByTestId('graph-save').click()
   await expect(page.getByTestId('graph-message')).toContainText('Workflow created.', { timeout: 10_000 })
@@ -1069,13 +1071,16 @@ test('graph review #54: changing the run Agent keeps the global workflow editabl
   await expect(page.getByTestId('graph-save')).not.toContainText('Create')
   await expect(page.getByRole('button', { name: /^Delete$/ })).toBeVisible()
 
-  // The launch selection does not belong to the workflow record.
+  // The Agent is saved on the Prompt node.
   const list = await request.get('/api/v1/graph/workflow/list', { headers: AUTH_HEADERS })
   expect(list.ok()).toBeTruthy()
   const listBody = await list.json()
   const savedSummary = (listBody.workflows ?? []).find((wf: { name?: string }) => wf.name?.startsWith('e2e-cross-agent-save-'))
   expect(savedSummary, 'workflow not found in global list').toBeTruthy()
-  expect(savedSummary).not.toHaveProperty('agentId')
+  const detail = await request.get(`/api/v1/graph/workflow/${savedSummary.id}`, { headers: AUTH_HEADERS })
+  expect(detail.ok(), await detail.text()).toBeTruthy()
+  const savedPrompt = (await detail.json()).workflow.config.nodes.find((node: { type: string }) => node.type === 'prompt')
+  expect(savedPrompt.config.agentId).toBe(agentB.agentId)
   expect(savedSummary).not.toHaveProperty('agentId')
 
   await page.getByTestId('graph-name-input').fill(`e2e-cross-agent-save-updated-${Date.now()}`)
@@ -1089,16 +1094,16 @@ test('graph review #54: changing the run Agent keeps the global workflow editabl
 test('graph review #47: run/start Agent and directory request errors return 400 without creating a Job', async ({ request }) => {
   const agent = await createGraphAgent(request, 'run-start-bad-request')
   const before = await countGraphJobs(request, agent.agentId)
+  const config = linearShellConfig(agent)
+  const prompt = config.nodes.find(node => node.type === 'prompt')!
+  prompt.config = { aiProviderType: 'codex' }
 
   const missingAgent = await request.post('/api/v1/graph/run/start', {
     headers: { ...AUTH_HEADERS, 'Content-Type': 'application/json' },
-    data: {
-      agentId: `agent-missing-${Date.now()}`,
-      config: { ...linearShellConfig(agent)},
-    },
+    data: { agentId: agent.agentId, config },
   })
   expect(missingAgent.status(), `expected missing Agent 400, got ${missingAgent.status()}: ${await missingAgent.text()}`).toBe(400)
-  expect((await missingAgent.json()).msg).toContain('Agent')
+  expect((await missingAgent.json()).msg).toContain('Fixture Prompt" must select an Agent')
 
   const invalidWorkdir = await request.post('/api/v1/graph/run/start', {
     headers: { ...AUTH_HEADERS, 'Content-Type': 'application/json' },
@@ -1217,7 +1222,7 @@ test('graph review #51: canvas manages multiple main start/end nodes without del
   await expect(page.locator('[data-testid^="graph-node-end-"]')).toHaveCount(2)
 })
 
-test('graph review #52: a mounted Graph page updates its launch Agent and keeps the global workflow list', async ({ page, request }) => {
+test('graph review #52: a mounted Graph page keeps the global library when the URL Agent changes', async ({ page, request }) => {
   const agentA = await createGraphAgent(request, 'mounted-switch-a')
   const agentB = await createGraphAgent(request, 'mounted-switch-b')
   const workflowA = await createWorkflow(request, agentA, `e2e-mounted-switch-a-${Date.now()}`)
@@ -1239,7 +1244,8 @@ test('graph review #52: a mounted Graph page updates its launch Agent and keeps 
 
   await expect(page.getByTestId(`graph-workflow-row-${workflowB.id}`)).toBeVisible({ timeout: 10_000 })
   await expect(page.getByTestId(`graph-workflow-row-${workflowA.id}`)).toBeVisible()
-  await expect(page.getByTestId('graph-launch-agent')).toHaveValue(agentB.agentId)
+  await expect(page.getByTestId('graph-launch-agent')).toHaveCount(0)
+  await expect(page.getByTestId('graph-launch-directory')).toHaveCount(0)
 })
 
 // ---------------------------------------------------------------------------
@@ -2026,17 +2032,16 @@ test('graph review #25: embedded editor handles loop nesting, deletion cascade, 
 })
 
 // ---------------------------------------------------------------------------
-// #26 — an unassigned launch uses the main Agent
+// #26 — the Prompt Agent supplies the run ownership and default directory
 // ---------------------------------------------------------------------------
 
-test('graph review #26: workflowId-only run/start uses the main Agent', async ({ request }) => {
-  const response = await request.get('/api/v1/agent/list', { headers: AUTH_HEADERS })
-  expect(response.ok(), await response.text()).toBeTruthy()
-  const main = (await response.json()).agents.find((agent: { isMain: boolean }) => agent.isMain)
-  expect(main).toBeTruthy()
-  const agent = { agentId: main.id, workdir: main.workdir }
-  const workflow = await createWorkflow(request, agent, 'e2e-workflow-main-' + Date.now())
-  const before = await countGraphJobs(request, main.id)
+test('graph review #26: workflowId-only run/start uses the Prompt Agent', async ({ request }) => {
+  const agent = await createGraphAgent(request, 'workflow-prompt-agent')
+  const workflow = await createWorkflow(request, agent, 'e2e-workflow-prompt-' + Date.now(), {
+    ...linearShellConfig(agent),
+    workdir: undefined,
+  })
+  const before = await countGraphJobs(request, agent.agentId)
 
   const start = await request.post('/api/v1/graph/run/start', {
     headers: { ...AUTH_HEADERS, 'Content-Type': 'application/json' },
@@ -2052,15 +2057,14 @@ test('graph review #26: workflowId-only run/start uses the main Agent', async ({
     baseSnapshot?: { config?: GraphConfig }
   }
   expect(run.workflowId).toBe(workflow.id)
-  expect(run.agentId).toBe(main.id)
-  expect(run).not.toHaveProperty('agentId')
+  expect(run.agentId).toBe(agent.agentId)
   const effectiveConfig =
     run.versions?.find((version) => version.version === run.currentVersion)?.config ??
     run.baseSnapshot?.config
-  expect(effectiveConfig?.workdir).toBe(main.workdir)
+  expect(effectiveConfig?.workdir).toBe(agent.workdir)
 
   await waitForRunStatus(request, run.jobId, ['completed', 'failed', 'timedOut'])
-  expect(await countGraphJobs(request, main.id)).toBe(before + 1)
+  expect(await countGraphJobs(request, agent.agentId)).toBe(before + 1)
 })
 
 // ---------------------------------------------------------------------------

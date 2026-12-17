@@ -2079,6 +2079,10 @@ final class AppModel: ObservableObject {
         try makeClient()
     }
 
+    var agentAvatarCacheNamespace: String {
+        "\(resolvedServerAddress ?? serverAddress)|\(credentialCacheNamespace)"
+    }
+
     func groupChat(before: String? = nil, revision: String? = nil) async throws -> GroupChatPage {
 #if DEBUG
         if seedsGroupChatUITestTimeline {

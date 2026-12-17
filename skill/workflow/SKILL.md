@@ -17,7 +17,7 @@ metadata:
 |---|---|
 | `workflow` | workflow 的增删改查、校验、**手动运行**（`run`） |
 | `schedule` | cron 定时任务的增删改查、启停、立即触发 |
-| `agent` | 查看可用 Agent、主 Agent 和本机工作目录（用于节点和 run --agent） |
+| `agent` | 查看可用 Agent 和本机工作目录，用于配置节点 |
 | `job` | 只读查看 job 列表/详情、停止运行中的 job |
 | `aiProvider` | 只读列出已安装的 ACP AI 提供商及其模型 |
 | `wechat` | `send` 主动推送微信消息；`accounts` 列出已登录账号（发现 --user ID） |
@@ -118,9 +118,9 @@ cat config.json | qwf validate
 ### run — 手动运行一次（任意库，不修改 workflow）
 
 ```bash
-qwf run <workflowId> [--agent <agentId>] [--workdir <dir>]
+qwf run <workflowId> [--workdir <dir>]
 ```
-启动 graph run 时创建一个新的 graph job 并开始执行。用户库和 CLI 库的流程都可运行。`--agent` 缺省使用后端的主 Agent。`--workdir` 缺省优先使用流程中保存的目录，其次使用 Agent 的本机目录。运行目录须位于所选 Agent 的目录内。
+启动时按图的拓扑顺序取第一个新建会话的 Prompt。并列节点按配置中的顺序处理。该 Prompt 必须配置 Agent，运行归到这个 Agent 名下。`--workdir` 缺省优先使用流程中保存的目录，其次使用该 Agent 的本机目录。运行目录须位于该 Agent 的目录内。
 stdout 打印 `{"runId","jobId","workflowId","status"}`；之后用 `quartet-cli job get <jobId>` 查状态、`quartet-cli job stop <jobId>` 停止。
 
 ---
@@ -494,4 +494,4 @@ quartet-cli ai-provider list [--json]       # 已安装的 ACP AI 提供商及�
 - `PR` / `Doc` / `Code`：被 review 的 PR 地址、技术文档目录、代码目录。
 - `Notice` / `Info`：给 AI 提供商的额外提示位（常放 `disabledVars` 里默认关闭）。
 
-> 先在 `references/code-review-demo.json` 中填入实际的 Agent ID，再调整 `PR`、`Doc` 和 `Code`。用 `qwf validate --config-file references/code-review-demo.json` 校验后，可用 `qwf create --name "代码 Review" --config-file references/code-review-demo.json` 创建。运行时可指定工作目录所属的 Agent。
+> 先在 `references/code-review-demo.json` 中填入实际的 Agent ID，再调整 `PR`、`Doc` 和 `Code`。用 `qwf validate --config-file references/code-review-demo.json` 校验后，可用 `qwf create --name "代码 Review" --config-file references/code-review-demo.json` 创建。

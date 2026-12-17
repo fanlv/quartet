@@ -7,8 +7,6 @@ private func workflowLibraryLabel(_ source: String?) -> String {
 private struct GraphRunIntentPayload: Equatable {
     let workflowID: String
     let workflowUpdatedAt: String
-    let agentID: String
-    let workdir: String
     let config: GraphConfig
 }
 
@@ -28,15 +26,11 @@ struct GraphWorkflowLaunchView: View {
     @State private var config: GraphConfig?
     @State private var savedConfig: GraphConfig?
     @State private var agents: [AgentSummary] = []
-    @State private var agentID = ""
-    @State private var runDirectory = ""
     @State private var loading = true
     @State private var loadingWorkflow = false
     @State private var starting = false
     @State private var startIntent: GraphRunIntent?
     @State private var showsWorkflowPicker = false
-    @State private var showsAgentPicker = false
-    @State private var showsRunDirectoryPicker = false
     @State private var showsGlobalEditor = false
     @State private var editingNodeID: String?
     @State private var localError: PresentedError?
@@ -45,22 +39,8 @@ struct GraphWorkflowLaunchView: View {
         workflows.first { $0.id == selectedWorkflowID }
     }
 
-    private var selectedAgent: AgentSummary? {
-        if agentID.isEmpty { return agents.first(where: \.isMainAgent) }
-        return agents.first { $0.id == agentID }
-    }
-
-    private var effectiveWorkdir: String? {
-        guard let selectedAgent, !selectedAgent.workdir.isEmpty else { return nil }
-        if !runDirectory.isEmpty { return runDirectory }
-        if let configured = config?.workdir?.trimmingCharacters(in: .whitespacesAndNewlines), !configured.isEmpty {
-            return configured
-        }
-        return selectedAgent.workdir
-    }
-
     private var cannotStart: Bool {
-        starting || loadingWorkflow || workflow?.id != selectedWorkflowID || config == nil || effectiveWorkdir == nil
+        starting || loadingWorkflow || workflow?.id != selectedWorkflowID || config == nil
     }
 
     private var canPersistWorkflowChanges: Bool {
@@ -86,7 +66,6 @@ struct GraphWorkflowLaunchView: View {
                         .frame(maxWidth: .infinity, alignment: .center)
                         .padding(.vertical, 32)
                     } else if workflow != nil, let config {
-                        launchSection
                         globalSection(config: config)
                         nodeSection(config: config)
                     }
@@ -119,42 +98,11 @@ struct GraphWorkflowLaunchView: View {
             .presentationDetents([.medium, .large])
             .quartetSheetStyle()
         }
-        .sheet(isPresented: $showsAgentPicker) {
-            QuartetChoiceSheet(
-                title: "选择运行 Agent",
-                choices: agents.map { QuartetChoice(id: $0.id, title: $0.displayName) },
-                selection: Binding(
-                    get: { selectedAgent?.id ?? "" },
-                    set: { id in
-                        agentID = id
-                        runDirectory = agents.first { $0.id == id }?.workdir ?? ""
-                    }
-                ),
-                accessibilityPrefix: "graph-launch-agent"
-            )
-            .presentationDetents([.medium, .large])
-            .quartetSheetStyle()
-        }
-        .sheet(isPresented: $showsRunDirectoryPicker) {
-            if let selectedAgent {
-                DirectoryPathPickerView(
-                    variableName: "workdir",
-                    rootDirectory: selectedAgent.workdir,
-                    initialPath: effectiveWorkdir ?? selectedAgent.workdir,
-                    allowsFileSelection: false,
-                    navigationTitle: "运行目录",
-                    rootLabel: "Agent 工作目录",
-                    accessibilityIdentifierPrefix: "graph-launch-directory"
-                ) { runDirectory = $0 }
-                    .presentationDetents([.large])
-                    .quartetSheetStyle()
-            }
-        }
         .sheet(isPresented: $showsGlobalEditor) {
             if let binding = configBinding {
                 GraphGlobalConfigurationView(
                     config: binding,
-                    directoryRoot: effectiveWorkdir
+                    directoryRoot: variablePickerRoot(for: binding.wrappedValue)
                 )
                     .quartetSheetStyle()
             }
@@ -254,58 +202,6 @@ struct GraphWorkflowLaunchView: View {
             .accessibilityIdentifier("graph-workflow-picker")
         }
     }
-
-
-    private var launchSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Button { showsAgentPicker = true } label: {
-                HStack(spacing: 12) {
-                    configurationIcon("person.crop.circle")
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("运行 Agent")
-                            .font(.quartet(.detail, weight: .medium))
-                            .foregroundStyle(QuartetTheme.secondaryText)
-                        Text(selectedAgent?.displayName ?? "未选择 Agent".localizedForApp)
-                            .font(.quartet(.control, weight: .semibold))
-                            .foregroundStyle(QuartetTheme.primaryText)
-                            .lineLimit(1)
-                    }
-                    Spacer(minLength: 8)
-                    Image(systemName: "chevron.right")
-                        .font(.quartet(.detail, weight: .bold))
-                        .foregroundStyle(QuartetTheme.secondaryText)
-                }
-                .padding(.horizontal, 14)
-                .frame(minHeight: 56)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .disabled(starting)
-            .background(QuartetTheme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(QuartetTheme.divider))
-            .accessibilityIdentifier("graph-launch-agent-picker")
-
-            if let effectiveWorkdir {
-                Button { showsRunDirectoryPicker = true } label: {
-                    Label(effectiveWorkdir, systemImage: "folder")
-                        .font(.quartet(.detail))
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .frame(minHeight: 44, alignment: .leading)
-                }
-                .buttonStyle(.plain)
-                .disabled(starting || !appModel.can("file.read"))
-                .accessibilityLabel("运行目录")
-                .accessibilityValue(effectiveWorkdir)
-                .accessibilityIdentifier("graph-launch-directory-picker")
-            } else if selectedAgent != nil {
-                Label("未设置本机目录", systemImage: "exclamationmark.triangle.fill")
-                    .font(.quartet(.detail))
-                    .foregroundStyle(QuartetTheme.failed)
-            }
-        }
-    }
-
     private func globalSection(config: GraphConfig) -> some View {
         Button { showsGlobalEditor = true } label: {
             HStack(spacing: 12) {
@@ -407,20 +303,12 @@ struct GraphWorkflowLaunchView: View {
 
     private var actionBar: some View {
         VStack(spacing: 4) {
-            HStack(spacing: 8) {
-                contextPill(
-                    selectedAgent?.displayName ?? "未选择 Agent".localizedForApp,
-                    icon: "person.crop.circle",
-                    accessibilityLabel: "运行 Agent",
-                    identifier: "graph-summary-agent"
-                ) { showsAgentPicker = true }
-                contextPill(
-                    selectedSummary?.name ?? "未选择工作流".localizedForApp,
-                    icon: "point.3.connected.trianglepath.dotted",
-                    accessibilityLabel: "Workflow，当前为\(selectedSummary?.name ?? "未选择")",
-                    identifier: "graph-summary-workflow"
-                ) { showsWorkflowPicker = true }
-            }
+            contextPill(
+                selectedSummary?.name ?? "未选择工作流".localizedForApp,
+                icon: "point.3.connected.trianglepath.dotted",
+                accessibilityLabel: "Workflow，当前为\(selectedSummary?.name ?? "未选择")",
+                identifier: "graph-summary-workflow"
+            ) { showsWorkflowPicker = true }
 
             Button { Task { await start() } } label: {
                 HStack(spacing: 10) {
@@ -521,7 +409,6 @@ struct GraphWorkflowLaunchView: View {
             workflow = loaded
             config = snapshot
             savedConfig = snapshot
-            runDirectory = ""
             editingNodeID = nil
             showsGlobalEditor = false
         } catch is CancellationError {
@@ -536,25 +423,20 @@ struct GraphWorkflowLaunchView: View {
     }
 
     private func start() async {
-        guard !starting, let workflow, let config, let selectedAgent, let effectiveWorkdir else { return }
+        guard !cannotStart, let workflow, let config else { return }
         starting = true
         defer { starting = false }
 
         do {
-            var validationConfig = config
-            validationConfig.workdir = effectiveWorkdir
-            let validation = try await appModel.apiClient().validateGraphWorkflow(config: validationConfig)
+            let validation = try await appModel.apiClient().validateGraphWorkflow(config: config)
             guard validation.valid else {
                 throw validationError(validation.errors ?? [])
             }
             let savedWorkflow = try await saveWorkflowIfNeeded(workflow: workflow, config: config)
-            var executionConfig = editableConfig(for: savedWorkflow)
-            executionConfig.workdir = effectiveWorkdir
+            let executionConfig = editableConfig(for: savedWorkflow)
             let payload = GraphRunIntentPayload(
                 workflowID: savedWorkflow.id,
                 workflowUpdatedAt: savedWorkflow.updatedAt,
-                agentID: selectedAgent.id,
-                workdir: effectiveWorkdir,
                 config: executionConfig
             )
             if startIntent?.payload != payload {
@@ -565,8 +447,6 @@ struct GraphWorkflowLaunchView: View {
                 workflowId: savedWorkflow.id,
                 workflowUpdatedAt: savedWorkflow.updatedAt,
                 clientMessageId: startIntent.id,
-                agentId: selectedAgent.id,
-                workdir: effectiveWorkdir,
                 config: executionConfig
             ))
             self.startIntent = nil
@@ -578,8 +458,8 @@ struct GraphWorkflowLaunchView: View {
                 modelId: nil,
                 status: run.status,
                 mode: "graph",
-                agentId: run.agentId ?? selectedAgent.id,
-                workdir: effectiveWorkdir,
+                agentId: run.agentId,
+                workdir: run.effectiveConfig?.workdir,
                 createdAt: now,
                 updatedAt: now,
                 pinnedAt: nil,
@@ -626,6 +506,37 @@ struct GraphWorkflowLaunchView: View {
         variables["Doc"] = variables["Doc"] ?? ""
         snapshot.variables = variables
         return snapshot
+    }
+
+    private func variablePickerRoot(for config: GraphConfig) -> String? {
+        if let configured = config.workdir?.trimmingCharacters(in: .whitespacesAndNewlines), !configured.isEmpty {
+            return configured
+        }
+        guard let agentID = firstSessionPrompt(in: config)?.config?.agentId else { return nil }
+        return agents.first { $0.id == agentID }?.workdir
+    }
+
+    // Visit each scope in topological order, using node order for ties.
+    private func firstSessionPrompt(in config: GraphConfig, parentID: String = "") -> GraphNode? {
+        var remaining = config.nodes.filter { ($0.parentId ?? "") == parentID }
+        let scopeIDs = Set(remaining.map(\.id))
+        let inputs = Dictionary(grouping: config.edges.filter {
+            scopeIDs.contains($0.sourceNodeId) && scopeIDs.contains($0.targetNodeId)
+        }, by: \.targetNodeId)
+        var visited = Set<String>()
+        while let index = remaining.firstIndex(where: { node in
+            (inputs[node.id] ?? []).allSatisfy { visited.contains($0.sourceNodeId) }
+        }) {
+            let node = remaining.remove(at: index)
+            if node.type == "prompt", node.config?.sessionStrategy != "inherit" {
+                return node
+            }
+            if node.type == "loop", let prompt = firstSessionPrompt(in: config, parentID: node.id) {
+                return prompt
+            }
+            visited.insert(node.id)
+        }
+        return nil
     }
 
     private func validationError(_ errors: [GraphValidationError]) -> APIError {

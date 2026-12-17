@@ -372,11 +372,13 @@ final class ChatViewModel: ObservableObject {
         historyPageInfoBySession = [:]
         hasMoreEarlierMessages = false
         historyWindowEstablished = false
+        if changesJob || self.client?.baseURL != client.baseURL {
+            jobAgent = nil
+        }
         self.client = client
         jobID = route.summary.id
         isGraph = route.summary.mode == "graph"
         isGroupChat = false
-        jobAgent = nil
         jobWorkdir = route.summary.workdir
         sessionWorkdir = nil
         title = route.summary.displayTitle
@@ -404,6 +406,7 @@ final class ChatViewModel: ObservableObject {
             }
             guard generation == streamGeneration, !Task.isCancelled else { return }
             isGroupChat = detail.groupChat
+            jobAgent = detail.agent
             serverClock.update(detail.serverTime)
             if !isGraph {
                 do {
@@ -413,7 +416,6 @@ final class ChatViewModel: ObservableObject {
                 }
             }
             applyAuthoritativeTitle(detail.title)
-            jobAgent = detail.agent
             jobWorkdir = detail.workdir
             status = detail.status
             applyInteractiveAccumulatedDuration(detail.totalTurnDurationMs)

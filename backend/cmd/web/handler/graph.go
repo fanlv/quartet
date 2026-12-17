@@ -209,6 +209,10 @@ func (h *Handler) StartGraphRun(ctx context.Context, c *app.RequestContext) {
 	if freshJob {
 		j, err := h.graphService.CreateRunJob(ctx, &req, h.jobService, h.agents)
 		if err != nil {
+			if verrs, ok := validationErrors(err); ok {
+				c.JSON(http.StatusBadRequest, model.GraphRunResponse{Errors: verrs})
+				return
+			}
 			httputil.MapError(c, err, []httputil.ErrorMapping{
 				{Err: job.ErrClientMessageIDConflict, Status: http.StatusConflict},
 				{Err: graphsvc.ErrWorkflowNotFound, Status: http.StatusNotFound},

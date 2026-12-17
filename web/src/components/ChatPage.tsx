@@ -50,6 +50,7 @@ interface ChatPageProps {
   agentWorkdir?: string;
   agentId?: string;
   agentTitle?: string;
+  agentAvatarUrl?: string;
   // Switch the current agent from the home page (clicking the Agent
   // tag or picking from the filter dropdown). The page itself doesn't build a
   // new Job — it just updates the URL + currentAgent state via the parent.
@@ -125,7 +126,7 @@ async function migrateStoredAIProviderReferences(agentId?: string): Promise<void
   }
 }
 
-export function ChatPage({ onStartChat, isInitializing, refreshKey, agentWorkdir, agentId, agentTitle, onSelectAgent, onSelectJob, onOpenSettings, onOpenAIProviderSettings, onOpenStats, onOpenGraph, onOpenTimers, onOpenPushMessages }: ChatPageProps) {
+export function ChatPage({ onStartChat, isInitializing, refreshKey, agentWorkdir, agentId, agentTitle, agentAvatarUrl, onSelectAgent, onSelectJob, onOpenSettings, onOpenAIProviderSettings, onOpenStats, onOpenGraph, onOpenTimers, onOpenPushMessages }: ChatPageProps) {
   const principal = useAuthPrincipal();
   const canReadJobs = principal?.permissions.includes('job.read') ?? false;
   const canExecuteJobs = principal?.permissions.includes('job.execute') ?? false;
@@ -230,7 +231,7 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, agentWorkdir
         const idx = prev.findIndex((w) => w.id === ws.id);
         if (idx < 0) return [...prev, ws];
         const next = prev.slice();
-        next[idx] = { ...next[idx], ...ws };
+        next[idx] = ws;
         return next;
       });
     };
@@ -270,6 +271,7 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, agentWorkdir
   }, [wsSwitchOpen]);
   const canSwitchAgentInFooter = !!(onSelectAgent && allAgents.length > 0);
   const activeAgent = allAgents.find((item) => item.id === agentId);
+  const avatarUrl = activeAgent ? activeAgent.avatarUrl : agentAvatarUrl;
   const missingAgentDir = !!activeAgent && !activeAgent.workdir;
   // Current git branch of the home compose workdir, shown in the agent tag.
   const gitBranch = useGitBranch(workdir, canReadFiles);
@@ -1032,7 +1034,7 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, agentWorkdir
                   aria-hidden
                 />
               )}
-              <AgentAvatar name={agentTitle || agentId || ''} avatarUrl={activeAgent?.avatarUrl} color={agentColor(agentId)} size={20} />
+              <AgentAvatar name={agentTitle || agentId || ''} avatarUrl={avatarUrl} color={agentColor(agentId)} size={20} />
               <span className="workdir-label">{agentTitle || agentId || '—'}</span>
               <span className="workdir-path-branch">
                 <code

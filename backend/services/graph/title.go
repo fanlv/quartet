@@ -62,7 +62,7 @@ func BuildTitleInput(cfg model.GraphConfig) TitleInput {
 		disabled[k] = struct{}{}
 	}
 
-	nodes := titleOrderedNodes(cfg)
+	nodes := graphNodesInExecutionOrder(cfg)
 
 	var (
 		promptLines []string
@@ -223,10 +223,10 @@ func truncateRunes(text string, max int) string {
 	return strings.TrimRight(out, " \t\n") + " …（已截断）"
 }
 
-// titleOrderedNodes 把配置里的节点排成执行顺序：每个作用域（主图 + 每个循环体）
+// graphNodesInExecutionOrder 把配置里的节点排成执行顺序：每个作用域（主图 + 每个循环体）
 // 内做拓扑排序，循环体节点紧跟在它的循环节点之后。存在环或数据异常时退化为配置
 // 顺序，保证所有节点都会出现且函数不会漏节点。
-func titleOrderedNodes(cfg model.GraphConfig) []model.GraphNode {
+func graphNodesInExecutionOrder(cfg model.GraphConfig) []model.GraphNode {
 	byScope := make(map[string][]model.GraphNode, 2)
 	order := make(map[string]int, len(cfg.Nodes))
 	for i, n := range cfg.Nodes {

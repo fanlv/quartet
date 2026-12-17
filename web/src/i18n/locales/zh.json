@@ -1718,10 +1718,6 @@
       "refresh": "刷新",
       "openLibrary": "打开工作流库"
     },
-    "launch": {
-      "agent": "运行 Agent",
-      "directory": "运行目录"
-    },
     "sidebar": {
       "library": "工作流库",
       "tabUser": "用户库",

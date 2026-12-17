@@ -2691,8 +2691,6 @@ struct StartGraphRunRequest: Encodable, Sendable {
     let workflowId: String
     let workflowUpdatedAt: String
     let clientMessageId: String
-    let agentId: String
-    let workdir: String
     let config: GraphConfig
 }
 

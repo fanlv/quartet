@@ -485,31 +485,7 @@
   }
 
   /* The view toggle shares the actions row instead of taking a full row. */
-  .graph-launch-agent {
-  min-height: 34px;
-  max-width: 10rem;
-  padding: 0 8px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--surface);
-  color: var(--fg);
-  font-size: var(--text-control);
-}
-
-.graph-launch-dir {
-  display: block;
-  max-width: 10rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-@media (max-width: 640px) {
-  .graph-launch-agent, .graph-launch-dir { min-height: 44px; max-width: 34vw; }
-  .graph-launch-agent { font-size: 16px; }
-}
-
-.graph-view-toggle {
+  .graph-view-toggle {
     flex: 0 0 auto;
   }
 
