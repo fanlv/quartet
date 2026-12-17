@@ -5,6 +5,7 @@ import { useJobChat, type JobSnapshotIdentity } from '../hooks/useJobChat';
 import { useTaskList } from '../hooks/useTaskList';
 import { MessageList, type MessageListHandle, type TimelineViewState } from './MessageList';
 import { TimelineBackToBottom } from './TimelineBackToBottom';
+import { ChatLoadingSkeleton } from './LoadingSkeleton';
 import { ChatInput } from './ChatInput';
 import { GraphSessionSidebar } from './GraphSessionSidebar';
 import { StepOutline } from './StepOutline';
@@ -1330,12 +1331,7 @@ export function JobChat(props: JobChatProps) {
       {isLoadingHistory && !initialUserMessage && (
         <div className="chatbot-body">
           <div className="chatbot-main">
-            <div className="jobchat-loading">
-              <svg className="jobchat-loading-spinner" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-                <path d="M21 12a9 9 0 11-6.219-8.56" />
-              </svg>
-              <span className="jobchat-loading-text">Loading…</span>
-            </div>
+            <ChatLoadingSkeleton label={t('groupChat.loading')} />
           </div>
         </div>
       )}
@@ -1375,9 +1371,7 @@ export function JobChat(props: JobChatProps) {
               <button type="button" onClick={retryGraphSessionLoad}>{t('common.retry')}</button>
             </div>
           ) : isGraph && activeSessionId && !loadedSessionIds.has(activeSessionId) ? (
-            <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100%', color: '#888' }}>
-              {t('chat.loadingSessionMessages')}
-            </div>
+            <ChatLoadingSkeleton label={t('chat.loadingSessionMessages')} />
           ) : (
           <MessageList
             messages={messages}

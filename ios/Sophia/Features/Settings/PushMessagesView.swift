@@ -226,6 +226,7 @@ struct PushMessagesView: View {
 
 private struct PushMessageDetailView: View {
     @ObservedObject var archive: PushArchive
+    @EnvironmentObject private var model: AppModel
     @Environment(\.colorScheme) private var colorScheme
     @AppStorage("quartet.pushReaderPreferences") private var preferencesData = Data()
     let id: String
@@ -237,6 +238,9 @@ private struct PushMessageDetailView: View {
     @State private var readingPosition = PushMessageReadingPosition()
     @State private var fullScreenPosition: PushMessageReadingPosition?
     @State private var showsSource = false
+    @State private var shareStatus: (context: ShareContext, token: String?)?
+    @State private var isSharing = false
+    @State private var copiedShareLink = false
 
     private var preferences: Binding<PushReaderPreferences> {
         Binding {
@@ -261,9 +265,21 @@ private struct PushMessageDetailView: View {
         let revision: Int
     }
 
+    private struct ShareContext: Equatable {
+        let account: PushArchiveAccount
+        let createdAt: Int64
+    }
+
+    private var shareContext: ShareContext? {
+        guard archive.canSync, model.can("file.share"), let account = archive.account,
+              let createdAt = archive.snapshot?.messages[id]?.createdAt else { return nil }
+        return ShareContext(account: account, createdAt: createdAt)
+    }
+
     var body: some View {
         let request = Request(account: archive.account, createdAt: archive.snapshot?.messages[id]?.createdAt,
                               body: archive.snapshot?.bodies[id], canSync: archive.canSync, revision: revision)
+        let shareContext = self.shareContext
         Group {
             if let account = request.account, let result, result.request.account == account,
                case .success(let message) = result.value, message.createdAt == request.createdAt {
@@ -293,7 +309,12 @@ private struct PushMessageDetailView: View {
                     .font(.sophia(.detail))
                     .foregroundStyle(SophiaTheme.secondaryText)
             } else {
-                AIProviderSettingsLoadingView(title: "正在加载推送消息…")
+                let options = preferences.wrappedValue
+                let appearance = options.appearance.resolved(colorScheme)
+                PushMessageSkeleton(title: "正在加载推送消息…", preferences: options, palette: appearance.palette)
+                    .toolbarBackground(appearance.palette.background, for: .navigationBar)
+                    .toolbarBackground(.visible, for: .navigationBar)
+                    .toolbarColorScheme(appearance.colorScheme, for: .navigationBar)
             }
         }
         .background(SophiaTheme.canvas)
@@ -319,6 +340,27 @@ private struct PushMessageDetailView: View {
                 guard !Task.isCancelled else { return }
                 result = (request, .failure(error))
             }
+        }
+        .task(id: shareContext) {
+            shareStatus = nil
+            copiedShareLink = false
+            guard let shareContext else { return }
+            do {
+                let token = try await archive.messageShare(id: id, createdAt: shareContext.createdAt,
+                                                           account: shareContext.account, action: .lookup)
+                guard !Task.isCancelled, self.shareContext == shareContext else { return }
+                shareStatus = (shareContext, token)
+            } catch is CancellationError {
+                return
+            } catch {
+                guard !Task.isCancelled, self.shareContext == shareContext else { return }
+                shareStatus = (shareContext, nil)
+                presentShareError(error)
+            }
+        }
+        .task(id: copiedShareLink) {
+            guard copiedShareLink else { return }
+            if (try? await Task.sleep(for: .seconds(2))) != nil { copiedShareLink = false }
         }
     }
 
@@ -348,6 +390,9 @@ private struct PushMessageDetailView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 HStack(spacing: 0) {
+                    if let shareContext {
+                        shareMenu(shareContext, palette: palette)
+                    }
                     PushReaderSettingsButton(preferences: preferences, palette: palette)
                     readerAction(showsSource ? "eye" : "chevron.left.forwardslash.chevron.right",
                                  label: showsSource ? "返回阅读" : "查看原文",
@@ -363,6 +408,75 @@ private struct PushMessageDetailView: View {
                 }
             }
             .sharedBackgroundVisibility(.hidden)
+        }
+    }
+
+    private func shareMenu(_ context: ShareContext, palette: PushReaderPalette) -> some View {
+        let token = shareStatus?.context == context ? shareStatus?.token : nil
+        return Menu {
+            Button {
+                Task { await changeShare(in: context, action: .create, existingToken: token) }
+            } label: {
+                Label(LocalizedStringKey(token == nil ? "分享" : "复制分享链接"),
+                      systemImage: token == nil ? "square.and.arrow.up" : "link")
+            }
+            .accessibilityIdentifier("push-message-copy-share-link")
+            if token != nil {
+                Button(role: .destructive) {
+                    Task { await changeShare(in: context, action: .revoke) }
+                } label: {
+                    Label("取消分享", systemImage: "xmark")
+                }
+                .accessibilityIdentifier("push-message-stop-sharing")
+            }
+        } label: {
+            Image(systemName: copiedShareLink ? "checkmark" : "square.and.arrow.up")
+                .font(.sophia(.control, weight: .semibold))
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(palette.link)
+        .disabled(isSharing || shareStatus?.context != context)
+        .accessibilityLabel(LocalizedStringKey(isSharing ? "正在生成分享链接" : copiedShareLink ? "分享链接已复制" : "分享"))
+        .accessibilityIdentifier("push-message-share")
+    }
+
+    private func changeShare(in context: ShareContext, action: PushMessageShareAction, existingToken: String? = nil) async {
+        guard shareContext == context, !isSharing else { return }
+        isSharing = true
+        copiedShareLink = false
+        defer { isSharing = false }
+        do {
+            var token = existingToken
+            if token == nil {
+                token = try await archive.messageShare(id: id, createdAt: context.createdAt,
+                                                       account: context.account, action: action)
+            }
+            guard shareContext == context, !Task.isCancelled else { return }
+            shareStatus = (context, token)
+            if let token {
+                let url = try await archive.shareURL(token: token, account: context.account)
+                guard shareContext == context, !Task.isCancelled else { return }
+                UIPasteboard.general.url = url
+                copiedShareLink = true
+                UIAccessibility.post(notification: .announcement, argument: "分享链接已复制".localizedForApp)
+            }
+        } catch is CancellationError {
+            return
+        } catch {
+            guard shareContext == context, !Task.isCancelled else { return }
+            presentShareError(error)
+        }
+    }
+
+    private func presentShareError(_ error: Error) {
+        let detail = (error as? APIError)?.detail ?? String(reflecting: error)
+        let failure = PresentedError(title: "分享操作失败", detail: detail)
+        if fullScreenPosition == nil {
+            presentedError = failure
+        } else {
+            fullScreenError = failure
         }
     }
 
@@ -426,6 +540,40 @@ private struct PushMessageDetailView: View {
     }
 }
 
+private struct PushMessageSkeleton: View {
+    let title: LocalizedStringKey
+    let preferences: PushReaderPreferences
+    let palette: PushReaderPalette
+
+    var body: some View {
+        GeometryReader { geometry in
+            let gutter = min(46, max(20, geometry.size.width * 0.05))
+            let width = min(CGFloat(preferences.width.rawValue), max(0, geometry.size.width - 2 * gutter))
+            VStack(alignment: .leading, spacing: 22) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Capsule().frame(width: width * 0.72, height: 22)
+                    Capsule().frame(width: width * 0.26, height: 8)
+                }
+
+                ForEach([0.7, 0.54, 0.8], id: \.self) { lastLine in
+                    VStack(alignment: .leading, spacing: 10) {
+                        Capsule().frame(width: width, height: 8)
+                        Capsule().frame(width: width * 0.94, height: 8)
+                        Capsule().frame(width: width * lastLine, height: 8)
+                    }
+                }
+            }
+            .foregroundStyle(palette.rule)
+            .padding(.top, min(50, max(27, geometry.size.width * 0.05)))
+            .frame(maxWidth: .infinity, alignment: .top)
+        }
+        .clipped()
+        .background(palette.background)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+    }
+}
+
 private struct PushMessageOriginal: View {
     let message: PushMessage
     let archive: PushArchive
@@ -463,7 +611,7 @@ private struct PushMessageOriginal: View {
                     revision += 1
                 }
             case nil:
-                AIProviderSettingsLoadingView(title: "正在加载原文…")
+                PushMessageSkeleton(title: "正在加载原文…", preferences: preferences, palette: palette)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

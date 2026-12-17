@@ -6,6 +6,7 @@ import './dropdowns.css'
 import './native-theme.css'
 import App from './App.tsx'
 import { AuthGate } from './components/AuthGate'
+import { ArticleLoadingSkeleton } from './components/LoadingSkeleton'
 import { BootComplete } from './components/BootComplete'
 import { markBootStage, reportBootFailure } from './utils/boot'
 import { installFrontendLogForwarder } from './utils/frontend-log'
@@ -364,7 +365,7 @@ createRoot(document.getElementById('root')!).render(
           <TerminalPage />
         </Suspense>
       ) : view === 'file-preview' ? (
-        <Suspense fallback={<div style={{ padding: 24 }}>正在加载文件预览…</div>}>
+        <Suspense fallback={<ArticleLoadingSkeleton label={i18n.t('filePreview.loadingFile')} />}>
           <FilePreviewPage />
         </Suspense>
       ) : <App />}

@@ -209,6 +209,7 @@ test('agent trends and the single breakdown follow the chosen metric and period'
     json: {
       byAgent: [{ ...studio, ...totals(2000, 1400, 4, 12) }, { ...lab, ...totals(1000, 1500, 2, 6) }],
       byModel: [], byTool: [],
+      aiProviderIds: ['codex'],
       dashboard: { hourly: false, totals: { tokens: 0 }, aiProviders: {}, models: [], periods: [] },
       activity: {
         hourly: new URL(route.request().url()).searchParams.get('hours') === '24',
@@ -265,7 +266,11 @@ test('agent trends and the single breakdown follow the chosen metric and period'
 
   await page.setViewportSize({ width: 390, height: 844 })
   const range = stats.getByRole('combobox', { name: 'Range' })
+  const mode = stats.getByRole('combobox', { name: 'View', exact: true })
+  await expect(mode).toBeInViewport({ ratio: 1 })
   await expect(range).toBeInViewport({ ratio: 1 })
+  await expect(stats.getByRole('combobox', { name: 'Agents', exact: true })).toBeInViewport({ ratio: 1 })
+  await expect(stats.getByRole('combobox', { name: 'AI Provider', exact: true })).toBeInViewport({ ratio: 1 })
   await expect(range).toHaveValue('24h')
   await metrics.getByRole('button', { name: 'Turn' }).click()
   const hours = stats.getByRole('group', { name: /Usage trend by hour/ }).getByRole('button')
@@ -276,4 +281,10 @@ test('agent trends and the single breakdown follow the chosen metric and period'
   await range.selectOption('7d')
   await expect(stats.getByRole('heading', { name: 'Daily usage by agent' })).toBeVisible()
   await expect(scope).toHaveText('Entire range')
+
+  await mode.selectOption('cost')
+  await expect(range).toHaveValue('7d')
+  await range.selectOption('custom')
+  await expect(stats.getByLabel('Start date')).toBeInViewport({ ratio: 1 })
+  await expect(stats.getByLabel('End date')).toBeInViewport({ ratio: 1 })
 })

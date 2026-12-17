@@ -331,7 +331,10 @@ func (h *Handler) serveFile(ctx context.Context, c *app.RequestContext, filePath
 		httputil.BadRequest(c, "file too large")
 		return
 	}
+	streamPreviewFile(c, filePath, reader, info.Size(), forceDownload)
+}
 
+func streamPreviewFile(c *app.RequestContext, filePath string, reader *os.File, size int64, forceDownload bool) {
 	// Browser-native requests such as <img src> carry the same-origin session
 	// cookie. If we let the browser interpret the response as HTML or other
 	// active content, an attacker-controlled file under LOCAL_MEMORY
@@ -375,7 +378,7 @@ func (h *Handler) serveFile(ctx context.Context, c *app.RequestContext, filePath
 	c.SetStatusCode(http.StatusOK)
 	// Explicit downloads are not size-capped. Content-Length is only set
 	// when the file size fits in an int; anything larger is chunked until EOF.
-	c.Response.SetBodyStream(reader, serveBodySize(info.Size()))
+	c.Response.SetBodyStream(reader, serveBodySize(size))
 }
 
 // serveBodySize is the SetBodyStream size argument. A negative value tells

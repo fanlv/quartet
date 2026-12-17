@@ -30,6 +30,7 @@ import { MentionPicker } from './MentionPicker';
 import { GroupChatReply, type GroupMessage } from './GroupChatReply';
 import { HomeNavigation, type HomeNavigationProps } from './HomeNavigation';
 import { MessageItem } from './MessageItem';
+import { ChatLoadingSkeleton } from './LoadingSkeleton';
 import { MessagePresetHistoryMenu } from './MessagePresetHistoryMenu';
 import { RunningChatSessions, type RunningChatSession } from './RunningChatSessions';
 import { ComposerBackdrop } from './SlashCompletion';
@@ -559,20 +560,7 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
             </div>
           </div>
           {showTimelineStatus && (isLoadingTimeline ? (
-            <div className="group-chat-loading">
-              <div className="group-chat-loading-rows" aria-hidden="true">
-                <div className="group-chat-loading-bubble"><span /></div>
-                <div className="group-chat-loading-reply">
-                  <div className="group-chat-loading-reply-meta"><span /></div>
-                  <span />
-                  <span />
-                </div>
-              </div>
-              <div className="group-chat-timeline-loading" role="status">
-                <span className="group-chat-timeline-spinner" aria-hidden="true" />
-                {t(isConnecting ? 'connection.connecting' : 'groupChat.loading')}
-              </div>
-            </div>
+            <ChatLoadingSkeleton className="group-chat-loading" label={t(isConnecting ? 'connection.connecting' : 'groupChat.loading')} />
           ) : (
             <div className="group-chat-placeholder">
               <div className="group-chat-placeholder-card">

@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/fanlv/sophia/backend/pkg/fileserver"
 	"github.com/fanlv/sophia/backend/types/model"
 	typepath "github.com/fanlv/sophia/backend/types/path"
 	"github.com/google/uuid"
@@ -49,6 +50,11 @@ func (r *PushMessageRepo) Record(userID, id string) (*PushMessageRecord, error) 
 
 func (r *PushMessageRepo) Content(userID, id string) ([]byte, error) {
 	return os.ReadFile(filepath.Join(r.accountDir(userID), id, "content.md"))
+}
+
+func (r *PushMessageRepo) OpenContent(userID, id string) (*os.File, error) {
+	dir := filepath.Join(r.accountDir(userID), id)
+	return fileserver.NewRootFileReader(dir).FileDownload(filepath.Join(dir, "content.md"))
 }
 
 func (r *PushMessageRepo) MarkRead(userID, id string, read model.PushMessageReadRequest) (int64, error) {

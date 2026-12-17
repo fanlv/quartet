@@ -188,6 +188,33 @@ struct APIClient: @unchecked Sendable {
         }
     }
 
+    func pushMessageShare(id: String, createdAt: Int64, action: PushMessageShareAction) async throws -> String? {
+        let response: PushMessageShareResponse = try await request(
+            path: "api/v1/push/messages/\(id)/share", method: action.rawValue,
+            query: [URLQueryItem(name: "createdAt", value: String(createdAt))]
+        ) { response in
+            guard response.code == 0, action != .create || response.token?.isEmpty == false else {
+                return "invalid push message share response"
+            }
+            return nil
+        }
+        return response.token
+    }
+
+    func fileShareURL(token: String) async throws -> URL {
+        let settings: FileLinkOriginResponse = try await request(path: "api/v1/config/settings/file-link-origin")
+        if var components = URLComponents(string: settings.origin.isEmpty ? baseURL.absoluteString : settings.origin) {
+            components.percentEncodedPath = URLComponents(url: baseURL, resolvingAgainstBaseURL: false)?.percentEncodedPath ?? ""
+            components.fragment = nil
+            components.queryItems = [
+                URLQueryItem(name: "view", value: "file-preview"),
+                URLQueryItem(name: "fileShareToken", value: token)
+            ]
+            if let url = components.url { return url }
+        }
+        throw APIError(summary: "分享操作失败", detail: "Invalid file link origin: \(settings.origin)")
+    }
+
     func markPushMessageRead(id: String, receipt: PushMessageReadRequest) async throws -> Int64 {
         let response: PushMessageReadResponse = try await request(
             path: "api/v1/push/messages/\(id)/read", method: "PUT", body: receipt
@@ -1811,6 +1838,25 @@ struct APIError: Error, Sendable {
     var isRetryableConnectionFailure: Bool {
         transportFailure || httpStatusCode == 408 || httpStatusCode == 429
             || (httpStatusCode.map { (500..<600).contains($0) } ?? false)
+    }
+}
+
+enum PushMessageShareAction: String, Sendable {
+    case lookup = "GET"
+    case create = "POST"
+    case revoke = "DELETE"
+}
+
+private struct PushMessageShareResponse: Decodable, Sendable {
+    let code: Int
+    let token: String?
+}
+
+private struct FileLinkOriginResponse: Decodable, Sendable {
+    let origin: String
+
+    enum CodingKeys: String, CodingKey {
+        case origin = "file_link_origin"
     }
 }
 

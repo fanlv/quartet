@@ -4,6 +4,7 @@ import UIKit
 struct StatsView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.locale) private var locale
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     @State private var preset: StatsRangePreset = .thirtyDays
     @State private var mode: StatsDisplayMode = .cost
@@ -12,7 +13,6 @@ struct StatsView: View {
     @State private var aiProviderId = ""
     @State private var customFrom = Calendar.current.date(byAdding: .day, value: -29, to: Date()) ?? Date()
     @State private var customTo = Date()
-    @State private var controlsPosition = ScrollPosition(idType: String.self)
     let onOpenAgent: (String) -> Void
 
     @State private var availableAgents: [UsageDashboardAgent] = []
@@ -105,34 +105,37 @@ struct StatsView: View {
     }
 
     private var controls: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: 12) {
-                modeFilter
-                if mode.usesActivityLayout { rangeFilter }
-                scopeFilters
-                if !mode.usesActivityLayout { rangePresets }
+        let filterRow = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: 8))
 
-                if preset == .custom {
-                    HStack(alignment: .top, spacing: 12) {
-                        SophiaCalendarDateField(title: "开始日期", selection: $customFrom, identifier: "stats-custom-from")
-                        SophiaCalendarDateField(title: "结束日期", selection: $customTo, identifier: "stats-custom-to")
-                    }
-                    .id("stats-custom-range")
-                    .onAppear {
-                        controlsPosition.scrollTo(id: "stats-custom-range", anchor: .leading)
-                    }
-                    .onChange(of: customFrom) { _, value in
-                        if value > customTo { customTo = value }
-                    }
-                    .onChange(of: customTo) { _, value in
-                        if value < customFrom { customFrom = value }
-                    }
+        return VStack(alignment: .leading, spacing: 8) {
+            filterRow {
+                modeFilter
+                rangeFilter
+            }
+            filterRow {
+                agentFilter
+                if !aiProviderOptions.isEmpty {
+                    aiProviderFilter
                 }
             }
-            .scrollTargetLayout()
+
+            if preset == .custom {
+                SophiaDateFieldPair {
+                    SophiaCalendarDateField(title: "开始日期", selection: $customFrom, identifier: "stats-custom-from")
+                    SophiaCalendarDateField(title: "结束日期", selection: $customTo, identifier: "stats-custom-to")
+                }
+                .padding(.top, 4)
+                .onChange(of: customFrom) { _, value in
+                    if value > customTo { customTo = value }
+                }
+                .onChange(of: customTo) { _, value in
+                    if value < customFrom { customFrom = value }
+                }
+            }
         }
-        .scrollPosition($controlsPosition)
-        .statsCard()
+        .statsCard(contentPadding: 10)
     }
 
     private var modeFilter: some View {
@@ -150,8 +153,7 @@ struct StatsView: View {
                 .accessibilityIdentifier("stats-mode-\(item.rawValue)")
             }
         } label: {
-            scopeLabel(mode.title.localized(in: locale))
-                .font(.sophia(.control, weight: .semibold))
+            filterLabel(mode.title.localized(in: locale))
         }
         .accessibilityLabel("统计视图")
         .accessibilityValue(mode.title.localized(in: locale))
@@ -159,60 +161,47 @@ struct StatsView: View {
         .onChange(of: mode) { _, _ in errorDetail = nil }
     }
 
-    private var scopeFilters: some View {
-        HStack(spacing: 12) {
-            Menu {
-                Picker("Agent", selection: $agentId) {
-                    Text("所有Agent").tag("")
-                    ForEach(agentOptions) { agent in
-                        Text(agent.title).tag(agent.id)
-                    }
-                    if !agentId.isEmpty, !agentOptions.contains(where: { $0.id == agentId }) {
-                        Text(agentId).tag(agentId)
-                    }
-                }
-            } label: {
-                scopeLabel(agentOptions.first { $0.id == agentId }?.title
-                    ?? (agentId.isEmpty ? "所有Agent".localized(in: locale) : agentId))
-            }
-            .accessibilityIdentifier("stats-agent")
+    private var agentFilter: some View {
+        let options = agentOptions
+        let selection = options.first { $0.id == agentId }?.title
+            ?? (agentId.isEmpty ? "所有Agent".localized(in: locale) : agentId)
 
-            if !aiProviderOptions.isEmpty {
-                Menu {
-                    Picker("提供商", selection: $aiProviderId) {
-                        Text("所有 AI 提供商").tag("")
-                        ForEach(aiProviderOptions, id: \.self) { id in
-                            Text(knownAIProviders[id]?.displayName ?? id).tag(id)
-                        }
-                    }
-                } label: {
-                    scopeLabel(aiProviderId.isEmpty ? "所有 AI 提供商".localized(in: locale) : (knownAIProviders[aiProviderId]?.displayName ?? aiProviderId))
+        return Menu {
+            Picker("Agent", selection: $agentId) {
+                Text("所有Agent").tag("")
+                ForEach(options) { agent in
+                    Text(agent.title).tag(agent.id)
                 }
-                .accessibilityIdentifier("stats-ai-provider")
+                if !agentId.isEmpty, !options.contains(where: { $0.id == agentId }) {
+                    Text(agentId).tag(agentId)
+                }
             }
+        } label: {
+            filterLabel(selection)
         }
-        .font(.sophia(.control, weight: .semibold))
+        .accessibilityLabel("Agent")
+        .accessibilityValue(selection)
+        .accessibilityIdentifier("stats-agent")
     }
 
-    private var rangePresets: some View {
-        HStack(spacing: 5) {
-            ForEach(StatsRangePreset.allCases) { item in
-                Button { preset = item } label: {
-                    Text(item.title.localized(in: locale))
-                        .font(.sophia(.detail, weight: .semibold))
-                        .foregroundStyle(preset == item ? SophiaTheme.onAccent : SophiaTheme.secondaryText)
-                        .lineLimit(1)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(preset == item ? SophiaTheme.accent : SophiaTheme.elevated, in: Capsule())
-                        .frame(minWidth: 44, minHeight: 44)
-                        .contentShape(Rectangle())
+    private var aiProviderFilter: some View {
+        let selection = aiProviderId.isEmpty
+            ? "所有 AI 提供商".localized(in: locale)
+            : knownAIProviders[aiProviderId]?.displayName ?? aiProviderId
+
+        return Menu {
+            Picker("提供商", selection: $aiProviderId) {
+                Text("所有 AI 提供商").tag("")
+                ForEach(aiProviderOptions, id: \.self) { id in
+                    Text(knownAIProviders[id]?.displayName ?? id).tag(id)
                 }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(preset == item ? .isSelected : [])
-                .accessibilityIdentifier("stats-range-\(item.rawValue)")
             }
+        } label: {
+            filterLabel(selection)
         }
+        .accessibilityLabel("提供商")
+        .accessibilityValue(selection)
+        .accessibilityIdentifier("stats-ai-provider")
     }
 
     private var rangeFilter: some View {
@@ -224,21 +213,29 @@ struct StatsView: View {
                 }
             }
         } label: {
-            scopeLabel(preset.title.localized(in: locale))
-                .font(.sophia(.control, weight: .semibold))
+            filterLabel(preset.title.localized(in: locale))
         }
         .accessibilityLabel("范围")
         .accessibilityValue(preset.title.localized(in: locale))
         .accessibilityIdentifier("stats-range-menu")
     }
 
-    private func scopeLabel(_ title: String) -> some View {
-        HStack(spacing: 4) {
-            Text(title).lineLimit(1)
-            Image(systemName: "chevron.down").font(.sophia(.compact, weight: .semibold))
+    private func filterLabel(_ title: String) -> some View {
+        HStack(spacing: 8) {
+            Text(title)
+                .font(.sophia(.control, weight: .semibold))
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Image(systemName: "chevron.down")
+                .font(.sophia(.compact, weight: .semibold))
                 .accessibilityHidden(true)
         }
+        .foregroundStyle(SophiaTheme.accentDeep)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 4)
         .frame(minWidth: 44, minHeight: 44)
+        .background(SophiaTheme.elevated, in: RoundedRectangle(cornerRadius: 10))
         .contentShape(Rectangle())
     }
 

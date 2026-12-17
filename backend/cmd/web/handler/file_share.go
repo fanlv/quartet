@@ -2,9 +2,11 @@ package handler
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 	"unicode/utf8"
@@ -13,6 +15,7 @@ import (
 	"github.com/fanlv/sophia/backend/pkg/fileserver"
 	fsmodel "github.com/fanlv/sophia/backend/pkg/fileserver/model"
 	"github.com/fanlv/sophia/backend/pkg/httputil"
+	"github.com/fanlv/sophia/backend/pkg/logger"
 	"github.com/fanlv/sophia/backend/types/model"
 )
 
@@ -39,7 +42,7 @@ func (h *Handler) FileShareCreate(_ context.Context, c *app.RequestContext) {
 		return
 	}
 
-	share, err := h.fileShareService.Create(req.Path)
+	share, err := h.fileShareService.Create(model.FileShareTarget{Path: req.Path})
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
@@ -64,12 +67,16 @@ func (h *Handler) FileShareDelete(_ context.Context, c *app.RequestContext) {
 			httputil.BadRequest(c, "token or path is required")
 			return
 		}
-		share, ok := h.fileShareService.GetByPath(path)
+		share, ok := h.fileShareService.GetByTarget(model.FileShareTarget{Path: path})
 		if !ok {
 			c.JSON(http.StatusOK, map[string]any{"code": 0, "ok": true})
 			return
 		}
 		token = share.Token
+	}
+	if share, ok := h.fileShareService.Get(token); ok && share.PushMessage.ID != "" {
+		httputil.NotFound(c, "file share not found")
+		return
 	}
 
 	if err := h.fileShareService.Delete(token); err != nil {
@@ -85,7 +92,7 @@ func (h *Handler) FileShareGet(_ context.Context, c *app.RequestContext) {
 		c.JSON(http.StatusOK, map[string]any{"code": 0, "shared": false})
 		return
 	}
-	share, ok := h.fileShareService.GetByPath(path)
+	share, ok := h.fileShareService.GetByTarget(model.FileShareTarget{Path: path})
 	if !ok {
 		c.JSON(http.StatusOK, map[string]any{"code": 0, "shared": false})
 		return
@@ -113,6 +120,10 @@ func (h *Handler) FileShareResolve(_ context.Context, c *app.RequestContext) {
 	if !ok {
 		return
 	}
+	if share.PushMessage.ID != "" {
+		c.JSON(http.StatusOK, map[string]bool{"readOnly": true})
+		return
+	}
 	if !isPathInAllowedRegion(share.Path) {
 		c.JSON(http.StatusForbidden, httputil.ErrResponse{Code: -1, Msg: "access denied: path is outside allowed directories"})
 		return
@@ -120,9 +131,20 @@ func (h *Handler) FileShareResolve(_ context.Context, c *app.RequestContext) {
 	c.JSON(http.StatusOK, map[string]string{"path": share.Path})
 }
 
-func (h *Handler) PublicReadFile(_ context.Context, c *app.RequestContext) {
+func (h *Handler) PublicReadFile(ctx context.Context, c *app.RequestContext) {
 	share, ok := h.fileShareForPreview(c)
 	if !ok {
+		return
+	}
+	if share.PushMessage.ID != "" {
+		file, name, size := h.openSharedPushMessage(ctx, c, share.PushMessage)
+		if file == nil {
+			return
+		}
+		defer file.Close()
+		writePublicFilePreview(c, name, size, func() (io.ReadCloser, error) {
+			return io.NopCloser(file), nil
+		})
 		return
 	}
 	h.publicReadFileContent(c, share.Path)
@@ -137,6 +159,24 @@ func (h *Handler) PublicServeSharedFile(ctx context.Context, c *app.RequestConte
 	asset := strings.TrimSpace(string(c.Query("asset")))
 	if asset == "" {
 		asset = strings.TrimSpace(string(c.Query("path")))
+	}
+	c.Header("Referrer-Policy", "no-referrer")
+	if share.PushMessage.ID != "" {
+		if asset != "" {
+			c.JSON(http.StatusForbidden, map[string]string{"error": "this share only contains the push message body"})
+			return
+		}
+		file, name, size := h.openSharedPushMessage(ctx, c, share.PushMessage)
+		if file == nil {
+			return
+		}
+		if size > maxServeFileSize {
+			file.Close()
+			httputil.BadRequest(c, "file too large")
+			return
+		}
+		streamPreviewFile(c, name, file, size, false)
+		return
 	}
 	filePath := share.Path
 	if asset != "" {
@@ -154,8 +194,30 @@ func (h *Handler) PublicServeSharedFile(ctx context.Context, c *app.RequestConte
 		}
 	}
 
-	c.Header("Referrer-Policy", "no-referrer")
 	h.serveFile(ctx, c, filePath, true)
+}
+
+func (h *Handler) openSharedPushMessage(ctx context.Context, c *app.RequestContext, target model.PushMessageShareTarget) (*os.File, string, int64) {
+	file, title, err := h.taskPush.OpenSharedMessage(target)
+	if errors.Is(err, os.ErrNotExist) {
+		httputil.NotFound(c, "push message not found")
+		return nil, "", 0
+	}
+	if err == nil {
+		info, statErr := file.Stat()
+		if statErr == nil {
+			ext := filepath.Ext(strings.ToLower(title))
+			if ext != ".md" && ext != ".markdown" {
+				title += ".md"
+			}
+			return file, title, info.Size()
+		}
+		file.Close()
+		err = statErr
+	}
+	logger.Errorf(ctx, "[open shared push message] %v", err)
+	httputil.InternalError(c, "could not read shared push message")
+	return nil, "", 0
 }
 
 func (h *Handler) publicReadFileContent(c *app.RequestContext, filePath string) {
@@ -177,17 +239,23 @@ func (h *Handler) publicReadFileContent(c *app.RequestContext, filePath string) 
 		c.JSON(http.StatusBadRequest, map[string]string{"error": "path is a directory"})
 		return
 	}
-	response := map[string]any{"code": 0, "name": filepath.Base(filePath), "size": stat.Size}
-	readLimit := previewReadFileSizeLimit(filePath)
-	if stat.Size > readLimit {
-		response["content"] = fmt.Sprintf("[File too large to display inline: %d bytes, max %d.]", stat.Size, readLimit)
+	writePublicFilePreview(c, filepath.Base(filePath), stat.Size, func() (io.ReadCloser, error) {
+		return sb.FileDownload(filePath)
+	})
+}
+
+func writePublicFilePreview(c *app.RequestContext, name string, size int64, open func() (io.ReadCloser, error)) {
+	response := map[string]any{"code": 0, "name": name, "size": size}
+	readLimit := previewReadFileSizeLimit(name)
+	if size > readLimit {
+		response["content"] = fmt.Sprintf("[File too large to display inline: %d bytes, max %d.]", size, readLimit)
 		response["truncated"] = true
 		response["tooLarge"] = true
 		c.JSON(http.StatusOK, response)
 		return
 	}
 
-	reader, err := sb.FileDownload(filePath)
+	reader, err := open()
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, map[string]string{"error": "read failed"})
 		return

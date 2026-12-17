@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { RefreshButton } from '../RefreshButton';
 import { ActivityDashboard, type Activity, type ActivityRows, type AgentMetric } from './ActivityDashboard';
@@ -51,8 +51,6 @@ export function StatsPage({ currentAgentId, onJumpToAgent, canReadAIProviders = 
   const [knownAIProviders, setKnownAIProviders] = useState<Record<string, UsageAIProvider>>({});
   const [refresh, setRefresh] = useState(0);
   const [result, setResult] = useState<{ url: string; refresh: number; report?: UsageReport; error?: string }>();
-  const customRangeRef = useRef<HTMLDivElement>(null);
-  const revealCustomRange = useRef(false);
 
   const cost = mode === 'cost';
   const activityFilters = !cost && mode !== 'tokens';
@@ -80,19 +78,6 @@ export function StatsPage({ currentAgentId, onJumpToAgent, canReadAIProviders = 
   const loading = current?.refresh !== refresh;
   const modeLabel = (item: StatsMode) => t(item === 'cost' || item === 'tokens' ? `stats.dashboard.${item}` : `stats.activity.label.${item}`);
   const rangeLabel = (range: RangePreset) => t(`stats.range${range === 'all' ? 'All' : range === 'custom' ? 'Custom' : range}`);
-  const selectPreset = (range: RangePreset) => {
-    if (range === preset) return;
-    revealCustomRange.current = range === 'custom';
-    setPreset(range);
-  };
-
-  useEffect(() => {
-    if (!revealCustomRange.current || preset !== 'custom') return;
-    // The AI Provider filter can change the scroll position when the new report arrives.
-    customRangeRef.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
-    if (!loading) revealCustomRange.current = false;
-  }, [loading, preset]);
-
   useEffect(() => {
     const controller = new AbortController();
     async function load() {
@@ -147,10 +132,10 @@ export function StatsPage({ currentAgentId, onJumpToAgent, canReadAIProviders = 
             onChange={(event) => setMode(event.target.value as StatsMode)}>
             {MODES.map((item) => <option key={item} value={item}>{modeLabel(item)}</option>)}
           </select>
-          {activityFilters && <select className="usage-range-menu" aria-label={t('stats.rangeLabel')} value={preset}
-            onChange={(event) => selectPreset(event.target.value as RangePreset)}>
+          <select className="usage-range-menu" aria-label={t('stats.rangeLabel')} value={preset}
+            onChange={(event) => setPreset(event.target.value as RangePreset)}>
             {RANGES.map((range) => <option key={range} value={range}>{rangeLabel(range)}</option>)}
-          </select>}
+          </select>
           <div className="usage-scopes">
             <select aria-label={t('stats.kpi.agents')} value={agentId} onChange={(event) => setAgentId(event.target.value)}>
               <option value="">{t('stats.dashboard.allAgents')}</option>
@@ -165,11 +150,11 @@ export function StatsPage({ currentAgentId, onJumpToAgent, canReadAIProviders = 
           <div className="usage-range stats-segmented usage-segmented" role="group" aria-label={t('stats.rangeLabel')}>
             {RANGES.map((range) => <button type="button" key={range}
               className={`stats-segmented-btn ${preset === range ? 'active' : ''}`}
-              aria-pressed={preset === range} onClick={() => selectPreset(range)}>
+              aria-pressed={preset === range} onClick={() => setPreset(range)}>
               {rangeLabel(range)}
             </button>)}
           </div>
-          {preset === 'custom' && <div className="stats-custom-range" ref={customRangeRef}>
+          {preset === 'custom' && <div className="stats-custom-range">
             <label>{t('stats.customFrom')}
               <input type="date" value={customFrom} max={customTo || undefined}
                 onChange={(event) => setCustomFrom(event.target.value)} />

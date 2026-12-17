@@ -6533,10 +6533,10 @@
         }
       }
     },
-    "QUARTET" : {
+    "SOPHIA" : {
 
     },
-    "QUARTET / IOS" : {
+    "SOPHIA / IOS" : {
 
     },
     "Sophia 估算" : {
@@ -8752,13 +8752,37 @@
       }
     },
     "分享" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share"
+          }
+        }
+      }
     },
     "分享 Job" : {
 
     },
+    "分享操作失败" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sharing Action Failed"
+          }
+        }
+      }
+    },
     "分享链接已复制" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share Link Copied"
+          }
+        }
+      }
     },
     "切换任务状态失败" : {
       "extractionState" : "stale",
@@ -9619,6 +9643,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "取消"
+          }
+        }
+      }
+    },
+    "取消分享" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop Sharing"
           }
         }
       }
@@ -10693,6 +10727,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "复制全部输出"
+          }
+        }
+      }
+    },
+    "复制分享链接" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy Share Link"
           }
         }
       }
@@ -17439,7 +17483,14 @@
 
     },
     "正在生成分享链接" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Creating Share Link"
+          }
+        }
+      }
     },
     "正在获取 AI 提供商用量" : {
       "localizations" : {

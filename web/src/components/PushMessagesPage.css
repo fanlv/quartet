@@ -299,7 +299,13 @@
 @container markdown-reader (max-width: 24rem) {
   .push-message-filename svg { display: none; }
   .push-message-toolbar { gap: 4px; }
-  .push-message-reader-actions { gap: 2px; }
+  .push-message-reader-actions {
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    min-width: 0;
+    gap: 2px;
+  }
 }
 
 .push-message-article {
@@ -347,7 +353,7 @@
 .push-message-error pre { white-space: inherit; }
 .push-message-status button,
 .push-message-more { border-color: var(--border); }
-.push-message-read-error {
+.push-message-action-error {
   max-height: 25%;
   overflow: auto;
   padding: 8px 14px;

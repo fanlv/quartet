@@ -1,6 +1,7 @@
 import { lazy, Suspense, useState, useCallback, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HomeNavigation } from './components/HomeNavigation';
+import { ChatLoadingSkeleton } from './components/LoadingSkeleton';
 import type { CommandAction, FileAttachment, AgentSummary } from './types';
 import { Settings, type SettingsTab } from './components/settings/Settings';
 import { ConnectionStatusProvider } from './contexts/ConnectionStatus';
@@ -400,7 +401,8 @@ function AgentApp() {
   const handleBackFromChat = useCallback(() => {
     const url = new URL(window.location.href);
     if (!url.searchParams.has('timerExecutionId')) {
-      if (!window.history.state?.fromGroupChat && canRestoreHomeConversation && currentAgent?.id) {
+      const { fromGroupChat, homeAgentId } = window.history.state ?? {};
+      if ((fromGroupChat === false || homeAgentId) && canRestoreHomeConversation && currentAgent?.id) {
         handleStartNewChat();
         return;
       }
@@ -933,13 +935,15 @@ function AgentApp() {
     }
   }, [showChat, currentJobId, currentAgent]);
 
+  const chatFallback = <ChatLoadingSkeleton label={t('groupChat.loading')} />;
+
   // Share mode: skip agent check, go straight to job view
   if (isReadonly && currentJobId) {
     return (
       <ConnectionStatusProvider>
       <div className="app-layout">
         <div className="app-main">
-          <Suspense fallback={<LazyPageFallback />}>
+          <Suspense fallback={chatFallback}>
             <JobChat
               key={currentJobId}
               existingJobId={currentJobId}
@@ -967,7 +971,7 @@ function AgentApp() {
     <ConnectionStatusProvider>
     <div className="app-layout">
       <div className={groupChatVisible ? 'app-main' : undefined} hidden={!groupChatVisible}>
-        <Suspense fallback={<LazyPageFallback />}>
+        <Suspense fallback={chatFallback}>
           <GroupChatHome active={groupChatVisible} onOpenConversation={handleSelectJob}
             refreshKey={homeRefreshKey} {...navigation} />
         </Suspense>
@@ -1030,7 +1034,7 @@ function AgentApp() {
         </div>
       ) : showChat && currentJobId && canReadJobs ? (
         <div className="app-main">
-          <Suspense fallback={<LazyPageFallback />}>
+          <Suspense fallback={chatFallback}>
             <JobChat
               key={currentJobId}
               existingJobId={currentJobId}
@@ -1063,10 +1067,10 @@ function AgentApp() {
           </Suspense>
         </div>
       ) : groupChatVisible ? null : loadingHomeJob || (agentInitializing && canRestoreHomeConversation && isAgentHomeUrl()) ? (
-        <div className="app-main"><LazyPageFallback /></div>
+        <div className="app-main">{chatFallback}</div>
       ) : (
         <div className="app-main">
-          <Suspense fallback={<LazyPageFallback />}>
+          <Suspense fallback={chatFallback}>
             <ChatPage
               onStartChat={handleStartChat}
               isInitializing={isInitializing}

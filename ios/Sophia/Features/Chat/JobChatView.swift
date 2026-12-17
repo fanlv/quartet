@@ -589,15 +589,6 @@ struct JobChatView<HomeActions: View>: View {
                         }
 
                     VStack(spacing: rowSpacing) {
-                        if chat.loading && chat.messages.isEmpty && chat.outbox.isEmpty {
-                            VStack(spacing: 12) {
-                                ProgressView()
-                                Text("正在同步对话…")
-                                    .font(.chat(.detail))
-                                    .foregroundStyle(SophiaTheme.secondaryText)
-                            }
-                            .padding(.top, 80)
-                        }
                         if showEarlierHistoryControl {
                             Button {
                                 beginTimelineBrowsing()
@@ -707,7 +698,9 @@ struct JobChatView<HomeActions: View>: View {
                 timelineScrollable = scrollable
             }
             .overlay(alignment: .top) {
-                if earlierPageLoadInFlight {
+                if chat.loading && chat.messages.isEmpty && chat.outbox.isEmpty {
+                    SophiaChatSkeleton(title: "正在同步对话…")
+                } else if earlierPageLoadInFlight {
                     ProgressView()
                         .controlSize(.small)
                         .tint(SophiaTheme.accent)

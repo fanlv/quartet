@@ -330,7 +330,7 @@ private struct LaunchView: View {
             SophiaTheme.canvas.ignoresSafeArea()
             VStack(spacing: 16) {
                 PulseMark()
-                Text("QUARTET")
+                Text("SOPHIA")
                     .font(.sophia(.control, weight: .semibold, design: .monospaced))
                     .tracking(4)
                     .foregroundStyle(SophiaTheme.secondaryText)

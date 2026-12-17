@@ -346,6 +346,9 @@ test('running sessions reveal home replies and the task list opens the single-se
   await conversation.reload()
   await expect(conversation).toHaveURL(url)
   await expect(conversation.getByText(e2ePagedHistoryLastAnswer, { exact: true })).toBeVisible()
+  await conversation.getByRole('button', { name: 'Back to home' }).click()
+  await expect(conversation).toHaveURL(homeUrl)
+  await expectAgentReady(conversation)
   await conversation.close()
   await expectAgentReady(page)
 
@@ -361,7 +364,10 @@ test('running sessions reveal home replies and the task list opens the single-se
   const previousSessionId = 'e2e-previous-session'
   await page.route(requestUrl => requestUrl.pathname === `/api/v1/job/${session.jobId}`, async route => {
     const response = await route.fetch()
-    await route.fulfill({ response, json: { ...await response.json(), sessionIds: [previousSessionId, session.sessionId] } })
+    await route.fulfill({
+      response,
+      json: { ...await response.json(), groupChat: true, sessionIds: [previousSessionId, session.sessionId] },
+    })
   })
   await page.route(requestUrl => requestUrl.pathname === `/api/v1/sessions/${session.sessionId}/messages`, async route => {
     const response = await route.fetch()

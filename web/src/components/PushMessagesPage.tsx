@@ -3,11 +3,15 @@ import { useTranslation } from 'react-i18next';
 import ReactMarkdown from 'react-markdown';
 import type { Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { loadPushMessage, loadPushMessages, markPushMessageRead } from '../api/pushMessages';
+import { buildConfiguredFileLink, buildFileShareUrl } from '../api/fileShare';
+import { loadPushMessage, loadPushMessages, markPushMessageRead, requestPushMessageShare } from '../api/pushMessages';
 import type { PushMessage, PushMessagePage, PushMessageSummary } from '../api/pushMessages';
+import { useAuthPrincipal } from '../auth';
+import { copyToClipboard } from '../utils/clipboard';
 import { assignMarkdownHeadingIds, observeMarkdownReadingPosition, type MarkdownOutlineItem } from '../utils/markdownOutline';
 import { useReaderPreferences, type ReaderPreferences, type ReaderAppearance } from '../hooks/useReaderPreferences';
 import { ReaderCodeBlock } from './ReaderCodeBlock';
+import { ArticleLoadingSkeleton } from './LoadingSkeleton';
 import { ReaderIcon, ReaderOutline, ReaderSettings } from './ReaderControls';
 import { RefreshButton } from './RefreshButton';
 import './RecordList.css';
@@ -240,10 +244,17 @@ function PushMessageDetail({ id, initialTitle, dateTime, readReceipts, preferenc
   onBack: () => void;
 }) {
   const { t } = useTranslation();
+  const principal = useAuthPrincipal();
+  const canShare = principal?.permissions.includes('file.share') ?? false;
   const [message, setMessage] = useState<PushMessage>();
   const [error, setError] = useState('');
   const [readError, setReadError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [shareToken, setShareToken] = useState<string>();
+  const [sharing, setSharing] = useState(false);
+  const [shareCopied, setShareCopied] = useState(false);
+  const [shareError, setShareError] = useState('');
+  const shareRequest = useRef<AbortController | null>(null);
   const [revision, setRevision] = useState(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [source, setSource] = useState(false);
@@ -389,6 +400,71 @@ function PushMessageDetail({ id, initialTitle, dateTime, readReceipts, preferenc
     return () => request.abort();
   }, [id, revision, onRead]);
 
+  useEffect(() => {
+    if (!canShare || !message) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    shareRequest.current = controller;
+    void requestPushMessageShare(message, 'GET', signal).then(token => {
+      if (!signal.aborted) setShareToken(token);
+    }).catch(cause => {
+      if (signal.aborted) return;
+      setShareToken('');
+      setShareError(String(cause));
+    });
+    return () => controller.abort();
+  }, [canShare, message]);
+
+  useEffect(() => {
+    if (!shareCopied) return;
+    const timeout = window.setTimeout(() => setShareCopied(false), 2000);
+    return () => window.clearTimeout(timeout);
+  }, [shareCopied]);
+
+  const copyShareLink = async (message: PushMessage) => {
+    const signal = shareRequest.current?.signal;
+    if (!signal || signal.aborted || sharing) return;
+    setSharing(true);
+    setShareError('');
+    setShareCopied(false);
+    const url = new URL(window.location.href);
+    url.search = '';
+    url.hash = '';
+    const link = async () => {
+      const token = shareToken || await requestPushMessageShare(message, 'POST', signal);
+      signal.throwIfAborted();
+      setShareToken(token);
+      const result = await buildConfiguredFileLink(buildFileShareUrl(token, url), signal);
+      signal.throwIfAborted();
+      return result;
+    };
+    try {
+      await copyToClipboard(link());
+      if (!signal.aborted) setShareCopied(true);
+    } catch (cause) {
+      if (!signal.aborted) setShareError(String(cause));
+    } finally {
+      if (!signal.aborted) setSharing(false);
+    }
+  };
+
+  const stopSharing = async (message: PushMessage) => {
+    const signal = shareRequest.current?.signal;
+    if (!signal || signal.aborted || sharing) return;
+    setSharing(true);
+    setShareError('');
+    try {
+      await requestPushMessageShare(message, 'DELETE', signal);
+      if (signal.aborted) return;
+      setShareToken('');
+      setShareCopied(false);
+    } catch (cause) {
+      if (!signal.aborted) setShareError(String(cause));
+    } finally {
+      if (!signal.aborted) setSharing(false);
+    }
+  };
+
   const markRead = async (message: PushMessage) => {
     setSaving(true);
     setReadError('');
@@ -430,6 +506,26 @@ function PushMessageDetail({ id, initialTitle, dateTime, readReceipts, preferenc
               <PushMessageIcon name="check" /><span>{t('pushMessages.markRead')}</span>
             </button>
           ))}
+          {canShare && message && (
+            <>
+              <button
+                type="button"
+                aria-label={t(shareToken ? 'filePreview.copyShareLink' : 'filePreview.share')}
+                title={t(shareCopied ? 'filePreview.copied' : sharing ? 'filePreview.sharing' : shareToken ? 'filePreview.copyShareLink' : 'filePreview.share')}
+                disabled={shareToken === undefined || sharing}
+                onClick={() => void copyShareLink(message)}
+              ><ReaderIcon name={shareCopied ? 'check' : shareToken ? 'link' : 'share'} /></button>
+              {shareToken && (
+                <button
+                  type="button"
+                  aria-label={t('filePreview.stopSharing')}
+                  title={t('filePreview.stopSharing')}
+                  disabled={sharing}
+                  onClick={() => void stopSharing(message)}
+                ><ReaderIcon name="unlink" /></button>
+              )}
+            </>
+          )}
           {message && <>
             <button type="button" className="push-message-type" ref={settingsButton} aria-label={t('pushMessages.settings')} title={t('pushMessages.settings')}
               aria-haspopup="dialog" aria-expanded={settingsOpen} aria-controls={settingsOpen ? settingsId : undefined}
@@ -475,7 +571,8 @@ function PushMessageDetail({ id, initialTitle, dateTime, readReceipts, preferenc
       {message && !source && (
         <progress className="reader-progress reader-progress-strip" max={100} value={progress} aria-label={t('pushMessages.readingProgress')} />
       )}
-      {readError && <pre className="push-message-read-error push-message-error" role="alert">{readError}</pre>}
+      {readError && <pre className="push-message-action-error push-message-error" role="alert">{readError}</pre>}
+      {shareError && <pre className="push-message-action-error push-message-error" role="alert">{shareError}</pre>}
       <div className="reader-layout">
         <div className="push-message-reader-scroll reader-scroll" ref={readerScroll} tabIndex={0} hidden={source}>
           {message && <PushMessageArticle message={message} dateTime={dateTime} bodyRef={markdown} appearance={appearance} />}
@@ -484,7 +581,7 @@ function PushMessageDetail({ id, initialTitle, dateTime, readReceipts, preferenc
               <pre>{error}</pre>
               <button type="button" onClick={() => { setError(''); setRevision(value => value + 1); }}>{t('common.retry')}</button>
             </div>
-          ) : !message && <p className="push-message-status" role="status">{t('common.loading')}</p>}
+          ) : !message && <ArticleLoadingSkeleton className="push-message-article" label={t('common.loading')} showMetadata />}
         </div>
         {source && message && (
           <div className="push-message-reader-scroll" ref={sourceScroll} tabIndex={0} aria-label={t('pushMessages.markdownSource')}>

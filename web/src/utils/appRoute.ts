@@ -71,7 +71,7 @@ export function updateUrlWithJobId(jobId: string, { homeAgentId }: { homeAgentId
   if (homeAgentId) {
     window.history.replaceState({ homeAgentId }, '', url.toString());
   } else {
-    window.history.pushState({}, '', url.toString());
+    window.history.pushState({ fromGroupChat: false }, '', url.toString());
   }
 }
 
@@ -100,5 +100,5 @@ export function updateUrlWithAgentView(
     }
   }
   url.searchParams.delete('graphEditJob');
-  if (url.href !== window.location.href) window.history.pushState({}, '', url.href);
+  if (url.href !== window.location.href) window.history.pushState(keepJob ? window.history.state : {}, '', url.href);
 }

@@ -14,9 +14,9 @@ import (
 )
 
 type FileShareRepo interface {
-	Create(filePath string) (*model.FileShare, error)
+	Create(target model.FileShareTarget) (*model.FileShare, error)
 	Get(token string) (*model.FileShare, bool)
-	GetByPath(filePath string) (*model.FileShare, bool)
+	GetByTarget(target model.FileShareTarget) (*model.FileShare, bool)
 	Delete(token string) error
 }
 
@@ -32,7 +32,7 @@ var (
 )
 
 func GetFileShareRepo() FileShareRepo {
-		fileShareOnce.Do(func() {
+	fileShareOnce.Do(func() {
 		fp, err := path.FileSharesFile()
 		if err != nil {
 			panic(fmt.Sprintf("cannot resolve file shares path: %v", err))
@@ -47,12 +47,12 @@ func GetFileShareRepo() FileShareRepo {
 	return fileShareInstance
 }
 
-func (r *fileShareRepo) Create(filePath string) (*model.FileShare, error) {
+func (r *fileShareRepo) Create(target model.FileShareTarget) (*model.FileShare, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
 	for _, s := range r.shares {
-		if s.Path == filePath {
+		if s.FileShareTarget == target {
 			return s, nil
 		}
 	}
@@ -64,9 +64,9 @@ func (r *fileShareRepo) Create(filePath string) (*model.FileShare, error) {
 	token := hex.EncodeToString(buf)
 
 	share := &model.FileShare{
-		Token:     token,
-		Path:      filePath,
-		CreatedAt: time.Now().UnixMilli(),
+		FileShareTarget: target,
+		Token:           token,
+		CreatedAt:       time.Now().UnixMilli(),
 	}
 	r.shares[token] = share
 	if err := r.save(); err != nil {
@@ -83,11 +83,11 @@ func (r *fileShareRepo) Get(token string) (*model.FileShare, bool) {
 	return s, ok
 }
 
-func (r *fileShareRepo) GetByPath(filePath string) (*model.FileShare, bool) {
+func (r *fileShareRepo) GetByTarget(target model.FileShareTarget) (*model.FileShare, bool) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	for _, s := range r.shares {
-		if s.Path == filePath {
+		if s.FileShareTarget == target {
 			return s, true
 		}
 	}
@@ -97,11 +97,16 @@ func (r *fileShareRepo) GetByPath(filePath string) (*model.FileShare, bool) {
 func (r *fileShareRepo) Delete(token string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if _, ok := r.shares[token]; !ok {
+	share, ok := r.shares[token]
+	if !ok {
 		return nil
 	}
 	delete(r.shares, token)
-	return r.save()
+	if err := r.save(); err != nil {
+		r.shares[token] = share
+		return err
+	}
+	return nil
 }
 
 func (r *fileShareRepo) load() {

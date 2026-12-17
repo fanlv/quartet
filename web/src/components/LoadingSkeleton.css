@@ -1,0 +1,120 @@
+.chat-loading-skeleton {
+  container-type: size;
+  display: grid;
+  flex: 1;
+  align-content: start;
+  justify-items: center;
+  gap: 16px;
+  width: 100%;
+  max-width: 1360px;
+  margin-inline: auto;
+  padding: 14px clamp(12px, 2vw, 24px);
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.chat-loading-rows {
+  display: grid;
+  gap: 14px;
+  width: 100%;
+}
+
+.chat-loading-rows span {
+  display: block;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--border-strong);
+}
+
+.chat-loading-bubble {
+  display: grid;
+  align-items: center;
+  justify-self: end;
+  width: min(42%, 176px);
+  height: 32px;
+  padding-inline: 10px;
+  border-radius: 14px 14px 5px 14px;
+  background: var(--elevated);
+}
+
+.chat-loading-bubble > span {
+  width: 62%;
+}
+
+.chat-loading-reply {
+  display: grid;
+  gap: 8px;
+  width: min(62%, 284px);
+}
+
+.chat-loading-reply > span:last-child {
+  width: 68%;
+}
+
+.chat-loading-reply-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.chat-loading-reply-meta::before {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--elevated);
+  content: "";
+}
+
+.chat-loading-reply-meta > span {
+  width: min(28%, 52px);
+}
+
+.chat-loading-label {
+  color: var(--muted);
+  font-size: var(--text-small);
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+
+@container (max-height: 128px) {
+  .chat-loading-rows {
+    display: none;
+  }
+}
+
+.article-loading-page {
+  width: min(100%, 48rem);
+  margin-inline: auto;
+  padding: clamp(27px, 5vw, 52px) clamp(18px, 4vw, 48px);
+}
+
+.article-loading-skeleton {
+  display: grid;
+  gap: 22px;
+}
+
+.article-loading-header,
+.article-loading-paragraph {
+  display: grid;
+  gap: 10px;
+}
+
+.article-loading-skeleton span {
+  display: block;
+  height: 0.5rem;
+  border-radius: 999px;
+  background: var(--border-strong);
+}
+
+.article-loading-header .article-loading-title {
+  width: 72%;
+  height: clamp(1.375rem, 2.4vw, 1.75rem);
+}
+
+.article-loading-meta {
+  width: 26%;
+}
+
+.article-loading-paragraph > span:nth-child(2) {
+  width: 94%;
+}

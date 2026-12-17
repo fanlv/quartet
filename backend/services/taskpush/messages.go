@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -161,6 +162,25 @@ func (s *Service) GetMessage(userID, id string) (model.PushMessage, error) {
 		return model.PushMessage{}, err
 	}
 	return model.PushMessage{PushMessageSummary: record.PushMessageSummary, Content: string(content)}, nil
+}
+
+// OpenSharedMessage checks the archived version before opening the immutable
+// body. The read lock keeps cleanup from replacing the article between the two.
+func (s *Service) OpenSharedMessage(target model.PushMessageShareTarget) (*os.File, string, error) {
+	if err := s.messageArchiveError(); err != nil {
+		return nil, "", err
+	}
+	s.messagesMu.RLock()
+	defer s.messagesMu.RUnlock()
+	record, err := s.messages.Record(target.UserID, target.ID)
+	if err != nil {
+		return nil, "", err
+	}
+	if record.UserID != target.UserID || record.ID != target.ID || record.CreatedAt != target.CreatedAt {
+		return nil, "", os.ErrNotExist
+	}
+	body, err := s.messages.OpenContent(target.UserID, target.ID)
+	return body, record.Title, err
 }
 
 func (s *Service) MarkMessageRead(userID, id string, read model.PushMessageReadRequest) (int64, error) {

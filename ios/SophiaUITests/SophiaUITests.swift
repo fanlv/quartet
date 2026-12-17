@@ -594,10 +594,25 @@ final class SophiaUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["stats-usage-total"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.staticTexts["每日费用"].exists)
         let modes = app.buttons["stats-mode"]
+        let range = app.buttons["stats-range-menu"]
+        XCTAssertTrue(modes.isHittable)
+        XCTAssertTrue(range.isHittable)
+        XCTAssertTrue(app.buttons["stats-agent"].isHittable)
+        XCTAssertTrue(app.buttons["stats-ai-provider"].isHittable)
+
+        range.tap()
+        app.buttons["stats-range-custom"].tap()
+        XCTAssertTrue(app.buttons["stats-custom-from"].isHittable)
+        XCTAssertTrue(app.buttons["stats-custom-to"].isHittable)
+        range.tap()
+        app.buttons["stats-range-30d"].tap()
+        XCTAssertFalse(app.buttons["stats-custom-from"].exists)
+
         modes.tap()
         app.buttons["stats-mode-tokens"].tap()
         XCTAssertTrue(app.staticTexts["每日 Token"].waitForExistence(timeout: 3))
         XCTAssertFalse(app.descendants(matching: .any)["stats-period-detail"].exists)
+        range.tap()
         app.buttons["stats-range-24h"].tap()
         XCTAssertTrue(app.staticTexts["每小时 Token"].waitForExistence(timeout: 3))
         let views = [
@@ -630,7 +645,6 @@ final class SophiaUITests: XCTestCase {
         periodToggle.tap()
         XCTAssertTrue(app.staticTexts["stats-detail-scope"].exists)
 
-        let range = app.buttons["stats-range-menu"]
         for _ in 0..<3 where !range.isHittable { app.swipeDown() }
         XCTAssertEqual(range.value as? String, "过去 24 小时")
         range.tap()

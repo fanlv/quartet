@@ -284,8 +284,7 @@ struct JobsView: View {
         } else if homeAgent == nil, model.connectionState.isConnected, !model.isRefreshing {
             ContentUnavailableView("暂无Agent", systemImage: "square.stack.3d.up")
         } else {
-            ProgressView()
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            SophiaChatSkeleton(title: model.connectionState.isConnected ? "正在加载消息…" : "正在连接")
         }
     }
 
@@ -919,36 +918,37 @@ private struct TaskPushJobView: View {
     }
 
     private var connectionStatus: some View {
-        VStack(spacing: 12) {
+        Group {
             if loadError != nil || model.phase == .disconnected {
                 let error = loadError ?? model.lastSyncFailureMessage.map { APIError(summary: "连接中断", detail: $0) }
-                Label(
-                    ((error as? APIError)?.summary ?? (model.phase == .disconnected ? "连接中断" : "操作失败")).localizedForApp,
-                    systemImage: "exclamationmark.circle"
-                )
+                VStack(spacing: 12) {
+                    Label(
+                        ((error as? APIError)?.summary ?? (model.phase == .disconnected ? "连接中断" : "操作失败")).localizedForApp,
+                        systemImage: "exclamationmark.circle"
+                    )
                     .font(.sophia(.control, weight: .semibold))
-                if let error {
-                    Button("查看错误详情") { model.present(error) }
-                        .frame(minHeight: 44)
-                        .accessibilityIdentifier("task-push-job-error")
-                }
-                Button("重试") {
-                    if model.phase == .connected {
-                        retryCount &+= 1
-                    } else {
-                        Task { await model.prepareTaskPushConnection(destination) }
+                    if let error {
+                        Button("查看错误详情") { model.present(error) }
+                            .frame(minHeight: 44)
+                            .accessibilityIdentifier("task-push-job-error")
                     }
+                    Button("重试") {
+                        if model.phase == .connected {
+                            retryCount &+= 1
+                        } else {
+                            Task { await model.prepareTaskPushConnection(destination) }
+                        }
+                    }
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("task-push-job-retry")
                 }
-                .frame(minHeight: 44)
-                .accessibilityIdentifier("task-push-job-retry")
+                .padding(20)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                ProgressView(model.phase == .connected ? "正在加载 Job 详情…".localizedForApp : "正在重新连接".localizedForApp)
-                    .foregroundStyle(SophiaTheme.secondaryText)
+                SophiaChatSkeleton(title: model.phase == .connected ? "正在加载 Job 详情…" : "正在重新连接")
                     .accessibilityIdentifier("task-push-job-loading")
             }
         }
-        .padding(20)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(SophiaTheme.canvas)
     }
 }

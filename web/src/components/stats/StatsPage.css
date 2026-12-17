@@ -28,15 +28,13 @@
 .stats-toolbar {
   --stats-toolbar-padding-inline: 20px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 16px;
   padding: 9px var(--stats-toolbar-padding-inline);
   background: var(--surface);
   border-bottom: 1px solid var(--border-strong);
   flex-shrink: 0;
-  overflow-x: auto;
-  scroll-padding-inline: var(--stats-toolbar-padding-inline);
-  scrollbar-width: thin;
 }
 
 .stats-toolbar > * { flex-shrink: 0; }

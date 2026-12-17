@@ -1,4 +1,5 @@
 import { getCSRFToken } from '../auth';
+import { requestPreviewJSON } from './fileShare';
 import { readAPIResponse } from './response';
 
 export interface PushMessageSummary {
@@ -30,6 +31,19 @@ export async function loadPushMessages(cursor: string | undefined, unreadOnly: b
 export async function loadPushMessage(id: string, signal: AbortSignal) {
   const response = await fetch(endpoint + '/' + encodeURIComponent(id), { cache: 'no-store', signal });
   return readAPIResponse<PushMessage>(response);
+}
+
+export async function requestPushMessageShare(
+  { id, createdAt }: PushMessageSummary,
+  method: 'GET' | 'POST' | 'DELETE',
+  signal: AbortSignal,
+): Promise<string> {
+  const url = `${endpoint}/${encodeURIComponent(id)}/share?createdAt=${createdAt}`;
+  const data = await requestPreviewJSON<{ code: number; token?: string }>(url, { method, cache: 'no-store', signal });
+  if (data.code !== 0 || (method === 'POST' && !data.token)) {
+    throw new Error(`${method} ${url} returned an invalid response\n${JSON.stringify(data)}`);
+  }
+  return data.token ?? '';
 }
 
 export async function markPushMessageRead({ id, createdAt }: PushMessageSummary): Promise<number> {

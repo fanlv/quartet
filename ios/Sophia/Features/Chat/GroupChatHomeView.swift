@@ -378,7 +378,7 @@ struct GroupChatHomeView<HomeActions: View>: View {
                         if history.rows.isEmpty, !hasEarlierHistory, loadError == nil, !compact || !composerFocused {
                             Group {
                                 if !connection.isConnected, connection.phase == .booting || connection.isReconnecting {
-                                    timelineLoading("正在连接", width: contentWidth)
+                                    SophiaChatSkeleton(title: "正在连接", alignment: .bottom)
                                 } else if !connection.isConnected || !canRead || !history.pages.isEmpty {
                                     GeometryReader { timeline in
                                         timelineStatusCard(connection.isConnected ? .empty : .disconnected, compact: compact)
@@ -387,7 +387,7 @@ struct GroupChatHomeView<HomeActions: View>: View {
                                             .padding(.bottom, timeline.size.height * 0.24)
                                     }
                                 } else if canFetchTimeline, loadContext.active {
-                                    timelineLoading("正在加载消息…", width: contentWidth)
+                                    SophiaChatSkeleton(title: "正在加载消息…", alignment: .bottom)
                                 }
                             }
                             .allowsHitTesting(false)
@@ -626,68 +626,6 @@ struct GroupChatHomeView<HomeActions: View>: View {
         let id = history.rows[index].id
         if index < hiddenRows { windowStart = WindowStart(id: id, earlierRows: 0) }
         requestTimelineScroll(.row(id, .center))
-    }
-
-    private func timelineLoading(_ title: LocalizedStringKey, width: CGFloat) -> some View {
-        let label = timelineLoadingLabel(title)
-        return ViewThatFits(in: .vertical) {
-            VStack(spacing: 16) {
-                timelineLoadingRows(width: width)
-                label
-            }
-            .padding(.vertical, 14)
-
-            label
-                .padding(.vertical, 6)
-        }
-        .padding(.horizontal, SophiaChatMetrics.timelineHorizontalPadding)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-        .clipped()
-    }
-
-    private func timelineLoadingLabel(_ title: LocalizedStringKey) -> some View {
-        HStack(spacing: 8) {
-            ProgressView()
-                .controlSize(.small)
-                .tint(SophiaTheme.accentDeep)
-                .accessibilityHidden(true)
-            Text(title)
-                .font(.sophia(.detail))
-                .foregroundStyle(SophiaTheme.secondaryText)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    private func timelineLoadingRows(width: CGFloat) -> some View {
-        let bubbleWidth = min(width * 0.42, 176)
-        let replyWidth = min(width * 0.62, 284)
-        return VStack(alignment: .leading, spacing: 14) {
-            UnevenRoundedRectangle(
-                topLeadingRadius: 14, bottomLeadingRadius: 14, bottomTrailingRadius: 5, topTrailingRadius: 14
-            )
-            .fill(SophiaTheme.elevated)
-            .frame(width: bubbleWidth, height: 32)
-            .overlay(alignment: .leading) {
-                Capsule()
-                    .fill(SophiaTheme.divider)
-                    .frame(width: bubbleWidth * 0.54, height: 6)
-                    .padding(.leading, 10)
-            }
-            .frame(maxWidth: .infinity, alignment: .trailing)
-
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 6) {
-                    Circle()
-                        .fill(SophiaTheme.elevated)
-                        .frame(width: 16, height: 16)
-                    Capsule().frame(width: min(replyWidth * 0.28, 52), height: 6)
-                }
-                Capsule().frame(width: replyWidth, height: 6)
-                Capsule().frame(width: replyWidth * 0.68, height: 6)
-            }
-            .foregroundStyle(SophiaTheme.divider)
-        }
-        .accessibilityHidden(true)
     }
 
     private func timelineStatusCard(_ status: TimelineCardStatus, compact: Bool) -> some View {

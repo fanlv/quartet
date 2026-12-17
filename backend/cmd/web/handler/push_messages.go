@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 
 	"github.com/cloudwego/hertz/pkg/app"
@@ -90,6 +91,55 @@ func (h *Handler) PushMessageGet(ctx context.Context, c *app.RequestContext) {
 	}
 	c.Header("Cache-Control", "no-store")
 	c.JSON(http.StatusOK, message)
+}
+
+func (h *Handler) PushMessageShare(ctx context.Context, c *app.RequestContext) {
+	id, err := uuid.Parse(c.Param("messageId"))
+	if err != nil || id == uuid.Nil {
+		httputil.BadRequest(c, "invalid push message ID")
+		return
+	}
+	createdAt, err := strconv.ParseInt(c.Query("createdAt"), 10, 64)
+	if err != nil || createdAt <= 0 {
+		httputil.BadRequest(c, "createdAt must be a positive millisecond timestamp")
+		return
+	}
+	principal, _ := CurrentPrincipal(c)
+	message := model.PushMessageShareTarget{UserID: principal.User.ID, ID: id.String(), CreatedAt: createdAt}
+	body, _, err := h.taskPush.OpenSharedMessage(message)
+	if err != nil {
+		writePushMessageError(ctx, c, err)
+		return
+	}
+	body.Close()
+
+	c.Header("Cache-Control", "no-store")
+	target := model.FileShareTarget{PushMessage: message}
+	response := struct {
+		Code  int    `json:"code"`
+		Token string `json:"token,omitempty"`
+	}{}
+	switch string(c.Method()) {
+	case http.MethodGet:
+		if share, ok := h.fileShareService.GetByTarget(target); ok {
+			response.Token = share.Token
+		}
+	case http.MethodPost:
+		share, err := h.fileShareService.Create(target)
+		if err != nil {
+			httputil.InternalErrorLog(ctx, c, "share push message", err)
+			return
+		}
+		response.Token = share.Token
+	case http.MethodDelete:
+		if share, ok := h.fileShareService.GetByTarget(target); ok {
+			if err := h.fileShareService.Delete(share.Token); err != nil {
+				httputil.InternalErrorLog(ctx, c, "unshare push message", err)
+				return
+			}
+		}
+	}
+	c.JSON(http.StatusOK, response)
 }
 
 func (h *Handler) PushMessageMarkRead(ctx context.Context, c *app.RequestContext) {

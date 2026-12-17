@@ -265,19 +265,39 @@
 
 @media (max-width: 1080px) {
   .usage-activity-toolbar .usage-range { display: none; }
-  .usage-range-menu { display: block; }
+  .usage-activity-toolbar .usage-range-menu { display: block; }
 }
 
 @media (max-width: 680px) {
   .stats-toolbar {
     --stats-toolbar-padding-inline: 12px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
     padding-block: 8px;
   }
   .stats-body:has(> .usage-dashboard) { padding: 14px 12px 24px; }
   .usage-dashboard { padding-inline: 0; }
   .usage-overview { grid-template-columns: minmax(0, 1fr); gap: 20px; }
-  .usage-toolbar .usage-mode-tabs { display: none; }
-  .usage-mode-menu { display: block; }
+  .usage-toolbar .usage-mode-tabs,
+  .usage-toolbar .usage-range { display: none; }
+  .usage-mode-menu,
+  .usage-range-menu { display: block; }
+  .usage-scopes,
+  .stats-custom-range {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    width: 100%;
+  }
+  .usage-scopes > select:only-child { grid-column: 1 / -1; }
+  .stats-toolbar > .refresh-button {
+    grid-column: 2;
+    justify-self: end;
+    min-width: 44px;
+    min-height: 44px;
+  }
   .usage-segmented .stats-segmented-btn,
   .usage-scopes select,
   .usage-mode-menu,
@@ -289,6 +309,11 @@
   .usage-show-all { min-height: 44px; }
   .usage-scopes select,
   .usage-mode-menu,
-  .usage-range-menu,
+  .usage-range-menu {
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+    font-size: 16px;
+  }
   .stats-custom-range input[type='date'] { font-size: 16px; }
 }

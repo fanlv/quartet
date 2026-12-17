@@ -365,7 +365,7 @@ export function useJobChat(options: UseJobChatOptions = {}) {
   const [jobNotFound, setJobNotFound] = useState(false);
   const [messages, setMessages] = useState<Message[]>(() => initialUserMessage ? [initialUserMessage] : []);
   const [isLoading, setIsLoading] = useState(false);
-  const [isLoadingHistory, setIsLoadingHistory] = useState(false);
+  const [isLoadingHistory, setIsLoadingHistory] = useState(!!existingJobId);
   const [hasMoreEarlierMessages, setHasMoreEarlierMessages] = useState(false);
   // The timeline derives streaming phases from its messages. This hint covers
   // the preparation window before the provider starts sending output.

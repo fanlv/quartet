@@ -5,6 +5,7 @@ import rehypeRaw from 'rehype-raw';
 import rehypeSanitize, { defaultSchema } from 'rehype-sanitize';
 import remarkGfm from 'remark-gfm';
 import { useTranslation } from 'react-i18next';
+import { buildConfiguredFileLink, buildFileShareUrl, filePreviewLines, requestPreviewJSON } from '../api/fileShare';
 import { copyToClipboard } from '../utils/clipboard';
 import { buildFilePreviewUrl, buildServeFileUrl, decodePathTarget, fileNameFromPath, formatFileSize, isImageFile, isPdfFile, maxEditableFileSize, maxEmbeddedFileSize, readFile, writeFile, type FileContent } from '../utils/file';
 import { detectLanguage, getLanguageLabel } from '../utils/syntaxHighlight';
@@ -12,6 +13,7 @@ import { useAuthPrincipal } from '../auth';
 import type { AgentSummary } from '../types';
 import { findMainAgent, getLastUsedAgentId } from '../utils/agent';
 import { FileBrowser } from './FileBrowser';
+import { ArticleLoadingSkeleton } from './LoadingSkeleton';
 import { ReaderCodeBlock } from './ReaderCodeBlock';
 import { ReaderIcon, ReaderOutline, ReaderSettings } from './ReaderControls';
 import { SourceCode } from './FileViewer/SourceCode';
@@ -45,15 +47,6 @@ function isMarkdownPath(path: string): boolean {
 
 function isHtmlPath(path: string): boolean {
   return htmlExtensions.has(extensionFromPath(path));
-}
-
-function parseLineNumber(value: string | null): number | undefined {
-  const line = Number(value);
-  return Number.isSafeInteger(line) && line > 0 ? line : undefined;
-}
-
-function filePreviewLines(params = new URLSearchParams(window.location.search)) {
-  return { line: parseLineNumber(params.get('line')), endLine: parseLineNumber(params.get('endLine')) };
 }
 
 function defaultSourceView(path: string, line?: number): boolean {
@@ -102,29 +95,6 @@ function buildReturnUrl(): string {
   return url.toString();
 }
 
-function buildFileShareUrl(fileShareToken: string, url = new URL(window.location.href)): URL {
-  const params = new URLSearchParams({ view: 'file-preview', fileShareToken });
-  const { line, endLine } = filePreviewLines(url.searchParams);
-  if (line !== undefined) {
-    params.set('line', String(line));
-    if (endLine !== undefined) params.set('endLine', String(endLine));
-  }
-  url.search = params.toString();
-  return url;
-}
-
-async function buildConfiguredFileLink(url: URL): Promise<string> {
-  const { file_link_origin: origin } = await requestPreviewJSON<{ file_link_origin: string }>(
-    '/api/v1/config/settings/file-link-origin', { cache: 'no-store' },
-  );
-  if (!origin) return url.href;
-  const link = new URL(origin);
-  link.pathname = url.pathname;
-  link.search = url.search;
-  link.hash = url.hash;
-  return link.href;
-}
-
 function buildSharedFileServeUrl(fileShareToken: string, asset?: string): string {
   const params = new URLSearchParams({ fileShareToken });
   if (asset) params.set('asset', asset);
@@ -137,22 +107,7 @@ function filePreviewTarget() {
   return { fileShareToken, requestedPath: fileShareToken ? '' : params.get('path')?.trim() || '' };
 }
 
-async function requestPreviewJSON<T>(endpoint: string, init?: RequestInit): Promise<T> {
-  const request = `${init?.method ?? 'GET'} ${endpoint}`;
-  const response = await fetch(endpoint, init);
-  const rawBody = await response.text();
-  if (!response.ok) {
-    const status = `${response.status}${response.statusText ? ` ${response.statusText}` : ''}`;
-    throw new Error(`${request} returned HTTP ${status}${rawBody ? `\n${rawBody}` : ''}`);
-  }
-  try {
-    return JSON.parse(rawBody);
-  } catch (reason) {
-    throw new Error(`${request} returned invalid JSON\n${rawBody}`, { cause: reason });
-  }
-}
-
-type PreviewContent = FileContent & { name?: string };
+type PreviewContent = FileContent & { name?: string; readOnly?: boolean };
 
 async function readSharedPreviewFile(fileShareToken: string, signal: AbortSignal): Promise<PreviewContent> {
   const endpoint = `/api/v1/public/file-preview/read-file?fileShareToken=${encodeURIComponent(fileShareToken)}`;
@@ -162,6 +117,7 @@ async function readSharedPreviewFile(fileShareToken: string, signal: AbortSignal
   }
   return {
     name: data.name ?? '',
+    readOnly: true,
     content: data.content ?? '',
     size: data.size ?? 0,
     truncated: !!data.truncated,
@@ -443,20 +399,21 @@ export function FilePreviewPage() {
   });
   const [{ requestedPath, fileShareToken }, setTarget] = useState(filePreviewTarget);
   const [resolvedPath, setResolvedPath] = useState('');
-  const canReadFiles = principal?.permissions.includes('file.read') ?? false;
-  const isPublic = !!fileShareToken && !canReadFiles;
-  const path = fileShareToken ? (canReadFiles ? resolvedPath : '') : requestedPath;
-  const displayPath = canReadFiles ? path : '';
   const [data, setData] = useState<PreviewContent | null>(null);
+  const canReadFiles = principal?.permissions.includes('file.read') ?? false;
+  const isPublic = !!fileShareToken && (!canReadFiles || data?.readOnly === true);
+  const path = isPublic ? '' : fileShareToken ? resolvedPath : requestedPath;
+  const displayPath = canReadFiles ? path : '';
   const name = isPublic ? data?.name || '' : path ? fileNameFromPath(path) : '';
   const fileLabel = name || t(fileShareToken ? 'filePreview.preview' : 'filePreview.noFile');
   const isSharedLink = isPublic || !!jobShareToken;
   const canBrowseFiles = !isSharedLink && canReadFiles
     && (principal?.permissions.includes(jobId ? 'job.read' : 'agent.read') ?? false);
-  const canShareFiles = canReadFiles && (principal?.permissions.includes('file.share') ?? false);
-  const canWriteFiles = canReadFiles && (principal?.permissions.includes('file.write') ?? false);
+  const canShareFiles = !isPublic && canReadFiles && (principal?.permissions.includes('file.share') ?? false);
+  const canWriteFiles = !isPublic && canReadFiles && (principal?.permissions.includes('file.write') ?? false);
   const markdown = isMarkdownPath(name);
   const html = isHtmlPath(name);
+  const articlePreview = markdown || html || (!!fileShareToken && !name);
   const image = isImageFile(name);
   const svg = extensionFromPath(name) === '.svg';
   const pdf = isPdfFile(name);
@@ -774,7 +731,18 @@ export function FilePreviewPage() {
     setLoading(true);
     setError('');
     const loadFile = async () => {
-      if (isPublic) {
+      let filePath = requestedPath;
+      if (fileShareToken && canReadFiles) {
+        const endpoint = `/api/v1/file-share/resolve?fileShareToken=${encodeURIComponent(fileShareToken)}`;
+        const resolved = await requestPreviewJSON<{ path: string; readOnly?: false } | { readOnly: true }>(endpoint, { signal });
+        if (signal.aborted) return;
+        if (!resolved.readOnly) {
+          filePath = resolved.path;
+          setResolvedPath(filePath);
+          setShowSource(defaultSourceView(filePath, filePreviewLines().line));
+        }
+      }
+      if (fileShareToken && !filePath) {
         const result = await readSharedPreviewFile(fileShareToken, signal);
         if (signal.aborted) return;
         setShowSource(defaultSourceView(result.name || '', filePreviewLines().line));
@@ -782,15 +750,6 @@ export function FilePreviewPage() {
         return;
       }
 
-      let filePath = requestedPath;
-      if (fileShareToken) {
-        const endpoint = `/api/v1/file-share/resolve?fileShareToken=${encodeURIComponent(fileShareToken)}`;
-        const resolved = await requestPreviewJSON<{ path: string }>(endpoint, { signal });
-        if (signal.aborted) return;
-        filePath = resolved.path;
-        setResolvedPath(filePath);
-        setShowSource(defaultSourceView(filePath, filePreviewLines().line));
-      }
       const result = await readFile(filePath, jobId, { preview: true, signal });
       if (!signal.aborted) setData(result);
     };
@@ -804,7 +763,7 @@ export function FilePreviewPage() {
         if (!signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [jobId, requestedPath, fileShareToken, isPublic]);
+  }, [jobId, requestedPath, fileShareToken, canReadFiles]);
 
   useLayoutEffect(() => {
     if (!markdownReady || showSource) return;
@@ -1229,13 +1188,15 @@ export function FilePreviewPage() {
           tabIndex={markdownReady ? 0 : undefined}
           inert={openPanel === 'outline'}
         >
-          {loading && (
+          {loading && (articlePreview ? (
+            <ArticleLoadingSkeleton className="file-preview-document" label={t('filePreview.loadingFile')} />
+          ) : (
             <div className="file-preview-state" role="status">
-              <span className="file-preview-spinner" />
+              <span className="file-preview-spinner" aria-hidden="true" />
               <strong>{t('filePreview.loadingFile')}</strong>
               {displayPath && <span>{displayPath}</span>}
             </div>
-          )}
+          ))}
 
           {!loading && error && (
             <div className="file-preview-error" role="alert">

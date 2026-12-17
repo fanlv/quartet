@@ -54,7 +54,7 @@ struct ConnectionView: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 14) {
                 PulseMark()
-                Text("QUARTET / IOS")
+                Text("SOPHIA / IOS")
                     .font(.sophia(.compact, weight: .bold, design: .monospaced))
                     .tracking(2.4)
                     .foregroundStyle(SophiaTheme.accent)

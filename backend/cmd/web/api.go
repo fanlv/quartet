@@ -36,6 +36,10 @@ func registerRoutes(s *server.Hertz, h *handler.Handler) {
 	api.GET("/push/messages/:messageId", permit(auth.PermissionJobRead), h.PushMessageGet)
 	api.PUT("/push/messages/:messageId/read", permit(auth.PermissionJobRead), h.PushMessageMarkRead)
 	api.POST("/push/messages", permit(auth.PermissionJobRead), permit(auth.PermissionIMSend), h.PushMessageSend)
+	pushShare := api.Group("/push/messages/:messageId/share", permit(auth.PermissionJobRead), permit(auth.PermissionFileShare))
+	pushShare.GET("", h.PushMessageShare)
+	pushShare.POST("", h.PushMessageShare)
+	pushShare.DELETE("", h.PushMessageShare)
 
 	users := api.Group("/users")
 	users.GET("", permit(auth.PermissionUsersRead), h.UserList)

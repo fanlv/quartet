@@ -343,9 +343,9 @@
   --reader-h2-size: 1.375rem;
   --reader-h3-size: 1.125rem;
   --reader-subheading-size: var(--text-heading);
-  width: min(100%, calc(var(--reader-measure) + 2 * var(--reader-gutter)));
+  width: min(100%, calc(var(--reader-measure, 44rem) + 2 * var(--reader-gutter)));
   margin-inline: auto;
-  padding: var(--reader-top-inset) var(--reader-gutter) clamp(54px, 10vw, 110px);
+  padding: var(--reader-top-inset, clamp(27px, 4vw, 52px)) var(--reader-gutter) clamp(54px, 10vw, 110px);
 }
 
 .file-preview-document p { white-space: normal; }

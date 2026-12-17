@@ -103,6 +103,23 @@ final class PushArchive: ObservableObject {
         return original.content
     }
 
+    func messageShare(id: String, createdAt: Int64, account: PushArchiveAccount,
+                      action: PushMessageShareAction) async throws -> String? {
+        let revision = connectionRevision
+        guard self.account == account, canSync, let client else { throw CancellationError() }
+        let token = try await client.pushMessageShare(id: id, createdAt: createdAt, action: action)
+        guard revision == connectionRevision, !Task.isCancelled else { throw CancellationError() }
+        return token
+    }
+
+    func shareURL(token: String, account: PushArchiveAccount) async throws -> URL {
+        let revision = connectionRevision
+        guard self.account == account, canSync, let client else { throw CancellationError() }
+        let url = try await client.fileShareURL(token: token)
+        guard revision == connectionRevision, !Task.isCancelled else { throw CancellationError() }
+        return url
+    }
+
     func markRead(_ message: PushMessage, account: PushArchiveAccount) async throws {
         guard self.account == account else { return }
         let readAt = Int64(Date().timeIntervalSince1970 * 1_000)
