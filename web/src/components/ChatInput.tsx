@@ -25,7 +25,7 @@ import { AIProviderPicker, ModelPicker } from './AIProviderModelPicker';
 import { DurationBadge } from './DurationBadge';
 import { ClockIcon, ConfigurationIcon, SendIcon } from './ComposerIcons';
 import { MessagePresetHistoryMenu } from './MessagePresetHistoryMenu';
-import { appendLocalSentMessage, composerDraftFromHistory, readLocalSentMessages, type SentMessageHistoryItem } from '../utils/sentMessageHistory';
+import { appendLocalSentMessage, composerDraftFromHistory, type SentMessageHistoryItem } from '../utils/sentMessageHistory';
 import { useLocalComposerDraft } from '../hooks/useLocalComposerDraft';
 import { useComposerMention } from '../hooks/useComposerMention';
 import { useAutosizeTextarea } from '../hooks/useAutosizeTextarea';
@@ -102,8 +102,6 @@ interface ChatInputProps {
   onContinueMessageQueue?: () => void | Promise<void>;
   /** If true, allow composing & sending while isLoading is true — the send will be queued. */
   canQueueWhileRunning?: boolean;
-  /** localStorage key scope for sent-message history. */
-  localHistoryKey?: string;
   /** localStorage key scope for the unsubmitted text and attachment draft. */
   localDraftKey?: string;
 }
@@ -147,7 +145,6 @@ export function ChatInput({
   messageQueuePauseReason,
   onContinueMessageQueue,
   canQueueWhileRunning = false,
-  localHistoryKey,
   localDraftKey,
 }: ChatInputProps) {
   const { t } = useTranslation();
@@ -195,11 +192,7 @@ export function ChatInput({
     handleAttachmentUploaded,
   );
 
-  // Local cache of "sent" messages (recorded on click send, regardless of server success/failure)
-  const localHistoryStorageKey = `quartet:sent_history:${localHistoryKey || 'global'}`;
-  const [historyItems, setHistoryItems] = useState<SentMessageHistoryItem[]>(() => readLocalSentMessages(localHistoryStorageKey));
-  const { keyDown: historyKeyDown, reset: resetHistoryNavigation } = useSentMessageHistoryNavigation({
-    items: historyItems,
+  const { items: historyItems, keyDown: historyKeyDown, reset: resetHistoryNavigation } = useSentMessageHistoryNavigation({
     hasDraft: input.length > 0 || pendingAttachments.length > 0 || pickedImageUrls.length > 0 || pickedFileAttachments.length > 0,
     onRecall: applyHistoryItem,
     onRestore: clearComposerDraft,
@@ -280,14 +273,9 @@ export function ChatInput({
   }, [interactionDisabled, closeSlash]);
 
   useEffect(() => {
-    // When switching job/agent, load the corresponding history.
-    setHistoryItems(readLocalSentMessages(localHistoryStorageKey));
-    resetHistoryNavigation();
-  }, [localHistoryStorageKey, resetHistoryNavigation]);
-
-  useEffect(() => {
     clearAttachments();
-  }, [localDraftStorageKey, clearAttachments]);
+    resetHistoryNavigation();
+  }, [localDraftStorageKey, clearAttachments, resetHistoryNavigation]);
 
   useEffect(() => {
     if (!isTabletLayout) {
@@ -365,12 +353,11 @@ export function ChatInput({
     const contentToSend = fileMentionPrompt(input, fileMention.mentions).trim() || (fileAttachments.length > 0 ? '[file]' : '[image]');
 
     // Record locally on send click, regardless of server result.
-    const nextHistory = appendLocalSentMessage(localHistoryStorageKey, {
+    appendLocalSentMessage({
       content: input.trim() || contentToSend,
       imageUrls: imageUrls.length > 0 ? imageUrls : undefined,
       fileAttachments: fileAttachments.length > 0 ? fileAttachments : undefined,
     });
-    setHistoryItems(nextHistory);
 
     if (fileAttachments.length > 0) {
       onSend(contentToSend, imageUrls.length > 0 ? imageUrls : undefined, fileAttachments);

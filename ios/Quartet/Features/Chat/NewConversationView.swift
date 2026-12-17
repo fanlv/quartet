@@ -154,7 +154,6 @@ struct NewConversationView: View {
             await load(preserveSelection: true)
         }
         .task(id: agentID) {
-            loadSentMessageHistory()
             model.refreshMessagePresets(agentID: agentID)
         }
         .task(id: thoughtLevelSelection) {
@@ -772,7 +771,7 @@ struct NewConversationView: View {
 
     private func loadSentMessageHistory() {
         do {
-            sentMessageHistory = try model.sentMessageHistory(agentID: agentID)
+            sentMessageHistory = try model.sentMessageHistory()
         } catch {
             present(error)
         }

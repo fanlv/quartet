@@ -20,7 +20,7 @@ export function migrateAgentStorage(): void {
     }
     const keys = Array.from({ length: storage.length }, (_, index) => storage.key(index) ?? '');
     for (const oldKey of keys) {
-      const match = /^(workspace_|workspacePrefs_|quartet:sent_history:|quartet:last_conversation_job:[^:]+:|quartet:composer_draft:home:[^:]+:)([^:]+)$/.exec(oldKey);
+      const match = /^(workspace_|workspacePrefs_|quartet:last_conversation_job:[^:]+:|quartet:composer_draft:home:[^:]+:)([^:]+)$/.exec(oldKey);
       if (!match) continue;
       const [, prefix, oldId] = match;
       const id = migratedAgentID(oldId);

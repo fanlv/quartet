@@ -1443,7 +1443,6 @@ export function JobChat(props: JobChatProps) {
             sendDisabled={aiProviderSendDisabled}
             readOnly={!canExecuteJobs}
             placeholder={activeAIProviderBlockHint ?? (isGraph && !(activeSessionId && endedSessionIds.has(activeSessionId)) ? 'Graph workflow run' : !canExecuteJobs ? 'Read-only mode' : undefined)}
-            localHistoryKey={`${agentId || 'default'}`}
             localDraftKey={principal ? `user:${encodeURIComponent(principal.user.id)}:job:${encodeURIComponent(jobId || existingJobId)}` : undefined}
             totalTokens={totalTokens}
             tokenUsageEstimated={tokenUsageEstimated}

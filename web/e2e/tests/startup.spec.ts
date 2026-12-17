@@ -205,6 +205,12 @@ test('group chat sends mentions in parallel and retries the failed Agent', async
   }
   await page.route(url => url.pathname === '/api/v1/job/group-chat', route =>
     route.fulfill({ json: { messages: [quote], nextCursor: '', revision: 'mention-e2e' } }))
+  await page.addInitScript((agentId) => {
+    const older = { id: 'previous-workspace-prompt', ts: 1, content: 'Previous workspace message' }
+    const newer = { id: 'previous-agent-prompt', ts: 2, content: 'Previous Agent message' }
+    localStorage.setItem('quartet:sent_history:ws-retired', JSON.stringify([older]))
+    localStorage.setItem('quartet:sent_history:' + agentId, JSON.stringify({ v: 1, items: [newer, older] }))
+  }, beta.agentId)
 
   await openAppWithAuth(page)
   const groupChat = page.getByTestId('group-chat-home')
@@ -250,6 +256,30 @@ test('group chat sends mentions in parallel and retries the failed Agent', async
   expect(creates.filter(id => id === alpha.agentId)).toHaveLength(1)
   await outgoing[2].fulfill({ json: { clientMessageId: betaBody.clientMessageId } })
   await expect(composer).toHaveValue('')
+
+  await composer.press('ArrowUp')
+  await expect(composer).toHaveValue('Review #guide.md')
+  await groupChat.getByTestId('home-header').getByRole('button', { name: 'Main Agent', exact: true }).click()
+  await groupChat.getByRole('group', { name: 'Select an agent' })
+    .getByRole('button', { name: 'Dispatch Beta', exact: true }).click()
+  await composer.press('ArrowUp')
+  await expect(composer).toHaveValue('Previous Agent message')
+  await composer.press('ArrowUp')
+  await expect(composer).toHaveValue('Previous workspace message')
+  await composer.press('ArrowUp')
+  await expect(composer).toHaveValue('Previous workspace message')
+  await composer.press('ArrowDown')
+  await expect(composer).toHaveValue('Previous Agent message')
+  await composer.press('ArrowDown')
+  await expect(composer).toHaveValue('Review #guide.md')
+  await composer.press('ArrowDown')
+  await expect(composer).toHaveValue('')
+
+  await groupChat.getByRole('button', { name: 'Presets and history' }).click()
+  await groupChat.getByRole('listbox', { name: 'Presets and history' })
+    .getByRole('option', { name: 'Previous workspace message' }).click()
+  await expect(composer).toHaveValue('Previous workspace message')
+  await groupChat.locator('.group-chat-target').getByRole('button', { name: 'Close' }).click()
 
   await composer.fill('Draft @Beta')
   await expect(mentionList.getByRole('option', { name: /Dispatch Beta/ })).toBeVisible()

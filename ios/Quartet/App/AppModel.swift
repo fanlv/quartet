@@ -1938,14 +1938,13 @@ final class AppModel: ObservableObject {
         hasPendingSync = isDataStale || !optimisticJobExecutions.isEmpty
     }
 
-    func sentMessageHistory(agentID: String?) throws -> [SentMessageHistoryItem] {
-        let scope = sentMessageHistoryScope(agentID: agentID)
+    func sentMessageHistory() throws -> [SentMessageHistoryItem] {
         do {
-            return try sentMessageHistoryStore.items(scope: scope)
+            return try sentMessageHistoryStore.items(server: sentMessageHistoryServer)
         } catch {
             throw APIError(
                 summary: "无法读取发送历史",
-                detail: "读取本地发送历史失败。\n服务：\(serverAddress)\nAgent：\(agentID ?? "default")\n\n\(String(reflecting: error))"
+                detail: "读取本地发送历史失败。\n服务：\(serverAddress)\n\n\(String(reflecting: error))"
             )
         }
     }
@@ -2039,12 +2038,11 @@ final class AppModel: ObservableObject {
         attachments: [PendingUpload] = [],
         agentID: String?
     ) throws -> [SentMessageHistoryItem] {
-        let scope = sentMessageHistoryScope(agentID: agentID)
         do {
             let history = try sentMessageHistoryStore.append(
                 content: content,
                 attachments: attachments,
-                scope: scope
+                server: sentMessageHistoryServer
             )
             if let agentID, !agentID.isEmpty {
                 defaults.set(
@@ -3643,9 +3641,8 @@ final class AppModel: ObservableObject {
         !agents.isEmpty || !jobs.isEmpty
     }
 
-    private func sentMessageHistoryScope(agentID: String?) -> String {
-        let server = StorageKey.connectionIdentity(for: serverAddress) ?? serverAddress
-        return "\(server)|\(agentID ?? "default")"
+    private var sentMessageHistoryServer: String {
+        StorageKey.connectionIdentity(for: serverAddress) ?? serverAddress
     }
 
     private enum StorageKey {
@@ -3683,13 +3680,6 @@ final class AppModel: ObservableObject {
                     } else if key.hasPrefix("quartet.conversationHome."), let current = value as? String, current.hasPrefix("ws-") {
                         defaults.set(agentID(forLegacyID: current), forKey: key)
                     }
-                } else if key.hasPrefix("quartet.sentMessageHistory."),
-                          let bytes = Data(base64Encoded: String(key.dropFirst("quartet.sentMessageHistory.".count))),
-                          let scope = String(data: bytes, encoding: .utf8), let separator = scope.lastIndex(of: "|") {
-                    let id = String(scope[scope.index(after: separator)...])
-                    guard id.hasPrefix("ws-") else { continue }
-                    let encoded = Data("\(scope[...separator])\(agentID(forLegacyID: id))".utf8).base64EncodedString()
-                    newKey = "quartet.sentMessageHistory.\(encoded)"
                 }
                 if newKey != key, defaults.object(forKey: newKey) == nil {
                     defaults.set(newValue, forKey: newKey)

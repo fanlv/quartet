@@ -21,9 +21,9 @@ function renderChatInput(overrides: Partial<Parameters<typeof ChatInput>[0]> = {
   }
 }
 
-function writeHistory(scope: string, contents: string[]) {
+function writeHistory(contents: string[]) {
   localStorage.setItem(
-    `quartet:sent_history:${scope}`,
+    'quartet:sent_history',
     JSON.stringify({
       v: 1,
       items: contents.map((content, index) => ({
@@ -182,8 +182,8 @@ describe('ChatInput keyboard behavior', () => {
   })
 
   it('recalls sent-message history with ArrowUp and restores with ArrowDown', async () => {
-    writeHistory('chat-input-history', ['newest message', 'older message'])
-    const { textarea, onSend } = renderChatInput({ localHistoryKey: 'chat-input-history' })
+    writeHistory(['newest message', 'older message'])
+    const { textarea, onSend } = renderChatInput()
 
     textarea.focus()
     textarea.setSelectionRange(0, 0)

@@ -23,7 +23,7 @@ import { ConfigurationIcon, SendIcon } from './ComposerIcons';
 import { HomeNavigation } from './HomeNavigation';
 import { TaskListButton, TaskListDialog } from './TaskListDialog';
 import { MessagePresetHistoryMenu } from './MessagePresetHistoryMenu';
-import { appendLocalSentMessage, composerDraftFromHistory, readLocalSentMessages, type SentMessageHistoryItem } from '../utils/sentMessageHistory';
+import { appendLocalSentMessage, composerDraftFromHistory, type SentMessageHistoryItem } from '../utils/sentMessageHistory';
 import { copyToClipboard } from '../utils/clipboard';
 import { findMessagePresetAIProvider, hasMessagePresetConfiguration, supportsMessagePresetModel, type MessagePreset } from '../utils/messagePresets';
 import { useIsMobile } from '../hooks/useIsMobile';
@@ -191,25 +191,16 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, agentWorkdir
     handleAttachmentUploaded,
   );
   const isMobile = useIsMobile();
-  // Local cache of "sent" messages (recorded on click send, regardless of server success/failure)
-  const localHistoryStorageKey = `quartet:sent_history:${agentId || 'default'}`;
-  const [historyItems, setHistoryItems] = useState<SentMessageHistoryItem[]>(() => readLocalSentMessages(localHistoryStorageKey));
-  const { keyDown: historyKeyDown, reset: resetHistoryNavigation } = useSentMessageHistoryNavigation({
-    items: historyItems,
+  const { items: historyItems, keyDown: historyKeyDown, reset: resetHistoryNavigation } = useSentMessageHistoryNavigation({
     hasDraft: input.length > 0 || pendingAttachments.length > 0 || pickedImageUrls.length > 0 || pickedFileAttachments.length > 0,
     onRecall: applyHistoryItem,
     onRestore: clearComposerDraft,
   });
 
   useEffect(() => {
-    // When switching agent, load the corresponding history.
-    setHistoryItems(readLocalSentMessages(localHistoryStorageKey));
-    resetHistoryNavigation();
-  }, [localHistoryStorageKey, resetHistoryNavigation]);
-
-  useEffect(() => {
     clearAttachments();
-  }, [localDraftStorageKey, clearAttachments]);
+    resetHistoryNavigation();
+  }, [localDraftStorageKey, clearAttachments, resetHistoryNavigation]);
 
   const [allAgents, setAllAgents] = useState<AgentSummary[]>([]);
   useEffect(() => {
@@ -681,12 +672,11 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, agentWorkdir
       submittingRef.current = false;
     }
 
-    const nextHistory = appendLocalSentMessage(localHistoryStorageKey, {
+    appendLocalSentMessage({
       content: input.trim() || contentToSend,
       imageUrls: imageUrls.length > 0 ? imageUrls : undefined,
       fileAttachments: fileAttachments.length > 0 ? fileAttachments : undefined,
     });
-    setHistoryItems(nextHistory);
 
     clearComposerDraft();
     clearAttachments();

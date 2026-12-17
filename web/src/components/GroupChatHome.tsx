@@ -17,7 +17,7 @@ import { jobListEntryUrl } from '../utils/appRoute';
 import { createAgentMention, projectComposerMentions, projectFileMentions, removeAgentMentions } from '../utils/fileMentions';
 import { isImeComposing } from '../utils/keyboard';
 import { findMessagePresetAIProvider, hasMessagePresetConfiguration, supportsMessagePresetModel, type MessagePreset } from '../utils/messagePresets';
-import { appendLocalSentMessage, composerDraftFromHistory, readLocalSentMessages, type SentMessageHistoryItem } from '../utils/sentMessageHistory';
+import { appendLocalSentMessage, composerDraftFromHistory, type SentMessageHistoryItem } from '../utils/sentMessageHistory';
 import { findMainAgent } from '../utils/agent';
 import { AgentAvatar } from './AgentAvatar';
 import { AIProviderIcon, AIProviderPicker, ModelPicker, ThoughtLevelPicker } from './AIProviderModelPicker';
@@ -115,7 +115,6 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
   const [jobEnabled, setJobEnabled] = useState(false);
   const [draft, setDraft] = useState('');
   const [restoredAttachments, setRestoredAttachments] = useState<Pick<SentMessageHistoryItem, 'imageUrls' | 'fileAttachments'>>({});
-  const [sentHistory, setSentHistory] = useState<{ key: string; items: SentMessageHistoryItem[] }>();
   const [targetId, setTargetId] = useState('');
   const [reply, setReply] = useState<GroupMessage>();
   const [configurationChoices, setConfigurationChoices] = useState<ConfigurationChoices>();
@@ -148,13 +147,10 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
   const instructionsWorkdir = reply || agentList?.refreshKey === navigation.refreshKey ? workdir : '';
   const agentId = reply?.agentId ?? target?.id;
   const terminalTarget = reply ? { jobId: reply.jobId } : target && { agentId: target.id };
-  const historyStorageKey = `quartet:sent_history:${agentId || 'default'}`;
-  const historyItems = sentHistory?.key === historyStorageKey ? sentHistory.items : [];
   const restoredImages = restoredAttachments.imageUrls ?? [];
   const restoredFiles = restoredAttachments.fileAttachments ?? [];
   const hasAttachments = attachments.pendingAttachments.length > 0 || restoredImages.length > 0 || restoredFiles.length > 0;
-  const { keyDown: historyKeyDown, reset: resetHistoryNavigation } = useSentMessageHistoryNavigation({
-    items: historyItems,
+  const { items: historyItems, keyDown: historyKeyDown, reset: resetHistoryNavigation } = useSentMessageHistoryNavigation({
     hasDraft: draft.length > 0 || hasAttachments,
     onRecall: applyHistoryItem,
     onRestore: clearDraft,
@@ -185,9 +181,7 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
 
   useLayoutEffect(() => {
     resetHistoryNavigation();
-    if (!active || !canExecute) return;
-    setSentHistory({ key: historyStorageKey, items: readLocalSentMessages(historyStorageKey) });
-  }, [active, canExecute, historyStorageKey, resetHistoryNavigation]);
+  }, [active, canExecute, resetHistoryNavigation]);
 
   useEffect(() => {
     if (!active) return;
@@ -225,12 +219,11 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
   }, [primaryId]);
 
   const resetTarget = useCallback(() => {
-    resetHistoryNavigation();
     setReply(undefined);
     setReplyConfigurationChoices(undefined);
     setTargetId('');
     setConfigurationChoices(undefined);
-  }, [resetHistoryNavigation]);
+  }, []);
 
   const startReply = useCallback((row: GroupMessage) => {
     resetTarget();
@@ -382,7 +375,7 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
           intent = { key, id, timestamp, accepted: false };
           intents.current.set(address, intent);
         }
-        if (intent.accepted) return false;
+        if (intent.accepted) return 'alreadyAccepted';
         const { id, timestamp } = intent;
         const jobId = existingJob || (await requestJSON<{ jobId: string }>('/api/v1/job/create', post({ ...create, clientMessageId: id }))).jobId;
         const endpoint = '/api/v1/job/' + encodeURIComponent(jobId) + '/message';
@@ -397,22 +390,25 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
           throw new Error('POST ' + endpoint + '\n' + JSON.stringify(receipt));
         }
         intent.accepted = true;
-        const historyKey = 'quartet:sent_history:' + (destination.id || 'default');
-        const items = appendLocalSentMessage(historyKey, { content: message.content, imageUrls, fileAttachments });
-        setSentHistory(current => current?.key === historyKey ? { key: historyKey, items } : current);
-        return true;
+        return 'accepted';
       }));
+      const accepted = results.some(result => result.status === 'fulfilled' && result.value === 'accepted');
+      const alreadyAccepted = results.some(result => result.status === 'fulfilled' && result.value === 'alreadyAccepted');
+      if (accepted && !alreadyAccepted) {
+        appendLocalSentMessage({ content: message.content, imageUrls, fileAttachments });
+      }
       const errors = results.flatMap((result, index) => result.status === 'rejected'
         ? [destinations[index].name + '\n' + String(result.reason)] : []);
       if (errors.length) {
         setError(errors.join('\n\n'));
       } else {
         intents.current.clear();
+        resetHistoryNavigation();
         clearDraft();
         resetTarget();
         attachments.clearAttachments();
       }
-      if (!errors.length || results.some(result => result.status === 'fulfilled' && result.value)) {
+      if (!errors.length || accepted) {
         follow();
         await refresh();
       }

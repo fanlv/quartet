@@ -33,6 +33,7 @@ final class SentMessageHistoryStore {
     }
 
     private static let itemLimit = 50
+    private static let keyPrefix = "quartet.sentMessageHistory."
     private let defaults: UserDefaults
     private let fileManager: FileManager
     private let attachmentsDirectory: URL
@@ -51,8 +52,29 @@ final class SentMessageHistoryStore {
             .appendingPathComponent("sent-message-history", isDirectory: true)
     }
 
-    func items(scope: String) throws -> [SentMessageHistoryItem] {
-        let key = storageKey(scope: scope)
+    func items(server: String) throws -> [SentMessageHistoryItem] {
+        let key = storageKey(server: server)
+        if defaults.data(forKey: key) != nil {
+            return try items(forKey: key)
+        }
+
+        var history: [SentMessageHistoryItem] = []
+        for oldKey in defaults.dictionaryRepresentation().keys.sorted() where oldKey.hasPrefix(Self.keyPrefix) {
+            guard let bytes = Data(base64Encoded: String(oldKey.dropFirst(Self.keyPrefix.count))),
+                  let scope = String(data: bytes, encoding: .utf8),
+                  let separator = scope.lastIndex(of: "|"),
+                  scope[..<separator] == server else { continue }
+            history.append(contentsOf: try items(forKey: oldKey))
+        }
+
+        // The workspace-to-Agent migration may have copied the same items to two keys.
+        var seen: Set<String> = []
+        return Array(history.sorted { $0.createdAt > $1.createdAt }
+            .filter { seen.insert($0.id).inserted }
+            .prefix(Self.itemLimit))
+    }
+
+    private func items(forKey key: String) throws -> [SentMessageHistoryItem] {
         guard let data = defaults.data(forKey: key) else { return [] }
         do {
             let payload = try JSONDecoder().decode(Payload.self, from: data)
@@ -66,13 +88,13 @@ final class SentMessageHistoryStore {
     func append(
         content: String,
         attachments: [PendingUpload],
-        scope: String
+        server: String
     ) throws -> [SentMessageHistoryItem] {
         let content = content.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !content.isEmpty || !attachments.isEmpty else { return try items(scope: scope) }
+        guard !content.isEmpty || !attachments.isEmpty else { return try items(server: server) }
 
-        let key = storageKey(scope: scope)
-        var history = try items(scope: scope)
+        let key = storageKey(server: server)
+        var history = try items(server: server)
         let itemID = UUID().uuidString.lowercased()
         let storedAttachments = attachments.map { attachment in
             SentMessageHistoryAttachment(
@@ -170,9 +192,9 @@ final class SentMessageHistoryStore {
             && !value.contains("\\")
     }
 
-    private func storageKey(scope: String) -> String {
-        let encodedScope = Data(scope.utf8).base64EncodedString()
-        return "quartet.sentMessageHistory.\(encodedScope)"
+    private func storageKey(server: String) -> String {
+        let encodedServer = Data(server.utf8).base64EncodedString()
+        return "\(Self.keyPrefix)\(encodedServer)"
     }
 }
 

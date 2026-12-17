@@ -1127,7 +1127,7 @@ struct GroupChatHomeView<HomeActions: View>: View {
     private func loadSentMessageHistory() {
         sentMessageHistory = []
         do {
-            sentMessageHistory = try model.sentMessageHistory(agentID: agentID)
+            sentMessageHistory = try model.sentMessageHistory()
         } catch {
             model.present(error)
         }
@@ -1655,6 +1655,7 @@ struct GroupChatHomeView<HomeActions: View>: View {
                 intents[delivery.address] = intent
                 return (delivery.address, intent)
             }
+            let alreadyAccepted = pending.count < deliveries.count
             let results = await withTaskGroup(of: (String, Result<Void, Error>).self) { group in
                 for (address, intent) in pending {
                     group.addTask { [model] in
@@ -1674,20 +1675,22 @@ struct GroupChatHomeView<HomeActions: View>: View {
 
             var errors: [String] = []
             var historyErrors: [String] = []
-            var accepted = false
+            var acceptedAgentID: String?
             for delivery in deliveries {
                 guard let result = results[delivery.address] else { continue }
                 switch result {
                 case .success:
-                    accepted = true
+                    acceptedAgentID = delivery.payload.agentID
                     intents[delivery.address]?.accepted = true
-                    do {
-                        try model.recordSentMessage(content, attachments: pendingUploads, agentID: delivery.payload.agentID)
-                    } catch {
-                        historyErrors.append(errorDetails(error))
-                    }
                 case .failure(let error):
                     errors.append(delivery.name + "\n" + errorDetails(error))
+                }
+            }
+            if let acceptedAgentID, !alreadyAccepted {
+                do {
+                    try model.recordSentMessage(content, attachments: pendingUploads, agentID: acceptedAgentID)
+                } catch {
+                    historyErrors.append(errorDetails(error))
                 }
             }
             if errors.isEmpty {
@@ -1698,7 +1701,7 @@ struct GroupChatHomeView<HomeActions: View>: View {
                 uploaded = [:]
                 model.consumeImportedChatAttachments(submittedImports)
             }
-            if accepted || errors.isEmpty {
+            if acceptedAgentID != nil || errors.isEmpty {
                 followLatest()
                 await refresh(loadContext)
             }

@@ -1434,7 +1434,7 @@ struct JobChatView<HomeActions: View>: View {
 
     private func loadSentMessageHistory() {
         do {
-            sentMessageHistory = try appModel.sentMessageHistory(agentID: route.summary.agentId)
+            sentMessageHistory = try appModel.sentMessageHistory()
         } catch {
             appModel.present(error)
         }
