@@ -8,9 +8,9 @@ import (
 	"net/http"
 
 	"github.com/cloudwego/hertz/pkg/app"
-	"github.com/fanlv/quartet/backend/pkg/httputil"
-	"github.com/fanlv/quartet/backend/services/taskpush"
-	"github.com/fanlv/quartet/backend/types/model"
+	"github.com/fanlv/sophia/backend/pkg/httputil"
+	"github.com/fanlv/sophia/backend/services/taskpush"
+	"github.com/fanlv/sophia/backend/types/model"
 )
 
 var apnsErrorMappings = []httputil.ErrorMapping{

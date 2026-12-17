@@ -11,12 +11,12 @@ import (
 	"os"
 	"strings"
 
-	"github.com/fanlv/quartet/backend/pkg/fileserver"
-	"github.com/fanlv/quartet/backend/pkg/fileserver/model"
-	"github.com/fanlv/quartet/backend/pkg/logger"
-	"github.com/fanlv/quartet/backend/types/chatmessage"
-	"github.com/fanlv/quartet/backend/types/msgextra"
-	"github.com/fanlv/quartet/backend/types/path"
+	"github.com/fanlv/sophia/backend/pkg/fileserver"
+	"github.com/fanlv/sophia/backend/pkg/fileserver/model"
+	"github.com/fanlv/sophia/backend/pkg/logger"
+	"github.com/fanlv/sophia/backend/types/chatmessage"
+	"github.com/fanlv/sophia/backend/types/msgextra"
+	"github.com/fanlv/sophia/backend/types/path"
 )
 
 type ChatContextRepo interface {

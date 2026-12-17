@@ -6,7 +6,7 @@ import (
 )
 
 func TestInteractiveChatPagesNewestSessionAndKeepsGraphTargetScoped(t *testing.T) {
-	source := iosSource(t, "Quartet/Features/Chat/ChatViewModel.swift")
+	source := iosSource(t, "Sophia/Features/Chat/ChatViewModel.swift")
 	for _, contract := range []string{
 		"let interactiveSessions = detail.sessionIds ?? []",
 		"loadInteractiveHistory(sessionIDs: interactiveSessions)",
@@ -23,7 +23,7 @@ func TestInteractiveChatPagesNewestSessionAndKeepsGraphTargetScoped(t *testing.T
 			t.Fatalf("interactive history source contract missing %q", contract)
 		}
 	}
-	client := iosSource(t, "Quartet/Core/Networking/APIClient.swift")
+	client := iosSource(t, "Sophia/Core/Networking/APIClient.swift")
 	for _, contract := range []string{
 		`URLQueryItem(name: "paged", value: "true")`,
 		`URLQueryItem(name: "before", value: beforeCursor)`,
@@ -35,8 +35,8 @@ func TestInteractiveChatPagesNewestSessionAndKeepsGraphTargetScoped(t *testing.T
 }
 
 func TestAIProviderValidationStateIsVisibleAndRetried(t *testing.T) {
-	models := iosSource(t, "Quartet/Core/Models/APIModels.swift")
-	view := iosSource(t, "Quartet/Features/Chat/NewConversationView.swift")
+	models := iosSource(t, "Sophia/Core/Models/APIModels.swift")
+	view := iosSource(t, "Sophia/Features/Chat/NewConversationView.swift")
 	for _, contract := range []string{
 		`case availability`,
 		`availability == "pending_validation"`,
@@ -59,7 +59,7 @@ func TestAIProviderValidationStateIsVisibleAndRetried(t *testing.T) {
 }
 
 func TestStreamConnectionStateRemainsInternalToChat(t *testing.T) {
-	source := iosSource(t, "Quartet/Features/Chat/ChatViewModel.swift")
+	source := iosSource(t, "Sophia/Features/Chat/ChatViewModel.swift")
 	for _, contract := range []string{
 		"case connecting",
 		"case live",
@@ -72,7 +72,7 @@ func TestStreamConnectionStateRemainsInternalToChat(t *testing.T) {
 			t.Fatalf("SSE status source contract missing %q", contract)
 		}
 	}
-	view := iosSource(t, "Quartet/Features/Chat/JobChatView.swift")
+	view := iosSource(t, "Sophia/Features/Chat/JobChatView.swift")
 	for _, removedPresentation := range []string{
 		"private var statusStrip",
 		"Text(chat.streamStateLabel)",
@@ -85,8 +85,8 @@ func TestStreamConnectionStateRemainsInternalToChat(t *testing.T) {
 }
 
 func TestOpeningChatRefreshesThoughtLevelsForTheRestoredAIProviderAndModel(t *testing.T) {
-	source := iosSource(t, "Quartet/Features/Chat/JobChatView.swift")
-	appModel := iosSource(t, "Quartet/App/AppModel.swift")
+	source := iosSource(t, "Sophia/Features/Chat/JobChatView.swift")
+	appModel := iosSource(t, "Sophia/App/AppModel.swift")
 	for _, contract := range []string{
 		".task(id: thoughtLevelSelection)",
 		"await refreshThoughtLevels(for: thoughtLevelSelection)",
@@ -111,19 +111,19 @@ func TestOpeningChatRefreshesThoughtLevelsForTheRestoredAIProviderAndModel(t *te
 }
 
 func TestExistingChatCanSwitchModelAndThoughtLevelAndShowsAgentContext(t *testing.T) {
-	chat := iosSource(t, "Quartet/Features/Chat/JobChatView.swift")
-	home := iosSource(t, "Quartet/Features/Chat/NewConversationView.swift")
-	composer := iosSource(t, "Quartet/Features/Chat/ChatComposerChips.swift")
-	design := iosSource(t, "Quartet/Core/Design/QuartetTheme.swift")
-	client := iosSource(t, "Quartet/Core/Networking/APIClient.swift")
-	models := iosSource(t, "Quartet/Core/Models/APIModels.swift")
+	chat := iosSource(t, "Sophia/Features/Chat/JobChatView.swift")
+	home := iosSource(t, "Sophia/Features/Chat/NewConversationView.swift")
+	composer := iosSource(t, "Sophia/Features/Chat/ChatComposerChips.swift")
+	design := iosSource(t, "Sophia/Core/Design/SophiaTheme.swift")
+	client := iosSource(t, "Sophia/Core/Networking/APIClient.swift")
+	models := iosSource(t, "Sophia/Core/Models/APIModels.swift")
 
 	for _, contract := range []string{
-		`QuartetChoiceSheet(`,
+		`SophiaChoiceSheet(`,
 		`choices: configurationOptions(for: picker)`,
 		`favoriteIDs: picker == .model ? favoriteModelIDs : []`,
 		`accessibilityPrefix: "chat-configuration-option"`,
-		`orderedModels.map(QuartetChoice.composerModel)`,
+		`orderedModels.map(SophiaChoice.composerModel)`,
 		`aiProviderPreferences = try await appModel.aiProviderPreferences()`,
 		`accessibilityIdentifier("chat-model-selector")`,
 		`accessibilityIdentifier("chat-thought-level-selector")`,
@@ -140,21 +140,21 @@ func TestExistingChatCanSwitchModelAndThoughtLevelAndShowsAgentContext(t *testin
 		}
 	}
 	for _, contract := range []string{
-		`QuartetChoiceSheet(`,
+		`SophiaChoiceSheet(`,
 		`configurationButton(.aiProvider,`,
 		`configurationButton(.model,`,
-		`orderedModels.map(QuartetChoice.composerModel)`,
+		`orderedModels.map(SophiaChoice.composerModel)`,
 	} {
 		if !strings.Contains(home, contract) {
 			t.Fatalf("new-conversation composer contract missing %q", contract)
 		}
 	}
-	_, choiceSheet, _ := strings.Cut(design, "struct QuartetChoiceSheet: View {")
+	_, choiceSheet, _ := strings.Cut(design, "struct SophiaChoiceSheet: View {")
 	for _, contract := range []string{
 		`choiceGroup(favoriteChoices, title: "收藏".localizedForApp)`,
 		`choiceGroup(otherChoices, title: "其他模型".localizedForApp)`,
 		`.padding(.top, 8)`,
-		`.background(QuartetTheme.canvas)`,
+		`.background(SophiaTheme.canvas)`,
 	} {
 		if !strings.Contains(choiceSheet, contract) {
 			t.Fatalf("shared choice sheet contract missing %q", contract)
@@ -175,10 +175,10 @@ func TestExistingChatCanSwitchModelAndThoughtLevelAndShowsAgentContext(t *testin
 }
 
 func TestJobRouteAndIdempotentSendUsePersistedServerState(t *testing.T) {
-	models := iosSource(t, "Quartet/Core/Models/APIModels.swift")
-	client := iosSource(t, "Quartet/Core/Networking/APIClient.swift")
-	jobsView := iosSource(t, "Quartet/Features/Jobs/JobsView.swift")
-	chat := iosSource(t, "Quartet/Features/Chat/ChatViewModel.swift")
+	models := iosSource(t, "Sophia/Core/Models/APIModels.swift")
+	client := iosSource(t, "Sophia/Core/Networking/APIClient.swift")
+	jobsView := iosSource(t, "Sophia/Features/Jobs/JobsView.swift")
+	chat := iosSource(t, "Sophia/Features/Chat/ChatViewModel.swift")
 
 	if !strings.Contains(jobsView, "aiProviderType: job.aiProviderId") || strings.Contains(jobsView, "aiProviderType: agent(for: job)?.defaultAIProvider") {
 		t.Fatal("Job route must use the persisted Job AI Provider, never the mutable agent default")
@@ -208,7 +208,7 @@ func TestJobRouteAndIdempotentSendUsePersistedServerState(t *testing.T) {
 }
 
 func TestTerminalFailureUsesANewRetryIDAndDropsTheEchoedOutboxBubble(t *testing.T) {
-	chat := iosSource(t, "Quartet/Features/Chat/ChatViewModel.swift")
+	chat := iosSource(t, "Sophia/Features/Chat/ChatViewModel.swift")
 	applyStart := strings.Index(chat, "private func applyRunOutcome")
 	if applyStart < 0 {
 		t.Fatal("cannot locate applyRunOutcome")
@@ -230,7 +230,7 @@ func TestTerminalFailureUsesANewRetryIDAndDropsTheEchoedOutboxBubble(t *testing.
 }
 
 func TestOutboxFreezesTheEntireIdempotentRequestAcrossSameIDRetries(t *testing.T) {
-	chat := iosSource(t, "Quartet/Features/Chat/ChatViewModel.swift")
+	chat := iosSource(t, "Sophia/Features/Chat/ChatViewModel.swift")
 	for _, contract := range []string{
 		"struct OutboxRequestContext",
 		"let targetSessionID: String?",
@@ -256,8 +256,8 @@ func TestOutboxFreezesTheEntireIdempotentRequestAcrossSameIDRetries(t *testing.T
 }
 
 func TestCommandDuplicateAndInlineSSEDedupUseClientMessageID(t *testing.T) {
-	models := iosSource(t, "Quartet/Core/Models/APIModels.swift")
-	chat := iosSource(t, "Quartet/Features/Chat/ChatViewModel.swift")
+	models := iosSource(t, "Sophia/Core/Models/APIModels.swift")
+	chat := iosSource(t, "Sophia/Features/Chat/ChatViewModel.swift")
 	if !strings.Contains(models, "let clientMessageId: String?") ||
 		!strings.Contains(models, "case type, sessionId, clientMessageId") ||
 		!strings.Contains(models, "clientMessageId = try values.decodeIfPresent(String.self, forKey: .clientMessageId)") {
@@ -279,9 +279,9 @@ func TestCommandDuplicateAndInlineSSEDedupUseClientMessageID(t *testing.T) {
 }
 
 func TestCreateJobUsesAStableIntentIDUntilTheSemanticPayloadChanges(t *testing.T) {
-	models := iosSource(t, "Quartet/Core/Models/APIModels.swift")
-	view := iosSource(t, "Quartet/Features/Chat/NewConversationView.swift")
-	client := iosSource(t, "Quartet/Core/Networking/APIClient.swift")
+	models := iosSource(t, "Sophia/Core/Models/APIModels.swift")
+	view := iosSource(t, "Sophia/Features/Chat/NewConversationView.swift")
+	client := iosSource(t, "Sophia/Core/Networking/APIClient.swift")
 	for _, contract := range []string{
 		"let status: String?",
 		"let clientMessageId: String?",
@@ -318,7 +318,7 @@ func TestCreateJobUsesAStableIntentIDUntilTheSemanticPayloadChanges(t *testing.T
 // loaded window: "not in the list" must not be read as "not sent yet", or the
 // user's own question renders below the replies to it.
 func TestRunningQueueMessageOutsideTheWindowIsPinnedAboveItInsteadOfAppended(t *testing.T) {
-	source := iosSource(t, "Quartet/Features/Chat/ChatViewModel.swift")
+	source := iosSource(t, "Sophia/Features/Chat/ChatViewModel.swift")
 	for _, contract := range []string{
 		// Single placement helper shared by the queue snapshot and RUN_STARTED.
 		"private func insertRunningQueueMessage(_ item: QueuedJobMessage, timestamp: Int64?, isOptimistic: Bool)",
@@ -339,7 +339,7 @@ func TestRunningQueueMessageOutsideTheWindowIsPinnedAboveItInsteadOfAppended(t *
 			t.Fatalf("running queue message placement contract missing %q", contract)
 		}
 	}
-	models := iosSource(t, "Quartet/Core/Models/APIModels.swift")
+	models := iosSource(t, "Sophia/Core/Models/APIModels.swift")
 	if !strings.Contains(models, "var isRoundHeadPinned: Bool") {
 		t.Fatal("ChatMessage must carry the pinned round-head marker")
 	}
@@ -350,7 +350,7 @@ func TestRunningQueueMessageOutsideTheWindowIsPinnedAboveItInsteadOfAppended(t *
 // re-appending the live bubbles it cannot carry renders an older bubble below a
 // newer one. Only a page for a different session may replace the list.
 func TestNewestHistoryPageIsSplicedInsteadOfReplacingTheList(t *testing.T) {
-	source := iosSource(t, "Quartet/Features/Chat/ChatViewModel.swift")
+	source := iosSource(t, "Sophia/Features/Chat/ChatViewModel.swift")
 	for _, contract := range []string{
 		"private var loadedMessagesSessionID: String?",
 		"applyNewestHistoryPage(historyMessages, sessionID: sessionID)",
@@ -380,7 +380,7 @@ func TestNewestHistoryPageIsSplicedInsteadOfReplacingTheList(t *testing.T) {
 // window over the loaded history and the pinned round head sits at the very
 // front, which is exactly what a tail-aligned window discards first.
 func TestPinnedRoundHeadIsAlwaysRenderedOutsideTheTimelineWindow(t *testing.T) {
-	view := iosSource(t, "Quartet/Features/Chat/JobChatView.swift")
+	view := iosSource(t, "Sophia/Features/Chat/JobChatView.swift")
 	for _, contract := range []string{
 		"private var pinnedRoundHeadCount: Int",
 		"chat.messages.prefix(while: { $0.isRoundHeadPinned }).count",
@@ -404,7 +404,7 @@ func TestPinnedRoundHeadIsAlwaysRenderedOutsideTheTimelineWindow(t *testing.T) {
 // it. A skip-based window is invariant under tail appends, under the merge that
 // collapses streamed bubbles, and under a prepended page.
 func TestTimelineWindowIsAnchoredByASkipCountNotALength(t *testing.T) {
-	view := iosSource(t, "Quartet/Features/Chat/JobChatView.swift")
+	view := iosSource(t, "Sophia/Features/Chat/JobChatView.swift")
 	for _, contract := range []string{
 		"@State private var hiddenEarlierMessageCount: Int?",
 		"private var hiddenTimelineMessageCount: Int {",
@@ -436,7 +436,7 @@ func TestTimelineWindowIsAnchoredByASkipCountNotALength(t *testing.T) {
 // viewport when paging starts - which is only guaranteed if paging triggers at the
 // very top rather than a page early.
 func TestBackwardsPagingRestoresTheReadingPositionExplicitly(t *testing.T) {
-	view := iosSource(t, "Quartet/Features/Chat/JobChatView.swift")
+	view := iosSource(t, "Sophia/Features/Chat/JobChatView.swift")
 	for _, contract := range []string{
 		// Single-directional scrolling: commands only, no position written back to
 		// state and no implicit repositioning on content change.
@@ -480,7 +480,7 @@ func TestBackwardsPagingRestoresTheReadingPositionExplicitly(t *testing.T) {
 			t.Fatalf("position restore must not rely on implicit behavior: found %q", banned)
 		}
 	}
-	model := iosSource(t, "Quartet/Features/Chat/ChatViewModel.swift")
+	model := iosSource(t, "Sophia/Features/Chat/ChatViewModel.swift")
 	for _, contract := range []string{
 		// Re-reading the newest page of the SAME session splices it in, so the paging
 		// cursor must survive: rewinding it makes every later page-up re-fetch pages

@@ -11,9 +11,9 @@ import (
 
 	acpsdk "github.com/caelis-labs/acp-go-sdk"
 
-	"github.com/fanlv/quartet/backend/pkg/json"
-	"github.com/fanlv/quartet/backend/pkg/logger"
-	"github.com/fanlv/quartet/backend/types/model"
+	"github.com/fanlv/sophia/backend/pkg/json"
+	"github.com/fanlv/sophia/backend/pkg/logger"
+	"github.com/fanlv/sophia/backend/types/model"
 )
 
 // IsBenignCloseErr reports whether err signals that the underlying ACP

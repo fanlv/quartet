@@ -1,8 +1,8 @@
-# 移除 Quartet 的 Workspace
+# 移除 Sophia 的 Workspace
 
 ## 目标
 
-Agent 负责组织任务和会话，工作目录决定文件操作和实际执行的位置。Workflow 全局保存。Quartet 的 API、Web、iOS、CLI 和项目 Skill 统一使用这些概念。已有任务、会话、运行记录和分享链接升级后仍可访问。 [Agent 管理方案](feature-2026-12-12-agent-management.md)
+Agent 负责组织任务和会话，工作目录决定文件操作和实际执行的位置。Workflow 全局保存。Sophia 的 API、Web、iOS、CLI 和项目 Skill 统一使用这些概念。已有任务、会话、运行记录和分享链接升级后仍可访问。 [Agent 管理方案](feature-2026-12-12-agent-management.md)
 
 升级同时切换现有入口和历史数据。会话详情链接用 Job 和 Session 定位。会话底部显示保存的 Agent 名称、头像与执行目录。
 
@@ -21,7 +21,7 @@ Agent 负责组织任务和会话，工作目录决定文件操作和实际执�
 
 空实例启动时，后端保存一位使用普通 Agent ID 的默认主 Agent，然后由列表返回。初始工作目录为运行后端的用户的家目录（`$HOME`）。以后复用已有选择和本机目录。切换主 Agent 只改变之后的默认选择。 [初始化和切换规则](feature-2026-12-12-agent-management.md#fr-1-管理-agent)
 
-Web 和 iOS 同步更新界面、筛选、路由、缓存和数据类型。CLI 使用 `quartet-cli agent list`，Job 查询、定时器和 Workflow 启动按需使用 `--agent`，Workflow 创建无需归属参数。IM 用 `/agent` 查看或切换执行目标。过渡期内，旧聊天命令给出切换方式的提示。项目 Skill、命令帮助和当前文档随接口更新。 [现有调用范围](feature-2026-12-12-agent-management.md#现有-workspace-依赖) · [群聊发送规则](feature-2026-12-13-agent-chat-home.md#怎么发消息)
+Web 和 iOS 同步更新界面、筛选、路由、缓存和数据类型。CLI 使用 `sophia-cli agent list`，Job 查询、定时器和 Workflow 启动按需使用 `--agent`，Workflow 创建无需归属参数。IM 用 `/agent` 查看或切换执行目标。过渡期内，旧聊天命令给出切换方式的提示。项目 Skill、命令帮助和当前文档随接口更新。 [现有调用范围](feature-2026-12-12-agent-management.md#现有-workspace-依赖) · [群聊发送规则](feature-2026-12-13-agent-chat-home.md#怎么发消息)
 
 ### FR-2 迁移权限和目录授权
 
@@ -43,7 +43,7 @@ Web 和 iOS 同步更新界面、筛选、路由、缓存和数据类型。CLI �
 2. 停止旧版本写入后备份并迁移。共享 Memory 的各后端采用同一标识对应关系，各自迁移本机数据。迁移可重试，核对条数、引用和执行目标后才启用新版和恢复调度。失败时报告完整错误，可用对应版本和迁移前的备份恢复。
 3. 旧格式和 `ws-*` 标识只在一次性迁移时解析。常驻服务、请求响应、命令、界面及新存储统一采用 Agent 或工作目录，移除旧业务模块、类型、路由、字段、权限名、缓存键及测试样例。迁移版本归档以供旧实例升级。
 
-Xcode 的 `.xcworkspace` 属于工程文件。Codex 的相关 Quartet 字段按 ChatGPT 账号标识命名，与现有用户标识分别表达。迁移时保持账号的绑定与凭据归属，调用 Codex 时沿用第三方协议要求的字段。 [Codex 账号识别](../../backend/services/aiprovider/codexaccounts/service.go#L665)
+Xcode 的 `.xcworkspace` 属于工程文件。Codex 的相关 Sophia 字段按 ChatGPT 账号标识命名，与现有用户标识分别表达。迁移时保持账号的绑定与凭据归属，调用 Codex 时沿用第三方协议要求的字段。 [Codex 账号识别](../../backend/services/aiprovider/codexaccounts/service.go#L665)
 
 ## 验收
 

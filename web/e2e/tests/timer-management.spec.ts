@@ -323,7 +323,7 @@ test('recovers accepted Jobs and releases ambiguous runs after a real restart', 
     })
     const launch = await json<Execution>(api.post(`${endpoint}/${repeat.id}/run`, { data: { clientRequestId: 'launched-before-restart' } }))
     const alreadyLaunched = await completed(api, repeat.id, launch.id)
-    const storage = path.join(server.localMemory, 'var', 'quartet', 'state', 'schedules', 'timers')
+    const storage = path.join(server.localMemory, 'var', 'sophia', 'state', 'schedules', 'timers')
     const repeatFile = path.join(storage, repeat.id + '.json')
     const ledger = JSON.parse(await fs.readFile(repeatFile, 'utf8'))
     const promptFile = path.join(storage, prompt.id + '.json')
@@ -349,7 +349,7 @@ test('recovers accepted Jobs and releases ambiguous runs after a real restart', 
     ]
     // The production Job writer has persisted the Job, but no graph is bound yet.
     const jobID = fixtureJobID(pendingID)
-    const jobDir = path.join(server.localMemory, 'quartet', 'data', 'jobs', jobID)
+    const jobDir = path.join(server.localMemory, 'sophia', 'data', 'jobs', jobID)
     await writeJSON(path.join(jobDir, '.meta', 'job.json'), {
       id: jobID, scheduleId: repeat.id, title: 'Prior timer Job', mode: 'graph', status: 'pending',
       agentId: repeat.agentId, workdir: repeat.workdir, createdAt: originalTime, updatedAt: originalTime,
@@ -363,7 +363,7 @@ test('recovers accepted Jobs and releases ambiguous runs after a real restart', 
       ...seed(promptID, 'accepted'), scheduleId: prompt.id, name: prompt.name, kind: 'prompt',
       agentId: prompt.agentId, workflowId: undefined, target: promptLedger.approvedTarget,
     }]
-    const promptJobDir = path.join(server.localMemory, 'quartet', 'data', 'jobs', promptJobID)
+    const promptJobDir = path.join(server.localMemory, 'sophia', 'data', 'jobs', promptJobID)
     await writeJSON(path.join(promptJobDir, '.meta', 'job.json'), {
       id: promptJobID, scheduleId: prompt.id, title: 'Prior Prompt Job', mode: 'interactive', status: 'pending',
       agentId: prompt.agentId, workdir: prompt.workdir, createdAt: originalTime, updatedAt: originalTime,
@@ -386,8 +386,8 @@ test('recovers accepted Jobs and releases ambiguous runs after a real restart', 
     const files = await fs.readdir(path.dirname(jobDir))
     expect(files.filter(id => id === jobID)).toHaveLength(1)
 
-    const cli = info.outputPath('quartet-cli')
-    execFileSync('go', ['build', '-o', cli, './cmd/quartet-cli'], { cwd: server.repoRoot })
+    const cli = info.outputPath('sophia-cli')
+    execFileSync('go', ['build', '-o', cli, './cmd/sophia-cli'], { cwd: server.repoRoot })
     const cliSessionFile = info.outputPath('cli-session.json')
     const { cookies } = await guest.storageState()
     const cookie = cookies.find(item => item.name === 'quartet_session')?.value
@@ -490,8 +490,8 @@ test('keeps activation local when a definition is synchronized between backends'
     const workflow = await newGraph(a)
     const timer = await newTimer(a, { graphWorkflowId: workflow.id })
     const copyConfig = async (from: string, to: string, folder: string, id: string) => {
-      const source = path.join(from, 'quartet', 'config', folder, id + '.json')
-      const target = path.join(to, 'quartet', 'config', folder, id + '.json')
+      const source = path.join(from, 'sophia', 'config', folder, id + '.json')
+      const target = path.join(to, 'sophia', 'config', folder, id + '.json')
       await writeJSON(target, JSON.parse(await fs.readFile(source, 'utf8')))
     }
     await copyConfig(first.localMemory, second.localMemory, 'graph-workflows', workflow.id)

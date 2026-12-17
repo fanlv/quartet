@@ -4,11 +4,11 @@ import (
 	"context"
 	"time"
 
-	"github.com/fanlv/quartet/backend/pkg/logger"
-	"github.com/fanlv/quartet/backend/pkg/strutil"
-	"github.com/fanlv/quartet/backend/services/usagestats"
-	"github.com/fanlv/quartet/backend/types/chatmessage"
-	"github.com/fanlv/quartet/backend/types/model"
+	"github.com/fanlv/sophia/backend/pkg/logger"
+	"github.com/fanlv/sophia/backend/pkg/strutil"
+	"github.com/fanlv/sophia/backend/services/usagestats"
+	"github.com/fanlv/sophia/backend/types/chatmessage"
+	"github.com/fanlv/sophia/backend/types/model"
 )
 
 // executeAIProviderTurn runs one AI Provider round and returns its accumulated assistant

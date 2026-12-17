@@ -7,7 +7,7 @@ import {
   useReactFlow,
   type EdgeProps,
 } from '@xyflow/react';
-import type { QuartetFlowEdge } from '../graphFlowAdapter';
+import type { SophiaFlowEdge } from '../graphFlowAdapter';
 
 // Custom edge that draws an always-visible × button at its midpoint so edges can
 // be deleted with a single tap — touch devices (iPad) have no Delete key and
@@ -25,7 +25,7 @@ export function DeletableEdge({
   markerEnd,
   style,
   data,
-}: EdgeProps<QuartetFlowEdge>) {
+}: EdgeProps<SophiaFlowEdge>) {
   const { t } = useTranslation();
   const { deleteElements } = useReactFlow();
   const [edgePath, labelX, labelY] = getBezierPath({

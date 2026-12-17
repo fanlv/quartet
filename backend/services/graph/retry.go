@@ -11,11 +11,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fanlv/quartet/backend/pkg/logger"
-	"github.com/fanlv/quartet/backend/services/usagestats"
-	"github.com/fanlv/quartet/backend/types/agui"
-	"github.com/fanlv/quartet/backend/types/chatmessage"
-	"github.com/fanlv/quartet/backend/types/model"
+	"github.com/fanlv/sophia/backend/pkg/logger"
+	"github.com/fanlv/sophia/backend/services/usagestats"
+	"github.com/fanlv/sophia/backend/types/agui"
+	"github.com/fanlv/sophia/backend/types/chatmessage"
+	"github.com/fanlv/sophia/backend/types/model"
 )
 
 const (

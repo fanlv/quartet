@@ -8,11 +8,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/fanlv/quartet/backend/pkg/fileserver"
-	fsmodel "github.com/fanlv/quartet/backend/pkg/fileserver/model"
-	"github.com/fanlv/quartet/backend/pkg/logger"
-	"github.com/fanlv/quartet/backend/pkg/messaging"
-	"github.com/fanlv/quartet/backend/pkg/messaging/media"
+	"github.com/fanlv/sophia/backend/pkg/fileserver"
+	fsmodel "github.com/fanlv/sophia/backend/pkg/fileserver/model"
+	"github.com/fanlv/sophia/backend/pkg/logger"
+	"github.com/fanlv/sophia/backend/pkg/messaging"
+	"github.com/fanlv/sophia/backend/pkg/messaging/media"
 
 	larkim "github.com/larksuite/oapi-sdk-go/v3/service/im/v1"
 )

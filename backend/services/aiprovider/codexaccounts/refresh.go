@@ -11,11 +11,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fanlv/quartet/backend/pkg/executil"
-	"github.com/fanlv/quartet/backend/repository"
-	"github.com/fanlv/quartet/backend/services/aiprovider/catalog"
-	"github.com/fanlv/quartet/backend/services/aiprovider/runtimeenv"
-	"github.com/fanlv/quartet/backend/types/consts"
+	"github.com/fanlv/sophia/backend/pkg/executil"
+	"github.com/fanlv/sophia/backend/repository"
+	"github.com/fanlv/sophia/backend/services/aiprovider/catalog"
+	"github.com/fanlv/sophia/backend/services/aiprovider/runtimeenv"
+	"github.com/fanlv/sophia/backend/types/consts"
 	"github.com/google/uuid"
 )
 

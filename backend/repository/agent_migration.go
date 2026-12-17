@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fanlv/quartet/backend/types/model"
-	"github.com/fanlv/quartet/backend/types/path"
+	"github.com/fanlv/sophia/backend/types/model"
+	"github.com/fanlv/sophia/backend/types/path"
 )
 
 const agentMigrationMarker = "agent-migration-v1"
@@ -25,7 +25,7 @@ func migratedAgentID(id string) string {
 }
 
 func agentMigrationPending() (string, bool, error) {
-	state, err := path.QuartetStateDir()
+	state, err := path.SophiaStateDir()
 	if err != nil {
 		return "", false, err
 	}
@@ -62,7 +62,7 @@ func MigrateAgentProfiles(ctx context.Context, repo *AgentRepo, resolveProvider 
 	if !pending || err != nil {
 		return nil, err
 	}
-	dataDir, err := path.QuartetDataDir()
+	dataDir, err := path.SophiaDataDir()
 	if err != nil {
 		return nil, err
 	}
@@ -224,7 +224,7 @@ func MigrateAgentData(mainAgentID string) error {
 	if !pending || err != nil {
 		return err
 	}
-	dataDir, err := path.QuartetDataDir()
+	dataDir, err := path.SophiaDataDir()
 	if err != nil {
 		return err
 	}

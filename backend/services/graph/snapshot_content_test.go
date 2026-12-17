@@ -4,9 +4,9 @@ import (
 	"context"
 	"testing"
 
-	"github.com/fanlv/quartet/backend/types/agui"
-	"github.com/fanlv/quartet/backend/types/chatmessage"
-	"github.com/fanlv/quartet/backend/types/model"
+	"github.com/fanlv/sophia/backend/types/agui"
+	"github.com/fanlv/sophia/backend/types/chatmessage"
+	"github.com/fanlv/sophia/backend/types/model"
 )
 
 // snapshotRunner is a stubGraphRunner that resolves a fixed model table, so a

@@ -1,14 +1,14 @@
 import { memo } from 'react';
 import { Handle, NodeResizer, Position, type NodeProps } from '@xyflow/react';
 import { useTranslation } from 'react-i18next';
-import type { QuartetFlowNode } from '../graphFlowAdapter';
+import type { SophiaFlowNode } from '../graphFlowAdapter';
 
 // Floor for the loop container so it always fits its head plus at least one
 // child row; keeps the resize handle from collapsing the box to nothing.
 const LOOP_MIN_WIDTH = 280;
 const LOOP_MIN_HEIGHT = 180;
 
-function LoopGroupNodeImpl({ data, selected }: NodeProps<QuartetFlowNode>) {
+function LoopGroupNodeImpl({ data, selected }: NodeProps<SophiaFlowNode>) {
   const { t } = useTranslation();
   const { graphNode, runStatus, hasError, editable } = data;
   const cfg = graphNode.config;
@@ -61,11 +61,11 @@ function LoopGroupNodeImpl({ data, selected }: NodeProps<QuartetFlowNode>) {
   );
 }
 
-// Memoized for the same reason as QuartetNode: skip re-rendering unchanged loop
+// Memoized for the same reason as SophiaNode: skip re-rendering unchanged loop
 // containers across the frequent live-run status reconciles. LoopGroupNode also
 // reads `editable` (it gates the NodeResizer), and `selected` drives the
 // resizer's visibility, so both are part of the comparison.
-function loopNodePropsEqual(a: NodeProps<QuartetFlowNode>, b: NodeProps<QuartetFlowNode>): boolean {
+function loopNodePropsEqual(a: NodeProps<SophiaFlowNode>, b: NodeProps<SophiaFlowNode>): boolean {
   return (
     a.selected === b.selected &&
     a.data.graphNode === b.data.graphNode &&

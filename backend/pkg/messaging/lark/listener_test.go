@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fanlv/quartet/backend/pkg/messaging"
+	"github.com/fanlv/sophia/backend/pkg/messaging"
 )
 
 type captureHandler struct {

@@ -15,7 +15,7 @@ var legacyProviderNames = strings.NewReplacer(
 	"AIProvider", "Agent",
 )
 
-// UnmarshalProviderJSON reads older Quartet records using the current field
+// UnmarshalProviderJSON reads older Sophia records using the current field
 // names. Only fields in the destination schema are converted. Map keys and
 // opaque JSON, such as workflow variables and tool arguments, belong to users.
 func UnmarshalProviderJSON(data []byte, dst any) error {

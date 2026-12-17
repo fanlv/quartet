@@ -7,7 +7,7 @@ import (
 	"os/exec"
 	"strconv"
 
-	"github.com/fanlv/quartet/backend/pkg/logger"
+	"github.com/fanlv/sophia/backend/pkg/logger"
 )
 
 // terminate kills the subprocess tree on Windows using taskkill /T (tree kill).

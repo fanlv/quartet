@@ -4,17 +4,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"strings"
 
-	"github.com/fanlv/quartet/backend/pkg/logger"
-	"github.com/fanlv/quartet/backend/repository"
-	"github.com/fanlv/quartet/backend/services/aiprovider/chatctx"
-	"github.com/fanlv/quartet/backend/services/aiprovider/internal/sessioncache"
-	"github.com/fanlv/quartet/backend/services/aiprovider/round"
-	"github.com/fanlv/quartet/backend/types/chatmessage"
-	"github.com/fanlv/quartet/backend/types/consts"
-	"github.com/fanlv/quartet/backend/types/model"
+	"github.com/fanlv/sophia/backend/pkg/logger"
+	"github.com/fanlv/sophia/backend/repository"
+	"github.com/fanlv/sophia/backend/services/aiprovider/chatctx"
+	"github.com/fanlv/sophia/backend/services/aiprovider/internal/sessioncache"
+	"github.com/fanlv/sophia/backend/services/aiprovider/round"
+	"github.com/fanlv/sophia/backend/types/chatmessage"
+	"github.com/fanlv/sophia/backend/types/consts"
+	"github.com/fanlv/sophia/backend/types/model"
 )
 
 const defaultMaxACPAIProviders = 64
@@ -75,8 +74,8 @@ type acpService struct {
 
 func NewACPService() ACPService {
 	envKey := consts.EnvKeyMaxACPAIProviders
-	if _, ok := os.LookupEnv(envKey); !ok {
-		envKey = "QUARTET_MAX_ACP_AGENTS"
+	if _, ok := consts.LookupEnv(envKey); !ok {
+		envKey = "SOPHIA_MAX_ACP_AGENTS"
 	}
 	cache := sessioncache.New[*ACPAIProvider](sessioncache.EnvInt(envKey, defaultMaxACPAIProviders))
 	// Preserve the old Infof on reuse so ops can still correlate a

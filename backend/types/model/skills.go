@@ -78,7 +78,7 @@ type SkillFindResponse struct {
 }
 
 // ProjectToolsInstallResult is the complete result of installing the
-// repository-owned quartet-cli binary and all skills shipped by this project.
+// repository-owned sophia-cli binary and all skills shipped by this project.
 type ProjectToolsInstallResult struct {
 	Command    string `json:"command"`
 	Output     string `json:"output"`

@@ -17,8 +17,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fanlv/quartet/backend/pkg/executil"
-	"github.com/fanlv/quartet/backend/types/model"
+	"github.com/fanlv/sophia/backend/pkg/executil"
+	"github.com/fanlv/sophia/backend/types/model"
 )
 
 const (
@@ -28,7 +28,7 @@ const (
 	warpTraceURL       = "https://www.cloudflare.com/cdn-cgi/trace"
 )
 
-var errWarpAuthorizationUnavailable = errors.New("authorize the Quartet WARP manager in a terminal on the backend host when a macOS desktop session is unavailable")
+var errWarpAuthorizationUnavailable = errors.New("authorize the Sophia WARP manager in a terminal on the backend host when a macOS desktop session is unavailable")
 var errWarpDownloadCancelled = errors.New("Cloudflare WARP download cancelled")
 
 var (
@@ -85,7 +85,7 @@ func (s *Service) warpAddressLocked(port int) (string, int, error) {
 	}
 	address := net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
 	if s.listener != nil && address == s.listener.Addr().String() {
-		return "", 0, fmt.Errorf("WARP port %d conflicts with the Quartet proxy listener", port)
+		return "", 0, fmt.Errorf("WARP port %d conflicts with the Sophia proxy listener", port)
 	}
 	return address, port, nil
 }
@@ -188,7 +188,7 @@ func (settings warpSettings) requireLocalProxy(port int) error {
 		return fmt.Errorf("Cloudflare WARP requires Local Proxy mode and the MASQUE tunnel protocol (reported mode %q, protocol %q). Configure these on the backend host or in its Zero Trust device profile", settings.mode, settings.protocol)
 	}
 	if settings.port != 0 && settings.port != port {
-		return fmt.Errorf("Cloudflare WARP is configured for local proxy port %d. Select that port in Quartet", settings.port)
+		return fmt.Errorf("Cloudflare WARP is configured for local proxy port %d. Select that port in Sophia", settings.port)
 	}
 	return nil
 }
@@ -209,7 +209,7 @@ func checkWarpManager(ctx context.Context) (current bool, err error) {
 	}
 	output, err := runWarpCommand(ctx, "/usr/bin/sudo", "-n", "--", warpManagerPath, "check")
 	if err != nil {
-		return false, warpCommandError("check Quartet WARP manager authorization", output, err)
+		return false, warpCommandError("check Sophia WARP manager authorization", output, err)
 	}
 	return runtime.GOOS != "darwin" || output == warpManagerVersion, nil
 }
@@ -275,7 +275,7 @@ func (s *Service) runWarp(ctx context.Context, action Action) error {
 				return err
 			}
 			if !current {
-				return errors.New("the Quartet WARP manager did not update")
+				return errors.New("the Sophia WARP manager did not update")
 			}
 		}
 		if action.Kind == "warp-authorize-install" {
@@ -371,7 +371,7 @@ func (s *Service) connectWarp(ctx context.Context, cli string, requestedPort int
 		return err
 	}
 	if active && port != currentPort {
-		return errors.New("stop the Quartet proxy before changing the active WARP port")
+		return errors.New("stop the Sophia proxy before changing the active WARP port")
 	}
 	registered, account := readWarpRegistration(ctx, cli)
 	if !registered {

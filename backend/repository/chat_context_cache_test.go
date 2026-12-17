@@ -7,7 +7,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/fanlv/quartet/backend/types/chatmessage"
+	"github.com/fanlv/sophia/backend/types/chatmessage"
 )
 
 func newTestChatRepo(t *testing.T) ChatContextRepo {

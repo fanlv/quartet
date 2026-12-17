@@ -8,18 +8,17 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"os"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/cloudwego/hertz/pkg/app"
 	"github.com/cloudwego/hertz/pkg/common/compress"
-	"github.com/fanlv/quartet/backend/cmd/web/handler"
-	"github.com/fanlv/quartet/backend/pkg/logger"
-	"github.com/fanlv/quartet/backend/services/auth"
-	"github.com/fanlv/quartet/backend/services/job"
-	"github.com/fanlv/quartet/backend/types/consts"
+	"github.com/fanlv/sophia/backend/cmd/web/handler"
+	"github.com/fanlv/sophia/backend/pkg/logger"
+	"github.com/fanlv/sophia/backend/services/auth"
+	"github.com/fanlv/sophia/backend/services/job"
+	"github.com/fanlv/sophia/backend/types/consts"
 )
 
 const minJSONGzipBytes = 1024
@@ -212,7 +211,7 @@ func (cfg httpLogConfig) shouldSkip(reqPath string) bool {
 // persisting bearer tokens, chat content, or other sensitive material to log
 // files. Set QUARTET_LOG_HTTP_BODY=1 in development to re-enable.
 var logHTTPBody = func() bool {
-	v := strings.ToLower(strings.TrimSpace(os.Getenv(consts.EnvKeyLogHTTPBody)))
+	v := strings.ToLower(strings.TrimSpace(consts.GetEnv(consts.EnvKeyLogHTTPBody)))
 	return v == "1" || v == "true" || v == "yes"
 }()
 

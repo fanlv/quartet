@@ -17,11 +17,11 @@ import (
 	"unicode/utf8"
 
 	"github.com/cloudwego/hertz/pkg/app"
-	"github.com/fanlv/quartet/backend/pkg/fileserver"
-	fsmodel "github.com/fanlv/quartet/backend/pkg/fileserver/model"
-	"github.com/fanlv/quartet/backend/pkg/httputil"
-	"github.com/fanlv/quartet/backend/pkg/logger"
-	typepath "github.com/fanlv/quartet/backend/types/path"
+	"github.com/fanlv/sophia/backend/pkg/fileserver"
+	fsmodel "github.com/fanlv/sophia/backend/pkg/fileserver/model"
+	"github.com/fanlv/sophia/backend/pkg/httputil"
+	"github.com/fanlv/sophia/backend/pkg/logger"
+	typepath "github.com/fanlv/sophia/backend/types/path"
 )
 
 const maxReadFileSize = 1 << 20    // 1 MiB

@@ -9,22 +9,23 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fanlv/quartet/backend/types/consts"
+	"github.com/fanlv/sophia/backend/types/consts"
 )
 
 const (
 	localMemoryEnvVar = "LOCAL_MEMORY"
 
-	quartetDir       = "quartet"
-	quartetConfigDir = "config"
-	quartetDataDir   = "data"
-	varDir           = "var"
-	stateDir         = "state"
-	cacheDir         = "cache"
-	tmpDir           = "tmp"
-	metaDir          = ".meta"
-	jobsDir          = "jobs"
-	sessionsDir      = "sessions"
+	sophiaDir       = "sophia"
+	legacySophiaDir = "quartet"
+	sophiaConfigDir = "config"
+	sophiaDataDir   = "data"
+	varDir          = "var"
+	stateDir        = "state"
+	cacheDir        = "cache"
+	tmpDir          = "tmp"
+	metaDir         = ".meta"
+	jobsDir         = "jobs"
+	sessionsDir     = "sessions"
 
 	graphWorkflowsDir = "graph-workflows"
 	graphRunDir       = "graph_run"
@@ -92,7 +93,7 @@ func LocalMemoryDir() (string, error) {
 
 // WebCertsDir returns the directory containing the Web server's certificate and key.
 func WebCertsDir() (string, error) {
-	if dir := strings.TrimSpace(os.Getenv(consts.EnvKeyCertsDir)); dir != "" {
+	if dir := strings.TrimSpace(consts.GetEnv(consts.EnvKeyCertsDir)); dir != "" {
 		return filepath.Abs(dir)
 	}
 	root, err := LocalMemoryDir()
@@ -102,40 +103,52 @@ func WebCertsDir() (string, error) {
 	return filepath.Join(root, "apps", "fanlv.fun"), nil
 }
 
-// QuartetDir returns {LOCAL_MEMORY}/quartet/, the root of Quartet-owned files.
-func QuartetDir() (string, error) {
+// existingOrNewSophiaDir keeps existing installations on their original data
+// or runtime directory. A fresh installation starts with the Sophia name.
+func existingOrNewSophiaDir(parent string) (string, error) {
+	legacy := filepath.Join(parent, legacySophiaDir)
+	if _, err := os.Lstat(legacy); err == nil {
+		return legacy, nil
+	} else if !os.IsNotExist(err) {
+		return "", fmt.Errorf("check existing Sophia directory %s: %w", legacy, err)
+	}
+	return filepath.Join(parent, sophiaDir), nil
+}
+
+// SophiaDir returns the root of Sophia configuration and persistent data.
+func SophiaDir() (string, error) {
 	root, err := LocalMemoryDir()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(root, quartetDir), nil
+	return existingOrNewSophiaDir(root)
 }
 
-// QuartetConfigDir returns {LOCAL_MEMORY}/quartet/config/, the root of
-// human-maintained Quartet configuration.
-func QuartetConfigDir() (string, error) {
-	dir, err := QuartetDir()
+// SophiaConfigDir returns {LOCAL_MEMORY}/sophia/config/, the root of
+// human-maintained Sophia configuration.
+func SophiaConfigDir() (string, error) {
+	dir, err := SophiaDir()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(dir, quartetConfigDir), nil
+	return filepath.Join(dir, sophiaConfigDir), nil
 }
 
-// QuartetDataDir returns {LOCAL_MEMORY}/quartet/data/, the root of persistent
-// Quartet business data.
-func QuartetDataDir() (string, error) {
-	dir, err := QuartetDir()
+// SophiaDataDir returns {LOCAL_MEMORY}/sophia/data/, the root of persistent
+// Sophia business data.
+func SophiaDataDir() (string, error) {
+	dir, err := SophiaDir()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(dir, quartetDataDir), nil
+	return filepath.Join(dir, sophiaDataDir), nil
 }
 
 // CodexAccountsFile stores private Codex profiles and interrupted file swaps
 // under human-owned configuration so the Memory repository can carry them to
 // other machines.
 func CodexAccountsFile() (string, error) {
-	dir, err := QuartetConfigDir()
+	dir, err := SophiaConfigDir()
 	if err != nil {
 		return "", err
 	}
@@ -143,7 +156,7 @@ func CodexAccountsFile() (string, error) {
 }
 
 func CodexLoginTmpDir() (string, error) {
-	dir, err := QuartetTmpDir()
+	dir, err := SophiaTmpDir()
 	if err != nil {
 		return "", err
 	}
@@ -169,19 +182,19 @@ func CodexHome(environment map[string]string) (string, error) {
 	return filepath.Clean(home), nil
 }
 
-// QuartetRuntimeDir returns {LOCAL_MEMORY}/var/quartet/, the root of Quartet
+// SophiaRuntimeDir returns {LOCAL_MEMORY}/var/sophia/, the root of Sophia
 // runtime state, cache and temp files.
-func QuartetRuntimeDir() (string, error) {
+func SophiaRuntimeDir() (string, error) {
 	root, err := LocalMemoryDir()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(root, varDir, quartetDir), nil
+	return existingOrNewSophiaDir(filepath.Join(root, varDir))
 }
 
-// QuartetStateDir returns {LOCAL_MEMORY}/var/quartet/state/.
-func QuartetStateDir() (string, error) {
-	dir, err := QuartetRuntimeDir()
+// SophiaStateDir returns {LOCAL_MEMORY}/var/sophia/state/.
+func SophiaStateDir() (string, error) {
+	dir, err := SophiaRuntimeDir()
 	if err != nil {
 		return "", err
 	}
@@ -189,7 +202,7 @@ func QuartetStateDir() (string, error) {
 }
 
 func AgentConfigDir() (string, error) {
-	dir, err := QuartetConfigDir()
+	dir, err := SophiaConfigDir()
 	if err != nil {
 		return "", err
 	}
@@ -197,15 +210,15 @@ func AgentConfigDir() (string, error) {
 }
 
 func AgentStateDir() (string, error) {
-	dir, err := QuartetStateDir()
+	dir, err := SophiaStateDir()
 	if err != nil {
 		return "", err
 	}
 	return filepath.Join(dir, "agents"), nil
 }
 
-func QuartetSecretsDir() (string, error) {
-	dir, err := QuartetRuntimeDir()
+func SophiaSecretsDir() (string, error) {
+	dir, err := SophiaRuntimeDir()
 	if err != nil {
 		return "", err
 	}
@@ -213,7 +226,7 @@ func QuartetSecretsDir() (string, error) {
 }
 
 func TaskPushStateDir() (string, error) {
-	dir, err := QuartetStateDir()
+	dir, err := SophiaStateDir()
 	if err != nil {
 		return "", err
 	}
@@ -229,16 +242,16 @@ func PushMessagesDir() (string, error) {
 }
 
 func TaskPushConfigFile() (string, error) {
-	dir, err := QuartetConfigDir()
+	dir, err := SophiaConfigDir()
 	if err != nil {
 		return "", err
 	}
 	return filepath.Join(dir, "apns.json"), nil
 }
 
-// QuartetCacheDir returns {LOCAL_MEMORY}/var/quartet/cache/.
-func QuartetCacheDir() (string, error) {
-	dir, err := QuartetRuntimeDir()
+// SophiaCacheDir returns {LOCAL_MEMORY}/var/sophia/cache/.
+func SophiaCacheDir() (string, error) {
+	dir, err := SophiaRuntimeDir()
 	if err != nil {
 		return "", err
 	}
@@ -246,16 +259,16 @@ func QuartetCacheDir() (string, error) {
 }
 
 func StorageInventoryCacheFile() (string, error) {
-	dir, err := QuartetCacheDir()
+	dir, err := SophiaCacheDir()
 	if err != nil {
 		return "", err
 	}
 	return filepath.Join(dir, "storage-inventory.json"), nil
 }
 
-// QuartetTmpDir returns {LOCAL_MEMORY}/var/quartet/tmp/.
-func QuartetTmpDir() (string, error) {
-	dir, err := QuartetRuntimeDir()
+// SophiaTmpDir returns {LOCAL_MEMORY}/var/sophia/tmp/.
+func SophiaTmpDir() (string, error) {
+	dir, err := SophiaRuntimeDir()
 	if err != nil {
 		return "", err
 	}
@@ -264,7 +277,7 @@ func QuartetTmpDir() (string, error) {
 
 // AuthConfigDir returns the persistent authentication configuration root.
 func AuthConfigDir() (string, error) {
-	dir, err := QuartetConfigDir()
+	dir, err := SophiaConfigDir()
 	if err != nil {
 		return "", err
 	}
@@ -296,16 +309,16 @@ func AuthRolesDir() (string, error) {
 }
 
 func AuthSessionsDir() (string, error) {
-	dir, err := QuartetStateDir()
+	dir, err := SophiaStateDir()
 	if err != nil {
 		return "", err
 	}
 	return filepath.Join(dir, "auth", "sessions"), nil
 }
 
-// IconCacheDir returns {LOCAL_MEMORY}/var/quartet/cache/icons/.
+// IconCacheDir returns {LOCAL_MEMORY}/var/sophia/cache/icons/.
 func IconCacheDir() (string, error) {
-	dir, err := QuartetCacheDir()
+	dir, err := SophiaCacheDir()
 	if err != nil {
 		return "", err
 	}
@@ -314,7 +327,7 @@ func IconCacheDir() (string, error) {
 
 // SettingsConfigFile returns the persistent settings.json path.
 func SettingsConfigFile() (string, error) {
-	dir, err := QuartetDataDir()
+	dir, err := SophiaDataDir()
 	if err != nil {
 		return "", err
 	}
@@ -323,7 +336,7 @@ func SettingsConfigFile() (string, error) {
 
 // AIProviderCatalogFile returns the persistent custom AI provider catalog path.
 func AIProviderCatalogFile() (string, error) {
-	dir, err := QuartetDataDir()
+	dir, err := SophiaDataDir()
 	if err != nil {
 		return "", err
 	}
@@ -332,7 +345,7 @@ func AIProviderCatalogFile() (string, error) {
 
 // RecentDirsFile returns the runtime recent-directory state file.
 func RecentDirsFile() (string, error) {
-	dir, err := QuartetStateDir()
+	dir, err := SophiaStateDir()
 	if err != nil {
 		return "", err
 	}
@@ -341,38 +354,38 @@ func RecentDirsFile() (string, error) {
 
 // ACPProbeCacheFile returns the persisted ACP selector snapshot path.
 func ACPProbeCacheFile() (string, error) {
-	dir, err := QuartetCacheDir()
+	dir, err := SophiaCacheDir()
 	if err != nil {
 		return "", err
 	}
 	return filepath.Join(dir, acpProbeCacheFile), nil
 }
 
-// FileSharesFile returns {LOCAL_MEMORY}/quartet/data/file-shares.json.
+// FileSharesFile returns {LOCAL_MEMORY}/sophia/data/file-shares.json.
 func FileSharesFile() (string, error) {
-	dir, err := QuartetDataDir()
+	dir, err := SophiaDataDir()
 	if err != nil {
 		return "", err
 	}
 	return filepath.Join(dir, "file-shares.json"), nil
 }
 
-// PromptsDir returns {LOCAL_MEMORY}/quartet/config/prompts/, the
+// PromptsDir returns {LOCAL_MEMORY}/sophia/config/prompts/, the
 // human-maintained prompt directory.
 func PromptsDir() (string, error) {
-	dir, err := QuartetConfigDir()
+	dir, err := SophiaConfigDir()
 	if err != nil {
 		return "", err
 	}
 	return filepath.Join(dir, "prompts"), nil
 }
 
-// GraphWorkflowsDir returns {LOCAL_MEMORY}/quartet/config/graph-workflows/.
+// GraphWorkflowsDir returns {LOCAL_MEMORY}/sophia/config/graph-workflows/.
 // Holds one JSON file per GraphWorkflow config (the editable/saved workflow
 // definitions). GraphRun runtime artifacts (snapshots, instance/edge state)
 // live elsewhere and are owned by the execution engine, not here.
 func GraphWorkflowsDir() (string, error) {
-	dir, err := QuartetConfigDir()
+	dir, err := SophiaConfigDir()
 	if err != nil {
 		return "", err
 	}
@@ -381,7 +394,7 @@ func GraphWorkflowsDir() (string, error) {
 
 // MessagePresetsDir returns the persistent preset-message configuration root.
 func MessagePresetsDir() (string, error) {
-	dir, err := QuartetConfigDir()
+	dir, err := SophiaConfigDir()
 	if err != nil {
 		return "", err
 	}
@@ -413,7 +426,7 @@ func AgentMessagePresetsFile(agentID string) (string, error) {
 }
 
 // GraphRunDir returns the runtime artifact directory for a GraphRun bound to a
-// Job: {LOCAL_MEMORY}/quartet/data/jobs/{jobID}/graph_run/.
+// Job: {LOCAL_MEMORY}/sophia/data/jobs/{jobID}/graph_run/.
 // The run data lives with the Job, not in the global AI Provider directory.
 func GraphRunDir(jobID string) string {
 	return filepath.Join(LocalJobDir(jobID), graphRunDir)
@@ -459,50 +472,50 @@ func GraphRunEventsFile(jobID string) string {
 	return filepath.Join(GraphRunDir(jobID), graphRunEventsFile)
 }
 
-// ShellTempDir returns {LOCAL_MEMORY}/var/quartet/tmp/shell/, the process-owned
+// ShellTempDir returns {LOCAL_MEMORY}/var/sophia/tmp/shell/, the process-owned
 // temp directory for shell helper scripts and control files. Such a script is a
 // process artifact, not user content, so it lives here rather than in the job's
 // workdir — a leaked file then sits in reconstructable state instead of dirtying
 // the user's checkout.
 func ShellTempDir() (string, error) {
-	dir, err := QuartetTmpDir()
+	dir, err := SophiaTmpDir()
 	if err != nil {
 		return "", err
 	}
 	return filepath.Join(dir, "shell"), nil
 }
 
-// SchedulesDir returns {LOCAL_MEMORY}/quartet/config/schedules/, the Schedule
+// SchedulesDir returns {LOCAL_MEMORY}/sophia/config/schedules/, the Schedule
 // definition directory.
 func SchedulesDir() (string, error) {
-	dir, err := QuartetConfigDir()
+	dir, err := SophiaConfigDir()
 	if err != nil {
 		return "", err
 	}
 	return filepath.Join(dir, "schedules"), nil
 }
 
-// ScheduleStatesDir returns {LOCAL_MEMORY}/var/quartet/state/schedules/, the
+// ScheduleStatesDir returns {LOCAL_MEMORY}/var/sophia/state/schedules/, the
 // machine-local Schedule activation and runtime state directory.
 func ScheduleStatesDir() (string, error) {
-	dir, err := QuartetStateDir()
+	dir, err := SophiaStateDir()
 	if err != nil {
 		return "", err
 	}
 	return filepath.Join(dir, "schedules"), nil
 }
 
-// UsageStatsDir returns {LOCAL_MEMORY}/quartet/usage-stats/. Usage statistics
-// live outside quartet/data as persistent configuration data.
+// UsageStatsDir returns {LOCAL_MEMORY}/sophia/usage-stats/. Usage statistics
+// live outside sophia/data as persistent configuration data.
 func UsageStatsDir() (string, error) {
-	dir, err := QuartetDir()
+	dir, err := SophiaDir()
 	if err != nil {
 		return "", err
 	}
 	return filepath.Join(dir, "usage-stats"), nil
 }
 
-// UsageStatsMonthFile returns {LOCAL_MEMORY}/quartet/usage-stats/YYYY-MM.json
+// UsageStatsMonthFile returns {LOCAL_MEMORY}/sophia/usage-stats/YYYY-MM.json
 // for the given time in the server's local timezone.
 func UsageStatsMonthFile(t time.Time) (string, error) {
 	dir, err := UsageStatsDir()
@@ -522,17 +535,17 @@ func JobMetaFilePath(jobDir string) string {
 	return filepath.Join(jobDir, metaDir, jobMetaFile)
 }
 
-// UploadsDir returns {LOCAL_MEMORY}/quartet/data/uploads/, the persistent
+// UploadsDir returns {LOCAL_MEMORY}/sophia/data/uploads/, the persistent
 // upload directory.
 func UploadsDir() (string, error) {
-	dir, err := QuartetDataDir()
+	dir, err := SophiaDataDir()
 	if err != nil {
 		return "", err
 	}
 	return filepath.Join(dir, "uploads"), nil
 }
 
-// PersistentIMMediaDir returns {LOCAL_MEMORY}/quartet/data/uploads/im-media/,
+// PersistentIMMediaDir returns {LOCAL_MEMORY}/sophia/data/uploads/im-media/,
 // the directory for media referenced by durable records.
 func PersistentIMMediaDir() (string, error) {
 	dir, err := UploadsDir()
@@ -542,10 +555,10 @@ func PersistentIMMediaDir() (string, error) {
 	return filepath.Join(dir, "im-media"), nil
 }
 
-// IMMediaCacheDir returns {LOCAL_MEMORY}/var/quartet/cache/im-media/, the
+// IMMediaCacheDir returns {LOCAL_MEMORY}/var/sophia/cache/im-media/, the
 // disposable processing cache for IM media.
 func IMMediaCacheDir() (string, error) {
-	dir, err := QuartetCacheDir()
+	dir, err := SophiaCacheDir()
 	if err != nil {
 		return "", err
 	}
@@ -554,7 +567,7 @@ func IMMediaCacheDir() (string, error) {
 
 // LocalJobsDir contains the durable records of all Jobs on this backend.
 func LocalJobsDir() string {
-	dir, err := QuartetDataDir()
+	dir, err := SophiaDataDir()
 	if err != nil {
 		panic(fmt.Sprintf("cannot resolve Jobs directory: %v", err))
 	}
@@ -574,14 +587,14 @@ func LocalSessionDir(jobID, sessionID string) string {
 }
 
 func IMJobMappingDir() string {
-	dir, err := QuartetDataDir()
+	dir, err := SophiaDataDir()
 	if err != nil {
 		panic(fmt.Sprintf("cannot resolve IM job mapping dir: %v", err))
 	}
 	return filepath.Join(dir, "im", "mappings")
 }
 
-// IMJobMappingFilePath returns {LOCAL_MEMORY}/quartet/data/im/mappings/{platform}/{chatID}.json.
+// IMJobMappingFilePath returns {LOCAL_MEMORY}/sophia/data/im/mappings/{platform}/{chatID}.json.
 func IMJobMappingFilePath(platform, chatID string) string {
 	// chatID comes from third-party IM platforms; make sure it cannot escape
 	// the IMJobMappingDir via path traversal or path separators.
@@ -589,7 +602,7 @@ func IMJobMappingFilePath(platform, chatID string) string {
 }
 
 // IMJobMappingLegacyFilePath returns the old flat layout used by early
-// versions: {LOCAL_MEMORY}/quartet/data/im/mappings/{platform}_{chatID}.json.
+// versions: {LOCAL_MEMORY}/sophia/data/im/mappings/{platform}_{chatID}.json.
 //
 // Kept for backward-compatible reads so existing deployments do not lose
 // mappings after upgrading.
@@ -597,19 +610,19 @@ func IMJobMappingLegacyFilePath(platform, chatID string) string {
 	return filepath.Join(IMJobMappingDir(), safeExternalID(platform)+"_"+safeExternalID(chatID)+".json")
 }
 
-// IMMessageDir returns {LOCAL_MEMORY}/quartet/data/im/{chatID}/, the persistent
+// IMMessageDir returns {LOCAL_MEMORY}/sophia/data/im/{chatID}/, the persistent
 // IM message directory for a chat.
 func IMMessageDir(chatID string) string {
-	dir, err := QuartetDataDir()
+	dir, err := SophiaDataDir()
 	if err != nil {
 		panic(fmt.Sprintf("cannot resolve IM message dir: %v", err))
 	}
 	// chatID comes from third-party IM platforms; ensure it cannot traverse out
-	// of {LOCAL_MEMORY}/quartet/data/im.
+	// of {LOCAL_MEMORY}/sophia/data/im.
 	return filepath.Join(dir, "im", safeExternalID(chatID))
 }
 
-// IMMessageFilePath returns {LOCAL_MEMORY}/quartet/data/im/{chatID}/YYYY-MM-DD.jsonl.
+// IMMessageFilePath returns {LOCAL_MEMORY}/sophia/data/im/{chatID}/YYYY-MM-DD.jsonl.
 func IMMessageFilePath(chatID string, t time.Time) string {
 	return filepath.Join(IMMessageDir(chatID), t.Format("2006-01-02")+".jsonl")
 }
@@ -645,33 +658,33 @@ func safeExternalID(id string) string {
 	return id
 }
 
-// UserInputDir returns {LOCAL_MEMORY}/quartet/data/user-input/, the persistent
+// UserInputDir returns {LOCAL_MEMORY}/sophia/data/user-input/, the persistent
 // flat user-input directory.
 func UserInputDir() string {
-	dir, err := QuartetDataDir()
+	dir, err := SophiaDataDir()
 	if err != nil {
 		panic(fmt.Sprintf("cannot resolve user input dir: %v", err))
 	}
 	return filepath.Join(dir, "user-input")
 }
 
-// UserInputFilePath returns {LOCAL_MEMORY}/quartet/data/user-input/YYYY-MM-DD.jsonl for the
+// UserInputFilePath returns {LOCAL_MEMORY}/sophia/data/user-input/YYYY-MM-DD.jsonl for the
 // given time in the server's local timezone.
 func UserInputFilePath(t time.Time) string {
 	return filepath.Join(UserInputDir(), t.Format("2006-01-02")+".jsonl")
 }
 
-// WeChatAccountsDir returns {LOCAL_MEMORY}/quartet/data/wechat/accounts/, the
+// WeChatAccountsDir returns {LOCAL_MEMORY}/sophia/data/wechat/accounts/, the
 // persistent WeChat account directory.
 func WeChatAccountsDir() string {
-	dir, err := QuartetDataDir()
+	dir, err := SophiaDataDir()
 	if err != nil {
 		panic(fmt.Sprintf("cannot resolve wechat accounts dir: %v", err))
 	}
 	return filepath.Join(dir, "wechat", "accounts")
 }
 
-// WeChatSyncBufFile returns {LOCAL_MEMORY}/quartet/data/wechat/accounts/{botID}.sync.json.
+// WeChatSyncBufFile returns {LOCAL_MEMORY}/sophia/data/wechat/accounts/{botID}.sync.json.
 // Used by the iLink long-poll monitor to persist get_updates_buf so reconnects
 // after a restart resume from the last seen seq instead of replaying history.
 func WeChatSyncBufFile(botID string) string {
@@ -679,7 +692,7 @@ func WeChatSyncBufFile(botID string) string {
 }
 
 // WeChatUserTokensFile returns
-// {LOCAL_MEMORY}/quartet/data/wechat/accounts/user_tokens.json. It persists the
+// {LOCAL_MEMORY}/sophia/data/wechat/accounts/user_tokens.json. It persists the
 // botID → fromUserID → latest ContextToken map so proactive sends
 // (Replier.SendText) keep working across backend restarts and account changes.
 func WeChatUserTokensFile() string {
@@ -690,7 +703,7 @@ func WeChatUserTokensFile() string {
 // task is a standalone JSON file so enqueue/progress updates are atomic and a
 // backend restart can resume from the last acknowledged chunk.
 func WeChatOutboxDir() string {
-	dir, err := QuartetDataDir()
+	dir, err := SophiaDataDir()
 	if err != nil {
 		panic(fmt.Sprintf("cannot resolve wechat outbox dir: %v", err))
 	}

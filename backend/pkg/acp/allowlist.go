@@ -84,7 +84,7 @@ func AllowedAIProviderCommands() []string {
 // a stable runtime key.
 func orphanCleanupKeywords() map[string]bool {
 	// genericTokens are argv tokens that are too common across ACP AI Providers or
-	// unrelated system processes to safely identify a Quartet-owned subprocess.
+	// unrelated system processes to safely identify a Sophia-owned subprocess.
 	// They are excluded from orphan-cleanup keywords, which are later matched
 	// against /proc/<pid>/cmdline.
 	genericTokens := map[string]bool{

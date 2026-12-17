@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/fanlv/quartet/backend/types/model"
-	"github.com/fanlv/quartet/backend/types/path"
+	"github.com/fanlv/sophia/backend/types/model"
+	"github.com/fanlv/sophia/backend/types/path"
 )
 
 func LoadStorageInventory() (model.StorageInventory, error) {

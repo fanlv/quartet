@@ -16,11 +16,11 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/fanlv/quartet/backend/pkg/fileserver"
-	fsmodel "github.com/fanlv/quartet/backend/pkg/fileserver/model"
-	"github.com/fanlv/quartet/backend/pkg/messaging"
-	"github.com/fanlv/quartet/backend/pkg/messaging/wechat/cdn"
-	"github.com/fanlv/quartet/backend/pkg/messaging/wechat/ilink"
+	"github.com/fanlv/sophia/backend/pkg/fileserver"
+	fsmodel "github.com/fanlv/sophia/backend/pkg/fileserver/model"
+	"github.com/fanlv/sophia/backend/pkg/messaging"
+	"github.com/fanlv/sophia/backend/pkg/messaging/wechat/cdn"
+	"github.com/fanlv/sophia/backend/pkg/messaging/wechat/ilink"
 )
 
 func TestExtractContent_Text(t *testing.T) {
@@ -203,7 +203,7 @@ func TestExtractContent_ImageDownloaded(t *testing.T) {
 		t.Fatalf("unexpected content: %q", got)
 	}
 	localPath := strings.TrimSuffix(strings.TrimPrefix(got, prefix), ")")
-	if filepath.Dir(localPath) != filepath.Join(tmp, "quartet", "data", "uploads", "im-media") {
+	if filepath.Dir(localPath) != filepath.Join(tmp, "sophia", "data", "uploads", "im-media") {
 		t.Fatalf("image saved outside persistent media dir: %s", localPath)
 	}
 	if filepath.Ext(localPath) != ".png" {
@@ -286,7 +286,7 @@ func TestExtractContent_VideoDownloaded(t *testing.T) {
 		t.Fatalf("unexpected content: %q", got)
 	}
 	localPath := strings.TrimSuffix(strings.TrimPrefix(got, prefix), ">)")
-	if filepath.Dir(localPath) != filepath.Join(tmp, "quartet", "data", "uploads", "im-media") {
+	if filepath.Dir(localPath) != filepath.Join(tmp, "sophia", "data", "uploads", "im-media") {
 		t.Fatalf("video saved outside persistent media dir: %s", localPath)
 	}
 	if filepath.Ext(localPath) != ".mp4" {

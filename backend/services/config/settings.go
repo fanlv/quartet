@@ -11,13 +11,13 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/fanlv/quartet/backend/pkg/logger"
-	"github.com/fanlv/quartet/backend/repository"
-	"github.com/fanlv/quartet/backend/services/aiprovider/catalog"
-	aiproviderinstall "github.com/fanlv/quartet/backend/services/aiprovider/install"
-	"github.com/fanlv/quartet/backend/services/aiprovider/probe"
-	"github.com/fanlv/quartet/backend/services/aiproviderproxy"
-	"github.com/fanlv/quartet/backend/types/model"
+	"github.com/fanlv/sophia/backend/pkg/logger"
+	"github.com/fanlv/sophia/backend/repository"
+	"github.com/fanlv/sophia/backend/services/aiprovider/catalog"
+	aiproviderinstall "github.com/fanlv/sophia/backend/services/aiprovider/install"
+	"github.com/fanlv/sophia/backend/services/aiprovider/probe"
+	"github.com/fanlv/sophia/backend/services/aiproviderproxy"
+	"github.com/fanlv/sophia/backend/types/model"
 )
 
 type SettingsService interface {

@@ -15,15 +15,15 @@ import (
 	"sync"
 	"time"
 
-	pkgacp "github.com/fanlv/quartet/backend/pkg/acp"
-	"github.com/fanlv/quartet/backend/pkg/executil"
-	"github.com/fanlv/quartet/backend/pkg/fileserver"
-	"github.com/fanlv/quartet/backend/services/aiprovider/catalog"
-	aiproviderinstall "github.com/fanlv/quartet/backend/services/aiprovider/install"
-	"github.com/fanlv/quartet/backend/services/aiprovider/probe"
-	"github.com/fanlv/quartet/backend/services/config"
-	"github.com/fanlv/quartet/backend/types/consts"
-	"github.com/fanlv/quartet/backend/types/model"
+	pkgacp "github.com/fanlv/sophia/backend/pkg/acp"
+	"github.com/fanlv/sophia/backend/pkg/executil"
+	"github.com/fanlv/sophia/backend/pkg/fileserver"
+	"github.com/fanlv/sophia/backend/services/aiprovider/catalog"
+	aiproviderinstall "github.com/fanlv/sophia/backend/services/aiprovider/install"
+	"github.com/fanlv/sophia/backend/services/aiprovider/probe"
+	"github.com/fanlv/sophia/backend/services/config"
+	"github.com/fanlv/sophia/backend/types/consts"
+	"github.com/fanlv/sophia/backend/types/model"
 )
 
 const loginTimeout = 10 * time.Minute

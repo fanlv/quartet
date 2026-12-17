@@ -5,8 +5,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/fanlv/quartet/backend/pkg/logger"
-	"github.com/fanlv/quartet/backend/types/model"
+	"github.com/fanlv/sophia/backend/pkg/logger"
+	"github.com/fanlv/sophia/backend/types/model"
 )
 
 // Resume rebuild (step 15, §4 终态分类 + 可重置状态的传播范围).

@@ -11,15 +11,15 @@ import (
 
 	"github.com/cloudwego/hertz/pkg/app"
 	"github.com/cloudwego/hertz/pkg/route/param"
-	agentsvc "github.com/fanlv/quartet/backend/services/agent"
-	"github.com/fanlv/quartet/backend/services/aiprovider/acp"
-	graphsvc "github.com/fanlv/quartet/backend/services/graph"
-	jobsvc "github.com/fanlv/quartet/backend/services/job"
-	"github.com/fanlv/quartet/backend/services/session"
-	"github.com/fanlv/quartet/backend/types/agui"
-	"github.com/fanlv/quartet/backend/types/chatmessage"
-	"github.com/fanlv/quartet/backend/types/model"
-	typepath "github.com/fanlv/quartet/backend/types/path"
+	agentsvc "github.com/fanlv/sophia/backend/services/agent"
+	"github.com/fanlv/sophia/backend/services/aiprovider/acp"
+	graphsvc "github.com/fanlv/sophia/backend/services/graph"
+	jobsvc "github.com/fanlv/sophia/backend/services/job"
+	"github.com/fanlv/sophia/backend/services/session"
+	"github.com/fanlv/sophia/backend/types/agui"
+	"github.com/fanlv/sophia/backend/types/chatmessage"
+	"github.com/fanlv/sophia/backend/types/model"
+	typepath "github.com/fanlv/sophia/backend/types/path"
 )
 
 type deleteCallLog struct {

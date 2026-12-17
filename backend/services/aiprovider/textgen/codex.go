@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/fanlv/quartet/backend/types/consts"
+	"github.com/fanlv/sophia/backend/types/consts"
 )
 
 func codexExecutable(bin string, env map[string]string) string {

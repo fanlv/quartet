@@ -81,7 +81,7 @@ func TestIsPathInAllowedRegion(t *testing.T) {
 	resetAgentRootsProvider(t)
 
 	memoryRoot := t.TempDir()
-	uploadsDir := filepath.Join(memoryRoot, "quartet", "data", "uploads")
+	uploadsDir := filepath.Join(memoryRoot, "sophia", "data", "uploads")
 	if err := os.MkdirAll(uploadsDir, 0o755); err != nil {
 		t.Fatalf("mkdir uploads: %v", err)
 	}

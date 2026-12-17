@@ -11,9 +11,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fanlv/quartet/backend/pkg/executil"
-	"github.com/fanlv/quartet/backend/pkg/logger"
-	"github.com/fanlv/quartet/backend/types/model"
+	"github.com/fanlv/sophia/backend/pkg/executil"
+	"github.com/fanlv/sophia/backend/pkg/logger"
+	"github.com/fanlv/sophia/backend/types/model"
 )
 
 // Generator runs one prompt with the role's model, reasoning and environment.

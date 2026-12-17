@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/fanlv/quartet/backend/pkg/logger"
-	"github.com/fanlv/quartet/backend/types/model"
+	"github.com/fanlv/sophia/backend/pkg/logger"
+	"github.com/fanlv/sophia/backend/types/model"
 )
 
 // Persistence helpers shared by the run lifecycle and best-effort save sites.

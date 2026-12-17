@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
-# End-to-end verification for the quartet-workflow skill.
+# End-to-end verification for the sophia-workflow skill.
 #
 # PREREQUISITE: the backend must be running the FRESHLY BUILT binary (the one
 # with the `type` field). Restart it first:  make web
 #
 # Usage:
-#   quartet-cli auth login --username <user>
+#   sophia-cli auth login --username <user>
 #   bash skill/workflow/verify-e2e.sh
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# The CLI is `quartet-cli`; all workflow operations live under its `workflow`
+# The CLI is `sophia-cli`; all workflow operations live under its `workflow`
 # command group. qwf() invokes that group with the locally built binary.
-CLI="$SCRIPT_DIR/bin/quartet-cli"
+CLI="$SCRIPT_DIR/bin/sophia-cli"
 qwf() { "$CLI" workflow "$@"; }
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT

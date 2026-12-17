@@ -5,12 +5,12 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/fanlv/quartet/backend/services/agent"
-	"github.com/fanlv/quartet/backend/services/aiprovider/acp"
-	"github.com/fanlv/quartet/backend/services/aiprovider/catalog"
-	"github.com/fanlv/quartet/backend/services/aiprovider/probe"
-	"github.com/fanlv/quartet/backend/services/config"
-	"github.com/fanlv/quartet/backend/types/model"
+	"github.com/fanlv/sophia/backend/services/agent"
+	"github.com/fanlv/sophia/backend/services/aiprovider/acp"
+	"github.com/fanlv/sophia/backend/services/aiprovider/catalog"
+	"github.com/fanlv/sophia/backend/services/aiprovider/probe"
+	"github.com/fanlv/sophia/backend/services/config"
+	"github.com/fanlv/sophia/backend/types/model"
 )
 
 type reconcileSettingsService struct {

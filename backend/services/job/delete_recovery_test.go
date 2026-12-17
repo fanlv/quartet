@@ -5,8 +5,8 @@ import (
 	"os"
 	"testing"
 
-	"github.com/fanlv/quartet/backend/types/model"
-	typepath "github.com/fanlv/quartet/backend/types/path"
+	"github.com/fanlv/sophia/backend/types/model"
+	typepath "github.com/fanlv/sophia/backend/types/path"
 )
 
 func TestStartupSweepsDurableDeletedJob(t *testing.T) {

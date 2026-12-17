@@ -14,7 +14,7 @@ func antigravityACPRoot(home string) string {
 
 // extraFallbackDirs adds the directory that contains the official
 // agy_acp_server.exe. The registry zip does not install a PATH entry, and a
-// cmd shim would sit between Quartet and the server on stdio.
+// cmd shim would sit between Sophia and the server on stdio.
 func extraFallbackDirs() []string {
 	home, err := os.UserHomeDir()
 	if err != nil || home == "" {

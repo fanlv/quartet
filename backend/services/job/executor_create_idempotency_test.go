@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fanlv/quartet/backend/types/model"
+	"github.com/fanlv/sophia/backend/types/model"
 )
 
 func newCreateIdempotencyJob(clientMessageID, payloadHash string) *model.Job {

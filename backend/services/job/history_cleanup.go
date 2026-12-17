@@ -4,7 +4,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/fanlv/quartet/backend/types/model"
+	"github.com/fanlv/sophia/backend/types/model"
 )
 
 func (s *serviceImpl) HistoryCleanupCandidates(wsID string, before time.Time) ([]*model.Job, int) {

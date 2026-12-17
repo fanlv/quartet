@@ -7,9 +7,9 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/fanlv/quartet/backend/repository"
-	"github.com/fanlv/quartet/backend/types/consts"
-	typepath "github.com/fanlv/quartet/backend/types/path"
+	"github.com/fanlv/sophia/backend/repository"
+	"github.com/fanlv/sophia/backend/types/consts"
+	typepath "github.com/fanlv/sophia/backend/types/path"
 )
 
 type promptReference struct {

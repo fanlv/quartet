@@ -49,7 +49,7 @@
 
 `jobService.SendMessage`（`backend/services/job/executor_run.go`）置 `Status=Running`、持久化 job，异步 `runInteractive` → `executeAIProviderTurn` → `JobRunner.RunIteration`。
 
-Quartet 使用会话绑定的 AI 提供商 ID 与版本确定启动定义。AI 提供商或工作目录变更时，后续消息使用新的会话绑定。
+Sophia 使用会话绑定的 AI 提供商 ID 与版本确定启动定义。AI 提供商或工作目录变更时，后续消息使用新的会话绑定。
 
 ### ③ ACP session 初始化 ⭐
 

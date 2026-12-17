@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"strings"
 
-	aiproviderinstall "github.com/fanlv/quartet/backend/services/aiprovider/install"
-	"github.com/fanlv/quartet/backend/types/consts"
-	"github.com/fanlv/quartet/backend/types/model"
+	aiproviderinstall "github.com/fanlv/sophia/backend/services/aiprovider/install"
+	"github.com/fanlv/sophia/backend/types/consts"
+	"github.com/fanlv/sophia/backend/types/model"
 )
 
 type IdentifierKind string

@@ -4,7 +4,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/fanlv/quartet/backend/types/model"
+	"github.com/fanlv/sophia/backend/types/model"
+
+	"github.com/fanlv/sophia/backend/types/consts"
 )
 
 // validateConfig runs the full §1 graph legality check and returns ALL
@@ -160,14 +162,16 @@ func isBusiness(t model.GraphNodeType) bool {
 	}
 }
 
-// isReservedVar reports whether a variable name lies in a namespace the engine
-// owns and users may not declare: names starting with '_' (e.g.
-// _last_assistant_msg) and the 'QUARTET_' prefix (engine-injected loop
-// iteration vars QUARTET_LOOP_*, and the QUARTET_CONTROL shell env). Reserving
-// the whole prefix prevents a user output/alias/initial variable from colliding
-// with — and being clobbered by — an injected value across all channels.
+// isReservedVar protects the legacy namespace and the current built-in names.
 func isReservedVar(name string) bool {
-	return len(name) > 0 && (name[0] == '_' || strings.HasPrefix(name, reservedQuartetPrefix))
+	if strings.HasPrefix(name, "_") || strings.HasPrefix(name, consts.LegacyEnvPrefix) {
+		return true
+	}
+	switch name {
+	case "SOPHIA_CONTROL", loopVarIndex, loopVarFixedCount, loopVarMaxIters:
+		return true
+	}
+	return false
 }
 
 // --- run config ---
@@ -199,7 +203,7 @@ func (v *validator) validateRunConfig() {
 func (v *validator) validateInitialVariables() {
 	for name := range v.cfg.Variables {
 		if isReservedVar(name) {
-			v.varErr("", name, fmt.Sprintf("initial variable %q uses the reserved namespace (names starting with '_' (including %q) or 'QUARTET_' are reserved)", name, reservedLastAssistant))
+			v.varErr("", name, fmt.Sprintf("initial variable %q uses the reserved namespace (internal variables, names prefixed with 'QUARTET_', and Sophia runtime variables are reserved)", name))
 			continue
 		}
 		if !isValidVarName(name) {
@@ -285,7 +289,7 @@ func (v *validator) validateOutputDecls(n *model.GraphNode) {
 	seen := make(map[string]bool)
 	for _, name := range n.Config.OutputVariables {
 		if isReservedVar(name) {
-			v.varErr(n.ID, name, fmt.Sprintf("output variable %q uses the reserved namespace (names starting with '_' (including %q) or 'QUARTET_' are reserved)", name, reservedLastAssistant))
+			v.varErr(n.ID, name, fmt.Sprintf("output variable %q uses the reserved namespace (internal variables, names prefixed with 'QUARTET_', and Sophia runtime variables are reserved)", name))
 			continue
 		}
 		if !isValidVarName(name) {

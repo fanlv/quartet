@@ -13,7 +13,7 @@ import (
 	"github.com/shirou/gopsutil/v4/mem"
 	"golang.org/x/sync/singleflight"
 
-	"github.com/fanlv/quartet/backend/types/model"
+	"github.com/fanlv/sophia/backend/types/model"
 )
 
 const cacheLifetime = 3 * time.Second

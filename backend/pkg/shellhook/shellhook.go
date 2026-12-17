@@ -22,9 +22,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fanlv/quartet/backend/pkg/logger"
-	"github.com/fanlv/quartet/backend/pkg/strutil"
-	typepath "github.com/fanlv/quartet/backend/types/path"
+	"github.com/fanlv/sophia/backend/pkg/logger"
+	"github.com/fanlv/sophia/backend/pkg/strutil"
+	typepath "github.com/fanlv/sophia/backend/types/path"
+
+	"github.com/fanlv/sophia/backend/types/consts"
 )
 
 // Timeout bounds a single hook so a hung script cannot leak a goroutine for the
@@ -39,9 +41,11 @@ const Timeout = 60 * time.Second
 // bounded.
 const OutputMaxRunes = 4000
 
-// contextPrefix is the reserved namespace for caller-injected context variables.
-// A user variable using this prefix is dropped so it can never shadow one.
-const contextPrefix = "QUARTET_"
+// isContextVariable reports namespaces reserved for caller-injected variables.
+func isContextVariable(name string, context map[string]string) bool {
+	_, injected := context[name]
+	return injected || strings.HasPrefix(name, consts.LegacyEnvPrefix)
+}
 
 // Outcome is a hook's execution result, handed to Request.Emit so the caller can
 // surface it (as an event, a log line, …). ExitCode is the script's process exit
@@ -66,13 +70,12 @@ type Request struct {
 	// server process's own working directory. It is deliberately not where the
 	// script FILE is written — see scriptDir.
 	Workdir string
-	// Vars are user-defined variables exported as $name. Keys in the reserved
-	// QUARTET_ namespace are ignored.
+	// Vars are user-defined variables exported as $name. Keys reserved for runtime context are ignored.
 	Vars map[string]string
 	// Disabled names render as the empty string regardless of their stored value
 	// (and are exported empty even when absent from Vars).
 	Disabled map[string]struct{}
-	// Context holds the QUARTET_* runtime context variables, exported LAST so a
+	// Context holds the Sophia runtime context variables, exported LAST so a
 	// user variable can never shadow them.
 	Context map[string]string
 
@@ -120,7 +123,7 @@ func Run(parent context.Context, req Request) {
 		emitFailure("mkdir failed", err)
 		return
 	}
-	f, err := os.CreateTemp(dir, ".quartet-hook-*.sh")
+	f, err := os.CreateTemp(dir, ".sophia-hook-*.sh")
 	if err != nil {
 		emitFailure("tempfile failed", err)
 		return
@@ -177,7 +180,7 @@ func Run(parent context.Context, req Request) {
 // scriptDir returns the directory the hook script file is written to, creating
 // it if needed. It is deliberately NOT the hook's workdir: the script is a
 // process-owned temp artifact, and a workdir is typically the user's git
-// checkout, so writing there leaves .quartet-hook-*.sh droppings in a tracked
+// checkout, so writing there leaves .sophia-hook-*.sh droppings in a tracked
 // tree whenever the deferred cleanup does not run (the server is killed, the
 // host loses power). Under LOCAL_MEMORY's tmp root a leaked file is invisible
 // and swept with the rest of the reconstructable state.
@@ -198,13 +201,13 @@ func scriptDir() (string, error) {
 
 // buildEnv builds the hook process environment, mirroring a Shell node's rule:
 // user variables are exported as $name (a disabled variable renders to the empty
-// string regardless of its stored value), then the QUARTET_* context variables
+// string regardless of its stored value), then the SOPHIA_* context variables
 // are appended LAST so a user variable can never shadow them. Context keys are
 // exported in sorted order so the environment is deterministic.
 func buildEnv(req Request) []string {
 	env := os.Environ()
 	for k, v := range req.Vars {
-		if strings.HasPrefix(k, contextPrefix) {
+		if isContextVariable(k, req.Context) {
 			continue
 		}
 		if _, off := req.Disabled[k]; off {
@@ -213,7 +216,7 @@ func buildEnv(req Request) []string {
 		env = append(env, k+"="+v)
 	}
 	for k := range req.Disabled {
-		if strings.HasPrefix(k, contextPrefix) {
+		if isContextVariable(k, req.Context) {
 			continue
 		}
 		if _, ok := req.Vars[k]; !ok {
@@ -227,6 +230,9 @@ func buildEnv(req Request) []string {
 	sort.Strings(keys)
 	for _, k := range keys {
 		env = append(env, k+"="+req.Context[k])
+		if suffix, ok := strings.CutPrefix(k, consts.EnvPrefix); ok {
+			env = append(env, consts.LegacyEnvPrefix+suffix+"="+req.Context[k])
+		}
 	}
 	return env
 }

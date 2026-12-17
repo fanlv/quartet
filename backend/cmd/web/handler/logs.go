@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"github.com/cloudwego/hertz/pkg/app"
-	"github.com/fanlv/quartet/backend/pkg/httputil"
-	"github.com/fanlv/quartet/backend/pkg/logger"
+	"github.com/fanlv/sophia/backend/pkg/httputil"
+	"github.com/fanlv/sophia/backend/pkg/logger"
 )
 
 // logsListResponse is returned by GET /api/v1/logs/list. Entries are newest

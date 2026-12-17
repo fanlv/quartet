@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/fanlv/quartet/backend/pkg/logger"
+	"github.com/fanlv/sophia/backend/pkg/logger"
 )
 
 // bufferHardcap is the maximum number of events the buffer may hold. When

@@ -7,10 +7,10 @@ import (
 	"sync/atomic"
 
 	"github.com/cloudwego/hertz/pkg/app"
-	"github.com/fanlv/quartet/backend/pkg/httputil"
-	"github.com/fanlv/quartet/backend/services/taskpush"
-	"github.com/fanlv/quartet/backend/types/model"
-	typepath "github.com/fanlv/quartet/backend/types/path"
+	"github.com/fanlv/sophia/backend/pkg/httputil"
+	"github.com/fanlv/sophia/backend/services/taskpush"
+	"github.com/fanlv/sophia/backend/types/model"
+	typepath "github.com/fanlv/sophia/backend/types/path"
 	"github.com/google/uuid"
 )
 
@@ -28,7 +28,7 @@ func (h *Handler) taskPushContext(ctx context.Context, c *app.RequestContext) co
 func setTaskPushKeyPaths(paths []string) { taskPushKeyPaths.Store(&paths) }
 
 func isTaskPushPrivatePath(file string) bool {
-	if root, err := typepath.QuartetSecretsDir(); err == nil && hasPathPrefix(file, root) {
+	if root, err := typepath.SophiaSecretsDir(); err == nil && hasPathPrefix(file, root) {
 		return true
 	}
 	if root, err := typepath.TaskPushStateDir(); err == nil && hasPathPrefix(file, root) {
@@ -37,7 +37,7 @@ func isTaskPushPrivatePath(file string) bool {
 	if config, err := typepath.TaskPushConfigFile(); err == nil && hasPathPrefix(file, config) {
 		return true
 	}
-	// Uploaded keys are inside QuartetSecretsDir. Retain the startup list to
+	// Uploaded keys are inside SophiaSecretsDir. Retain the startup list to
 	// protect custom absolute paths even after a key is deactivated.
 	if paths := taskPushKeyPaths.Load(); paths != nil {
 		for _, path := range *paths {

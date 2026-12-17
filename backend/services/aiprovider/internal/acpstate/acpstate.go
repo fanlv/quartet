@@ -7,8 +7,8 @@
 package acpstate
 
 import (
-	pkgacp "github.com/fanlv/quartet/backend/pkg/acp"
-	"github.com/fanlv/quartet/backend/types/model"
+	pkgacp "github.com/fanlv/sophia/backend/pkg/acp"
+	"github.com/fanlv/sophia/backend/types/model"
 )
 
 // Models extracts the model selector list from an ACP session response.

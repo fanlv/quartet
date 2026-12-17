@@ -7,8 +7,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/fanlv/quartet/backend/types/model"
-	typepath "github.com/fanlv/quartet/backend/types/path"
+	"github.com/fanlv/sophia/backend/types/model"
+	typepath "github.com/fanlv/sophia/backend/types/path"
 )
 
 type APNSCredential struct {
@@ -33,7 +33,7 @@ func NewTaskPushKeyRepo() (*TaskPushKeyRepo, error) {
 	if err != nil {
 		return nil, err
 	}
-	secretsDir, err := typepath.QuartetSecretsDir()
+	secretsDir, err := typepath.SophiaSecretsDir()
 	if err != nil {
 		return nil, err
 	}

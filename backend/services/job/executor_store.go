@@ -7,11 +7,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/fanlv/quartet/backend/pkg/fileserver"
-	"github.com/fanlv/quartet/backend/pkg/logger"
-	"github.com/fanlv/quartet/backend/repository"
-	"github.com/fanlv/quartet/backend/services/usagestats"
-	"github.com/fanlv/quartet/backend/types/model"
+	"github.com/fanlv/sophia/backend/pkg/fileserver"
+	"github.com/fanlv/sophia/backend/pkg/logger"
+	"github.com/fanlv/sophia/backend/repository"
+	"github.com/fanlv/sophia/backend/services/usagestats"
+	"github.com/fanlv/sophia/backend/types/model"
 )
 
 const (

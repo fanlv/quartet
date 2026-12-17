@@ -18,14 +18,14 @@ import (
 	"github.com/cloudwego/hertz/pkg/common/config"
 	"github.com/cloudwego/hertz/pkg/common/hlog"
 	"github.com/cloudwego/hertz/pkg/protocol/suite"
-	"github.com/fanlv/quartet/backend/cmd/web/handler"
-	acpaiProvider "github.com/fanlv/quartet/backend/pkg/acp"
-	"github.com/fanlv/quartet/backend/pkg/logger"
-	"github.com/fanlv/quartet/backend/pkg/messaging/media"
-	acpprobe "github.com/fanlv/quartet/backend/services/aiprovider/probe"
-	"github.com/fanlv/quartet/backend/services/auth"
-	"github.com/fanlv/quartet/backend/types/consts"
-	typepath "github.com/fanlv/quartet/backend/types/path"
+	"github.com/fanlv/sophia/backend/cmd/web/handler"
+	acpaiProvider "github.com/fanlv/sophia/backend/pkg/acp"
+	"github.com/fanlv/sophia/backend/pkg/logger"
+	"github.com/fanlv/sophia/backend/pkg/messaging/media"
+	acpprobe "github.com/fanlv/sophia/backend/services/aiprovider/probe"
+	"github.com/fanlv/sophia/backend/services/auth"
+	"github.com/fanlv/sophia/backend/types/consts"
+	typepath "github.com/fanlv/sophia/backend/types/path"
 	"github.com/hertz-contrib/cors"
 	http2config "github.com/hertz-contrib/http2/config"
 	http2factory "github.com/hertz-contrib/http2/factory"
@@ -40,7 +40,7 @@ const (
 )
 
 const httpShutdownTimeout = 5 * time.Second
-const startupCheckEnv = "QUARTET_STARTUP_CHECK"
+const startupCheckEnv = "SOPHIA_STARTUP_CHECK"
 
 // http2MaxConcurrentStreams is the per-connection stream budget advertised to
 // browsers. Every open tab holds one SSE stream plus whatever normal requests
@@ -87,7 +87,7 @@ func (lc listenConfig) scheme() string {
 // applies to either protocol.
 func resolveListenConfig() (listenConfig, error) {
 	lc := listenConfig{addr: defaultHTTPAddr}
-	switch strings.ToLower(strings.TrimSpace(os.Getenv(consts.EnvKeyEnableHTTPS))) {
+	switch strings.ToLower(strings.TrimSpace(consts.GetEnv(consts.EnvKeyEnableHTTPS))) {
 	case "1", "true", "yes":
 		dir, err := typepath.WebCertsDir()
 		if err != nil {
@@ -109,7 +109,7 @@ func resolveListenConfig() (listenConfig, error) {
 		}
 	}
 
-	if v := strings.TrimSpace(os.Getenv(consts.EnvKeyListenAddr)); v != "" {
+	if v := strings.TrimSpace(consts.GetEnv(consts.EnvKeyListenAddr)); v != "" {
 		lc.addr = v
 	}
 	return lc, nil
@@ -129,7 +129,7 @@ func fileExists(p string) bool {
 	return err == nil && !info.IsDir()
 }
 
-// corsOrigins parses QUARTET_CORS_ORIGINS into a comma-separated allowlist.
+// corsOrigins parses SOPHIA_CORS_ORIGINS into a comma-separated allowlist.
 // The default (empty) falls back to same-origin only: we don't emit an ACAO
 // header for cross-origin requests, which is the safe default for a local
 // server that ships with no web client on a third-party origin. Operators
@@ -137,7 +137,7 @@ func fileExists(p string) bool {
 // Cookie authentication requires concrete origins when credentials are used;
 // a wildcard entry is ignored.
 func corsOrigins() []string {
-	v := strings.TrimSpace(os.Getenv(consts.EnvKeyCORSOrigins))
+	v := strings.TrimSpace(consts.GetEnv(consts.EnvKeyCORSOrigins))
 	if v == "" {
 		return nil
 	}
@@ -190,7 +190,7 @@ func logStartupBuildInfo(ctx context.Context) {
 	}
 
 	logger.Infof(ctx,
-		"[startup] quartet-web binary: pid=%d exe=%s cwd=%s buildTime=%s buildCommit=%s buildDirty=%s go=%s vcsRevision=%s vcsTime=%s vcsModified=%s",
+		"[startup] sophia-web binary: pid=%d exe=%s cwd=%s buildTime=%s buildCommit=%s buildDirty=%s go=%s vcsRevision=%s vcsTime=%s vcsModified=%s",
 		os.Getpid(), exe, wd, buildTime, buildCommit, buildDirty, goVersion, vcsRevision, vcsTime, vcsModified)
 }
 
@@ -226,9 +226,9 @@ func waitForListenReady(ctx context.Context, addr string, timeout time.Duration,
 }
 
 func main() {
-	// Honor QUARTET_LOG_LEVEL at boot. Silently ignored when unset or when
+	// Honor SOPHIA_LOG_LEVEL at boot. Silently ignored when unset or when
 	// the value is unknown — the logger keeps its Info default.
-	if lvl := os.Getenv(consts.EnvKeyLogLevel); lvl != "" {
+	if lvl := consts.GetEnv(consts.EnvKeyLogLevel); lvl != "" {
 		logger.SetLevel(lvl)
 	}
 
@@ -236,7 +236,7 @@ func main() {
 	if os.Getenv("LOCAL_MEMORY") == "" {
 		logger.Fatalf(context.Background(), "LOCAL_MEMORY environment variable is required")
 	}
-	startupCheck := os.Getenv(startupCheckEnv) == "1"
+	startupCheck := consts.GetEnv(startupCheckEnv) == "1"
 	// Root context is cancellable by SIGINT/SIGTERM and is the parent of all
 	// long-running background tasks (eviction loops, schedulers, IM listeners,
 	// etc.). When main returns, every descendant ctx is cancelled, which lets
@@ -293,7 +293,7 @@ func main() {
 	addr := lc.addr
 	probe, err := net.Listen("tcp", addr)
 	if err != nil {
-		logger.Fatalf(ctx, "bind probe failed on %s: %v (is another quartet instance already running?)", addr, err)
+		logger.Fatalf(ctx, "bind probe failed on %s: %v (is another Sophia instance already running?)", addr, err)
 	}
 
 	if !startupCheck {
@@ -495,7 +495,7 @@ func newServer(lc listenConfig, trustedProxies []*net.IPNet) *server.Hertz {
 		// Previous releases hard-coded AllowOrigins=["*"]; the default flipped
 		// to same-origin only. Emit a one-line hint so operators upgrading a
 		// deployment that serves the UI from a different origin can set
-		// QUARTET_CORS_ORIGINS explicitly instead of debugging ACAO failures.
+		// SOPHIA_CORS_ORIGINS explicitly instead of debugging ACAO failures.
 		logger.Infof(context.Background(), "[cors] same-origin only (set %s=<origin,...> to allow cross-origin; previous releases defaulted to '*')", consts.EnvKeyCORSOrigins)
 	}
 
@@ -510,7 +510,7 @@ func newServer(lc listenConfig, trustedProxies []*net.IPNet) *server.Hertz {
 }
 
 func resolveTrustedProxies() ([]*net.IPNet, error) {
-	value := strings.TrimSpace(os.Getenv(consts.EnvKeyTrustedProxies))
+	value := strings.TrimSpace(consts.GetEnv(consts.EnvKeyTrustedProxies))
 	if strings.EqualFold(value, "none") {
 		return nil, nil
 	}

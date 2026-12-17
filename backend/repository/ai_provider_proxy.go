@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/fanlv/quartet/backend/types/model"
-	"github.com/fanlv/quartet/backend/types/path"
+	"github.com/fanlv/sophia/backend/types/model"
+	"github.com/fanlv/sophia/backend/types/path"
 )
 
 // AIProviderProxyState is private to the backend. The settings API uses the
@@ -54,7 +54,7 @@ type AIProviderProxyRepo struct {
 }
 
 func NewAIProviderProxyRepo() (AIProviderProxyRepo, error) {
-	root, err := path.QuartetSecretsDir()
+	root, err := path.SophiaSecretsDir()
 	if err != nil {
 		return AIProviderProxyRepo{}, err
 	}

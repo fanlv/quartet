@@ -6,9 +6,9 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/fanlv/quartet/backend/pkg/fileserver"
-	fsmodel "github.com/fanlv/quartet/backend/pkg/fileserver/model"
-	"github.com/fanlv/quartet/backend/pkg/logger"
+	"github.com/fanlv/sophia/backend/pkg/fileserver"
+	fsmodel "github.com/fanlv/sophia/backend/pkg/fileserver/model"
+	"github.com/fanlv/sophia/backend/pkg/logger"
 )
 
 // backupCorruptFile renames a file to "<path>.corrupt.<unix-nano>" so that the

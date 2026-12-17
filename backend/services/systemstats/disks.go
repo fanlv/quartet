@@ -6,8 +6,8 @@ import (
 
 	"github.com/shirou/gopsutil/v4/disk"
 
-	"github.com/fanlv/quartet/backend/types/model"
-	quartetpath "github.com/fanlv/quartet/backend/types/path"
+	"github.com/fanlv/sophia/backend/types/model"
+	quartetpath "github.com/fanlv/sophia/backend/types/path"
 )
 
 func collectDisks(ctx context.Context, report *model.SystemStats) {

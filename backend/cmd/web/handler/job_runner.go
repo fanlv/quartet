@@ -6,12 +6,12 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/fanlv/quartet/backend/pkg/logger"
-	"github.com/fanlv/quartet/backend/services/job"
-	"github.com/fanlv/quartet/backend/types/agui"
-	"github.com/fanlv/quartet/backend/types/chatmessage"
-	"github.com/fanlv/quartet/backend/types/model"
-	"github.com/fanlv/quartet/backend/types/msgextra"
+	"github.com/fanlv/sophia/backend/pkg/logger"
+	"github.com/fanlv/sophia/backend/services/job"
+	"github.com/fanlv/sophia/backend/types/agui"
+	"github.com/fanlv/sophia/backend/types/chatmessage"
+	"github.com/fanlv/sophia/backend/types/model"
+	"github.com/fanlv/sophia/backend/types/msgextra"
 )
 
 // jobRunnerImpl implements job.JobRunner using Handler's internal methods.

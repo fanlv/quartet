@@ -16,14 +16,14 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/fanlv/quartet/backend/pkg/logger"
-	"github.com/fanlv/quartet/backend/pkg/messaging"
-	"github.com/fanlv/quartet/backend/pkg/safe"
-	"github.com/fanlv/quartet/backend/services/command"
-	imservice "github.com/fanlv/quartet/backend/services/im"
-	jobsvc "github.com/fanlv/quartet/backend/services/job"
-	"github.com/fanlv/quartet/backend/types/consts"
-	"github.com/fanlv/quartet/backend/types/model"
+	"github.com/fanlv/sophia/backend/pkg/logger"
+	"github.com/fanlv/sophia/backend/pkg/messaging"
+	"github.com/fanlv/sophia/backend/pkg/safe"
+	"github.com/fanlv/sophia/backend/services/command"
+	imservice "github.com/fanlv/sophia/backend/services/im"
+	jobsvc "github.com/fanlv/sophia/backend/services/job"
+	"github.com/fanlv/sophia/backend/types/consts"
+	"github.com/fanlv/sophia/backend/types/model"
 )
 
 // imGateway bridges IM platform messages (e.g. Lark, WeChat) to jobs. It
@@ -189,7 +189,7 @@ func userErrorf(format string, args ...any) error {
 	return &userError{msg: fmt.Sprintf(format, args...)}
 }
 
-// userReplyText returns the complete error. Quartet runs in a trusted
+// userReplyText returns the complete error. Sophia runs in a trusted
 // environment and its error contract requires the full failure,
 // including wrapped repository and ACP details, to reach the user.
 func userReplyText(err error) string {
@@ -683,7 +683,7 @@ func (g *imGateway) buildQueuedJobTask(ctx context.Context, msg *messaging.Messa
 
 // imClientMessageID namespaces a platform delivery ID by its source chat. IM
 // providers guarantee message IDs within their own scope, not across every
-// provider/chat Quartet can ingest. Hashing the length-prefixed tuple keeps the
+// provider/chat Sophia can ingest. Hashing the length-prefixed tuple keeps the
 // persisted key compact and avoids separator ambiguity.
 func imClientMessageID(msg *messaging.Message) string {
 	return imSourceID("message", msg)

@@ -1,4 +1,4 @@
-// Package usagestats records and queries per-step Quartet usage statistics.
+// Package usagestats records and queries per-step Sophia usage statistics.
 //
 // Data is bucketed by (agent, day, model) with secondary breakdowns by
 // activity kind (assistant / thought / toolcall) and by tool command name.

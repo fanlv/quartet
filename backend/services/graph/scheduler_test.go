@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fanlv/quartet/backend/types/agui"
-	"github.com/fanlv/quartet/backend/types/chatmessage"
-	"github.com/fanlv/quartet/backend/types/model"
+	"github.com/fanlv/sophia/backend/types/agui"
+	"github.com/fanlv/sophia/backend/types/chatmessage"
+	"github.com/fanlv/sophia/backend/types/model"
 )
 
 // shellNode builds a Shell business node with the given script and declared

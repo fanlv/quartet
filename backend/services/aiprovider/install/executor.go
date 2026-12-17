@@ -12,8 +12,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/fanlv/quartet/backend/pkg/executil"
-	"github.com/fanlv/quartet/backend/pkg/safe"
+	"github.com/fanlv/sophia/backend/pkg/executil"
+	"github.com/fanlv/sophia/backend/pkg/safe"
 )
 
 const processTreeWaitDelay = 2 * time.Second

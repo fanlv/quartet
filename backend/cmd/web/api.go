@@ -7,8 +7,8 @@ import (
 
 	"github.com/cloudwego/hertz/pkg/app"
 	"github.com/cloudwego/hertz/pkg/app/server"
-	"github.com/fanlv/quartet/backend/cmd/web/handler"
-	"github.com/fanlv/quartet/backend/services/auth"
+	"github.com/fanlv/sophia/backend/cmd/web/handler"
+	"github.com/fanlv/sophia/backend/services/auth"
 )
 
 func registerRoutes(s *server.Hertz, h *handler.Handler) {

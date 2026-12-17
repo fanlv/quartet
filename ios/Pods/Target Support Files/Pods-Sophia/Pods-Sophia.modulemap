@@ -1,0 +1,6 @@
+framework module Pods_Sophia {
+  umbrella header "Pods-Sophia-umbrella.h"
+
+  export *
+  module * { export * }
+}

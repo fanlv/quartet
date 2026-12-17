@@ -12,10 +12,10 @@ import (
 
 	acpsdk "github.com/caelis-labs/acp-go-sdk"
 
-	"github.com/fanlv/quartet/backend/pkg/executil"
-	"github.com/fanlv/quartet/backend/pkg/json"
-	"github.com/fanlv/quartet/backend/pkg/logger"
-	"github.com/fanlv/quartet/backend/types/consts"
+	"github.com/fanlv/sophia/backend/pkg/executil"
+	"github.com/fanlv/sophia/backend/pkg/json"
+	"github.com/fanlv/sophia/backend/pkg/logger"
+	"github.com/fanlv/sophia/backend/types/consts"
 )
 
 const (
@@ -495,7 +495,7 @@ func newConn(ctx context.Context, aiProviderType, workdir string, options connOp
 		Capabilities    *acpsdk.ClientCapabilities `json:"clientCapabilities,omitempty"`
 	}{
 		ProtocolVersion: acpsdk.ProtocolVersionNumber,
-		ClientInfo:      acpsdk.Implementation{Name: "quartet", Version: "0.1.0"},
+		ClientInfo:      acpsdk.Implementation{Name: "sophia", Version: "0.1.0"},
 	}
 	if options.noBrowser || options.onAuthLink != nil {
 		initRequest.Capabilities = &acpsdk.ClientCapabilities{

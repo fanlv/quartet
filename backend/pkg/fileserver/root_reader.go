@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 
-	fsmodel "github.com/fanlv/quartet/backend/pkg/fileserver/model"
+	fsmodel "github.com/fanlv/sophia/backend/pkg/fileserver/model"
 )
 
 // ErrUnsupportedFileMode indicates a path that cannot be opened for preview.

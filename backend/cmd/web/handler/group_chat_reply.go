@@ -5,8 +5,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fanlv/quartet/backend/services/job"
-	"github.com/fanlv/quartet/backend/types/model"
+	"github.com/fanlv/sophia/backend/services/job"
+	"github.com/fanlv/sophia/backend/types/model"
 )
 
 type groupChatActivity struct {

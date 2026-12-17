@@ -5,10 +5,10 @@ import (
 	"errors"
 
 	"github.com/cloudwego/hertz/pkg/app"
-	"github.com/fanlv/quartet/backend/pkg/httputil"
-	larklisten "github.com/fanlv/quartet/backend/pkg/messaging/lark"
-	"github.com/fanlv/quartet/backend/services/config"
-	"github.com/fanlv/quartet/backend/types/model"
+	"github.com/fanlv/sophia/backend/pkg/httputil"
+	larklisten "github.com/fanlv/sophia/backend/pkg/messaging/lark"
+	"github.com/fanlv/sophia/backend/services/config"
+	"github.com/fanlv/sophia/backend/types/model"
 )
 
 func (h *Handler) GetSettings(ctx context.Context, c *app.RequestContext) {

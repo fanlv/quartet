@@ -6,9 +6,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/fanlv/quartet/backend/pkg/tokenizer"
-	"github.com/fanlv/quartet/backend/types/agui"
-	"github.com/fanlv/quartet/backend/types/chatmessage"
+	"github.com/fanlv/sophia/backend/pkg/tokenizer"
+	"github.com/fanlv/sophia/backend/types/agui"
+	"github.com/fanlv/sophia/backend/types/chatmessage"
 )
 
 // Accumulator is held per-step (per chat round / loop iteration / shell

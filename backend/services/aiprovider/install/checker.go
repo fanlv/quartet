@@ -11,7 +11,7 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/fanlv/quartet/backend/pkg/executil"
+	"github.com/fanlv/sophia/backend/pkg/executil"
 )
 
 // Definition contains the executable parts of one ACP runtime definition.

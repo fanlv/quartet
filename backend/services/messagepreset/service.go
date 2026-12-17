@@ -7,9 +7,9 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/fanlv/quartet/backend/repository"
-	"github.com/fanlv/quartet/backend/types/model"
-	typepath "github.com/fanlv/quartet/backend/types/path"
+	"github.com/fanlv/sophia/backend/repository"
+	"github.com/fanlv/sophia/backend/types/model"
+	typepath "github.com/fanlv/sophia/backend/types/path"
 	"github.com/google/uuid"
 )
 

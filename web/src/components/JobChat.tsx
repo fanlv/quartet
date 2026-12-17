@@ -326,15 +326,15 @@ export function JobChat(props: JobChatProps) {
   useEffect(() => {
     if (jobTitle) {
       const short = jobTitle.length > 50 ? jobTitle.slice(0, 50) + '...' : jobTitle;
-      document.title = `${short} - Quartet`;
+      document.title = `${short} - Sophia`;
     } else {
       const firstUserMsg = messages.find((m) => m.role === 'user');
       if (firstUserMsg?.content) {
         const text = firstUserMsg.content.trim();
         const short = text.length > 50 ? text.slice(0, 50) + '...' : text;
-        document.title = `${short} - Quartet`;
+        document.title = `${short} - Sophia`;
       } else {
-        document.title = 'Chat - Quartet';
+        document.title = 'Chat - Sophia';
       }
     }
   }, [messages, jobTitle]);
@@ -474,7 +474,7 @@ export function JobChat(props: JobChatProps) {
       const text = firstUserMsg.content.trim();
       return text.length > 40 ? text.slice(0, 40) + '...' : text;
     }
-    return 'Quartet';
+    return 'Sophia';
   })();
 
   // Existing jobs learn their real AI Provider/model from session history after the

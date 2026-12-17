@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/fanlv/quartet/backend/pkg/executil"
+	"github.com/fanlv/sophia/backend/pkg/executil"
 )
 
 func installAntigravityLauncher(binaryPath string, args []string) error {

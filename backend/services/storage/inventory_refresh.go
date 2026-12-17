@@ -8,11 +8,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/fanlv/quartet/backend/pkg/logger"
-	"github.com/fanlv/quartet/backend/pkg/safe"
-	"github.com/fanlv/quartet/backend/repository"
-	"github.com/fanlv/quartet/backend/types/model"
-	typepath "github.com/fanlv/quartet/backend/types/path"
+	"github.com/fanlv/sophia/backend/pkg/logger"
+	"github.com/fanlv/sophia/backend/pkg/safe"
+	"github.com/fanlv/sophia/backend/repository"
+	"github.com/fanlv/sophia/backend/types/model"
+	typepath "github.com/fanlv/sophia/backend/types/path"
 )
 
 var ErrInventoryUnavailable = errors.New("storage inventory refresh is unavailable")

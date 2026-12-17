@@ -5,9 +5,9 @@ import (
 	"net/http"
 
 	"github.com/cloudwego/hertz/pkg/app"
-	"github.com/fanlv/quartet/backend/pkg/httputil"
-	"github.com/fanlv/quartet/backend/pkg/logger"
-	runtimesvc "github.com/fanlv/quartet/backend/services/runtime"
+	"github.com/fanlv/sophia/backend/pkg/httputil"
+	"github.com/fanlv/sophia/backend/pkg/logger"
+	runtimesvc "github.com/fanlv/sophia/backend/services/runtime"
 )
 
 // SystemRestartWeb synchronously builds and boots a candidate release on an

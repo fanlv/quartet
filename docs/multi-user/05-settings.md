@@ -51,7 +51,7 @@
 
 | 字段 | 说明 |
 |---|---|
-| site_name | 站点名称，默认 "Quartet" |
+| site_name | 站点名称，默认 "Sophia" |
 | allow_registration | 是否开放注册 |
 | default_language | 默认语言 |
 | default_title_ai_provider | 默认标题生成 AI 提供商配置（对应现有 `TitleGenerationAIProvider`） |

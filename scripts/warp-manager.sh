@@ -24,18 +24,18 @@ check_platform() {
     case "$os" in
         Darwin) ;;
         Linux) command -v apt-get >/dev/null && command -v dpkg-query >/dev/null ||
-            fail "The Quartet WARP manager requires an APT-based Linux distribution." ;;
-        *) fail "The Quartet WARP manager requires macOS or APT-based Linux." ;;
+            fail "The Sophia WARP manager requires an APT-based Linux distribution." ;;
+        *) fail "The Sophia WARP manager requires macOS or APT-based Linux." ;;
     esac
 }
 
 setup() {
     [ "$#" -eq 1 ] || fail "Usage: sudo /bin/sh scripts/warp-manager.sh setup BACKEND_USER"
     case "$1" in
-        ''|[!a-zA-Z_]*|*[!a-zA-Z0-9_-]*) fail "Enter the local account running Quartet." ;;
+        ''|[!a-zA-Z_]*|*[!a-zA-Z0-9_-]*) fail "Enter the local account running Sophia." ;;
     esac
-    account_uid=$(id -u "$1") || fail "The configured Quartet account does not exist."
-    [ "$account_uid" -ne 0 ] || fail "Authorize the non-root account running Quartet."
+    account_uid=$(id -u "$1") || fail "The configured Sophia account does not exist."
+    [ "$account_uid" -ne 0 ] || fail "Authorize the non-root account running Sophia."
     [ -d /etc/sudoers.d ] || fail "Enable /etc/sudoers.d in the host sudo policy first."
     install -d -m 0755 "$manager_dir"
     rules=$(mktemp "$manager_dir/sudoers.XXXXXX")
@@ -51,7 +51,7 @@ setup() {
     fi
     install -m 0440 "$rules" "$sudo_rule"
     if ! sudo -n -u "$1" -- /usr/bin/sudo -n -- "$manager" check; then
-        fail "The host sudo policy did not authorize the Quartet account. Check the /etc/sudoers.d include."
+        fail "The host sudo policy did not authorize the Sophia account. Check the /etc/sudoers.d include."
     fi
 }
 
@@ -62,7 +62,7 @@ installed_linux() {
 prepare_apt() {
     case "$(. /etc/os-release && printf '%s' "${ID:-}")" in
         ubuntu|debian) ;;
-        *) fail "Quartet-managed WARP packages currently support Ubuntu and Debian." ;;
+        *) fail "Sophia-managed WARP packages currently support Ubuntu and Debian." ;;
     esac
     codename=$(. /etc/os-release && printf '%s' "${VERSION_CODENAME:-}")
     case "$codename" in
@@ -280,7 +280,7 @@ manage_macos() {
     installer -pkg "$package" -target /
 }
 
-[ "$(id -u)" -eq 0 ] || fail "The Quartet WARP manager must be run through the authorized host sudo policy."
+[ "$(id -u)" -eq 0 ] || fail "The Sophia WARP manager must be run through the authorized host sudo policy."
 check_platform
 operation=${1:-}
 case "$operation" in
@@ -299,10 +299,10 @@ case "$operation" in
         operation=$2
         case "$operation" in
             install|update|uninstall) ;;
-            *) fail "Unknown Quartet WARP management operation." ;;
+            *) fail "Unknown Sophia WARP management operation." ;;
         esac
         ;;
-    *) fail "Unknown Quartet WARP management operation." ;;
+    *) fail "Unknown Sophia WARP management operation." ;;
 esac
 
 cd /

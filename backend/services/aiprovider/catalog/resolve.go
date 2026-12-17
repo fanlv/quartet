@@ -4,7 +4,7 @@ import (
 	"context"
 	"strings"
 
-	"github.com/fanlv/quartet/backend/types/model"
+	"github.com/fanlv/sophia/backend/types/model"
 )
 
 // ResolveDisplayInfos resolves display info for historical AI Provider references

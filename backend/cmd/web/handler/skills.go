@@ -7,10 +7,10 @@ import (
 	"strings"
 
 	"github.com/cloudwego/hertz/pkg/app"
-	"github.com/fanlv/quartet/backend/pkg/httputil"
-	"github.com/fanlv/quartet/backend/pkg/logger"
-	"github.com/fanlv/quartet/backend/services/skills"
-	"github.com/fanlv/quartet/backend/types/model"
+	"github.com/fanlv/sophia/backend/pkg/httputil"
+	"github.com/fanlv/sophia/backend/pkg/logger"
+	"github.com/fanlv/sophia/backend/services/skills"
+	"github.com/fanlv/sophia/backend/types/model"
 )
 
 // resolveSkillScope maps the request's scope selection onto a skills service
@@ -48,8 +48,8 @@ func (h *Handler) SkillList(ctx context.Context, c *app.RequestContext) {
 	c.JSON(http.StatusOK, model.SkillListResponse{Code: 0, Skills: items, Ready: ready, Error: errText})
 }
 
-// SkillInstallProjectTools installs the quartet-cli binary and every skill
-// shipped by the current Quartet checkout through the skills service.
+// SkillInstallProjectTools installs the sophia-cli binary and every skill
+// shipped by the current Sophia checkout through the skills service.
 func (h *Handler) SkillInstallProjectTools(ctx context.Context, c *app.RequestContext) {
 	result, err := h.skillsService.InstallProjectTools(ctx)
 	if err != nil {

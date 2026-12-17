@@ -8,17 +8,17 @@ import (
 	"sync/atomic"
 	"time"
 
-	pkgacp "github.com/fanlv/quartet/backend/pkg/acp"
-	"github.com/fanlv/quartet/backend/pkg/logger"
-	"github.com/fanlv/quartet/backend/pkg/safe"
-	"github.com/fanlv/quartet/backend/pkg/tokenizer"
-	"github.com/fanlv/quartet/backend/repository"
-	"github.com/fanlv/quartet/backend/services/aiprovider/chatctx"
-	"github.com/fanlv/quartet/backend/services/aiprovider/internal/acpstate"
-	"github.com/fanlv/quartet/backend/services/aiprovider/round"
-	"github.com/fanlv/quartet/backend/types/agui"
-	"github.com/fanlv/quartet/backend/types/chatmessage"
-	"github.com/fanlv/quartet/backend/types/model"
+	pkgacp "github.com/fanlv/sophia/backend/pkg/acp"
+	"github.com/fanlv/sophia/backend/pkg/logger"
+	"github.com/fanlv/sophia/backend/pkg/safe"
+	"github.com/fanlv/sophia/backend/pkg/tokenizer"
+	"github.com/fanlv/sophia/backend/repository"
+	"github.com/fanlv/sophia/backend/services/aiprovider/chatctx"
+	"github.com/fanlv/sophia/backend/services/aiprovider/internal/acpstate"
+	"github.com/fanlv/sophia/backend/services/aiprovider/round"
+	"github.com/fanlv/sophia/backend/types/agui"
+	"github.com/fanlv/sophia/backend/types/chatmessage"
+	"github.com/fanlv/sophia/backend/types/model"
 )
 
 // tokenUsageMinInterval throttles the per-flush local token recompute used
@@ -83,7 +83,7 @@ type ACPAIProvider struct {
 	modeConfigID string
 
 	// promptUsage tracks the ACP session-cumulative counters last observed by
-	// Quartet. Run is serialized by runSem, but the cursor lives under mu with
+	// Sophia. Run is serialized by runSem, but the cursor lives under mu with
 	// acpSession so reconnect/restore can switch both as one state transition.
 	promptUsage promptUsageCursor
 
@@ -1117,7 +1117,7 @@ func (a *ACPAIProvider) Run(ctx context.Context, userMessages []*chatmessage.Mes
 		// follow-up request with "tool use concurrency issues" /
 		// tool_use_mismatch (errorKind=invalid_request). See
 		// docs/feature/feature-2026-06-07-debug-acp-tool-use-mismatch.md: the bad sequence lives inside
-		// the subprocess's own transcript, so Quartet can neither prevent it
+		// the subprocess's own transcript, so Sophia can neither prevent it
 		// nor retry past it (resending the same history reproduces the same
 		// 400, and rebuilding the session would discard conversation context).
 		// Return an actionable message instead of the bare RPC error so the

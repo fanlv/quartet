@@ -6,8 +6,8 @@ import (
 	"strings"
 
 	"github.com/cloudwego/hertz/pkg/app"
-	"github.com/fanlv/quartet/backend/pkg/httputil"
-	"github.com/fanlv/quartet/backend/types/model"
+	"github.com/fanlv/sophia/backend/pkg/httputil"
+	"github.com/fanlv/sophia/backend/types/model"
 )
 
 // Viewer presence HTTP surface (§ 结束 Hook「无人查看才通知」). The SSE handlers
@@ -17,7 +17,7 @@ import (
 
 // parseViewerVisible reads the `visible` query parameter of an event stream.
 // Absent / unparseable means visible: a client that says nothing about
-// visibility (iOS, quartet-cli, curl) is one that tears the stream down when it
+// visibility (iOS, sophia-cli, curl) is one that tears the stream down when it
 // stops watching, so treating it as on screen is the accurate reading.
 func parseViewerVisible(raw string) bool {
 	switch strings.ToLower(strings.TrimSpace(raw)) {

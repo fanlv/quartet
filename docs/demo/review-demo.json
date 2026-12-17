@@ -193,7 +193,7 @@
       "title": "多 AI 提供商？",
       "parentId": "loop-6",
       "config": {
-        "condition": "{{MultiWorker}} == \"1\" 且 {{QUARTET_LOOP_INDEX}} 是偶数"
+        "condition": "{{MultiWorker}} == \"1\" 且 {{SOPHIA_LOOP_INDEX}} 是偶数"
       },
       "layout": {
         "x": 98.40326488442315,

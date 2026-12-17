@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"testing"
 
-	graphsvc "github.com/fanlv/quartet/backend/services/graph"
-	jobsvc "github.com/fanlv/quartet/backend/services/job"
-	"github.com/fanlv/quartet/backend/types/model"
+	graphsvc "github.com/fanlv/sophia/backend/services/graph"
+	jobsvc "github.com/fanlv/sophia/backend/services/job"
+	"github.com/fanlv/sophia/backend/types/model"
 )
 
 type observationHandlerJobService struct {

@@ -5,7 +5,7 @@ import (
 	"encoding/base64"
 	"fmt"
 
-	"github.com/fanlv/quartet/backend/pkg/messaging/wechat/ilink"
+	"github.com/fanlv/sophia/backend/pkg/messaging/wechat/ilink"
 
 	"rsc.io/qr"
 )

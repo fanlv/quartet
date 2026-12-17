@@ -12,13 +12,14 @@ PROTO="${5:-http}"
 
 BACKEND_LOG=/tmp/quartet-backend.log
 RESTART_LOG=/tmp/quartet-web-restart.log
-ACTIVE_BINARY="$REPO/bin/quartet-web"
+ACTIVE_BINARY="$REPO/bin/sophia-web"
 ACTIVE_STATIC="$REPO/static"
-NEW_BINARY="$STAGE/quartet-web"
+NEW_BINARY="$STAGE/sophia-web"
 NEW_STATIC="$STAGE/static"
-PREVIOUS_BINARY="$STAGE/previous-quartet-web"
+PREVIOUS_BINARY="$STAGE/previous-sophia-web"
+[ -x "$PREVIOUS_BINARY" ] || PREVIOUS_BINARY="$STAGE/previous-quartet-web"
 RELEASE_ID="$$"
-BACKUP_BINARY="$STAGE/active-path-quartet-web.$RELEASE_ID"
+BACKUP_BINARY="$STAGE/active-path-sophia-web.$RELEASE_ID"
 BACKUP_STATIC="$STAGE/previous-static.$RELEASE_ID"
 
 RUN_PREFIX="$SUDO"
@@ -82,13 +83,13 @@ esac
 cd "$REPO" || fail "cannot enter repository root: $REPO"
 
 old_port="$PORT"
-old_pid=$(port_pid "$old_port" -a -c quartet-web)
+old_pid=$(port_pid "$old_port" -a -c '/^(sophia|quartet)-web$/')
 if [ -z "$old_pid" ] && [ -n "$(port_pid "$PORT")" ]; then
     fail "port $PORT is already in use by another service"
 fi
 # An older release may be serving HTTPS based on certificates alone.
 if [ -z "$old_pid" ] && [ "$PORT" = 8090 ]; then
-    old_pid=$(port_pid 443 -a -c quartet-web)
+    old_pid=$(port_pid 443 -a -c '/^(sophia|quartet)-web$/')
     if [ -n "$old_pid" ]; then old_port=443; fi
 fi
 had_binary=0
@@ -126,6 +127,9 @@ done
 
 new_pid=$(start_binary "activate candidate Web release")
 if ready_pid=$(wait_ready "$new_pid" "$PORT"); then
+    if ! ln -sfn sophia-web "$REPO/bin/quartet-web"; then
+        echo "WARN: could not update the executable path used by older watchdogs"
+    fi
     echo "SUCCESS: candidate Web release ready on ${PROTO}://0.0.0.0:$PORT pid=$ready_pid"
     if [ "$had_binary" = "1" ]; then rm -f "$BACKUP_BINARY"; fi
     if [ "$had_static" = "1" ]; then rm -rf -- "$BACKUP_STATIC"; fi

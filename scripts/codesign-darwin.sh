@@ -7,7 +7,7 @@
 #
 # Usage: codesign-darwin.sh <binary-path> [identifier]
 # - Skips silently on non-macOS or when codesign is unavailable.
-# - Identity resolution: $QUARTET_SIGN_IDENTITY, else the first valid
+# - Identity resolution: $SOPHIA_SIGN_IDENTITY (or the legacy setting), else the first valid
 #   codesigning identity in the keychain; none found -> warn and leave the
 #   binary as-is (a missing identity must never break the build).
 set -u
@@ -19,7 +19,7 @@ if [ "$(uname -s)" != "Darwin" ] || ! command -v codesign >/dev/null 2>&1; then
   exit 0
 fi
 
-identity="${QUARTET_SIGN_IDENTITY:-}"
+identity="${SOPHIA_SIGN_IDENTITY-${QUARTET_SIGN_IDENTITY:-}}"
 if [ -z "$identity" ]; then
   identity=$(security find-identity -v -p codesigning 2>/dev/null | awk '/^[[:space:]]*[0-9]+\)/ {print $2}' | head -n 1)
 fi

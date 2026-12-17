@@ -9,7 +9,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/fanlv/quartet/scripts"
+	"github.com/fanlv/sophia/scripts"
 )
 
 // Stage the embedded script inside a private directory created by the elevated shell.
@@ -23,7 +23,7 @@ printf '%s' "$1" >"$work/warp-manager"
 
 const warpSetupAppleScript = `on run argv
     set setupCommand to "/bin/sh -c " & quoted form of (item 1 of argv) & " quartet-warp-setup " & quoted form of (item 2 of argv) & " " & quoted form of (item 3 of argv)
-    do shell script setupCommand with prompt "Quartet needs administrator approval to manage Cloudflare WARP." with administrator privileges
+    do shell script setupCommand with prompt "Sophia needs administrator approval to manage Cloudflare WARP." with administrator privileges
 end run`
 
 func canAuthorizeWarpManager(ctx context.Context) bool {
@@ -47,14 +47,14 @@ func authorizeWarpManager(ctx context.Context) error {
 	}
 	account, err := user.LookupId(strconv.Itoa(os.Geteuid()))
 	if err != nil {
-		return fmt.Errorf("look up the Quartet backend account: %w", err)
+		return fmt.Errorf("look up the Sophia backend account: %w", err)
 	}
 	output, err := runWarpCommand(ctx, "/usr/bin/osascript", "-e", warpSetupAppleScript, warpSetupShell, scripts.WarpManager, account.Username)
 	if err != nil {
 		if ctx.Err() != nil {
 			err = fmt.Errorf("%w: %w", ctx.Err(), err)
 		}
-		return warpCommandError("authorize the Quartet WARP manager", output, err)
+		return warpCommandError("authorize the Sophia WARP manager", output, err)
 	}
 	return nil
 }

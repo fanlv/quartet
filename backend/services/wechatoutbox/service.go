@@ -10,10 +10,10 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/fanlv/quartet/backend/pkg/logger"
-	"github.com/fanlv/quartet/backend/pkg/messaging"
-	"github.com/fanlv/quartet/backend/repository"
-	"github.com/fanlv/quartet/backend/types/model"
+	"github.com/fanlv/sophia/backend/pkg/logger"
+	"github.com/fanlv/sophia/backend/pkg/messaging"
+	"github.com/fanlv/sophia/backend/repository"
+	"github.com/fanlv/sophia/backend/types/model"
 )
 
 const (

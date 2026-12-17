@@ -5,8 +5,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/fanlv/quartet/backend/pkg/strutil"
-	"github.com/fanlv/quartet/backend/types/model"
+	"github.com/fanlv/sophia/backend/pkg/strutil"
+	"github.com/fanlv/sophia/backend/types/model"
 )
 
 // Job 标题生成的输入组装（供 HTTP 层调用）。

@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/fanlv/quartet/backend/pkg/executil"
-	"github.com/fanlv/quartet/backend/services/aiprovider/catalog"
+	"github.com/fanlv/sophia/backend/pkg/executil"
+	"github.com/fanlv/sophia/backend/services/aiprovider/catalog"
 )
 
 // Resolver adds runtime-only defaults for built-in ACP adapters. Explicit

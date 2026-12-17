@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fanlv/quartet/backend/types/model"
+	"github.com/fanlv/sophia/backend/types/model"
 )
 
 func idempotencyCommandEvent(jobID, clientMessageID string) *model.CommandSystemMessageEvent {

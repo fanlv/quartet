@@ -16,7 +16,7 @@ func installAntigravityLauncher(binaryPath string, args []string) error {
 		}
 	}
 	if len(kept) > 0 {
-		return fmt.Errorf("official Antigravity ACP server declares arguments %q; Quartet starts agy_acp_server.exe directly", kept)
+		return fmt.Errorf("official Antigravity ACP server declares arguments %q; Sophia starts agy_acp_server.exe directly", kept)
 	}
 	info, err := os.Stat(binaryPath)
 	if err != nil {

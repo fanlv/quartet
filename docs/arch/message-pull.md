@@ -137,6 +137,6 @@ Web 与 iOS 的回灌走同一套拼接语义。iOS 只在「这一页属于当�
 | 前端集成 Hook | `web/src/hooks/useJobChat.ts` |
 | 合并去重 | `web/src/utils/mergeMessages.ts` |
 | 前端 SSE 客户端 | `web/src/utils/sse-client.ts` |
-| iOS 分页 / 合并 / 队列气泡定位 | `ios/Quartet/Features/Chat/ChatViewModel.swift` |
-| 渲染窗口与翻页触发 | `web/src/components/MessageList.tsx`、`ios/Quartet/Features/Chat/JobChatView.swift` |
-| iOS 消息图片与尺寸备忘 | `ios/Quartet/Features/Chat/MessageImageViewer.swift`、`ios/Quartet/Core/Networking/ChatImageLoader.swift` |
+| iOS 分页 / 合并 / 队列气泡定位 | `ios/Sophia/Features/Chat/ChatViewModel.swift` |
+| 渲染窗口与翻页触发 | `web/src/components/MessageList.tsx`、`ios/Sophia/Features/Chat/JobChatView.swift` |
+| iOS 消息图片与尺寸备忘 | `ios/Sophia/Features/Chat/MessageImageViewer.swift`、`ios/Sophia/Core/Networking/ChatImageLoader.swift` |

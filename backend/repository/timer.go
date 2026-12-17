@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/fanlv/quartet/backend/types/model"
-	"github.com/fanlv/quartet/backend/types/path"
+	"github.com/fanlv/sophia/backend/types/model"
+	"github.com/fanlv/sophia/backend/types/path"
 )
 
 type TimerRepo struct {

@@ -16,8 +16,8 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/fanlv/quartet/backend/types/chatmessage"
-	"github.com/fanlv/quartet/backend/types/msgextra"
+	"github.com/fanlv/sophia/backend/types/chatmessage"
+	"github.com/fanlv/sophia/backend/types/msgextra"
 	"github.com/tiktoken-go/tokenizer"
 	_ "golang.org/x/image/webp"
 )

@@ -11,7 +11,7 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/fanlv/quartet/backend/pkg/logger"
+	"github.com/fanlv/sophia/backend/pkg/logger"
 
 	ws "github.com/gorilla/websocket"
 	larkws "github.com/larksuite/oapi-sdk-go/v3/ws"
@@ -39,7 +39,7 @@ const (
 // loops also ignore ctx. That makes Manager.Restart leak goroutines and a
 // WebSocket fd. Instead, we reuse the SDK's unexported connect/disconnect and
 // writeMessage methods via go:linkname: the SDK still owns endpoint discovery,
-// frame decoding and event dispatch, but Quartet owns cancellation, ping and
+// frame decoding and event dispatch, but Sophia owns cancellation, ping and
 // reconnect backoff.
 func (l *Listener) startWebSocket(ctx context.Context) error {
 	if l.client == nil {

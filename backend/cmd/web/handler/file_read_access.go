@@ -9,8 +9,8 @@ import (
 	"runtime"
 
 	"github.com/cloudwego/hertz/pkg/app"
-	"github.com/fanlv/quartet/backend/pkg/fileserver"
-	"github.com/fanlv/quartet/backend/pkg/httputil"
+	"github.com/fanlv/sophia/backend/pkg/fileserver"
+	"github.com/fanlv/sophia/backend/pkg/httputil"
 )
 
 func systemTempRoots() []string {

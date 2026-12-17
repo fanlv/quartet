@@ -1,4 +1,4 @@
-// Package fileserver provides local file and JSONL storage for Quartet.
+// Package fileserver provides local file and JSONL storage for Sophia.
 package fileserver
 
 import (
@@ -13,7 +13,7 @@ import (
 	"strings"
 	"sync"
 
-	fsmodel "github.com/fanlv/quartet/backend/pkg/fileserver/model"
+	fsmodel "github.com/fanlv/sophia/backend/pkg/fileserver/model"
 )
 
 // FileReader provides file metadata, listings, and content for previews and downloads.

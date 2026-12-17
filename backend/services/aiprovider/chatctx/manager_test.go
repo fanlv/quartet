@@ -6,9 +6,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/fanlv/quartet/backend/repository"
-	"github.com/fanlv/quartet/backend/types/chatmessage"
-	"github.com/fanlv/quartet/backend/types/msgextra"
+	"github.com/fanlv/sophia/backend/repository"
+	"github.com/fanlv/sophia/backend/types/chatmessage"
+	"github.com/fanlv/sophia/backend/types/msgextra"
 )
 
 // fakeRepo is an in-memory ChatContextRepo for truncate-tail tests.

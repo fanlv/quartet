@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fanlv/quartet/backend/types/model"
-	typepath "github.com/fanlv/quartet/backend/types/path"
+	"github.com/fanlv/sophia/backend/types/model"
+	typepath "github.com/fanlv/sophia/backend/types/path"
 )
 
 var (
@@ -175,7 +175,7 @@ func (s *Service) clearCache(ctx context.Context, result *model.StorageCleanupRe
 	if err != nil {
 		return err
 	}
-	cache, err := typepath.QuartetCacheDir()
+	cache, err := typepath.SophiaCacheDir()
 	if err != nil {
 		return err
 	}

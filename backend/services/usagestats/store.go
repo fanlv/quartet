@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/fanlv/quartet/backend/types/model"
+	"github.com/fanlv/sophia/backend/types/model"
 	"os"
 	"path/filepath"
 	"slices"
@@ -13,8 +13,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/fanlv/quartet/backend/pkg/logger"
-	typepath "github.com/fanlv/quartet/backend/types/path"
+	"github.com/fanlv/sophia/backend/pkg/logger"
+	typepath "github.com/fanlv/sophia/backend/types/path"
 )
 
 // store owns the on-disk monthly-sharded files for usage stats. It keeps an

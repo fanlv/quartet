@@ -8,14 +8,14 @@ import (
 	"strings"
 
 	"github.com/cloudwego/hertz/pkg/app"
-	"github.com/fanlv/quartet/backend/pkg/httputil"
-	"github.com/fanlv/quartet/backend/pkg/logger"
-	"github.com/fanlv/quartet/backend/pkg/messaging/media"
-	"github.com/fanlv/quartet/backend/services/aiprovider/usage"
-	"github.com/fanlv/quartet/backend/services/auth"
-	"github.com/fanlv/quartet/backend/services/storage"
-	"github.com/fanlv/quartet/backend/types/model"
-	typepath "github.com/fanlv/quartet/backend/types/path"
+	"github.com/fanlv/sophia/backend/pkg/httputil"
+	"github.com/fanlv/sophia/backend/pkg/logger"
+	"github.com/fanlv/sophia/backend/pkg/messaging/media"
+	"github.com/fanlv/sophia/backend/services/aiprovider/usage"
+	"github.com/fanlv/sophia/backend/services/auth"
+	"github.com/fanlv/sophia/backend/services/storage"
+	"github.com/fanlv/sophia/backend/types/model"
+	typepath "github.com/fanlv/sophia/backend/types/path"
 )
 
 // SetStorageTLSFiles records the certificate and key loaded by the listener.
@@ -164,7 +164,7 @@ func (h *Handler) storageDependencies(agents []*model.AgentSummary) []model.Stor
 	items := append([]model.StorageItem(nil), h.storageTLSFiles...)
 	if h.taskPush != nil {
 		key := h.taskPush.KeyFile()
-		secrets, err := typepath.QuartetSecretsDir()
+		secrets, err := typepath.SophiaSecretsDir()
 		if key != "" && (err != nil || !hasPathPrefix(key, secrets)) {
 			items = append(items, model.StorageItem{ID: "push-key", Path: key})
 		}

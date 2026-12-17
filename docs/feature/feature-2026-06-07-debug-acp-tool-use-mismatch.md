@@ -10,18 +10,18 @@ The error recurs during ACP-backed Claude Code runs.
 
 ## Hypotheses
 
-1. Quartet sends overlapping `session/prompt` requests on the same ACP connection, causing upstream tool-use state corruption.
-2. Quartet records or replays malformed tool-call history into ACP, causing Claude Code to send invalid `tool_use` / `tool_result` sequences.
+1. Sophia sends overlapping `session/prompt` requests on the same ACP connection, causing upstream tool-use state corruption.
+2. Sophia records or replays malformed tool-call history into ACP, causing Claude Code to send invalid `tool_use` / `tool_result` sequences.
 3. The ACP client misroutes or reorders `session/update` / `session/prompt` messages.
 4. `claude-agent-acp` / Claude Code normalizes its internal transcript incorrectly after image/tool results, causing `tool_use_mismatch`.
 5. The upstream Claude API rejects a valid-looking Claude Code request because of beta/tool-use limitations under long context or image blocks.
 
 ## Evidence Plan
 
-- Check the latest Quartet backend error timestamp and job/session ids.
+- Check the latest Sophia backend error timestamp and job/session ids.
 - Correlate with ACP session lifecycle logs.
 - Inspect Claude Code telemetry around the same timestamp for `tengu_api_error`, `tool_use_mismatch`, and offending tool ids.
-- Compare with Quartet persisted `messages.jsonl` to see whether malformed tool sequences were written by Quartet or only inside Claude Code's own transcript.
+- Compare with Sophia persisted `messages.jsonl` to see whether malformed tool sequences were written by Sophia or only inside Claude Code's own transcript.
 
 ## Findings
 
@@ -45,7 +45,7 @@ The error recurs during ACP-backed Claude Code runs.
 
 ## Current Conclusion
 
-The failure originates inside `claude-agent-acp` / Claude Code when it sends the next Claude API request after an image `Read` tool result. Quartet's ACP layer only receives and wraps the JSON-RPC failure as `acp prompt failed`.
+The failure originates inside `claude-agent-acp` / Claude Code when it sends the next Claude API request after an image `Read` tool result. Sophia's ACP layer only receives and wraps the JSON-RPC failure as `acp prompt failed`.
 
 ## Source Inspection
 
@@ -64,19 +64,19 @@ The failure originates inside `claude-agent-acp` / Claude Code when it sends the
 
 Upgrading `@anthropic-ai/claude-agent-sdk` from `0.3.165` to `0.3.168` may help because it upgrades the embedded Claude Code runtime from `2.1.165` to `2.1.168`, where the tool transcript/state-machine code lives. It is not guaranteed without reproducing after the upgrade, because the public package metadata does not list a specific fix for `tool_use_mismatch` / `tool use concurrency issues`.
 
-## Quartet-side Decision (2026-06-07)
+## Sophia-side Decision (2026-06-07)
 
-Confirmed against backend logs that this is an upstream defect, not a Quartet bug:
+Confirmed against backend logs that this is an upstream defect, not a Sophia bug:
 
-- The same ACP session succeeds repeatedly before the first failure, so the session is not permanently corrupted by Quartet.
+- The same ACP session succeeds repeatedly before the first failure, so the session is not permanently corrupted by Sophia.
 - After the failure, resending the same message reproduces the same 400 every time, because the offending tool-use history is replayed unchanged.
 
-Given that, Quartet does NOT:
+Given that, Sophia does NOT:
 
 - Rebuild the ACP session on this error — that would discard conversation context and still re-trigger the defect on the next image Read.
 - Auto-retry — the same history fails identically and only wastes tokens.
 
-Quartet DOES:
+Sophia DOES:
 
 - Detect this specific error class on the prompt failure path and return an actionable message telling the user it is a known upstream (coco / claude-agent-acp) issue, that retrying the same message will fail the same way, and that starting a new conversation is the way to continue. The raw RPC error is still included in full.
 

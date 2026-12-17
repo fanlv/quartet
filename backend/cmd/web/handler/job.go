@@ -15,14 +15,14 @@ import (
 	"unicode/utf8"
 
 	"github.com/cloudwego/hertz/pkg/app"
-	"github.com/fanlv/quartet/backend/pkg/fileserver"
-	fsmodel "github.com/fanlv/quartet/backend/pkg/fileserver/model"
-	"github.com/fanlv/quartet/backend/pkg/httputil"
-	"github.com/fanlv/quartet/backend/pkg/logger"
-	"github.com/fanlv/quartet/backend/services/agent"
-	"github.com/fanlv/quartet/backend/services/auth"
-	jobsvc "github.com/fanlv/quartet/backend/services/job"
-	"github.com/fanlv/quartet/backend/types/model"
+	"github.com/fanlv/sophia/backend/pkg/fileserver"
+	fsmodel "github.com/fanlv/sophia/backend/pkg/fileserver/model"
+	"github.com/fanlv/sophia/backend/pkg/httputil"
+	"github.com/fanlv/sophia/backend/pkg/logger"
+	"github.com/fanlv/sophia/backend/services/agent"
+	"github.com/fanlv/sophia/backend/services/auth"
+	jobsvc "github.com/fanlv/sophia/backend/services/job"
+	"github.com/fanlv/sophia/backend/types/model"
 )
 
 func (h *Handler) JobCreate(ctx context.Context, c *app.RequestContext) {

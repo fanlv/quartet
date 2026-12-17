@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fanlv/quartet/backend/types/model"
+	"github.com/fanlv/sophia/backend/types/model"
 )
 
 // waitHookResult polls ListHookResults until a result for nodeID appears (the

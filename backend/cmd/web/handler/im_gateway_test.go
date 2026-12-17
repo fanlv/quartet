@@ -12,12 +12,12 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/fanlv/quartet/backend/pkg/messaging"
-	"github.com/fanlv/quartet/backend/services/aiprovider/catalog"
-	"github.com/fanlv/quartet/backend/services/config"
-	imservice "github.com/fanlv/quartet/backend/services/im"
-	jobsvc "github.com/fanlv/quartet/backend/services/job"
-	"github.com/fanlv/quartet/backend/types/model"
+	"github.com/fanlv/sophia/backend/pkg/messaging"
+	"github.com/fanlv/sophia/backend/services/aiprovider/catalog"
+	"github.com/fanlv/sophia/backend/services/config"
+	imservice "github.com/fanlv/sophia/backend/services/im"
+	jobsvc "github.com/fanlv/sophia/backend/services/job"
+	"github.com/fanlv/sophia/backend/types/model"
 )
 
 // --- test doubles ---------------------------------------------------------

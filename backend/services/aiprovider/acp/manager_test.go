@@ -7,7 +7,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/fanlv/quartet/backend/services/aiprovider/internal/sessioncache"
+	"github.com/fanlv/sophia/backend/services/aiprovider/internal/sessioncache"
 )
 
 // newTestACPService builds an acpService backed by an unbounded cache and a

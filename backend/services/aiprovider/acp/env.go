@@ -1,8 +1,8 @@
 package acp
 
 import (
-	pkgacp "github.com/fanlv/quartet/backend/pkg/acp"
-	"github.com/fanlv/quartet/backend/services/aiprovider/runtimeenv"
+	pkgacp "github.com/fanlv/sophia/backend/pkg/acp"
+	"github.com/fanlv/sophia/backend/services/aiprovider/runtimeenv"
 )
 
 // InitEnvProvider supplies the same effective AI Provider settings used by login,

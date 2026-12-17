@@ -1,17 +1,17 @@
 ---
-name: quartet-workflow
-description: "管理 Quartet graph workflow（图工作流）：在「模型库（AI 提供商）」里新增、列出、查看、更新、删除、校验、手动运行（run）工作流。当用户要创建/编排一个 Quartet workflow、graph、DAG 流程，或增删改查、手动运行图工作流时使用。定时任务（cron/schedule）管理走 quartet-schedule skill，微信主动推送走 quartet-wechat skill。本 skill 通过 CLI 调 Quartet 后端 HTTP API，内置了编写合法 workflow config（节点/边/变量/条件）的完整指南，以及「多 AI 提供商选择 / Double Check / 对抗验证」等推荐编排模式。"
+name: sophia-workflow
+description: "管理 Sophia graph workflow（图工作流）：在「模型库（AI 提供商）」里新增、列出、查看、更新、删除、校验、手动运行（run）工作流。当用户要创建/编排一个 Sophia workflow、graph、DAG 流程，或增删改查、手动运行图工作流时使用。定时任务（cron/schedule）管理走 sophia-schedule skill，微信主动推送走 sophia-wechat skill。本 skill 通过 CLI 调 Sophia 后端 HTTP API，内置了编写合法 workflow config（节点/边/变量/条件）的完整指南，以及「多 AI 提供商选择 / Double Check / 对抗验证」等推荐编排模式。"
 metadata:
   requires:
-    bins: ["quartet-cli"]
-  cliHelp: "quartet-cli --help"
+    bins: ["sophia-cli"]
+  cliHelp: "sophia-cli --help"
 ---
 
-# quartet-workflow
+# sophia-workflow
 
-通过 CLI 管理 Quartet 的 graph workflow 与定时任务。CLI 是对后端 HTTP API 的薄封装，复用后端类型，能在本地构造请求、远端校验。
+通过 CLI 管理 Sophia 的 graph workflow 与定时任务。CLI 是对后端 HTTP API 的薄封装，复用后端类型，能在本地构造请求、远端校验。
 
-命令组一览（`quartet-cli <group> -h` 看子命令）：
+命令组一览（`sophia-cli <group> -h` 看子命令）：
 
 | 组 | 作用 |
 |---|---|
@@ -38,28 +38,28 @@ metadata:
 ### 构建 CLI
 
 ```bash
-bash <skill_dir>/build.sh   # 产出 <skill_dir>/bin/quartet-cli
+bash <skill_dir>/build.sh   # 产出 <skill_dir>/bin/sophia-cli
 ```
 
-> 也可以在仓库里 `make install-skill-cli`，把 `quartet-cli` 装到 `~/.local/bin`（在 PATH 上）。
+> 也可以在仓库里 `make install-skill-cli`，把 `sophia-cli` 装到 `~/.local/bin`（在 PATH 上）。
 
 ### 连接配置（环境变量）
 
 | 变量 | 说明 | 默认 |
 |---|---|---|
-| `QUARTET_BASE_URL` | 后端地址 | 先探测本机 HTTPS 443，再尝试 HTTP 8090 |
+| `SOPHIA_BASE_URL` | 后端地址 | 先探测本机 HTTPS 443，再尝试 HTTP 8090 |
 
 鉴权规则：
-- 首次使用先运行 `quartet-cli auth login --username <用户名>`，密码从终端安全输入。
+- 首次使用先运行 `sophia-cli auth login --username <用户名>`，密码从终端安全输入。
 - CLI 按实际后端地址保存登录 Cookie 和 CSRF 凭证，后续命令自动携带。
-- 用 `quartet-cli auth me` 查看当前登录用户；用 `quartet-cli auth logout` 退出。
+- 用 `sophia-cli auth me` 查看当前登录用户；用 `sophia-cli auth logout` 退出。
 - `401` 表示登录会话不存在或已被撤销，需要重新登录；`403` 表示当前角色缺少该操作所需权限。
 
 所有错误（含后端校验错误）都会**全量打印**到 stderr。结果 JSON 打印到 stdout。
 
 ## 命令
 
-> 下面用 `qwf` 代指 `quartet-cli workflow`（即 PATH 上的 `quartet-cli`，或 `<skill_dir>/bin/quartet-cli workflow`）。所有 workflow 操作都在 `quartet-cli workflow` 这个命令组下。
+> 下面用 `qwf` 代指 `sophia-cli workflow`（即 PATH 上的 `sophia-cli`，或 `<skill_dir>/bin/sophia-cli workflow`）。所有 workflow 操作都在 `sophia-cli workflow` 这个命令组下。
 
 ### create — 新建（强制 CLI 工作流库）
 
@@ -121,23 +121,23 @@ cat config.json | qwf validate
 qwf run <workflowId> [--workdir <dir>]
 ```
 启动时按图的拓扑顺序取第一个新建会话的 Prompt。并列节点按配置中的顺序处理。该 Prompt 必须配置 Agent，运行归到这个 Agent 名下。`--workdir` 缺省优先使用流程中保存的目录，其次使用该 Agent 的本机目录。运行目录须位于该 Agent 的目录内。
-stdout 打印 `{"runId","jobId","workflowId","status"}`；之后用 `quartet-cli job get <jobId>` 查状态、`quartet-cli job stop <jobId>` 停止。
+stdout 打印 `{"runId","jobId","workflowId","status"}`；之后用 `sophia-cli job get <jobId>` 查状态、`sophia-cli job stop <jobId>` 停止。
 
 ---
 
 ## 相关 skill
 
-- **定时任务**（cron 自动运行 workflow）：用 `quartet-cli schedule` 组管理（create/list/get/update/delete/toggle/run），详见 **quartet-schedule** skill。
-- **微信主动推送**（把运行结果发到微信）：`quartet-cli wechat send / accounts`，详见 **quartet-wechat** skill。
+- **定时任务**（cron 自动运行 workflow）：用 `sophia-cli schedule` 组管理（create/list/get/update/delete/toggle/run），详见 **sophia-schedule** skill。
+- **微信主动推送**（把运行结果发到微信）：`sophia-cli wechat send / accounts`，详见 **sophia-wechat** skill。
 
 ## 其它只读/辅助命令
 
 ```bash
-quartet-cli agent list [--json]   # Agent ID、名称、本机目录和主 Agent 标记
-quartet-cli job list [--limit N] [--json]   # job 摘要表：id status mode 创建时间 标题
-quartet-cli job get <jobId>           # 完整 job 快照 JSON（含 lastEventSeq）
-quartet-cli job stop <jobId>          # 停止运行中的 job（非 running 时幂等成功）
-quartet-cli ai-provider list [--json]       # 已安装的 ACP AI 提供商及模型
+sophia-cli agent list [--json]   # Agent ID、名称、本机目录和主 Agent 标记
+sophia-cli job list [--limit N] [--json]   # job 摘要表：id status mode 创建时间 标题
+sophia-cli job get <jobId>           # 完整 job 快照 JSON（含 lastEventSeq）
+sophia-cli job stop <jobId>          # 停止运行中的 job（非 running 时幂等成功）
+sophia-cli ai-provider list [--json]       # 已安装的 ACP AI 提供商及模型
 ```
 
 ---
@@ -192,16 +192,16 @@ quartet-cli ai-provider list [--json]       # 已安装的 ACP AI 提供商及�
 - `config.outputVariables`（可选）：输出变量名数组，每个须合法、非保留、本节点内不重名。
 - `config.lastAssistantAlias`（可选）：给本节点输出起别名（规则同上）。
 - `config.timeoutSeconds`（可选，整数 ≥0，0=不限）：新建 workflow 时默认不写，除非用户明确要求给该节点设置超时。
-- Shell 用 `quartet_set "名" "值"` 写输出变量（§5）。
+- Shell 用 `sophia_set "名" "值"` 写输出变量（§5）。
 
 ### prompt（Agent 节点）
 - `config.prompt`：提示词（实践上必给）。
 - `config.sessionStrategy`：`new`（默认）或 `inherit`。
-- `config.agentId`：新建会话时必填，从 `quartet-cli agent list` 获取。新会话使用该 Agent 的默认 AI 提供商、模型、思考级别和 AGENTS.md。运行目录由工作流的启动配置决定。
+- `config.agentId`：新建会话时必填，从 `sophia-cli agent list` 获取。新会话使用该 Agent 的默认 AI 提供商、模型、思考级别和 AGENTS.md。运行目录由工作流的启动配置决定。
 - `inherit` 复用上游会话，可省略 `agentId`。
 - 旧工作流仍可读取原有的提供商字段。将节点迁移到 Agent 时，填写 `agentId` 并移除旧的 `aiProviderType`、`modelId`、`acpMode` 和 `acpThoughtLevel`。
 - `outputVariables` / `lastAssistantAlias` / `timeoutSeconds`：同 shell；`timeoutSeconds` 默认不写。
-- 输出变量靠模型输出具名 `QUARTET_OUTPUT_BEGIN` / `QUARTET_OUTPUT_END` 多行块（§5）。
+- 输出变量靠模型输出具名 `SOPHIA_OUTPUT_BEGIN` / `SOPHIA_OUTPUT_END` 多行块（§5）。
 
 ### clarify（澄清 AI 提供商节点，与用户讨论后续跑）
 - 与 prompt 使用相同的 Agent 和输出规则。
@@ -265,21 +265,21 @@ quartet-cli ai-provider list [--json]       # 已安装的 ACP AI 提供商及�
 
 **输出变量**：
 - Shell 脚本里：
-  - `quartet_set "名" "值"` → 写一个输出变量（安全承载空值/空格/等号）。
-  - `quartet_break` / `quartet_stop` → 提前结束当前循环（仅 loop 内）。
-  - `quartet_return` → 提前成功结束整个 run。
-- Prompt/Clarify 模型输出里：为每个变量输出具名多行块，起止标记分别为 `QUARTET_OUTPUT_BEGIN:名` 和 `QUARTET_OUTPUT_END:名`。标记各自独占一行，块内内容按原文保存，可为空或包含换行、引号、等号，无需 JSON/Base64 转义。
+  - `sophia_set "名" "值"` → 写一个输出变量（安全承载空值/空格/等号）。
+  - `sophia_break` / `sophia_stop` → 提前结束当前循环（仅 loop 内）。
+  - `sophia_return` → 提前成功结束整个 run。
+- Prompt/Clarify 模型输出里：为每个变量输出具名多行块，起止标记分别为 `SOPHIA_OUTPUT_BEGIN:名` 和 `SOPHIA_OUTPUT_END:名`。标记各自独占一行，块内内容按原文保存，可为空或包含换行、引号、等号，无需 JSON/Base64 转义。
   - 声明在 `outputVariables` 的变量**必须被产出**，否则节点失败；未声明的具名输出块也会流向下游。同名输出多次时取最后一个。
-  - 旧的单行 `QUARTET_OUTPUT:名=值` 仍可读取，但新工作流统一使用多行块。
+  - 旧的单行 `SOPHIA_OUTPUT:名=值` 仍可读取，但新工作流统一使用多行块。
   - 系统会自动在 prompt 末尾追加输出协议引导，**你写 config 时不用自己加这段后缀**。
 
 **`_last_assistant_msg`（内置保留变量）**：本节点的原始最终输出（Prompt/Clarify=模型原始输出，Shell=stdout 全量）。可用 `config.lastAssistantAlias` 起个别名给下游 `{{别名}}` 引用。
 
 **引擎注入的只读变量**（不可声明，可在 `{{}}`/条件/Shell env 读）：
 - `_current_time`：当前时间 RFC3339（所有节点可读）。
-- 仅 loop 子图内：`QUARTET_LOOP_INDEX`（当前轮 0-based）、`QUARTET_LOOP_FIXED_COUNT`（fixed 模式次数，until 为空）、`QUARTET_LOOP_MAX_ITERS`（最大轮数兜底）。
+- 仅 loop 子图内：`SOPHIA_LOOP_INDEX`（当前轮 0-based）、`SOPHIA_LOOP_FIXED_COUNT`（fixed 模式次数，until 为空）、`SOPHIA_LOOP_MAX_ITERS`（最大轮数兜底）。
 
-**保留命名空间**：变量名以 `_` 开头**或** `QUARTET_` 开头的，均为保留名，**初始变量/输出变量/别名都不得声明**。
+**保留命名空间**：初始变量、输出变量和别名不能以 `_` 或 `QUARTET_` 开头，也不能与 `SOPHIA_CONTROL` 或内置的 `SOPHIA_LOOP_*` 变量同名。Sophia 后端兼容旧工作流中的 `quartet_set` 和 `QUARTET_*`。
 
 **文本替换 `{{名}}`**（用于 shell script、prompt）：已知变量→替换为值；禁用变量→空串；**未知变量→保留 `{{名}}` 字面量不报错**。单趟替换。
 
@@ -389,7 +389,7 @@ quartet-cli ai-provider list [--json]       # 已安装的 ACP AI 提供商及�
       { "id": "start_1", "type": "start", "layout": { "x": 40, "y": 160 } },
       { "id": "loop_1", "type": "loop", "title": "重复3次", "config": { "loopMode": "fixed", "fixedCount": 3, "maxIterations": 10 }, "layout": { "x": 300, "y": 40, "width": 820, "height": 360 } },
       { "id": "loop_start", "type": "start", "parentId": "loop_1", "layout": { "x": 0, "y": 167 } },
-      { "id": "loop_body", "type": "shell", "parentId": "loop_1", "config": { "script": "echo round $QUARTET_LOOP_INDEX" }, "layout": { "x": 140, "y": 134 } },
+      { "id": "loop_body", "type": "shell", "parentId": "loop_1", "config": { "script": "echo round $SOPHIA_LOOP_INDEX" }, "layout": { "x": 140, "y": 134 } },
       { "id": "loop_end", "type": "end", "parentId": "loop_1", "layout": { "x": 758, "y": 167 } },
       { "id": "end_1", "type": "end", "layout": { "x": 1180, "y": 160 } }
     ],
@@ -433,7 +433,7 @@ quartet-cli ai-provider list [--json]       # 已安装的 ACP AI 提供商及�
 
 ### 模式 A：多 AI 提供商选择（按条件分流到不同 AI 提供商）
 用一个 `ifElse` 在循环里按条件把任务分给**不同的 AI 提供商**（选择配置了不同模型或提供商的 Agent），让多个模型轮流或并行参与，避免单一模型偏见。
-- 典型条件：`{{MultiWorker}} == "1" 且 {{QUARTET_LOOP_INDEX}} 是偶数` —— 开了多 worker 时，偶数轮走 A 模型、奇数轮走 B 模型。
+- 典型条件：`{{MultiWorker}} == "1" 且 {{SOPHIA_LOOP_INDEX}} 是偶数` —— 开了多 worker 时，偶数轮走 A 模型、奇数轮走 B 模型。
 - 结构：`ifElse` 的 `yes`/`no` 各连一个 `prompt`（填写不同的 `agentId`，都用 `sessionStrategy: new`），两条分支再汇合到下一个节点。
 - 注意：两个分支是互斥的（同一轮只走一条），所以它们汇合到同一个下游节点是合法的，不构成「并行写冲突」。
 
@@ -455,8 +455,8 @@ quartet-cli ai-provider list [--json]       # 已安装的 ACP AI 提供商及�
   - **想固定跑 N 轮**（如「review→修复」循环 10 次）：`loopMode: "fixed"`, `fixedCount: N`。
   - **想跑到满足条件为止**（如「直到没有问题」）：`loopMode: "until"`, `untilCondition: "{{has_issues}} != \"1\""`（do-while，至少一轮，轮末求值），配 `maxIterations` 兜底。
 - **嵌套**：外层 loop 控制「总迭代轮数」，内层 loop 控制「一轮内的重试/校验」，执行节点放在**最内层**子图里。demo 就是 `loop-1`(fixed 10) 包 `loop-6`(一轮的 review-修复) 包所有 prompt/ifElse。
-- **读轮次**：子图内可用 `{{QUARTET_LOOP_INDEX}}`（0-based 当前轮，也用于模式 A 的「偶数轮」分流）。
-- **提前跳出**：shell 里 `quartet_break`/`quartet_stop` 跳出当前循环、`quartet_return` 提前成功结束整个 run；until 循环则靠 `untilCondition` 自然收敛。
+- **读轮次**：子图内可用 `{{SOPHIA_LOOP_INDEX}}`（0-based 当前轮，也用于模式 A 的「偶数轮」分流）。
+- **提前跳出**：shell 里 `sophia_break`/`sophia_stop` 跳出当前循环、`sophia_return` 提前成功结束整个 run；until 循环则靠 `untilCondition` 自然收敛。
 - **结构要点**（见 §2 loop / §3 scope）：loop 子图必须有恰一个 loop 内 start、≥1 个 loop 内 end，子图内的边不跨容器；主图只连 loop **容器节点本身**。
 
 最小示例（执行节点被 loop 包裹，until 重试直到成功）：
@@ -466,7 +466,7 @@ quartet-cli ai-provider list [--json]       # 已安装的 ACP AI 提供商及�
     { "id": "start", "type": "start", "layout": { "x": 40, "y": 160 } },
     { "id": "loop", "type": "loop", "config": { "loopMode": "until", "untilCondition": "{{ok}} == \"true\"", "maxIterations": 5 }, "layout": { "x": 300, "y": 40, "width": 820, "height": 360 } },
     { "id": "l_start", "type": "start", "parentId": "loop", "layout": { "x": 0, "y": 167 } },
-    { "id": "work", "type": "shell", "parentId": "loop", "config": { "script": "echo work; quartet_set ok true", "outputVariables": ["ok"] }, "layout": { "x": 140, "y": 134 } },
+    { "id": "work", "type": "shell", "parentId": "loop", "config": { "script": "echo work; sophia_set ok true", "outputVariables": ["ok"] }, "layout": { "x": 140, "y": 134 } },
     { "id": "l_end", "type": "end", "parentId": "loop", "layout": { "x": 758, "y": 167 } },
     { "id": "end", "type": "end", "layout": { "x": 1180, "y": 160 } }
   ],

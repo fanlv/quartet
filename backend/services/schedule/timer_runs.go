@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fanlv/quartet/backend/pkg/logger"
-	"github.com/fanlv/quartet/backend/types/model"
+	"github.com/fanlv/sophia/backend/pkg/logger"
+	"github.com/fanlv/sophia/backend/types/model"
 )
 
 func (m *TimerManager) Run(ctx context.Context, id, submission string, permitted func(string) bool) (model.TimerExecution, error) {

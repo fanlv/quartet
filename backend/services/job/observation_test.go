@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fanlv/quartet/backend/repository"
-	"github.com/fanlv/quartet/backend/types/model"
+	"github.com/fanlv/sophia/backend/repository"
+	"github.com/fanlv/sophia/backend/types/model"
 )
 
 type terminalBlockingObservationRepo struct {

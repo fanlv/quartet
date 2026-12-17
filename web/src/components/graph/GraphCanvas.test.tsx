@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { render } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { QuartetFlowNode } from './graphFlowAdapter';
+import type { SophiaFlowNode } from './graphFlowAdapter';
 
 // The jsdom camera itself is out of reach, so @xyflow/react is stubbed down to
 // a recording useReactFlow: this pins WHEN GraphCanvas invokes fitView, which is
@@ -29,16 +29,16 @@ vi.mock('@xyflow/react', async (importOriginal) => {
 // Imported AFTER the mock registration so GraphCanvas sees the stubbed module.
 const { GraphCanvas } = await import('./GraphCanvas');
 
-function makeNode(id: string): QuartetFlowNode {
+function makeNode(id: string): SophiaFlowNode {
   return {
     id,
-    type: 'quartet',
+    type: 'sophia',
     position: { x: 0, y: 0 },
     data: { kind: 'shell', graphNode: { id, type: 'shell', title: id } },
-  } as QuartetFlowNode;
+  } as SophiaFlowNode;
 }
 
-function renderCanvas(nodes: QuartetFlowNode[]) {
+function renderCanvas(nodes: SophiaFlowNode[]) {
   return render(
     <GraphCanvas
       nodes={nodes}

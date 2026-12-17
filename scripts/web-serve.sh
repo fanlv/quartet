@@ -1,12 +1,12 @@
 #!/bin/bash
-# Start (or restart) quartet-web as the single web service.
+# Start (or restart) sophia-web as the single web service.
 #
 # In the single-process model the backend serves the pre-built front-end from
 # static/ and terminates HTTPS itself on :443 when enabled — there is
 # no separate vite front-end process any more. This script:
 #   - stops a leftover vite dev server from the old two-process setup (so :443
 #     is free for the backend),
-#   - reaps orphan quartet-web instances not bound to the target port,
+#   - reaps orphan sophia-web instances not bound to the target port,
 #   - starts the backend DETACHED (setsid, reparented to init) so it survives
 #     the caller (`make web` from an AI Provider shell), restarting in place when one
 #     is already bound to the port,
@@ -82,18 +82,18 @@ if [ -d /proc ]; then
 fi
 
 # --- detect the current backend + orphans ------------------------------------
-backend_pid=$(_port_pid -a -c quartet-web)
+backend_pid=$(_port_pid -a -c '/^(sophia|quartet)-web$/')
 if [ -z "$backend_pid" ] && [ -n "$(_port_pid)" ]; then
     log "❌ Port $PORT is already in use by another service"
     exit 1
 fi
 backend_orphans=""
-for _p in $(pgrep -x quartet-web 2>/dev/null); do
+for _p in $(pgrep -x '(sophia|quartet)-web' 2>/dev/null); do
     [ "$_p" = "$backend_pid" ] && continue
     backend_orphans="$backend_orphans $_p"
 done
 if [ -n "$backend_orphans" ]; then
-    log "🧹 Stopping previous quartet-web processes (pids:$backend_orphans)"
+    log "🧹 Stopping previous sophia-web processes (pids:$backend_orphans)"
     for _p in $backend_orphans; do
         _stop_prefix="$SUDO"
         if [ -z "$_stop_prefix" ] && [ "$(id -u)" != 0 ] \
@@ -138,10 +138,10 @@ else
     printf '\n----- start at %s -----\n' "$(date '+%F %T')" >> "$BACKEND_LOG"
     if command -v setsid >/dev/null 2>&1; then
         # shellcheck disable=SC2086
-        ( setsid $run_prefix ./bin/quartet-web >> "$BACKEND_LOG" 2>&1 </dev/null & )
+        ( setsid $run_prefix ./bin/sophia-web >> "$BACKEND_LOG" 2>&1 </dev/null & )
     else
         # shellcheck disable=SC2086
-        ( nohup $run_prefix ./bin/quartet-web >> "$BACKEND_LOG" 2>&1 </dev/null & )
+        ( nohup $run_prefix ./bin/sophia-web >> "$BACKEND_LOG" 2>&1 </dev/null & )
     fi
 fi
 
@@ -159,7 +159,7 @@ for _i in $(seq 1 120); do
     if [ "$_old_dead" = "0" ]; then
         kill -0 "$_old" 2>/dev/null || _old_dead=1
     else
-        _cur=$(_port_pid -a -c quartet-web)
+        _cur=$(_port_pid -a -c '/^(sophia|quartet)-web$/')
         if [ -n "$_cur" ] && [ "$_cur" != "$_old" ]; then
             _ok=1
             _ready_pid="$_cur"
@@ -197,7 +197,7 @@ fi
 echo "================================================"
 echo ""
 make_prefix=""
-[ "$PROTO" = https ] && make_prefix="QUARTET_ENABLE_HTTPS=1 "
+[ "$PROTO" = https ] && make_prefix="SOPHIA_ENABLE_HTTPS=1 "
 echo "Stop:  ${make_prefix}make web-stop"
 echo "Logs:  make web-logs      (tail -f $BACKEND_LOG)"
 echo "Watch: ${make_prefix}make web-watch     (auto-revive if the port goes down)"

@@ -83,7 +83,7 @@ Per-job event buffer 的 GC 闸门由 `minCursor` 决定：当当前没有任何
 
 之前文档提过两条更重的方案，本期都不做，结论如下：
 
-- **buffer 加 placeholder cursor + token**——给 buffer 增加额外状态机来"为 snapshot 调用保留 seq 不被 GC"。架构上把 buffer 拉成"gap 期间的 source of truth"，偏离原设计；token 机制本来是为了不可信客户端，Quartet 是单机自用工具用不上。
+- **buffer 加 placeholder cursor + token**——给 buffer 增加额外状态机来"为 snapshot 调用保留 seq 不被 GC"。架构上把 buffer 拉成"gap 期间的 source of truth"，偏离原设计；token 机制本来是为了不可信客户端，Sophia 是单机自用工具用不上。
 - **public / shareToken 路径的 placeholder 衔接**——上面那条不做，这条也跟着不做。
 
 修复五的当前版本只在**前端**改 50 行，**后端零改动**，复用现有的 `loadHistory` 与 `syncJobState`。

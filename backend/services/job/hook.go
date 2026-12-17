@@ -5,11 +5,11 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/fanlv/quartet/backend/pkg/logger"
-	"github.com/fanlv/quartet/backend/pkg/safe"
-	"github.com/fanlv/quartet/backend/pkg/shellhook"
-	"github.com/fanlv/quartet/backend/pkg/strutil"
-	"github.com/fanlv/quartet/backend/types/model"
+	"github.com/fanlv/sophia/backend/pkg/logger"
+	"github.com/fanlv/sophia/backend/pkg/safe"
+	"github.com/fanlv/sophia/backend/pkg/shellhook"
+	"github.com/fanlv/sophia/backend/pkg/strutil"
+	"github.com/fanlv/sophia/backend/types/model"
 )
 
 // End hook (§ 结束 Hook): the same global default script a graph workflow runs at
@@ -120,16 +120,16 @@ func (s *serviceImpl) fireEndHook(ctx context.Context, job *model.Job, round int
 		Script:  policy.Script,
 		Workdir: workdir,
 		Context: map[string]string{
-			"QUARTET_HOOK_SOURCE":    hookSourceInteractive,
-			"QUARTET_JOB_TITLE":      title,
-			"QUARTET_JOB_ID":         job.ID,
-			"QUARTET_JOB_MODE":       string(mode),
-			"QUARTET_JOB_STATUS":     string(round.terminal.finalStatus),
-			"QUARTET_RUN_OUTCOME":    string(outcome),
-			"QUARTET_SESSION_ID":     round.sessionID,
-			"QUARTET_LAST_ASSISTANT": strutil.TruncateRunesWithEllipsis(round.assistantText, endHookAssistantMaxRunes),
-			"QUARTET_ERROR_MESSAGE":  round.terminal.failMessage,
-			"QUARTET_JOB_WATCHED":    watched,
+			"SOPHIA_HOOK_SOURCE":    hookSourceInteractive,
+			"SOPHIA_JOB_TITLE":      title,
+			"SOPHIA_JOB_ID":         job.ID,
+			"SOPHIA_JOB_MODE":       string(mode),
+			"SOPHIA_JOB_STATUS":     string(round.terminal.finalStatus),
+			"SOPHIA_RUN_OUTCOME":    string(outcome),
+			"SOPHIA_SESSION_ID":     round.sessionID,
+			"SOPHIA_LAST_ASSISTANT": strutil.TruncateRunesWithEllipsis(round.assistantText, endHookAssistantMaxRunes),
+			"SOPHIA_ERROR_MESSAGE":  round.terminal.failMessage,
+			"SOPHIA_JOB_WATCHED":    watched,
 		},
 		LogFields: fmt.Sprintf("source=%s jobId=%s sessionId=%s runOutcome=%s watched=%s",
 			hookSourceInteractive, job.ID, round.sessionID, outcome, watched),

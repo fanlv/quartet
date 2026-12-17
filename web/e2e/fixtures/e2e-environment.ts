@@ -210,7 +210,7 @@ async function initializeE2EAdmin() {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       username: e2eUsername,
-      displayName: 'Quartet E2E',
+      displayName: 'Sophia E2E',
       password: e2ePassword,
       confirmPassword: e2ePassword,
     }),
@@ -261,7 +261,7 @@ function prepareLocalMemory(localMemory: string) {
 
 function seedSettings(localMemory: string) {
   const settings = {
-    username: 'Quartet E2E',
+    username: 'Sophia E2E',
     avatar_url: '',
     im_workspace_id: 'ws-1',
   }
@@ -435,7 +435,7 @@ async function globalSetup() {
   const logDir = path.join(runDir, 'logs')
   const localMemory = path.join(runDir, 'local-memory')
   const goTmp = createExternalTempDir('quartet-e2e-go-tmp-')
-  const backendBinary = path.join(goTmp, process.platform === 'win32' ? 'quartet-web.exe' : 'quartet-web')
+  const backendBinary = path.join(goTmp, process.platform === 'win32' ? 'sophia-web.exe' : 'sophia-web')
   const viteCache = path.join(webDir, 'node_modules', '.vite-e2e')
   const certsDir = path.join(runDir, 'certs-empty')
   fs.mkdirSync(logDir, { recursive: true })

@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/fanlv/quartet/backend/types/model"
+	"github.com/fanlv/sophia/backend/types/model"
 )
 
 type memoryCatalogRepo struct {

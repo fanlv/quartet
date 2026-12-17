@@ -6,7 +6,7 @@ import (
 	"io"
 
 	"github.com/cloudwego/hertz/pkg/common/hlog"
-	"github.com/fanlv/quartet/backend/pkg/logger"
+	"github.com/fanlv/sophia/backend/pkg/logger"
 )
 
 // hlogBridge forwards every hlog call into backend/pkg/logger so Hertz's internal

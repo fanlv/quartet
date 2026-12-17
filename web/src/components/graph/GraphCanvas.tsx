@@ -16,17 +16,17 @@ import {
 import '@xyflow/react/dist/style.css';
 import type { AgentSummary } from '../../types';
 import type { GraphInstanceStatus, GraphNodeType } from '../../types/graph';
-import type { QuartetFlowEdge, QuartetFlowNode } from './graphFlowAdapter';
+import type { SophiaFlowEdge, SophiaFlowNode } from './graphFlowAdapter';
 import { edgeRunDisplay } from './graphFlowAdapter';
 import { computeAutoLayout } from './autoLayout';
-import { QuartetNode } from './nodes/QuartetNode';
+import { SophiaNode } from './nodes/SophiaNode';
 import { LoopGroupNode } from './nodes/LoopGroupNode';
 import { DeletableEdge } from './edges/DeletableEdge';
 import { KINDS, PALETTE_ORDER, labelOf, subOf } from './nodes/kinds';
 import './nodes/nodes.css';
 import './GraphCanvas.css';
 
-const nodeTypes = { quartet: QuartetNode, loopGroup: LoopGroupNode };
+const nodeTypes = { sophia: SophiaNode, loopGroup: LoopGroupNode };
 const edgeTypes = { deletable: DeletableEdge };
 
 // Edge styling per run-display state. Colors are tuned for the dark canvas:
@@ -45,7 +45,7 @@ type ConnectPort = 'default' | 'yes' | 'no';
 
 // Keep the arrowhead color in sync with the edge color so a "done"/"flowing"
 // edge does not end in the neutral default arrow.
-function withMarkerColor(marker: QuartetFlowEdge['markerEnd'], color: string): QuartetFlowEdge['markerEnd'] {
+function withMarkerColor(marker: SophiaFlowEdge['markerEnd'], color: string): SophiaFlowEdge['markerEnd'] {
   if (marker && typeof marker === 'object') return { ...marker, color };
   return marker;
 }
@@ -57,8 +57,8 @@ export interface GraphCanvasFocus {
 }
 
 interface GraphCanvasProps {
-  nodes: QuartetFlowNode[];
-  edges: QuartetFlowEdge[];
+  nodes: SophiaFlowNode[];
+  edges: SophiaFlowEdge[];
   agents?: AgentSummary[];
   readOnly?: boolean;
   // When read-only, still allow nodes to be dragged around (view-only reposition,
@@ -104,7 +104,7 @@ interface GraphCanvasProps {
   onUndo?: () => void;
   onRedo?: () => void;
   onHistoryCommit?: () => void;
-  isValidConnection?: IsValidConnection<QuartetFlowEdge>;
+  isValidConnection?: IsValidConnection<SophiaFlowEdge>;
   getConnectionError?: (connection: Connection) => string | null;
   canUndo?: boolean;
   canRedo?: boolean;
@@ -192,7 +192,7 @@ function CanvasInner({
   // Overlay run status + validation error flags onto node/edge visuals without
   // mutating the structural state owned by the page. The per-node object is
   // rebuilt on every render, but each custom node component is memoized (see
-  // QuartetNode / LoopGroupNode) and bails out when its own visible inputs are
+  // SophiaNode / LoopGroupNode) and bails out when its own visible inputs are
   // unchanged, so a live-run status reconcile only re-renders the nodes that
   // actually changed rather than all of them.
   const agentNames = useMemo(() => new Map(agents?.map((agent) => [agent.id, agent.title])), [agents]);
@@ -284,7 +284,7 @@ function CanvasInner({
   // Absolute (flow-space) top-left of a node, walking up the parent chain since
   // React Flow stores child positions relative to their parent.
   const absoluteOrigin = useCallback(
-    (node: QuartetFlowNode): { x: number; y: number } => {
+    (node: SophiaFlowNode): { x: number; y: number } => {
       let x = node.position.x;
       let y = node.position.y;
       let pid = node.parentId;
@@ -306,8 +306,8 @@ function CanvasInner({
   // overlap (nested), the smallest (most deeply nested) one wins so dropping into
   // a nested loop works. Returns null when the point is on the open canvas.
   const loopContainerAt = useCallback(
-    (point: { x: number; y: number }): QuartetFlowNode | null => {
-      let target: QuartetFlowNode | null = null;
+    (point: { x: number; y: number }): SophiaFlowNode | null => {
+      let target: SophiaFlowNode | null = null;
       let targetArea = Infinity;
       for (const n of nodes) {
         if (n.data?.kind !== 'loop') continue;
@@ -333,7 +333,7 @@ function CanvasInner({
     (event: React.DragEvent) => {
       event.preventDefault();
       if (readOnly) return;
-      const type = event.dataTransfer.getData('application/quartet-node') as GraphNodeType;
+      const type = event.dataTransfer.getData('application/sophia-node') as GraphNodeType;
       if (!type) return;
       const position = rf.screenToFlowPosition({ x: event.clientX, y: event.clientY });
       // Dropping a business node inside a loop container makes it a child of
@@ -361,7 +361,7 @@ function CanvasInner({
   // cannot become its own ancestor, so candidate containers exclude the dragged
   // node itself and any node already inside it.
   const handleNodeDragStop = useCallback(
-    (_event: unknown, node: QuartetFlowNode) => {
+    (_event: unknown, node: SophiaFlowNode) => {
       if (readOnly || !onReparent) return;
       const dragged = nodes.find((n) => n.id === node.id);
       if (!dragged || dragged.data.kind === 'start' || dragged.data.kind === 'end') return;
@@ -383,9 +383,9 @@ function CanvasInner({
       // Find loop containers overlapping the dragged node; pick the smallest
       // (most deeply nested) valid one so dropping into a nested loop works.
       const overlaps = rf.getIntersectingNodes(node).filter(
-        (n) => (n as QuartetFlowNode).data?.kind === 'loop' && !descendants.has(n.id),
-      ) as QuartetFlowNode[];
-      let target: QuartetFlowNode | null = null;
+        (n) => (n as SophiaFlowNode).data?.kind === 'loop' && !descendants.has(n.id),
+      ) as SophiaFlowNode[];
+      let target: SophiaFlowNode | null = null;
       let targetArea = Infinity;
       for (const cand of overlaps) {
         const w = typeof cand.width === 'number' ? cand.width : Number(cand.style?.width) || 0;
@@ -606,7 +606,7 @@ function CanvasInner({
                 className="graph-node-chip"
                 draggable
                 onDragStart={(e) => {
-                  e.dataTransfer.setData('application/quartet-node', type);
+                  e.dataTransfer.setData('application/sophia-node', type);
                   e.dataTransfer.effectAllowed = 'move';
                 }}
                 onClick={() => handlePaletteClick(type)}

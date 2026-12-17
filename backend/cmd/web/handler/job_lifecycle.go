@@ -14,12 +14,12 @@ import (
 	"github.com/bytedance/sonic"
 	"github.com/cloudwego/hertz/pkg/app"
 	hertzConsts "github.com/cloudwego/hertz/pkg/protocol/consts"
-	"github.com/fanlv/quartet/backend/pkg/httputil"
-	"github.com/fanlv/quartet/backend/pkg/logger"
-	graphsvc "github.com/fanlv/quartet/backend/services/graph"
-	"github.com/fanlv/quartet/backend/services/job"
-	"github.com/fanlv/quartet/backend/services/session"
-	"github.com/fanlv/quartet/backend/types/model"
+	"github.com/fanlv/sophia/backend/pkg/httputil"
+	"github.com/fanlv/sophia/backend/pkg/logger"
+	graphsvc "github.com/fanlv/sophia/backend/services/graph"
+	"github.com/fanlv/sophia/backend/services/job"
+	"github.com/fanlv/sophia/backend/services/session"
+	"github.com/fanlv/sophia/backend/types/model"
 	"github.com/google/uuid"
 )
 

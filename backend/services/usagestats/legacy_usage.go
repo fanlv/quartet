@@ -3,12 +3,12 @@ package usagestats
 import (
 	"errors"
 	"fmt"
-	"github.com/fanlv/quartet/backend/types/model"
+	"github.com/fanlv/sophia/backend/types/model"
 	"os"
 	"path/filepath"
 	"strings"
 
-	typepath "github.com/fanlv/quartet/backend/types/path"
+	typepath "github.com/fanlv/sophia/backend/types/path"
 )
 
 type legacyUsageAttribution struct {

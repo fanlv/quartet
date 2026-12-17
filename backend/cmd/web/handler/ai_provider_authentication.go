@@ -6,9 +6,9 @@ import (
 	"net/http"
 
 	"github.com/cloudwego/hertz/pkg/app"
-	"github.com/fanlv/quartet/backend/pkg/httputil"
-	"github.com/fanlv/quartet/backend/services/aiprovider/authentication"
-	"github.com/fanlv/quartet/backend/types/model"
+	"github.com/fanlv/sophia/backend/pkg/httputil"
+	"github.com/fanlv/sophia/backend/services/aiprovider/authentication"
+	"github.com/fanlv/sophia/backend/types/model"
 )
 
 func (h *Handler) AIProviderAuthenticationInfo(ctx context.Context, c *app.RequestContext) {

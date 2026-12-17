@@ -4,11 +4,11 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/fanlv/quartet/backend/services/aiprovider/probe"
-	"github.com/fanlv/quartet/backend/services/job"
-	"github.com/fanlv/quartet/backend/services/schedule"
-	"github.com/fanlv/quartet/backend/types/consts"
-	"github.com/fanlv/quartet/backend/types/model"
+	"github.com/fanlv/sophia/backend/services/aiprovider/probe"
+	"github.com/fanlv/sophia/backend/services/job"
+	"github.com/fanlv/sophia/backend/services/schedule"
+	"github.com/fanlv/sophia/backend/types/consts"
+	"github.com/fanlv/sophia/backend/types/model"
 )
 
 func (h *Handler) StartTimers(ctx context.Context) error {

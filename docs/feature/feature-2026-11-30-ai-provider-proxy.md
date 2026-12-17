@@ -2,15 +2,15 @@
 
 ## 目标与范围
 
-用户在 Web 或 iOS 的「设置 → 代理」安装 Mihomo、添加 HTTPS 订阅并选中一个节点，再到「设置 → AI 提供商 → 环境变量」为当前 AI 提供商点击「使用 Quartet 代理」。代理页也提供 Mihomo 的更新与卸载。两个页面展示当前节点、本机代理地址和连接状态。每个 Quartet 后端有一个当前节点，可供多个显式接入的 AI 提供商使用。
+用户在 Web 或 iOS 的「设置 → 代理」安装 Mihomo、添加 HTTPS 订阅并选中一个节点，再到「设置 → AI 提供商 → 环境变量」为当前 AI 提供商点击「使用 Sophia 代理」。代理页也提供 Mihomo 的更新与卸载。两个页面展示当前节点、本机代理地址和连接状态。每个 Sophia 后端有一个当前节点，可供多个显式接入的 AI 提供商使用。
 
-代理运行在 Quartet 后端与 AI 提供商所在的网络环境。用户从手机连接远程 Quartet 时，环境变量中的 `127.0.0.1` 指远程后端的回环地址。首期提供按订阅分组的节点列表、批量测速、手动刷新、手动选点及按 AI 提供商接入。现有两端的环境变量页已经预置 HTTP 代理项，后端在启动 ACP 进程时注入 AI 提供商配置。 [Web 环境变量](../../web/src/components/settings/ACPSettings.tsx) · [iOS 环境变量](../../ios/Quartet/Features/Settings/AIProviderEnvSettingsView.swift) · [ACP 进程启动](../../backend/pkg/acp/conn.go)
+代理运行在 Sophia 后端与 AI 提供商所在的网络环境。用户从手机连接远程 Sophia 时，环境变量中的 `127.0.0.1` 指远程后端的回环地址。首期提供按订阅分组的节点列表、批量测速、手动刷新、手动选点及按 AI 提供商接入。现有两端的环境变量页已经预置 HTTP 代理项，后端在启动 ACP 进程时注入 AI 提供商配置。 [Web 环境变量](../../web/src/components/settings/ACPSettings.tsx) · [iOS 环境变量](../../ios/Sophia/Features/Settings/AIProviderEnvSettingsView.swift) · [ACP 进程启动](../../backend/pkg/acp/conn.go)
 
 ## 功能要求
 
 ### FR-1 管理订阅与节点列表
 
-- 用户输入名称和 HTTPS 订阅地址。后端以兼容 Clash 的客户端标识拉取，按响应内容识别 Clash YAML 的 `proxies`、逐行节点链接和 Base64 节点列表。导入仅采纳经过校验的节点参数，运行规则由 Quartet 管理。首次导入要求后端所在网络可访问订阅端点。 [Mihomo 节点列表格式](https://wiki.metacubex.one/en/config/proxy-providers/content/)
+- 用户输入名称和 HTTPS 订阅地址。后端以兼容 Clash 的客户端标识拉取，按响应内容识别 Clash YAML 的 `proxies`、逐行节点链接和 Base64 节点列表。导入仅采纳经过校验的节点参数，运行规则由 Sophia 管理。首次导入要求后端所在网络可访问订阅端点。 [Mihomo 节点列表格式](https://wiki.metacubex.one/en/config/proxy-providers/content/)
 - 服务列表按订阅分组，每个订阅显示最近更新时间。节点行显示名称、协议、当前选中状态和最近一次测速结果，可按延迟排序。配置有效的节点可供测试和选择，跳过的条目显示重复、格式无效或协议组合不支持等具体原因。RouteDeck 的订阅样本包含 AnyTLS、VMess 和 Hysteria2，首期用这三类协议做验收。AnyTLS 保留 SNI、ALPN、证书指纹和客户端指纹。Hysteria2 的连通性取决于后端到节点的 UDP 链路。 [AnyTLS](https://wiki.metacubex.one/en/config/proxies/anytls/) · [TLS 字段](https://wiki.metacubex.one/en/config/proxies/tls/) · [VMess](https://wiki.metacubex.one/en/config/proxies/vmess/) · [Hysteria2](https://wiki.metacubex.one/en/config/proxies/hysteria2/)
 - 用户可更新单个订阅或更新全部订阅。按订阅显示新增、更新和移除节点的数量。连接参数一致的节点保留原标识和测速结果，参数变更的节点可重新测试。请求失败、解析失败或没有可导入条目时保留该订阅上次成功导入的列表并展示错误。当前节点被移除或连接参数发生变化时提示重新验证或选择，已启用的代理沿用上次确认的配置直至新选择生效。
 - 删除订阅时移除该订阅及其导入的全部节点、凭据和测速结果。若它包含当前正在使用的节点，先切换节点或停用代理。删除时一并清理指向这些节点的已保存选择。删除最后一个订阅后列表显示空状态。刷新和测速结果只应用到后端仍持有的对应订阅和节点配置。
@@ -18,21 +18,21 @@
 ### FR-2 安装、更新和卸载 Mihomo
 
 - 「设置 → 代理」显示内核安装状态、已装版本、可更新版本、操作进度和完整错误。具备系统管理权限的用户可在 Web 或 iOS 发起安装、检查更新、更新和卸载，操作在当前后端执行。
-- 安装按后端的系统与架构选取 Quartet 支持的 Mihomo 官方稳定版，首期覆盖 macOS 和 Linux 的 arm64 与 amd64。后端通过当前可用的网络下载，核对发布包的 SHA-256 摘要及解包后的版本，再保存到 Quartet 实例专用目录。下载或校验失败时显示具体原因，可重试。 [Mihomo 官方发布](https://github.com/MetaCubeX/mihomo/releases) · [发布包摘要](https://docs.github.com/en/rest/releases/assets#get-a-release-asset) · [内核许可](https://github.com/MetaCubeX/mihomo/blob/Meta/LICENSE)
+- 安装按后端的系统与架构选取 Sophia 支持的 Mihomo 官方稳定版，首期覆盖 macOS 和 Linux 的 arm64 与 amd64。后端通过当前可用的网络下载，核对发布包的 SHA-256 摘要及解包后的版本，再保存到 Sophia 实例专用目录。下载或校验失败时显示具体原因，可重试。 [Mihomo 官方发布](https://github.com/MetaCubeX/mihomo/releases) · [发布包摘要](https://docs.github.com/en/rest/releases/assets#get-a-release-asset) · [内核许可](https://github.com/MetaCubeX/mihomo/blob/Meta/LICENSE)
 - 用户发起更新后，先验证新版本。启用代理的实例在现有连接结束后切换到新版本，沿用原监听地址和节点，并核对代理可用。新版本启动或验证失败时恢复原版本并显示错误。安装、更新、卸载互斥，两端可读取同一操作的进度和结果。
-- 卸载时先等待已建立的连接完成，再停止代理并移除 Quartet 管理的内核。保留订阅、选中的节点及 AI 提供商绑定，页面显示「未安装」。重新安装后可沿用这些设置启用代理。
+- 卸载时先等待已建立的连接完成，再停止代理并移除 Sophia 管理的内核。保留订阅、选中的节点及 AI 提供商绑定，页面显示「未安装」。重新安装后可沿用这些设置启用代理。
 
 ### FR-3 启用、测试与切换代理
 
-- 后端使用已安装的 Mihomo，管理一个专用于 Quartet 的进程。代理仅监听回环地址，支持 HTTP 和用于访问 HTTPS 模型的 CONNECT 隧道。控制接口限后端本机访问并保护控制密钥。页面显示内核缺失、端口冲突、已就绪或连接故障等具体状态。 [Mihomo 代理端口](https://wiki.metacubex.one/en/config/inbound/port/) · [控制接口](https://wiki.metacubex.one/en/config/general/)
+- 后端使用已安装的 Mihomo，管理一个专用于 Sophia 的进程。代理仅监听回环地址，支持 HTTP 和用于访问 HTTPS 模型的 CONNECT 隧道。控制接口限后端本机访问并保护控制密钥。页面显示内核缺失、端口冲突、已就绪或连接故障等具体状态。 [Mihomo 代理端口](https://wiki.metacubex.one/en/config/inbound/port/) · [控制接口](https://wiki.metacubex.one/en/config/general/)
 - 内核安装后即可对单个节点、某个订阅下的全部节点或整张列表测速。后端通过每个待测节点请求同一个公开 HTTPS 地址，限制并发数和单次超时时间。页面随测试进度显示已完成数、请求耗时（毫秒）或具体失败原因。测速期间业务连接继续使用当前节点。 [Mihomo 节点测试](https://wiki.metacubex.one/en/api/#proxies)
 - 代理默认停用。用户启用或切换时，通过相同的 HTTPS 探测验证候选节点。测试成功并确认内核已应用选择后，再将节点标为当前。切换失败时保留原选择并显示原因。切换后代理地址固定，新建连接走新节点，正在使用或复用的连接沿用旧节点直至结束。 [Mihomo 节点选择](https://wiki.metacubex.one/en/api/#proxies)
 - 首次启用时优先监听 `127.0.0.1:17890`。端口被占用时尝试其他空闲回环端口，监听成功后保存实际地址。后端重启后恢复上次启用状态、当前节点和该地址，遇到端口冲突时显示地址和错误原因。内核异常退出后尝试恢复同一节点。代理不可用时，已接入的 AI 提供商新建代理连接收到明确错误。代理出口始终使用用户选定的节点。
 
 ### FR-4 在环境变量页一键应用
 
-- 选择 AI 提供商后点击「使用 Quartet 代理」，后端保存该 AI 提供商的代理绑定并展示启用的 `http_proxy`、`https_proxy`，例如两项均为 `http://127.0.0.1:17890`。按 AI 提供商的兼容要求提供同值的大写变量。合并已有的 `no_proxy` / `NO_PROXY` 规则，使回环地址和用户指定的本地模型地址直连。已有规则让所有请求直连时显示具体原因。
-- 环境变量页显示代理设置来源。应用期间以 Quartet 的代理地址优先，并保留手工配置供「取消使用」时恢复。保存走现有 AI 提供商设置生效流程，新启动的进程读取当前有效值，运行中的一轮可用原进程完成。换节点时，已接入的 AI 提供商继续使用同一代理地址。 [AI 提供商环境保存与生效](../../backend/cmd/web/handler/ai_provider_role_settings.go)
+- 选择 AI 提供商后点击「使用 Sophia 代理」，后端保存该 AI 提供商的代理绑定并展示启用的 `http_proxy`、`https_proxy`，例如两项均为 `http://127.0.0.1:17890`。按 AI 提供商的兼容要求提供同值的大写变量。合并已有的 `no_proxy` / `NO_PROXY` 规则，使回环地址和用户指定的本地模型地址直连。已有规则让所有请求直连时显示具体原因。
+- 环境变量页显示代理设置来源。应用期间以 Sophia 的代理地址优先，并保留手工配置供「取消使用」时恢复。保存走现有 AI 提供商设置生效流程，新启动的进程读取当前有效值，运行中的一轮可用原进程完成。换节点时，已接入的 AI 提供商继续使用同一代理地址。 [AI 提供商环境保存与生效](../../backend/cmd/web/handler/ai_provider_role_settings.go)
 - 首期覆盖选中 AI 提供商的普通对话、图工作流和定时任务，验证 Codex 与 Claude Code 的模型请求及必要的登录流程。继承 AI 提供商环境的工具子进程也能读取代理设置。后端自行发起的用量、安装和版本检查请求按各自入口接入同一份有效代理配置，逐项验收后扩展支持范围。 [安装请求的代理配置](../../backend/services/aiprovider/install/proxy.go) · [用量请求的代理配置](../../backend/services/aiprovider/usage/http.go) · [版本检查请求](../../backend/services/aiprovider/versioncheck/service.go) · [Claude Code 代理变量](https://code.claude.com/docs/en/network-config#proxy-configuration)
 
 ### FR-5 实例权限与凭据

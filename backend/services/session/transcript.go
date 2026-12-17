@@ -3,8 +3,8 @@ package session
 import (
 	"context"
 
-	"github.com/fanlv/quartet/backend/repository"
-	"github.com/fanlv/quartet/backend/types/chatmessage"
+	"github.com/fanlv/sophia/backend/repository"
+	"github.com/fanlv/sophia/backend/types/chatmessage"
 )
 
 // TranscriptStore exposes session transcript operations to application

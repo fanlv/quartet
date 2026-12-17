@@ -397,7 +397,7 @@ export function CodexAccountsSettings({ onChanged }: { onChanged?: () => void })
       return;
     }
     // File reads stay in memory, are cleared when the form closes, and are
-    // never sent through Quartet's ordinary attachment/file-share routes.
+    // never sent through Sophia's ordinary attachment/file-share routes.
     setPending(true);
     try {
       const payload: Record<string, unknown> = { name: form.name, note: form.note, remove_config: form.removeConfig };

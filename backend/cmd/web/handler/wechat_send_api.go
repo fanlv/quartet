@@ -7,8 +7,8 @@ import (
 	"os"
 	"strings"
 
-	"github.com/fanlv/quartet/backend/pkg/httputil"
-	"github.com/fanlv/quartet/backend/types/model"
+	"github.com/fanlv/sophia/backend/pkg/httputil"
+	"github.com/fanlv/sophia/backend/types/model"
 
 	"github.com/cloudwego/hertz/pkg/app"
 )

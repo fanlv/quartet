@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fanlv/quartet/backend/pkg/executil"
+	"github.com/fanlv/sophia/backend/pkg/executil"
 )
 
 const claudeKeychainService = "Claude Code-credentials"

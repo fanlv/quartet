@@ -6,7 +6,7 @@ import (
 	"reflect"
 	"time"
 
-	"github.com/fanlv/quartet/backend/types/model"
+	"github.com/fanlv/sophia/backend/types/model"
 )
 
 // Version-aware run config + mid-run version editing (step 6 + steps 15/16 tail,

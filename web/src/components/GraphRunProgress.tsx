@@ -38,8 +38,8 @@ import {
   repinLoopPorts,
   runConfigSnapshot,
   runStatusByNode,
-  type QuartetFlowEdge,
-  type QuartetFlowNode,
+  type SophiaFlowEdge,
+  type SophiaFlowNode,
 } from './graph/graphFlowAdapter';
 import { createEditorNode, filterNodeRemoveChanges, markEditableNodes } from './graph/editorModel';
 import { useIsMobile } from '../hooks/useIsMobile';
@@ -235,8 +235,8 @@ export function GraphRunProgress({ jobId, runId, snapshot, streamError, onSnapsh
   // bound Job's graph-run version endpoint.
   const [editing, setEditing] = useState(false);
   const [agents, setAgents] = useState<AgentSummary[]>([]);
-  const [editNodes, setEditNodes] = useState<QuartetFlowNode[]>([]);
-  const [editEdges, setEditEdges] = useState<QuartetFlowEdge[]>([]);
+  const [editNodes, setEditNodes] = useState<SophiaFlowNode[]>([]);
+  const [editEdges, setEditEdges] = useState<SophiaFlowEdge[]>([]);
   const [editSnapshot, setEditSnapshot] = useState<GraphConfig | null>(null);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [validationErrors, setValidationErrors] = useState<GraphValidationError[]>([]);
@@ -509,12 +509,12 @@ export function GraphRunProgress({ jobId, runId, snapshot, streamError, onSnapsh
   // The canvas is read-only for structural edits but nodes can be dragged for
   // layout. Keep a local node copy so drag positions persist; reseed it whenever
   // the underlying run config changes (new run / new version snapshot).
-  const [canvasNodes, setCanvasNodes] = useState<QuartetFlowNode[]>(miniFlow.nodes);
+  const [canvasNodes, setCanvasNodes] = useState<SophiaFlowNode[]>(miniFlow.nodes);
   useEffect(() => {
     setCanvasNodes(miniFlow.nodes);
   }, [miniFlow.nodes]);
   const onCanvasNodesChange = useCallback((changes: NodeChange[]) => {
-    setCanvasNodes((prev) => applyNodeChanges(changes, prev) as QuartetFlowNode[]);
+    setCanvasNodes((prev) => applyNodeChanges(changes, prev) as SophiaFlowNode[]);
   }, []);
   const miniRunStatus = useMemo(() => runStatusByNode(instances), [instances]);
   const miniEdgeStatus = useMemo(() => edgeStatusByEdge(edges), [edges]);
@@ -667,19 +667,19 @@ export function GraphRunProgress({ jobId, runId, snapshot, streamError, onSnapsh
           setSelectedNodeId((cur) => (cur && doomed.has(cur) ? null : cur));
         }
       }
-      return markEditableNodes(repinLoopPorts(applyNodeChanges(effectiveChanges, prev) as QuartetFlowNode[]));
+      return markEditableNodes(repinLoopPorts(applyNodeChanges(effectiveChanges, prev) as SophiaFlowNode[]));
     });
   }, []);
   const onEditEdgesChange = useCallback((changes: EdgeChange[]) => {
     setValidationErrors([]);
-    setEditEdges((prev) => applyEdgeChanges(changes, prev) as QuartetFlowEdge[]);
+    setEditEdges((prev) => applyEdgeChanges(changes, prev) as SophiaFlowEdge[]);
   }, []);
   const onEditConnect = useCallback((connection: Connection) => {
     setValidationErrors([]);
     setEditEdges((prev) => {
       const port = connection.sourceHandle === 'yes' || connection.sourceHandle === 'no' ? connection.sourceHandle : undefined;
       const id = mintId(`edge-${connection.source}-${connection.target}`, new Set(prev.map((e) => e.id)));
-      const edge: QuartetFlowEdge = {
+      const edge: SophiaFlowEdge = {
         id,
         source: connection.source!,
         target: connection.target!,
@@ -690,7 +690,7 @@ export function GraphRunProgress({ jobId, runId, snapshot, streamError, onSnapsh
           ? { label: port === 'yes' ? 'YES' : 'NO', labelStyle: { fill: port === 'yes' ? '#2ea043' : '#f85149', fontWeight: 700 } }
           : {}),
       };
-      return addEdge(edge, prev) as QuartetFlowEdge[];
+      return addEdge(edge, prev) as SophiaFlowEdge[];
     });
   }, []);
   const onAddEditNode = useCallback((type: GraphNode['type'], position: { x: number; y: number }, parentId?: string | null) => {
@@ -703,7 +703,7 @@ export function GraphRunProgress({ jobId, runId, snapshot, streamError, onSnapsh
   const onEditReparent = useCallback((nodeId: string, newParentId: string | null) => {
     setValidationErrors([]);
     setEditNodes((prev) => {
-      const absPos = (n: QuartetFlowNode): { x: number; y: number } => {
+      const absPos = (n: SophiaFlowNode): { x: number; y: number } => {
         let x = n.position.x;
         let y = n.position.y;
         let pid = n.parentId;

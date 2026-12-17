@@ -12,11 +12,32 @@ import (
 // contain newlines verbatim. The legacy single-line marker remains readable for
 // persisted workflows and AI Provider replies produced before multiline blocks.
 
-const (
-	quartetOutputMarker      = "QUARTET_OUTPUT:"
-	quartetOutputBeginMarker = "QUARTET_OUTPUT_BEGIN:"
-	quartetOutputEndMarker   = "QUARTET_OUTPUT_END:"
+type outputMarker struct {
+	name   string
+	legacy string
+}
+
+var (
+	outputSingle = outputMarker{"SOPHIA_OUTPUT:", "QUARTET_OUTPUT:"}
+	outputBegin  = outputMarker{"SOPHIA_OUTPUT_BEGIN:", "QUARTET_OUTPUT_BEGIN:"}
+	outputEnd    = outputMarker{"SOPHIA_OUTPUT_END:", "QUARTET_OUTPUT_END:"}
 )
+
+func (m outputMarker) find(line string) (index, width int) {
+	current := strings.Index(line, m.name)
+	legacy := strings.Index(line, m.legacy)
+	if legacy >= 0 && (current < 0 || legacy < current) {
+		return legacy, len(m.legacy)
+	}
+	return current, len(m.name)
+}
+
+func (m outputMarker) cut(line string) (string, bool) {
+	if rest, ok := strings.CutPrefix(line, m.name); ok {
+		return rest, true
+	}
+	return strings.CutPrefix(line, m.legacy)
+}
 
 // OutputParseResult carries the parsed named outputs and any failure detail.
 type OutputParseResult struct {
@@ -33,23 +54,23 @@ type OutputProtocolError struct {
 
 func (e *OutputProtocolError) Error() string { return e.Message }
 
-// ParseQuartetOutput extracts named output blocks and legacy single-line markers
+// ParseSophiaOutput extracts named output blocks and legacy single-line markers
 // from a model's raw output, then validates them against the declared set.
 //
 // Rules (§1):
-//   - primary multiline form: QUARTET_OUTPUT_BEGIN:<name> may be preceded by
+//   - primary multiline form: SOPHIA_OUTPUT_BEGIN:<name> may be preceded by
 //     accumulated assistant text on its line; the value is every subsequent
-//     line verbatim until a dedicated QUARTET_OUTPUT_END:<name> line. It may be
+//     line verbatim until a dedicated SOPHIA_OUTPUT_END:<name> line. It may be
 //     empty and may contain newlines, equals signs, quotes, and JSON-like text;
 //   - a same-name begin marker before the closing marker restarts that block
 //     (models may abandon an overlong draft and rewrite it); a different-name
 //     nested begin marker, mismatched closing name, unexpected closing marker,
 //     or missing closing marker fails the node with the complete protocol error;
-//   - legacy single-line form remains accepted: QUARTET_OUTPUT:<name>=<value> is
+//   - legacy single-line form remains accepted: SOPHIA_OUTPUT:<name>=<value> is
 //     matched as a substring anywhere within a line, may occur multiple times on
 //     that line, splits on the first '=', and preserves the value verbatim;
 //   - variable name must match [A-Za-z_][A-Za-z0-9_]* and must not be reserved
-//     (leading '_' or 'QUARTET_');
+//     (internal names, the legacy prefix, or a Sophia runtime variable);
 //   - same name produced multiple times → last value wins;
 //   - declaration is OPTIONAL and does NOT gate output (relaxed §1, mirroring
 //     ParseShellControl): EVERY named output flows downstream whether or not it
@@ -66,23 +87,22 @@ func (e *OutputProtocolError) Error() string { return e.Message }
 // only looks at DECLARED names — cannot catch two parallel Prompt nodes that emit
 // the same undeclared variable. That collision is the author's responsibility,
 // mirroring the intentionally permissive "set whatever you want" model.
-func ParseQuartetOutput(rawOutput string, declared []string) (*OutputParseResult, *OutputProtocolError) {
+func ParseSophiaOutput(rawOutput string, declared []string) (*OutputParseResult, *OutputProtocolError) {
 	parsed := make(map[string]string)
 	lines := strings.Split(rawOutput, "\n")
 	for lineIndex := 0; lineIndex < len(lines); lineIndex++ {
 		line := strings.TrimSuffix(lines[lineIndex], "\r")
-		if markerStart := strings.Index(line, quartetOutputBeginMarker); markerStart >= 0 {
+		if markerStart, markerWidth := outputBegin.find(line); markerStart >= 0 {
 			prefix := line[:markerStart]
 			trimmedPrefix := strings.TrimSpace(prefix)
-			if strings.HasPrefix(trimmedPrefix, quartetOutputEndMarker) {
-				name := strings.TrimSpace(strings.TrimPrefix(trimmedPrefix, quartetOutputEndMarker))
-				return nil, unexpectedPromptOutputEnd(name)
+			if closing, ok := outputEnd.cut(trimmedPrefix); ok {
+				return nil, unexpectedPromptOutputEnd(strings.TrimSpace(closing))
 			}
 			if perr := parseLegacyPromptOutputLine(prefix, parsed); perr != nil {
 				return nil, perr
 			}
 
-			name := strings.TrimSpace(line[markerStart+len(quartetOutputBeginMarker):])
+			name := strings.TrimSpace(line[markerStart+markerWidth:])
 			if perr := validatePromptOutputName(name); perr != nil {
 				return nil, perr
 			}
@@ -93,8 +113,8 @@ func ParseQuartetOutput(rawOutput string, declared []string) (*OutputParseResult
 			for candidate := lineIndex + 1; candidate < len(lines); candidate++ {
 				candidateLine := strings.TrimSuffix(lines[candidate], "\r")
 				trimmed := strings.TrimSpace(candidateLine)
-				if strings.HasPrefix(trimmed, quartetOutputEndMarker) {
-					closingBody := strings.TrimSpace(strings.TrimPrefix(trimmed, quartetOutputEndMarker))
+				if closing, ok := outputEnd.cut(trimmed); ok {
+					closingBody := strings.TrimSpace(closing)
 					closingName := closingBody
 					if nextMarker := firstPromptOutputMarker(closingBody); nextMarker >= 0 {
 						closingName = strings.TrimSpace(closingBody[:nextMarker])
@@ -109,15 +129,15 @@ func ParseQuartetOutput(rawOutput string, declared []string) (*OutputParseResult
 					endLine = candidate
 					break
 				}
-				if strings.HasPrefix(trimmed, quartetOutputBeginMarker) {
-					nestedName := strings.TrimSpace(strings.TrimPrefix(trimmed, quartetOutputBeginMarker))
+				if opening, ok := outputBegin.cut(trimmed); ok {
+					nestedName := strings.TrimSpace(opening)
 					if nestedName == name {
 						restartLine = candidate
 						break
 					}
 					return nil, &OutputProtocolError{
 						Variable: name,
-						Message:  fmt.Sprintf("model output block for variable %q contains a nested %s marker before its closing marker", name, quartetOutputBeginMarker),
+						Message:  fmt.Sprintf("model output block for variable %q contains a nested %s marker before its closing marker", name, outputBegin.name),
 					}
 				}
 			}
@@ -128,7 +148,7 @@ func ParseQuartetOutput(rawOutput string, declared []string) (*OutputParseResult
 			if endLine < 0 {
 				return nil, &OutputProtocolError{
 					Variable: name,
-					Message:  fmt.Sprintf("model output block for variable %q is missing closing marker %s%s", name, quartetOutputEndMarker, name),
+					Message:  fmt.Sprintf("model output block for variable %q is missing closing marker %s%s", name, outputEnd.name, name),
 				}
 			}
 
@@ -146,9 +166,8 @@ func ParseQuartetOutput(rawOutput string, declared []string) (*OutputParseResult
 			continue
 		}
 		trimmedLine := strings.TrimSpace(line)
-		if strings.HasPrefix(trimmedLine, quartetOutputEndMarker) {
-			name := strings.TrimSpace(strings.TrimPrefix(trimmedLine, quartetOutputEndMarker))
-			return nil, unexpectedPromptOutputEnd(name)
+		if closing, ok := outputEnd.cut(trimmedLine); ok {
+			return nil, unexpectedPromptOutputEnd(strings.TrimSpace(closing))
 		}
 		if perr := parseLegacyPromptOutputLine(line, parsed); perr != nil {
 			return nil, perr
@@ -175,14 +194,14 @@ func ParseQuartetOutput(rawOutput string, declared []string) (*OutputParseResult
 
 func parseLegacyPromptOutputLine(line string, parsed map[string]string) *OutputProtocolError {
 	for searchFrom := 0; ; {
-		relMarker := strings.Index(line[searchFrom:], quartetOutputMarker)
+		relMarker, markerWidth := outputSingle.find(line[searchFrom:])
 		if relMarker < 0 {
 			return nil
 		}
 		markerStart := searchFrom + relMarker
-		bodyStart := markerStart + len(quartetOutputMarker)
+		bodyStart := markerStart + markerWidth
 		bodyEnd := len(line)
-		if relNext := strings.Index(line[bodyStart:], quartetOutputMarker); relNext >= 0 {
+		if relNext, _ := outputSingle.find(line[bodyStart:]); relNext >= 0 {
 			bodyEnd = bodyStart + relNext
 		}
 
@@ -190,7 +209,7 @@ func parseLegacyPromptOutputLine(line string, parsed map[string]string) *OutputP
 		name, value, ok := strings.Cut(body, "=")
 		if !ok {
 			return &OutputProtocolError{
-				Message: fmt.Sprintf("malformed %s entry (missing '='): %q", quartetOutputMarker, line[markerStart:bodyEnd]),
+				Message: fmt.Sprintf("malformed %s entry (missing '='): %q", outputSingle.name, line[markerStart:bodyEnd]),
 			}
 		}
 		name = strings.TrimSpace(name)
@@ -208,8 +227,8 @@ func parseLegacyPromptOutputLine(line string, parsed map[string]string) *OutputP
 
 func firstPromptOutputMarker(value string) int {
 	first := -1
-	for _, marker := range []string{quartetOutputBeginMarker, quartetOutputEndMarker, quartetOutputMarker} {
-		if at := strings.Index(value, marker); at >= 0 && (first < 0 || at < first) {
+	for _, marker := range []outputMarker{outputBegin, outputEnd, outputSingle} {
+		if at, _ := marker.find(value); at >= 0 && (first < 0 || at < first) {
 			first = at
 		}
 	}
@@ -219,7 +238,7 @@ func firstPromptOutputMarker(value string) int {
 func unexpectedPromptOutputEnd(name string) *OutputProtocolError {
 	return &OutputProtocolError{
 		Variable: name,
-		Message:  fmt.Sprintf("model output contains unexpected closing marker %s%s without a matching begin marker", quartetOutputEndMarker, name),
+		Message:  fmt.Sprintf("model output contains unexpected closing marker %s%s without a matching begin marker", outputEnd.name, name),
 	}
 }
 
@@ -227,7 +246,7 @@ func validatePromptOutputName(name string) *OutputProtocolError {
 	if isReservedVar(name) {
 		return &OutputProtocolError{
 			Variable: name,
-			Message:  fmt.Sprintf("model output wrote reserved variable name %q (names starting with '_' or 'QUARTET_' are reserved)", name),
+			Message:  fmt.Sprintf("model output wrote reserved variable name %q (internal variables, names prefixed with 'QUARTET_', and Sophia runtime variables are reserved)", name),
 		}
 	}
 	if !isValidVarName(name) {
@@ -250,12 +269,12 @@ func buildOutputProtocolSuffix(declared []string) string {
 	b.WriteString("\n\n---\n")
 	b.WriteString("请在回答的最后，为下面每个变量输出一个多行块。起止标记必须各自独占一行且变量名一致；标记之间的值会按原文保存，可以为空或包含任意换行、引号和等号。直接输出原始内容，不要转换成 JSON 字符串或 Base64，也不要用 Markdown 代码围栏包裹输出块：\n")
 	for _, name := range declared {
-		b.WriteString(quartetOutputBeginMarker)
+		b.WriteString(outputBegin.name)
 		b.WriteString(name)
 		b.WriteString("\n<")
 		b.WriteString(name)
 		b.WriteString(" 的原始值，可多行>\n")
-		b.WriteString(quartetOutputEndMarker)
+		b.WriteString(outputEnd.name)
 		b.WriteString(name)
 		b.WriteString("\n")
 	}

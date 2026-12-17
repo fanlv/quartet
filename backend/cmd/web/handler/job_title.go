@@ -7,12 +7,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fanlv/quartet/backend/pkg/logger"
-	"github.com/fanlv/quartet/backend/pkg/safe"
-	"github.com/fanlv/quartet/backend/pkg/strutil"
-	graphsvc "github.com/fanlv/quartet/backend/services/graph"
-	"github.com/fanlv/quartet/backend/types/consts"
-	"github.com/fanlv/quartet/backend/types/model"
+	"github.com/fanlv/sophia/backend/pkg/logger"
+	"github.com/fanlv/sophia/backend/pkg/safe"
+	"github.com/fanlv/sophia/backend/pkg/strutil"
+	graphsvc "github.com/fanlv/sophia/backend/services/graph"
+	"github.com/fanlv/sophia/backend/types/consts"
+	"github.com/fanlv/sophia/backend/types/model"
 )
 
 const titleCreatePrompt = `你是一个标题生成器。根据用户消息和提供的附件文件名，生成一个简洁、准确的标题。

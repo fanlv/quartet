@@ -8,8 +8,8 @@ import (
 	"syscall"
 
 	"github.com/charmbracelet/x/conpty"
-	"github.com/fanlv/quartet/backend/pkg/executil"
-	"github.com/fanlv/quartet/backend/types/model"
+	"github.com/fanlv/sophia/backend/pkg/executil"
+	"github.com/fanlv/sophia/backend/types/model"
 	"golang.org/x/sys/windows"
 )
 

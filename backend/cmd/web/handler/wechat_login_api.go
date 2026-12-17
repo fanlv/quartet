@@ -5,11 +5,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fanlv/quartet/backend/pkg/httputil"
-	"github.com/fanlv/quartet/backend/pkg/logger"
-	"github.com/fanlv/quartet/backend/pkg/messaging"
-	wechatlisten "github.com/fanlv/quartet/backend/pkg/messaging/wechat"
-	"github.com/fanlv/quartet/backend/pkg/messaging/wechat/ilink"
+	"github.com/fanlv/sophia/backend/pkg/httputil"
+	"github.com/fanlv/sophia/backend/pkg/logger"
+	"github.com/fanlv/sophia/backend/pkg/messaging"
+	wechatlisten "github.com/fanlv/sophia/backend/pkg/messaging/wechat"
+	"github.com/fanlv/sophia/backend/pkg/messaging/wechat/ilink"
 
 	"github.com/cloudwego/hertz/pkg/app"
 )

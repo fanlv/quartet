@@ -11,7 +11,7 @@ type SentMessagePayload = {
 
 test('uploads an ordinary file, sends its metadata, renders it, and restores it from history', async ({ page, request }) => {
   const sourceFile = path.join(test.info().outputDir, 'quartet-e2e-notes.txt')
-  const sourceContents = 'Quartet ordinary attachment E2E\n'
+  const sourceContents = 'Sophia ordinary attachment E2E\n'
   await fs.mkdir(path.dirname(sourceFile), { recursive: true })
   await fs.writeFile(sourceFile, sourceContents, 'utf8')
 
@@ -148,7 +148,7 @@ test('persists ordinary file metadata through the real message pipeline', async 
   test.skip(!selectedAIProvider, 'No real ACP AI Provider is available in the isolated E2E environment')
   if (!selectedAIProvider) return
 
-  const sourceContents = 'Quartet persisted attachment E2E\n'
+  const sourceContents = 'Sophia persisted attachment E2E\n'
   const upload = await request.post('/api/v1/upload-file', {
     headers,
     multipart: { file: { name: 'persisted-attachment.txt', mimeType: 'text/plain', buffer: Buffer.from(sourceContents) } },

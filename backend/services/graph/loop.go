@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/fanlv/quartet/backend/pkg/logger"
-	"github.com/fanlv/quartet/backend/types/model"
+	"github.com/fanlv/sophia/backend/pkg/logger"
+	"github.com/fanlv/sophia/backend/types/model"
 )
 
 // Loop subgraph driver (step 13, §2 循环子图驱动 + §3 循环变量语义).

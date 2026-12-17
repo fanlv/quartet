@@ -12,7 +12,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/fanlv/quartet/backend/types/path"
+	"github.com/fanlv/sophia/backend/types/path"
 )
 
 var legacyAgentKeys = map[string]string{
@@ -141,15 +141,15 @@ func migrateAgentPermissions(old []any) ([]string, bool, error) {
 }
 
 func migrateAgentReferences() error {
-	data, err := path.QuartetDataDir()
+	data, err := path.SophiaDataDir()
 	if err != nil {
 		return err
 	}
-	config, err := path.QuartetConfigDir()
+	config, err := path.SophiaConfigDir()
 	if err != nil {
 		return err
 	}
-	state, err := path.QuartetStateDir()
+	state, err := path.SophiaStateDir()
 	if err != nil {
 		return err
 	}

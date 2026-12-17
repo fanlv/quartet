@@ -3,7 +3,7 @@ package agent
 import (
 	"context"
 
-	"github.com/fanlv/quartet/backend/repository"
+	"github.com/fanlv/sophia/backend/repository"
 )
 
 // RecentDirsService owns the recently-used directory list.

@@ -20,7 +20,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fanlv/quartet/backend/pkg/messaging/wechat/ilink"
+	"github.com/fanlv/sophia/backend/pkg/messaging/wechat/ilink"
 )
 
 // BaseURL is declared as a var (not const) so tests can override it

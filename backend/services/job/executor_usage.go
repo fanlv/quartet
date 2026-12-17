@@ -1,8 +1,8 @@
 package job
 
 import (
-	"github.com/fanlv/quartet/backend/services/usagestats"
-	"github.com/fanlv/quartet/backend/types/model"
+	"github.com/fanlv/sophia/backend/services/usagestats"
+	"github.com/fanlv/sophia/backend/types/model"
 )
 
 // SetUsageRecorder wires the optional usage-stats sink. Once set, every

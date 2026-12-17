@@ -11,8 +11,8 @@ import (
 
 	acpsdk "github.com/caelis-labs/acp-go-sdk"
 
-	"github.com/fanlv/quartet/backend/pkg/logger"
-	"github.com/fanlv/quartet/backend/types/aiproviderstream"
+	"github.com/fanlv/sophia/backend/pkg/logger"
+	"github.com/fanlv/sophia/backend/types/aiproviderstream"
 )
 
 // registeredHandler wraps aiproviderstream.StreamHandler with a per-session
@@ -178,7 +178,7 @@ func (c *sdkClient) sessionUpdate(ctx context.Context, sid SessionID, raw json.R
 		return nil
 	}
 
-	// Decode only fields used by Quartet. Some peers send string-valued
+	// Decode only fields used by Sophia. Some peers send string-valued
 	// tool location lines or add fields to the standard update.
 	var update struct {
 		Kind       string                `json:"sessionUpdate"`

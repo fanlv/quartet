@@ -60,7 +60,7 @@ func TestWalkToOrphanRoot_LiveParentNotOrphan(t *testing.T) {
 	// that wrapper is NOT pid 1 — we simulate "parent chain exits the
 	// snapshot" by omitting pid 500 from the map).
 	procs := map[int]procInfo{
-		1000: {ppid: 500, cmdline: "/usr/local/bin/quartet-web\x00"},
+		1000: {ppid: 500, cmdline: "/usr/local/bin/sophia-web\x00"},
 		1001: {ppid: 1000, cmdline: "node\x00/root/.npm/_npx/.bin/codex-acp\x00"},
 		1002: {ppid: 1001, cmdline: ".../@agentclientprotocol/codex-acp/dist/index.js\x00"},
 	}

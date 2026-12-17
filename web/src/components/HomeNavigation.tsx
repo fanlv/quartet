@@ -253,7 +253,7 @@ export function HomeNavigation({
       const restarted = await waitForWebRestart(previousHealth);
       if (!restarted) {
         throw new Error(t('system.restartWebTimeout', {
-          logPath: data?.log_path || '/tmp/quartet-web-restart.log',
+          logPath: data?.log_path || '/tmp/sophia-web-restart.log',
         }));
       }
       window.location.reload();
@@ -288,12 +288,12 @@ export function HomeNavigation({
                     aria-controls={agentPicker.panelId}
                     title={t('groupChat.selectAgent')}
                   >
-                    <span>{agentTitle || 'Quartet'}</span>
+                    <span>{agentTitle || 'Sophia'}</span>
                     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                       <path d="m6 9 6 6 6-6" />
                     </svg>
                   </button>
-                ) : agentTitle || 'Quartet'}
+                ) : agentTitle || 'Sophia'}
               </h1>
               <ConnectionIndicator cache={jobListCache} />
               {localizedBuildTime.full && (

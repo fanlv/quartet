@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fanlv/quartet/backend/repository"
-	"github.com/fanlv/quartet/backend/services/aiprovider/usage"
-	"github.com/fanlv/quartet/backend/types/model"
+	"github.com/fanlv/sophia/backend/repository"
+	"github.com/fanlv/sophia/backend/services/aiprovider/usage"
+	"github.com/fanlv/sophia/backend/types/model"
 	"github.com/google/uuid"
 )
 
@@ -107,7 +107,7 @@ func (s *Service) RedeemReset(ctx context.Context, request model.CodexAccountRes
 	}
 
 	// Recheck after the provider read. External Codex or environment changes
-	// can replace the active files even while Quartet's mutations are blocked.
+	// can replace the active files even while Sophia's mutations are blocked.
 	if _, _, err := s.currentUsageFiles(request.LiveRevision); err != nil {
 		return model.CodexAccountResetResponse{}, err
 	}

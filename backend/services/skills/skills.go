@@ -12,8 +12,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/fanlv/quartet/backend/pkg/logger"
-	"github.com/fanlv/quartet/backend/types/model"
+	"github.com/fanlv/sophia/backend/pkg/logger"
+	"github.com/fanlv/sophia/backend/types/model"
 )
 
 // Scope identifies which skills-CLI scope a call targets.
@@ -252,8 +252,8 @@ func (s *Service) runMutation(ctx context.Context, scope Scope, timeout time.Dur
 	return output, nil
 }
 
-// InstallProjectTools builds and installs quartet-cli, then installs every
-// skill shipped by this Quartet checkout for all AI Providers supported by the
+// InstallProjectTools builds and installs sophia-cli, then installs every
+// skill shipped by this Sophia checkout for all AI Providers supported by the
 // skills CLI. Only the repository-owned Make target can be executed; callers
 // cannot supply commands or paths.
 func (s *Service) InstallProjectTools(ctx context.Context) (*model.ProjectToolsInstallResult, error) {
@@ -337,7 +337,7 @@ func (s *Service) repositoryRoot() (string, error) {
 			continue
 		}
 		for {
-			if s.isQuartetRepositoryRoot(dir) {
+			if s.isSophiaRepositoryRoot(dir) {
 				return dir, nil
 			}
 			parent := filepath.Dir(dir)
@@ -347,11 +347,11 @@ func (s *Service) repositoryRoot() (string, error) {
 			dir = parent
 		}
 	}
-	return "", fmt.Errorf("cannot locate the Quartet repository root containing Makefile, cmd/quartet-cli, and skill")
+	return "", fmt.Errorf("cannot locate the Sophia repository root containing Makefile, cmd/sophia-cli, and skill")
 }
 
-func (s *Service) isQuartetRepositoryRoot(dir string) bool {
-	for _, relativePath := range []string{"Makefile", filepath.Join("cmd", "quartet-cli"), "skill"} {
+func (s *Service) isSophiaRepositoryRoot(dir string) bool {
+	for _, relativePath := range []string{"Makefile", filepath.Join("cmd", "sophia-cli"), "skill"} {
 		if _, err := os.Stat(filepath.Join(dir, relativePath)); err != nil {
 			return false
 		}

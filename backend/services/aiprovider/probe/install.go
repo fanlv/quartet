@@ -5,10 +5,10 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/fanlv/quartet/backend/pkg/logger"
-	"github.com/fanlv/quartet/backend/services/aiprovider/catalog"
-	aiproviderinstall "github.com/fanlv/quartet/backend/services/aiprovider/install"
-	"github.com/fanlv/quartet/backend/types/model"
+	"github.com/fanlv/sophia/backend/pkg/logger"
+	"github.com/fanlv/sophia/backend/services/aiprovider/catalog"
+	aiproviderinstall "github.com/fanlv/sophia/backend/services/aiprovider/install"
+	"github.com/fanlv/sophia/backend/types/model"
 )
 
 // Sentinel errors of the built-in install flow; the HTTP layer maps them with

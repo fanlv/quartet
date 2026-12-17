@@ -12,13 +12,13 @@ import (
 	"time"
 
 	"github.com/cloudwego/hertz/pkg/app"
-	"github.com/fanlv/quartet/backend/pkg/httputil"
-	"github.com/fanlv/quartet/backend/pkg/logger"
-	"github.com/fanlv/quartet/backend/services/command"
-	"github.com/fanlv/quartet/backend/services/job"
-	"github.com/fanlv/quartet/backend/types/chatmessage"
-	"github.com/fanlv/quartet/backend/types/model"
-	"github.com/fanlv/quartet/backend/types/msgextra"
+	"github.com/fanlv/sophia/backend/pkg/httputil"
+	"github.com/fanlv/sophia/backend/pkg/logger"
+	"github.com/fanlv/sophia/backend/services/command"
+	"github.com/fanlv/sophia/backend/services/job"
+	"github.com/fanlv/sophia/backend/types/chatmessage"
+	"github.com/fanlv/sophia/backend/types/model"
+	"github.com/fanlv/sophia/backend/types/msgextra"
 	"github.com/google/uuid"
 )
 
@@ -163,7 +163,7 @@ func (h *Handler) JobMessage(ctx context.Context, c *app.RequestContext) {
 	if principal, ok := CurrentPrincipal(c); ok {
 		queued.ActorID = principal.User.ID
 	}
-	if string(c.GetHeader("X-Quartet-Client")) == "ios" {
+	if string(c.GetHeader("X-Sophia-Client")) == "ios" || string(c.GetHeader("X-Quartet-Client")) == "ios" {
 		queued.Source = "ios"
 	}
 

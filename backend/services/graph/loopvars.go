@@ -1,10 +1,11 @@
 package graph
 
 import (
+	"strings"
 	"time"
 
-	"github.com/fanlv/quartet/backend/types/consts"
-	"github.com/fanlv/quartet/backend/types/model"
+	"github.com/fanlv/sophia/backend/types/consts"
+	"github.com/fanlv/sophia/backend/types/model"
 )
 
 // Loop iteration variables (§3 循环变量语义 — iteration context injection).
@@ -23,14 +24,9 @@ import (
 // and makes resume trivially correct — a reset loop re-runs from round 0 and
 // recomputes the values from the freshly rebuilt scope.
 const (
-	// reservedQuartetPrefix is the engine namespace. isReservedVar rejects any
-	// user-declared variable under it (output / alias / initial), so an injected
-	// QUARTET_LOOP_* value can never collide with a user variable.
-	reservedQuartetPrefix = "QUARTET_"
-
-	loopVarIndex      = "QUARTET_LOOP_INDEX"       // 0-based current round
-	loopVarFixedCount = "QUARTET_LOOP_FIXED_COUNT" // fixed-mode count; "" for until
-	loopVarMaxIters   = "QUARTET_LOOP_MAX_ITERS"   // effective max-iterations backstop
+	loopVarIndex      = "SOPHIA_LOOP_INDEX"       // 0-based current round
+	loopVarFixedCount = "SOPHIA_LOOP_FIXED_COUNT" // fixed-mode count; "" for until
+	loopVarMaxIters   = "SOPHIA_LOOP_MAX_ITERS"   // effective max-iterations backstop
 )
 
 // loopIterationVars returns the QUARTET_LOOP_* values for the innermost active
@@ -48,11 +44,15 @@ func loopIterationVars(scope *scopeRun) map[string]string {
 		// an unknown variable — and reads as "no fixed count" rather than "0").
 		fixed = itoa(scope.loopNode.Config.FixedCount)
 	}
-	return map[string]string{
+	values := map[string]string{
 		loopVarIndex:      itoa(scope.iterIndex),
 		loopVarFixedCount: fixed,
 		loopVarMaxIters:   itoa(scope.maxIters),
 	}
+	for _, key := range []string{loopVarIndex, loopVarFixedCount, loopVarMaxIters} {
+		values[consts.LegacyEnvPrefix+strings.TrimPrefix(key, consts.EnvPrefix)] = values[key]
+	}
+	return values
 }
 
 // runtimeVars returns the full set of engine-injected runtime variables overlaid

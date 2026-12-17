@@ -40,11 +40,11 @@
 | 磁盘（数据） | 依赖使用 | ×10 | ×100 |
 | 并发连接 | 1-3 | 10-30 | 50-200 |
 
-瓶颈在磁盘 I/O（文件存储）和 AI 模型 API 调用，不在 Quartet 进程本身。
+瓶颈在磁盘 I/O（文件存储）和 AI 模型 API 调用，不在 Sophia 进程本身。
 
 ## 5. 备份与恢复
 
-- **冷备**（推荐）：停止 Quartet 进程后，`$LOCAL_MEMORY` 整体 rsync/tar 即为完整一致备份
+- **冷备**（推荐）：停止 Sophia 进程后，`$LOCAL_MEMORY` 整体 rsync/tar 即为完整一致备份
 - **热备**：进程运行中备份需要分两步：
   1. SQLite 使用 `.backup` 命令或 Go `sqlite3` backup API 生成一致的数据库快照（不能直接 cp/tar 运行中的 `.db` + `.db-wal` + `.db-shm`，可能出现不一致）
   2. 文件目录（workspaces/uploads/...）使用 rsync

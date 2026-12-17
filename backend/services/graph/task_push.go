@@ -3,7 +3,7 @@ package graph
 import (
 	"context"
 
-	"github.com/fanlv/quartet/backend/types/model"
+	"github.com/fanlv/sophia/backend/types/model"
 )
 
 func (s *serviceImpl) SetTaskPushSink(sink func(model.TaskPushEvent)) {

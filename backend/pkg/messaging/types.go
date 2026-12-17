@@ -43,7 +43,7 @@ type Message struct {
 	MessageType string
 	Content     string
 	// CreateTime / UpdateTime keep the raw platform timestamp strings for
-	// prompt-template compatibility. ReceivedAt is when Quartet accepted the
+	// prompt-template compatibility. ReceivedAt is when Sophia accepted the
 	// message; EventTime is the parsed platform event time when available.
 	CreateTime string
 	UpdateTime string

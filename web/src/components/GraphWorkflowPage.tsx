@@ -50,10 +50,10 @@ import {
   repinLoopPorts,
   runConfigSnapshot,
   runStatusByNode,
-  type QuartetFlowEdge,
-  type QuartetFlowNode,
+  type SophiaFlowEdge,
+  type SophiaFlowNode,
 } from './graph/graphFlowAdapter';
-import { createEditorNode, filterNodeRemoveChanges, isNodeDeletable, markEditableNodes } from './graph/editorModel';
+import { createEditorNode, filterNodeRemoveChanges, firstSessionPrompt, isNodeDeletable, markEditableNodes } from './graph/editorModel';
 import { GraphCanvas, type GraphCanvasFocus } from './graph/GraphCanvas';
 import { GraphInspector, BUILTIN_VARS } from './graph/GraphInspector';
 import { GraphRunInspector } from './graph/GraphRunInspector';
@@ -90,8 +90,8 @@ interface ConfigMeta {
 // is intentionally NOT restored on undo (see applySnapshot) — pan/zoom is pure
 // view state and undoing an edit should not yank the camera around.
 interface CanvasSnapshot {
-  nodes: QuartetFlowNode[];
-  edges: QuartetFlowEdge[];
+  nodes: SophiaFlowNode[];
+  edges: SophiaFlowEdge[];
   meta: ConfigMeta;
 }
 
@@ -178,7 +178,7 @@ const PASTE_OFFSET = 36;
 
 // Absolute (flow-space) top-left of a node, walking up the parent chain since
 // React Flow stores child positions relative to their parent.
-function absoluteOf(node: QuartetFlowNode, byId: Map<string, QuartetFlowNode>): { x: number; y: number } {
+function absoluteOf(node: SophiaFlowNode, byId: Map<string, SophiaFlowNode>): { x: number; y: number } {
   let x = node.position.x;
   let y = node.position.y;
   let pid = node.parentId;
@@ -208,10 +208,10 @@ function absoluteOf(node: QuartetFlowNode, byId: Map<string, QuartetFlowNode>): 
 //   - only edges whose both endpoints are kept are included (edges crossing the
 //     selection boundary are dropped — the other end would not exist).
 function collectSelection(
-  allNodes: QuartetFlowNode[],
-  allEdges: QuartetFlowEdge[],
+  allNodes: SophiaFlowNode[],
+  allEdges: SophiaFlowEdge[],
   rootSelected: Set<string>,
-): { nodes: QuartetFlowNode[]; edges: QuartetFlowEdge[] } {
+): { nodes: SophiaFlowNode[]; edges: SophiaFlowEdge[] } {
   const byId = new Map(allNodes.map((n) => [n.id, n]));
   const childrenOf = new Map<string, string[]>();
   for (const n of allNodes) {
@@ -242,7 +242,7 @@ function collectSelection(
 
   const nodes = kept.map((n) => {
     const graphNode: GraphNode = { ...n.data.graphNode };
-    const clone: QuartetFlowNode = { ...n, selected: false, data: { ...n.data, graphNode } };
+    const clone: SophiaFlowNode = { ...n, selected: false, data: { ...n.data, graphNode } };
     delete (clone as { measured?: unknown }).measured;
     delete (clone as { dragging?: unknown }).dragging;
     // A node whose parent is outside the selection is promoted to a root: pin it
@@ -270,12 +270,12 @@ function collectSelection(
 // `taken`). Root nodes (no in-selection parent) get the paste offset; children
 // keep their parent-relative positions so each subtree moves as a unit.
 function cloneSelection(
-  selection: { nodes: QuartetFlowNode[]; edges: QuartetFlowEdge[] },
+  selection: { nodes: SophiaFlowNode[]; edges: SophiaFlowEdge[] },
   mintId: (prefix: string, taken: Set<string>) => string,
   takenNodeIds: Set<string>,
   takenEdgeIds: Set<string>,
   offset: number,
-): { nodes: QuartetFlowNode[]; edges: QuartetFlowEdge[]; rootIds: string[] } {
+): { nodes: SophiaFlowNode[]; edges: SophiaFlowEdge[]; rootIds: string[] } {
   const srcIds = new Set(selection.nodes.map((n) => n.id));
   const idMap = new Map<string, string>();
   for (const n of selection.nodes) idMap.set(n.id, mintId(n.data.kind, takenNodeIds));
@@ -297,7 +297,7 @@ function cloneSelection(
     if (newParentId) graphNode.parentId = newParentId;
     else delete graphNode.parentId;
 
-    const clone: QuartetFlowNode = { ...n, id: newId, position, selected: true, data: { ...n.data, graphNode } };
+    const clone: SophiaFlowNode = { ...n, id: newId, position, selected: true, data: { ...n.data, graphNode } };
     if (newParentId) {
       clone.parentId = newParentId;
       Object.assign(clone, nestConstraint(n.data.kind));
@@ -606,8 +606,8 @@ export function GraphWorkflowPage({ onDirtyChange, onRunStarted }: GraphWorkflow
 
   // Canvas (editor) state — the structural source of truth.
   const initialConfig = useMemo(() => cloneDefaultConfig(t), [t]);
-  const [nodes, setNodes] = useState<QuartetFlowNode[]>(() => markEditableNodes(configToFlow(initialConfig).nodes));
-  const [edges, setEdges] = useState<QuartetFlowEdge[]>(() => configToFlow(initialConfig).edges);
+  const [nodes, setNodes] = useState<SophiaFlowNode[]>(() => markEditableNodes(configToFlow(initialConfig).nodes));
+  const [edges, setEdges] = useState<SophiaFlowEdge[]>(() => configToFlow(initialConfig).edges);
   const [meta, setMeta] = useState<ConfigMeta>(() => metaFromConfig(initialConfig));
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   // Mobile starts with the bottom drawer collapsed so the whole canvas stays
@@ -639,13 +639,13 @@ export function GraphWorkflowPage({ onDirtyChange, onRunStarted }: GraphWorkflow
   // In-memory copy buffer for canvas copy/paste (same canvas, this tab only).
   // Holds a self-contained selection snapshot; paste clones it with fresh ids,
   // so the same buffer can be pasted repeatedly.
-  const clipboardRef = useRef<{ nodes: QuartetFlowNode[]; edges: QuartetFlowEdge[] } | null>(null);
+  const clipboardRef = useRef<{ nodes: SophiaFlowNode[]; edges: SophiaFlowEdge[] } | null>(null);
   // Live mirrors of nodes/edges so the copy/paste/duplicate callbacks (and the
   // canvas keydown handler that calls them) can read current canvas state
   // without being re-created on every node/edge change. Synced after commit;
   // only ever read in later user-event handlers, so never stale at read time.
-  const nodesRef = useRef<QuartetFlowNode[]>([]);
-  const edgesRef = useRef<QuartetFlowEdge[]>([]);
+  const nodesRef = useRef<SophiaFlowNode[]>([]);
+  const edgesRef = useRef<SophiaFlowEdge[]>([]);
   // Live mirror of meta for the undo/redo snapshotter (commitHistory reads the
   // current state synchronously from refs, off the React render cycle).
   const metaRef = useRef<ConfigMeta>(metaFromConfig(initialConfig));
@@ -1442,6 +1442,11 @@ export function GraphWorkflowPage({ onDirtyChange, onRunStarted }: GraphWorkflow
         config = savedWorkflow.config;
         workflowUpdatedAt = savedWorkflow.updatedAt;
       }
+      const agentId = firstSessionPrompt(config)?.config?.agentId?.trim();
+      if (!agentId) {
+        setMessage(t('graph.messages.runPromptAgentRequired'));
+        return;
+      }
       setMessage('');
       const res = await fetch('/api/v1/graph/run/start', {
         method: 'POST',
@@ -1449,6 +1454,8 @@ export function GraphWorkflowPage({ onDirtyChange, onRunStarted }: GraphWorkflow
         body: JSON.stringify({
           workflowId: selectedId || undefined,
           workflowUpdatedAt: selectedId ? workflowUpdatedAt : undefined,
+          // Older backends use this Agent to resolve the launch directory.
+          agentId,
           config,
         }),
       });
@@ -1642,7 +1649,7 @@ export function GraphWorkflowPage({ onDirtyChange, onRunStarted }: GraphWorkflow
           setSelectedNodeId((cur) => (cur && doomed.has(cur) ? null : cur));
         }
       }
-      setNodes((prev) => markEditableNodes(repinLoopPorts(applyNodeChanges(effectiveChanges, prev) as QuartetFlowNode[])));
+      setNodes((prev) => markEditableNodes(repinLoopPorts(applyNodeChanges(effectiveChanges, prev) as SophiaFlowNode[])));
     },
     [clearValidationState, commitHistory],
   );
@@ -1654,7 +1661,7 @@ export function GraphWorkflowPage({ onDirtyChange, onRunStarted }: GraphWorkflow
         commitHistory();
         clearValidationState();
       }
-      setEdges((prev) => applyEdgeChanges(changes, prev) as QuartetFlowEdge[]);
+      setEdges((prev) => applyEdgeChanges(changes, prev) as SophiaFlowEdge[]);
     },
     [clearValidationState, commitHistory],
   );
@@ -1695,7 +1702,7 @@ export function GraphWorkflowPage({ onDirtyChange, onRunStarted }: GraphWorkflow
     return null;
   }, [edges, nodes, t]);
 
-  const isValidConnection = useCallback<IsValidConnection<QuartetFlowEdge>>(
+  const isValidConnection = useCallback<IsValidConnection<SophiaFlowEdge>>(
     (connection) => !getConnectionError({
       source: connection.source,
       target: connection.target,
@@ -1717,7 +1724,7 @@ export function GraphWorkflowPage({ onDirtyChange, onRunStarted }: GraphWorkflow
       setEdges((prev) => {
         const port = connection.sourceHandle === 'yes' || connection.sourceHandle === 'no' ? connection.sourceHandle : undefined;
         const edgeId = mintId(`edge-${connection.source}-${connection.target}`, new Set(prev.map((e) => e.id)));
-        const edge: QuartetFlowEdge = {
+        const edge: SophiaFlowEdge = {
           id: edgeId,
           source: connection.source!,
           target: connection.target!,
@@ -1728,7 +1735,7 @@ export function GraphWorkflowPage({ onDirtyChange, onRunStarted }: GraphWorkflow
             ? { label: port === 'yes' ? 'YES' : 'NO', labelStyle: { fill: port === 'yes' ? '#2ea043' : '#f85149', fontWeight: 700 } }
             : {}),
         };
-        return addEdge(edge, prev) as QuartetFlowEdge[];
+        return addEdge(edge, prev) as SophiaFlowEdge[];
       });
     },
     [clearValidationState, commitHistory, getConnectionError, mintId],
@@ -1753,7 +1760,7 @@ export function GraphWorkflowPage({ onDirtyChange, onRunStarted }: GraphWorkflow
     // membership change together — don't snapshot again here.
     clearValidationState();
     setNodes((prev) => {
-      const absPos = (n: QuartetFlowNode): { x: number; y: number } => {
+      const absPos = (n: SophiaFlowNode): { x: number; y: number } => {
         let x = n.position.x;
         let y = n.position.y;
         let pid = n.parentId;
@@ -1781,7 +1788,7 @@ export function GraphWorkflowPage({ onDirtyChange, onRunStarted }: GraphWorkflow
           parentId: newParentId ?? undefined,
           layout: { ...(n.data.graphNode.layout || {}), x: Math.round(pos.x), y: Math.round(pos.y) },
         };
-        const updated: QuartetFlowNode = {
+        const updated: SophiaFlowNode = {
           ...n,
           position: pos,
           parentId: newParentId ?? undefined,
@@ -1839,7 +1846,7 @@ export function GraphWorkflowPage({ onDirtyChange, onRunStarted }: GraphWorkflow
   // and duplicate (from an ad-hoc one/many-node selection). Reads current canvas
   // state via refs so a single setNodes/setEdges pair is enough.
   const insertClonedSelection = useCallback(
-    (selection: { nodes: QuartetFlowNode[]; edges: QuartetFlowEdge[] }, offset: number) => {
+    (selection: { nodes: SophiaFlowNode[]; edges: SophiaFlowEdge[] }, offset: number) => {
       if (selection.nodes.length === 0) return;
       commitHistory();
       clearValidationState();

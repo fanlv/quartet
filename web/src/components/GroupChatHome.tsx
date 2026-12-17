@@ -449,7 +449,11 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
     else onOpenConversation(row.jobId, row.agentId, sessionId);
   }, [jumpToRow, onOpenConversation, rows]);
 
-  async function locateRunningReply(session: RunningChatSession) {
+  async function openRunningSession(session: RunningChatSession) {
+    if (session.mode === 'graph' || session.scheduleId) {
+      onOpenConversation(session.jobId, session.agentId, session.sessionId || undefined);
+      return;
+    }
     try {
       if (await jumpToRunningReply(session) === false) setError(t('groupChat.runningSessions.replyUnavailable'));
     } catch (err) {
@@ -543,7 +547,7 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
       {canRead && (
         <ServerClockProvider getServerNow={getServerNow}>
           <RunningChatSessions sessions={head?.runningSessions ?? []} stale={!!loadError}
-            onLocate={session => void locateRunningReply(session)} />
+            onSelect={session => void openRunningSession(session)} />
         </ServerClockProvider>
       )}
       <div className="chatbot-main">

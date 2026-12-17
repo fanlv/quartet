@@ -16,8 +16,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/fanlv/quartet/backend/pkg/executil"
-	"github.com/fanlv/quartet/backend/repository"
+	"github.com/fanlv/sophia/backend/pkg/executil"
+	"github.com/fanlv/sophia/backend/repository"
 	"github.com/google/uuid"
 )
 
@@ -271,5 +271,5 @@ func bridgeTCP(client net.Conn, address string) {
 
 func writeUnavailable(client net.Conn) {
 	_ = client.SetWriteDeadline(time.Now().Add(time.Second))
-	_, _ = io.WriteString(client, "HTTP/1.1 503 Quartet proxy unavailable\r\nConnection: close\r\nContent-Length: 0\r\n\r\n")
+	_, _ = io.WriteString(client, "HTTP/1.1 503 Sophia proxy unavailable\r\nConnection: close\r\nContent-Length: 0\r\n\r\n")
 }

@@ -30,7 +30,7 @@ func requireSourceMatch(t *testing.T, source, expression, message string) {
 }
 
 func TestDashboardCacheNeverPersistsShareToken(t *testing.T) {
-	source := iosSource(t, "Quartet/Core/Persistence/DashboardCacheStore.swift")
+	source := iosSource(t, "Sophia/Core/Persistence/DashboardCacheStore.swift")
 	start := strings.Index(source, "struct CachedJobSummary")
 	end := strings.Index(source, "actor DashboardCacheStore")
 	if start < 0 || end <= start {
@@ -53,7 +53,7 @@ func TestDashboardCacheNeverPersistsShareToken(t *testing.T) {
 }
 
 func TestDashboardRefreshAndPaginationHaveGenerationGuards(t *testing.T) {
-	source := iosSource(t, "Quartet/App/AppModel.swift")
+	source := iosSource(t, "Sophia/App/AppModel.swift")
 
 	requireSourceMatch(t, source, `private var dashboardGeneration: UInt64`, "dashboard state needs a monotonic generation")
 	requireSourceMatch(t, source, `private var dashboardRefreshTask: Task<Void, Never>\?`, "superseded dashboard refreshes must be cancellable")
@@ -65,7 +65,7 @@ func TestDashboardRefreshAndPaginationHaveGenerationGuards(t *testing.T) {
 }
 
 func TestAgentSelectionInvalidatesVisiblePageBeforeRefreshing(t *testing.T) {
-	source := iosSource(t, "Quartet/App/AppModel.swift")
+	source := iosSource(t, "Sophia/App/AppModel.swift")
 	start := strings.Index(source, "func selectAgent(_ id: String?) async")
 	end := strings.Index(source, "func reloadJobs() async")
 	if start < 0 || end <= start {
@@ -78,14 +78,14 @@ func TestAgentSelectionInvalidatesVisiblePageBeforeRefreshing(t *testing.T) {
 }
 
 func TestMissingPersistedAgentFallsBackWithinTheMandatoryRefresh(t *testing.T) {
-	source := iosSource(t, "Quartet/App/AppModel.swift")
+	source := iosSource(t, "Sophia/App/AppModel.swift")
 
 	requireSourceMatch(t, source, `if let agentID, !agents\.contains[\s\S]*await cacheStore\.clear\(\)[\s\S]*failureAgentID = nil[\s\S]*visibleJobsResponse = try await client\.jobs\(\s*agentID: nil,\s*limit: 100,\s*excludeScheduled: excludeScheduled\s*\)[\s\S]*isCurrentDashboardRequest\(generation: generation, agentID: nil\)`, "a deleted persisted agent must fall back to the all-agent first page without dropping the scheduled-job filter")
 	requireSourceMatch(t, source, `catch \{\s*guard isCurrentDashboardRequest\(generation: generation, agentID: failureAgentID\)`, "fallback errors must be attributed to the corrected agent selection")
 }
 
 func TestAuthenticatedConnectionKeepsDashboardAvailableOnInitialRefreshFailure(t *testing.T) {
-	source := iosSource(t, "Quartet/App/AppModel.swift")
+	source := iosSource(t, "Sophia/App/AppModel.swift")
 
 	requireSourceMatch(t, source, `presentFailure: true,\s*disconnectOnFailure: false`, "connect must present the full first-refresh error without treating it as an authentication failure")
 	requireSourceMatch(t, source, `if disconnect \{\s*phase = \.disconnected\s*\} else \{\s*phase = \.connected`, "a dashboard-only failure after authentication must preserve the validated connection")
@@ -95,8 +95,8 @@ func TestAuthenticatedConnectionKeepsDashboardAvailableOnInitialRefreshFailure(t
 }
 
 func TestUserLoginUsesCookiesWithoutPersistingPassword(t *testing.T) {
-	source := iosSource(t, "Quartet/App/AppModel.swift")
-	client := iosSource(t, "Quartet/Core/Networking/APIClient.swift")
+	source := iosSource(t, "Sophia/App/AppModel.swift")
+	client := iosSource(t, "Sophia/Core/Networking/APIClient.swift")
 
 	requireSourceMatch(t, source, `@Published var username: String`, "connection form must accept a username")
 	requireSourceMatch(t, source, `@Published var password: String`, "connection form must accept a password")
@@ -114,7 +114,7 @@ func TestUserLoginUsesCookiesWithoutPersistingPassword(t *testing.T) {
 }
 
 func TestDashboardCacheCannotChangeTheAuthoritativeServerOrigin(t *testing.T) {
-	source := iosSource(t, "Quartet/App/AppModel.swift")
+	source := iosSource(t, "Sophia/App/AppModel.swift")
 	start := strings.Index(source, "private func loadCachedDashboardIfNeeded() async")
 	end := strings.Index(source, "private func markSyncSucceeded()")
 	if start < 0 || end <= start {

@@ -1,7 +1,7 @@
 package wechat
 
 import (
-	"github.com/fanlv/quartet/backend/pkg/messaging/wechat/ilink"
+	"github.com/fanlv/sophia/backend/pkg/messaging/wechat/ilink"
 )
 
 // CredentialsProvider supplies the list of iLink credentials currently

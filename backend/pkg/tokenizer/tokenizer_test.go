@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/fanlv/quartet/backend/types/chatmessage"
+	"github.com/fanlv/sophia/backend/types/chatmessage"
 )
 
 func TestMessagesTokenCounter(t *testing.T) {

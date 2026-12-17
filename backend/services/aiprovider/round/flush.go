@@ -3,8 +3,8 @@ package round
 import (
 	"context"
 
-	"github.com/fanlv/quartet/backend/pkg/logger"
-	"github.com/fanlv/quartet/backend/types/chatmessage"
+	"github.com/fanlv/sophia/backend/pkg/logger"
+	"github.com/fanlv/sophia/backend/types/chatmessage"
 )
 
 // FlushPending drains any in-flight round from the builder and persists the

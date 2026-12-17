@@ -1,6 +1,6 @@
 package agui
 
-import "github.com/fanlv/quartet/backend/types/chatmessage"
+import "github.com/fanlv/sophia/backend/types/chatmessage"
 
 // PromptUsage is the provider-reported token consumption for one completed
 // prompt invocation. Unlike OnTokenUsage, which is a live context-window

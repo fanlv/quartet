@@ -3,9 +3,9 @@ package round
 import (
 	"testing"
 
-	"github.com/fanlv/quartet/backend/types/aiproviderstream"
-	"github.com/fanlv/quartet/backend/types/chatmessage"
-	"github.com/fanlv/quartet/backend/types/msgextra"
+	"github.com/fanlv/sophia/backend/types/aiproviderstream"
+	"github.com/fanlv/sophia/backend/types/chatmessage"
+	"github.com/fanlv/sophia/backend/types/msgextra"
 )
 
 // stubHandler is a no-op agui.EventHandler used to drive a Builder without

@@ -4,10 +4,10 @@ import (
 	"context"
 	"fmt"
 
-	pkgacp "github.com/fanlv/quartet/backend/pkg/acp"
-	"github.com/fanlv/quartet/backend/services/aiprovider/probe"
-	"github.com/fanlv/quartet/backend/services/aiprovider/textgen"
-	"github.com/fanlv/quartet/backend/types/model"
+	pkgacp "github.com/fanlv/sophia/backend/pkg/acp"
+	"github.com/fanlv/sophia/backend/services/aiprovider/probe"
+	"github.com/fanlv/sophia/backend/services/aiprovider/textgen"
+	"github.com/fanlv/sophia/backend/types/model"
 )
 
 func (h *Handler) generateText(ctx context.Context, role model.AIProviderRoleConfig, prompt, content string) (string, error) {

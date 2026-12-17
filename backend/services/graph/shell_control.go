@@ -29,11 +29,16 @@ const (
 //   - QUARTET_LOOP_FIXED_COUNT  the loop's fixed count (empty for until loops)
 //   - QUARTET_LOOP_MAX_ITERS    the max-iterations backstop
 const graphShellHelpers = `
-# quartet built-in helpers (graph engine)
-quartet_set() { echo "[quartet] quartet_set key=$1 value=$2" >&2; printf '%s\n' "B64:$1=$(printf '%s' "$2" | base64 -w0 2>/dev/null || printf '%s' "$2" | base64 | tr -d '\n')" >> "$QUARTET_CONTROL"; }
-quartet_break() { echo "[quartet] quartet_break" >&2; printf '%s\n' "STOP_LOOP" >> "$QUARTET_CONTROL"; }
-quartet_return() { echo "[quartet] quartet_return" >&2; printf '%s\n' "STOP_WORKFLOW" >> "$QUARTET_CONTROL"; }
-quartet_stop() { echo "[quartet] quartet_stop" >&2; quartet_break; }
+# Sophia built-in helpers (graph engine)
+sophia_set() { echo "[sophia] sophia_set key=$1 value=$2" >&2; printf '%s\n' "B64:$1=$(printf '%s' "$2" | base64 -w0 2>/dev/null || printf '%s' "$2" | base64 | tr -d '\n')" >> "$SOPHIA_CONTROL"; }
+sophia_break() { echo "[sophia] sophia_break" >&2; printf '%s\n' "STOP_LOOP" >> "$SOPHIA_CONTROL"; }
+sophia_return() { echo "[sophia] sophia_return" >&2; printf '%s\n' "STOP_WORKFLOW" >> "$SOPHIA_CONTROL"; }
+sophia_stop() { echo "[sophia] sophia_stop" >&2; sophia_break; }
+export -f sophia_set sophia_break sophia_return sophia_stop
+quartet_set() { sophia_set "$@"; }
+quartet_break() { sophia_break "$@"; }
+quartet_return() { sophia_return "$@"; }
+quartet_stop() { sophia_stop "$@"; }
 export -f quartet_set quartet_break quartet_return quartet_stop
 `
 

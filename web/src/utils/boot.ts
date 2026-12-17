@@ -8,18 +8,18 @@ export interface BootRuntime {
 
 declare global {
   interface Window {
-    __quartetBoot?: BootRuntime;
+    __sophiaBoot?: BootRuntime;
   }
 }
 
 export function markBootStage(name: string, detail?: string): void {
-  window.__quartetBoot?.stage(name, detail);
+  window.__sophiaBoot?.stage(name, detail);
 }
 
 export function reportBootFailure(label: string, detail: unknown): void {
-  window.__quartetBoot?.fail(label, detail);
+  window.__sophiaBoot?.fail(label, detail);
 }
 
 export function completeBoot(): void {
-  window.__quartetBoot?.complete();
+  window.__sophiaBoot?.complete();
 }

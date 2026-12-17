@@ -15,15 +15,15 @@ import (
 	"sync"
 	"time"
 
-	"github.com/fanlv/quartet/backend/pkg/logger"
-	"github.com/fanlv/quartet/backend/pkg/shellhook"
-	"github.com/fanlv/quartet/backend/pkg/tokenizer"
-	"github.com/fanlv/quartet/backend/services/usagestats"
-	"github.com/fanlv/quartet/backend/types/agui"
-	"github.com/fanlv/quartet/backend/types/chatmessage"
-	"github.com/fanlv/quartet/backend/types/model"
-	"github.com/fanlv/quartet/backend/types/msgextra"
-	typepath "github.com/fanlv/quartet/backend/types/path"
+	"github.com/fanlv/sophia/backend/pkg/logger"
+	"github.com/fanlv/sophia/backend/pkg/shellhook"
+	"github.com/fanlv/sophia/backend/pkg/tokenizer"
+	"github.com/fanlv/sophia/backend/services/usagestats"
+	"github.com/fanlv/sophia/backend/types/agui"
+	"github.com/fanlv/sophia/backend/types/chatmessage"
+	"github.com/fanlv/sophia/backend/types/model"
+	"github.com/fanlv/sophia/backend/types/msgextra"
+	typepath "github.com/fanlv/sophia/backend/types/path"
 	"github.com/google/uuid"
 )
 
@@ -490,7 +490,7 @@ func (s *serviceImpl) executeNode(ctx context.Context, run *model.GraphRun, node
 		if result.err != nil {
 			return outcome, withGraphRetryCount(result.err, result.retryCount)
 		}
-		parsed, perr := ParseQuartetOutput(outcome.output, node.Config.OutputVariables)
+		parsed, perr := ParseSophiaOutput(outcome.output, node.Config.OutputVariables)
 		if perr != nil {
 			return outcome, perr
 		}
@@ -560,7 +560,7 @@ func (s *serviceImpl) executeClarifyNode(ctx context.Context, run *model.GraphRu
 	// failure (the user will keep discussing). The authoritative capture is at
 	// continue time. Any markers present are still surfaced.
 	outcome.produced = map[string]string{}
-	if parsed, perr := ParseQuartetOutput(outcome.output, nil); perr == nil {
+	if parsed, perr := ParseSophiaOutput(outcome.output, nil); perr == nil {
 		outcome.produced = parsed.Variables
 	}
 	return outcome, nil
@@ -724,7 +724,7 @@ func executeShellNode(ctx context.Context, run *model.GraphRun, node model.Graph
 	displayScript := substituteVariables(node.Config.Script, mergeLoopVars(vars, loopVars), disabled)
 	script := graphShellHelpers + "\n" + displayScript
 	// Shell scripts and control files are process-owned artifacts, so keep them
-	// under Quartet's reconstructable temp directory instead of dirtying the
+	// under Sophia's reconstructable temp directory instead of dirtying the
 	// workflow workdir when the backend exits before deferred cleanup runs.
 	tmpDir, err := typepath.ShellTempDir()
 	if err != nil {
@@ -768,7 +768,7 @@ func executeShellNode(ctx context.Context, run *model.GraphRun, node model.Graph
 	// path (later entries win in cmd.Env).
 	env := os.Environ()
 	for k, v := range vars {
-		if k == "QUARTET_CONTROL" {
+		if k == "SOPHIA_CONTROL" || k == "QUARTET_CONTROL" {
 			continue
 		}
 		if _, off := disabled[k]; off {
@@ -777,7 +777,7 @@ func executeShellNode(ctx context.Context, run *model.GraphRun, node model.Graph
 		env = append(env, k+"="+v)
 	}
 	for k := range disabled {
-		if k == "QUARTET_CONTROL" {
+		if k == "SOPHIA_CONTROL" || k == "QUARTET_CONTROL" {
 			continue
 		}
 		if _, ok := vars[k]; !ok {
@@ -791,7 +791,7 @@ func executeShellNode(ctx context.Context, run *model.GraphRun, node model.Graph
 	for k, v := range loopVars {
 		env = append(env, k+"="+v)
 	}
-	cmd.Env = append(env, "QUARTET_CONTROL="+ctrlPath)
+	cmd.Env = append(env, "SOPHIA_CONTROL="+ctrlPath, "QUARTET_CONTROL="+ctrlPath)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr

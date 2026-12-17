@@ -11,10 +11,10 @@ import (
 	"strings"
 
 	"github.com/cloudwego/hertz/pkg/app"
-	"github.com/fanlv/quartet/backend/pkg/httputil"
-	"github.com/fanlv/quartet/backend/services/aiprovider/probe"
-	"github.com/fanlv/quartet/backend/services/aiproviderproxy"
-	"github.com/fanlv/quartet/backend/types/model"
+	"github.com/fanlv/sophia/backend/pkg/httputil"
+	"github.com/fanlv/sophia/backend/services/aiprovider/probe"
+	"github.com/fanlv/sophia/backend/services/aiproviderproxy"
+	"github.com/fanlv/sophia/backend/types/model"
 )
 
 func (h *Handler) AIProviderProxyStatus(_ context.Context, c *app.RequestContext) {
@@ -107,7 +107,7 @@ func (h *Handler) SaveAIProviderProxyBinding(ctx context.Context, c *app.Request
 	if *request.Bound {
 		summary := h.aiProviderProxy.Summary()
 		if summary.Status != "ready" {
-			message := "start the Quartet proxy before applying it to an AI Provider"
+			message := "start the Sophia proxy before applying it to an AI Provider"
 			if summary.Error != "" {
 				message += ": " + summary.Error
 			}

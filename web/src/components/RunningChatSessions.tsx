@@ -11,16 +11,18 @@ import './RunningChatSessions.css';
 export interface RunningChatSession {
   jobId: string;
   agentId: string;
+  mode?: 'interactive' | 'graph';
   sessionId: string;
+  scheduleId?: string;
   title: string;
   agent: JobAgentIdentity;
   startedAt: number;
 }
 
-export function RunningChatSessions({ sessions, stale, onLocate }: {
+export function RunningChatSessions({ sessions, stale, onSelect }: {
   sessions: RunningChatSession[];
   stale: boolean;
-  onLocate: (session: RunningChatSession) => void;
+  onSelect: (session: RunningChatSession) => void;
 }) {
   const { t } = useTranslation();
   const [showAll, setShowAll] = useState(false);
@@ -32,11 +34,11 @@ export function RunningChatSessions({ sessions, stale, onLocate }: {
     const agentName = session.agent.name || t('groupChat.runningSessions.agent');
     const sessionTitle = session.title.trim() || t('groupChat.runningSessions.untitled');
     return (
-      <button className="running-chat-session" type="button" key={session.sessionId}
+      <button className="running-chat-session" type="button" key={session.jobId}
         data-session-id={session.sessionId} title={preview ? `${agentName} · ${sessionTitle}` : sessionTitle}
         onClick={() => {
           setShowAll(false);
-          onLocate(session);
+          onSelect(session);
         }}>
         <AgentAvatar name={agentName} avatarUrl={session.agent.avatarUrl} color={session.agent.color} size={24} />
         <span className="running-chat-session-details">
@@ -69,7 +71,7 @@ export function RunningChatSessions({ sessions, stale, onLocate }: {
           {sessions.length > 0 ? (
             <div className="running-chat-list-scroll">
               <ul className="record-list-surface running-chat-list" role="list">
-                {sessions.map(session => <li key={session.sessionId}>{sessionButton(session, false)}</li>)}
+                {sessions.map(session => <li key={session.jobId}>{sessionButton(session, false)}</li>)}
               </ul>
             </div>
           ) : (

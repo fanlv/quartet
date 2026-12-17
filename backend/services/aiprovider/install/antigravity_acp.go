@@ -13,9 +13,9 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/fanlv/quartet/backend/pkg/executil"
-	"github.com/fanlv/quartet/backend/pkg/json"
-	"github.com/fanlv/quartet/backend/pkg/logger"
+	"github.com/fanlv/sophia/backend/pkg/executil"
+	"github.com/fanlv/sophia/backend/pkg/json"
+	"github.com/fanlv/sophia/backend/pkg/logger"
 )
 
 const (

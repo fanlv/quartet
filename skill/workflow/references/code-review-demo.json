@@ -60,7 +60,7 @@
       "type": "ifElse",
       "title": "AI 提供商选择",
       "parentId": "loop-6",
-      "config": { "condition": "{{MultiWorker}} == \"1\" 且 {{QUARTET_LOOP_INDEX}} 是偶数" },
+      "config": { "condition": "{{MultiWorker}} == \"1\" 且 {{SOPHIA_LOOP_INDEX}} 是偶数" },
       "layout": { "x": 98.40, "y": 172.40 }
     },
     {

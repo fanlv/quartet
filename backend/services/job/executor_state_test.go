@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fanlv/quartet/backend/pkg/fileserver"
-	"github.com/fanlv/quartet/backend/repository"
-	"github.com/fanlv/quartet/backend/types/model"
+	"github.com/fanlv/sophia/backend/pkg/fileserver"
+	"github.com/fanlv/sophia/backend/repository"
+	"github.com/fanlv/sophia/backend/types/model"
 )
 
 // captureTerminalEvent registers a subscriber for jobID, runs fn (which is

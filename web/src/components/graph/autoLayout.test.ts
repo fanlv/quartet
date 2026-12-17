@@ -1,28 +1,28 @@
 import { describe, expect, it } from 'vitest';
-import type { QuartetFlowEdge, QuartetFlowNode } from './graphFlowAdapter';
+import type { SophiaFlowEdge, SophiaFlowNode } from './graphFlowAdapter';
 import { LOOP_DEFAULT_HEIGHT, LOOP_DEFAULT_WIDTH } from './graphFlowAdapter';
 import { computeAutoLayout } from './autoLayout';
 
 // A loop container followed by a downstream node: the downstream column's x is
 // origin(40) + column-0 width(the loop box) + H_GAP(90).
-function loopThenNode(loop: Partial<QuartetFlowNode>): {
-  nodes: QuartetFlowNode[];
-  edges: QuartetFlowEdge[];
+function loopThenNode(loop: Partial<SophiaFlowNode>): {
+  nodes: SophiaFlowNode[];
+  edges: SophiaFlowEdge[];
 } {
-  const loopNode: QuartetFlowNode = {
+  const loopNode: SophiaFlowNode = {
     id: 'loop-1',
     type: 'loopGroup',
     position: { x: 0, y: 0 },
     data: { kind: 'loop', graphNode: { id: 'loop-1', type: 'loop', title: 'L' } },
     ...loop,
-  } as QuartetFlowNode;
-  const shellNode: QuartetFlowNode = {
+  } as SophiaFlowNode;
+  const shellNode: SophiaFlowNode = {
     id: 'shell-1',
-    type: 'quartet',
+    type: 'sophia',
     position: { x: 0, y: 0 },
     data: { kind: 'shell', graphNode: { id: 'shell-1', type: 'shell', title: 'S' } },
-  } as QuartetFlowNode;
-  const edge: QuartetFlowEdge = { id: 'e1', source: 'loop-1', target: 'shell-1' };
+  } as SophiaFlowNode;
+  const edge: SophiaFlowEdge = { id: 'e1', source: 'loop-1', target: 'shell-1' };
   return { nodes: [loopNode, shellNode], edges: [edge] };
 }
 

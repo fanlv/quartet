@@ -77,7 +77,7 @@ describe('configToFlow', () => {
     const { nodes, edges } = configToFlow(sampleConfig);
     expect(nodes).toHaveLength(5);
     const shell = nodes.find((n) => n.id === 'shell')!;
-    expect(shell.type).toBe('quartet');
+    expect(shell.type).toBe('sophia');
     expect(shell.position).toEqual({ x: 200, y: 20 });
     expect(shell.data.kind).toBe('shell');
 
@@ -198,7 +198,7 @@ describe('flowToConfig', () => {
       ...nodes,
       {
         id: 'extra',
-        type: 'quartet',
+        type: 'sophia',
         position: { x: 800, y: 200 },
         data: { kind: 'shell' as const, graphNode: { id: 'extra', type: 'shell' as const } },
       },

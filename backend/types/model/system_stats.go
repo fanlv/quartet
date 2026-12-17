@@ -2,7 +2,7 @@ package model
 
 import "time"
 
-// SystemStats describes the machine running the Quartet backend. Disk measures
+// SystemStats describes the machine running the Sophia backend. Disk measures
 // the system volume. DataDisk measures the volume containing LOCAL_MEMORY
 // when it is separate from the system volume.
 type SystemStats struct {

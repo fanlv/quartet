@@ -3,8 +3,8 @@ package userinput
 import (
 	"context"
 
-	"github.com/fanlv/quartet/backend/repository"
-	"github.com/fanlv/quartet/backend/types/model"
+	"github.com/fanlv/sophia/backend/repository"
+	"github.com/fanlv/sophia/backend/types/model"
 )
 
 // Service records normalized user inputs received from Web and IM adapters.

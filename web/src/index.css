@@ -31,8 +31,8 @@
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 
-  /* ── Quartet botanical design tokens ────────────────────────────
-     This palette mirrors QuartetTheme on iOS. Components should use
+  /* ── Sophia botanical design tokens ────────────────────────────
+     This palette mirrors SophiaTheme on iOS. Components should use
      semantic tokens so the cool botanical neutrals, forest accent,
      status colors and terminal surfaces stay consistent everywhere. */
 

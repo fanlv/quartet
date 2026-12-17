@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/fanlv/quartet/backend/types/model"
+	"github.com/fanlv/sophia/backend/types/model"
 )
 
 // Targeted mutators that only update a single named field (plus UpdatedAt) on

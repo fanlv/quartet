@@ -5,7 +5,7 @@ trim() {
     printf '%s\n' "$1" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//'
 }
 
-case "$(trim "${QUARTET_ENABLE_HTTPS:-}" | tr '[:upper:]' '[:lower:]')" in
+case "$(trim "${SOPHIA_ENABLE_HTTPS-${QUARTET_ENABLE_HTTPS:-}}" | tr '[:upper:]' '[:lower:]')" in
     1|true|yes) ;;
     *)
         echo 8090
@@ -13,7 +13,7 @@ case "$(trim "${QUARTET_ENABLE_HTTPS:-}" | tr '[:upper:]' '[:lower:]')" in
         ;;
 esac
 
-certs_dir=$(trim "${QUARTET_CERTS_DIR:-}")
+certs_dir=$(trim "${SOPHIA_CERTS_DIR-${QUARTET_CERTS_DIR:-}}")
 local_memory=$(trim "${LOCAL_MEMORY:-}")
 if [ -z "$certs_dir" ] && [ -n "$local_memory" ]; then
     certs_dir="$local_memory/apps/fanlv.fun"

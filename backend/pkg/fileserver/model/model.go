@@ -1,4 +1,4 @@
-// Package model defines Quartet's file and JSONL storage requests and results.
+// Package model defines Sophia's file and JSONL storage requests and results.
 package model
 
 type FileReadRequest struct {

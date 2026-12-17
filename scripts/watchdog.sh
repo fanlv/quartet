@@ -1,7 +1,7 @@
 #!/bin/bash
-# Watchdog for the quartet-web backend (single-process web service).
+# Watchdog for the sophia-web backend (single-process web service).
 #
-# Watches the configured backend port and accepts a running Quartet on either
+# Watches the configured backend port and accepts a running Sophia on either
 # default port. After several consecutive failures it starts the backend with
 # the watchdog's own startup settings.
 #
@@ -37,9 +37,9 @@ set -u
 REPO="${1:?usage: $0 <repo_root> <backend_port>}"
 BACKEND_PORT="${2:?usage: $0 <repo_root> <backend_port>}"
 
-INTERVAL="${QUARTET_WD_INTERVAL:-10}"
-FAIL_THRESHOLD="${QUARTET_WD_FAIL_THRESHOLD:-3}"
-DRYRUN="${QUARTET_WD_DRYRUN:-}"
+INTERVAL="${SOPHIA_WD_INTERVAL-${QUARTET_WD_INTERVAL:-10}}"
+FAIL_THRESHOLD="${SOPHIA_WD_FAIL_THRESHOLD-${QUARTET_WD_FAIL_THRESHOLD:-3}}"
+DRYRUN="${SOPHIA_WD_DRYRUN-${QUARTET_WD_DRYRUN:-}}"
 
 LOG=/tmp/quartet-watchdog.log
 BACKEND_LOG=/tmp/quartet-backend.log
@@ -58,7 +58,7 @@ fi
 RUN_PREFIX="$SUDO"
 [ -n "$RUN_PREFIX" ] && RUN_PREFIX="$SUDO -n -E"
 
-quartet_responds() {
+sophia_responds() {
     curl -q -fsk --noproxy '*' --max-time 2 "$1/api/v1/health" 2>/dev/null \
         | grep -Eq '"instanceId"[[:space:]]*:[[:space:]]*"[0-9]+-[0-9]+"'
 }
@@ -66,15 +66,17 @@ quartet_responds() {
 backend_up() {
     # shellcheck disable=SC2086
     lsof -tiTCP:"$BACKEND_PORT" -sTCP:LISTEN >/dev/null 2>&1 \
-        || quartet_responds https://127.0.0.1 \
-        || quartet_responds http://127.0.0.1:8090 \
+        || sophia_responds https://127.0.0.1 \
+        || sophia_responds http://127.0.0.1:8090 \
         || { [ -n "$SUDO" ] && $SUDO -n lsof -tiTCP:"$BACKEND_PORT" -sTCP:LISTEN >/dev/null 2>&1; }
 }
 
 start_backend() {
     if [ -n "$DRYRUN" ]; then log "[dry-run] would start backend"; return 0; fi
-    if [ ! -x "$REPO/bin/quartet-web" ]; then
-        log "WARN cannot start backend: $REPO/bin/quartet-web missing — run 'make web' or 'make build-web'"
+    local binary="$REPO/bin/sophia-web"
+    [ -x "$binary" ] || binary="$REPO/bin/quartet-web"
+    if [ ! -x "$binary" ]; then
+        log "WARN cannot start backend: no built executable — run 'make web' or 'make build-web'"
         return 1
     fi
     (
@@ -82,9 +84,9 @@ start_backend() {
         printf '\n----- watchdog backend start at %s -----\n' "$(date '+%F %T')" >> "$BACKEND_LOG"
         # shellcheck disable=SC2086
         if command -v setsid >/dev/null 2>&1; then
-            setsid $RUN_PREFIX ./bin/quartet-web >> "$BACKEND_LOG" 2>&1 < /dev/null &
+            setsid $RUN_PREFIX "$binary" >> "$BACKEND_LOG" 2>&1 < /dev/null &
         else
-            nohup $RUN_PREFIX ./bin/quartet-web >> "$BACKEND_LOG" 2>&1 < /dev/null &
+            nohup $RUN_PREFIX "$binary" >> "$BACKEND_LOG" 2>&1 < /dev/null &
         fi
     )
     log "backend start issued"
@@ -126,8 +128,8 @@ while true; do
             sleep 1
             if backend_up; then
                 log "backend reappeared during recheck; skip restart"
-            elif pgrep -x quartet-web >/dev/null 2>&1; then
-                log "quartet-web process already running; skip restart"
+            elif pgrep -x '(sophia|quartet)-web' >/dev/null 2>&1; then
+                log "sophia-web process already running; skip restart"
             else
                 log "backend restarting"
                 start_backend

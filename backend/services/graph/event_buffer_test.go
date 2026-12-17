@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fanlv/quartet/backend/types/model"
+	"github.com/fanlv/sophia/backend/types/model"
 )
 
 func graphRunTerminalForTest(s model.GraphRunStatus) bool {

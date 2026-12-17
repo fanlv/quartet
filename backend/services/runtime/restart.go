@@ -13,8 +13,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/fanlv/quartet/backend/types/consts"
-	typepath "github.com/fanlv/quartet/backend/types/path"
+	"github.com/fanlv/sophia/backend/types/consts"
+	typepath "github.com/fanlv/sophia/backend/types/path"
 )
 
 const WebRestartLogPath = "/tmp/quartet-web-restart.log"
@@ -88,11 +88,11 @@ func RestartWeb(_ context.Context) error {
 	); err != nil {
 		return fmt.Errorf("build candidate Web release failed: %w", err)
 	}
-	if err := copyCurrentExecutable(filepath.Join(stageDir, "previous-quartet-web")); err != nil {
+	if err := copyCurrentExecutable(filepath.Join(stageDir, "previous-sophia-web")); err != nil {
 		return fmt.Errorf("snapshot currently running Web binary for rollback failed: %w", err)
 	}
 
-	checkMemory, err := os.MkdirTemp("", "quartet-web-startup-check-")
+	checkMemory, err := os.MkdirTemp("", "sophia-web-startup-check-")
 	if err != nil {
 		return fmt.Errorf("create candidate startup-check directory failed: %w", err)
 	}
@@ -105,13 +105,13 @@ func RestartWeb(_ context.Context) error {
 	}
 	checkEnv := replaceEnv(os.Environ(), map[string]string{
 		"LOCAL_MEMORY":          checkMemory,
-		"QUARTET_STARTUP_CHECK": "1",
+		"SOPHIA_STARTUP_CHECK":  "1",
 		consts.EnvKeyCertsDir:   certsDir,
 		consts.EnvKeyListenAddr: checkAddr,
 		consts.EnvKeyStaticDir:  filepath.Join(stageDir, "static"),
 	})
 	if err := runReleaseCommand(
-		checkCtx, logFile, repoRoot, checkEnv, filepath.Join(stageDir, "quartet-web"),
+		checkCtx, logFile, repoRoot, checkEnv, filepath.Join(stageDir, "sophia-web"),
 	); err != nil {
 		return fmt.Errorf("candidate Web startup check failed: %w", err)
 	}

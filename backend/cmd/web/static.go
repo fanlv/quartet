@@ -2,14 +2,13 @@ package main
 
 import (
 	"context"
-	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/cloudwego/hertz/pkg/app"
 	"github.com/cloudwego/hertz/pkg/app/server"
-	"github.com/fanlv/quartet/backend/pkg/httputil"
-	"github.com/fanlv/quartet/backend/types/consts"
+	"github.com/fanlv/sophia/backend/pkg/httputil"
+	"github.com/fanlv/sophia/backend/types/consts"
 )
 
 const defaultStaticDir = "static"
@@ -23,7 +22,7 @@ const (
 // (relative to the process working directory, i.e. the repo root), overridable
 // via QUARTET_STATIC_DIR.
 func staticDir() string {
-	if v := strings.TrimSpace(os.Getenv(consts.EnvKeyStaticDir)); v != "" {
+	if v := strings.TrimSpace(consts.GetEnv(consts.EnvKeyStaticDir)); v != "" {
 		return v
 	}
 	return defaultStaticDir

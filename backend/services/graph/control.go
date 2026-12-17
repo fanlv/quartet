@@ -5,8 +5,8 @@ import (
 	"sort"
 	"time"
 
-	"github.com/fanlv/quartet/backend/pkg/logger"
-	"github.com/fanlv/quartet/backend/types/model"
+	"github.com/fanlv/sophia/backend/pkg/logger"
+	"github.com/fanlv/sophia/backend/types/model"
 )
 
 // Run control state machine (steps 15/16, §2 步骤后停止 + §4 停止).

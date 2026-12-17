@@ -3,9 +3,9 @@ package command
 import (
 	"testing"
 
-	"github.com/fanlv/quartet/backend/services/agent"
-	"github.com/fanlv/quartet/backend/services/job"
-	"github.com/fanlv/quartet/backend/types/model"
+	"github.com/fanlv/sophia/backend/services/agent"
+	"github.com/fanlv/sophia/backend/services/job"
+	"github.com/fanlv/sophia/backend/types/model"
 )
 
 // ---- minimal fakes (embed the interfaces; only the methods the command layer

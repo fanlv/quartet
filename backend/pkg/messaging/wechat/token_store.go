@@ -7,10 +7,10 @@ import (
 	"os"
 	"sync"
 
-	"github.com/fanlv/quartet/backend/pkg/fileserver"
-	fsmodel "github.com/fanlv/quartet/backend/pkg/fileserver/model"
-	"github.com/fanlv/quartet/backend/pkg/logger"
-	deeppath "github.com/fanlv/quartet/backend/types/path"
+	"github.com/fanlv/sophia/backend/pkg/fileserver"
+	fsmodel "github.com/fanlv/sophia/backend/pkg/fileserver/model"
+	"github.com/fanlv/sophia/backend/pkg/logger"
+	deeppath "github.com/fanlv/sophia/backend/types/path"
 )
 
 // userTokensMu serializes read-modify-write operations so updates to different

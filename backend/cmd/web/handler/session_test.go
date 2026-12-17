@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/fanlv/quartet/backend/types/chatmessage"
+	"github.com/fanlv/sophia/backend/types/chatmessage"
 )
 
 func TestExtractHistoryLocalImageURLs_RemovesAbsoluteLocalTags(t *testing.T) {

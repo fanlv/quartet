@@ -21,8 +21,8 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/fanlv/quartet/backend/repository"
-	"github.com/fanlv/quartet/backend/types/model"
+	"github.com/fanlv/sophia/backend/repository"
+	"github.com/fanlv/sophia/backend/types/model"
 	"github.com/google/uuid"
 	"gopkg.in/yaml.v3"
 )
@@ -83,7 +83,7 @@ func downloadSubscription(ctx context.Context, source string) ([]byte, string, e
 		if err != nil {
 			return nil, "", errors.New("cannot create subscription request: invalid URL")
 		}
-		req.Header.Set("User-Agent", "Quartet/1 (compatible; clash.meta)")
+		req.Header.Set("User-Agent", "Sophia/1 (compatible; clash.meta)")
 		req.Header.Set("Accept", "application/yaml, text/plain, application/octet-stream, */*")
 		resp, err := transport.RoundTrip(req)
 		if err != nil {

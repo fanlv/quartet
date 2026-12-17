@@ -5,8 +5,8 @@ import (
 	"errors"
 	"time"
 
-	"github.com/fanlv/quartet/backend/repository"
-	"github.com/fanlv/quartet/backend/types/model"
+	"github.com/fanlv/sophia/backend/repository"
+	"github.com/fanlv/sophia/backend/types/model"
 )
 
 func (s *Service) HistoryMessageCandidates(ctx context.Context, before time.Time) ([]repository.PushMessageHistoryEntry, error) {

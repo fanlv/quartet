@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/fanlv/quartet/backend/pkg/messaging"
+	"github.com/fanlv/sophia/backend/pkg/messaging"
 
 	lark "github.com/larksuite/oapi-sdk-go/v3"
 	larkim "github.com/larksuite/oapi-sdk-go/v3/service/im/v1"

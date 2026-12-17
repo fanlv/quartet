@@ -1,0 +1,1033 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 60;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		A10000000000000000000086 /* IncomingChatFiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000086 /* IncomingChatFiles.swift */; };
+		C10000000000000000000001 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000001 /* ShareViewController.swift */; };
+		C10000000000000000000002 /* IncomingChatFiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000086 /* IncomingChatFiles.swift */; };
+		C10000000000000000000003 /* SophiaShare.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = C20000000000000000000003 /* SophiaShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		C10000000000000000000004 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000004 /* Localizable.xcstrings */; };
+		C10000000000000000000005 /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000005 /* InfoPlist.xcstrings */; };
+		A10000000000000000000070 /* CodexAccountsSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000070 /* CodexAccountsSettingsView.swift */; };
+		A10000000000000000000071 /* SophiaWebView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000071 /* SophiaWebView.swift */; };
+		A10000000000000000000072 /* TerminalView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000072 /* TerminalView.swift */; };
+		A10000000000000000000073 /* AIProviderUsageFormat.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000073 /* AIProviderUsageFormat.swift */; };
+		A10000000000000000000076 /* DataManagementView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000076 /* DataManagementView.swift */; };
+		A10000000000000000000077 /* StorageHistoryCleanupSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000077 /* StorageHistoryCleanupSheet.swift */; };
+		A10000000000000000000078 /* APNSDevicesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000078 /* APNSDevicesView.swift */; };
+		A10000000000000000000079 /* PushMessagesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000079 /* PushMessagesView.swift */; };
+		A100000000000000000000E0 /* PushReaderSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000000000000000000E0 /* PushReaderSettings.swift */; };
+		A100000000000000000000E1 /* Mermaid in Resources */ = {isa = PBXBuildFile; fileRef = A200000000000000000000E1 /* Mermaid */; };
+		A1000000000000000000007B /* PushArchive.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000007B /* PushArchive.swift */; };
+		A1000000000000000000007C /* PushArchiveStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000007C /* PushArchiveStore.swift */; };
+		A10000000000000000000074 /* TaskPush.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000074 /* TaskPush.swift */; };
+		5446DE90D6C5EE1F1AC35A2F /* Pods_Sophia.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = AA2543BC3CD90BE5E3D203F0 /* Pods_Sophia.framework */; };
+		A10000000000000000000001 /* SophiaApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000001 /* SophiaApp.swift */; };
+		A10000000000000000000002 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000002 /* AppModel.swift */; };
+		A10000000000000000000003 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000003 /* RootView.swift */; };
+		A10000000000000000000004 /* SophiaTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000004 /* SophiaTheme.swift */; };
+		A10000000000000000000083 /* ConnectionStatusIcon.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000083 /* ConnectionStatusIcon.swift */; };
+		A1000000000000000000007A /* UsageIndicator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000007A /* UsageIndicator.swift */; };
+		A10000000000000000000080 /* SystemResourcesCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000080 /* SystemResourcesCard.swift */; };
+		A10000000000000000000081 /* SophiaCalendarDateField.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000081 /* SophiaCalendarDateField.swift */; };
+		A10000000000000000000005 /* APIModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000005 /* APIModels.swift */; };
+		A10000000000000000000006 /* APIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000006 /* APIClient.swift */; };
+		A10000000000000000000007 /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000007 /* KeychainStore.swift */; };
+		A10000000000000000000008 /* ConnectionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000008 /* ConnectionView.swift */; };
+		A10000000000000000000009 /* JobsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000009 /* JobsView.swift */; };
+		A1000000000000000000000A /* JobDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000A /* JobDetailView.swift */; };
+		A1000000000000000000000B /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000B /* SettingsView.swift */; };
+		A1000000000000000000000D /* NewConversationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000D /* NewConversationView.swift */; };
+		A1000000000000000000000E /* JobChatView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000E /* JobChatView.swift */; };
+		A1000000000000000000000F /* GraphRunView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000F /* GraphRunView.swift */; };
+		A10000000000000000000010 /* ChatAttachmentSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000011 /* ChatAttachmentSupport.swift */; };
+		A1000000000000000000004B /* ImageAttachmentEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000004B /* ImageAttachmentEditor.swift */; };
+		A10000000000000000000030 /* ChatMessageViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000030 /* ChatMessageViews.swift */; };
+		A10000000000000000000031 /* MarkdownRendering.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000031 /* MarkdownRendering.swift */; };
+		A10000000000000000000032 /* ChatViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000032 /* ChatViewModel.swift */; };
+		A10000000000000000000033 /* ChatComposerChips.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000033 /* ChatComposerChips.swift */; };
+		A100000000000000000000D0 /* CodexAccountSwitchSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000000000000000000D0 /* CodexAccountSwitchSheet.swift */; };
+		A100000000000000000000CF /* GroupChatHomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000000000000000000CF /* GroupChatHomeView.swift */; };
+		A10000000000000000000085 /* ChatVoiceInput.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000085 /* ChatVoiceInput.swift */; };
+		A10000000000000000000034 /* ChatImageLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000034 /* ChatImageLoader.swift */; };
+		A10000000000000000000035 /* ChatWebView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000035 /* ChatWebView.swift */; };
+		A1000000000000000000003D /* MessageImageViewer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000003D /* MessageImageViewer.swift */; };
+		A10000000000000000000036 /* AppLanguage.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000036 /* AppLanguage.swift */; };
+		A10000000000000000000037 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000037 /* Localizable.xcstrings */; };
+		A10000000000000000000038 /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000038 /* InfoPlist.xcstrings */; };
+		A10000000000000000000039 /* NotoSansSC-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000039 /* NotoSansSC-Regular.ttf */; };
+		A1000000000000000000003A /* NotoSansSC-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000003A /* NotoSansSC-Medium.ttf */; };
+		A1000000000000000000003B /* NotoSansSC-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000003B /* NotoSansSC-Bold.ttf */; };
+		A10000000000000000000011 /* DashboardCacheStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000012 /* DashboardCacheStore.swift */; };
+		A10000000000000000000012 /* StatsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000013 /* StatsView.swift */; };
+		A10000000000000000000082 /* StatsUsageOverview.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000082 /* StatsUsageOverview.swift */; };
+		A10000000000000000000013 /* GraphWorkflowLaunchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000014 /* GraphWorkflowLaunchView.swift */; };
+		A10000000000000000000014 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000015 /* Assets.xcassets */; };
+		A10000000000000000000015 /* SentMessageHistoryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000016 /* SentMessageHistoryStore.swift */; };
+		A10000000000000000000084 /* MessagePresetCacheStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000084 /* MessagePresetCacheStore.swift */; };
+		A1000000000000000000004D /* ServerBookmarkStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000004D /* ServerBookmarkStore.swift */; };
+		A1000000000000000000004E /* ServerSwitcherSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000004E /* ServerSwitcherSheet.swift */; };
+		A10000000000000000000016 /* ScheduledTasksView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000017 /* ScheduledTasksView.swift */; };
+		A10000000000000000000040 /* AIProviderManagementView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000040 /* AIProviderManagementView.swift */; };
+		A10000000000000000000041 /* AIProviderCatalogSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000041 /* AIProviderCatalogSettingsView.swift */; };
+		A10000000000000000000042 /* AIProviderEnvSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000042 /* AIProviderEnvSettingsView.swift */; };
+		A1000000000000000000007F /* AIProviderProxySettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000007F /* AIProviderProxySettingsView.swift */; };
+		A10000000000000000000043 /* AIProviderDefaultsSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000043 /* AIProviderDefaultsSettingsView.swift */; };
+		A10000000000000000000044 /* AIProviderRoleSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000044 /* AIProviderRoleSettingsView.swift */; };
+		A10000000000000000000047 /* MessagePresetSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000047 /* MessagePresetSettingsView.swift */; };
+		A10000000000000000000048 /* SkillSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000048 /* SkillSettingsView.swift */; };
+		A10000000000000000000049 /* UserConfigSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000049 /* UserConfigSettingsView.swift */; };
+		A1000000000000000000004A /* AgentSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000004A /* AgentSettingsView.swift */; };
+		A10000000000000000000045 /* DirectoryPathPickerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000045 /* DirectoryPathPickerView.swift */; };
+		A10000000000000000000046 /* AgentFilesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000046 /* AgentFilesView.swift */; };
+		A1000000000000000000004C /* AgentFileEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000004C /* AgentFileEditorView.swift */; };
+		B10000000000000000000001 /* SophiaUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000001 /* SophiaUITests.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		C30000000000000000000001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A60000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = C50000000000000000000001;
+			remoteInfo = SophiaShare;
+		};
+		B30000000000000000000001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A60000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A50000000000000000000001;
+			remoteInfo = Sophia;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		C30000000000000000000002 /* Embed App Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				C10000000000000000000003 /* SophiaShare.appex in Embed App Extensions */,
+			);
+			name = "Embed App Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		A20000000000000000000086 /* IncomingChatFiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IncomingChatFiles.swift; sourceTree = "<group>"; };
+		A20000000000000000000087 /* SophiaShare.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = SophiaShare.entitlements; sourceTree = "<group>"; };
+		C20000000000000000000001 /* ShareViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
+		C20000000000000000000002 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		C20000000000000000000003 /* SophiaShare.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = SophiaShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		C20000000000000000000004 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
+		C20000000000000000000005 /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
+		A20000000000000000000070 /* CodexAccountsSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodexAccountsSettingsView.swift; sourceTree = "<group>"; };
+		A20000000000000000000071 /* SophiaWebView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SophiaWebView.swift; sourceTree = "<group>"; };
+		A20000000000000000000072 /* TerminalView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalView.swift; sourceTree = "<group>"; };
+		A20000000000000000000073 /* AIProviderUsageFormat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIProviderUsageFormat.swift; sourceTree = "<group>"; };
+		A20000000000000000000076 /* DataManagementView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DataManagementView.swift; sourceTree = "<group>"; };
+		A20000000000000000000077 /* StorageHistoryCleanupSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StorageHistoryCleanupSheet.swift; sourceTree = "<group>"; };
+		A20000000000000000000078 /* APNSDevicesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APNSDevicesView.swift; sourceTree = "<group>"; };
+		A20000000000000000000079 /* PushMessagesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushMessagesView.swift; sourceTree = "<group>"; };
+		A200000000000000000000E0 /* PushReaderSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushReaderSettings.swift; sourceTree = "<group>"; };
+		A200000000000000000000E1 /* Mermaid */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Resources/Mermaid; sourceTree = "<group>"; };
+		A2000000000000000000007B /* PushArchive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushArchive.swift; sourceTree = "<group>"; };
+		A2000000000000000000007C /* PushArchiveStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushArchiveStore.swift; sourceTree = "<group>"; };
+		A20000000000000000000080 /* SystemResourcesCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemResourcesCard.swift; sourceTree = "<group>"; };
+		A20000000000000000000081 /* SophiaCalendarDateField.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SophiaCalendarDateField.swift; sourceTree = "<group>"; };
+		1778C73C5757B965ED76A5DB /* Pods-Sophia.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Sophia.release.xcconfig"; path = "Target Support Files/Pods-Sophia/Pods-Sophia.release.xcconfig"; sourceTree = "<group>"; };
+		A20000000000000000000001 /* SophiaApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SophiaApp.swift; sourceTree = "<group>"; };
+		A20000000000000000000002 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
+		A20000000000000000000074 /* TaskPush.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskPush.swift; sourceTree = "<group>"; };
+		A20000000000000000000075 /* SophiaPush.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = SophiaPush.entitlements; sourceTree = "<group>"; };
+		A20000000000000000000003 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
+		A20000000000000000000004 /* SophiaTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SophiaTheme.swift; sourceTree = "<group>"; };
+		A20000000000000000000083 /* ConnectionStatusIcon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionStatusIcon.swift; sourceTree = "<group>"; };
+		A2000000000000000000007A /* UsageIndicator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UsageIndicator.swift; sourceTree = "<group>"; };
+		A20000000000000000000005 /* APIModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIModels.swift; sourceTree = "<group>"; };
+		A20000000000000000000006 /* APIClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIClient.swift; sourceTree = "<group>"; };
+		A20000000000000000000007 /* KeychainStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainStore.swift; sourceTree = "<group>"; };
+		A20000000000000000000008 /* ConnectionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionView.swift; sourceTree = "<group>"; };
+		A20000000000000000000009 /* JobsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JobsView.swift; sourceTree = "<group>"; };
+		A2000000000000000000000A /* JobDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JobDetailView.swift; sourceTree = "<group>"; };
+		A2000000000000000000000B /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		A20000000000000000000040 /* AIProviderManagementView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIProviderManagementView.swift; sourceTree = "<group>"; };
+		A20000000000000000000041 /* AIProviderCatalogSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIProviderCatalogSettingsView.swift; sourceTree = "<group>"; };
+		A20000000000000000000042 /* AIProviderEnvSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIProviderEnvSettingsView.swift; sourceTree = "<group>"; };
+		A2000000000000000000007F /* AIProviderProxySettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIProviderProxySettingsView.swift; sourceTree = "<group>"; };
+		A20000000000000000000043 /* AIProviderDefaultsSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIProviderDefaultsSettingsView.swift; sourceTree = "<group>"; };
+		A20000000000000000000044 /* AIProviderRoleSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIProviderRoleSettingsView.swift; sourceTree = "<group>"; };
+		A20000000000000000000047 /* MessagePresetSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessagePresetSettingsView.swift; sourceTree = "<group>"; };
+		A20000000000000000000048 /* SkillSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SkillSettingsView.swift; sourceTree = "<group>"; };
+		A20000000000000000000049 /* UserConfigSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserConfigSettingsView.swift; sourceTree = "<group>"; };
+		A2000000000000000000004A /* AgentSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentSettingsView.swift; sourceTree = "<group>"; };
+		A20000000000000000000045 /* DirectoryPathPickerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectoryPathPickerView.swift; sourceTree = "<group>"; };
+		A20000000000000000000046 /* AgentFilesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentFilesView.swift; sourceTree = "<group>"; };
+		A2000000000000000000004C /* AgentFileEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentFileEditorView.swift; sourceTree = "<group>"; };
+		A2000000000000000000000C /* Sophia.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Sophia.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A2000000000000000000000D /* NewConversationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewConversationView.swift; sourceTree = "<group>"; };
+		A2000000000000000000000E /* JobChatView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JobChatView.swift; sourceTree = "<group>"; };
+		A2000000000000000000000F /* GraphRunView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GraphRunView.swift; sourceTree = "<group>"; };
+		A20000000000000000000010 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		A20000000000000000000011 /* ChatAttachmentSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatAttachmentSupport.swift; sourceTree = "<group>"; };
+		A2000000000000000000004B /* ImageAttachmentEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageAttachmentEditor.swift; sourceTree = "<group>"; };
+		A20000000000000000000030 /* ChatMessageViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatMessageViews.swift; sourceTree = "<group>"; };
+		A20000000000000000000031 /* MarkdownRendering.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownRendering.swift; sourceTree = "<group>"; };
+		A20000000000000000000032 /* ChatViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatViewModel.swift; sourceTree = "<group>"; };
+		A20000000000000000000033 /* ChatComposerChips.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatComposerChips.swift; sourceTree = "<group>"; };
+		A200000000000000000000D0 /* CodexAccountSwitchSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodexAccountSwitchSheet.swift; sourceTree = "<group>"; };
+		A200000000000000000000CF /* GroupChatHomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroupChatHomeView.swift; sourceTree = "<group>"; };
+		A20000000000000000000085 /* ChatVoiceInput.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatVoiceInput.swift; sourceTree = "<group>"; };
+		A20000000000000000000034 /* ChatImageLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatImageLoader.swift; sourceTree = "<group>"; };
+		A20000000000000000000035 /* ChatWebView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatWebView.swift; sourceTree = "<group>"; };
+		A2000000000000000000003D /* MessageImageViewer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageImageViewer.swift; sourceTree = "<group>"; };
+		A20000000000000000000036 /* AppLanguage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLanguage.swift; sourceTree = "<group>"; };
+		A20000000000000000000037 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
+		A20000000000000000000038 /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
+		A20000000000000000000039 /* NotoSansSC-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "NotoSansSC-Regular.ttf"; sourceTree = "<group>"; };
+		A2000000000000000000003A /* NotoSansSC-Medium.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "NotoSansSC-Medium.ttf"; sourceTree = "<group>"; };
+		A2000000000000000000003B /* NotoSansSC-Bold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "NotoSansSC-Bold.ttf"; sourceTree = "<group>"; };
+		A2000000000000000000003C /* OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = OFL.txt; sourceTree = "<group>"; };
+		A20000000000000000000012 /* DashboardCacheStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DashboardCacheStore.swift; sourceTree = "<group>"; };
+		A20000000000000000000013 /* StatsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatsView.swift; sourceTree = "<group>"; };
+		A20000000000000000000082 /* StatsUsageOverview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatsUsageOverview.swift; sourceTree = "<group>"; };
+		A20000000000000000000014 /* GraphWorkflowLaunchView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GraphWorkflowLaunchView.swift; sourceTree = "<group>"; };
+		A20000000000000000000015 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		A20000000000000000000016 /* SentMessageHistoryStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SentMessageHistoryStore.swift; sourceTree = "<group>"; };
+		A20000000000000000000084 /* MessagePresetCacheStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessagePresetCacheStore.swift; sourceTree = "<group>"; };
+		A2000000000000000000004D /* ServerBookmarkStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerBookmarkStore.swift; sourceTree = "<group>"; };
+		A2000000000000000000004E /* ServerSwitcherSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerSwitcherSheet.swift; sourceTree = "<group>"; };
+		A20000000000000000000017 /* ScheduledTasksView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScheduledTasksView.swift; sourceTree = "<group>"; };
+		AA2543BC3CD90BE5E3D203F0 /* Pods_Sophia.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_Sophia.framework; sourceTree = BUILT_PRODUCTS_DIR; };
+		B20000000000000000000001 /* SophiaUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SophiaUITests.swift; sourceTree = "<group>"; };
+		B20000000000000000000002 /* SophiaUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SophiaUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		B72FD5EE42809703BD20FFAF /* Pods-Sophia.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Sophia.debug.xcconfig"; path = "Target Support Files/Pods-Sophia/Pods-Sophia.debug.xcconfig"; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		C30000000000000000000004 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A30000000000000000000001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5446DE90D6C5EE1F1AC35A2F /* Pods_Sophia.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B30000000000000000000002 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		15690836406FE21AC66608B1 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				AA2543BC3CD90BE5E3D203F0 /* Pods_Sophia.framework */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		2BBF96EFC05D29AE671A6B21 /* Pods */ = {
+			isa = PBXGroup;
+			children = (
+				B72FD5EE42809703BD20FFAF /* Pods-Sophia.debug.xcconfig */,
+				1778C73C5757B965ED76A5DB /* Pods-Sophia.release.xcconfig */,
+			);
+			name = Pods;
+			path = Pods;
+			sourceTree = "<group>";
+		};
+		A40000000000000000000001 = {
+			isa = PBXGroup;
+			children = (
+				A40000000000000000000002 /* Sophia */,
+				C40000000000000000000001 /* SophiaShare */,
+				B40000000000000000000001 /* SophiaUITests */,
+				A40000000000000000000009 /* Products */,
+				2BBF96EFC05D29AE671A6B21 /* Pods */,
+				15690836406FE21AC66608B1 /* Frameworks */,
+			);
+			sourceTree = "<group>";
+		};
+		A40000000000000000000002 /* Sophia */ = {
+			isa = PBXGroup;
+			children = (
+				A20000000000000000000001 /* SophiaApp.swift */,
+				A20000000000000000000010 /* Info.plist */,
+				A20000000000000000000075 /* SophiaPush.entitlements */,
+				A20000000000000000000087 /* SophiaShare.entitlements */,
+				A20000000000000000000015 /* Assets.xcassets */,
+				A20000000000000000000037 /* Localizable.xcstrings */,
+				A20000000000000000000038 /* InfoPlist.xcstrings */,
+				A40000000000000000000014 /* Fonts */,
+				A200000000000000000000E1 /* Mermaid */,
+				A40000000000000000000003 /* App */,
+				A40000000000000000000004 /* Core */,
+				A40000000000000000000008 /* Features */,
+			);
+			path = Sophia;
+			sourceTree = "<group>";
+		};
+		A40000000000000000000003 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				A20000000000000000000002 /* AppModel.swift */,
+				A2000000000000000000007B /* PushArchive.swift */,
+				A20000000000000000000074 /* TaskPush.swift */,
+				A20000000000000000000003 /* RootView.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		A40000000000000000000014 /* Fonts */ = {
+			isa = PBXGroup;
+			children = (
+				A20000000000000000000039 /* NotoSansSC-Regular.ttf */,
+				A2000000000000000000003A /* NotoSansSC-Medium.ttf */,
+				A2000000000000000000003B /* NotoSansSC-Bold.ttf */,
+				A2000000000000000000003C /* OFL.txt */,
+			);
+			path = Resources/Fonts;
+			sourceTree = "<group>";
+		};
+		A40000000000000000000004 /* Core */ = {
+			isa = PBXGroup;
+			children = (
+				A40000000000000000000013 /* Localization */,
+				A40000000000000000000005 /* Design */,
+				A40000000000000000000006 /* Models */,
+				A40000000000000000000007 /* Networking */,
+				A40000000000000000000010 /* Persistence */,
+				A4000000000000000000000C /* Security */,
+			);
+			path = Core;
+			sourceTree = "<group>";
+		};
+		A40000000000000000000013 /* Localization */ = {
+			isa = PBXGroup;
+			children = (
+				A20000000000000000000036 /* AppLanguage.swift */,
+				A20000000000000000000073 /* AIProviderUsageFormat.swift */,
+			);
+			path = Localization;
+			sourceTree = "<group>";
+		};
+		A40000000000000000000005 /* Design */ = {
+			isa = PBXGroup;
+			children = (
+				A20000000000000000000004 /* SophiaTheme.swift */,
+				A20000000000000000000083 /* ConnectionStatusIcon.swift */,
+				A2000000000000000000007A /* UsageIndicator.swift */,
+				A20000000000000000000080 /* SystemResourcesCard.swift */,
+				A20000000000000000000081 /* SophiaCalendarDateField.swift */,
+				A20000000000000000000071 /* SophiaWebView.swift */,
+				A20000000000000000000072 /* TerminalView.swift */,
+			);
+			path = Design;
+			sourceTree = "<group>";
+		};
+		A40000000000000000000006 /* Models */ = {
+			isa = PBXGroup;
+			children = (
+				A20000000000000000000005 /* APIModels.swift */,
+			);
+			path = Models;
+			sourceTree = "<group>";
+		};
+		A40000000000000000000007 /* Networking */ = {
+			isa = PBXGroup;
+			children = (
+				A20000000000000000000006 /* APIClient.swift */,
+				A20000000000000000000034 /* ChatImageLoader.swift */,
+			);
+			path = Networking;
+			sourceTree = "<group>";
+		};
+		A40000000000000000000008 /* Features */ = {
+			isa = PBXGroup;
+			children = (
+				A4000000000000000000000A /* Connection */,
+				A4000000000000000000000E /* Chat */,
+				A4000000000000000000000F /* Graph */,
+				A40000000000000000000015 /* Files */,
+				A4000000000000000000000B /* Jobs */,
+				A40000000000000000000012 /* ScheduledTasks */,
+				A40000000000000000000011 /* Stats */,
+				A4000000000000000000000D /* Settings */,
+			);
+			path = Features;
+			sourceTree = "<group>";
+		};
+		A40000000000000000000009 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				A2000000000000000000000C /* Sophia.app */,
+				C20000000000000000000003 /* SophiaShare.appex */,
+				B20000000000000000000002 /* SophiaUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		A4000000000000000000000A /* Connection */ = {
+			isa = PBXGroup;
+			children = (
+				A20000000000000000000008 /* ConnectionView.swift */,
+			);
+			path = Connection;
+			sourceTree = "<group>";
+		};
+		A4000000000000000000000B /* Jobs */ = {
+			isa = PBXGroup;
+			children = (
+				A20000000000000000000009 /* JobsView.swift */,
+				A2000000000000000000000A /* JobDetailView.swift */,
+			);
+			path = Jobs;
+			sourceTree = "<group>";
+		};
+		A4000000000000000000000C /* Security */ = {
+			isa = PBXGroup;
+			children = (
+				A20000000000000000000007 /* KeychainStore.swift */,
+			);
+			path = Security;
+			sourceTree = "<group>";
+		};
+		A4000000000000000000000D /* Settings */ = {
+			isa = PBXGroup;
+			children = (
+				A2000000000000000000000B /* SettingsView.swift */,
+				A20000000000000000000040 /* AIProviderManagementView.swift */,
+				A20000000000000000000041 /* AIProviderCatalogSettingsView.swift */,
+				A20000000000000000000070 /* CodexAccountsSettingsView.swift */,
+				A20000000000000000000076 /* DataManagementView.swift */,
+				A20000000000000000000077 /* StorageHistoryCleanupSheet.swift */,
+				A20000000000000000000078 /* APNSDevicesView.swift */,
+				A20000000000000000000079 /* PushMessagesView.swift */,
+				A200000000000000000000E0 /* PushReaderSettings.swift */,
+				A20000000000000000000042 /* AIProviderEnvSettingsView.swift */,
+				A2000000000000000000007F /* AIProviderProxySettingsView.swift */,
+				A20000000000000000000043 /* AIProviderDefaultsSettingsView.swift */,
+				A20000000000000000000044 /* AIProviderRoleSettingsView.swift */,
+				A20000000000000000000047 /* MessagePresetSettingsView.swift */,
+				A20000000000000000000048 /* SkillSettingsView.swift */,
+				A20000000000000000000049 /* UserConfigSettingsView.swift */,
+				A2000000000000000000004A /* AgentSettingsView.swift */,
+				A2000000000000000000004E /* ServerSwitcherSheet.swift */,
+			);
+			path = Settings;
+			sourceTree = "<group>";
+		};
+		A4000000000000000000000E /* Chat */ = {
+			isa = PBXGroup;
+			children = (
+				A2000000000000000000000D /* NewConversationView.swift */,
+				A2000000000000000000000E /* JobChatView.swift */,
+				A20000000000000000000030 /* ChatMessageViews.swift */,
+				A20000000000000000000031 /* MarkdownRendering.swift */,
+				A20000000000000000000032 /* ChatViewModel.swift */,
+				A20000000000000000000033 /* ChatComposerChips.swift */,
+				A200000000000000000000D0 /* CodexAccountSwitchSheet.swift */,
+				A200000000000000000000CF /* GroupChatHomeView.swift */,
+				A20000000000000000000085 /* ChatVoiceInput.swift */,
+				A20000000000000000000035 /* ChatWebView.swift */,
+				A2000000000000000000003D /* MessageImageViewer.swift */,
+				A20000000000000000000011 /* ChatAttachmentSupport.swift */,
+				A2000000000000000000004B /* ImageAttachmentEditor.swift */,
+			);
+			path = Chat;
+			sourceTree = "<group>";
+		};
+		A4000000000000000000000F /* Graph */ = {
+			isa = PBXGroup;
+			children = (
+				A2000000000000000000000F /* GraphRunView.swift */,
+				A20000000000000000000014 /* GraphWorkflowLaunchView.swift */,
+			);
+			path = Graph;
+			sourceTree = "<group>";
+		};
+		A40000000000000000000015 /* Files */ = {
+			isa = PBXGroup;
+			children = (
+				A20000000000000000000045 /* DirectoryPathPickerView.swift */,
+				A20000000000000000000046 /* AgentFilesView.swift */,
+				A2000000000000000000004C /* AgentFileEditorView.swift */,
+			);
+			path = Files;
+			sourceTree = "<group>";
+		};
+		A40000000000000000000011 /* Stats */ = {
+			isa = PBXGroup;
+			children = (
+				A20000000000000000000013 /* StatsView.swift */,
+				A20000000000000000000082 /* StatsUsageOverview.swift */,
+			);
+			path = Stats;
+			sourceTree = "<group>";
+		};
+		A40000000000000000000012 /* ScheduledTasks */ = {
+			isa = PBXGroup;
+			children = (
+				A20000000000000000000017 /* ScheduledTasksView.swift */,
+			);
+			path = ScheduledTasks;
+			sourceTree = "<group>";
+		};
+		A40000000000000000000010 /* Persistence */ = {
+			isa = PBXGroup;
+			children = (
+				A20000000000000000000012 /* DashboardCacheStore.swift */,
+				A20000000000000000000086 /* IncomingChatFiles.swift */,
+				A2000000000000000000007C /* PushArchiveStore.swift */,
+				A20000000000000000000016 /* SentMessageHistoryStore.swift */,
+				A20000000000000000000084 /* MessagePresetCacheStore.swift */,
+				A2000000000000000000004D /* ServerBookmarkStore.swift */,
+			);
+			path = Persistence;
+			sourceTree = "<group>";
+		};
+		B40000000000000000000001 /* SophiaUITests */ = {
+			isa = PBXGroup;
+			children = (
+				B20000000000000000000001 /* SophiaUITests.swift */,
+			);
+			path = SophiaUITests;
+			sourceTree = "<group>";
+		};
+		C40000000000000000000001 /* SophiaShare */ = {
+			isa = PBXGroup;
+			children = (
+				C20000000000000000000001 /* ShareViewController.swift */,
+				C20000000000000000000002 /* Info.plist */,
+				C20000000000000000000004 /* Localizable.xcstrings */,
+				C20000000000000000000005 /* InfoPlist.xcstrings */,
+			);
+			path = SophiaShare;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		A50000000000000000000001 /* Sophia */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A90000000000000000000002 /* Build configuration list for PBXNativeTarget "Sophia" */;
+			buildPhases = (
+				313F711D03ADDF31E1BC4FD3 /* [CP] Check Pods Manifest.lock */,
+				A30000000000000000000002 /* Sources */,
+				A30000000000000000000001 /* Frameworks */,
+				A30000000000000000000003 /* Resources */,
+				C30000000000000000000002 /* Embed App Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				C60000000000000000000001 /* PBXTargetDependency */,
+			);
+			name = Sophia;
+			productName = Sophia;
+			productReference = A2000000000000000000000C /* Sophia.app */;
+			productType = "com.apple.product-type.application";
+		};
+		B50000000000000000000001 /* SophiaUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B90000000000000000000001 /* Build configuration list for PBXNativeTarget "SophiaUITests" */;
+			buildPhases = (
+				B30000000000000000000003 /* Sources */,
+				B30000000000000000000002 /* Frameworks */,
+				B30000000000000000000004 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				B60000000000000000000001 /* PBXTargetDependency */,
+			);
+			name = SophiaUITests;
+			productName = SophiaUITests;
+			productReference = B20000000000000000000002 /* SophiaUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		C50000000000000000000001 /* SophiaShare */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C90000000000000000000001 /* Build configuration list for PBXNativeTarget "SophiaShare" */;
+			buildPhases = (
+				C30000000000000000000003 /* Sources */,
+				C30000000000000000000004 /* Frameworks */,
+				C30000000000000000000005 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = SophiaShare;
+			productName = SophiaShare;
+			productReference = C20000000000000000000003 /* SophiaShare.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		A60000000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2600;
+				LastUpgradeCheck = 2600;
+				TargetAttributes = {
+					A50000000000000000000001 = {
+						CreatedOnToolsVersion = 26.0;
+						SystemCapabilities = {
+							com.apple.ApplicationGroups.iOS = {
+								enabled = 1;
+							};
+							com.apple.Push = {
+								enabled = 1;
+							};
+						};
+					};
+					B50000000000000000000001 = {
+						CreatedOnToolsVersion = 26.0;
+						TestTargetID = A50000000000000000000001;
+					};
+					C50000000000000000000001 = {
+						CreatedOnToolsVersion = 26.0;
+						SystemCapabilities = {
+							com.apple.ApplicationGroups.iOS = {
+								enabled = 1;
+							};
+						};
+					};
+				};
+			};
+			buildConfigurationList = A90000000000000000000001 /* Build configuration list for PBXProject "Sophia" */;
+			compatibilityVersion = "Xcode 15.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				"zh-Hans",
+				Base,
+			);
+			mainGroup = A40000000000000000000001;
+			productRefGroup = A40000000000000000000009 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				A50000000000000000000001 /* Sophia */,
+				C50000000000000000000001 /* SophiaShare */,
+				B50000000000000000000001 /* SophiaUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		C30000000000000000000005 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C10000000000000000000004 /* Localizable.xcstrings in Resources */,
+				C10000000000000000000005 /* InfoPlist.xcstrings in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A30000000000000000000003 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000000000000000000014 /* Assets.xcassets in Resources */,
+				A10000000000000000000037 /* Localizable.xcstrings in Resources */,
+				A10000000000000000000038 /* InfoPlist.xcstrings in Resources */,
+				A10000000000000000000039 /* NotoSansSC-Regular.ttf in Resources */,
+				A1000000000000000000003A /* NotoSansSC-Medium.ttf in Resources */,
+				A1000000000000000000003B /* NotoSansSC-Bold.ttf in Resources */,
+				A100000000000000000000E1 /* Mermaid in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B30000000000000000000004 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		313F711D03ADDF31E1BC4FD3 /* [CP] Check Pods Manifest.lock */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"${PODS_PODFILE_DIR_PATH}/Podfile.lock",
+				"${PODS_ROOT}/Manifest.lock",
+			);
+			name = "[CP] Check Pods Manifest.lock";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(DERIVED_FILE_DIR)/Pods-Sophia-checkManifestLockResult.txt",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "diff \"${PODS_PODFILE_DIR_PATH}/Podfile.lock\" \"${PODS_ROOT}/Manifest.lock\" > /dev/null\nif [ $? != 0 ] ; then\n    # print error to STDERR\n    echo \"error: The sandbox is not in sync with the Podfile.lock. Run 'pod install' or update your CocoaPods installation.\" >&2\n    exit 1\nfi\n# This output is used by Xcode 'outputs' to avoid re-running this script phase.\necho \"SUCCESS\" > \"${SCRIPT_OUTPUT_FILE_0}\"\n";
+			showEnvVarsInLog = 0;
+		};
+/* End PBXShellScriptBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		A30000000000000000000002 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000000000000000000001 /* SophiaApp.swift in Sources */,
+				A10000000000000000000002 /* AppModel.swift in Sources */,
+				A1000000000000000000007B /* PushArchive.swift in Sources */,
+				A10000000000000000000074 /* TaskPush.swift in Sources */,
+				A10000000000000000000003 /* RootView.swift in Sources */,
+				A10000000000000000000004 /* SophiaTheme.swift in Sources */,
+				A10000000000000000000083 /* ConnectionStatusIcon.swift in Sources */,
+				A1000000000000000000007A /* UsageIndicator.swift in Sources */,
+				A10000000000000000000080 /* SystemResourcesCard.swift in Sources */,
+				A10000000000000000000081 /* SophiaCalendarDateField.swift in Sources */,
+				A10000000000000000000071 /* SophiaWebView.swift in Sources */,
+				A10000000000000000000072 /* TerminalView.swift in Sources */,
+				A10000000000000000000005 /* APIModels.swift in Sources */,
+				A10000000000000000000006 /* APIClient.swift in Sources */,
+				A10000000000000000000007 /* KeychainStore.swift in Sources */,
+				A10000000000000000000008 /* ConnectionView.swift in Sources */,
+				A10000000000000000000009 /* JobsView.swift in Sources */,
+				A1000000000000000000000A /* JobDetailView.swift in Sources */,
+				A1000000000000000000000B /* SettingsView.swift in Sources */,
+				A10000000000000000000040 /* AIProviderManagementView.swift in Sources */,
+				A10000000000000000000041 /* AIProviderCatalogSettingsView.swift in Sources */,
+				A10000000000000000000070 /* CodexAccountsSettingsView.swift in Sources */,
+				A10000000000000000000076 /* DataManagementView.swift in Sources */,
+				A10000000000000000000077 /* StorageHistoryCleanupSheet.swift in Sources */,
+				A10000000000000000000078 /* APNSDevicesView.swift in Sources */,
+				A10000000000000000000079 /* PushMessagesView.swift in Sources */,
+				A100000000000000000000E0 /* PushReaderSettings.swift in Sources */,
+				A10000000000000000000042 /* AIProviderEnvSettingsView.swift in Sources */,
+				A1000000000000000000007F /* AIProviderProxySettingsView.swift in Sources */,
+				A10000000000000000000043 /* AIProviderDefaultsSettingsView.swift in Sources */,
+				A10000000000000000000044 /* AIProviderRoleSettingsView.swift in Sources */,
+				A10000000000000000000047 /* MessagePresetSettingsView.swift in Sources */,
+				A10000000000000000000048 /* SkillSettingsView.swift in Sources */,
+				A10000000000000000000049 /* UserConfigSettingsView.swift in Sources */,
+				A1000000000000000000004A /* AgentSettingsView.swift in Sources */,
+				A1000000000000000000000D /* NewConversationView.swift in Sources */,
+				A1000000000000000000000E /* JobChatView.swift in Sources */,
+				A10000000000000000000030 /* ChatMessageViews.swift in Sources */,
+				A10000000000000000000031 /* MarkdownRendering.swift in Sources */,
+				A10000000000000000000032 /* ChatViewModel.swift in Sources */,
+				A10000000000000000000033 /* ChatComposerChips.swift in Sources */,
+				A100000000000000000000D0 /* CodexAccountSwitchSheet.swift in Sources */,
+				A100000000000000000000CF /* GroupChatHomeView.swift in Sources */,
+				A10000000000000000000085 /* ChatVoiceInput.swift in Sources */,
+				A10000000000000000000034 /* ChatImageLoader.swift in Sources */,
+				A10000000000000000000036 /* AppLanguage.swift in Sources */,
+				A10000000000000000000073 /* AIProviderUsageFormat.swift in Sources */,
+				A10000000000000000000035 /* ChatWebView.swift in Sources */,
+				A1000000000000000000003D /* MessageImageViewer.swift in Sources */,
+				A10000000000000000000010 /* ChatAttachmentSupport.swift in Sources */,
+				A1000000000000000000004B /* ImageAttachmentEditor.swift in Sources */,
+				A1000000000000000000000F /* GraphRunView.swift in Sources */,
+				A10000000000000000000013 /* GraphWorkflowLaunchView.swift in Sources */,
+				A10000000000000000000045 /* DirectoryPathPickerView.swift in Sources */,
+				A10000000000000000000046 /* AgentFilesView.swift in Sources */,
+				A1000000000000000000004C /* AgentFileEditorView.swift in Sources */,
+				A10000000000000000000016 /* ScheduledTasksView.swift in Sources */,
+				A10000000000000000000011 /* DashboardCacheStore.swift in Sources */,
+				A10000000000000000000086 /* IncomingChatFiles.swift in Sources */,
+				A1000000000000000000007C /* PushArchiveStore.swift in Sources */,
+				A10000000000000000000012 /* StatsView.swift in Sources */,
+				A10000000000000000000082 /* StatsUsageOverview.swift in Sources */,
+				A10000000000000000000015 /* SentMessageHistoryStore.swift in Sources */,
+				A10000000000000000000084 /* MessagePresetCacheStore.swift in Sources */,
+				A1000000000000000000004D /* ServerBookmarkStore.swift in Sources */,
+				A1000000000000000000004E /* ServerSwitcherSheet.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B30000000000000000000003 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B10000000000000000000001 /* SophiaUITests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C30000000000000000000003 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C10000000000000000000001 /* ShareViewController.swift in Sources */,
+				C10000000000000000000002 /* IncomingChatFiles.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		C60000000000000000000001 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = C50000000000000000000001 /* SophiaShare */;
+			targetProxy = C30000000000000000000001 /* PBXContainerItemProxy */;
+		};
+		B60000000000000000000001 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A50000000000000000000001 /* Sophia */;
+			targetProxy = B30000000000000000000001 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		A70000000000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				MARKETING_VERSION = 0.1.0;
+				ONLY_ACTIVE_ARCH = YES;
+				QUARTET_SHARE_APP_GROUP = group.fun.fanlv.quartet.ios;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		A70000000000000000000002 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				MARKETING_VERSION = 0.1.0;
+				QUARTET_SHARE_APP_GROUP = group.fun.fanlv.quartet.ios;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+			};
+			name = Release;
+		};
+		A80000000000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = B72FD5EE42809703BD20FFAF /* Pods-Sophia.debug.xcconfig */;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CODE_SIGN_ENTITLEMENTS = "$(QUARTET_APNS_ENTITLEMENTS:default=Sophia/SophiaShare.entitlements)";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_ASSET_PATHS = "";
+				DEVELOPMENT_TEAM = 9BQ563P4RA;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Sophia/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Sophia;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = fun.fanlv.quartet.ios;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				"QUARTET_APNS_ENTITLEMENTS[sdk=iphoneos*]" = Sophia/SophiaPush.entitlements;
+				"QUARTET_APNS_ENVIRONMENT[sdk=iphoneos*]" = development;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		A80000000000000000000002 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 1778C73C5757B965ED76A5DB /* Pods-Sophia.release.xcconfig */;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CODE_SIGN_ENTITLEMENTS = "$(QUARTET_APNS_ENTITLEMENTS:default=Sophia/SophiaShare.entitlements)";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 9BQ563P4RA;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Sophia/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Sophia;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = fun.fanlv.quartet.ios;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				"QUARTET_APNS_ENTITLEMENTS[sdk=iphoneos*]" = Sophia/SophiaPush.entitlements;
+				"QUARTET_APNS_ENVIRONMENT[sdk=iphoneos*]" = production;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		B80000000000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 9BQ563P4RA;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = fun.fanlv.quartet.ios.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = Sophia;
+			};
+			name = Debug;
+		};
+		B80000000000000000000002 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 9BQ563P4RA;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = fun.fanlv.quartet.ios.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = Sophia;
+			};
+			name = Release;
+		};
+		C80000000000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Sophia/SophiaShare.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 9BQ563P4RA;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = SophiaShare/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = fun.fanlv.quartet.ios.share;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		C80000000000000000000002 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Sophia/SophiaShare.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 9BQ563P4RA;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = SophiaShare/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = fun.fanlv.quartet.ios.share;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		A90000000000000000000001 /* Build configuration list for PBXProject "Sophia" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A70000000000000000000001 /* Debug */,
+				A70000000000000000000002 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A90000000000000000000002 /* Build configuration list for PBXNativeTarget "Sophia" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A80000000000000000000001 /* Debug */,
+				A80000000000000000000002 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B90000000000000000000001 /* Build configuration list for PBXNativeTarget "SophiaUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B80000000000000000000001 /* Debug */,
+				B80000000000000000000002 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		C90000000000000000000001 /* Build configuration list for PBXNativeTarget "SophiaShare" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C80000000000000000000001 /* Debug */,
+				C80000000000000000000002 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = A60000000000000000000001 /* Project object */;
+}

@@ -122,7 +122,7 @@ export function SkillSettings({ agentId }: { agentId?: string }) {
   const [updateOutput, setUpdateOutput] = useState<string | null>(null);
   const [updating, setUpdating] = useState(false);
 
-  // Current project quartet-cli + bundled skills installation state
+  // Current project sophia-cli + bundled skills installation state
   const [projectInstalling, setProjectInstalling] = useState(false);
   const [projectInstallOutput, setProjectInstallOutput] = useState<{
     type: 'success' | 'error';

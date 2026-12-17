@@ -9,12 +9,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fanlv/quartet/backend/services/agent"
-	jobsvc "github.com/fanlv/quartet/backend/services/job"
-	"github.com/fanlv/quartet/backend/services/usagestats"
-	"github.com/fanlv/quartet/backend/types/agui"
-	"github.com/fanlv/quartet/backend/types/chatmessage"
-	"github.com/fanlv/quartet/backend/types/model"
+	"github.com/fanlv/sophia/backend/services/agent"
+	jobsvc "github.com/fanlv/sophia/backend/services/job"
+	"github.com/fanlv/sophia/backend/services/usagestats"
+	"github.com/fanlv/sophia/backend/types/agui"
+	"github.com/fanlv/sophia/backend/types/chatmessage"
+	"github.com/fanlv/sophia/backend/types/model"
 )
 
 type stubGraphRunner struct{ stubSnapshotSource }
@@ -183,7 +183,7 @@ func TestStartRunCleansArtifactsWhenExplicitJobBindFails(t *testing.T) {
 	if !errors.Is(err, bindErr) {
 		t.Fatalf("StartRun err = %v, want bind error", err)
 	}
-	if _, statErr := os.Stat(filepath.Join(root, "quartet", "data", "jobs", "job-explicit", "graph_run")); !errors.Is(statErr, os.ErrNotExist) {
+	if _, statErr := os.Stat(filepath.Join(root, "sophia", "data", "jobs", "job-explicit", "graph_run")); !errors.Is(statErr, os.ErrNotExist) {
 		t.Fatalf("graph_run dir stat err = %v, want not exist", statErr)
 	}
 }
@@ -240,7 +240,7 @@ func TestStartRunLinearShellCompletes(t *testing.T) {
 	if !waitSinkStatus(sink.updates, run.ID, model.JobStatusCompleted) {
 		t.Fatalf("job sink did not see completed update for %s", run.ID)
 	}
-	if _, err := os.Stat(filepath.Join(root, "quartet", "data", "jobs", run.JobID, "graph_run", "run.json")); err != nil {
+	if _, err := os.Stat(filepath.Join(root, "sophia", "data", "jobs", run.JobID, "graph_run", "run.json")); err != nil {
 		t.Fatalf("run.json not persisted: %v", err)
 	}
 }

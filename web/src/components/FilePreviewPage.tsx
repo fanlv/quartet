@@ -1070,7 +1070,7 @@ export function FilePreviewPage() {
         </>
       )}
       {!isPublic && (
-        <a className={fileActionClass + (markdownReady ? '' : ' file-preview-return')} href={buildReturnUrl()} {...fileActionLabel('returnToQuartet', 'back')} />
+        <a className={fileActionClass + (markdownReady ? '' : ' file-preview-return')} href={buildReturnUrl()} {...fileActionLabel('returnToSophia', 'back')} />
       )}
     </>
   );

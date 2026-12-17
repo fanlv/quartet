@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/fanlv/quartet/backend/pkg/logger"
+	"github.com/fanlv/sophia/backend/pkg/logger"
 )
 
 // Recorder writes accumulated step snapshots into the store.

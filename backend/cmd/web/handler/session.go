@@ -12,12 +12,12 @@ import (
 	"strings"
 
 	"github.com/cloudwego/hertz/pkg/app"
-	"github.com/fanlv/quartet/backend/pkg/httputil"
-	"github.com/fanlv/quartet/backend/pkg/tokenizer"
-	"github.com/fanlv/quartet/backend/repository"
-	"github.com/fanlv/quartet/backend/types/chatmessage"
-	"github.com/fanlv/quartet/backend/types/model"
-	"github.com/fanlv/quartet/backend/types/msgextra"
+	"github.com/fanlv/sophia/backend/pkg/httputil"
+	"github.com/fanlv/sophia/backend/pkg/tokenizer"
+	"github.com/fanlv/sophia/backend/repository"
+	"github.com/fanlv/sophia/backend/types/chatmessage"
+	"github.com/fanlv/sophia/backend/types/model"
+	"github.com/fanlv/sophia/backend/types/msgextra"
 )
 
 const (
@@ -415,7 +415,7 @@ func stripAttachmentPromptPrefix(content string, attachments []model.FileAttachm
 }
 
 // extractHistoryLocalImageURLs reconstructs imageUrls from the leading markdown
-// image lines Quartet prepends to persisted user messages. Parsing whole prefix
+// image lines Sophia prepends to persisted user messages. Parsing whole prefix
 // lines (instead of stopping at the first ')') preserves valid POSIX paths that
 // contain parentheses and avoids stripping user-authored inline markdown later
 // in the message. Remote / placeholder / relative tags remain visible text.

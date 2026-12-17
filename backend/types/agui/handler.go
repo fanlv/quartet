@@ -2,7 +2,7 @@ package agui
 
 type TokenUsageHandler interface {
 	// OnTokenUsage reports the current context-window occupancy. estimated is
-	// false when the AI Provider CLI supplied the value and true when Quartet's local
+	// false when the AI Provider CLI supplied the value and true when Sophia's local
 	// tokenizer produced the fallback.
 	OnTokenUsage(totalTokens int, estimated bool) error
 }

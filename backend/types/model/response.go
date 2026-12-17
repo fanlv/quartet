@@ -1,6 +1,6 @@
 package model
 
-import "github.com/fanlv/quartet/backend/types/chatmessage"
+import "github.com/fanlv/sophia/backend/types/chatmessage"
 
 type HistoryMessage struct {
 	ID               string           `json:"id"`
@@ -304,12 +304,14 @@ type ListJobsResponse struct {
 }
 
 type RunningChatSession struct {
-	JobID     string           `json:"jobId"`
-	AgentID   string           `json:"agentId"`
-	SessionID string           `json:"sessionId"`
-	Title     string           `json:"title"`
-	Agent     JobAgentIdentity `json:"agent"`
-	StartedAt int64            `json:"startedAt"`
+	JobID      string           `json:"jobId"`
+	AgentID    string           `json:"agentId"`
+	Mode       JobMode          `json:"mode"`
+	SessionID  string           `json:"sessionId"`
+	ScheduleID string           `json:"scheduleId,omitempty"`
+	Title      string           `json:"title"`
+	Agent      JobAgentIdentity `json:"agent"`
+	StartedAt  int64            `json:"startedAt"`
 }
 
 // DailyStatsEntry is the per-day total exposed alongside the job list.

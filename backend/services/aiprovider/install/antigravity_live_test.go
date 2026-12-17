@@ -18,8 +18,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fanlv/quartet/backend/pkg/executil"
-	"github.com/fanlv/quartet/backend/pkg/json"
+	"github.com/fanlv/sophia/backend/pkg/executil"
+	"github.com/fanlv/sophia/backend/pkg/json"
 )
 
 // TestLiveOfficialAgyAndAntigravityACP downloads the official agy CLI release

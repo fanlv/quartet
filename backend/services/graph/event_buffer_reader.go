@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/fanlv/quartet/backend/types/model"
+	"github.com/fanlv/sophia/backend/types/model"
 )
 
 // GraphEventReader is the SSE handler's view of a buffer subscription. It is

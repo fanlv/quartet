@@ -19,7 +19,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fanlv/quartet/backend/pkg/executil"
+	"github.com/fanlv/sophia/backend/pkg/executil"
 )
 
 const (
@@ -106,7 +106,7 @@ func requestRelease(ctx context.Context, client *http.Client, address string) (*
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("User-Agent", "Quartet")
+	req.Header.Set("User-Agent", "Sophia")
 	req.Header.Set("Cache-Control", "no-cache")
 	resp, err := client.Do(req)
 	if err != nil {

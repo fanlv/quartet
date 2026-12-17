@@ -1,4 +1,4 @@
-// Package chatmessage defines the records stored in Quartet's chat history.
+// Package chatmessage defines the records stored in Sophia's chat history.
 package chatmessage
 
 import "encoding/json"

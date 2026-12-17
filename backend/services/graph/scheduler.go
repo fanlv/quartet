@@ -9,9 +9,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/fanlv/quartet/backend/pkg/logger"
-	"github.com/fanlv/quartet/backend/pkg/shellhook"
-	"github.com/fanlv/quartet/backend/types/model"
+	"github.com/fanlv/sophia/backend/pkg/logger"
+	"github.com/fanlv/sophia/backend/pkg/shellhook"
+	"github.com/fanlv/sophia/backend/types/model"
 )
 
 // DAG ready-queue scheduler (§2 执行引擎：就绪队列调度器) with loop-subgraph
@@ -710,14 +710,14 @@ func (sc *scheduler) fireHook(ctx context.Context, node model.GraphNode, key mod
 		Vars:     cloneStringMap(visible),
 		Disabled: cloneStringSet(sc.disabled),
 		Context: map[string]string{
-			"QUARTET_HOOK_SOURCE":    source,
-			"QUARTET_JOB_TITLE":      title,
-			"QUARTET_JOB_ID":         sc.run.JobID,
-			"QUARTET_RUN_ID":         sc.run.ID,
-			"QUARTET_NODE_ID":        node.ID,
-			"QUARTET_NODE_TITLE":     node.Title,
-			"QUARTET_NODE_TYPE":      string(node.Type),
-			"QUARTET_LAST_ASSISTANT": output,
+			"SOPHIA_HOOK_SOURCE":    source,
+			"SOPHIA_JOB_TITLE":      title,
+			"SOPHIA_JOB_ID":         sc.run.JobID,
+			"SOPHIA_RUN_ID":         sc.run.ID,
+			"SOPHIA_NODE_ID":        node.ID,
+			"SOPHIA_NODE_TITLE":     node.Title,
+			"SOPHIA_NODE_TYPE":      string(node.Type),
+			"SOPHIA_LAST_ASSISTANT": output,
 		},
 		LogFields: fmt.Sprintf("source=%s runId=%s nodeId=%s nodeType=%s", source, sc.run.ID, node.ID, node.Type),
 	}

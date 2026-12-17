@@ -7,10 +7,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/fanlv/quartet/backend/pkg/logger"
-	"github.com/fanlv/quartet/backend/pkg/messaging"
-	"github.com/fanlv/quartet/backend/pkg/messaging/wechat/ilink"
-	"github.com/fanlv/quartet/backend/pkg/safe"
+	"github.com/fanlv/sophia/backend/pkg/logger"
+	"github.com/fanlv/sophia/backend/pkg/messaging"
+	"github.com/fanlv/sophia/backend/pkg/messaging/wechat/ilink"
+	"github.com/fanlv/sophia/backend/pkg/safe"
 )
 
 const (

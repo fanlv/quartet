@@ -11,8 +11,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/fanlv/quartet/backend/types/model"
-	typepath "github.com/fanlv/quartet/backend/types/path"
+	"github.com/fanlv/sophia/backend/types/model"
+	typepath "github.com/fanlv/sophia/backend/types/path"
 )
 
 const (
@@ -42,26 +42,26 @@ type location struct {
 
 func managedLocations() []location {
 	return []location{
-		{CacheID, typepath.QuartetCacheDir},
-		{"configuration", typepath.QuartetConfigDir},
+		{CacheID, typepath.SophiaCacheDir},
+		{"configuration", typepath.SophiaConfigDir},
 		{TasksID, func() (string, error) { return typepath.LocalJobsDir(), nil }},
 		{UploadsID, typepath.UploadsDir},
 		{PushMessagesID, typepath.PushMessagesDir},
 		{"im", func() (string, error) { return filepath.Dir(typepath.IMJobMappingDir()), nil }},
 		{"wechat", func() (string, error) { return filepath.Dir(typepath.WeChatAccountsDir()), nil }},
 		{"user-input", func() (string, error) { return typepath.UserInputDir(), nil }},
-		{"data", typepath.QuartetDataDir},
+		{"data", typepath.SophiaDataDir},
 		{"usage", typepath.UsageStatsDir},
-		{"state", typepath.QuartetStateDir},
+		{"state", typepath.SophiaStateDir},
 		{"secrets", func() (string, error) {
-			root, err := typepath.QuartetRuntimeDir()
+			root, err := typepath.SophiaRuntimeDir()
 			return filepath.Join(root, "secrets"), err
 		}},
-		{"temporary", typepath.QuartetTmpDir},
+		{"temporary", typepath.SophiaTmpDir},
 	}
 }
 
-// scanInventory keeps dependency sizes separate from Quartet's total because
+// scanInventory keeps dependency sizes separate from Sophia's total because
 // dependency directories can overlap the managed locations.
 func scanInventory(ctx context.Context, memory string, dependencies []model.StorageItem) model.StorageInventory {
 	locations := managedLocations()

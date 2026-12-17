@@ -19,7 +19,7 @@ import {
   installE2EAuthCookie,
 } from '../fixtures/e2e-environment'
 
-// These tests exercise Quartet's regular APIs with jobs in an isolated backend.
+// These tests exercise Sophia's regular APIs with jobs in an isolated backend.
 // Chat streaming uses an installed ACP AI Provider discovered by that backend.
 
 const MODEL_ID = e2eModelID
@@ -985,7 +985,7 @@ test('startup load reconciles interrupted running jobs and persists the repair',
 
   const { localMemory } = await getE2ERunInfo()
   const raw = await fs.readFile(
-    path.join(localMemory, 'quartet', 'data', 'jobs', e2eInterruptedRunningJobID, '.meta', 'job.json'),
+    path.join(localMemory, 'sophia', 'data', 'jobs', e2eInterruptedRunningJobID, '.meta', 'job.json'),
     'utf8',
   )
   const persisted = JSON.parse(raw)
@@ -1207,7 +1207,7 @@ test('home job history delete requires confirmation and persists removal', async
 
   const { localMemory } = await getE2ERunInfo()
   await expect.poll(async () => {
-    return await pathExists(path.join(localMemory, 'quartet', 'data', 'jobs', remove.jobId))
+    return await pathExists(path.join(localMemory, 'sophia', 'data', 'jobs', remove.jobId))
   }).toBe(false)
 })
 

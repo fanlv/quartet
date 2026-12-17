@@ -186,7 +186,7 @@ func (s InstallSpec) StepDisplays(platform Platform) []string {
 }
 
 // UninstallStepDisplays returns the current platform's uninstall commands so
-// the destructive confirmation can show exactly what Quartet will execute.
+// the destructive confirmation can show exactly what Sophia will execute.
 func (s InstallSpec) UninstallStepDisplays(platform Platform) []string {
 	steps := s.StepsForUninstall(platform)
 	displays := make([]string, 0, len(steps))

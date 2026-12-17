@@ -1,4 +1,4 @@
-# Quartet
+# Sophia
 
 <p align="center">
   <strong>A local-first AI Provider workbench for chat, visual workflows, and scheduled automation.</strong>
@@ -8,13 +8,13 @@
   English | <a href="./README.zh-CN.md">简体中文</a>
 </p>
 
-Quartet brings locally installed AI coding tools into a browser interface.
+Sophia brings locally installed AI coding tools into a browser interface.
 It connects to these AI providers through the
 [Agent Client Protocol (ACP)](https://agentclientprotocol.com/). Use the same
 interface for interactive conversations, repeatable multi-provider workflows,
 live execution, and locally stored history.
 
-Quartet is designed for a trusted shared instance running on a personal computer
+Sophia is designed for a trusted shared instance running on a personal computer
 or another controlled environment. Multiple login accounts share the same Agents
 and data while roles control available capabilities. It is under active
 development, and its APIs and stored data formats may change before a stable
@@ -53,7 +53,7 @@ release.
 - **Native iOS client** - Sophia, the SwiftUI app in `ios/`, talks to the same
   backend over your LAN for conversations, attachments, graph runs, scheduled
   tasks, and usage statistics.
-- **AI Provider-operated automation** - ships `quartet-cli` plus workflow, schedule,
+- **AI Provider-operated automation** - ships `sophia-cli` plus workflow, schedule,
   and WeChat skills, so compatible coding AI Providers can manage automation without
   modifying workflows authored by the user.
 
@@ -61,23 +61,23 @@ release.
 
 ### Group chat and Agents
 
-![Quartet home with the task list open](./docs/images/home.png)
+![Sophia home with the task list open](./docs/images/home.png)
 
 ### AI Provider conversation
 
-![Quartet AI Provider conversation with streamed tool activity](./docs/images/chat.png)
+![Sophia AI Provider conversation with streamed tool activity](./docs/images/chat.png)
 
 ### Visual workflow editor
 
-![Quartet visual graph workflow editor](./docs/images/workflow.png)
+![Sophia visual graph workflow editor](./docs/images/workflow.png)
 
 ### Usage statistics
 
-![Quartet usage statistics](./docs/images/usegae.png)
+![Sophia usage statistics](./docs/images/usegae.png)
 
 ### Settings
 
-![Quartet settings](./docs/images/setttings.png)
+![Sophia settings](./docs/images/setttings.png)
 
 ### iOS client (Sophia)
 
@@ -124,7 +124,7 @@ that Agent's root. Schedules can specify their own execution environment.
 
 Variables carry structured results between nodes. Prompt and Shell nodes can
 publish named outputs for downstream prompts, conditions, and scripts. Before a
-workflow is saved or run, Quartet validates its topology, conditions, variable
+workflow is saved or run, Sophia validates its topology, conditions, variable
 references, parallel writes, and unsafe concurrent session reuse, and reports
 all detected problems together.
 
@@ -162,8 +162,8 @@ that open sessions and adjust the `Code`, `Doc`, `MultiWorker`, `AIProviderCheck
 `Notice` variables. These commands validate the config and add it to the CLI-managed library.
 
 ```bash
-quartet-cli workflow validate --config-file docs/demo/review-demo.json
-quartet-cli workflow create --name "Code Review" \
+sophia-cli workflow validate --config-file docs/demo/review-demo.json
+sophia-cli workflow create --name "Code Review" \
   --description "Iterative multi-provider review, verification, and repair" \
   --config-file docs/demo/review-demo.json
 ```
@@ -182,7 +182,7 @@ the target. A changed workflow version needs local approval before it can run.
 
 Execution history includes statuses, Job links, missed triggers, and full
 errors. You can still open the history after deleting the timer. You can also
-manage timers and inspect their history with `quartet-cli schedule`.
+manage timers and inspect their history with `sophia-cli schedule`.
 
 The backend must be running for automatic triggers. `make web-watch` can
 monitor the service and restart it when the port goes down.
@@ -198,10 +198,10 @@ apps, public share readers, and internal subscribers do not count as viewers. A
 skipped notification is not queued for later; a later turn ending with no live
 viewer runs the hook normally.
 
-The script receives `QUARTET_*` context variables including the trigger source,
+The script receives `SOPHIA_*` context variables including the trigger source,
 Job and session identifiers, run outcome, error text, latest assistant text,
 and viewer state. It runs from the Job workdir, while its temporary script file
-is created under `$LOCAL_MEMORY/var/quartet/tmp/shell/` (or the operating
+is created under `$LOCAL_MEMORY/var/sophia/tmp/shell/` (or the operating
 system temp directory if `LOCAL_MEMORY` cannot be resolved). Hook output is
 diagnostic only, and hook failure never changes the task result.
 
@@ -213,8 +213,8 @@ app never reaches the host filesystem directly. Every capability goes through
 the same authenticated HTTP and SSE APIs the web UI uses, so both clients see one
 shared set of Agents, jobs, and sessions.
 
-- **Connect and sign in** - point the app at one Quartet address and log in with
-  a Quartet username and password. Health and session checks run before the
+- **Connect and sign in** - point the app at one Sophia address and log in with
+  a Sophia username and password. Health and session checks run before the
   dashboard opens, a plaintext `http://` endpoint requires explicit
   confirmation, the password is never stored on the device, and role
   permissions decide which actions appear.
@@ -267,18 +267,18 @@ make test-ios      # build the Simulator target without signing
 make e2e-ios       # run the native XCUITest end-to-end suite in Simulator
 ```
 
-Open `ios/Quartet.xcworkspace` rather than `ios/Quartet.xcodeproj`, select a
+Open `ios/Sophia.xcworkspace` rather than `ios/Sophia.xcodeproj`, select a
 signing team, and run. [`ios/README.md`](./ios/README.md) documents the current
 scope and verification boundaries in more detail.
 
 ## AI Provider Support
 
-Quartet's built-in catalog currently supports the following ACP CLIs. The AI Provider
+Sophia's built-in catalog currently supports the following ACP CLIs. The AI Provider
 management page can install, upgrade, uninstall, and validate entries whose
 catalog definitions provide those operations; custom ACP launch definitions can
 be added alongside them.
 
-| AI Provider | Required CLI | ACP command used by Quartet | ACP setup |
+| AI Provider | Required CLI | ACP command used by Sophia | ACP setup |
 |---|---|---|---|
 | TraeCLI | `traex` | `traex acp serve` | Provided by the CLI |
 | Grok | `grok` | `grok --no-auto-update agent stdio` | Provided by the CLI |
@@ -322,21 +322,21 @@ environments.
 git clone https://github.com/fanlv/sophia.git
 cd sophia
 
-export LOCAL_MEMORY="$HOME/.quartet-memory"
+export LOCAL_MEMORY="$HOME/.sophia-memory"
 mkdir -p "$LOCAL_MEMORY"
 ```
 
-`LOCAL_MEMORY` must be an absolute path. Quartet uses it as the root for its
+`LOCAL_MEMORY` must be an absolute path. Sophia uses it as the root for its
 persistent configuration, jobs, sessions, workflows, schedules, uploads, and
 usage statistics.
 
-### 2. Build and start Quartet
+### 2. Build and start Sophia
 
 ```bash
 make web
 ```
 
-On a normal source checkout, Quartet serves the built UI and API from a single
+On a normal source checkout, Sophia serves the built UI and API from a single
 backend process at:
 
 ```text
@@ -349,7 +349,7 @@ process, and writes logs to `/tmp/quartet-backend.log`.
 ### 3. Open the UI
 
 On first launch, create the administrator account; later visits require a
-Quartet login. Create or select an Agent, choose an available AI Provider and
+Sophia login. Create or select an Agent, choose an available AI Provider and
 model, then send a message. AI Provider installation, environment variables, favorite
 models, defaults, and role-specific AI Providers are managed under
 **Settings > AI Providers**.
@@ -360,9 +360,9 @@ The easiest setup path is **Settings > AI Providers > Install & Upgrade**, which
 the exact catalog-defined commands before running them and retains complete
 results. You can also install and authenticate an external AI Provider manually; in
 that case, ensure its CLI and ACP adapter are available on the same `PATH` used
-to start Quartet, then restart the backend.
+to start Sophia, then restart the backend.
 
-Claude Code and Codex do not expose the ACP commands used by Quartet through
+Claude Code and Codex do not expose the ACP commands used by Sophia through
 their main CLI packages alone. After installing the `claude` or `codex` CLI,
 install the corresponding ACP adapter separately:
 
@@ -371,7 +371,7 @@ npm install -g @agentclientprotocol/claude-agent-acp
 npm install -g @agentclientprotocol/codex-acp
 ```
 
-Quartet requires both `claude` and `claude-agent-acp` for Claude Code, and both
+Sophia requires both `claude` and `claude-agent-acp` for Claude Code, and both
 `codex` and `codex-acp` for Codex, to resolve from the backend's `PATH`.
 
 ## Service Commands
@@ -382,15 +382,15 @@ Quartet requires both `claude` and `claude-agent-acp` for Claude Code, and both
 | `make web` | Build the UI and backend, then start or restart the detached web service |
 | `make web-status` | Show backend and watchdog status |
 | `make web-logs` | Follow `/tmp/quartet-backend.log` |
-| `make web-stop` | Stop the watchdog, backend, and orphaned `quartet-web` processes |
+| `make web-stop` | Stop the watchdog, backend, and orphaned `sophia-web` processes |
 | `make backend-stop` | Stop only the backend and leave the watchdog running |
 | `make web-watch` | Start a detached watchdog that revives the backend if its port goes down |
 | `make web-watch-stop` | Stop the watchdog without stopping the backend |
 | `make web-watch-logs` | Follow `/tmp/quartet-watchdog.log` |
 | `make build-frontend` | Rebuild the SPA into `static/` without restarting the backend |
-| `make build-web` | Build `bin/quartet-web` without restarting the service |
-| `make build-cli` | Build `bin/quartet-cli` |
-| `make install-project-tools` | Install `quartet-cli` and all project skills |
+| `make build-web` | Build `bin/sophia-web` without restarting the service |
+| `make build-cli` | Build `bin/sophia-cli` |
+| `make install-project-tools` | Install `sophia-cli` and all project skills |
 | `make test-go` | Run all Go tests |
 | `make test-web` | Run frontend component tests |
 | `make lint-web` | Run frontend ESLint checks |
@@ -404,60 +404,66 @@ Quartet requires both `claude` and `claude-agent-acp` for Claude Code, and both
 
 | Variable | Required | Description |
 |---|---:|---|
-| `LOCAL_MEMORY` | Yes | Absolute path used for Quartet's persistent data and runtime state |
-| `QUARTET_LISTEN_ADDR` | No | Overrides the default listen address |
-| `QUARTET_CORS_ORIGINS` | No | Comma-separated cross-origin allowlist; unset means same-origin only |
-| `QUARTET_TRUSTED_PROXIES` | No | Comma-separated reverse-proxy IPs/CIDRs trusted to supply client-IP headers; defaults to loopback only; use `none` to disable |
-| `QUARTET_LOG_LEVEL` | No | Initial log level: `debug`, `info`, `warn`, or `error` |
-| `QUARTET_LOG_HTTP_BODY` | No | Log HTTP request and response bodies; disabled by default and may expose secrets |
-| `QUARTET_STATIC_DIR` | No | Built frontend directory; defaults to `static` |
-| `QUARTET_CERTS_DIR` | No | Directory containing `cert.pem` and `key.pem`. Defaults to `$LOCAL_MEMORY/apps/fanlv.fun/` |
-| `QUARTET_ENABLE_HTTPS` | No | Set to `1`, `true`, or `yes` to enable HTTPS when both TLS files exist |
-| `QUARTET_MAX_ACP_AI_PROVIDERS` | No | Maximum number of cached ACP AI Provider instances |
-| `QUARTET_ACP_PROBE_CONCURRENCY` | No | Maximum concurrent ACP capability probes |
-| `QUARTET_MESSAGES_CACHE_BYTES` | No | In-memory message-history cache budget; `0` disables it |
-| `QUARTET_BASE_URL` | No | Backend URL for `quartet-cli`. Defaults to automatic loopback discovery on HTTPS 443, then HTTP 8090 |
+| `LOCAL_MEMORY` | Yes | Absolute path used for Sophia's persistent data and runtime state |
+| `SOPHIA_LISTEN_ADDR` | No | Overrides the default listen address |
+| `SOPHIA_CORS_ORIGINS` | No | Comma-separated cross-origin allowlist; unset means same-origin only |
+| `SOPHIA_TRUSTED_PROXIES` | No | Comma-separated reverse-proxy IPs/CIDRs trusted to supply client-IP headers; defaults to loopback only; use `none` to disable |
+| `SOPHIA_LOG_LEVEL` | No | Initial log level: `debug`, `info`, `warn`, or `error` |
+| `SOPHIA_LOG_HTTP_BODY` | No | Log HTTP request and response bodies; disabled by default and may expose secrets |
+| `SOPHIA_STATIC_DIR` | No | Built frontend directory; defaults to `static` |
+| `SOPHIA_CERTS_DIR` | No | Directory containing `cert.pem` and `key.pem`. Defaults to `$LOCAL_MEMORY/apps/fanlv.fun/` |
+| `SOPHIA_ENABLE_HTTPS` | No | Set to `1`, `true`, or `yes` to enable HTTPS when both TLS files exist |
+| `SOPHIA_MAX_ACP_AI_PROVIDERS` | No | Maximum number of cached ACP AI Provider instances |
+| `SOPHIA_ACP_PROBE_CONCURRENCY` | No | Maximum concurrent ACP capability probes |
+| `SOPHIA_MESSAGES_CACHE_BYTES` | No | In-memory message-history cache budget; `0` disables it |
+| `SOPHIA_BASE_URL` | No | Backend URL for `sophia-cli`. Defaults to automatic loopback discovery on HTTPS 443, then HTTP 8090 |
+
+Existing installations continue to use `$LOCAL_MEMORY/quartet/` and
+`$LOCAL_MEMORY/var/quartet/` where present. New installations use `sophia/` and
+`var/sophia/`. The `SOPHIA_*` environment variables take precedence over their
+legacy `QUARTET_*` counterparts. Tool installation also provides the
+`quartet-cli` command for existing scripts.
 
 `make web` defaults to HTTP on `0.0.0.0:8090`. With `cert.pem` and `key.pem` in
-the certificate directory, `QUARTET_ENABLE_HTTPS=1 make web` starts a single
-HTTPS listener on `0.0.0.0:443`. If either file is missing, Quartet uses HTTP.
+the certificate directory, `SOPHIA_ENABLE_HTTPS=1 make web` starts a single
+HTTPS listener on `0.0.0.0:443`. If either file is missing, Sophia uses HTTP.
 A certificate load error in HTTPS mode stops startup.
 
-`QUARTET_LISTEN_ADDR` overrides the listen address for either protocol. Use the
+`SOPHIA_LISTEN_ADDR` overrides the listen address for either protocol. Use the
 same HTTPS and certificate settings for `make web-status`, `make web-stop`, and
 `make web-watch`. On macOS, `make autostart-install` saves these settings for
 future starts.
 
-When `QUARTET_BASE_URL` is unset, the CLI checks for a Quartet backend at
+When `SOPHIA_BASE_URL` is unset, the CLI checks for a Sophia backend at
 `https://127.0.0.1:443` and falls back to `http://127.0.0.1:8090`.
 Automatic loopback HTTPS skips certificate verification. An explicitly configured
 HTTPS URL uses normal certificate verification. CLI sessions are saved per backend URL.
 
-Quartet always protects private APIs with user login sessions. On first start,
+Sophia always protects private APIs with user login sessions. On first start,
 use the Web setup page to create the first administrator. Administrators can
-then create users and assign roles. Web, iOS, and `quartet-cli` all authenticate
+then create users and assign roles. Web, iOS, and `sophia-cli` all authenticate
 with cookies; there is no shared API token. See the
 [permissions and access-control documentation](docs/arch/permissions/README.md)
 for the complete boundary.
 
 ## Data and Privacy
 
-Quartet's own state is file-based and local:
+Sophia's own state is file-based and local:
 
 ```text
 $LOCAL_MEMORY/
-├── quartet/
+├── sophia/
 │   ├── config/       # auth, Agents, prompts, workflows, schedules, and message presets
 │   ├── data/         # settings, AI Provider catalog, jobs, uploads, IM, and shares
 │   └── usage-stats/  # month-sharded usage statistics
-└── var/quartet/
+└── var/sophia/
     ├── state/        # local Agent directories, session state, and timer history
     ├── cache/        # reconstructable caches
     └── tmp/          # process-owned temporary files; hooks use tmp/shell/
 ```
 
 Writes to important records are atomic. Backing up `LOCAL_MEMORY` backs up the
-complete state of the Quartet instance. Login accounts share its Agents and
+complete state of the Sophia instance. Login accounts share its Agents and
 business data; roles control capabilities rather than providing data isolation.
 
 Messages and files are still sent to whichever AI Provider and model provider you
@@ -470,7 +476,7 @@ its local CLI.
 flowchart LR
     UI["React + Vite web app"]
     IOS["SwiftUI iOS app"]
-    CLI["quartet-cli + project skills"]
+    CLI["sophia-cli + project skills"]
     API["Go + Hertz backend"]
     ACP["ACP AI Provider processes"]
     DATA["Local file storage"]
@@ -497,44 +503,44 @@ The root `go.mod` covers the backend, the CLI, and the iOS Go contract tests.
 | `backend/pkg` | ACP, messaging, file storage, logging, and common infrastructure |
 | `backend/types/model` | Shared request, response, and domain models |
 | `backend/types/path` | Canonical paths for configuration, business data, and runtime state |
-| `cmd/quartet-cli` | Authenticated workflow, schedule, Agent, job, AI Provider, and WeChat CLI |
+| `cmd/sophia-cli` | Authenticated workflow, schedule, Agent, job, AI Provider, and WeChat CLI |
 | `web` | React frontend |
 | `ios` | Native SwiftUI client (Sophia) for personal LAN use |
-| `skill` | Workflow, schedule, and WeChat skills driven by `quartet-cli` |
+| `skill` | Workflow, schedule, and WeChat skills driven by `sophia-cli` |
 
 ## CLI and Project Skills
 
-Install `quartet-cli` and all three project skills for supported AI coding tools.
+Install `sophia-cli` and all three project skills for supported AI coding tools.
 
 ```bash
 make install-project-tools
 ```
 
-The command installs `quartet-cli` to `~/.local/bin` by default and registers:
+The command installs `sophia-cli` to `~/.local/bin` by default and registers:
 
-- `quartet-workflow` for creating, inspecting, validating, updating, deleting,
+- `sophia-workflow` for creating, inspecting, validating, updating, deleting,
   and running workflows in the CLI-managed library. User-authored workflows
   remain read-only to the CLI.
-- `quartet-schedule` for managing Prompt and Graph timers and viewing their
+- `sophia-schedule` for managing Prompt and Graph timers and viewing their
   execution history.
-- `quartet-wechat` for listing connected iLink accounts and sending proactive
+- `sophia-wechat` for listing connected iLink accounts and sending proactive
   text messages through the durable WeChat outbox.
 
 The CLI also lists Agents and installed AI Providers and can inspect or stop Jobs.
 To install only one project skill, set its name explicitly:
 
 ```bash
-make install-skill SKILL_NAME=quartet-workflow
+make install-skill SKILL_NAME=sophia-workflow
 ```
 
-`quartet-schedule` and `quartet-wechat` are the other valid project skill names.
+`sophia-schedule` and `sophia-wechat` are the other valid project skill names.
 
 ## Development
 
 ```bash
 make build           # Build all application artifacts
 make build-all       # Build all Go applications
-make build-cli       # Build quartet-cli
+make build-cli       # Build sophia-cli
 make build-frontend  # Type-check and build the React application
 make test-go          # Run all Go tests
 make test-ios        # Build the iOS Simulator target on macOS without signing
@@ -563,4 +569,4 @@ you changed.
 
 ## License
 
-Quartet is licensed under the [Apache License 2.0](LICENSE).
+Sophia is licensed under the [Apache License 2.0](LICENSE).

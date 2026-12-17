@@ -2,7 +2,7 @@
 
 ## 开源与隐私
 
-Quartet 是开源项目。不得提交任何用户的个人信息（如真实姓名、联系方式）或敏感信息（如密码、API 密钥、访问令牌、私人对话）。
+Sophia 是开源项目。不得提交任何用户的个人信息（如真实姓名、联系方式）或敏感信息（如密码、API 密钥、访问令牌、私人对话）。
 
 提交前检查暂存内容和提交信息，尤其是配置、文档、测试数据、日志和截图。示例涉及此类信息时，使用虚构数据或占位符。
 
@@ -20,18 +20,18 @@ Quartet 是开源项目。不得提交任何用户的个人信息（如真实姓
 
 | 任务 | 命令 |
 | --- | --- |
-| 构建 | `make build` 构建 `quartet-cli`、后端和前端。单独构建用 `make build-web` 或 `make build-frontend` |
+| 构建 | `make build` 构建 `sophia-cli`、后端和前端。单独构建用 `make build-web` 或 `make build-frontend` |
 | 检查 | `make test-go`、`make test-web`、`make lint-web`、`make e2e`。`make test` 汇总 Go、Web 组件和 Playwright 测试 |
 | iOS | `make build-ios` 构建应用，`make test-ios` 无签名构建模拟器目标，`make e2e-ios` 运行 UI 测试 |
 | 开发服务 | `make run-backend`、`make run-frontend`。Vite 服务用于开发，正式后端同源提供 SPA 构建 |
-| 安装项目工具 | `make install-project-tools` 安装 `quartet-cli` 和项目 Skills |
+| 安装项目工具 | `make install-project-tools` 安装 `sophia-cli` 和项目 Skills |
 
 当前后端由用户手动重启。 [后端运行](backend/AGENTS.md#后端运行)
 
 ## 目录与入口
 
 - `backend/` 是 Go 后端，`web/` 是 React/Vite SPA，`ios/` 是 SwiftUI 客户端。
-- `cmd/quartet-cli` 通过 HTTP API 驱动项目 Skills，按后端地址保存 Cookie 和 CSRF 会话。`skill/` 包含 `quartet-workflow`、`quartet-schedule`、`quartet-wechat`。
+- `cmd/sophia-cli` 通过 HTTP API 驱动项目 Skills，按后端地址保存 Cookie 和 CSRF 会话。`skill/` 包含 `sophia-workflow`、`sophia-schedule`、`sophia-wechat`。
 
 ## 客户端事件流
 

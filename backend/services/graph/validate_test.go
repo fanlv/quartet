@@ -3,7 +3,7 @@ package graph
 import (
 	"testing"
 
-	"github.com/fanlv/quartet/backend/types/model"
+	"github.com/fanlv/sophia/backend/types/model"
 )
 
 // --- builders ---
@@ -284,7 +284,7 @@ func TestValidate_LastAssistantAliasReserved(t *testing.T) {
 // QUARTET_-prefixed names are reserved for engine-injected loop iteration vars,
 // so a user output / initial / alias variable in that namespace must be rejected
 // at save time (otherwise it would be silently clobbered at runtime).
-func TestValidate_QuartetPrefixReserved(t *testing.T) {
+func TestValidate_SophiaPrefixReserved(t *testing.T) {
 	cfg := linearValid()
 	cfg.Variables = map[string]string{"QUARTET_LOOP_INDEX": "x"}
 	cfg.Nodes[1].Config.OutputVariables = []string{"QUARTET_FOO"}

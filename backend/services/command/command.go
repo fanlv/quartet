@@ -22,10 +22,10 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/fanlv/quartet/backend/services/agent"
-	"github.com/fanlv/quartet/backend/services/job"
-	"github.com/fanlv/quartet/backend/types/consts"
-	"github.com/fanlv/quartet/backend/types/model"
+	"github.com/fanlv/sophia/backend/services/agent"
+	"github.com/fanlv/sophia/backend/services/job"
+	"github.com/fanlv/sophia/backend/types/consts"
+	"github.com/fanlv/sophia/backend/types/model"
 )
 
 // ActionType describes the side effect a command wants the caller to apply.

@@ -5,20 +5,20 @@ import (
 	"testing"
 )
 
-func TestParseQuartetOutput_Success(t *testing.T) {
+func TestParseSophiaOutput_Success(t *testing.T) {
 	raw := strings.Join([]string{
 		"some reasoning here",
 		"final answerQUARTET_OUTPUT:legacy=keptQUARTET_OUTPUT_BEGIN:foo",
 		"first line",
 		"second=\"quoted\"",
-		"QUARTET_OUTPUT_END:fooQUARTET_OUTPUT_BEGIN:bar",
+		"QUARTET_OUTPUT_END:fooSOPHIA_OUTPUT_BEGIN:bar",
 		"adjacent block",
-		"QUARTET_OUTPUT_END:bar",
+		"SOPHIA_OUTPUT_END:bar",
 		"  \tQUARTET_OUTPUT:baz=hello world", // leading whitespace ignored
 		"QUARTET_OUTPUT:empty=",              // empty value allowed
 		"QUARTET_OUTPUT:eq=a=b=c",            // first '=' split, value keeps '='
 	}, "\n")
-	res, err := ParseQuartetOutput(raw, []string{"legacy", "foo", "bar", "baz", "empty", "eq"})
+	res, err := ParseSophiaOutput(raw, []string{"legacy", "foo", "bar", "baz", "empty", "eq"})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -37,12 +37,12 @@ func TestParseQuartetOutput_Success(t *testing.T) {
 	}
 }
 
-func TestParseQuartetOutput_SubstringMatch(t *testing.T) {
+func TestParseSophiaOutput_SubstringMatch(t *testing.T) {
 	// The marker is matched anywhere within a line: a non-whitespace prefix no
 	// longer disqualifies it, so a marker glued onto preceding text is still
 	// recognized (e.g. two assistant messages concatenated without a newline).
 	raw := "2QUARTET_OUTPUT:answer=2"
-	res, err := ParseQuartetOutput(raw, []string{"answer"})
+	res, err := ParseSophiaOutput(raw, []string{"answer"})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -51,9 +51,9 @@ func TestParseQuartetOutput_SubstringMatch(t *testing.T) {
 	}
 }
 
-func TestParseQuartetOutput_LastWins(t *testing.T) {
+func TestParseSophiaOutput_LastWins(t *testing.T) {
 	raw := "QUARTET_OUTPUT:foo=first\nQUARTET_OUTPUT:foo=second"
-	res, err := ParseQuartetOutput(raw, []string{"foo"})
+	res, err := ParseSophiaOutput(raw, []string{"foo"})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -62,7 +62,7 @@ func TestParseQuartetOutput_LastWins(t *testing.T) {
 	}
 }
 
-func TestParseQuartetOutput_Errors(t *testing.T) {
+func TestParseSophiaOutput_Errors(t *testing.T) {
 	tests := []struct {
 		name     string
 		raw      string
@@ -78,7 +78,7 @@ func TestParseQuartetOutput_Errors(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := ParseQuartetOutput(tt.raw, tt.declared)
+			_, err := ParseSophiaOutput(tt.raw, tt.declared)
 			if err == nil {
 				t.Fatal("expected protocol error")
 			}
@@ -89,8 +89,8 @@ func TestParseQuartetOutput_Errors(t *testing.T) {
 	}
 }
 
-func TestParseQuartetOutput_NoDeclaredNoOutput(t *testing.T) {
-	res, err := ParseQuartetOutput("just text, no markers", nil)
+func TestParseSophiaOutput_NoDeclaredNoOutput(t *testing.T) {
+	res, err := ParseSophiaOutput("just text, no markers", nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -99,11 +99,11 @@ func TestParseQuartetOutput_NoDeclaredNoOutput(t *testing.T) {
 	}
 }
 
-func TestParseQuartetOutput_UndeclaredFlowsThrough(t *testing.T) {
+func TestParseSophiaOutput_UndeclaredFlowsThrough(t *testing.T) {
 	// Permissive contract: a produced variable flows downstream whether or not it
 	// was declared. Declared ones still must be produced (completeness).
 	raw := "QUARTET_OUTPUT:foo=1\nQUARTET_OUTPUT:extra=2"
-	res, err := ParseQuartetOutput(raw, []string{"foo"})
+	res, err := ParseSophiaOutput(raw, []string{"foo"})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -115,11 +115,11 @@ func TestParseQuartetOutput_UndeclaredFlowsThrough(t *testing.T) {
 	}
 }
 
-func TestParseQuartetOutput_NoDeclarationFlowsAll(t *testing.T) {
+func TestParseSophiaOutput_NoDeclarationFlowsAll(t *testing.T) {
 	// A Prompt node with zero declared outputs still surfaces every QUARTET_OUTPUT
 	// variable to downstream nodes, instead of failing on the first marker.
 	raw := "QUARTET_OUTPUT:a=1\nQUARTET_OUTPUT:b=two"
-	res, err := ParseQuartetOutput(raw, nil)
+	res, err := ParseSophiaOutput(raw, nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -133,8 +133,8 @@ func TestBuildOutputProtocolSuffix(t *testing.T) {
 		t.Fatal("no declared vars should yield empty suffix")
 	}
 	suffix := buildOutputProtocolSuffix([]string{"a", "b"})
-	if !strings.Contains(suffix, "QUARTET_OUTPUT_BEGIN:a") || !strings.Contains(suffix, "QUARTET_OUTPUT_END:a") ||
-		!strings.Contains(suffix, "QUARTET_OUTPUT_BEGIN:b") || !strings.Contains(suffix, "QUARTET_OUTPUT_END:b") {
+	if !strings.Contains(suffix, "SOPHIA_OUTPUT_BEGIN:a") || !strings.Contains(suffix, "SOPHIA_OUTPUT_END:a") ||
+		!strings.Contains(suffix, "SOPHIA_OUTPUT_BEGIN:b") || !strings.Contains(suffix, "SOPHIA_OUTPUT_END:b") {
 		t.Fatalf("suffix missing per-variable lines: %q", suffix)
 	}
 }

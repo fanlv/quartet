@@ -15,7 +15,7 @@
 ## 通用原则与无障碍
 
 - 新增或调整控件前先查找同类实现，优先复用现有组件及其布局、间距、颜色、选中态和交互。
-- 颜色、字号等视觉参数只从共享设计入口取值，全局调整集中在对应入口。 [共享设计入口](../ios/Quartet/Core/Design/QuartetTheme.swift)
+- 颜色、字号等视觉参数只从共享设计入口取值，全局调整集中在对应入口。 [共享设计入口](../ios/Sophia/Core/Design/SophiaTheme.swift)
 - 表达界面状态时，提供文字或图标等独立于颜色的线索。所有操作支持 VoiceOver 和动态字体。
 - 可点击元素保留至少 44pt 的触摸区域，视觉元素可以更紧凑。
 
@@ -30,22 +30,22 @@
 
 ## 用户消息气泡
 
-用户消息气泡的外层背景用 `QuartetTheme.accent`，正文用 `QuartetTheme.onAccent`。已发送的消息与发件箱中待发送、发送中和发送失败的消息共用这组配色。发送失败时显示状态文字和失败色描边，错误详情在气泡内单独显示。 [主题变量](../ios/Quartet/Core/Design/QuartetTheme.swift) · [气泡样式](../ios/Quartet/Features/Chat/ChatMessageViews.swift)
+用户消息气泡的外层背景用 `SophiaTheme.accent`，正文用 `SophiaTheme.onAccent`。已发送的消息与发件箱中待发送、发送中和发送失败的消息共用这组配色。发送失败时显示状态文字和失败色描边，错误详情在气泡内单独显示。 [主题变量](../ios/Sophia/Core/Design/SophiaTheme.swift) · [气泡样式](../ios/Sophia/Features/Chat/ChatMessageViews.swift)
 
 | 主题 | 气泡背景 | 正文 |
 | --- | --- | --- |
 | 浅色 | `#16A34A` | `#FFFFFF` |
 | 深色 | `#4ADE80` | `#052E16` |
 
-气泡内的 Markdown 行内代码底色为 18% 不透明度的 `QuartetTheme.onAccent`，代码块底色和描边分别为 8% 和 16%。代码文字和链接沿用气泡正文色，链接带下划线。 [消息排版](../ios/Quartet/Features/Chat/MarkdownRendering.swift)
+气泡内的 Markdown 行内代码底色为 18% 不透明度的 `SophiaTheme.onAccent`，代码块底色和描边分别为 8% 和 16%。代码文字和链接沿用气泡正文色，链接带下划线。 [消息排版](../ios/Sophia/Features/Chat/MarkdownRendering.swift)
 
 ## 排版与字体
 
 - 默认正文字族为随 App 打包的思源黑体 SC（Noto Sans SC，SIL OFL，简体常用字子集）。中英文共用该字族，缺字回退到系统苹方简体。主字族不可用时，使用系统 SF Pro 和苹方简体。
 - 等宽和圆体分别使用系统 SF Mono 和 SF Rounded，汉字依次回退到思源黑体 SC、苹方简体。登录输入框、Graph 信息标签和代码等已有等宽场景沿用现有字族。
-- 常规、强调和加粗分别用打包的 Regular（400）、Medium（500）和 Bold（700）。加粗或强调时，通过共享排版入口指定字重以保留中文回退链。 [共享排版入口](../ios/Quartet/Core/Design/QuartetTheme.swift)
+- 常规、强调和加粗分别用打包的 Regular（400）、Medium（500）和 Bold（700）。加粗或强调时，通过共享排版入口指定字重以保留中文回退链。 [共享排版入口](../ios/Sophia/Core/Design/SophiaTheme.swift)
 
-全局字号使用 `Font.quartet`，聊天刻度使用 `Font.chat`。聊天基准按全局档位减 2.5pt，低于 9pt 时取 9pt。两套基准字号均随系统动态字体缩放。 [字号刻度](../ios/Quartet/Core/Design/QuartetTheme.swift)
+全局字号使用 `Font.quartet`，聊天刻度使用 `Font.chat`。聊天基准按全局档位减 2.5pt，低于 9pt 时取 9pt。两套基准字号均随系统动态字体缩放。 [字号刻度](../ios/Sophia/Core/Design/SophiaTheme.swift)
 
 | 档位 | 全局基准（pt） | 聊天基准（pt） | 常见用途 |
 | --- | --- | --- | --- |
@@ -67,13 +67,13 @@
 ## 导航栏与返回按钮
 
 - 导航栏标题使用共享的标题入口，采用 inline 展示、仪表盘同款字号与字重、单行截断。保留真实导航标题供无障碍朗读。
-- 导航栈的所有非根页面都使用共享的返回按钮，包括逐级下钻的目录和详情。样式以聊天页为准，导航栏左侧只显示箭头，使用透明背景、全局 tint 和全局字号刻度，无障碍标签用「返回」。共享入口负责隐藏系统默认返回按钮，并保留边缘右滑返回手势。 [聊天页](../ios/Quartet/Features/Chat/JobChatView.swift)
+- 导航栈的所有非根页面都使用共享的返回按钮，包括逐级下钻的目录和详情。样式以聊天页为准，导航栏左侧只显示箭头，使用透明背景、全局 tint 和全局字号刻度，无障碍标签用「返回」。共享入口负责隐藏系统默认返回按钮，并保留边缘右滑返回手势。 [聊天页](../ios/Sophia/Features/Chat/JobChatView.swift)
 - 导航栏右侧动作统一使用 `plain` 样式的纯图标按钮，图标用主色和全局字号刻度。宽度由自身布局决定，触摸区域高 44pt。相邻按钮沿用导航栏的默认间距，避免挤压居中的标题。
 - 弹窗和全屏浮层的根页面使用关闭动作。
 
 ## 弹窗与浮层
 
-- 所有弹窗以首页「任务操作」为准，采用 inline 标题、卡片化动作分组、内缩的行间分隔线、统一的页面底色和左右内边距。 [任务操作](../ios/Quartet/Features/Jobs/JobsView.swift)
+- 所有弹窗以首页「任务操作」为准，采用 inline 标题、卡片化动作分组、内缩的行间分隔线、统一的页面底色和左右内边距。 [任务操作](../ios/Sophia/Features/Jobs/JobsView.swift)
 - 自定义弹窗需要提供退出按钮时，统一使用「关闭」。支持手势关闭的 Sheet 省略退出按钮。
 - Sheet 统一使用共享的弹窗样式，保持拖动指示、圆角、背景色和边缘右滑关闭一致。高度用系统 detent 控制。
 - 动作列表、重命名和删除确认等步骤在同一个浮层内切换，并使用过渡动画。
@@ -89,5 +89,5 @@
 
 ## 文案与本地化
 
-- 面向用户的文案统一从本地化入口取值。以简体中文原文作为 key，新增或修改文案时同步补齐英文。缺失翻译时显示中文 key。 [字符串目录](../ios/Quartet/Localizable.xcstrings)
+- 面向用户的文案统一从本地化入口取值。以简体中文原文作为 key，新增或修改文案时同步补齐英文。缺失翻译时显示中文 key。 [字符串目录](../ios/Sophia/Localizable.xcstrings)
 - 支持跟随系统、简体中文和英文三档。跟随系统时，系统语言超出支持范围则使用英文。

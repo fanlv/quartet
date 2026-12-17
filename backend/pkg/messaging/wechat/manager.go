@@ -4,9 +4,9 @@ import (
 	"context"
 	"sync"
 
-	"github.com/fanlv/quartet/backend/pkg/logger"
-	"github.com/fanlv/quartet/backend/pkg/messaging"
-	"github.com/fanlv/quartet/backend/pkg/safe"
+	"github.com/fanlv/sophia/backend/pkg/logger"
+	"github.com/fanlv/sophia/backend/pkg/messaging"
+	"github.com/fanlv/sophia/backend/pkg/safe"
 )
 
 // Manager owns the lifecycle of the WeChat listener goroutine. It mirrors

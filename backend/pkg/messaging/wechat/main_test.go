@@ -7,7 +7,7 @@ import (
 )
 
 func TestMain(m *testing.M) {
-	tmp, err := os.MkdirTemp("", "quartet-wechat-test-*")
+	tmp, err := os.MkdirTemp("", "sophia-wechat-test-*")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "create test LOCAL_MEMORY:", err)
 		os.Exit(1)

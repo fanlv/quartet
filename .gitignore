@@ -78,13 +78,14 @@ xcuserdata/
 /test_*.sh
 /test_*.go
 /.quartet-hook-*.sh
+/.sophia-hook-*.sh
 /.tmp/*
 
 *.local.*
 
 # CLI binaries
 /cli
-/quartet-workflow
+/sophia-workflow
 
 feature-2026-07-12-memory-directory-reorganization.md
 

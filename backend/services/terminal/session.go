@@ -8,7 +8,7 @@ import (
 	"io"
 	"time"
 
-	"github.com/fanlv/quartet/backend/types/model"
+	"github.com/fanlv/sophia/backend/types/model"
 	"github.com/gorilla/websocket"
 )
 

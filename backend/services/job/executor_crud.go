@@ -12,10 +12,10 @@ import (
 	"strings"
 	"time"
 
-	fsmodel "github.com/fanlv/quartet/backend/pkg/fileserver/model"
-	"github.com/fanlv/quartet/backend/pkg/logger"
-	"github.com/fanlv/quartet/backend/types/model"
-	typepath "github.com/fanlv/quartet/backend/types/path"
+	fsmodel "github.com/fanlv/sophia/backend/pkg/fileserver/model"
+	"github.com/fanlv/sophia/backend/pkg/logger"
+	"github.com/fanlv/sophia/backend/types/model"
+	typepath "github.com/fanlv/sophia/backend/types/path"
 )
 
 // CRUD and listing operations on the in-memory job map plus the on-disk
@@ -264,28 +264,55 @@ func (s *serviceImpl) ListRunningChatSessions() []model.RunningChatSession {
 	sessions := make([]model.RunningChatSession, 0)
 	s.mu.RLock()
 	for _, job := range s.jobs {
-		if job.Deleted || job.Mode != model.JobModeInteractive || job.Status != model.JobStatusRunning {
+		if job.Deleted || job.Status != model.JobStatusRunning {
 			continue
 		}
-		buffer := s.bus.get(job.ID)
-		if buffer == nil {
+		session := model.RunningChatSession{
+			JobID: job.ID, AgentID: job.AgentID, Mode: job.Mode, ScheduleID: job.ScheduleID,
+			Title: job.Title, Agent: job.Agent, StartedAt: job.StartedAt,
+		}
+		switch job.Mode {
+		case model.JobModeInteractive:
+			if buffer := s.bus.get(job.ID); buffer != nil {
+				sessionID, startedAt := buffer.openRoundSession()
+				session.SessionID = sessionID
+				if job.ScheduleID == "" {
+					session.StartedAt = startedAt
+				}
+			}
+			if session.SessionID == "" && job.ScheduleID == "" {
+				continue
+			}
+		case model.JobModeGraph:
+			if job.GraphRunID == "" {
+				continue
+			}
+			switch job.GraphStatus {
+			case model.GraphRunStatusRunning, model.GraphRunStatusStepStopping, model.GraphRunStatusSessionStopping:
+			default:
+				continue
+			}
+		default:
 			continue
 		}
-		sessionID, startedAt := buffer.openRoundSession()
-		if sessionID == "" {
-			continue
-		}
-		sessions = append(sessions, model.RunningChatSession{
-			JobID: job.ID, AgentID: job.AgentID, SessionID: sessionID,
-			Title: job.Title, Agent: job.Agent, StartedAt: startedAt,
-		})
+		sessions = append(sessions, session)
 	}
 	s.mu.RUnlock()
 	sort.Slice(sessions, func(i, j int) bool {
-		if sessions[i].StartedAt != sessions[j].StartedAt {
-			return sessions[i].StartedAt < sessions[j].StartedAt
+		a, b := sessions[i], sessions[j]
+		if (a.ScheduleID == "") != (b.ScheduleID == "") {
+			return a.ScheduleID != ""
 		}
-		return sessions[i].SessionID < sessions[j].SessionID
+		if a.ScheduleID == "" && a.Mode != b.Mode {
+			return a.Mode == model.JobModeGraph
+		}
+		if a.StartedAt != b.StartedAt {
+			return a.StartedAt < b.StartedAt
+		}
+		if a.SessionID != b.SessionID {
+			return a.SessionID < b.SessionID
+		}
+		return a.JobID < b.JobID
 	})
 	return sessions
 }

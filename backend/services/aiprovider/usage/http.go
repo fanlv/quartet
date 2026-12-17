@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/fanlv/quartet/backend/pkg/httputil"
+	"github.com/fanlv/sophia/backend/pkg/httputil"
 )
 
 // maxUsageBody caps how much of a usage response we read into memory. These

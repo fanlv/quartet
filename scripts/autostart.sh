@@ -1,5 +1,5 @@
 #!/bin/bash
-# Auto-start supervisor for the quartet web service on macOS, built on top of
+# Auto-start supervisor for the Sophia web service on macOS, built on top of
 # scripts/watchdog.sh.
 #
 # A launchd job (LaunchAgent or LaunchDaemon, selected by scope) runs this
@@ -28,13 +28,14 @@
 #
 # Env used by `serve`:
 #   LOCAL_MEMORY               required by the backend (baked into the plist)
-#   QUARTET_CERTS_DIR          optional certificate directory override
-#   QUARTET_ENABLE_HTTPS       opt in to HTTPS with certificates
-#   QUARTET_AUTOSTART_LABEL    override the launchd label (default below)
+#   SOPHIA_CERTS_DIR           optional certificate directory override
+#   SOPHIA_ENABLE_HTTPS        opt in to HTTPS with certificates
+#   SOPHIA_AUTOSTART_LABEL     override the launchd label (default below)
 
 set -u
 
-LABEL="${QUARTET_AUTOSTART_LABEL:-com.fanlv.quartet}"
+# Reuse the launchd identity already installed on the host.
+LABEL="${SOPHIA_AUTOSTART_LABEL:-${QUARTET_AUTOSTART_LABEL:-com.fanlv.quartet}}"
 LOG=/tmp/quartet-autostart.log
 
 log() { echo "[$(date '+%F %T')] $*"; }
@@ -112,10 +113,10 @@ plist_content() {
     <dict>
         <key>LOCAL_MEMORY</key>
         <string>$(printf '%s' "$LOCAL_MEMORY" | xml_escape)</string>
-        <key>QUARTET_CERTS_DIR</key>
-        <string>$(printf '%s' "${QUARTET_CERTS_DIR:-}" | xml_escape)</string>
-        <key>QUARTET_ENABLE_HTTPS</key>
-        <string>$(printf '%s' "${QUARTET_ENABLE_HTTPS:-}" | xml_escape)</string>
+        <key>SOPHIA_CERTS_DIR</key>
+        <string>$(printf '%s' "${SOPHIA_CERTS_DIR-${QUARTET_CERTS_DIR:-}}" | xml_escape)</string>
+        <key>SOPHIA_ENABLE_HTTPS</key>
+        <string>$(printf '%s' "${SOPHIA_ENABLE_HTTPS-${QUARTET_ENABLE_HTTPS:-}}" | xml_escape)</string>
         <key>PATH</key>
         <string>$(printf '%s' "$lpath" | xml_escape)</string>
     </dict>
@@ -260,8 +261,8 @@ cmd_serve() {
 
     # Fill in missing build artifacts only; never rebuild over a running
     # service, and never restart anything here — the watchdog owns that.
-    if [ ! -x "$repo/bin/quartet-web" ]; then
-        log "bin/quartet-web missing; building..."
+    if [ ! -x "$repo/bin/sophia-web" ] && [ ! -x "$repo/bin/quartet-web" ]; then
+        log "bin/sophia-web missing; building..."
         make build-web || log "WARN backend build failed; watchdog will report the missing binary"
     fi
     if [ ! -f "$repo/static/index.html" ]; then

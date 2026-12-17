@@ -2,11 +2,12 @@ package repository
 
 import (
 	"container/list"
-	"os"
 	"strconv"
 	"sync"
 
-	"github.com/fanlv/quartet/backend/types/chatmessage"
+	"github.com/fanlv/sophia/backend/types/chatmessage"
+
+	"github.com/fanlv/sophia/backend/types/consts"
 )
 
 // messagesCache is a process-wide, byte-bounded LRU over the parsed contents of
@@ -54,7 +55,7 @@ type messagesCacheEntry struct {
 
 // messagesCacheBytesEnv overrides the cache's total byte budget. Set to 0 to
 // disable the cache (every read goes to disk, restoring pre-cache behaviour).
-const messagesCacheBytesEnv = "QUARTET_MESSAGES_CACHE_BYTES"
+const messagesCacheBytesEnv = "SOPHIA_MESSAGES_CACHE_BYTES"
 
 // defaultMessagesCacheBytes caps total retained message bytes. quartet is a
 // single-user local process, so a few dozen MB of hot conversation history is a
@@ -64,7 +65,7 @@ const defaultMessagesCacheBytes = 64 << 20 // 64 MiB
 var globalMessagesCache = newMessagesCache(messagesCacheBudget())
 
 func messagesCacheBudget() int64 {
-	raw := os.Getenv(messagesCacheBytesEnv)
+	raw := consts.GetEnv(messagesCacheBytesEnv)
 	if raw == "" {
 		return defaultMessagesCacheBytes
 	}

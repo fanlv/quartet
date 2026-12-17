@@ -7,13 +7,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/fanlv/quartet/backend/pkg/executil"
-	"github.com/fanlv/quartet/backend/pkg/logger"
-	"github.com/fanlv/quartet/backend/services/aiprovider/catalog"
-	"github.com/fanlv/quartet/backend/services/aiprovider/probe"
-	"github.com/fanlv/quartet/backend/services/aiprovider/runtimeenv"
-	"github.com/fanlv/quartet/backend/services/config"
-	"github.com/fanlv/quartet/backend/types/model"
+	"github.com/fanlv/sophia/backend/pkg/executil"
+	"github.com/fanlv/sophia/backend/pkg/logger"
+	"github.com/fanlv/sophia/backend/services/aiprovider/catalog"
+	"github.com/fanlv/sophia/backend/services/aiprovider/probe"
+	"github.com/fanlv/sophia/backend/services/aiprovider/runtimeenv"
+	"github.com/fanlv/sophia/backend/services/config"
+	"github.com/fanlv/sophia/backend/types/model"
 )
 
 // Service fetches current subscription / quota information for supported ACP

@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/fanlv/quartet/backend/pkg/logger"
+	"github.com/fanlv/sophia/backend/pkg/logger"
 )
 
 // trackedConns registers Conn instances so the idle reaper can close ones

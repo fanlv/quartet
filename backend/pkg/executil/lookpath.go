@@ -13,7 +13,7 @@ import (
 
 // LookPath first uses the process PATH, then checks user-scoped directories
 // used by the official installers in the built-in AI Provider catalog. This lets a
-// just-installed CLI work without restarting quartet-web merely to inherit an
+// just-installed CLI work without restarting sophia-web merely to inherit an
 // updated shell or Windows User PATH.
 func LookPath(name string) (string, error) {
 	resolved, pathErr := exec.LookPath(name)

@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fanlv/quartet/backend/pkg/executil"
-	"github.com/fanlv/quartet/backend/types/agui"
+	"github.com/fanlv/sophia/backend/pkg/executil"
+	"github.com/fanlv/sophia/backend/types/agui"
 )
 
 // OpenCode writes one step-finish part per inference, while PromptResponse

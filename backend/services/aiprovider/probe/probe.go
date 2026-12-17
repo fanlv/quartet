@@ -8,25 +8,26 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
-	pkgacp "github.com/fanlv/quartet/backend/pkg/acp"
-	"github.com/fanlv/quartet/backend/pkg/json"
+	pkgacp "github.com/fanlv/sophia/backend/pkg/acp"
+	"github.com/fanlv/sophia/backend/pkg/json"
 
-	"github.com/fanlv/quartet/backend/pkg/fileserver"
-	"github.com/fanlv/quartet/backend/pkg/logger"
-	"github.com/fanlv/quartet/backend/pkg/safe"
-	"github.com/fanlv/quartet/backend/repository"
-	"github.com/fanlv/quartet/backend/services/aiprovider/catalog"
-	aiproviderinstall "github.com/fanlv/quartet/backend/services/aiprovider/install"
-	"github.com/fanlv/quartet/backend/services/aiprovider/internal/acpstate"
-	"github.com/fanlv/quartet/backend/types/model"
+	"github.com/fanlv/sophia/backend/pkg/fileserver"
+	"github.com/fanlv/sophia/backend/pkg/logger"
+	"github.com/fanlv/sophia/backend/pkg/safe"
+	"github.com/fanlv/sophia/backend/repository"
+	"github.com/fanlv/sophia/backend/services/aiprovider/catalog"
+	aiproviderinstall "github.com/fanlv/sophia/backend/services/aiprovider/install"
+	"github.com/fanlv/sophia/backend/services/aiprovider/internal/acpstate"
+	"github.com/fanlv/sophia/backend/types/model"
 	"golang.org/x/sync/singleflight"
+
+	"github.com/fanlv/sophia/backend/types/consts"
 )
 
 // acpProbeTimeout bounds a single ACP AI Provider probe (connect + new session)
@@ -56,7 +57,7 @@ const acpProbeFailureLogEvery = 10
 // on a developer laptop right when AIProviderList is also rendering. The
 // default below trades a small refresh-completion delay for steady
 // resource usage.
-const acpProbeConcurrencyEnv = "QUARTET_ACP_PROBE_CONCURRENCY"
+const acpProbeConcurrencyEnv = "SOPHIA_ACP_PROBE_CONCURRENCY"
 
 // defaultACPProbeConcurrency caps how many probes run in parallel when
 // the env var is unset or invalid. 4 is small enough to keep load
@@ -69,7 +70,7 @@ const defaultACPProbeConcurrency = 4
 // values. Read on each refresh (rather than cached) so operators can
 // retune via env var without restarting.
 func acpProbeConcurrency() int {
-	raw := os.Getenv(acpProbeConcurrencyEnv)
+	raw := consts.GetEnv(acpProbeConcurrencyEnv)
 	if raw == "" {
 		return defaultACPProbeConcurrency
 	}

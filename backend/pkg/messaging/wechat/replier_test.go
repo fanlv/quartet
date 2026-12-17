@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fanlv/quartet/backend/pkg/messaging/wechat/ilink"
+	"github.com/fanlv/sophia/backend/pkg/messaging/wechat/ilink"
 )
 
 // TestRegisterIncoming_PopulatesCaches: both msgMeta and userToken get

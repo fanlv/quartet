@@ -3,8 +3,8 @@ package probe
 import (
 	"testing"
 
-	"github.com/fanlv/quartet/backend/services/aiprovider/catalog"
-	"github.com/fanlv/quartet/backend/types/model"
+	"github.com/fanlv/sophia/backend/services/aiprovider/catalog"
+	"github.com/fanlv/sophia/backend/types/model"
 )
 
 func TestMarkValidationRefreshingClearsResultAcrossEnvironmentVersions(t *testing.T) {

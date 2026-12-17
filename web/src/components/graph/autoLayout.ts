@@ -1,4 +1,4 @@
-import type { QuartetFlowEdge, QuartetFlowNode } from './graphFlowAdapter';
+import type { SophiaFlowEdge, SophiaFlowNode } from './graphFlowAdapter';
 import { loopNodeSize } from './graphFlowAdapter';
 
 // Layout geometry. The canvas flows left -> right (start on the left, end on the
@@ -19,7 +19,7 @@ interface Box {
 
 // Visual footprint of a node, used to space columns/rows. Loop containers use
 // their current size so siblings don't overlap the box.
-function boxOf(node: QuartetFlowNode): Box {
+function boxOf(node: SophiaFlowNode): Box {
   if (node.data?.kind === 'loop') {
     // Same precedence as the canvas/persist paths: a NodeResizer resize lives
     // on node.width/height (then measured), not on style.
@@ -75,7 +75,7 @@ function assignLayers(ids: string[], edges: Array<{ source: string; target: stri
  * parent-relative for loop children). `originX`/`originY` shift the whole block.
  */
 function layoutGroup(
-  nodes: QuartetFlowNode[],
+  nodes: SophiaFlowNode[],
   edges: Array<{ source: string; target: string }>,
   originX: number,
   originY: number,
@@ -88,7 +88,7 @@ function layoutGroup(
   const boxes = new Map(nodes.map((n) => [n.id, boxOf(n)]));
 
   // Bucket nodes by column, preserving their current array order for stable rows.
-  const columns = new Map<number, QuartetFlowNode[]>();
+  const columns = new Map<number, SophiaFlowNode[]>();
   let maxLayer = 0;
   for (const n of nodes) {
     const l = layers.get(n.id) ?? 0;
@@ -141,13 +141,13 @@ function layoutGroup(
  * the map keep their current position.
  */
 export function computeAutoLayout(
-  nodes: QuartetFlowNode[],
-  edges: QuartetFlowEdge[],
+  nodes: SophiaFlowNode[],
+  edges: SophiaFlowEdge[],
 ): Map<string, { x: number; y: number }> {
   const plainEdges = edges.map((e) => ({ source: e.source, target: e.target }));
 
   // Partition nodes by their parent (undefined = top-level).
-  const groups = new Map<string | undefined, QuartetFlowNode[]>();
+  const groups = new Map<string | undefined, SophiaFlowNode[]>();
   for (const n of nodes) {
     const key = n.parentId ?? undefined;
     (groups.get(key) ?? groups.set(key, []).get(key)!).push(n);

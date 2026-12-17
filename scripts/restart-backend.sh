@@ -1,9 +1,9 @@
 #!/bin/bash
-# Restart quartet-web backend in a fully detached process.
+# Restart sophia-web backend in a fully detached process.
 # Called by `make web` when an existing backend is running.
 #
 # Args:
-#   $1 = old_backend_pid (the quartet-web pid currently bound to the port)
+#   $1 = old_backend_pid (the sophia-web pid currently bound to the port)
 #   $2 = backend_port
 #   $3 = repo_root
 #   $4 = sudo prefix ("" or "sudo"), for privileged :443 bind/kill as non-root
@@ -70,7 +70,7 @@ cd "$REPO" || { echo "FATAL: cd $REPO failed"; exit 1; }
 
 printf "\n----- restart at %s -----\n" "$(date '+%F %T')" >> "$BACKEND_LOG"
 # shellcheck disable=SC2086
-nohup $RUN_PREFIX ./bin/quartet-web >> "$BACKEND_LOG" 2>&1 &
+nohup $RUN_PREFIX ./bin/sophia-web >> "$BACKEND_LOG" 2>&1 &
 _new_pid=$!
 
 echo "==== restart done: new_backend_pid=$_new_pid ===="

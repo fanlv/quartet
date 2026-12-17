@@ -6,9 +6,9 @@ import (
 )
 
 func TestAgentDefaultsUseVersionedPatchWithoutPreflightGet(t *testing.T) {
-	models := iosSource(t, "Quartet/Core/Models/APIModels.swift")
-	client := iosSource(t, "Quartet/Core/Networking/APIClient.swift")
-	appModel := iosSource(t, "Quartet/App/AppModel.swift")
+	models := iosSource(t, "Sophia/Core/Models/APIModels.swift")
+	client := iosSource(t, "Sophia/Core/Networking/APIClient.swift")
+	appModel := iosSource(t, "Sophia/App/AppModel.swift")
 
 	for _, contract := range []string{
 		"var version: UInt64",

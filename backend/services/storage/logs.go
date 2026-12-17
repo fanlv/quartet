@@ -7,7 +7,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/fanlv/quartet/backend/types/model"
+	"github.com/fanlv/sophia/backend/types/model"
 )
 
 const backendLogPath = "/tmp/quartet-backend.log"
@@ -36,7 +36,7 @@ func logInventory() (model.StorageItem, []model.StorageItem) {
 	for _, entry := range []struct{ id, path string }{
 		{"watchdog-log", "/tmp/quartet-watchdog.log"},
 		{"restart-log", "/tmp/quartet-restart.log"},
-		{"web-restart-log", "/tmp/quartet-web-restart.log"},
+		{"web-restart-log", "/tmp/sophia-web-restart.log"},
 	} {
 		log := model.StorageItem{ID: entry.id, Kind: dependencyStorage, Path: entry.path}
 		file, err := os.Lstat(entry.path)

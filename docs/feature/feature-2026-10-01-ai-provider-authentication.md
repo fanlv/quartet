@@ -19,7 +19,7 @@
 - 环境变量认证：引导配置既有 AI 提供商环境变量，再验证；密钥不写入项目文件。
 - 没有提供登录入口的 AI 提供商：按其官方说明手工登录或配置凭据，再统一验证。
 
-Google 官方 Antigravity ACP server 与 agy CLI 独立认证。已登录 agy 不代表官方 ACP server 已登录，Quartet 不复制两者的凭据。Claude、Codex 由其适配器读取对应 CLI 的已有凭据。
+Google 官方 Antigravity ACP server 与 agy CLI 独立认证。已登录 agy 不代表官方 ACP server 已登录，Sophia 不复制两者的凭据。Claude、Codex 由其适配器读取对应 CLI 的已有凭据。
 
 ## 行为约束
 

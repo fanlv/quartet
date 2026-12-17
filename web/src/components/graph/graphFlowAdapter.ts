@@ -48,7 +48,7 @@ export function isLoopPort(node: { type: GraphNodeType; parentId?: string }): bo
 // Live (post-resize) size of a loop container node. NodeResizer writes the new
 // size to node.width/height; before any resize it lives in node.style. Mirrors
 // the precedence flowToConfig uses when persisting the container size.
-export function loopNodeSize(node: QuartetFlowNode): { width: number; height: number } {
+export function loopNodeSize(node: SophiaFlowNode): { width: number; height: number } {
   const style = node.style as { width?: number | string; height?: number | string } | undefined;
   const num = (v: unknown): number | undefined => (typeof v === 'number' ? v : undefined);
   return {
@@ -65,7 +65,7 @@ export function loopNodeSize(node: QuartetFlowNode): { width: number; height: nu
  * centred. Marker nodes whose position is already correct are returned as-is so
  * referential equality is preserved where possible.
  */
-export function repinLoopPorts(nodes: QuartetFlowNode[]): QuartetFlowNode[] {
+export function repinLoopPorts(nodes: SophiaFlowNode[]): SophiaFlowNode[] {
   const loopSizes = new Map<string, { width: number; height: number }>();
   for (const n of nodes) {
     if (n.data?.kind === 'loop') loopSizes.set(n.id, loopNodeSize(n));
@@ -92,7 +92,7 @@ const NO_COLOR = '#f85149';
 // Data payload carried by every React Flow node in the canvas. We keep the
 // original GraphNode so flowToConfig can preserve unedited fields (config,
 // title, metadata) without re-deriving them from the visual representation.
-export interface QuartetNodeData {
+export interface SophiaNodeData {
   kind: GraphNodeType;
   graphNode: GraphNode;
   agentName?: string;
@@ -105,9 +105,9 @@ export interface QuartetNodeData {
   [key: string]: unknown;
 }
 
-export type QuartetFlowNode = Node<QuartetNodeData>;
+export type SophiaFlowNode = Node<SophiaNodeData>;
 
-export interface QuartetEdgeData {
+export interface SophiaEdgeData {
   port?: GraphEdgePort;
   /** Edge resolution state during run replay (pending/active/pruned). */
   edgeStatus?: 'pending' | 'active' | 'pruned';
@@ -118,10 +118,10 @@ export interface QuartetEdgeData {
   [key: string]: unknown;
 }
 
-export type QuartetFlowEdge = Edge<QuartetEdgeData>;
+export type SophiaFlowEdge = Edge<SophiaEdgeData>;
 
 function rfNodeType(kind: GraphNodeType): string {
-  return kind === 'loop' ? 'loopGroup' : 'quartet';
+  return kind === 'loop' ? 'loopGroup' : 'sophia';
 }
 
 /**
@@ -156,7 +156,7 @@ export const clearNestConstraint = { extent: undefined, expandParent: undefined 
  * this ordering (a child node referencing a `parentId` that appears later in
  * the array is dropped at render time), and the backend walks the scope tree
  * the same way. Generic over anything carrying `id` + optional `parentId`, so
- * it works for both QuartetFlowNode and persisted GraphNode. Order among nodes
+ * it works for both SophiaFlowNode and persisted GraphNode. Order among nodes
  * at the same depth is preserved, keeping diffs stable across save/reopen.
  */
 export function orderNodesByHierarchy<T extends { id: string; parentId?: string }>(nodes: T[]): T[] {
@@ -183,8 +183,8 @@ export function orderNodesByHierarchy<T extends { id: string; parentId?: string 
 
 /** Convert a persisted GraphConfig into React Flow nodes + edges. */
 export function configToFlow(config: GraphConfig): {
-  nodes: QuartetFlowNode[];
-  edges: QuartetFlowEdge[];
+  nodes: SophiaFlowNode[];
+  edges: SophiaFlowEdge[];
 } {
   // Loop container sizes, so entry/exit markers can be pinned flush to their
   // parent's border regardless of any stale persisted marker position.
@@ -198,13 +198,13 @@ export function configToFlow(config: GraphConfig): {
     }
   }
 
-  const nodes: QuartetFlowNode[] = (config.nodes || []).map((gn, index) => {
+  const nodes: SophiaFlowNode[] = (config.nodes || []).map((gn, index) => {
     const layout = gn.layout;
     const position = {
       x: typeof layout?.x === 'number' ? layout.x : index * AUTO_X_STEP + 40,
       y: typeof layout?.y === 'number' ? layout.y : AUTO_Y,
     };
-    const node: QuartetFlowNode = {
+    const node: SophiaFlowNode = {
       id: gn.id,
       type: rfNodeType(gn.type),
       position,
@@ -233,9 +233,9 @@ export function configToFlow(config: GraphConfig): {
     return node;
   });
 
-  const edges: QuartetFlowEdge[] = (config.edges || []).map((ge) => {
+  const edges: SophiaFlowEdge[] = (config.edges || []).map((ge) => {
     const port = ge.sourcePort && ge.sourcePort !== 'default' ? ge.sourcePort : undefined;
-    const edge: QuartetFlowEdge = {
+    const edge: SophiaFlowEdge = {
       id: ge.id,
       source: ge.sourceNodeId,
       target: ge.targetNodeId,
@@ -268,8 +268,8 @@ function portFromHandle(handle: string | null | undefined): GraphEdgePort | unde
  * save/reopen), with any brand-new elements appended in canvas order.
  */
 export function flowToConfig(
-  rfNodes: QuartetFlowNode[],
-  rfEdges: QuartetFlowEdge[],
+  rfNodes: SophiaFlowNode[],
+  rfEdges: SophiaFlowEdge[],
   prevConfig: GraphConfig,
 ): GraphConfig {
   const prevNodeIndex = new Map<string, number>();

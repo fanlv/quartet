@@ -37,13 +37,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"golang.org/x/sync/singleflight"
+
+	"github.com/fanlv/sophia/backend/types/consts"
 )
 
 // ErrCapacityExceeded is returned by GetOrCreate when the cache is at
@@ -62,7 +63,7 @@ var ErrCapacityExceeded = errors.New("session cache capacity exceeded")
 var ErrEntryDetached = errors.New("sessioncache: entry detached during create handoff")
 
 // Entry is the contract each cached value must satisfy. Both *ACPAIProvider
-// and *Quartet already implement these methods.
+// and *Sophia already implement these methods.
 type Entry interface {
 	IsRunning() bool
 	Close()
@@ -488,7 +489,7 @@ func (c *Cache[T]) List() []T {
 // the acp manager can share capacity-parsing instead of
 // re-implementing it. Treats empty / non-numeric / non-positive as def.
 func EnvInt(key string, def int) int {
-	raw := os.Getenv(key)
+	raw := consts.GetEnv(key)
 	if raw == "" {
 		return def
 	}

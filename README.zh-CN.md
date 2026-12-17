@@ -1,4 +1,4 @@
-# Quartet
+# Sophia
 
 <p align="center">
   <strong>本地优先的 AI 提供商工作台，覆盖对话、可视化工作流与定时自动化。</strong>
@@ -8,12 +8,12 @@
   <a href="./README.md">English</a> | 简体中文
 </p>
 
-Quartet 将电脑上已经安装的 AI 编程工具汇集到一个浏览器工作台中。它以
+Sophia 将电脑上已经安装的 AI 编程工具汇集到一个浏览器工作台中。它以
 [Agent Client Protocol（ACP）](https://agentclientprotocol.com/)作为统一接入边界，
 让你可以在同一套界面中进行交互式对话、编排可复用的多 AI 提供商工作流、观察实时执行过程，
 并将任务历史保存在本地。
 
-Quartet 面向在个人电脑或其他受控环境中运行的可信共享实例。多个登录账号共享同一套Agent和
+Sophia 面向在个人电脑或其他受控环境中运行的可信共享实例。多个登录账号共享同一套Agent和
 业务数据，并通过角色限制可用能力。项目目前仍在快速开发中，在稳定版本发布前，API 和本地
 数据格式可能会发生变化。
 
@@ -40,30 +40,30 @@ Quartet 面向在个人电脑或其他受控环境中运行的可信共享实例
 - **即时通讯接入**：在设置中完成配置后，可通过飞书/Lark 和个人微信接收任务并回复结果。
 - **原生 iOS 客户端**：`ios/` 下的 SwiftUI 应用 Sophia 在局域网内连接同一个后端，支持对话、
   附件、Graph 运行、定时任务和用量统计。
-- **可由 AI 提供商操作的自动化**：内置 `quartet-cli` 以及工作流、定时任务和微信 Skill，让兼容
+- **可由 AI 提供商操作的自动化**：内置 `sophia-cli` 以及工作流、定时任务和微信 Skill，让兼容
   的 AI 编程工具管理自动化，同时避免修改用户手工编排的工作流。
 
 ## 界面预览
 
 ### 首页与Agent
 
-![Quartet 首页中的任务列表](./docs/images/home.png)
+![Sophia 首页中的任务列表](./docs/images/home.png)
 
 ### AI 提供商对话
 
-![Quartet AI 提供商对话与实时工具调用](./docs/images/chat.png)
+![Sophia AI 提供商对话与实时工具调用](./docs/images/chat.png)
 
 ### 可视化工作流
 
-![Quartet 可视化 Graph 工作流编辑器](./docs/images/workflow.png)
+![Sophia 可视化 Graph 工作流编辑器](./docs/images/workflow.png)
 
 ### 用量统计
 
-![Quartet 用量统计](./docs/images/usegae.png)
+![Sophia 用量统计](./docs/images/usegae.png)
 
 ### 设置
 
-![Quartet 设置](./docs/images/setttings.png)
+![Sophia 设置](./docs/images/setttings.png)
 
 ### iOS 客户端（Sophia）
 
@@ -103,7 +103,7 @@ Graph Workflow 将可重复的工作编排成可视化流程，统一保存在�
   和运行时生成的节点实例总量。
 
 节点之间通过变量传递结构化结果。Prompt 和 Shell 节点可以输出命名变量，供后续 Prompt、
-条件判断和脚本使用。保存或运行前，Quartet 会一次性校验拓扑、条件表达式、变量引用、并行
+条件判断和脚本使用。保存或运行前，Sophia 会一次性校验拓扑、条件表达式、变量引用、并行
 写入冲突以及并发复用同一会话等问题，并完整展示所有校验错误。
 
 ### 观察、控制与恢复运行
@@ -132,8 +132,8 @@ Graph Workflow 适合多 AI 提供商代码审查、规划/实现/验证流水�
 `MultiWorker`、`AIProviderCheck` 和 `Notice` 变量。以下命令可校验配置并添加到 CLI 管理的工作流库。
 
 ```bash
-quartet-cli workflow validate --config-file docs/demo/review-demo.json
-quartet-cli workflow create --name "Code Review" \
+sophia-cli workflow validate --config-file docs/demo/review-demo.json
+sophia-cli workflow create --name "Code Review" \
   --description "多 AI 提供商迭代审查、验证与修复" \
   --config-file docs/demo/review-demo.json
 ```
@@ -148,7 +148,7 @@ quartet-cli workflow create --name "Code Review" \
 一次执行机会。启用需要相应执行权限，工作流更新后需要在本机确认新版本。
 
 执行记录包含状态、错过的触发和完整错误，也可打开关联的 Job。删除定时器后，仍可查阅既有执行记录。
-也可通过 `quartet-cli schedule` 管理计划和查看历史。
+也可通过 `sophia-cli schedule` 管理计划和查看历史。
 
 自动触发需要后端运行。可以用 `make web-watch` 监控服务，并在端口不可用时自动拉起后端。
 
@@ -161,17 +161,17 @@ Web 或 iOS 页面正在可见地查看该 Job，对话 Hook 会被跳过。隐�
 补发；后续轮次在无人查看时结束，才会正常执行 Hook。
 
 脚本可读取触发来源、Job/Session 标识、本轮结果、错误信息、最后一条助手消息和查看状态等
-`QUARTET_*` 上下文变量。脚本以 Job workdir 为执行目录，临时脚本文件写入
-`$LOCAL_MEMORY/var/quartet/tmp/shell/`；无法解析 `LOCAL_MEMORY` 时才回退到系统临时目录。Hook
+`SOPHIA_*` 上下文变量。脚本以 Job workdir 为执行目录，临时脚本文件写入
+`$LOCAL_MEMORY/var/sophia/tmp/shell/`；无法解析 `LOCAL_MEMORY` 时才回退到系统临时目录。Hook
 输出只用于诊断，Hook 失败不会改变任务结果。
 
 ## iOS 客户端
 
-[`ios/`](./ios) 目录是原生 SwiftUI 客户端 **Sophia**，连接同一个 Quartet 后端，面向个人在
+[`ios/`](./ios) 目录是原生 SwiftUI 客户端 **Sophia**，连接同一个 Sophia 后端，面向个人在
 局域网内使用：手机上不运行任何 AI 提供商，也不直接访问后端机器的文件系统，所有能力都通过 Web 端
 同样的登录态 HTTP 与 SSE 接口完成，因此两个客户端看到的是同一份Agent、任务和会话。
 
-- **连接与登录**：配置一个 Quartet 服务地址，使用 Quartet 用户名和密码登录。进入主界面前
+- **连接与登录**：配置一个 Sophia 服务地址，使用 Sophia 用户名和密码登录。进入主界面前
   会先做健康检查和会话校验；明文 `http://` 地址需要显式确认；密码不会保存在设备上；界面上
   出现哪些操作由角色权限决定。
 - **最近任务**：分页任务列表，支持按 Agent筛选，以及置顶、重命名、删除和停止；可以切换隐藏
@@ -208,15 +208,15 @@ make test-ios      # 无签名构建 iOS Simulator 版本
 make e2e-ios       # 在模拟器运行原生 XCUITest 端到端测试
 ```
 
-请打开 `ios/Quartet.xcworkspace`，不要直接打开 `ios/Quartet.xcodeproj`；选择签名团队后即可
+请打开 `ios/Sophia.xcworkspace`，不要直接打开 `ios/Sophia.xcodeproj`；选择签名团队后即可
 运行。更详细的能力范围和验证边界见 [`ios/README.md`](./ios/README.md)。
 
 ## AI 提供商支持
 
-Quartet 的内置目录目前支持以下 ACP CLI。「AI 提供商」页面可对目录中声明了对应能力的条目执行
+Sophia 的内置目录目前支持以下 ACP CLI。「AI 提供商」页面可对目录中声明了对应能力的条目执行
 安装、升级、卸载和可用性检查，也可以在同一目录中添加自定义 ACP 启动定义。
 
-| AI 提供商 | 必需的 CLI | Quartet 使用的 ACP 命令 | ACP 接入方式 |
+| AI 提供商 | 必需的 CLI | Sophia 使用的 ACP 命令 | ACP 接入方式 |
 |---|---|---|---|
 | TraeCLI | `traex` | `traex acp serve` | CLI 内置 |
 | Grok | `grok` | `grok --no-auto-update agent stdio` | CLI 内置 |
@@ -236,7 +236,7 @@ Quartet 的内置目录目前支持以下 ACP CLI。「AI 提供商」页面可�
 
 外部工具的账号、订阅和认证仍由对应厂商的工具自行管理。
 
-只要有一个可用 AI 提供商就能开始对话。某个 AI 提供商不可用或探测失败时，Quartet 会跳过它，
+只要有一个可用 AI 提供商就能开始对话。某个 AI 提供商不可用或探测失败时，Sophia 会跳过它，
 不会阻塞应用其余部分的加载。
 
 ## 快速开始
@@ -258,20 +258,20 @@ Quartet 的内置目录目前支持以下 ACP CLI。「AI 提供商」页面可�
 git clone https://github.com/fanlv/sophia.git
 cd sophia
 
-export LOCAL_MEMORY="$HOME/.quartet-memory"
+export LOCAL_MEMORY="$HOME/.sophia-memory"
 mkdir -p "$LOCAL_MEMORY"
 ```
 
-`LOCAL_MEMORY` 必须是绝对路径。Quartet 会以它作为持久化配置、任务、会话、工作流、
+`LOCAL_MEMORY` 必须是绝对路径。Sophia 会以它作为持久化配置、任务、会话、工作流、
 定时任务、上传文件和用量统计的根目录。
 
-### 2. 构建并启动 Quartet
+### 2. 构建并启动 Sophia
 
 ```bash
 make web
 ```
 
-在普通源码检出中，Quartet 由一个后端进程同时提供构建后的前端页面和 API，默认地址为：
+在普通源码检出中，Sophia 由一个后端进程同时提供构建后的前端页面和 API，默认地址为：
 
 ```text
 http://127.0.0.1:8090
@@ -282,7 +282,7 @@ http://127.0.0.1:8090
 
 ### 3. 打开页面
 
-首次打开时先创建管理员账号，后续访问需要登录 Quartet。创建或选择 Agent，选择可用的 AI 提供商
+首次打开时先创建管理员账号，后续访问需要登录 Sophia。创建或选择 Agent，选择可用的 AI 提供商
 和模型，然后发送消息。AI 提供商安装、环境变量、收藏模型、默认参数和角色分工统一在
 **设置 > AI 提供商**中维护。
 
@@ -290,9 +290,9 @@ http://127.0.0.1:8090
 
 最直接的方式是使用**设置 > AI 提供商 > 安装与升级**。执行前会展示目录中预置的完整命令，
 执行后会保留完整结果。也可以使用外部 AI 提供商的官方工具手工安装和登录。此时需要确保 AI 提供商
-CLI 及其 ACP 适配器都位于启动 Quartet 时使用的同一个 `PATH` 中，修改 `PATH` 后重启后端。
+CLI 及其 ACP 适配器都位于启动 Sophia 时使用的同一个 `PATH` 中，修改 `PATH` 后重启后端。
 
-Claude Code 和 Codex 的主 CLI 包本身不提供 Quartet 使用的 ACP 命令。安装 `claude` 或
+Claude Code 和 Codex 的主 CLI 包本身不提供 Sophia 使用的 ACP 命令。安装 `claude` 或
 `codex` CLI 后，还需要分别安装对应的 ACP 适配器：
 
 ```bash
@@ -311,15 +311,15 @@ Claude Code 要求后端的 `PATH` 中同时能找到 `claude` 和 `claude-agent
 | `make web` | 构建前端和后端，并启动或重启脱离终端运行的 Web 服务 |
 | `make web-status` | 查看后端与 watchdog 状态 |
 | `make web-logs` | 持续查看 `/tmp/quartet-backend.log` |
-| `make web-stop` | 停止 watchdog、后端并清理游离的 `quartet-web` 进程 |
+| `make web-stop` | 停止 watchdog、后端并清理游离的 `sophia-web` 进程 |
 | `make backend-stop` | 只停止后端，保留 watchdog |
 | `make web-watch` | 启动独立 watchdog，在端口不可用时拉起后端 |
 | `make web-watch-stop` | 只停止 watchdog，不停止后端 |
 | `make web-watch-logs` | 持续查看 `/tmp/quartet-watchdog.log` |
 | `make build-frontend` | 将 SPA 重新构建到 `static/`，不重启后端 |
-| `make build-web` | 构建 `bin/quartet-web`，不重启服务 |
-| `make build-cli` | 构建 `bin/quartet-cli` |
-| `make install-project-tools` | 安装 `quartet-cli` 与全部项目 Skill |
+| `make build-web` | 构建 `bin/sophia-web`，不重启服务 |
+| `make build-cli` | 构建 `bin/sophia-cli` |
+| `make install-project-tools` | 安装 `sophia-cli` 与全部项目 Skill |
 | `make test-go` | 运行全部 Go 测试 |
 | `make test-web` | 运行前端组件测试 |
 | `make lint-web` | 运行前端 ESLint 检查 |
@@ -333,50 +333,54 @@ Claude Code 要求后端的 `PATH` 中同时能找到 `claude` 和 `claude-agent
 
 | 环境变量 | 必需 | 说明 |
 |---|---:|---|
-| `LOCAL_MEMORY` | 是 | Quartet 持久化数据和运行状态使用的绝对路径 |
-| `QUARTET_LISTEN_ADDR` | 否 | 覆盖默认监听地址 |
-| `QUARTET_CORS_ORIGINS` | 否 | 以逗号分隔的跨域来源白名单；未设置时仅允许同源 |
-| `QUARTET_TRUSTED_PROXIES` | 否 | 可提供客户端 IP 请求头的反向代理 IP/CIDR，默认只信任 loopback；设为 `none` 可禁用 |
-| `QUARTET_LOG_LEVEL` | 否 | 初始日志级别：`debug`、`info`、`warn` 或 `error` |
-| `QUARTET_LOG_HTTP_BODY` | 否 | 记录 HTTP 请求和响应正文；默认关闭，可能暴露密钥 |
-| `QUARTET_STATIC_DIR` | 否 | 构建后的前端目录，默认为 `static` |
-| `QUARTET_CERTS_DIR` | 否 | 存放 `cert.pem` 和 `key.pem` 的目录，默认为 `$LOCAL_MEMORY/apps/fanlv.fun/` |
-| `QUARTET_ENABLE_HTTPS` | 否 | 设为 `1`、`true` 或 `yes`，且证书和私钥齐备时启用 HTTPS |
-| `QUARTET_MAX_ACP_AI_PROVIDERS` | 否 | ACP AI 提供商实例缓存上限 |
-| `QUARTET_ACP_PROBE_CONCURRENCY` | 否 | ACP 能力探测最大并发数 |
-| `QUARTET_MESSAGES_CACHE_BYTES` | 否 | 消息历史内存缓存预算；设为 `0` 可关闭 |
-| `QUARTET_BASE_URL` | 否 | `quartet-cli` 使用的后端地址，默认先探测本机 HTTPS 443，再尝试 HTTP 8090 |
+| `LOCAL_MEMORY` | 是 | Sophia 持久化数据和运行状态使用的绝对路径 |
+| `SOPHIA_LISTEN_ADDR` | 否 | 覆盖默认监听地址 |
+| `SOPHIA_CORS_ORIGINS` | 否 | 以逗号分隔的跨域来源白名单；未设置时仅允许同源 |
+| `SOPHIA_TRUSTED_PROXIES` | 否 | 可提供客户端 IP 请求头的反向代理 IP/CIDR，默认只信任 loopback；设为 `none` 可禁用 |
+| `SOPHIA_LOG_LEVEL` | 否 | 初始日志级别：`debug`、`info`、`warn` 或 `error` |
+| `SOPHIA_LOG_HTTP_BODY` | 否 | 记录 HTTP 请求和响应正文；默认关闭，可能暴露密钥 |
+| `SOPHIA_STATIC_DIR` | 否 | 构建后的前端目录，默认为 `static` |
+| `SOPHIA_CERTS_DIR` | 否 | 存放 `cert.pem` 和 `key.pem` 的目录，默认为 `$LOCAL_MEMORY/apps/fanlv.fun/` |
+| `SOPHIA_ENABLE_HTTPS` | 否 | 设为 `1`、`true` 或 `yes`，且证书和私钥齐备时启用 HTTPS |
+| `SOPHIA_MAX_ACP_AI_PROVIDERS` | 否 | ACP AI 提供商实例缓存上限 |
+| `SOPHIA_ACP_PROBE_CONCURRENCY` | 否 | ACP 能力探测最大并发数 |
+| `SOPHIA_MESSAGES_CACHE_BYTES` | 否 | 消息历史内存缓存预算；设为 `0` 可关闭 |
+| `SOPHIA_BASE_URL` | 否 | `sophia-cli` 使用的后端地址，默认先探测本机 HTTPS 443，再尝试 HTTP 8090 |
+
+已有安装继续使用 `$LOCAL_MEMORY/quartet/` 和 `$LOCAL_MEMORY/var/quartet/` 中的数据。新安装使用
+`sophia/` 和 `var/sophia/`。同一设置优先使用 `SOPHIA_*`，也接受旧的 `QUARTET_*`。
+安装项目工具时也会提供 `quartet-cli`，供现有脚本继续调用。
 
 `make web` 默认通过 HTTP 监听 `0.0.0.0:8090`。证书目录中同时存在 `cert.pem` 和
-`key.pem` 时，运行 `QUARTET_ENABLE_HTTPS=1 make web` 可启动单个 HTTPS 监听，默认地址为
+`key.pem` 时，运行 `SOPHIA_ENABLE_HTTPS=1 make web` 可启动单个 HTTPS 监听，默认地址为
 `0.0.0.0:443`。缺少任一文件时使用 HTTP。HTTPS 证书加载失败时，启动会报错退出。
 
-`QUARTET_LISTEN_ADDR` 可以覆盖任一协议的监听地址。运行 `make web-status`、`make web-stop`
+`SOPHIA_LISTEN_ADDR` 可以覆盖任一协议的监听地址。运行 `make web-status`、`make web-stop`
 和 `make web-watch` 时使用相同的 HTTPS 与证书设置。macOS 上的 `make autostart-install`
 会保存这些设置，用于之后的自启。
 
-CLI 默认探测 `https://127.0.0.1:443` 上的 Quartet 后端，不可用时尝试 `http://127.0.0.1:8090`。
+CLI 默认探测 `https://127.0.0.1:443` 上的 Sophia 后端，不可用时尝试 `http://127.0.0.1:8090`。
 自动探测到的本机 HTTPS 连接跳过证书校验，显式设置的 HTTPS 地址使用正常证书校验。CLI 按实际后端地址保存会话。
 
-Quartet 始终使用用户登录会话保护私有 API。首次启动时，在 Web 初始化页创建首个管理员。后续由管理员在设置中创建用户和分配角色。Web、iOS 和 `quartet-cli` 均通过 Cookie 登录，不再使用共享 Token。完整边界请查看[权限与访问控制文档](docs/arch/permissions/README.md)。
+Sophia 始终使用用户登录会话保护私有 API。首次启动时，在 Web 初始化页创建首个管理员。后续由管理员在设置中创建用户和分配角色。Web、iOS 和 `sophia-cli` 均通过 Cookie 登录，不再使用共享 Token。完整边界请查看[权限与访问控制文档](docs/arch/permissions/README.md)。
 
 ## 数据与隐私
 
-Quartet 自身状态使用本地文件保存：
+Sophia 自身状态使用本地文件保存：
 
 ```text
 $LOCAL_MEMORY/
-├── quartet/
+├── sophia/
 │   ├── config/       # 认证、Agent、Prompt、工作流、定时任务和预置消息
 │   ├── data/         # 设置、AI 提供商目录、任务、上传、IM 与分享数据
 │   └── usage-stats/  # 按月分片的用量统计
-└── var/quartet/
+└── var/sophia/
     ├── state/        # Agent 本机目录、会话状态与定时任务历史
     ├── cache/        # 可重建缓存
     └── tmp/          # 进程临时文件；Hook 脚本位于 tmp/shell/
 ```
 
-重要记录采用原子写入。备份 `LOCAL_MEMORY` 即可备份整个 Quartet 实例的状态。登录账号共享 Agent
+重要记录采用原子写入。备份 `LOCAL_MEMORY` 即可备份整个 Sophia 实例的状态。登录账号共享 Agent
 与业务数据，角色只控制功能能力，不提供数据隔离。
 
 消息和文件仍会发送给你选择的 AI 提供商与模型提供方。请查看对应提供方的隐私政策，并了解其
@@ -388,7 +392,7 @@ $LOCAL_MEMORY/
 flowchart LR
     UI["React + Vite 前端"]
     IOS["SwiftUI iOS 客户端"]
-    CLI["quartet-cli + 项目 Skill"]
+    CLI["sophia-cli + 项目 Skill"]
     API["Go + Hertz 后端"]
     ACP["ACP AI 提供商子进程"]
     DATA["本地文件存储"]
@@ -414,41 +418,41 @@ HTTP handler 只负责参数校验、鉴权与服务编排，业务规则由 ser
 | `backend/pkg` | ACP、即时通讯、文件存储、日志和通用基础设施 |
 | `backend/types/model` | 共享请求、响应与领域模型 |
 | `backend/types/path` | 配置、业务数据和运行状态的统一路径规则 |
-| `cmd/quartet-cli` | 通过认证 API 管理工作流、定时任务、Agent、Job、AI 提供商与微信 |
+| `cmd/sophia-cli` | 通过认证 API 管理工作流、定时任务、Agent、Job、AI 提供商与微信 |
 | `web` | React 前端 |
 | `ios` | 面向个人局域网使用的原生 SwiftUI 客户端（Sophia） |
-| `skill` | 由 `quartet-cli` 驱动的工作流、定时任务与微信 Skill |
+| `skill` | 由 `sophia-cli` 驱动的工作流、定时任务与微信 Skill |
 
 ## CLI 与项目 Skill
 
-为受支持的 AI 编程工具安装 `quartet-cli` 与全部三套项目 Skill：
+为受支持的 AI 编程工具安装 `sophia-cli` 与全部三套项目 Skill：
 
 ```bash
 make install-project-tools
 ```
 
-该命令会将 `quartet-cli` 默认安装到 `~/.local/bin`，并注册：
+该命令会将 `sophia-cli` 默认安装到 `~/.local/bin`，并注册：
 
-- `quartet-workflow` 支持创建、查看、校验、更新、删除和运行 CLI 管理的工作流。用户
+- `sophia-workflow` 支持创建、查看、校验、更新、删除和运行 CLI 管理的工作流。用户
   手工编排的工作流对 CLI 保持只读。
-- `quartet-schedule`：管理 Prompt 和图工作流定时器，并查询执行历史。
-- `quartet-wechat`：列出已连接的 iLink 账号，并通过持久化微信 outbox 主动发送文本消息。
+- `sophia-schedule`：管理 Prompt 和图工作流定时器，并查询执行历史。
+- `sophia-wechat`：列出已连接的 iLink 账号，并通过持久化微信 outbox 主动发送文本消息。
 
 CLI 还可以列出Agent和已安装 AI 提供商，并查看或停止 Job。只安装一套项目 Skill 时，显式指定
 其名称：
 
 ```bash
-make install-skill SKILL_NAME=quartet-workflow
+make install-skill SKILL_NAME=sophia-workflow
 ```
 
-另外两个有效的项目 Skill 名称是 `quartet-schedule` 和 `quartet-wechat`。
+另外两个有效的项目 Skill 名称是 `sophia-schedule` 和 `sophia-wechat`。
 
 ## 开发
 
 ```bash
 make build           # 构建全部应用产物
 make build-all       # 构建所有 Go 应用
-make build-cli       # 构建 quartet-cli
+make build-cli       # 构建 sophia-cli
 make build-frontend  # 类型检查并构建 React 应用
 make test-go          # 运行全部 Go 测试
 make test-ios        # 在 macOS 上无签名构建 iOS Simulator 目标
@@ -476,4 +480,4 @@ npm test
 
 ## 开源协议
 
-Quartet 使用 [Apache License 2.0](LICENSE) 开源。
+Sophia 使用 [Apache License 2.0](LICENSE) 开源。

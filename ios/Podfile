@@ -1,8 +1,8 @@
 platform :ios, '26.0'
 
-workspace 'Quartet'
-project 'Quartet.xcodeproj'
+workspace 'Sophia'
+project 'Sophia.xcodeproj'
 
-target 'Quartet' do
+target 'Sophia' do
   use_frameworks!
 end

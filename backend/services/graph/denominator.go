@@ -1,6 +1,6 @@
 package graph
 
-import "github.com/fanlv/quartet/backend/types/model"
+import "github.com/fanlv/sophia/backend/types/model"
 
 // Progress denominator runtime recalculation (§4 分母回算).
 //

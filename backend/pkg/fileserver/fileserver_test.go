@@ -4,7 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	fsmodel "github.com/fanlv/quartet/backend/pkg/fileserver/model"
+	fsmodel "github.com/fanlv/sophia/backend/pkg/fileserver/model"
 )
 
 func TestNewLocal_FileRoundTrip(t *testing.T) {
