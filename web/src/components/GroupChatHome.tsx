@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { useTranslation } from 'react-i18next';
 import { useAuthPrincipal } from '../auth';
 import { fetchAIProviderList } from '../api/aiProviders';
+import { useConnectionStatus } from '../contexts/ConnectionStatus';
 import { ServerClockProvider } from '../contexts/ServerClock';
 import { useAttachmentDrop } from '../hooks/useAttachmentDrop';
 import { useComposerMention } from '../hooks/useComposerMention';
@@ -100,6 +101,7 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
 } & HomeNavigationProps) {
   const { t } = useTranslation();
   const principal = useAuthPrincipal();
+  const { status: connectionStatus } = useConnectionStatus();
   const isMobile = useIsMobile();
   const canRead = principal?.permissions.includes('job.read') ?? false;
   const canExecute = principal?.permissions.includes('job.execute') ?? false;
@@ -218,9 +220,9 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
       ? Math.max(last ?? 0, row.finishedAt)
       : last;
   }, undefined);
-  const awaitingFirstPage = canRead && !head;
-  const isLoadingTimeline = active && awaitingFirstPage;
-  const showTimelineStatus = !rows.length && !hasEarlier && !loadError && (!awaitingFirstPage || isLoadingTimeline);
+  const isConnecting = connectionStatus === 'connecting';
+  const isLoadingTimeline = isConnecting || (canRead && !head);
+  const showTimelineStatus = active && !rows.length && !hasEarlier && !loadError;
   useMessageListScrollbarGutter(timeline, active);
 
   useEffect(() => {
@@ -564,7 +566,7 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
               </div>
               <div className="group-chat-timeline-loading" role="status">
                 <span className="group-chat-timeline-spinner" aria-hidden="true" />
-                {t('groupChat.loading')}
+                {t(isConnecting ? 'connection.connecting' : 'groupChat.loading')}
               </div>
             </div>
           ) : (
