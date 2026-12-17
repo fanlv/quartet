@@ -239,6 +239,7 @@ func (m *serviceImpl) SetInitFields(sid, jobID, agentID string, overrides *model
 			s.NodeAgentInstructionsAsset = overrides.NodeAgentInstructionsAsset
 			s.ACPMode = overrides.ACPMode
 			s.ACPThoughtLevel = overrides.ACPThoughtLevel
+			s.CarryConversationContext = overrides.CarryConversationContext
 		}
 	}
 	apply(&cp)

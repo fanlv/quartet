@@ -25,6 +25,7 @@ type Session struct {
 	JobID                      string                      `json:"job_id,omitempty"`   // associated job
 	AgentID                    string                      `json:"agent_id,omitempty"` // associated agent
 	ACPSessionID               string                      `json:"acp_session_id,omitempty"`
+	CarryConversationContext   bool                        `json:"carry_conversation_context,omitempty"`
 	AgentInstructionsSessionID string                      `json:"agent_instructions_session_id,omitempty"`
 	ACPMode                    string                      `json:"acp_mode,omitempty"`
 	// ACPThoughtLevel is the thought_level config selection (e.g. "high")

@@ -1334,6 +1334,7 @@ struct OutboxBubble: View {
 
 struct OutboxRow: View {
     let item: LocalOutboxItem
+    let providerName: String?
     let retryDisabled: Bool
     let onCancel: () -> Void
     let onRetry: () -> Void
@@ -1346,6 +1347,12 @@ struct OutboxRow: View {
                     .font(.chat(.detail, weight: .semibold))
                     .foregroundStyle(item.isFailed ? QuartetTheme.failed : QuartetTheme.primaryText)
                     .lineLimit(1)
+                if let providerName {
+                    Text(providerName)
+                        .font(.chat(.compact))
+                        .foregroundStyle(QuartetTheme.secondaryText)
+                        .lineLimit(1)
+                }
                 Spacer()
                 Text(item.statusTitle)
                     .font(.chat(.compact, weight: .bold, design: .monospaced))
@@ -1382,6 +1389,7 @@ struct OutboxRow: View {
 struct ServerQueueRow: View {
     let index: Int
     let item: QueuedJobMessage
+    let providerName: String?
     let showsDivider: Bool
     let deleting: Bool
     let onShowError: () -> Void
@@ -1397,6 +1405,12 @@ struct ServerQueueRow: View {
                 .foregroundStyle(item.state == "blocked" ? QuartetTheme.failed : QuartetTheme.primaryText)
                 .lineLimit(1)
             Spacer(minLength: 6)
+            if let providerName {
+                Text(providerName)
+                    .font(.chat(.compact))
+                    .foregroundStyle(QuartetTheme.secondaryText)
+                    .lineLimit(1)
+            }
             if !item.imagePaths.isEmpty {
                 Image(systemName: "photo")
                     .font(.chat(.compact))

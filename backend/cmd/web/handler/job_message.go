@@ -47,13 +47,19 @@ func (h *Handler) JobMessage(ctx context.Context, c *app.RequestContext) {
 		return
 	}
 	for _, message := range req.Messages {
-		if message.ReplyTo != "" || message.Quote != "" {
-			if !j.GroupChat || req.SessionID == "" || message.ReplyTo == "" || len(message.Quote) > 4096 {
-				httputil.BadRequest(c, "a quoted reply requires a group chat session, a message ID and a quote of at most 4096 bytes")
-				return
-			}
-			req.BypassCommand = true
+		if message.ReplyTo == "" && message.ReplyToSessionID == "" && message.Quote == "" {
+			continue
 		}
+		quotedSessionID := firstNonEmptyString(message.ReplyToSessionID, req.SessionID)
+		if !j.GroupChat || quotedSessionID == "" || message.ReplyTo == "" || len(message.Quote) > 4096 {
+			httputil.BadRequest(c, "a quoted reply requires a group chat session, a message ID and a quote of at most 4096 bytes")
+			return
+		}
+		if !sessionBelongsToJob(j, quotedSessionID) {
+			httputil.BadRequest(c, fmt.Sprintf("quoted session %s does not belong to job %s", quotedSessionID, j.ID))
+			return
+		}
+		req.BypassCommand = true
 	}
 	if err := validateFileAttachments(req.Messages); err != nil {
 		httputil.BadRequest(c, err.Error())

@@ -1850,6 +1850,7 @@ struct JobDetail: Decodable, Identifiable, Sendable {
     let title: String
     let status: String
     let mode: String
+    let groupChat: Bool
     let agentId: String
     let workdir: String?
     let scheduleId: String?
@@ -1895,7 +1896,7 @@ struct JobDetail: Decodable, Identifiable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, title, status, mode, agentId, workdir, scheduleId
+        case id, title, status, mode, groupChat, agentId, workdir, scheduleId
         case createdAt, updatedAt, startedAt, finishedAt, totalTurnDurationMs, serverTime, graphRunId
         case sessionIds, graphSessionIds, progress, lastRunOutcome, firstModelId
         case initialAIProviderId, initialAcpMode, initialAcpThoughtLevel, lastEventSeq, agent
@@ -1907,6 +1908,7 @@ struct JobDetail: Decodable, Identifiable, Sendable {
         title = try values.decode(String.self, forKey: .title)
         status = try values.decode(String.self, forKey: .status)
         mode = try values.decode(String.self, forKey: .mode)
+        groupChat = try values.decodeIfPresent(Bool.self, forKey: .groupChat) ?? false
         agentId = try values.decode(String.self, forKey: .agentId)
         workdir = try values.decodeIfPresent(String.self, forKey: .workdir)
         scheduleId = try values.decodeIfPresent(String.self, forKey: .scheduleId)
@@ -2183,6 +2185,9 @@ struct ServerEvent: Decodable, Sendable {
     let type: String
     let sessionId: String?
     let clientMessageId: String?
+    let aiProviderId: String?
+    let modelId: String?
+    let acpThoughtLevel: String?
     let name: String?
     let value: ServerEventValue?
     let timestamp: Int64?
@@ -2202,6 +2207,7 @@ struct ServerEvent: Decodable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case type, sessionId, clientMessageId, name, value, timestamp, messageId, role, delta, message, text
+        case aiProviderId, modelId, acpThoughtLevel
         case code, toolCallId, toolCallName, toolCallStatus, replace, external, runOutcome, totalTurnDurationMs
     }
 
@@ -2210,6 +2216,9 @@ struct ServerEvent: Decodable, Sendable {
         type = try values.decode(String.self, forKey: .type)
         sessionId = try values.decodeIfPresent(String.self, forKey: .sessionId)
         clientMessageId = try values.decodeIfPresent(String.self, forKey: .clientMessageId)
+        aiProviderId = try values.decodeIfPresent(String.self, forKey: .aiProviderId)
+        modelId = try values.decodeIfPresent(String.self, forKey: .modelId)
+        acpThoughtLevel = try values.decodeIfPresent(String.self, forKey: .acpThoughtLevel)
         name = try values.decodeIfPresent(String.self, forKey: .name)
         value = try values.decodeIfPresent(ServerEventValue.self, forKey: .value)
         timestamp = try values.decodeIfPresent(Int64.self, forKey: .timestamp)
@@ -2291,15 +2300,21 @@ struct SendMessageRequest: Encodable, Sendable {
         let imageUrls: [String]?
         let fileAttachments: [FileAttachment]?
         let replyTo: String?
+        let replyToSessionId: String?
         let quote: String?
 
-        init(id: String, content: String, timestamp: Int64, imageUrls: [String]? = nil, fileAttachments: [FileAttachment]? = nil, replyTo: String? = nil, quote: String? = nil) {
+        init(
+            id: String, content: String, timestamp: Int64, imageUrls: [String]? = nil,
+            fileAttachments: [FileAttachment]? = nil, replyTo: String? = nil,
+            replyToSessionId: String? = nil, quote: String? = nil
+        ) {
             self.id = id
             self.content = content
             self.timestamp = timestamp
             self.imageUrls = imageUrls
             self.fileAttachments = fileAttachments
             self.replyTo = replyTo
+            self.replyToSessionId = replyToSessionId
             self.quote = quote
         }
     }
@@ -2388,6 +2403,7 @@ struct GroupChatMessage: Decodable, Identifiable, Equatable, Sendable {
     let questionId: String?
     let question: String?
     let replyTo: String?
+    let replyToSessionId: String?
     let quote: String?
     let state: String?
     let error: String?
@@ -2409,7 +2425,7 @@ struct GroupChatMessage: Decodable, Identifiable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case messageID = "id"
         case jobId, sessionId, agentId, workdir, title, agent, timestamp, role, content
-        case questionId, question, replyTo, quote, state, error, imageUrls, fileAttachments
+        case questionId, question, replyTo, replyToSessionId, quote, state, error, imageUrls, fileAttachments
         case aiProviderId, modelId, thoughtLevel, startedAt, finishedAt, roundUsage, replying, activity, references
     }
 }
@@ -2449,6 +2465,8 @@ struct QueuedJobMessage: Decodable, Identifiable, Hashable, Sendable {
 
     let id: String
     let sessionId: String?
+    var aiProviderType: String? = nil
+    var aiProviderId: String? = nil
     let messages: [Message]
     let state: String
     let error: String?

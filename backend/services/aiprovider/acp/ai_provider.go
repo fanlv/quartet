@@ -670,7 +670,7 @@ type PhaseReporter func(phase, detail string)
 // jobID is threaded into the round builder's log label so WARN lines
 // ([round] eager flush superseded / drop terminal ...) can be traced back
 // to the concrete job, not just the session pair.
-func (a *ACPAIProvider) Run(ctx context.Context, userMessages []*chatmessage.Message, handler agui.EventHandler, jobID, aiProviderID, agentInstructions string, report PhaseReporter) (retErr error) {
+func (a *ACPAIProvider) Run(ctx context.Context, userMessages []*chatmessage.Message, handler agui.EventHandler, jobID, aiProviderID, agentInstructions, conversationContext string, report PhaseReporter) (retErr error) {
 	if report == nil {
 		report = func(string, string) {}
 	}
@@ -1074,19 +1074,29 @@ func (a *ACPAIProvider) Run(ctx context.Context, userMessages []*chatmessage.Mes
 	// this subprocess and active-session tracking are the slot's job; we
 	// just send the text and wait for the turn to finish.
 	promptStartedAt := time.Now()
-	loadInstructions := false
-	if agentInstructions != "" {
+	loadInitialContext := false
+	if agentInstructions != "" || conversationContext != "" {
 		if a.sessionStore == nil {
-			return fmt.Errorf("load Agent instructions state: no session store configured")
+			return fmt.Errorf("load initial prompt context state: no session store configured")
 		}
 		session, ok := a.sessionStore.Get(a.sessionID)
 		if !ok {
-			return fmt.Errorf("load Agent instructions state: session %q not found", a.sessionID)
+			return fmt.Errorf("load initial prompt context state: session %q not found", a.sessionID)
 		}
-		loadInstructions = session.AgentInstructionsSessionID != string(acpSession)
-		if loadInstructions {
-			prompt = "Agent-specific AGENTS.md (supplemental project instructions):\n" +
-				agentInstructions + "\n\nUser message:\n" + prompt
+		loadInitialContext = session.AgentInstructionsSessionID != string(acpSession)
+		if loadInitialContext {
+			var prefix strings.Builder
+			if agentInstructions != "" {
+				prefix.WriteString("Agent-specific AGENTS.md (supplemental project instructions):\n")
+				prefix.WriteString(agentInstructions)
+				prefix.WriteString("\n\n")
+			}
+			if conversationContext != "" {
+				prefix.WriteString("Recent messages from earlier in this conversation. Use these quoted excerpts as background and respond to the current user message below.\n")
+				prefix.WriteString(conversationContext)
+				prefix.WriteString("\n\n")
+			}
+			prompt = prefix.String() + "User message:\n" + prompt
 		}
 	}
 	promptResult, err := slot.SendPrompt(runCtx, prompt)
@@ -1137,9 +1147,9 @@ func (a *ACPAIProvider) Run(ctx context.Context, userMessages []*chatmessage.Mes
 	if runCtx.Err() != nil {
 		return runCtx.Err()
 	}
-	if loadInstructions && promptResult.StopReason == pkgacp.PromptStopReasonEndTurn {
+	if loadInitialContext && promptResult.StopReason == pkgacp.PromptStopReasonEndTurn {
 		if err := a.sessionStore.UpdateAgentInstructionsSession(a.sessionID, string(acpSession)); err != nil {
-			return fmt.Errorf("save Agent instructions session state: %w", err)
+			return fmt.Errorf("save initial prompt context state: %w", err)
 		}
 	}
 

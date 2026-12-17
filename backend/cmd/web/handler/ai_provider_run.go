@@ -42,7 +42,7 @@ func (h *Handler) runACPInternal(ctx context.Context, s *model.Session, userMess
 	if err != nil {
 		return fmt.Errorf("get session service: %w", err)
 	}
-	var instructions string
+	var instructions, conversationContext string
 	if h.agents != nil {
 		agentID, instructionsAsset := s.NodeAgentID, s.NodeAgentInstructionsAsset
 		if job, ok := h.jobService.Get(s.JobID); ok {
@@ -54,6 +54,16 @@ func (h *Handler) runACPInternal(ctx context.Context, s *model.Session, userMess
 		if err != nil {
 			loadErr := fmt.Errorf("load Agent %q AGENTS.md for job %q: %w", agentID, s.JobID, err)
 			return errors.Join(loadErr, h.acpAIProviderService.PersistPendingMessages(ctx, ss, s.AgentID, s.JobID, s.ID, userMessages))
+		}
+	}
+	if s.CarryConversationContext && (s.ACPSessionID == "" || s.AgentInstructionsSessionID != s.ACPSessionID) {
+		job, ok := h.jobService.Get(s.JobID)
+		if !ok {
+			return fmt.Errorf("load conversation context: job %q not found", s.JobID)
+		}
+		conversationContext, err = session.ProviderHandoffContext(ctx, h.transcriptStore, s, job.SessionIDs)
+		if err != nil {
+			return errors.Join(err, h.acpAIProviderService.PersistPendingMessages(ctx, ss, s.AgentID, s.JobID, s.ID, userMessages))
 		}
 	}
 	releaseExecution, err := h.acquireSessionExecution(ctx, s)
@@ -121,7 +131,7 @@ func (h *Handler) runACPInternal(ctx context.Context, s *model.Session, userMess
 	// AI Provider under us via concurrent eviction or Delete.
 	defer lease.Release()
 
-	return lease.Value.Run(ctx, userMessages, handler, s.JobID, binding.AIProviderID, instructions, report)
+	return lease.Value.Run(ctx, userMessages, handler, s.JobID, binding.AIProviderID, instructions, conversationContext, report)
 }
 
 func (h *Handler) acquireSessionExecution(

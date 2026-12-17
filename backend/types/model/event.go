@@ -77,6 +77,9 @@ type RunStartedEvent struct {
 	// round. Empty for non-interactive runs. Clients use it to reconcile their
 	// optimistic user bubble as soon as the round starts.
 	ClientMessageID string `json:"clientMessageId,omitempty"`
+	AIProviderID    string `json:"aiProviderId,omitempty"`
+	ModelID         string `json:"modelId,omitempty"`
+	ACPThoughtLevel string `json:"acpThoughtLevel,omitempty"`
 }
 
 type TokenUsage struct {

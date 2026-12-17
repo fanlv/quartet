@@ -2,12 +2,14 @@ import SwiftUI
 import UIKit
 
 private enum ChatConfigurationPicker: String, Identifiable {
+    case aiProvider
     case model
     case thoughtLevel
 
     var id: String { rawValue }
     var title: String {
         switch self {
+        case .aiProvider: "选择 AI 提供商"
         case .model: "选择模型"
         case .thoughtLevel: "选择思考等级"
         }
@@ -152,6 +154,9 @@ struct JobChatView<HomeActions: View>: View {
         .onChange(of: route.summary.id) { _, _ in
             restorePersistentDraft()
         }
+        .onChange(of: selectedAIProvider?.id) { _, _ in
+            configuredModels = nil
+        }
         .onChange(of: draft) { _, content in
             guard restoredPersistentDraftJobID == route.summary.id else { return }
             appModel.saveJobConversationDraft(content, jobID: route.summary.id)
@@ -280,6 +285,8 @@ struct JobChatView<HomeActions: View>: View {
                     set: { id in
                         Task {
                             switch picker {
+                            case .aiProvider:
+                                selectAIProvider(id)
                             case .model:
                                 await selectModel(id)
                             case .thoughtLevel:
@@ -809,7 +816,10 @@ struct JobChatView<HomeActions: View>: View {
                     ForEach(chat.composerOutboxItems) { item in
                         OutboxRow(
                             item: item,
-                            retryDisabled: aiProviderSendDisabled,
+                            providerName: queueProviderName(item.requestContext.aiProviderType),
+                            retryDisabled: item.retryRequiresNewMessageID
+                                ? aiProviderSendDisabled
+                                : catalogProvider(item.requestContext.aiProviderType)?.available == false,
                             onCancel: { chat.cancelOutboxItem(id: item.id) },
                             onRetry: { chat.retryOutboxItem(id: item.id) },
                             onRestore: { chat.restoreOutboxItem(id: item.id) }
@@ -829,7 +839,6 @@ struct JobChatView<HomeActions: View>: View {
                             if chat.serverQueue.pauseReason != "blocked" {
                                 Button("继续队列") { Task { await chat.continueQueue() } }
                                     .font(.chat(.detail, weight: .semibold))
-                                    .disabled(aiProviderSendDisabled)
                             }
                         }
                         .padding(.horizontal, 12)
@@ -840,6 +849,7 @@ struct JobChatView<HomeActions: View>: View {
                             ForEach(Array(chat.serverQueue.items.enumerated()), id: \.element.id) { index, item in
                                 ServerQueueRow(
                                     index: index + 1, item: item,
+                                    providerName: queueProviderName(item.aiProviderId ?? item.aiProviderType),
                                     showsDivider: index < chat.serverQueue.items.count - 1,
                                     deleting: chat.deletingQueueIDs.contains(item.id),
                                     onShowError: { chat.showQueueError(item) },
@@ -967,12 +977,25 @@ struct JobChatView<HomeActions: View>: View {
     }
 
     private var composerContext: some View {
-        Group {
-            ComposerMetadataChip(
-                aiProviderIconUrl: selectedAIProvider?.iconUrl ?? chat.aiProviderDisplayIconUrl,
-                text: composerAIProviderLabel,
-                accessibilityLabel: "AIProvider，\(composerAIProviderLabel)"
-            )
+        let providerChip = ComposerMetadataChip(
+            aiProviderIconUrl: selectedAIProvider?.iconUrl ?? (chat.draftAIProvider == nil ? chat.aiProviderDisplayIconUrl : nil),
+            text: composerAIProviderLabel,
+            accessibilityLabel: "AIProvider，\(composerAIProviderLabel)"
+        )
+        return Group {
+            if canSelectAIProvider {
+                Button {
+                    composerFocused = false
+                    configurationPicker = .aiProvider
+                } label: {
+                    providerChip.chatComposerTapTarget()
+                }
+                .buttonStyle(.plain)
+                .disabled(changingACPConfiguration)
+                .accessibilityIdentifier("chat-ai-provider-selector")
+            } else {
+                providerChip
+            }
             Button {
                 composerFocused = false
                 configurationPicker = .model
@@ -1023,7 +1046,7 @@ struct JobChatView<HomeActions: View>: View {
             if !aiProviderSendDisabled, let aiProviderType = aiProviderRuntimeType {
                 AIProviderUsageStrip(
                     command: aiProviderType,
-                    displayName: chat.aiProviderDisplayLabel
+                    displayName: composerAIProviderLabel
                 )
             }
         }
@@ -1039,7 +1062,8 @@ struct JobChatView<HomeActions: View>: View {
     private func replyProvider(_ messageIdentity: ChatReplyIdentity?) -> some View {
         let current = chat.replyIdentity
         let identity = messageIdentity ?? current
-        let sameModel = identity.aiProviderReference == current.aiProviderReference && identity.modelID == current.modelID
+        let sameModel = chat.draftAIProvider == nil
+            && identity.aiProviderReference == current.aiProviderReference && identity.modelID == current.modelID
         return ChatReplyProvider(
             identity: identity,
             aiProviders: appModel.aiProviderCatalogSnapshot,
@@ -1049,14 +1073,14 @@ struct JobChatView<HomeActions: View>: View {
     }
 
     private var modelDisplayLabel: String {
-        if let modelID = chat.modelIDForDisplay,
+        if let modelID = composerModelID,
            let name = configuredModels?.availableModels.first(where: { $0.modelId == modelID })?.name,
            !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return name
         }
         return AIProviderConfigurationDisplay.modelName(
-            chat.modelIDForDisplay,
-            aiProviderReference: chat.aiProviderReferenceForDisplay,
+            composerModelID,
+            aiProviderReference: chat.draftAIProvider?.id ?? chat.aiProviderReferenceForDisplay,
             aiProviders: appModel.aiProviderCatalogSnapshot
         ) ?? "未指定 Model".localizedForApp
     }
@@ -1065,8 +1089,17 @@ struct JobChatView<HomeActions: View>: View {
         selectedAIProvider?.type ?? chat.aiProviderRuntimeType
     }
 
+    private func catalogProvider(_ reference: String?) -> AIProviderSummary? {
+        guard let reference else { return nil }
+        return appModel.aiProviderCatalogSnapshot.first { $0.aiProviderId == reference || $0.type == reference }
+    }
+
+    private func queueProviderName(_ reference: String?) -> String? {
+        catalogProvider(reference)?.displayName ?? reference
+    }
+
     private var thoughtLevelDisplayLabel: String? {
-        if let thoughtLevelID = chat.thoughtLevelIDForDisplay,
+        if let thoughtLevelID = composerThoughtLevelID,
            configuredThoughtLevelSelection == thoughtLevelSelection,
            let name = configuredThoughtLevels?.availableThoughtLevels
             .first(where: { $0.id == thoughtLevelID })?.name,
@@ -1075,19 +1108,19 @@ struct JobChatView<HomeActions: View>: View {
         }
         if catalogThoughtLevelsMatchCurrentModel {
             return AIProviderConfigurationDisplay.thoughtLevelName(
-                chat.thoughtLevelIDForDisplay,
-                aiProviderReference: chat.aiProviderReferenceForDisplay,
+                composerThoughtLevelID,
+                aiProviderReference: chat.draftAIProvider?.id ?? chat.aiProviderReferenceForDisplay,
                 aiProviders: appModel.aiProviderCatalogSnapshot
             )
         }
-        return chat.thoughtLevelIDForDisplay
+        return composerThoughtLevelID
     }
 
     private var thoughtLevelSelection: ChatAIProviderModelSelection? {
         guard !chat.loading,
               !aiProviderSendDisabled,
               let aiProvider = selectedAIProvider,
-              let modelID = chat.modelIDForDisplay,
+              let modelID = composerModelID,
               aiProvider.models != nil else {
             return nil
         }
@@ -1099,7 +1132,7 @@ struct JobChatView<HomeActions: View>: View {
     }
 
     private var catalogThoughtLevelsMatchCurrentModel: Bool {
-        guard !chat.loading, let modelID = chat.modelIDForDisplay else { return false }
+        guard !chat.loading, let modelID = composerModelID else { return false }
         return selectedAIProvider?.models?.currentModelId == modelID
     }
 
@@ -1136,12 +1169,31 @@ struct JobChatView<HomeActions: View>: View {
         return thoughtLevelDisplayLabel.map { "思考等级，\($0)" } ?? "思考等级"
     }
 
-    private var selectedAIProvider: AIProviderSummary? {
+    private var activeAIProvider: AIProviderSummary? {
         guard let reference = chat.aiProviderReferenceForDisplay else { return nil }
-        let catalogID = chat.aiProviderDisplayInfo?.aiProviderId ?? reference
-        return appModel.aiProviderCatalogSnapshot.first { aiProvider in
-            aiProvider.aiProviderId == catalogID || aiProvider.type == reference
+        return catalogProvider(chat.aiProviderDisplayInfo?.aiProviderId ?? reference) ?? catalogProvider(reference)
+    }
+
+    private var selectedAIProvider: AIProviderSummary? {
+        if let draftAIProvider = chat.draftAIProvider {
+            return catalogProvider(draftAIProvider.id)
         }
+        return activeAIProvider
+    }
+
+    private var canSelectAIProvider: Bool {
+        chat.canSwitchAIProvider && aiProviderCatalogLoaded && appModel.can("job.execute")
+            && appModel.aiProviderCatalogSnapshot.contains { $0.available && $0.id != selectedAIProvider?.id }
+    }
+
+    private var composerModelID: String? {
+        if let draftAIProvider = chat.draftAIProvider { return draftAIProvider.modelID }
+        return chat.modelIDForDisplay
+    }
+
+    private var composerThoughtLevelID: String? {
+        if let draftAIProvider = chat.draftAIProvider { return draftAIProvider.thoughtLevelID }
+        return chat.thoughtLevelIDForDisplay
     }
 
     private var aiProviderCatalogLoaded: Bool {
@@ -1153,6 +1205,7 @@ struct JobChatView<HomeActions: View>: View {
 
     private var aiProviderUnavailable: Bool {
         if let selectedAIProvider { return !selectedAIProvider.available }
+        if chat.draftAIProvider != nil { return aiProviderCatalogLoaded }
         if chat.aiProviderDisplayInfo?.deleted == true { return true }
         return aiProviderCatalogLoaded && (
             chat.aiProviderReferenceForDisplay != nil || !appModel.aiProviderCatalogSnapshot.contains(where: \.available)
@@ -1164,8 +1217,8 @@ struct JobChatView<HomeActions: View>: View {
     }
 
     private var composerAIProviderLabel: String {
-        let name = selectedAIProvider?.displayName ?? chat.aiProviderDisplayLabel
-        if aiProviderUnavailable && chat.aiProviderDisplayInfo?.deleted != true {
+        let name = selectedAIProvider?.displayName ?? chat.draftAIProvider?.id ?? chat.aiProviderDisplayLabel
+        if aiProviderUnavailable && (chat.draftAIProvider != nil || chat.aiProviderDisplayInfo?.deleted != true) {
             guard chat.aiProviderReferenceForDisplay != nil else { return "AI 提供商当前不可用".localizedForApp }
             return AppLanguage.localizedFormat("%@（不可用）", name)
         }
@@ -1215,6 +1268,15 @@ struct JobChatView<HomeActions: View>: View {
 
     private func configurationOptions(for picker: ChatConfigurationPicker) -> [QuartetChoice] {
         switch picker {
+        case .aiProvider:
+            return appModel.aiProviderCatalogSnapshot.map { provider in
+                QuartetChoice(
+                    id: provider.id,
+                    title: provider.displayName.isEmpty ? provider.type : provider.displayName,
+                    detail: provider.available ? nil : provider.availabilityLabel,
+                    disabled: !provider.available
+                )
+            }
         case .model:
             return orderedModels.map(QuartetChoice.composerModel)
         case .thoughtLevel:
@@ -1226,10 +1288,12 @@ struct JobChatView<HomeActions: View>: View {
 
     private func configurationSelectionID(for picker: ChatConfigurationPicker) -> String? {
         switch picker {
+        case .aiProvider:
+            return selectedAIProvider?.id
         case .model:
-            return chat.modelIDForDisplay
+            return composerModelID
         case .thoughtLevel:
-            return chat.thoughtLevelIDForDisplay
+            return composerThoughtLevelID
         }
     }
 
@@ -1264,16 +1328,32 @@ struct JobChatView<HomeActions: View>: View {
         )
     }
 
+    private func selectAIProvider(_ id: String) {
+        guard canSelectAIProvider, id != selectedAIProvider?.id,
+              let provider = appModel.aiProviderCatalogSnapshot.first(where: { $0.id == id && $0.available }) else { return }
+        let defaultModel = provider.models?.currentModelId ?? provider.modelId
+        let useCurrentConfiguration = activeAIProvider?.id == id
+        chat.draftAIProvider = DraftAIProviderConfiguration(
+            id: id,
+            modelID: useCurrentConfiguration ? chat.modelIDForDisplay ?? defaultModel : defaultModel,
+            thoughtLevelID: useCurrentConfiguration ? chat.thoughtLevelIDForDisplay : provider.thoughtLevels?.currentThoughtLevelId
+        )
+        configuredModels = nil
+        configuredThoughtLevels = nil
+        configuredThoughtLevelSelection = nil
+        thoughtLevelRequestID = nil
+    }
+
     private func selectModel(_ modelID: String) async {
-        guard modelID != chat.modelIDForDisplay else { return }
+        guard modelID != composerModelID else { return }
         await applyACPConfiguration(target: .model, modelID: modelID, thoughtLevelID: nil)
     }
 
     private func selectThoughtLevel(_ thoughtLevelID: String) async {
-        guard thoughtLevelID != chat.thoughtLevelIDForDisplay else { return }
+        guard thoughtLevelID != composerThoughtLevelID else { return }
         await applyACPConfiguration(
             target: .thoughtLevel,
-            modelID: chat.modelIDForDisplay,
+            modelID: composerModelID,
             thoughtLevelID: thoughtLevelID
         )
     }
@@ -1302,8 +1382,7 @@ struct JobChatView<HomeActions: View>: View {
             guard thoughtLevelSelection == selection, thoughtLevelRequestID == requestID else { return }
 
             let availableIDs = Set(state.availableThoughtLevels.map(\.id))
-            let persistedThoughtLevelID = chat.thoughtLevelIDForDisplay
-            let currentThoughtLevelID = persistedThoughtLevelID.flatMap {
+            let currentThoughtLevelID = composerThoughtLevelID.flatMap {
                 availableIDs.contains($0) ? $0 : nil
             } ?? state.currentThoughtLevelId
             let refreshed = AIProviderThoughtLevelState(
@@ -1313,7 +1392,11 @@ struct JobChatView<HomeActions: View>: View {
             configuredThoughtLevels = refreshed
             configuredThoughtLevelSelection = selection
             thoughtLevelRequestID = nil
-            chat.reconcileThoughtLevelID(currentThoughtLevelID)
+            if chat.draftAIProvider != nil {
+                chat.draftAIProvider?.thoughtLevelID = currentThoughtLevelID.isEmpty ? nil : currentThoughtLevelID
+            } else {
+                chat.reconcileThoughtLevelID(currentThoughtLevelID)
+            }
         } catch is CancellationError {
             return
         } catch {
@@ -1334,7 +1417,9 @@ struct JobChatView<HomeActions: View>: View {
         thoughtLevelID: String?
     ) async {
         guard !aiProviderSendDisabled, !changingACPConfiguration else { return }
-        let sessionID = chat.configurationSessionID
+        let draft = chat.draftAIProvider
+        let provider = selectedAIProvider
+        let sessionID = draft == nil ? chat.configurationSessionID : nil
         guard sessionID != nil || selectedAIProvider != nil else {
             appModel.present(APIError(
                 summary: "无法切换 AI 提供商配置",
@@ -1349,17 +1434,28 @@ struct JobChatView<HomeActions: View>: View {
             let response = try await appModel.setACPConfig(SetACPConfigRequest(
                 target: target,
                 sessionId: sessionID,
-                aiProviderType: sessionID == nil ? selectedAIProvider?.type : nil,
+                aiProviderType: sessionID == nil ? provider?.type : nil,
                 model: modelID,
                 thoughtLevel: target == .model ? nil : thoughtLevelID
             ))
+            guard selectedAIProvider?.id == provider?.id else { return }
             if let models = response.models { configuredModels = models }
-            chat.applyACPConfiguration(
-                response,
-                target: target,
-                selectedModelID: modelID,
-                selectedThoughtLevelID: thoughtLevelID
-            )
+            if var draft {
+                if target == .model {
+                    draft.modelID = response.models?.currentModelId ?? modelID
+                    draft.thoughtLevelID = response.thoughtLevels?.currentThoughtLevelId
+                } else {
+                    draft.thoughtLevelID = response.thoughtLevels?.currentThoughtLevelId ?? thoughtLevelID
+                }
+                chat.draftAIProvider = draft
+            } else {
+                chat.applyACPConfiguration(
+                    response,
+                    target: target,
+                    selectedModelID: modelID,
+                    selectedThoughtLevelID: thoughtLevelID
+                )
+            }
             if target == .model {
                 configuredThoughtLevels = response.thoughtLevels ?? AIProviderThoughtLevelState(
                     availableThoughtLevels: [],

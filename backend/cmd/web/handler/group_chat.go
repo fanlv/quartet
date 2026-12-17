@@ -40,6 +40,8 @@ type groupChatMessage struct {
 	Activity     []groupChatActivity    `json:"activity,omitempty"`
 	References   []string               `json:"references,omitempty"`
 	Replying     bool                   `json:"replying,omitempty"`
+
+	ReplyToSessionID string `json:"replyToSessionId,omitempty"`
 }
 
 type groupChatPage struct {
@@ -236,6 +238,7 @@ func (h *Handler) groupChatJobMessages(ctx context.Context, job *model.Job, run 
 					row.Timestamp = createdAt
 				}
 				row.ReplyTo, _ = stored.Extra[msgextra.KeyReplyTo].(string)
+				row.ReplyToSessionID, _ = stored.Extra[msgextra.KeyReplyToSessionID].(string)
 				row.Quote, _ = stored.Extra[msgextra.KeyQuote].(string)
 				key := groupChatQuestionKey{sessionID, row.ID}
 				if _, exists := userIndex[key]; !exists {
@@ -268,7 +271,10 @@ func (h *Handler) groupChatJobMessages(ctx context.Context, job *model.Job, run 
 			sessionID = run.sessionID
 		}
 		if sessionID == "" && len(sessionIDs) > 0 {
-			sessionID = sessionIDs[len(sessionIDs)-1]
+			latest := bases[sessionIDs[len(sessionIDs)-1]]
+			if item.AIProviderID == "" || latest.AIProviderID == item.AIProviderID {
+				sessionID = latest.SessionID
+			}
 		}
 		if item.State == model.QueuedMessageStateProcessing && run != nil && sessionID == run.sessionID {
 			activeQuestion = item.ID
@@ -295,6 +301,16 @@ func (h *Handler) groupChatJobMessages(ctx context.Context, job *model.Job, run 
 			row.ID, row.Role, row.Content = id, model.MessageRoleUser, input.Content
 			row.Timestamp, row.StartedAt = item.CreatedAt, item.CreatedAt
 			row.ReplyTo, row.Quote = input.ReplyTo, input.Quote
+			row.ReplyToSessionID = input.ReplyToSessionID
+			if item.AIProviderID != "" {
+				row.AIProviderID = item.AIProviderID
+			}
+			if item.ModelID != "" {
+				row.ModelID = item.ModelID
+			}
+			if item.ACPThoughtLevel != "" {
+				row.ThoughtLevel = item.ACPThoughtLevel
+			}
 			row.FileAttachments, row.ImageUrls = input.FileAttachments, input.ImageUrls
 			row.State, row.Error = state, item.Error
 			userIndex[key] = len(rows)

@@ -61,6 +61,12 @@ func (r *jobRunnerImpl) PrepareAcceptedMessage(ctx context.Context, jobID string
 }
 
 func (r *jobRunnerImpl) InitSession(ctx context.Context, jobID string, overrides *model.SessionOverrides) (string, error) {
+	if overrides != nil && overrides.CarryConversationContext && overrides.AIProviderBinding != nil {
+		if err := r.h.ensureBindingAvailable(ctx, *overrides.AIProviderBinding); err != nil {
+			r.ReleasePreparedExecution()
+			return "", err
+		}
+	}
 	s, err := r.h.createSession(ctx, overrides, r.workdir, r.wsID, jobID)
 	if err != nil {
 		r.ReleasePreparedExecution()

@@ -221,12 +221,33 @@ struct GroupChatHomeView<HomeActions: View>: View {
         return LaunchConfiguration(provider: provider, model: model, thought: thought)
     }
 
-    private var configuration: LaunchConfiguration { launchConfiguration(for: target, usingChoices: true) }
-    private var provider: AIProviderSummary? { configuration.provider }
-    private var quotaProvider: AIProviderSummary? {
-        guard let reply else { return provider }
-        return providerCatalog.first { $0.id == reply.aiProviderId || $0.type == reply.aiProviderId }
+    private var originalReplyProvider: AIProviderSummary? {
+        guard let reference = reply?.aiProviderId else { return nil }
+        return providerCatalog.first { $0.id == reference || $0.type == reference }
     }
+
+    private var replyProviderOverride: String? {
+        guard let reply, let selected = choices?.aiProviderID,
+              selected != (originalReplyProvider?.id ?? reply.aiProviderId) else { return nil }
+        return selected
+    }
+
+    private var configuration: LaunchConfiguration {
+        guard let reply else { return launchConfiguration(for: target, usingChoices: true) }
+        let overrideID = replyProviderOverride
+        let provider = if let overrideID {
+            providerCatalog.first { $0.id == overrideID }
+        } else {
+            originalReplyProvider
+        }
+        let model = choices?.modelID ?? (overrideID == nil ? reply.modelId : nil)
+            ?? provider?.models?.currentModelId ?? provider?.modelId ?? ""
+        let thought = choices?.thoughtLevelID ?? (overrideID == nil ? reply.thoughtLevel : nil)
+            ?? provider?.thoughtLevels?.currentThoughtLevelId ?? ""
+        return LaunchConfiguration(provider: provider, model: model, thought: thought)
+    }
+
+    private var provider: AIProviderSummary? { configuration.provider }
     private var availableModels: [AIProviderModel] { provider?.models?.availableModels ?? [] }
     private var availableLevels: [AIProviderOption] { provider?.thoughtLevels?.availableThoughtLevels ?? [] }
     private var selectedModel: String { configuration.model }
@@ -597,11 +618,12 @@ struct GroupChatHomeView<HomeActions: View>: View {
     }
 
     private func revealReference(_ reference: String, for row: GroupChatMessage) {
+        let sessionID = row.replyToSessionId ?? row.sessionId
         guard let index = history.rows.firstIndex(where: { candidate in
-            candidate.jobId == row.jobId && candidate.sessionId == row.sessionId &&
+            candidate.jobId == row.jobId && candidate.sessionId == sessionID &&
                 (candidate.referenceID == reference || candidate.references?.contains(reference) == true)
         }) else {
-            Task { await openConversation(jobID: row.jobId, sessionID: row.sessionId) }
+            Task { await openConversation(jobID: row.jobId, sessionID: sessionID) }
             return
         }
         cancelEarlierPage()
@@ -941,8 +963,8 @@ struct GroupChatHomeView<HomeActions: View>: View {
     }
 
     private var composerToolbar: some View {
-        let quotaProvider = quotaProvider
-        let quotaCommand = quotaProvider?.type ?? reply?.aiProviderId
+        let quotaProvider = provider
+        let quotaCommand = quotaProvider?.type ?? replyProviderOverride ?? reply?.aiProviderId
         let quotaReference = quotaProvider?.id ?? quotaCommand
         let lastQuotaTurn = history.pages.first?.messages.lazy.filter {
             $0.role == "assistant" && $0.aiProviderId != nil && ($0.aiProviderId == quotaReference || $0.aiProviderId == quotaCommand)
@@ -1016,36 +1038,24 @@ struct GroupChatHomeView<HomeActions: View>: View {
 
     @ViewBuilder
     private var composerConfiguration: some View {
-        if let reply {
-            let provider = quotaProvider
-            if let label = provider?.displayName ?? reply.aiProviderId, !label.isEmpty {
-                ComposerMetadataChip(aiProviderIconUrl: provider?.iconUrl, text: label, accessibilityLabel: "AIProvider，\(label)")
-            }
-            if let label = AIProviderConfigurationDisplay.modelName(
-                reply.modelId, aiProviderReference: reply.aiProviderId, aiProviders: providerCatalog
-            ) {
-                ComposerMetadataChip(icon: "cpu", text: label, accessibilityLabel: "模型，\(label)")
-            }
-            if let label = AIProviderConfigurationDisplay.thoughtLevelName(
-                reply.thoughtLevel, aiProviderReference: reply.aiProviderId, aiProviders: providerCatalog
-            ) {
-                ComposerMetadataChip(icon: "brain.head.profile", text: label, accessibilityLabel: "思考等级，\(label)")
-            }
-        } else if target != nil, let provider {
+        if reply != nil || (target != nil && provider != nil) {
+            let providerLabel = provider?.displayName ?? replyProviderOverride ?? reply?.aiProviderId ?? "选择 AI 提供商".localizedForApp
             configurationButton(.aiProvider, label: ComposerMetadataChip(
-                aiProviderIconUrl: provider.iconUrl, text: provider.displayName,
-                accessibilityLabel: "AIProvider，\(provider.displayName)"
+                aiProviderIconUrl: provider?.iconUrl, text: providerLabel,
+                accessibilityLabel: "AIProvider，\(providerLabel)"
             ))
+            .disabled(providers.isEmpty)
             if !availableModels.isEmpty || !selectedModel.isEmpty {
                 let label = availableModels.first { $0.modelId == selectedModel }?.name
                     ?? (selectedModel.isEmpty ? "选择模型".localizedForApp : selectedModel)
                 configurationButton(.model, label: ComposerMetadataChip(icon: "cpu", text: label, accessibilityLabel: "模型，\(label)"))
                     .disabled(availableModels.isEmpty)
             }
-            if !availableLevels.isEmpty || choices?.thoughtLevelID?.isEmpty == false {
+            if !availableLevels.isEmpty || choices?.thoughtLevelID?.isEmpty == false || (reply != nil && !selectedThought.isEmpty) {
                 let label = availableLevels.first { $0.id == selectedThought }?.name
                     ?? (selectedThought.isEmpty ? "选择思考等级".localizedForApp : selectedThought)
                 configurationButton(.thoughtLevel, label: ComposerMetadataChip(icon: "brain.head.profile", text: label, accessibilityLabel: "思考等级，\(label)"))
+                    .disabled(availableLevels.isEmpty)
             }
         }
     }
@@ -1075,7 +1085,8 @@ struct GroupChatHomeView<HomeActions: View>: View {
     private func configurationSelection(for picker: ChatLaunchConfigurationPicker) -> Binding<String> {
         switch picker {
         case .aiProvider:
-            Binding(get: { provider?.id ?? "" }, set: {
+            Binding(get: { provider?.id ?? replyProviderOverride ?? reply?.aiProviderId ?? "" }, set: {
+                guard $0 != provider?.id else { return }
                 configurationChoices = ConfigurationChoices(primaryID: primaryID, aiProviderID: $0)
             })
         case .model:
@@ -1580,6 +1591,15 @@ struct GroupChatHomeView<HomeActions: View>: View {
     private func send() async {
         guard canSend, !sendDisabled else { return }
         let currentReply = reply
+        let replyProviderID = replyProviderOverride
+        let replyConfiguration = configuration
+        if let replyProviderID, replyConfiguration.provider?.available != true {
+            model.present(APIError(
+                summary: "AI 提供商当前不可用",
+                detail: replyConfiguration.provider?.error ?? replyProviderID
+            ))
+            return
+        }
         let references = ChatComposerReferences(draft, includeAgents: currentReply == nil)
         let content = references.withoutAgents.trimmingCharacters(in: .whitespacesAndNewlines)
         let mentioned = references.agentIDs
@@ -1631,9 +1651,12 @@ struct GroupChatHomeView<HomeActions: View>: View {
             let deliveries: [(address: String, name: String, payload: GroupChatSendPayload)]
             if let currentReply {
                 deliveries = [("job:\(currentReply.jobId)", currentReply.agent.name, GroupChatSendPayload(
-                    agentID: currentReply.agentId, workdir: currentReply.workdir, jobID: currentReply.jobId, sessionID: currentReply.sessionId,
-                    provider: nil, model: nil, thought: nil, content: content, imagePaths: images, files: files,
-                    replyTo: currentReply.referenceID, quote: quote
+                    agentID: currentReply.agentId, workdir: currentReply.workdir, jobID: currentReply.jobId,
+                    sessionID: replyProviderID == nil ? currentReply.sessionId : nil,
+                    provider: replyProviderID, model: replyConfiguration.model.isEmpty ? nil : replyConfiguration.model,
+                    thought: replyConfiguration.thought.isEmpty ? nil : replyConfiguration.thought,
+                    content: content, imagePaths: images, files: files, replyTo: currentReply.referenceID,
+                    replyToSessionID: replyProviderID == nil ? nil : currentReply.sessionId, quote: quote
                 ))]
             } else {
                 deliveries = recipients.map { recipient in
@@ -1641,7 +1664,7 @@ struct GroupChatHomeView<HomeActions: View>: View {
                     return ("agent:\(recipient.id)", recipient.name, GroupChatSendPayload(
                         agentID: recipient.id, workdir: recipient.directory, jobID: nil, sessionID: nil,
                         provider: config.provider?.id, model: config.model, thought: config.thought,
-                        content: content, imagePaths: images, files: files, replyTo: nil, quote: nil
+                        content: content, imagePaths: images, files: files, replyTo: nil, replyToSessionID: nil, quote: nil
                     ))
                 }
             }
@@ -1735,6 +1758,7 @@ private struct GroupChatSendPayload: Equatable, Sendable {
     let imagePaths: [String]
     let files: [FileAttachment]
     let replyTo: String?
+    let replyToSessionID: String?
     let quote: String?
 }
 
@@ -1762,7 +1786,7 @@ private struct GroupChatSendIntent: Sendable {
         let response = try await client.sendMessage(jobID: jobID, body: SendMessageRequest(
             messages: [.init(id: id, content: payload.content, timestamp: timestamp,
                              imageUrls: payload.imagePaths, fileAttachments: payload.files,
-                             replyTo: payload.replyTo, quote: payload.quote)],
+                             replyTo: payload.replyTo, replyToSessionId: payload.replyToSessionID, quote: payload.quote)],
             modelId: payload.model, aiProviderType: payload.provider, sessionId: payload.sessionID,
             clientMessageId: id, acpThoughtLevel: payload.thought, bypassCommand: true
         ))

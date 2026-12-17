@@ -20,7 +20,7 @@ import { findMessagePresetAIProvider, hasMessagePresetConfiguration, supportsMes
 import { appendLocalSentMessage, composerDraftFromHistory, type SentMessageHistoryItem } from '../utils/sentMessageHistory';
 import { findMainAgent } from '../utils/agent';
 import { AgentAvatar } from './AgentAvatar';
-import { AIProviderIcon, AIProviderPicker, ModelPicker, ThoughtLevelPicker } from './AIProviderModelPicker';
+import { AIProviderPicker, ModelPicker, ThoughtLevelPicker } from './AIProviderModelPicker';
 import { AIProviderUsageCard } from './AIProviderUsageCard';
 import { PendingAttachmentPreviews, UploadedFilePreviews, UploadedImagePreviews } from './AttachmentPreviews';
 import { ConfigurationIcon, SendIcon } from './ComposerIcons';
@@ -118,7 +118,9 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
   const [targetId, setTargetId] = useState('');
   const [reply, setReply] = useState<GroupMessage>();
   const [configurationChoices, setConfigurationChoices] = useState<ConfigurationChoices>();
-  const [replyConfigurationChoices, setReplyConfigurationChoices] = useState<{ replyId: string; modelId?: string; thoughtLevel?: string }>();
+  const [replyConfigurationChoices, setReplyConfigurationChoices] = useState<{
+    replyId: string; aiProviderId?: string; modelId?: string; thoughtLevel?: string;
+  }>();
   const [agentPicker, setAgentPicker] = useState(false);
   const [composing, setComposing] = useState(false);
   const [error, setError] = useState('');
@@ -168,16 +170,23 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
   });
   const choices = configurationChoices?.primaryId === primaryId ? configurationChoices : undefined;
   const { provider, models, modelId, levels, thoughtLevel } = agentConfiguration(target, providers, choices);
-  const quotaProvider = reply
-    ? providerCatalog.find(item => providerID(item) === reply.aiProviderId || item.type === reply.aiProviderId)
-    : provider;
-  const quotaProviderType = quotaProvider?.type ?? reply?.aiProviderId;
-  const replyConfiguration = aiProviderConfigurationLabels(quotaProvider, reply?.modelId, reply?.thoughtLevel);
   const activeReplyChoices = reply && replyConfigurationChoices?.replyId === reply.id ? replyConfigurationChoices : undefined;
+  const originalReplyProvider = reply && providerCatalog.find(item =>
+    providerID(item) === reply.aiProviderId || item.type === reply.aiProviderId);
+  const originalReplyProviderId = originalReplyProvider ? providerID(originalReplyProvider) : reply?.aiProviderId;
+  const replyProviderOverride = activeReplyChoices?.aiProviderId === originalReplyProviderId ? undefined : activeReplyChoices?.aiProviderId;
+  const replyProviderId = replyProviderOverride ?? originalReplyProviderId;
+  const quotaProvider = replyProviderOverride
+    ? providerCatalog.find(item => providerID(item) === replyProviderOverride)
+    : reply ? originalReplyProvider : provider;
+  const quotaProviderType = quotaProvider?.type ?? replyProviderId;
   const replyModels = quotaProvider?.models?.availableModels ?? [];
   const replyLevels = quotaProvider?.thoughtLevels?.availableThoughtLevels ?? [];
-  const replyModelId = activeReplyChoices?.modelId ?? (reply?.modelId || quotaProvider?.models?.currentModelId || quotaProvider?.model_id || '');
-  const replyThoughtLevel = activeReplyChoices?.thoughtLevel ?? (reply?.thoughtLevel || quotaProvider?.thoughtLevels?.currentThoughtLevelId || '');
+  const replyModelId = activeReplyChoices?.modelId ?? ((!replyProviderOverride && reply?.modelId) ||
+    quotaProvider?.models?.currentModelId || quotaProvider?.model_id || '');
+  const replyThoughtLevel = activeReplyChoices?.thoughtLevel ?? ((!replyProviderOverride && reply?.thoughtLevel) ||
+    quotaProvider?.thoughtLevels?.currentThoughtLevelId || '');
+  const replyConfiguration = aiProviderConfigurationLabels(quotaProvider, replyModelId, replyThoughtLevel);
 
   useLayoutEffect(() => {
     resetHistoryNavigation();
@@ -321,12 +330,19 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
   async function send() {
     if (submitting.current || !canExecute || attachments.pendingAttachments.some(item => item.uploading || item.error)) return;
     if (!messageContent && !hasAttachments) return;
+    if (replyProviderOverride && (!quotaProvider || quotaProvider.available === false)) {
+      setError(quotaProvider?.error || t('chat.aiProviderUnavailableName', { name: replyProviderOverride }));
+      return;
+    }
     if (!reply && !target && !primaryId) {
       setError(t('groupChat.selectMainAgent'));
       return;
     }
     const destinations = reply
-      ? [{ id: reply.agentId, name: reply.agent.name, workdir, jobId: reply.jobId, sessionId: reply.sessionId }]
+      ? [{
+        id: reply.agentId, name: reply.agent.name, workdir, jobId: reply.jobId,
+        sessionId: replyProviderOverride ? undefined : reply.sessionId,
+      }]
       : (mentionedIds.length ? mentionedIds : [primaryId || target?.id || '']).map(id => {
         const agent = agents.find(item => item.id === id);
         const config = agent === target ? { provider, modelId, thoughtLevel } : agentConfiguration(agent, providers);
@@ -354,7 +370,10 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
       ...uploaded.filter(item => !item.isImage).map(({ path, name, size, mimeType }) => ({ path, name, size, mimeType })),
     ];
     const quote = reply ? [...projectFileMentions(reply.content).text].slice(0, 500).join('') : undefined;
-    const message = { content: messageContent, imageUrls, fileAttachments, replyTo: reply?.id, quote, type: 'text', role: 'user' };
+    const message = {
+      content: messageContent, imageUrls, fileAttachments, replyTo: reply?.id,
+      replyToSessionId: replyProviderOverride ? reply?.sessionId : undefined, quote, type: 'text', role: 'user',
+    };
 
     submitting.current = true;
     setSending(true);
@@ -366,8 +385,14 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
         const create = 'create' in destination ? destination.create : undefined;
         const existingJob = 'jobId' in destination ? destination.jobId : undefined;
         const sessionId = 'sessionId' in destination ? destination.sessionId : undefined;
+        const execution = {
+          sessionId,
+          aiProviderType: create?.aiProviderType ?? replyProviderOverride,
+          modelId: create?.modelId ?? (reply ? replyModelId || undefined : undefined),
+          acpThoughtLevel: create?.acpThoughtLevel ?? (reply ? replyThoughtLevel || undefined : undefined),
+        };
         const address = JSON.stringify([destination.id, existingJob, sessionId]);
-        const key = JSON.stringify([create, message]);
+        const key = JSON.stringify([create, message, execution]);
         let intent = intents.current.get(address);
         if (intent?.key !== key) {
           const timestamp = Date.now();
@@ -380,11 +405,7 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
         const jobId = existingJob || (await requestJSON<{ jobId: string }>('/api/v1/job/create', post({ ...create, clientMessageId: id }))).jobId;
         const endpoint = '/api/v1/job/' + encodeURIComponent(jobId) + '/message';
         const receipt = await requestJSON<{ clientMessageId?: string; messageState?: string }>(endpoint, post({
-          messages: [{ ...message, id, timestamp }], clientMessageId: id, sessionId,
-          aiProviderType: create?.aiProviderType,
-          modelId: create?.modelId ?? (reply ? replyModelId || undefined : undefined),
-          acpThoughtLevel: create?.acpThoughtLevel ?? (reply ? replyThoughtLevel || undefined : undefined),
-          bypassCommand: true,
+          ...execution, messages: [{ ...message, id, timestamp }], clientMessageId: id, bypassCommand: true,
         }));
         if (receipt.clientMessageId !== id || receipt.messageState === 'deleted') {
           throw new Error('POST ' + endpoint + '\n' + JSON.stringify(receipt));
@@ -419,10 +440,11 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
   }
 
   const reveal = useCallback((row: GroupMessage, id: string) => {
-    const match = rows.find(item => item.jobId === row.jobId && item.sessionId === row.sessionId &&
+    const sessionId = row.replyToSessionId ?? row.sessionId;
+    const match = rows.find(item => item.jobId === row.jobId && item.sessionId === sessionId &&
       (item.id === id || item.references?.includes(id)));
     if (match) jumpToRow(match);
-    else onOpenConversation(row.jobId, row.agentId, row.sessionId);
+    else onOpenConversation(row.jobId, row.agentId, sessionId);
   }, [jumpToRow, onOpenConversation, rows]);
 
   async function locateRunningReply(session: RunningChatSession) {
@@ -690,18 +712,19 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
                   disabled={sending} onChange={id => setConfigurationChoices({ ...choices, primaryId, thoughtLevel: id || undefined })} />}
               </div>}
               {reply && <div className="chat-input-options">
-                {quotaProviderType && <span className="model-tag">
-                  <AIProviderIcon url={quotaProvider?.icon_url} />
-                  <span>{quotaProvider?.display_name || quotaProviderType}</span>
-                </span>}
+                <AIProviderPicker label={t('groupChat.provider')} aiProviders={providers} value={replyProviderId ?? ''}
+                  valueLabel={quotaProvider?.display_name || replyProviderId} disabled={sending}
+                  onChange={id => {
+                    if (id !== replyProviderId) setReplyConfigurationChoices({ replyId: reply.id, aiProviderId: id });
+                  }} />
                 {replyModels.length ? <ModelPicker label={t('groupChat.model')} models={replyModels} value={replyModelId} disabled={sending}
-                  onChange={id => setReplyConfigurationChoices({ replyId: reply.id, modelId: id, thoughtLevel: replyThoughtLevel })} />
+                  onChange={id => setReplyConfigurationChoices({ ...activeReplyChoices, replyId: reply.id, modelId: id, thoughtLevel: replyThoughtLevel })} />
                   : replyConfiguration.modelName && <span className="model-tag">
                     <ConfigurationIcon kind="model" />
                     <span>{replyConfiguration.modelName}</span>
                   </span>}
                 {replyLevels.length ? <ThoughtLevelPicker label={t('groupChat.thoughtLevel')} levels={replyLevels} value={replyThoughtLevel}
-                  disabled={sending} onChange={id => setReplyConfigurationChoices({ replyId: reply.id, modelId: replyModelId, thoughtLevel: id })} />
+                  disabled={sending} onChange={id => setReplyConfigurationChoices({ ...activeReplyChoices, replyId: reply.id, modelId: replyModelId, thoughtLevel: id })} />
                   : replyConfiguration.thoughtLevelName && <span className="model-tag">
                     <ConfigurationIcon kind="thought" />
                     <span>{replyConfiguration.thoughtLevelName}</span>

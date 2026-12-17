@@ -231,6 +231,7 @@ type SessionOverrides struct {
 	ModelID                    string
 	ACPMode                    string
 	ACPThoughtLevel            string
+	CarryConversationContext   bool
 }
 
 // JobProgress stores durable diagnostics for a Job run.

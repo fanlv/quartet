@@ -54,6 +54,7 @@ const (
 	// ACP-compatible attachment prefix added to Message.Content.
 	KeyOriginalUserContent = "original_user_content"
 	KeyReplyTo             = "reply_to"
+	KeyReplyToSessionID    = "reply_to_session_id"
 	KeyQuote               = "quote"
 
 	// KeyTokenCountCache is the legacy per-message cache used before text and

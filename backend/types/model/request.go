@@ -17,8 +17,10 @@ type RequestMessage struct {
 	Role            string           `json:"role"`
 	ImageUrls       []string         `json:"imageUrls,omitempty"`
 	FileAttachments []FileAttachment `json:"fileAttachments,omitempty"`
-	ReplyTo         string           `json:"replyTo,omitempty"`
-	Quote           string           `json:"quote,omitempty"`
+
+	ReplyTo          string `json:"replyTo,omitempty"`
+	ReplyToSessionID string `json:"replyToSessionId,omitempty"`
+	Quote            string `json:"quote,omitempty"`
 }
 
 func (m RequestMessage) ChatMessage() *chatmessage.Message {
@@ -33,6 +35,9 @@ func (m RequestMessage) ChatMessage() *chatmessage.Message {
 	}
 	if m.ReplyTo != "" {
 		message.Extra[msgextra.KeyReplyTo] = m.ReplyTo
+		if m.ReplyToSessionID != "" {
+			message.Extra[msgextra.KeyReplyToSessionID] = m.ReplyToSessionID
+		}
 		message.Extra[msgextra.KeyQuote] = m.Quote
 	}
 	return message

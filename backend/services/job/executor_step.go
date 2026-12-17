@@ -35,14 +35,20 @@ func (s *serviceImpl) executeAIProviderTurn(ctx context.Context, job *model.Job,
 		runStartedAt = s.nowMillis()
 	}
 	handler.roundStartedAt = runStartedAt
-	s.Publish(job.ID, &model.RunStartedEvent{
+	started := &model.RunStartedEvent{
 		BaseEvent: model.BaseEvent{
 			Type: model.EventTypeRunStarted, JobID: job.ID,
 			SessionID: sessionID, RunID: handler.runID,
 			Timestamp: runStartedAt,
 		},
 		ClientMessageID: clientMessageID,
-	})
+	}
+	if opts != nil && opts.FromMessageQueue && opts.AIProviderBinding != nil {
+		started.AIProviderID = opts.AIProviderBinding.AIProviderID
+		started.ModelID = resolveUsageSessionModelID(runner, sessionID)
+		started.ACPThoughtLevel = opts.ACPThoughtLevel
+	}
+	s.Publish(job.ID, started)
 
 	// CONTRACT: RunIteration must not return until messages.jsonl has been
 	// flushed for this round. The §2.4 "先写 messages.jsonl，再发轮次结束

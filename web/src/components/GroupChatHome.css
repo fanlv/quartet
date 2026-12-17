@@ -466,7 +466,8 @@
   font-size: min(1em, var(--text-small));
 }
 
-#root .group-chat-composer .model-tag {
+/* The picker wrapper is the flex item and needs the same width limit as its button. */
+#root .group-chat-composer :is(.chat-model-selector, .model-tag) {
   max-width: min(11rem, 100%);
 }
 

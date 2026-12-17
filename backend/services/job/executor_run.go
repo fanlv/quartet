@@ -209,12 +209,14 @@ func clientMessagePayloadHash(opts *SendMessageOptions) (string, error) {
 			continue
 		}
 		replyTo, _ := message.Extra[msgextra.KeyReplyTo].(string)
+		replyToSessionID, _ := message.Extra[msgextra.KeyReplyToSessionID].(string)
 		payload.Messages = append(payload.Messages, clientMessagePayloadPart{
 			Role:                  message.Role,
 			Content:               message.Content,
 			MultiContent:          message.MultiContent,
 			UserInputMultiContent: message.UserInputMultiContent,
 			ReplyTo:               replyTo,
+			ReplyToSessionID:      replyToSessionID,
 		})
 	}
 	data, err := model.MarshalProviderFingerprint(payload)
@@ -231,6 +233,7 @@ type clientMessagePayloadPart struct {
 	MultiContent          []json.RawMessage       `json:"multiContent,omitempty"`
 	UserInputMultiContent []chatmessage.InputPart `json:"userInputMultiContent,omitempty"`
 	ReplyTo               string                  `json:"replyTo,omitempty"`
+	ReplyToSessionID      string                  `json:"replyToSessionId,omitempty"`
 }
 
 func newMessageReceipt(clientMessageID string, receipt model.ClientMessageReceipt) MessageReceipt {
@@ -278,12 +281,17 @@ func (s *serviceImpl) runInteractive(ctx context.Context, job *model.Job, runner
 
 	sessionID := opts.SessionID
 	if sessionID == "" {
+		s.mu.RLock()
+		carryContext := job.Mode == model.JobModeInteractive &&
+			len(job.SessionIDs) > 0 && (opts.AIProviderBinding != nil || opts.AIProviderType != "")
+		s.mu.RUnlock()
 		sid, err := s.initAndAttachSession(ctx, job, runner, &model.SessionOverrides{
-			AIProviderType:    opts.AIProviderType,
-			AIProviderBinding: opts.AIProviderBinding,
-			ModelID:           opts.ModelID,
-			ACPMode:           opts.ACPMode,
-			ACPThoughtLevel:   opts.ACPThoughtLevel,
+			AIProviderType:           opts.AIProviderType,
+			AIProviderBinding:        opts.AIProviderBinding,
+			ModelID:                  opts.ModelID,
+			ACPMode:                  opts.ACPMode,
+			ACPThoughtLevel:          opts.ACPThoughtLevel,
+			CarryConversationContext: carryContext,
 		})
 		if err != nil {
 			logger.Errorf(ctx, "[interactive] init session failed: jobId=%s err=%v", job.ID, err)

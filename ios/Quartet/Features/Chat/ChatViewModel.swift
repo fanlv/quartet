@@ -14,6 +14,12 @@ struct OutboxRequestContext: Hashable, Sendable {
     let bypassCommand: Bool
 }
 
+struct DraftAIProviderConfiguration {
+    let id: String
+    var modelID: String?
+    var thoughtLevelID: String?
+}
+
 struct LocalOutboxItem: Identifiable, Hashable, Sendable {
     enum State: Hashable, Sendable {
         case queued
@@ -171,6 +177,7 @@ final class ChatViewModel: ObservableObject {
     @Published private var aiProviderDisplayName: String?
     @Published private var aiProviderIconUrl: String?
     @Published private var thoughtLevelID: String?
+    @Published var draftAIProvider: DraftAIProviderConfiguration?
     private var lastEventID: UInt64 = 0
     private var lastGraphEventID: UInt64 = 0
     private var streamTask: Task<Void, Never>?
@@ -192,8 +199,10 @@ final class ChatViewModel: ObservableObject {
     private var isTurnRunning = false
     private var isProcessingOutbox = false
     private var isGraph = false
+    private var isGroupChat = false
     private var graphRunLive = false
     private var historySessionIDs: [String] = []
+    private var unscopedInteractiveSessionIDs: Set<String> = []
     private var oldestLoadedSessionIndex = -1
     private var historyPageInfoBySession: [String: MessagePageInfo] = [:]
     private var prefetchedHistoryPage: PrefetchedHistoryPage?
@@ -256,6 +265,7 @@ final class ChatViewModel: ObservableObject {
     }
     var aiProviderDisplayIconUrl: String? { displayValue(aiProviderIconUrl) }
     var aiProviderRuntimeType: String? { displayValue(aiProviderType) }
+    var canSwitchAIProvider: Bool { !loading && !isGraph && !isGroupChat && preferredSessionID == nil }
     var configurationSessionID: String? { displayValue(preferredSessionID) ?? displayValue(sessionID) }
     var modelIDForDisplay: String? { displayValue(modelID) }
     var aiProviderReferenceForDisplay: String? { displayValue(aiProviderType) }
@@ -337,6 +347,7 @@ final class ChatViewModel: ObservableObject {
         if changesJob {
             messages = []
             loadedMessagesSessionID = nil
+            draftAIProvider = nil
             outbox = []
             serverQueue = MessageQueueSnapshot(jobId: route.summary.id, version: 0, paused: false, pauseReason: nil, willContinue: false, active: nil, items: [])
             sessionID = nil
@@ -354,6 +365,7 @@ final class ChatViewModel: ObservableObject {
             graphRunningStartedAts = []
             serverClock.reset()
             knownQueuedItems = [:]
+            unscopedInteractiveSessionIDs = []
         }
         historySessionIDs = []
         oldestLoadedSessionIndex = -1
@@ -363,6 +375,7 @@ final class ChatViewModel: ObservableObject {
         self.client = client
         jobID = route.summary.id
         isGraph = route.summary.mode == "graph"
+        isGroupChat = false
         jobAgent = nil
         jobWorkdir = route.summary.workdir
         sessionWorkdir = nil
@@ -390,6 +403,7 @@ final class ChatViewModel: ObservableObject {
                 }
             }
             guard generation == streamGeneration, !Task.isCancelled else { return }
+            isGroupChat = detail.groupChat
             serverClock.update(detail.serverTime)
             if !isGraph {
                 do {
@@ -630,8 +644,17 @@ final class ChatViewModel: ObservableObject {
     }
 
     private func currentRequestContext(bypassCommand: Bool) -> OutboxRequestContext {
-        OutboxRequestContext(
-            targetSessionID: preferredSessionID ?? sessionID,
+        if !bypassCommand, canSwitchAIProvider, let draftAIProvider {
+            return OutboxRequestContext(
+                targetSessionID: nil,
+                modelID: displayValue(draftAIProvider.modelID),
+                aiProviderType: draftAIProvider.id,
+                thoughtLevelID: displayValue(draftAIProvider.thoughtLevelID),
+                bypassCommand: false
+            )
+        }
+        return OutboxRequestContext(
+            targetSessionID: preferredSessionID ?? (isGraph || isGroupChat ? sessionID : nil),
             modelID: modelID,
             aiProviderType: aiProviderType,
             thoughtLevelID: thoughtLevelID,
@@ -745,28 +768,30 @@ final class ChatViewModel: ObservableObject {
         guard let client else { return }
         let nonEmptySessionIDs = sessionIDs.filter { !$0.isEmpty }
         guard let currentSessionID = nonEmptySessionIDs.last else { return }
-        // 会话列表只会在尾部追加，所以旧列表是新列表前缀时，`oldestLoadedSessionIndex`
-        // 指向的还是同一个 session，翻页游标可以照常沿用。
-        let continuesSameSession = loadedMessagesSessionID == currentSessionID
+        let keepsPagingPosition = oldestLoadedSessionIndex >= 0
             && nonEmptySessionIDs.starts(with: historySessionIDs)
+            && nonEmptySessionIDs.count <= historySessionIDs.count + 1
         historyGeneration &+= 1
+        let generation = historyGeneration
         historyPrefetchTask?.cancel()
         historyPrefetchTask = nil
         prefetchedHistoryPage = nil
         historySessionIDs = nonEmptySessionIDs
-        if !continuesSameSession {
+        if !keepsPagingPosition {
             oldestLoadedSessionIndex = nonEmptySessionIDs.count - 1
             historyPageInfoBySession = [:]
         }
         let response = try await client.sessionMessages(id: currentSessionID, limit: Self.historyPageSize)
         let aiProviderInfo = await resolveAIProviderDisplayInfo(for: response)
+        guard generation == historyGeneration, currentSessionID == sessionID, !Task.isCancelled else { return }
         let combined = convertHistoryMessages(response, aiProviderInfo: aiProviderInfo)
         applySessionMetadata(response, aiProviderInfo: aiProviderInfo)
-        if !continuesSameSession {
+        if historyPageInfoBySession[currentSessionID] == nil {
             historyPageInfoBySession[currentSessionID] = response.page ?? MessagePageInfo(hasMoreBefore: false, beforeCursor: nil)
         }
         flushPendingDeltas()
         applyNewestHistoryPage(combined, sessionID: currentSessionID)
+        unscopedInteractiveSessionIDs.insert(currentSessionID)
         updateHasMoreEarlierMessages()
         removeEchoedOutboxItems()
         bumpScrollAnchor()
@@ -789,13 +814,12 @@ final class ChatViewModel: ObservableObject {
 
     /// Applies a freshly-read newest history page to the visible timeline.
     ///
-    /// A page for a session the list is not currently showing replaces the list.
-    /// A page for the SAME session is spliced in: it is only the tail of that
-    /// transcript, so rebuilding the list from it drops the earlier pages the
-    /// user scrolled in, and re-appending the live bubbles it cannot carry
-    /// renders an older bubble below a newer one.
+    /// Splice the newest page into the current conversation so earlier pages
+    /// and live bubbles keep their positions when a provider switch adds a session.
     private func applyNewestHistoryPage(_ page: [ChatMessage], sessionID: String) {
-        if loadedMessagesSessionID == sessionID {
+        let previousSessionIsInConversation = !isGraph && preferredSessionID == nil
+            && loadedMessagesSessionID.map { historySessionIDs.contains($0) } == true
+        if loadedMessagesSessionID == sessionID || previousSessionIsInConversation {
             messages = Self.mergeLatestHistoryPage(existing: messages, page: page)
         } else if isGraph && graphRunLive {
             // A live Graph run advanced to another node's session. The page
@@ -917,7 +941,10 @@ final class ChatViewModel: ObservableObject {
               historySessionIDs[index] == currentSessionID else { return nil }
         let aiProviderInfo = await resolveAIProviderDisplayInfo(for: response)
         guard historyGeneration == generation else { return nil }
-        let isNewestInteractiveSession = !isGraph && index == historySessionIDs.count - 1
+        // A session that was displayed live keeps its original IDs when it
+        // becomes an earlier page after a provider switch.
+        let isNewestInteractiveSession = !isGraph
+            && (index == historySessionIDs.count - 1 || unscopedInteractiveSessionIDs.contains(currentSessionID))
         let earlier = convertHistoryMessages(
             response,
             idPrefix: isNewestInteractiveSession || isGraph ? nil : currentSessionID,
@@ -1461,6 +1488,7 @@ final class ChatViewModel: ObservableObject {
         let generation = streamGeneration
         let snapshot = try await client.job(id: jobID)
         guard generation == streamGeneration, !Task.isCancelled else { return }
+        isGroupChat = snapshot.groupChat
         serverClock.update(snapshot.serverTime)
         if !isGraph {
             do { applyServerQueue(try await client.messageQueue(jobID: jobID)) }
@@ -1813,6 +1841,7 @@ final class ChatViewModel: ObservableObject {
     private func apply(_ event: ServerEvent, id: UInt64?) {
         if let id { lastEventID = id }
         serverClock.update(event.timestamp)
+        let previousSessionID = sessionID
         if let sessionId = event.sessionId, !sessionId.isEmpty {
             if !isGraph, let preferredSessionID, sessionId != preferredSessionID { return }
             sessionID = sessionId
@@ -1827,6 +1856,26 @@ final class ChatViewModel: ObservableObject {
             runFinishedAt = nil
             currentTurnIncludedInAccumulatedDuration = false
         case "RUN_STARTED":
+            if !isGraph, let sid = displayValue(event.sessionId), let provider = displayValue(event.aiProviderId) {
+                if preferredSessionID == nil, !historySessionIDs.contains(sid) {
+                    historySessionIDs.append(sid)
+                    if oldestLoadedSessionIndex < 0 { oldestLoadedSessionIndex = 0 }
+                }
+                unscopedInteractiveSessionIDs.insert(sid)
+                if preferredSessionID != nil || historySessionIDs.last == sid {
+                    let changedSession = previousSessionID != sid || aiProviderType != provider
+                    aiProviderType = provider
+                    let displayInfo = aiProviderDisplayInfo
+                    aiProviderDisplayName = resolvedAIProviderName(displayInfo)
+                    aiProviderIconUrl = displayValue(displayInfo?.iconUrl)
+                    modelID = event.modelId ?? (changedSession ? nil : modelID)
+                    thoughtLevelID = event.acpThoughtLevel ?? (changedSession ? nil : thoughtLevelID)
+                    if changedSession {
+                        totalTokens = 0
+                        tokenUsageEstimated = true
+                    }
+                }
+            }
             isTurnRunning = true
             runStartedAt = event.timestamp ?? runStartedAt
             runFinishedAt = nil

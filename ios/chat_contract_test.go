@@ -355,7 +355,8 @@ func TestNewestHistoryPageIsSplicedInsteadOfReplacingTheList(t *testing.T) {
 		"private var loadedMessagesSessionID: String?",
 		"applyNewestHistoryPage(historyMessages, sessionID: sessionID)",
 		"applyNewestHistoryPage(combined, sessionID: currentSessionID)",
-		"if loadedMessagesSessionID == sessionID {",
+		"if loadedMessagesSessionID == sessionID || previousSessionIsInConversation {",
+		"loadedMessagesSessionID.map { historySessionIDs.contains($0) } == true",
 		"messages = Self.mergeLatestHistoryPage(existing: messages, page: page)",
 		"static func mergeLatestHistoryPage(existing: [ChatMessage], page: [ChatMessage]) -> [ChatMessage]",
 		// The page is a spine, not a rebuild: transient bubbles keep their slot.

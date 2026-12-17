@@ -569,6 +569,7 @@ export function useJobChat(options: UseJobChatOptions = {}) {
   }, []);
 
   const [isGraph, setIsGraph] = useState(false);
+  const [isGroupChat, setIsGroupChat] = useState(false);
   const [graphRunId, setGraphRunId] = useState<string | null>(null);
   // Page-level graph state shared by the chat/session view and
   // GraphRunProgress. useJobChat owns the single live Graph SSE subscription;
@@ -814,7 +815,7 @@ export function useJobChat(options: UseJobChatOptions = {}) {
       return;
     }
     sessionTokensRef.current.set(sessionId, { totalTokens: tokens, estimated });
-    const displayedSessionId = activeSessionIdRef.current;
+    const displayedSessionId = activeSessionIdRef.current ?? historySessionIdsRef.current.at(-1);
     if (!displayedSessionId || displayedSessionId === sessionId) {
       setTotalTokens(tokens);
       setTokenUsageEstimated(estimated);
@@ -901,6 +902,7 @@ export function useJobChat(options: UseJobChatOptions = {}) {
     setMessageQueuePauseReason(null);
     activeClientMessageIdRef.current = null;
     setIsGraph(false);
+    setIsGroupChat(false);
     setGraphRunId(null);
     setGraphSessionStatus('idle');
     setGraphSessions([]);
@@ -1138,6 +1140,34 @@ export function useJobChat(options: UseJobChatOptions = {}) {
       case EventTypeEnum.RUN_STARTED:
         setIsLoading(true);
         setError(null);
+        if (!isGraph && event.sessionId && event.aiProviderId) {
+          const sid = event.sessionId;
+          const previous = sessionMetaMapRef.current.get(sid);
+          const meta = {
+            type: event.aiProviderId,
+            modelId: event.modelId ?? previous?.modelId ?? null,
+            acpThoughtLevel: event.acpThoughtLevel ?? previous?.acpThoughtLevel ?? null,
+          };
+          sessionMetaMapRef.current.set(sid, meta);
+          const sessionIds = historySessionIdsRef.current;
+          if (!selectedSessionId && !sessionIds.includes(sid)) {
+            historySessionIdsRef.current = [...sessionIds, sid];
+            if (!sessionIds.length) {
+              oldestLoadedSessionIndexRef.current = 0;
+              historyPagingSessionRef.current = sid;
+            }
+          }
+          if (selectedSessionId || historySessionIdsRef.current.at(-1) === sid) {
+            setSessionType(meta.type);
+            setSessionModelId(meta.modelId);
+            setSessionACPThoughtLevel(meta.acpThoughtLevel);
+            if (sessionIds.at(-1) !== sid) {
+              const usage = sessionTokensRef.current.get(sid);
+              setTotalTokens(usage?.totalTokens ?? 0);
+              setTokenUsageEstimated(usage?.estimated ?? true);
+            }
+          }
+        }
         if (event.clientMessageId) {
           activeClientMessageIdRef.current = event.clientMessageId;
           const queued = knownQueuedMessagesRef.current.get(event.clientMessageId);
@@ -1532,6 +1562,7 @@ export function useJobChat(options: UseJobChatOptions = {}) {
     // generation / cancelled guards cover the message merge, but this runs
     // inside the request.
     const requestJobId = jobIdRef.current;
+    const requestLatestSession = historySessionIdsRef.current.at(-1);
 
     const request = (async () => {
       const response = await fetch(apiUrl(`/sessions/${sid}/messages`, {
@@ -1578,15 +1609,17 @@ export function useJobChat(options: UseJobChatOptions = {}) {
         );
       }
 
-      if (!tagSessionId && applyPrimaryMetadata) {
+      const latestSession = historySessionIdsRef.current.at(-1);
+      if (!tagSessionId && applyPrimaryMetadata && jobIdRef.current === requestJobId
+          && (latestSession === requestLatestSession || latestSession === sid)) {
         setSessionModelId(data.modelId || null);
         if (data.type) setSessionType(data.type);
-        if (data.acpThoughtLevel) setSessionACPThoughtLevel(data.acpThoughtLevel);
+        setSessionACPThoughtLevel(data.acpThoughtLevel || null);
         if (data.workdir) setSessionWorkdir(data.workdir);
       }
 
       const historyMessages = data.messages || [];
-      const messageSessionId = tagSessionId ?? (activeSessionIdRef.current === sid ? sid : undefined);
+      const messageSessionId = tagSessionId ?? sid;
       const converted: Message[] = [];
       // Tool results reference an earlier assistant tool call. Keep the first
       // converted index for each call ID so matching thousands of persisted
@@ -1886,6 +1919,11 @@ export function useJobChat(options: UseJobChatOptions = {}) {
     latestPage: LoadedHistoryPage,
   ): boolean => {
     historySessionIdsRef.current = sessionIds;
+    const latestUsage = sessionTokensRef.current.get(newestSid);
+    if (latestUsage) {
+      setTotalTokens(latestUsage.totalTokens);
+      setTokenUsageEstimated(latestUsage.estimated);
+    }
     const alreadyPagingThisSession = historyPagingSessionRef.current === newestSid
       && historyPageStateRef.current.has(newestSid);
     if (!alreadyPagingThisSession) {
@@ -2021,6 +2059,7 @@ export function useJobChat(options: UseJobChatOptions = {}) {
         }
       }
 
+      setIsGroupChat(job.groupChat === true);
       if (job.mode === 'graph') {
         setIsGraph(true);
         setGraphRunId(typeof job.graphRunId === 'string' && job.graphRunId ? job.graphRunId : null);
@@ -2058,11 +2097,6 @@ export function useJobChat(options: UseJobChatOptions = {}) {
           setMessages((prev) => mergeLatestHistoryPage(prev, latestPage.messages));
           if (hasMore) {
             void prefetchEarlierMessages().catch(() => {});
-          }
-          const newestUsage = sessionTokensRef.current.get(newestSid);
-          if (newestUsage != null) {
-            setTotalTokens(newestUsage.totalTokens);
-            setTokenUsageEstimated(newestUsage.estimated);
           }
         }
       } // end !skipMessages
@@ -3069,6 +3103,7 @@ export function useJobChat(options: UseJobChatOptions = {}) {
           if (JOB_TERMINAL_STATUSES.has(job.status)) recordJobFinishedAt(job.finishedAt);
         }
 
+        setIsGroupChat(job.groupChat === true);
         if (job.mode === 'graph') {
           setIsGraph(true);
           const runId = typeof job.graphRunId === 'string' && job.graphRunId ? job.graphRunId : null;
@@ -3135,7 +3170,7 @@ export function useJobChat(options: UseJobChatOptions = {}) {
           setGraphRunId(null);
           const allSessionIds = ((job.sessionIds ?? []) as string[]).filter(Boolean);
           if (!cancelled && allSessionIds.length > 0) {
-            let selectedSessionId = opensLatestSession ? allSessionIds.at(-1) : undefined;
+            let selectedSessionId = job.groupChat && opensLatestSession ? allSessionIds.at(-1) : undefined;
             if (initialSessionId && allSessionIds.includes(initialSessionId)) selectedSessionId = initialSessionId;
             const sessionIds = selectedSessionId ? [selectedSessionId] : allSessionIds;
             if (selectedSessionId) applyActiveSessionSelection(selectedSessionId, false);
@@ -3443,6 +3478,7 @@ export function useJobChat(options: UseJobChatOptions = {}) {
     jobInitialAIProviderId,
     sessionACPThoughtLevel,
     isGraph,
+    isGroupChat,
     graphRunId,
     graphRunStatusSnapshot,
     graphStreamError,

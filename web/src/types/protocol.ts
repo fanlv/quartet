@@ -66,6 +66,9 @@ export interface BaseEvent {
 export interface RunStartedEvent extends BaseEvent {
   type: EventTypeEnum.RUN_STARTED;
   clientMessageId?: string;
+  aiProviderId?: string;
+  modelId?: string;
+  acpThoughtLevel?: string;
 }
 
 export interface RunFinishedEvent extends BaseEvent {

@@ -38,6 +38,7 @@ interface QueuedMessageView {
   content: string;
   imageUrls?: string[];
   fileAttachments?: FileAttachment[];
+  aiProviderType?: string;
   state?: 'queued' | 'blocked' | 'processing';
   error?: string;
 }
@@ -480,14 +481,13 @@ export function ChatInput({
             {messageQueuePaused && !queueBlocked && onContinueMessageQueue && (
               <button
                 type="button"
-                disabled={sendDisabled}
                 onClick={() => { void Promise.resolve(onContinueMessageQueue()).catch(() => {}); }}
               >{t('chat.continueQueue')}</button>
             )}
           </div>
           {queuedCount > 0 && (
             <ol className="chat-queued-list" role="list" aria-label={t('chat.waitingToSend')}>
-              {queuedMessages?.map(({ id, content, imageUrls, fileAttachments, state, error }, index) => {
+              {queuedMessages?.map(({ id, content, imageUrls, fileAttachments, aiProviderType, state, error }, index) => {
                 const imageCount = imageUrls?.length ?? 0;
                 const fileCount = fileAttachments?.length ?? 0;
                 const attachments = [
@@ -497,6 +497,10 @@ export function ChatInput({
                 const text = content.trim();
                 const preview = attachments && (text === '[image]' || text === '[file]') ? '' : text;
                 const label = preview || attachments || t('chat.waitingToSend');
+                const providerName = aiProviderType && (aiProviders?.find((provider) =>
+                  provider.ai_provider_id === aiProviderType || provider.type === aiProviderType
+                )?.display_name || aiProviderType);
+                const details = [providerName, preview && attachments].filter(Boolean).join(' · ');
                 const deleting = deletingQueuedIds.has(id);
                 return (
                   <li
@@ -509,7 +513,7 @@ export function ChatInput({
                     <span className="chat-queued-index" aria-hidden="true">{index + 1}</span>
                     <div className="chat-queued-preview">
                       <span className="chat-queued-text">{label}</span>
-                      {preview && attachments && <span className="chat-queued-attachments">{attachments}</span>}
+                      {details && <span className="chat-queued-attachments">{details}</span>}
                     </div>
                     {error && (
                       <button
@@ -617,7 +621,7 @@ export function ChatInput({
                 label={t('sidebar.selectAIProvider')}
                 value={selectedAIProvider?.ai_provider_id || selectedAIProvider?.type || ''}
                 valueLabel={aiProviderLabel}
-                aiProviders={aiProviders}
+                aiProviders={onSelectAIProvider ? aiProviders.filter((provider) => provider.available !== false) : aiProviders}
                 disabled={!onSelectAIProvider || interactionDisabled}
                 onChange={id => {
                   const index = aiProviders.findIndex(aiProvider => (aiProvider.ai_provider_id || aiProvider.type) === id);

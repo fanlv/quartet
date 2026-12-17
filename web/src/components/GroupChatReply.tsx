@@ -37,6 +37,7 @@ export interface GroupMessage {
   error?: string;
   quote?: string;
   replyTo?: string;
+  replyToSessionId?: string;
   question?: string;
   questionId?: string;
   imageUrls?: string[];
