@@ -150,7 +150,6 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
   const messageContent = removeAgentMentions(draft, projection).trim();
   const workdir = reply?.workdir ?? target?.workdir ?? '';
   const instructionsWorkdir = reply || agentList?.refreshKey === navigation.refreshKey ? workdir : '';
-  const agentId = reply?.agentId ?? target?.id;
   const terminalTarget = reply ? { jobId: reply.jobId } : target && { agentId: target.id };
   const restoredImages = restoredAttachments.imageUrls ?? [];
   const restoredFiles = restoredAttachments.fileAttachments ?? [];
@@ -730,7 +729,6 @@ export function GroupChatHome({ active, onOpenConversation, ...navigation }: {
                   aria-controls={composer.open?.kind === 'agent' ? composer.listId : undefined}
                   onMouseDown={event => event.preventDefault()} onClick={() => { setAgentPicker(false); composer.startAgentMention(); }}>@</button>}
                 <MessagePresetHistoryMenu
-                  agentId={agentId}
                   disabled={sending}
                   isMobile={isMobile}
                   historyItems={historyItems}

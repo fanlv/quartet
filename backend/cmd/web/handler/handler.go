@@ -126,7 +126,7 @@ type Handler struct {
 	promptService            prompt.Service
 	graphService             graph.Service
 	jobService               job.Service
-	messagePresetService     messagepreset.Service
+	messagePresetService     *messagepreset.Service
 	fileShareService         fileshare.Service
 	recentDirsService        agent.RecentDirsService
 	userInputService         userinput.Service
@@ -275,7 +275,7 @@ func newHandler(ctx context.Context, startupCheck bool) (*Handler, error) {
 		return nil, err
 	}
 
-	messagePresetSvc, err := messagepreset.NewService(agents)
+	messagePresetSvc, err := messagepreset.NewService()
 	if err != nil {
 		return nil, err
 	}

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { setMessagePresetCacheUser } from './utils/messagePresets';
+import { canReadMessagePresets, setMessagePresetCacheUser } from './utils/messagePresets';
 
 export interface AuthUser {
   id: string;
@@ -27,8 +27,8 @@ let currentPrincipal: AuthPrincipal | null = null;
 export function setAuthPrincipal(principal: AuthPrincipal | null) {
   if (currentPrincipal?.user.id !== principal?.user.id ||
       currentPrincipal?.csrfToken !== principal?.csrfToken ||
-      currentPrincipal?.permissions.includes('message-presets.read') !== principal?.permissions.includes('message-presets.read')) {
-    setMessagePresetCacheUser(principal?.permissions.includes('message-presets.read') ? principal.user.id : undefined);
+      canReadMessagePresets(currentPrincipal?.permissions) !== canReadMessagePresets(principal?.permissions)) {
+    setMessagePresetCacheUser(canReadMessagePresets(principal?.permissions) ? principal?.user.id : undefined);
   }
   currentPrincipal = principal;
   window.dispatchEvent(new CustomEvent(AUTH_CHANGED_EVENT, { detail: principal }));

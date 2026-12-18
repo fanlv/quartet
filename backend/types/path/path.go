@@ -401,14 +401,6 @@ func MessagePresetsDir() (string, error) {
 	return filepath.Join(dir, "message-presets"), nil
 }
 
-func GlobalMessagePresetsFile() (string, error) {
-	dir, err := MessagePresetsDir()
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(dir, "global.json"), nil
-}
-
 func AgentMessagePresetsDir() (string, error) {
 	dir, err := MessagePresetsDir()
 	if err != nil {

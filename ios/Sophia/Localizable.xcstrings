@@ -8965,23 +8965,6 @@
         }
       }
     },
-    "删除“%@”会同时删除其任务；预置消息会保留为未绑定配置。此操作无法恢复。" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Deleting \"%1$@\" also deletes its jobs. Message presets remain as an unbound configuration. This action cannot be undone."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "删除“%1$@”会同时删除其任务；预置消息会保留为未绑定配置。此操作无法恢复。"
-          }
-        }
-      }
-    },
     "删除任务" : {
       "localizations" : {
         "en" : {
@@ -9046,22 +9029,6 @@
         }
       }
     },
-    "删除未绑定配置" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Delete Unbound Configuration"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "删除未绑定配置"
-          }
-        }
-      }
-    },
     "删除结果" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -9109,22 +9076,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "删除这个 AI 提供商？"
-          }
-        }
-      }
-    },
-    "删除这份未绑定配置？" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Delete this unbound configuration?"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "删除这份未绑定配置？"
           }
         }
       }
@@ -9856,22 +9807,6 @@
         }
       }
     },
-    "可在 Web 端设置预置消息；成功发送的消息会保存在最近发送中。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Message presets can be configured on the web. Successfully sent messages are saved under Recents."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "可在 Web 端设置预置消息；成功发送的消息会保存在最近发送中。"
-          }
-        }
-      }
-    },
     "可执行文件" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -10105,23 +10040,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "名称（选填，最多 80 个字符）"
-          }
-        }
-      }
-    },
-    "名称最多 80 个字符，正文最多 32 KB，单个范围最多 100 条。" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Names allow up to 80 characters, message text up to 32 KB, and each scope up to 100 presets."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "名称最多 80 个字符，正文最多 32 KB，单个范围最多 100 条。"
           }
         }
       }
@@ -12503,23 +12421,6 @@
         }
       }
     },
-    "已达到 100 条上限，先删除一些条目再添加。" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The limit of 100 presets is reached. Delete some entries before adding more."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已达到 100 条上限，先删除一些条目再添加。"
-          }
-        }
-      }
-    },
     "已运行 %lld 次" : {
 
     },
@@ -13055,35 +12956,18 @@
         }
       }
     },
-    "当前范围暂无预置消息" : {
-      "extractionState" : "stale",
+    "暂无配置消息" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No Presets in This Scope"
+            "value" : "No configured messages"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "当前范围暂无预置消息"
-          }
-        }
-      }
-    },
-    "当前范围的预置消息有未保存修改，切换配置范围会丢弃这些修改。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This scope has unsaved preset changes. Switching the configuration scope discards them."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "当前范围的预置消息有未保存修改，切换配置范围会丢弃这些修改。"
+            "value" : "暂无配置消息"
           }
         }
       }
@@ -16069,40 +15953,6 @@
         }
       }
     },
-    "未绑定配置已删除" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unbound configuration deleted"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "未绑定配置已删除"
-          }
-        }
-      }
-    },
-    "未绑定配置已重新绑定" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unbound configuration rebound"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "未绑定配置已重新绑定"
-          }
-        }
-      }
-    },
     "未解析" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -18849,23 +18699,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "目录选择器浏览的是 Sophia 服务所在设备，而不是当前 iPhone。"
-          }
-        }
-      }
-    },
-    "目标项目已经有预置消息，请先处理目标配置后再重新绑定。" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The target project already has message presets. Resolve that configuration before rebinding."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "目标项目已经有预置消息，请先处理目标配置后再重新绑定。"
           }
         }
       }
@@ -22482,19 +22315,18 @@
         }
       }
     },
-    "配置范围" : {
-      "extractionState" : "stale",
+    "配置消息" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Configuration Scope"
+            "value" : "Configured messages"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "配置范围"
+            "value" : "配置消息"
           }
         }
       }

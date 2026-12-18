@@ -186,7 +186,7 @@ struct SettingsView: View {
     @ViewBuilder
     private var agentResourcesSection: some View {
         let canReadAgentSettings = model.can("config.read")
-        let canReadPresets = model.can("message-presets.read") || canReadAgentSettings
+        let canReadPresets = model.canReadMessagePresets
         let canReadSkills = model.can("skills.read")
 
         if canReadAgentSettings || canReadPresets || canReadSkills {

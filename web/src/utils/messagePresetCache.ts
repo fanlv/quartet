@@ -22,28 +22,19 @@ function openCache(): Promise<IDBDatabase> {
   return database;
 }
 
-function readScope(store: IDBObjectStore, key: string[]): Promise<MessagePreset[] | undefined> {
+export async function readCachedMessagePresets(userId: string): Promise<MessagePreset[] | undefined> {
+  const db = await openCache();
+  const store = db.transaction('presets').objectStore('presets');
   return new Promise((resolve, reject) => {
-    const request = store.get(key);
+    const request = store.get([userId]);
     request.onsuccess = () => resolve(Array.isArray(request.result) ? request.result : undefined);
     request.onerror = () => reject(request.error);
   });
 }
 
-export async function readCachedMessagePresets(userId: string, agentId: string) {
-  const db = await openCache();
-  const store = db.transaction('presets').objectStore('presets');
-  const [project, global] = await Promise.all([
-    readScope(store, [userId, agentId]),
-    readScope(store, [userId]),
-  ]);
-  return { project, global };
-}
-
 export async function writeCachedMessagePresets(
   userId: string,
-  agentId: string | undefined,
-  updates: { project?: MessagePreset[] | null; global?: MessagePreset[] },
+  messages: MessagePreset[] | null,
   signal?: AbortSignal,
 ) {
   const db = await openCache();
@@ -53,13 +44,7 @@ export async function writeCachedMessagePresets(
     transaction.oncomplete = () => resolve();
     transaction.onabort = () => reject(transaction.error);
     const store = transaction.objectStore('presets');
-    if (agentId && updates.project !== undefined) {
-      const key = [userId, agentId];
-      if (updates.project === null) store.delete(key);
-      else store.put(updates.project, key);
-    }
-    if (updates.global !== undefined) {
-      store.put(updates.global, [userId]);
-    }
+    if (messages === null) store.delete([userId]);
+    else store.put(messages, [userId]);
   });
 }

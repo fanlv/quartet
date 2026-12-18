@@ -150,11 +150,9 @@ struct NewConversationView: View {
             composer.tracksChatComposerVisibility()
         }
         .task(id: model.connectionRevision) {
+            model.refreshMessagePresets()
             guard model.connectionState.isConnected else { return }
             await load(preserveSelection: true)
-        }
-        .task(id: agentID) {
-            model.refreshMessagePresets(agentID: agentID)
         }
         .task(id: thoughtLevelSelection) {
             await refreshThoughtLevels(for: thoughtLevelSelection)
@@ -188,7 +186,6 @@ struct NewConversationView: View {
         .sheet(isPresented: $showsMessageLibrary) {
             MessagePresetHistorySheet(
                 currentMessage: $message,
-                agentID: agentID,
                 history: sentMessageHistory,
                 onApplyHistory: applyHistory,
                 onApplyPreset: { preset, _ in applyPresetConfiguration(preset) }
@@ -939,7 +936,6 @@ struct AgentLaunchPicker: View {
 
 struct MessagePresetHistorySheet: View {
     @Binding var currentMessage: String
-    let agentID: String?
     let history: [SentMessageHistoryItem]
     let onApplyHistory: (SentMessageHistoryItem) -> Bool
     var onApplyPreset: ((MessagePreset, String) -> Void)? = nil
@@ -949,38 +945,26 @@ struct MessagePresetHistorySheet: View {
     @Environment(\.dismiss) private var dismiss
 
     private struct RefreshRequest: Equatable {
-        let agentID: String
         let connectionRevision: UInt64
-        let presetsRevision: UInt64
         let canSync: Bool
     }
 
     private var refreshRequest: RefreshRequest? {
-        guard scenePhase == .active, model.canLoadMessagePresets,
-              let agentID, !agentID.isEmpty else { return nil }
-        return RefreshRequest(
-            agentID: agentID,
-            connectionRevision: model.connectionRevision,
-            presetsRevision: model.messagePresetsRevision,
-            canSync: model.phase == .connected
-        )
+        guard scenePhase == .active, model.canLoadMessagePresets else { return nil }
+        return RefreshRequest(connectionRevision: model.connectionRevision, canSync: model.phase == .connected)
     }
 
     var body: some View {
         let request = refreshRequest
-        let snapshot = agentID.flatMap { model.messagePresetSnapshots[$0] }
-        let projectPresets = snapshot?.project ?? []
-        let global = agentID?.isEmpty == false && snapshot?.unavailable != true
-            ? model.globalMessagePresetSnapshot : nil
-        let globalPresets = global ?? []
-        let errors = snapshot?.errors ?? []
-        let loading = request != nil && snapshot?.project == nil && global == nil && errors.isEmpty
-            && (request?.canSync == true || snapshot == nil)
-        let hasContent = !projectPresets.isEmpty || !globalPresets.isEmpty || !history.isEmpty
+        let snapshot = model.messagePresetSnapshot
+        let presets = snapshot.messages ?? []
+        let errors = snapshot.errors
+        let loading = request?.canSync == true && snapshot.messages == nil && errors.isEmpty
+        let hasContent = !presets.isEmpty || !history.isEmpty
 
         NavigationStack {
             Group {
-                if loading, !hasContent, errors.isEmpty {
+                if loading && !hasContent {
                     VStack(spacing: 14) {
                         ProgressView()
                             .controlSize(.large)
@@ -991,11 +975,7 @@ struct MessagePresetHistorySheet: View {
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if !hasContent, errors.isEmpty {
-                    ContentUnavailableView(
-                        "暂无预置消息或历史",
-                        systemImage: "text.badge.plus",
-                        description: Text("可在 Web 端设置预置消息；成功发送的消息会保存在最近发送中。")
-                    )
+                    ContentUnavailableView("暂无预置消息或历史", systemImage: "text.badge.plus")
                 } else {
                     List {
                         if loading {
@@ -1017,23 +997,26 @@ struct MessagePresetHistorySheet: View {
                             }
                         }
 
-                        Section {
-                            presetRows(projectPresets, source: .currentProject, scope: "project")
-                            presetRows(globalPresets, source: .allProjects, scope: "global")
+                        if !presets.isEmpty {
+                            Section("配置消息") {
+                                ForEach(presets) { preset in
+                                    presetRow(preset)
+                                }
+                            }
+                        }
 
-                            if !history.isEmpty {
+                        if !history.isEmpty {
+                            Section("最近发送") {
                                 ForEach(history) { item in
                                     Button { applyHistory(item) } label: {
                                         MessageLibraryRow(
                                             title: historyPreview(item),
                                             subtitle: historySubtitle(item),
-                                            icon: "clock.arrow.circlepath",
-                                            source: .recentlySent
+                                            icon: "clock.arrow.circlepath"
                                         )
                                     }
                                     .buttonStyle(.plain)
                                     .accessibilityLabel(historyPreview(item))
-                                    .accessibilityValue(MessageLibrarySource.recentlySent.title.localizedForApp)
                                     .accessibilityHint("替换当前输入内容")
                                     .accessibilityIdentifier("sent-message-history-item-\(item.id)")
                                 }
@@ -1048,48 +1031,27 @@ struct MessagePresetHistorySheet: View {
         }
         .task(id: request) {
             guard let request else { return }
-            model.refreshMessagePresets(agentID: request.agentID)
+            model.refreshMessagePresets()
             while request.canSync && !Task.isCancelled {
                 try? await Task.sleep(for: AppModel.messagePresetsRefreshInterval)
                 if Task.isCancelled { break }
-                model.refreshMessagePresets(agentID: request.agentID)
+                model.refreshMessagePresets()
             }
         }
     }
 
-    @ViewBuilder
-    private func presetRows(
-        _ presets: [MessagePreset],
-        source: MessageLibrarySource,
-        scope: String
-    ) -> some View {
-        if !presets.isEmpty {
-            ForEach(presets) { preset in
-                Button { selectPreset(preset) } label: {
-                    MessageLibraryRow(
-                        title: preset.name?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
-                            ? preset.name!
-                            : messagePreview(preset.content),
-                        subtitle: preset.name?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
-                            ? messagePreview(preset.content)
-                            : nil,
-                        icon: preset.content.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("/")
-                            ? "terminal"
-                            : "text.bubble",
-                        source: source
-                    )
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(preset.name?.isEmpty == false ? preset.name! : messagePreview(preset.content))
-                .accessibilityValue(source.title.localizedForApp)
-                .accessibilityHint(currentMessage.isEmpty ? "填入消息输入框" : "追加到当前输入内容")
-                .accessibilityIdentifier("message-preset-\(scope)-\(preset.id)")
-            }
+    private func presetRow(_ preset: MessagePreset) -> some View {
+        let preview = messagePreview(preset.content)
+        let name = preset.name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let title = name.isEmpty ? preview : name
+        let isCommand = preset.content.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("/")
+        return Button { applyPreset(preset) } label: {
+            MessageLibraryRow(title: title, subtitle: name.isEmpty ? nil : preview, icon: isCommand ? "terminal" : "text.bubble")
         }
-    }
-
-    private func selectPreset(_ preset: MessagePreset) {
-        applyPreset(preset)
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityHint(currentMessage.isEmpty ? "填入消息输入框" : "追加到当前输入内容")
+        .accessibilityIdentifier("message-preset-\(preset.id)")
     }
 
     private func applyPreset(_ preset: MessagePreset) {
@@ -1134,33 +1096,10 @@ struct MessagePresetHistorySheet: View {
     }
 }
 
-private enum MessageLibrarySource: Equatable {
-    case currentProject
-    case allProjects
-    case recentlySent
-
-    var title: String {
-        switch self {
-        case .currentProject: "当前项目"
-        case .allProjects: "全部项目"
-        case .recentlySent: "最近发送"
-        }
-    }
-
-    var tint: Color {
-        switch self {
-        case .currentProject: SophiaTheme.messageSourceCurrentProject
-        case .allProjects: SophiaTheme.messageSourceAllProjects
-        case .recentlySent: SophiaTheme.messageSourceHistory
-        }
-    }
-}
-
 private struct MessageLibraryRow: View {
     let title: String
     let subtitle: String?
     let icon: String
-    let source: MessageLibrarySource
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -1171,30 +1110,11 @@ private struct MessageLibraryRow: View {
                 .background(SophiaTheme.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
 
             VStack(alignment: .leading, spacing: 4) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(title)
-                        .font(.sophia(.control, weight: .medium))
-                        .foregroundStyle(SophiaTheme.primaryText)
-                        .lineLimit(3)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-
-                    Text(source.title.localizedForApp)
-                        .font(.sophia(.compact, weight: .medium))
-                        .foregroundStyle(source.tint)
-                        .lineLimit(1)
-                        .fixedSize(horizontal: true, vertical: false)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 3)
-                        .background(
-                            source.tint.opacity(0.1),
-                            in: RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        )
-                        .overlay {
-                            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                .stroke(source.tint.opacity(0.2), lineWidth: 1)
-                        }
-                        .accessibilityHidden(true)
-                }
+                Text(title)
+                    .font(.sophia(.control, weight: .medium))
+                    .foregroundStyle(SophiaTheme.primaryText)
+                    .lineLimit(3)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 if let subtitle, !subtitle.isEmpty {
                     Text(subtitle)
                         .font(.sophia(.compact))

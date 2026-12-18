@@ -878,26 +878,27 @@ final class SophiaUITests: XCTestCase {
         XCTAssertGreaterThan(movedFrame.midY, initialFrame.midY + 50, "左上角控制点应纵向跟随拖动")
     }
 
-    func testNewConversationAppliesProjectAndGlobalPresets() {
+    func testNewConversationAppliesConfiguredMessages() {
         launchDashboard()
         openStudioConversationHome()
         app.buttons["new-conversation-button"].tap()
         XCTAssertTrue(app.textViews["new-conversation-message"].waitForExistence(timeout: 5))
         app.buttons["new-task-message-history"].tap()
         XCTAssertTrue(app.navigationBars["预置消息与历史"].waitForExistence(timeout: 2))
-        XCTAssertTrue(app.buttons["message-preset-project-ios-ui-test-project-preset"].exists)
-        XCTAssertTrue(app.buttons["message-preset-global-ios-ui-test-global-preset"].exists)
+        XCTAssertTrue(app.staticTexts["配置消息"].exists)
+        XCTAssertTrue(app.buttons["message-preset-ios-ui-test-review"].exists)
+        XCTAssertTrue(app.buttons["message-preset-ios-ui-test-summary"].exists)
         app.buttons["检查当前改动"].tap()
 
         let message = app.textViews["new-conversation-message"]
         XCTAssertTrue(message.waitForExistence(timeout: 2))
-        XCTAssertEqual(message.value as? String, "请检查当前Agent的改动并给出风险清单。")
+        XCTAssertEqual(message.value as? String, "请检查当前 Agent 的改动并给出风险清单。")
 
         app.buttons["new-task-message-history"].tap()
         app.buttons["总结进展"].tap()
         XCTAssertEqual(
             app.textViews["new-conversation-message"].value as? String,
-            "请检查当前Agent的改动并给出风险清单。\n\n请总结当前进展、遗留问题和下一步建议。"
+            "请检查当前 Agent 的改动并给出风险清单。\n\n请总结当前进展、遗留问题和下一步建议。"
         )
 
         app.buttons["new-task-message-history"].tap()
@@ -907,7 +908,7 @@ final class SophiaUITests: XCTestCase {
         appendedPreset.tap()
         XCTAssertEqual(
             app.textViews["new-conversation-message"].value as? String,
-            "请检查当前Agent的改动并给出风险清单。\n\n请总结当前进展、遗留问题和下一步建议。\n\n请总结当前进展、遗留问题和下一步建议。"
+            "请检查当前 Agent 的改动并给出风险清单。\n\n请总结当前进展、遗留问题和下一步建议。\n\n请总结当前进展、遗留问题和下一步建议。"
         )
     }
 

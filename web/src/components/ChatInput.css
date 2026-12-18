@@ -1051,8 +1051,6 @@
 
 .chat-history-group + .chat-history-group { border-top: 1px solid #d5dfd7; margin-top: 4px; padding-top: 4px; }
 .chat-history-group-title { padding: 6px 10px 4px; color: #66746b; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
-.chat-history-badge-project { color: #047857; background: #ecfdf5; border-color: #a7f3d0; }
-.chat-history-badge-global { color: var(--accent-hover); background: var(--accent-soft-surface); border-color: #b7dfc1; }
 .chat-history-error { margin: 4px; padding: 8px 10px; border-radius: 6px; background: #fef2f2; color: #b91c1c; font-size: var(--text-caption); white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* Mobile bottom-sheet variant: fill the sheet and allow multi-line previews. */

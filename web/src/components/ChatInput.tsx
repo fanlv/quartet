@@ -714,7 +714,6 @@ export function ChatInput({
           </div>
           <div className="chat-input-actions">
             <MessagePresetHistoryMenu
-              agentId={agentId}
               disabled={interactionDisabled}
               isMobile={isMobile}
               historyItems={historyItems}

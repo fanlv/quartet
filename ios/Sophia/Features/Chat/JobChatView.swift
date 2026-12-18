@@ -207,7 +207,7 @@ struct JobChatView<HomeActions: View>: View {
             }
         }
         .task(id: agentContextKey) {
-            appModel.refreshMessagePresets(agentID: route.summary.agentId)
+            appModel.refreshMessagePresets()
             await loadGitBranch()
         }
         .onDisappear {
@@ -269,7 +269,6 @@ struct JobChatView<HomeActions: View>: View {
         .sheet(isPresented: $showsMessageLibrary) {
             MessagePresetHistorySheet(
                 currentMessage: $draft,
-                agentID: route.summary.agentId,
                 history: sentMessageHistory,
                 onApplyHistory: applyHistory
             )

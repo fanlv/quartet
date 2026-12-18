@@ -7,7 +7,6 @@ import type { MessagePreset } from '../utils/messagePresets';
 import type { SentMessageHistoryItem } from '../utils/sentMessageHistory';
 
 interface Props {
-  agentId?: string;
   disabled?: boolean;
   isMobile: boolean;
   historyItems: SentMessageHistoryItem[];
@@ -21,7 +20,6 @@ function previewText(content: string) {
 }
 
 export function MessagePresetHistoryMenu({
-  agentId,
   disabled = false,
   isMobile,
   historyItems,
@@ -32,7 +30,7 @@ export function MessagePresetHistoryMenu({
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
-  const presets = useMessagePresets(agentId, !disabled, open);
+  const presets = useMessagePresets(!disabled, open);
 
   useLayoutEffect(() => {
     if (!open || isMobile) return;
@@ -94,39 +92,28 @@ export function MessagePresetHistoryMenu({
     return () => document.removeEventListener('mousedown', closeOnOutsideClick);
   }, [open]);
 
-  useEffect(() => {
-    setOpen(false);
-  }, [agentId]);
-
   const selectPreset = (preset: MessagePreset) => {
     setOpen(false);
     onApplyPreset(preset);
   };
 
-  const renderPresetGroup = (title: string, items: MessagePreset[], scope: 'project' | 'global') => {
-    if (items.length === 0) return null;
-    return <section className="chat-history-group" aria-label={title}>
-      <div className="chat-history-group-title">{title}</div>
-      {items.map((item) => <button
+  const content = <div ref={menuRef} className={`chat-history-dropdown${isMobile ? ' chat-history-dropdown-mobile' : ''}`} role="listbox" aria-label={t('chat.presetsAndHistory')}>
+    {presets.loading && <div className="chat-history-empty">{t('common.loading')}</div>}
+    {presets.errors.map((error) => <div className="chat-history-error" key={error}>{error}</div>)}
+    {presets.messages.length > 0 && <section className="chat-history-group" aria-label={t('chat.configuredMessages')}>
+      <div className="chat-history-group-title">{t('chat.configuredMessages')}</div>
+      {presets.messages.map((item) => <button
         type="button"
         role="option"
-        key={`${scope}:${item.id}`}
+        key={item.id}
         className="chat-history-item"
         title={item.content}
         onClick={() => selectPreset(item)}
       >
         <span className="chat-history-text">{item.name || previewText(item.content) || t('chat.presetEmpty')}</span>
-        <span className={`chat-history-badge chat-history-badge-${scope}`}>{title}</span>
         {item.content.trimStart().startsWith('/') && <span className="chat-history-badge">{t('chat.commandText')}</span>}
       </button>)}
-    </section>;
-  };
-
-  const content = <div ref={menuRef} className={`chat-history-dropdown${isMobile ? ' chat-history-dropdown-mobile' : ''}`} role="listbox" aria-label={t('chat.presetsAndHistory')}>
-    {presets.loading && <div className="chat-history-empty">{t('common.loading')}</div>}
-    {presets.errors.map((error) => <div className="chat-history-error" key={`${error.scope}:${error.file}:${error.error}`}>{error.file ? `${error.file}: ` : ''}{error.error}</div>)}
-    {renderPresetGroup(t('chat.currentProjectPresets'), presets.project, 'project')}
-    {renderPresetGroup(t('chat.globalPresets'), presets.global, 'global')}
+    </section>}
     {historyItems.length > 0 && <section className="chat-history-group" aria-label={t('chat.recentSent')}>
       <div className="chat-history-group-title">{t('chat.recentSent')}</div>
       {historyItems.map((item) => {
@@ -139,7 +126,7 @@ export function MessagePresetHistoryMenu({
         </button>;
       })}
     </section>}
-    {!presets.loading && presets.errors.length === 0 && presets.project.length === 0 && presets.global.length === 0 && historyItems.length === 0 && <div className="chat-history-empty">{t('chat.noPresetsOrHistory')}</div>}
+    {!presets.loading && presets.errors.length === 0 && presets.messages.length === 0 && historyItems.length === 0 && <div className="chat-history-empty">{t('chat.noPresetsOrHistory')}</div>}
   </div>;
 
   return <div className="chat-model-selector chat-history-selector" ref={rootRef}>

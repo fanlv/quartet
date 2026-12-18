@@ -64,9 +64,8 @@ final class AppModel: ObservableObject {
     }
 
     struct MessagePresetSnapshot {
-        var project: [MessagePreset]?
+        var messages: [MessagePreset]?
         var errors: [String] = []
-        var unavailable = false
         fileprivate var hydrated = false
         fileprivate var refreshAfter: ContinuousClock.Instant?
     }
@@ -122,9 +121,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var agents: [AgentSummary] = []
     @Published private(set) var jobs: [JobSummary] = []
     @Published private(set) var aiProviderCatalogSnapshot: [AIProviderSummary] = []
-    @Published private(set) var messagePresetSnapshots: [String: MessagePresetSnapshot] = [:]
-    @Published private(set) var globalMessagePresetSnapshot: [MessagePreset]?
-    @Published private(set) var messagePresetsRevision: UInt64 = 0
+    @Published private(set) var messagePresetSnapshot = MessagePresetSnapshot()
     @Published private(set) var codexAccountGeneration: UInt64 = 0
     @Published private(set) var selectedAgentID: String?
     @Published private(set) var hideScheduledJobs: Bool
@@ -173,8 +170,7 @@ final class AppModel: ObservableObject {
     private var dashboardGeneration: UInt64 = 0
     private var connectionGeneration: UInt64 = 0
     private var messagePresetCacheAccount: MessagePresetCacheStore.Account?
-    private var messagePresetRequests: [String: Task<Void, Never>] = [:]
-    private var globalMessagePresetsRefreshedAt: ContinuousClock.Instant?
+    private var messagePresetRequest: Task<Void, Never>?
     private var dashboardRefreshTask: Task<Void, Never>?
     private var loadMoreTask: Task<Void, Never>?
     private var isDashboardPolling = false
@@ -186,8 +182,14 @@ final class AppModel: ObservableObject {
 #if DEBUG
     private var uiTestUpgradedAIProviderIDs: Set<String> = []
 #endif
-    /// UI 测试模式下的预置消息存档，键是配置范围（`global` 或 `agent:<id>`）。
-    private var uiTestMessagePresets: [String: (revision: String, messages: [MessagePreset])] = [:]
+    private var uiTestMessagePresets = MessagePresetsResponse(
+        code: 0,
+        revision: "ui-test-presets-1",
+        config: MessagePresetConfig(schemaVersion: 1, messages: [
+            MessagePreset(id: "ios-ui-test-review", name: "检查当前改动", content: "请检查当前 Agent 的改动并给出风险清单。"),
+            MessagePreset(id: "ios-ui-test-summary", name: "总结进展", content: "请总结当前进展、遗留问题和下一步建议。"),
+        ])
+    )
     /// UI 测试模式下的技能存档，键同样是作用域（`global` 或 `agent:<id>`）。
     private var uiTestSkills: [String: [SkillInfo]] = [:]
     /// UI 测试模式下的用户配置存档。
@@ -402,7 +404,7 @@ final class AppModel: ObservableObject {
         guard phase != .connecting, !isLeavingConnection else { return }
         cancelScheduledReconnect()
         connectionGeneration &+= 1
-        cancelMessagePresetRequests()
+        cancelMessagePresetRequest()
         let generation = connectionGeneration
         defer {
             if pendingTaskPush != nil, generation == connectionGeneration {
@@ -509,7 +511,7 @@ final class AppModel: ObservableObject {
             csrfToken = principal.csrfToken
             permissions = Set(principal.permissions)
             signedInUserID = principal.user.id
-            setMessagePresetCacheAccount(permissions.contains("message-presets.read")
+            setMessagePresetCacheAccount(canReadMessagePresets
                 ? .init(serverAddress: client.baseURL.absoluteString, userID: principal.user.id)
                 : nil)
             username = principal.user.username
@@ -1180,350 +1182,135 @@ final class AppModel: ObservableObject {
         return response.settings?.acpEnvVars ?? [:]
     }
 
+    var canReadMessagePresets: Bool {
+        can("config.read") || can("message-presets.read")
+    }
+
+    var canWriteMessagePresets: Bool {
+        can("config.write") || can("message-presets.write")
+    }
+
     var canLoadMessagePresets: Bool {
         !isLeavingConnection && (messagePresetCacheAccount != nil || isRunningUITests)
     }
 
-    func refreshMessagePresets(agentID: String?) {
-        guard canLoadMessagePresets, let agentID, !agentID.isEmpty,
-              messagePresetRequests[agentID] == nil else { return }
+    func refreshMessagePresets() {
+        guard canLoadMessagePresets, messagePresetRequest == nil else { return }
         let account = messagePresetCacheAccount
-        let cached = messagePresetSnapshots[agentID] ?? MessagePresetSnapshot()
+        let cached = messagePresetSnapshot
         guard phase == .connected || !cached.hydrated else { return }
-        let now = ContinuousClock.now
-        if let refreshAfter = cached.refreshAfter, now < refreshAfter { return }
+        if let refreshAfter = cached.refreshAfter, ContinuousClock.now < refreshAfter { return }
 
         let generation = connectionGeneration
-        // 关闭弹窗时让请求继续完成，重新打开可复用同一个请求或结果。
-        messagePresetRequests[agentID] = Task { [weak self] in
+        messagePresetRequest = Task { [weak self] in
             guard let self, !Task.isCancelled else { return }
             defer {
-                if !Task.isCancelled { messagePresetRequests[agentID] = nil }
+                if !Task.isCancelled { messagePresetRequest = nil }
             }
             var snapshot = cached
             var localErrors: [String] = []
-            if let account, !snapshot.hydrated {
-                var cachedGlobal: [MessagePreset]?
-                do {
-                    if snapshot.project == nil {
-                        snapshot.project = try await messagePresetCacheStore.load(for: account, agentID: agentID)
+            if !snapshot.hydrated {
+                if let account {
+                    do {
+                        snapshot.messages = try await messagePresetCacheStore.load(for: account)
+                    } catch {
+                        localErrors.append(String(reflecting: error))
                     }
-                } catch {
-                    localErrors.append(String(reflecting: error))
-                }
-                do {
-                    if globalMessagePresetSnapshot == nil {
-                        cachedGlobal = try await messagePresetCacheStore.load(for: account)
-                    }
-                } catch {
-                    localErrors.append(String(reflecting: error))
                 }
                 guard generation == connectionGeneration, !Task.isCancelled else { return }
-                if globalMessagePresetSnapshot == nil { globalMessagePresetSnapshot = cachedGlobal }
                 snapshot.hydrated = true
                 snapshot.errors = localErrors
-                messagePresetSnapshots[agentID] = snapshot
+                messagePresetSnapshot = snapshot
             }
             guard phase == .connected, isInForeground else { return }
 
             do {
-                let response = try await fetchEffectiveMessagePresets(agentID: agentID)
+                let response = try await messagePresets()
                 guard generation == connectionGeneration, !Task.isCancelled else { return }
-                let errors = response.errors ?? []
-                let project = errors.contains { $0.scope == "project" } ? nil : response.project
-                var global: [MessagePreset]?
-                if !errors.contains(where: { $0.scope == "global" }),
-                   globalMessagePresetsRefreshedAt.map({ now >= $0 }) ?? true {
-                    global = response.global
-                    globalMessagePresetsRefreshedAt = now
-                }
-                snapshot.project = project ?? snapshot.project
-                snapshot.errors = errors.map { [$0.scope, $0.file, $0.error].filter { !$0.isEmpty }.joined(separator: "\n") }
-                snapshot.unavailable = false
-                snapshot.refreshAfter = errors.isEmpty ? now.advanced(by: Self.messagePresetsRefreshInterval) : nil
+                snapshot.messages = response.config.messages
+                snapshot.errors = []
+                snapshot.refreshAfter = ContinuousClock.now.advanced(by: Self.messagePresetsRefreshInterval)
                 if let account {
-                    let updates: [(String?, [MessagePreset]?)] = [(nil, global), (agentID, project)]
-                    for (id, messages) in updates {
-                        guard let messages else { continue }
-                        do {
-                            try await messagePresetCacheStore.save(messages, for: account, agentID: id)
-                        } catch {
-                            localErrors.append(String(reflecting: error))
-                        }
+                    do {
+                        try await messagePresetCacheStore.save(response.config.messages, for: account)
+                    } catch {
+                        localErrors.append(String(reflecting: error))
                     }
-                }
-                guard generation == connectionGeneration, !Task.isCancelled else { return }
-                if let global, globalMessagePresetsRefreshedAt == now {
-                    globalMessagePresetSnapshot = global
                 }
             } catch {
                 guard generation == connectionGeneration, !Task.isCancelled else { return }
-                if let error = error as? APIError {
-                    let details = "\(error.summary)\n\n\(error.detail)"
-                    if error.httpStatusCode == 403 {
-                        setMessagePresetCacheAccount(nil)
-                        messagePresetSnapshots[agentID] = MessagePresetSnapshot(errors: [details], unavailable: true)
-                        return
-                    }
-                    if let status = error.httpStatusCode, [401, 404].contains(status) {
-                        snapshot.project = nil
-                        snapshot.unavailable = true
-                    }
-                    snapshot.errors = [details]
-                    if error.httpStatusCode == 404, let account {
+                let apiError = error as? APIError
+                snapshot.errors = [apiError.map { "\($0.summary)\n\n\($0.detail)" } ?? String(reflecting: error)]
+                snapshot.refreshAfter = nil
+                if let status = apiError?.httpStatusCode, [401, 403, 404].contains(status) {
+                    snapshot.messages = nil
+                    if let account {
                         do {
-                            try await messagePresetCacheStore.remove(for: account, agentID: agentID)
+                            try await messagePresetCacheStore.remove(for: account)
                         } catch {
                             localErrors.append(String(reflecting: error))
                         }
                     }
-                } else {
-                    snapshot.errors = [String(reflecting: error)]
                 }
-                snapshot.refreshAfter = nil
             }
             guard generation == connectionGeneration, !Task.isCancelled else { return }
             snapshot.errors.append(contentsOf: localErrors)
-            messagePresetSnapshots[agentID] = snapshot
+            messagePresetSnapshot = snapshot
         }
     }
 
-    private func fetchEffectiveMessagePresets(agentID: String) async throws -> EffectiveMessagePresetsResponse {
-        if isRunningUITests {
-            return EffectiveMessagePresetsResponse(
-                code: 0,
-                agentId: agentID,
-                project: uiTestMessagePresetScope(key: "agent:\(agentID)").config.messages ?? [],
-                global: uiTestMessagePresetScope(key: "global").config.messages ?? [],
-                errors: []
-            )
-        }
-        return try await makeClient().effectiveMessagePresets(agentID: agentID)
-    }
-
-    private func cancelMessagePresetRequests() {
-        for task in messagePresetRequests.values { task.cancel() }
-        messagePresetRequests.removeAll()
+    private func cancelMessagePresetRequest() {
+        messagePresetRequest?.cancel()
+        messagePresetRequest = nil
     }
 
     private func setMessagePresetCacheAccount(_ account: MessagePresetCacheStore.Account?) {
         if messagePresetCacheAccount != account || account == nil {
-            cancelMessagePresetRequests()
-            messagePresetSnapshots.removeAll()
-            globalMessagePresetSnapshot = nil
-            globalMessagePresetsRefreshedAt = nil
+            cancelMessagePresetRequest()
+            messagePresetSnapshot = MessagePresetSnapshot()
         }
         messagePresetCacheAccount = account
         defaults.set(account?.userID, forKey: StorageKey.messagePresetCacheUserID)
     }
 
-    private func invalidateMessagePresets(agentID: String? = nil, savedMessages: [MessagePreset]? = nil) async {
-        guard canLoadMessagePresets else { return }
-        if let agentID {
-            messagePresetRequests.removeValue(forKey: agentID)?.cancel()
-            var snapshot = messagePresetSnapshots[agentID] ?? MessagePresetSnapshot()
-            snapshot.refreshAfter = nil
-            if let savedMessages {
-                snapshot.project = savedMessages
-                snapshot.unavailable = false
-                snapshot.errors = []
-            }
-            messagePresetSnapshots[agentID] = snapshot
-        } else {
-            cancelMessagePresetRequests()
-            for id in messagePresetSnapshots.keys {
-                messagePresetSnapshots[id]?.refreshAfter = nil
-            }
-            if let savedMessages {
-                globalMessagePresetSnapshot = savedMessages
-                globalMessagePresetsRefreshedAt = .now
-            }
-        }
-        messagePresetsRevision &+= 1
-        guard let savedMessages, let account = messagePresetCacheAccount else { return }
+    func messagePresets() async throws -> MessagePresetsResponse {
+        if isRunningUITests { return uiTestMessagePresets }
         let generation = connectionGeneration
-        do {
-            try await messagePresetCacheStore.save(savedMessages, for: account, agentID: agentID)
-        } catch is CancellationError {
-            return
-        } catch {
-            if generation == connectionGeneration { present(error) }
-        }
-    }
-
-    func globalMessagePresets() async throws -> MessagePresetScopeResponse {
-        if isRunningUITests { return uiTestMessagePresetScope(key: "global") }
-        let response = try await makeClient().globalMessagePresets()
-        guard response.code == 0 else {
-            throw APIError(
-                summary: "无法读取全部项目的预置消息",
-                detail: "GET /api/v1/config/message-presets/global 返回 code=\(response.code)。"
-            )
-        }
+        let response = try await makeClient().messagePresets()
+        guard generation == connectionGeneration else { throw CancellationError() }
         return response
     }
 
-    func agentMessagePresets(agentID: String) async throws -> MessagePresetScopeResponse {
-        if isRunningUITests { return uiTestMessagePresetScope(key: "agent:\(agentID)") }
-        let response = try await makeClient().agentMessagePresets(agentID: agentID)
-        guard response.code == 0 else {
-            throw APIError(
-                summary: "无法读取项目预置消息",
-                detail: "GET /api/v1/config/message-presets/agents/\(agentID) 返回 code=\(response.code)。"
-            )
-        }
-        return response
-    }
-
-    func orphanMessagePresets() async throws -> ListOrphanMessagePresetsResponse {
+    func saveMessagePresets(revision: String, messages: [MessagePreset]) async throws -> MessagePresetsResponse {
+        let generation = connectionGeneration
+        let response: MessagePresetsResponse
         if isRunningUITests {
-            return ListOrphanMessagePresetsResponse(code: 0, configs: [], errors: [])
-        }
-        let response = try await makeClient().orphanMessagePresets()
-        guard response.code == 0 else {
-            throw APIError(
-                summary: "无法读取未绑定的预置消息配置",
-                detail: "GET /api/v1/config/message-presets/orphans 返回 code=\(response.code)。"
+            response = MessagePresetsResponse(
+                code: 0,
+                revision: "ui-test-\(UUID().uuidString)",
+                config: MessagePresetConfig(schemaVersion: 1, messages: messages)
             )
-        }
-        return response
-    }
-
-    func saveGlobalMessagePresets(
-        revision: String,
-        messages: [MessagePreset]
-    ) async throws -> MessagePresetScopeResponse {
-        let generation = connectionGeneration
-        let response: MessagePresetScopeResponse
-        if isRunningUITests {
-            response = uiTestSaveMessagePresets(key: "global", messages: messages)
+            uiTestMessagePresets = response
         } else {
-            response = try await makeClient().saveGlobalMessagePresets(revision: revision, messages: messages)
+            response = try await makeClient().saveMessagePresets(revision: revision, messages: messages)
         }
-        guard response.code == 0 else {
-            throw APIError(
-                summary: "无法保存全部项目的预置消息",
-                detail: "PUT /api/v1/config/message-presets/global 返回 code=\(response.code)。"
-            )
-        }
-        if generation == connectionGeneration {
-            await invalidateMessagePresets(savedMessages: response.config.messages ?? [])
-        }
-        return response
-    }
-
-    func saveAgentMessagePresets(
-        agentID: String,
-        revision: String,
-        messages: [MessagePreset]
-    ) async throws -> MessagePresetScopeResponse {
-        let generation = connectionGeneration
-        let response: MessagePresetScopeResponse
-        if isRunningUITests {
-            response = uiTestSaveMessagePresets(key: "agent:\(agentID)", messages: messages)
-        } else {
-            response = try await makeClient().saveAgentMessagePresets(
-                agentID: agentID,
-                revision: revision,
-                messages: messages
-            )
-        }
-        guard response.code == 0 else {
-            throw APIError(
-                summary: "无法保存项目预置消息",
-                detail: "PUT /api/v1/config/message-presets/agents/\(agentID) 返回 code=\(response.code)。"
-            )
-        }
-        if generation == connectionGeneration {
-            await invalidateMessagePresets(agentID: agentID, savedMessages: response.config.messages ?? [])
-        }
-        return response
-    }
-
-    func deleteOrphanMessagePresets(agentID: String, revision: String) async throws {
-        if isRunningUITests { return }
-        let response = try await makeClient().deleteOrphanMessagePresets(
-            agentID: agentID,
-            revision: revision
+        guard generation == connectionGeneration else { throw CancellationError() }
+        cancelMessagePresetRequest()
+        messagePresetSnapshot = MessagePresetSnapshot(
+            messages: response.config.messages,
+            hydrated: true,
+            refreshAfter: ContinuousClock.now.advanced(by: Self.messagePresetsRefreshInterval)
         )
-        guard response.code == 0 else {
-            throw APIError(
-                summary: "无法删除未绑定的预置消息配置",
-                detail: "DELETE /api/v1/config/message-presets/orphans/\(agentID) 返回 code=\(response.code)。"
-            )
-        }
-    }
-
-    func rebindOrphanMessagePresets(
-        agentID: String,
-        revision: String,
-        targetAgentID: String
-    ) async throws {
-        if isRunningUITests { return }
-        let generation = connectionGeneration
-        let response = try await makeClient().rebindOrphanMessagePresets(
-            agentID: agentID,
-            revision: revision,
-            targetAgentID: targetAgentID
-        )
-        guard response.code == 0 else {
-            throw APIError(
-                summary: "无法重新绑定未绑定的预置消息配置",
-                detail: "POST /api/v1/config/message-presets/orphans/\(agentID)/rebind 返回 code=\(response.code)。"
-            )
-        }
-        if generation == connectionGeneration { await invalidateMessagePresets(agentID: targetAgentID) }
-    }
-
-    /// UI 测试模式下第一次读取某个配置范围时补一条示例数据，之后跟随本机保存结果。
-    private func uiTestMessagePresetScope(key: String) -> MessagePresetScopeResponse {
-        let isGlobal = key == "global"
-        if uiTestMessagePresets[key] == nil {
-            if isGlobal {
-                uiTestMessagePresets[key] = (
-                    revision: "ui-test-global-1",
-                    messages: [
-                        MessagePreset(
-                            id: "ios-ui-test-global-preset",
-                            name: "总结进展",
-                            content: "请总结当前进展、遗留问题和下一步建议。"
-                        )
-                    ]
-                )
-            } else {
-                uiTestMessagePresets[key] = (
-                    revision: "ui-test-agent-1",
-                    messages: [
-                        MessagePreset(
-                            id: "ios-ui-test-project-preset",
-                            name: "检查当前改动",
-                            content: "请检查当前Agent的改动并给出风险清单。"
-                        )
-                    ]
-                )
+        if let account = messagePresetCacheAccount {
+            do {
+                try await messagePresetCacheStore.save(response.config.messages, for: account)
+            } catch is CancellationError {
+                return response
+            } catch {
+                if generation == connectionGeneration { present(error) }
             }
         }
-        let stored = uiTestMessagePresets[key]
-        return MessagePresetScopeResponse(
-            code: 0,
-            revision: stored?.revision ?? "missing",
-            config: MessagePresetConfig(
-                schemaVersion: 1,
-                agentId: isGlobal ? nil : String(key.dropFirst("agent:".count)),
-                agentTitle: nil,
-                agentWorkdir: nil,
-                messages: stored?.messages ?? []
-            )
-        )
-    }
-
-    private func uiTestSaveMessagePresets(
-        key: String,
-        messages: [MessagePreset]
-    ) -> MessagePresetScopeResponse {
-        let revision = "ui-test-\(UUID().uuidString)"
-        uiTestMessagePresets[key] = (revision: revision, messages: messages)
-        return uiTestMessagePresetScope(key: key)
+        return response
     }
 
     // MARK: - 技能列表

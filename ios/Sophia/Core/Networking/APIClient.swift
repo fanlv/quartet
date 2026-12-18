@@ -836,72 +836,20 @@ struct APIClient: @unchecked Sendable {
         )
     }
 
-    func effectiveMessagePresets(agentID: String) async throws -> EffectiveMessagePresetsResponse {
+    func messagePresets() async throws -> MessagePresetsResponse {
         try await request(
-            path: "api/v1/config/message-presets/effective",
-            query: [URLQueryItem(name: "agentId", value: agentID)],
+            path: "api/v1/config/message-presets/global",
             cachePolicy: .reloadIgnoringLocalCacheData,
-            validate: { response in
-                response.code == 0 ? nil : "返回 code=\(response.code)。"
-            }
+            validate: { $0.code == 0 ? nil : "返回 code=\($0.code)。" }
         )
     }
 
-    func globalMessagePresets() async throws -> MessagePresetScopeResponse {
-        try await request(path: "api/v1/config/message-presets/global")
-    }
-
-    func agentMessagePresets(agentID: String) async throws -> MessagePresetScopeResponse {
-        try await request(path: "api/v1/config/message-presets/agents/\(agentID)")
-    }
-
-    func saveGlobalMessagePresets(
-        revision: String,
-        messages: [MessagePreset]
-    ) async throws -> MessagePresetScopeResponse {
+    func saveMessagePresets(revision: String, messages: [MessagePreset]) async throws -> MessagePresetsResponse {
         try await request(
             path: "api/v1/config/message-presets/global",
             method: "PUT",
-            body: SaveMessagePresetScopeRequest(revision: revision, messages: messages)
-        )
-    }
-
-    func saveAgentMessagePresets(
-        agentID: String,
-        revision: String,
-        messages: [MessagePreset]
-    ) async throws -> MessagePresetScopeResponse {
-        try await request(
-            path: "api/v1/config/message-presets/agents/\(agentID)",
-            method: "PUT",
-            body: SaveMessagePresetScopeRequest(revision: revision, messages: messages)
-        )
-    }
-
-    func orphanMessagePresets() async throws -> ListOrphanMessagePresetsResponse {
-        try await request(path: "api/v1/config/message-presets/orphans")
-    }
-
-    func deleteOrphanMessagePresets(
-        agentID: String,
-        revision: String
-    ) async throws -> MessagePresetCodeResponse {
-        try await request(
-            path: "api/v1/config/message-presets/orphans/\(agentID)",
-            method: "DELETE",
-            query: [URLQueryItem(name: "revision", value: revision)]
-        )
-    }
-
-    func rebindOrphanMessagePresets(
-        agentID: String,
-        revision: String,
-        targetAgentID: String
-    ) async throws -> MessagePresetCodeResponse {
-        try await request(
-            path: "api/v1/config/message-presets/orphans/\(agentID)/rebind",
-            method: "POST",
-            body: RebindMessagePresetRequest(revision: revision, targetAgentId: targetAgentID)
+            body: SaveMessagePresetsRequest(revision: revision, messages: messages),
+            validate: { $0.code == 0 ? nil : "返回 code=\($0.code)。" }
         )
     }
 

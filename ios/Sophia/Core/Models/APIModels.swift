@@ -1565,60 +1565,21 @@ struct MessagePreset: Codable, Identifiable, Hashable, Sendable {
     }
 }
 
-struct MessagePresetLoadError: Decodable, Hashable, Sendable {
-    let scope: String
-    let file: String
-    let error: String
-}
-
-struct EffectiveMessagePresetsResponse: Decodable, Sendable {
-    let code: Int
-    let agentId: String
-    let project: [MessagePreset]
-    let global: [MessagePreset]
-    let errors: [MessagePresetLoadError]?
-}
-
-/// 单个配置范围（全部项目或某个Agent）的预置消息文件内容。
 struct MessagePresetConfig: Decodable, Sendable {
-    let schemaVersion: Int?
-    let agentId: String?
-    let agentTitle: String?
-    let agentWorkdir: String?
-    let messages: [MessagePreset]?
-}
-
-/// `revision` 是乐观并发令牌，保存时必须原样回传；尚无配置文件时后端返回 `missing`。
-struct MessagePresetScopeResponse: Decodable, Sendable {
-    let code: Int
-    let revision: String
-    let config: MessagePresetConfig
-}
-
-struct SaveMessagePresetScopeRequest: Encodable, Sendable {
-    let revision: String
+    let schemaVersion: Int
     let messages: [MessagePreset]
 }
 
-/// Agent已被删除、但预置消息配置还留在磁盘上的记录。
-struct OrphanMessagePreset: Decodable, Sendable {
+/// 保存时回传读取到的 revision，避免覆盖其他客户端提交的修改。
+struct MessagePresetsResponse: Decodable, Sendable {
+    let code: Int
     let revision: String
     let config: MessagePresetConfig
 }
 
-struct ListOrphanMessagePresetsResponse: Decodable, Sendable {
-    let code: Int
-    let configs: [OrphanMessagePreset]?
-    let errors: [MessagePresetLoadError]?
-}
-
-struct RebindMessagePresetRequest: Encodable, Sendable {
+struct SaveMessagePresetsRequest: Encodable, Sendable {
     let revision: String
-    let targetAgentId: String
-}
-
-struct MessagePresetCodeResponse: Decodable, Sendable {
-    let code: Int
+    let messages: [MessagePreset]
 }
 
 // MARK: - 技能列表

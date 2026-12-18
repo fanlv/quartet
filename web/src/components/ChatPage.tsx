@@ -961,7 +961,6 @@ export function ChatPage({ onStartChat, isInitializing, refreshKey, agentWorkdir
             </div>
             <div className="chat-input-actions">
               <MessagePresetHistoryMenu
-                agentId={agentId}
                 disabled={!jobEnable || isInitializing || !aiProvidersLoaded || applyingPresetConfiguration}
                 isMobile={isMobile}
                 historyItems={historyItems}

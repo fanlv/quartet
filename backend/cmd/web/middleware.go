@@ -146,15 +146,26 @@ func sessionAuthMiddleware(authSvc *auth.Service) app.HandlerFunc {
 	}
 }
 
-func permissionMiddleware(authSvc *auth.Service, permission auth.Permission) app.HandlerFunc {
+func permissionMiddleware(authSvc *auth.Service, permission auth.Permission, alternatives ...auth.Permission) app.HandlerFunc {
+	required := string(permission)
+	for _, alternative := range alternatives {
+		required += " or " + string(alternative)
+	}
+
 	return func(ctx context.Context, c *app.RequestContext) {
-		principal, ok := handler.CurrentPrincipal(c)
-		if !ok || !authSvc.HasPermission(principal, permission) {
-			c.JSON(http.StatusForbidden, map[string]string{"error": fmt.Sprintf("permission denied: %s is required", permission)})
-			c.Abort()
+		principal, _ := handler.CurrentPrincipal(c)
+		if authSvc.HasPermission(principal, permission) {
+			c.Next(ctx)
 			return
 		}
-		c.Next(ctx)
+		for _, alternative := range alternatives {
+			if authSvc.HasPermission(principal, alternative) {
+				c.Next(ctx)
+				return
+			}
+		}
+		c.JSON(http.StatusForbidden, map[string]string{"error": fmt.Sprintf("permission denied: %s is required", required)})
+		c.Abort()
 	}
 }
 

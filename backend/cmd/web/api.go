@@ -21,8 +21,8 @@ func registerRoutes(s *server.Hertz, h *handler.Handler) {
 	s.POST("/api/v1/push/revoke", h.TaskPushRevokeWithToken)
 
 	api := s.Group("/api/v1", sessionAuthMiddleware(h.GetAuthService()))
-	permit := func(permission auth.Permission) app.HandlerFunc {
-		return permissionMiddleware(h.GetAuthService(), permission)
+	permit := func(permission auth.Permission, alternatives ...auth.Permission) app.HandlerFunc {
+		return permissionMiddleware(h.GetAuthService(), permission, alternatives...)
 	}
 
 	api.GET("/auth/me", h.AuthMe)
@@ -168,14 +168,9 @@ func registerRoutes(s *server.Hertz, h *handler.Handler) {
 	settings.PUT("/ai-provider/:aiProviderId/prefs", permit(auth.PermissionConfigWrite), h.SaveAIProviderPrefs)
 
 	messagePresets := config.Group("/message-presets")
+	messagePresets.GET("/global", permit(auth.PermissionConfigRead, auth.PermissionMessagePresetsRead), h.GetMessagePresets)
+	messagePresets.PUT("/global", permit(auth.PermissionConfigWrite, auth.PermissionMessagePresetsWrite), h.SaveMessagePresets)
 	messagePresets.GET("/effective", permit(auth.PermissionMessagePresetsRead), h.EffectiveMessagePresets)
-	messagePresets.GET("/global", permit(auth.PermissionConfigRead), h.GetGlobalMessagePresets)
-	messagePresets.PUT("/global", permit(auth.PermissionConfigWrite), h.SaveGlobalMessagePresets)
-	messagePresets.GET("/agents/:id", permit(auth.PermissionMessagePresetsRead), h.GetAgentMessagePresets)
-	messagePresets.PUT("/agents/:id", permit(auth.PermissionMessagePresetsWrite), h.SaveAgentMessagePresets)
-	messagePresets.GET("/orphans", permit(auth.PermissionConfigRead), h.ListOrphanMessagePresets)
-	messagePresets.DELETE("/orphans/:id", permit(auth.PermissionConfigWrite), h.DeleteOrphanMessagePresets)
-	messagePresets.POST("/orphans/:id/rebind", permit(auth.PermissionConfigWrite), permit(auth.PermissionMessagePresetsWrite), h.RebindOrphanMessagePresets)
 
 	// WeChat (iLink) routes — scan-to-login, account management, and
 	// first-contact approval. See backend/cmd/web/handler/wechat_login_api.go.

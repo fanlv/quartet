@@ -389,8 +389,7 @@
       "loadFailed": "Failed to load image: {{error}}"
     },
     "presetsAndHistory": "Presets and history",
-    "currentProjectPresets": "Current agent",
-    "globalPresets": "All agents",
+    "configuredMessages": "Configured messages",
     "recentSent": "Recently sent",
     "noPresetsOrHistory": "No presets or history",
     "presetEmpty": "(empty)",
@@ -767,28 +766,13 @@
       }
     },
     "messagePresets": {
-      "title": "Message Presets",
-      "description": "Save messages you use often. Select a preset in chat to fill the composer and edit it before sending.",
-      "scope": "Configuration scope",
-      "global": "All agents",
-      "projects": "Agents",
-      "unbound": "Unbound configurations",
-      "noProjects": "No agents available",
-      "orphanLabel": "Unbound: {{name}}",
-      "orphanMissing": "The unbound configuration is missing or changed. Refresh and try again.",
       "discardConfirm": "There are unsaved preset changes. Discard them?",
-      "empty": "No presets in this scope",
+      "empty": "No configured messages",
       "namePlaceholder": "Name (optional, up to 80 characters)",
       "contentPlaceholder": "Message text",
       "keepCurrent": "Keep current",
       "add": "Add preset",
-      "saved": "Message presets saved",
-      "deleted": "Unbound configuration deleted",
-      "rebound": "Unbound configuration rebound",
-      "rebind": "Rebind to agent…",
-      "noRebindTargets": "No agents available for rebinding",
-      "targetHasPresets": "The target agent already has message presets. Resolve that configuration before rebinding.",
-      "deleteOrphanConfirm": "Delete this unbound configuration?"
+      "saved": "Message presets saved"
     },
     "aiProviders": {
       "installedCount_one": "{{count}} AI Provider installed",

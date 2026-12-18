@@ -492,7 +492,6 @@ struct GroupChatHomeView<HomeActions: View>: View {
         .sheet(isPresented: $showsMessageLibrary) {
             MessagePresetHistorySheet(
                 currentMessage: $draft,
-                agentID: agentID,
                 history: sentMessageHistory,
                 onApplyHistory: applyHistory,
                 onApplyPreset: applyPresetConfiguration

@@ -14,18 +14,27 @@ import (
 func writeMessagePresetError(c *app.RequestContext, err error) {
 	httputil.MapError(c, err, []httputil.ErrorMapping{
 		{Err: messagepreset.ErrConflict, Status: http.StatusConflict},
-		{Err: messagepreset.ErrNotFound, Status: http.StatusNotFound},
 		{Err: messagepreset.ErrValidation, Status: http.StatusBadRequest},
 	})
 }
 
+// EffectiveMessagePresets serves older chat clients using the shared list.
 func (h *Handler) EffectiveMessagePresets(_ context.Context, c *app.RequestContext) {
-	agentID := strings.TrimSpace(string(c.Query("agentId")))
-	if agentID == "" {
-		httputil.BadRequest(c, "agentId is required")
+	result, err := h.messagePresetService.Get()
+	if err != nil {
+		writeMessagePresetError(c, err)
 		return
 	}
-	result, err := h.messagePresetService.GetEffective(agentID)
+	c.JSON(http.StatusOK, map[string]any{
+		"code":    result.Code,
+		"agentId": c.Query("agentId"),
+		"project": []model.MessagePreset{},
+		"global":  result.Config.Messages,
+	})
+}
+
+func (h *Handler) GetMessagePresets(_ context.Context, c *app.RequestContext) {
+	result, err := h.messagePresetService.Get()
 	if err != nil {
 		writeMessagePresetError(c, err)
 		return
@@ -33,17 +42,8 @@ func (h *Handler) EffectiveMessagePresets(_ context.Context, c *app.RequestConte
 	c.JSON(http.StatusOK, result)
 }
 
-func (h *Handler) GetGlobalMessagePresets(_ context.Context, c *app.RequestContext) {
-	result, err := h.messagePresetService.GetGlobal()
-	if err != nil {
-		writeMessagePresetError(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, result)
-}
-
-func (h *Handler) SaveGlobalMessagePresets(_ context.Context, c *app.RequestContext) {
-	var req model.SaveMessagePresetScopeRequest
+func (h *Handler) SaveMessagePresets(_ context.Context, c *app.RequestContext) {
+	var req model.SaveMessagePresetsRequest
 	if err := c.BindJSON(&req); err != nil {
 		httputil.BadRequest(c, "invalid request: "+err.Error())
 		return
@@ -52,80 +52,10 @@ func (h *Handler) SaveGlobalMessagePresets(_ context.Context, c *app.RequestCont
 		httputil.BadRequest(c, "revision is required")
 		return
 	}
-	result, err := h.messagePresetService.SaveGlobal(req)
+	result, err := h.messagePresetService.Save(req)
 	if err != nil {
 		writeMessagePresetError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, result)
-}
-
-func (h *Handler) GetAgentMessagePresets(_ context.Context, c *app.RequestContext) {
-	result, err := h.messagePresetService.GetAgent(c.Param("id"))
-	if err != nil {
-		writeMessagePresetError(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, result)
-}
-
-func (h *Handler) SaveAgentMessagePresets(_ context.Context, c *app.RequestContext) {
-	var req model.SaveMessagePresetScopeRequest
-	if err := c.BindJSON(&req); err != nil {
-		httputil.BadRequest(c, "invalid request: "+err.Error())
-		return
-	}
-	if strings.TrimSpace(req.Revision) == "" {
-		httputil.BadRequest(c, "revision is required")
-		return
-	}
-	result, err := h.messagePresetService.SaveAgent(c.Param("id"), req)
-	if err != nil {
-		writeMessagePresetError(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, result)
-}
-
-func (h *Handler) ListOrphanMessagePresets(_ context.Context, c *app.RequestContext) {
-	result, err := h.messagePresetService.ListOrphans()
-	if err != nil {
-		writeMessagePresetError(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, result)
-}
-
-func (h *Handler) DeleteOrphanMessagePresets(_ context.Context, c *app.RequestContext) {
-	revision := strings.TrimSpace(string(c.Query("revision")))
-	if revision == "" {
-		httputil.BadRequest(c, "revision is required")
-		return
-	}
-	if err := h.messagePresetService.DeleteOrphan(c.Param("id"), revision); err != nil {
-		writeMessagePresetError(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, map[string]any{"code": 0})
-}
-
-func (h *Handler) RebindOrphanMessagePresets(_ context.Context, c *app.RequestContext) {
-	var req model.RebindMessagePresetRequest
-	if err := c.BindJSON(&req); err != nil {
-		httputil.BadRequest(c, "invalid request: "+err.Error())
-		return
-	}
-	if strings.TrimSpace(req.Revision) == "" {
-		httputil.BadRequest(c, "revision is required")
-		return
-	}
-	if strings.TrimSpace(req.TargetAgentID) == "" {
-		httputil.BadRequest(c, "targetAgentId is required")
-		return
-	}
-	if err := h.messagePresetService.RebindOrphan(c.Param("id"), req); err != nil {
-		writeMessagePresetError(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, map[string]any{"code": 0})
 }

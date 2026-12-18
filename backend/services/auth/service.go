@@ -105,7 +105,7 @@ const (
 
 var permissionDescriptions = map[Permission]string{
 	PermissionAgentRead:          "查看 Agent 摘要",
-	PermissionMessagePresetsRead: "查看消息预置", PermissionMessagePresetsWrite: "管理 Agent 消息预置",
+	PermissionMessagePresetsRead: "查看消息预置", PermissionMessagePresetsWrite: "管理预置消息",
 	PermissionRecentDirsRead: "查看最近目录", PermissionRecentDirsWrite: "记录最近目录",
 	PermissionJobRead: "查看 Job、会话和运行事件", PermissionJobExecute: "创建和控制 Job 运行", PermissionJobManage: "管理 Job", PermissionJobShare: "管理 Job 分享",
 	PermissionWorkflowRead: "查看和校验工作流", PermissionWorkflowWrite: "管理工作流", PermissionWorkflowExecute: "运行工作流",

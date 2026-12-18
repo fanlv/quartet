@@ -231,8 +231,7 @@ shared set of Agents, jobs, and sessions.
   synchronized with the Web client.
 - **Attachments** - send photos, camera captures, and image files from the
   system picker; oversized images are compressed before upload.
-- **Presets and history** - reuse message presets scoped to the current
-  Agent, presets shared across all Agents, and recently sent messages.
+- **Presets and history** - reuse the configured messages shared by all Agents and recently sent messages.
 - **Graph workflows** - launch a saved workflow after reviewing and overriding
   global run limits, initial variables, and per-node Prompt,
   Shell, Clarify, and If/Else settings. The run view shows progress, the
