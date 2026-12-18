@@ -152,6 +152,7 @@ type Service struct {
 	roles          map[string]*model.Role
 	loginFailures  map[string]*loginFailure
 	loginCleanupAt time.Time
+	auditSamples   auditSamples
 }
 
 type loginFailure struct {
@@ -402,6 +403,8 @@ func (s *Service) createSessionLocked(user *model.User) (string, *model.AuthPrin
 		_ = s.repo.DeleteSession(session.TokenHash)
 		return "", nil, err
 	}
+	principal.SessionHash = session.TokenHash
+	principal.SessionCreatedAt = session.CreatedAt
 	return token, principal, nil
 }
 
@@ -434,6 +437,7 @@ func (s *Service) authenticateSessionLocked(hash string) (*model.AuthPrincipal, 
 		return nil, err
 	}
 	principal.SessionHash = hash
+	principal.SessionCreatedAt = session.CreatedAt
 	return principal, nil
 }
 

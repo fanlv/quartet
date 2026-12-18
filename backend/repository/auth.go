@@ -18,6 +18,7 @@ type AuthRepo struct {
 	usersDir    string
 	rolesDir    string
 	sessionsDir string
+	auditDir    string
 }
 
 func NewAuthRepo() (*AuthRepo, error) {
@@ -37,7 +38,10 @@ func NewAuthRepo() (*AuthRepo, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &AuthRepo{systemFile: systemFile, usersDir: usersDir, rolesDir: rolesDir, sessionsDir: sessionsDir}, nil
+	return &AuthRepo{
+		systemFile: systemFile, usersDir: usersDir, rolesDir: rolesDir,
+		sessionsDir: sessionsDir, auditDir: filepath.Join(filepath.Dir(sessionsDir), "audit"),
+	}, nil
 }
 
 func readJSONFile[T any](path string) (*T, error) {
@@ -123,6 +127,25 @@ func (r *AuthRepo) DeleteSession(hash string) error {
 func (r *AuthRepo) ListSessions() ([]*model.AuthSession, error) {
 	return listJSONFiles[model.AuthSession](r.sessionsDir)
 }
+
+// AppendAudit writes one complete JSON Lines record to the UTC day's audit file.
+func (r *AuthRepo) AppendAudit(event model.AuthAuditEvent) error {
+	data, err := json.Marshal(event)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(r.auditDir, 0o700); err != nil {
+		return err
+	}
+	path := filepath.Join(r.auditDir, event.At.UTC().Format("2006-01-02")+".jsonl")
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o600)
+	if err != nil {
+		return err
+	}
+	_, writeErr := file.Write(append(data, '\n'))
+	return errors.Join(writeErr, file.Close())
+}
+
 func (r *AuthRepo) ConfigEntriesExist() (bool, error) {
 	if _, err := os.Stat(r.systemFile); err == nil {
 		return true, nil

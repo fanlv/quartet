@@ -43,6 +43,19 @@ type AuthSession struct {
 	CreatedAt time.Time `json:"createdAt"`
 }
 
+// AuthAuditEvent contains server-observed authentication and session activity.
+type AuthAuditEvent struct {
+	At        time.Time `json:"at"`
+	Action    string    `json:"action"`
+	SourceIP  string    `json:"sourceIp"`
+	HTTPS     bool      `json:"https"`
+	UserID    string    `json:"userId,omitempty"`
+	SessionID string    `json:"sessionId,omitempty"`
+	Method    string    `json:"method"`
+	Route     string    `json:"route"`
+	Status    int       `json:"status,omitempty"`
+}
+
 type UserView struct {
 	ID                 string    `json:"id"`
 	Username           string    `json:"username"`
@@ -63,10 +76,11 @@ type PermissionInfo struct {
 }
 
 type AuthPrincipal struct {
-	User        UserView `json:"user"`
-	Permissions []string `json:"permissions"`
-	CSRFToken   string   `json:"csrfToken"`
-	SessionHash string   `json:"-"`
+	User             UserView  `json:"user"`
+	Permissions      []string  `json:"permissions"`
+	CSRFToken        string    `json:"csrfToken"`
+	SessionHash      string    `json:"-"`
+	SessionCreatedAt time.Time `json:"-"`
 }
 
 type InitAdminRequest struct {

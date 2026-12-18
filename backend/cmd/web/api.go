@@ -15,14 +15,15 @@ func registerRoutes(s *server.Hertz, h *handler.Handler) {
 	// Registered outside the protected /api/v1 group so clients can discover
 	// but kept under /api/v1/* so it rides the frontend's existing /api
 	// proxy path without needing a second proxy rule.
+	authService := h.GetAuthService()
 	s.GET("/api/v1/health", healthHandler(h))
-	s.POST("/api/v1/auth/init", h.AuthInit)
-	s.POST("/api/v1/auth/login", h.AuthLogin)
+	s.POST("/api/v1/auth/init", authAuditMiddleware(authService, auth.AuditInitialize), h.AuthInit)
+	s.POST("/api/v1/auth/login", authAuditMiddleware(authService, auth.AuditLogin), h.AuthLogin)
 	s.POST("/api/v1/push/revoke", h.TaskPushRevokeWithToken)
 
-	api := s.Group("/api/v1", sessionAuthMiddleware(h.GetAuthService()))
+	api := s.Group("/api/v1", sessionAuthMiddleware(authService))
 	permit := func(permission auth.Permission, alternatives ...auth.Permission) app.HandlerFunc {
-		return permissionMiddleware(h.GetAuthService(), permission, alternatives...)
+		return permissionMiddleware(authService, permission, alternatives...)
 	}
 
 	api.GET("/auth/me", h.AuthMe)

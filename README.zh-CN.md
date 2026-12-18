@@ -335,7 +335,7 @@ Claude Code 要求后端的 `PATH` 中同时能找到 `claude` 和 `claude-agent
 | `LOCAL_MEMORY` | 是 | Sophia 持久化数据和运行状态使用的绝对路径 |
 | `SOPHIA_LISTEN_ADDR` | 否 | 覆盖默认监听地址 |
 | `SOPHIA_CORS_ORIGINS` | 否 | 以逗号分隔的跨域来源白名单；未设置时仅允许同源 |
-| `SOPHIA_TRUSTED_PROXIES` | 否 | 可提供客户端 IP 请求头的反向代理 IP/CIDR，默认只信任 loopback；设为 `none` 可禁用 |
+| `SOPHIA_TRUSTED_PROXIES` | 否 | 可信反向代理的 IP/CIDR，用于识别客户端 IP 和 HTTPS。默认只信任回环地址，设为 `none` 可禁用 |
 | `SOPHIA_LOG_LEVEL` | 否 | 初始日志级别：`debug`、`info`、`warn` 或 `error` |
 | `SOPHIA_LOG_HTTP_BODY` | 否 | 记录 HTTP 请求和响应正文；默认关闭，可能暴露密钥 |
 | `SOPHIA_STATIC_DIR` | 否 | 构建后的前端目录，默认为 `static` |
@@ -345,6 +345,8 @@ Claude Code 要求后端的 `PATH` 中同时能找到 `claude` 和 `claude-agent
 | `SOPHIA_ACP_PROBE_CONCURRENCY` | 否 | ACP 能力探测最大并发数 |
 | `SOPHIA_MESSAGES_CACHE_BYTES` | 否 | 消息历史内存缓存预算；设为 `0` 可关闭 |
 | `SOPHIA_BASE_URL` | 否 | `sophia-cli` 使用的后端地址，默认先探测本机 HTTPS 443，再尝试 HTTP 8090 |
+
+登录结果、已认证会话的来源和写请求结果按 UTC 日期追加到 `$LOCAL_MEMORY/var/sophia/state/auth/audit/`。旧安装使用 `var/quartet` 下的对应目录。审计记录使用独立的会话编号。
 
 已有安装继续使用 `$LOCAL_MEMORY/quartet/` 和 `$LOCAL_MEMORY/var/quartet/` 中的数据。新安装使用
 `sophia/` 和 `var/sophia/`。同一设置优先使用 `SOPHIA_*`，也接受旧的 `QUARTET_*`。

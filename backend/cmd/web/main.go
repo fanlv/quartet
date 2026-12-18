@@ -20,6 +20,7 @@ import (
 	"github.com/cloudwego/hertz/pkg/protocol/suite"
 	"github.com/fanlv/sophia/backend/cmd/web/handler"
 	acpaiProvider "github.com/fanlv/sophia/backend/pkg/acp"
+	"github.com/fanlv/sophia/backend/pkg/httputil"
 	"github.com/fanlv/sophia/backend/pkg/logger"
 	"github.com/fanlv/sophia/backend/pkg/messaging/media"
 	acpprobe "github.com/fanlv/sophia/backend/services/aiprovider/probe"
@@ -479,6 +480,7 @@ func newServer(lc listenConfig, trustedProxies []*net.IPNet) *server.Hertz {
 		RemoteIPHeaders: []string{"X-Forwarded-For", "X-Real-IP"},
 		TrustedCIDRs:    trustedProxies,
 	}))
+	h.Use(httputil.RequestTransport(lc.tlsCfg != nil, trustedProxies))
 
 	origins := corsOrigins()
 	if len(origins) > 0 {

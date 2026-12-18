@@ -5,7 +5,6 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/cloudwego/hertz/pkg/app"
@@ -26,12 +25,11 @@ func (h *Handler) AuthInit(_ context.Context, c *app.RequestContext) {
 	}
 	token, principal, err := h.authService.Initialize(req)
 	if err != nil {
-		logger.Warnf(context.Background(), "[auth.audit] actor=anonymous action=auth.initialize target=%q result=failure err=%v", req.Username, err)
 		writeAuthError(c, err)
 		return
 	}
-	setSessionCookie(c, token)
-	logger.Infof(context.Background(), "[auth] initialized administrator userId=%s username=%s remote=%s", principal.User.ID, principal.User.Username, c.ClientIP())
+	setSessionCookie(c, token, principal.SessionCreatedAt)
+	c.Set("authPrincipal", principal)
 	c.JSON(http.StatusOK, principal)
 }
 
@@ -43,12 +41,11 @@ func (h *Handler) AuthLogin(_ context.Context, c *app.RequestContext) {
 	}
 	token, principal, err := h.authService.Login(req.Username, req.Password, c.ClientIP())
 	if err != nil {
-		logger.Warnf(context.Background(), "[auth.audit] actor=anonymous action=auth.login target=%q remote=%s result=failure err=%v", req.Username, c.ClientIP(), err)
 		writeAuthError(c, err)
 		return
 	}
-	setSessionCookie(c, token)
-	logger.Infof(context.Background(), "[auth] login succeeded userId=%s username=%s remote=%s", principal.User.ID, principal.User.Username, c.ClientIP())
+	setSessionCookie(c, token, principal.SessionCreatedAt)
+	c.Set("authPrincipal", principal)
 	c.JSON(http.StatusOK, principal)
 }
 
@@ -67,6 +64,11 @@ func (h *Handler) AuthMe(_ context.Context, c *app.RequestContext) {
 		c.JSON(http.StatusUnauthorized, httputil.ErrResponse{Code: -1, Msg: auth.ErrUnauthorized.Error()})
 		return
 	}
+	// Refresh the Secure attribute for existing sessions while keeping their original expiry.
+	if httputil.RequestIsHTTPS(c) {
+		setSessionCookie(c, string(c.Cookie(auth.CookieName)), principal.SessionCreatedAt)
+	}
+	c.Header("Cache-Control", "no-store")
 	c.JSON(http.StatusOK, principal)
 }
 
@@ -108,7 +110,7 @@ func (h *Handler) AuthChangePassword(_ context.Context, c *app.RequestContext) {
 		writeAuthError(c, err)
 		return
 	}
-	setSessionCookie(c, token)
+	setSessionCookie(c, token, next.SessionCreatedAt)
 	logger.Infof(context.Background(), "[auth.audit] actor=%s action=user.change-password target=%s result=success", principal.User.ID, principal.User.ID)
 	c.JSON(http.StatusOK, next)
 }
@@ -259,14 +261,15 @@ func currentUserID(c *app.RequestContext) string {
 	}
 	return principal.User.ID
 }
-func requestIsSecure(c *app.RequestContext) bool {
-	return strings.EqualFold(string(c.URI().Scheme()), "https") || strings.EqualFold(strings.TrimSpace(string(c.GetHeader("X-Forwarded-Proto"))), "https")
-}
-func setSessionCookie(c *app.RequestContext, token string) {
-	c.SetCookie(auth.CookieName, token, int(auth.PersistentCookieMaxAge/time.Second), "/", "", protocol.CookieSameSiteStrictMode, requestIsSecure(c), true)
+func setSessionCookie(c *app.RequestContext, token string, createdAt time.Time) {
+	maxAge := int(time.Until(createdAt.Add(auth.PersistentCookieMaxAge)) / time.Second)
+	if maxAge > 0 {
+		c.Header("Cache-Control", "no-store")
+		c.SetCookie(auth.CookieName, token, maxAge, "/", "", protocol.CookieSameSiteStrictMode, httputil.RequestIsHTTPS(c), true)
+	}
 }
 func clearSessionCookie(c *app.RequestContext) {
-	c.SetCookie(auth.CookieName, "", -1, "/", "", protocol.CookieSameSiteStrictMode, requestIsSecure(c), true)
+	c.SetCookie(auth.CookieName, "", -1, "/", "", protocol.CookieSameSiteStrictMode, httputil.RequestIsHTTPS(c), true)
 }
 func writeAuthError(c *app.RequestContext, err error) {
 	switch {

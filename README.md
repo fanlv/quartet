@@ -406,7 +406,7 @@ Sophia requires both `claude` and `claude-agent-acp` for Claude Code, and both
 | `LOCAL_MEMORY` | Yes | Absolute path used for Sophia's persistent data and runtime state |
 | `SOPHIA_LISTEN_ADDR` | No | Overrides the default listen address |
 | `SOPHIA_CORS_ORIGINS` | No | Comma-separated cross-origin allowlist; unset means same-origin only |
-| `SOPHIA_TRUSTED_PROXIES` | No | Comma-separated reverse-proxy IPs/CIDRs trusted to supply client-IP headers; defaults to loopback only; use `none` to disable |
+| `SOPHIA_TRUSTED_PROXIES` | No | Comma-separated reverse-proxy IPs/CIDRs trusted to report the client IP and HTTPS scheme. Defaults to loopback only. Set to `none` to disable |
 | `SOPHIA_LOG_LEVEL` | No | Initial log level: `debug`, `info`, `warn`, or `error` |
 | `SOPHIA_LOG_HTTP_BODY` | No | Log HTTP request and response bodies; disabled by default and may expose secrets |
 | `SOPHIA_STATIC_DIR` | No | Built frontend directory; defaults to `static` |
@@ -416,6 +416,8 @@ Sophia requires both `claude` and `claude-agent-acp` for Claude Code, and both
 | `SOPHIA_ACP_PROBE_CONCURRENCY` | No | Maximum concurrent ACP capability probes |
 | `SOPHIA_MESSAGES_CACHE_BYTES` | No | In-memory message-history cache budget; `0` disables it |
 | `SOPHIA_BASE_URL` | No | Backend URL for `sophia-cli`. Defaults to automatic loopback discovery on HTTPS 443, then HTTP 8090 |
+
+Sophia appends login outcomes, authenticated session sources, and write request outcomes by UTC date in `$LOCAL_MEMORY/var/sophia/state/auth/audit/`. Legacy installations use the corresponding directory under `var/quartet`. Audit entries use separate session identifiers.
 
 Existing installations continue to use `$LOCAL_MEMORY/quartet/` and
 `$LOCAL_MEMORY/var/quartet/` where present. New installations use `sophia/` and

@@ -1089,19 +1089,19 @@ struct ToolCallCard: View {
                     if !target.isEmpty {
                         Text(target).lineLimit(1).foregroundStyle(SophiaTheme.primaryText)
                     }
-                    Spacer(minLength: 0)
-                    if let exitCode = activity.exitCode {
-                        Text(AppLanguage.localizedFormat("退出码 %lld", Int64(exitCode)))
-                            .font(.chat(.compact))
-                            .fixedSize()
-                    }
                     ChatMessageDuration(
                         startedAt: message.toolStartedAt,
                         endedAt: message.finishedAt,
                         live: status == .processing
                     )
+                    if let exitCode = activity.exitCode {
+                        Text(AppLanguage.localizedFormat("退出码 %lld", Int64(exitCode)))
+                            .font(.chat(.compact))
+                            .fixedSize()
+                    }
                     statusIcon(status)
                     if hasDetails { ChatActivityChevron(isExpanded: isExpanded) }
+                    Spacer(minLength: 0)
                 }
                 .font(.chat(.control))
                 .foregroundStyle(SophiaTheme.secondaryText)

@@ -15,10 +15,12 @@ import (
 	"github.com/cloudwego/hertz/pkg/app"
 	"github.com/cloudwego/hertz/pkg/common/compress"
 	"github.com/fanlv/sophia/backend/cmd/web/handler"
+	"github.com/fanlv/sophia/backend/pkg/httputil"
 	"github.com/fanlv/sophia/backend/pkg/logger"
 	"github.com/fanlv/sophia/backend/services/auth"
 	"github.com/fanlv/sophia/backend/services/job"
 	"github.com/fanlv/sophia/backend/types/consts"
+	"github.com/fanlv/sophia/backend/types/model"
 )
 
 const minJSONGzipBytes = 1024
@@ -108,6 +110,25 @@ func appendVary(header interface {
 	header.Set("Vary", existing+", "+value)
 }
 
+func authAuditEvent(c *app.RequestContext, action string) model.AuthAuditEvent {
+	return model.AuthAuditEvent{
+		Action:   action,
+		SourceIP: c.ClientIP(),
+		HTTPS:    httputil.RequestIsHTTPS(c),
+		Method:   string(c.Method()),
+		Route:    c.FullPath(),
+		Status:   c.Response.StatusCode(),
+	}
+}
+
+func authAuditMiddleware(authSvc *auth.Service, action string) app.HandlerFunc {
+	return func(ctx context.Context, c *app.RequestContext) {
+		c.Next(ctx)
+		principal, _ := handler.CurrentPrincipal(c)
+		authSvc.RecordAudit(ctx, authAuditEvent(c, action), principal)
+	}
+}
+
 func sessionAuthMiddleware(authSvc *auth.Service) app.HandlerFunc {
 	return func(ctx context.Context, c *app.RequestContext) {
 		principal, err := authSvc.Authenticate(string(c.Cookie(auth.CookieName)))
@@ -122,6 +143,15 @@ func sessionAuthMiddleware(authSvc *auth.Service) app.HandlerFunc {
 			return
 		}
 		c.Set("authPrincipal", principal)
+		event := authAuditEvent(c, auth.AuditSessionSeen)
+		event.Status = 0 // Observe the authenticated session before the handler runs.
+		authSvc.RecordAudit(ctx, event, principal)
+		changesState := requestChangesState(string(c.Method()))
+		if changesState {
+			defer func() {
+				authSvc.RecordAudit(ctx, authAuditEvent(c, auth.AuditAuthenticatedRequest), principal)
+			}()
+		}
 		if principal.User.MustChangePassword {
 			requestPath := string(c.Request.URI().Path())
 			method := string(c.Method())
@@ -134,7 +164,7 @@ func sessionAuthMiddleware(authSvc *auth.Service) app.HandlerFunc {
 				return
 			}
 		}
-		if requestChangesState(string(c.Method())) {
+		if changesState {
 			csrf := strings.TrimSpace(string(c.GetHeader(auth.CSRFHeader)))
 			if csrf == "" || subtle.ConstantTimeCompare([]byte(csrf), []byte(principal.CSRFToken)) != 1 {
 				c.JSON(http.StatusForbidden, map[string]string{"error": "invalid CSRF token"})

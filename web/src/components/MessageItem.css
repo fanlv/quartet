@@ -834,7 +834,6 @@
   flex: none;
   align-items: center;
   gap: 6px;
-  margin-inline-start: auto;
   white-space: nowrap;
 }
 
