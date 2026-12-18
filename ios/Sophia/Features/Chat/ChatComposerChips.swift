@@ -1665,7 +1665,7 @@ struct AIProviderUsageStrip: View {
             Button {
                 showsCodexAccountSwitcher = true
             } label: {
-                planLabel(plan ?? "Codex 账号".localized(in: locale), showsChevron: true)
+                planLabel(plan ?? "Codex 账号".localized(in: locale), tinted: true, showsChevron: true)
                     .frame(minWidth: 44, minHeight: 44)
                     .contentShape(Rectangle())
             }
@@ -1674,7 +1674,7 @@ struct AIProviderUsageStrip: View {
             .accessibilityValue(plan ?? "")
             .accessibilityIdentifier("composer-codex-account-switcher")
         } else if let plan {
-            planLabel(plan)
+            planLabel(plan, tinted: true)
         }
     }
 
@@ -1857,7 +1857,7 @@ struct AIProviderUsageStrip: View {
         }
     }
 
-    private func planLabel(_ value: String, showsChevron: Bool = false) -> some View {
+    private func planLabel(_ value: String, tinted: Bool = false, showsChevron: Bool = false) -> some View {
         HStack(spacing: 4) {
             Text(value).lineLimit(1)
             if showsChevron {
@@ -1867,10 +1867,10 @@ struct AIProviderUsageStrip: View {
             }
         }
         .font(.chat(.compact, weight: .semibold))
-        .foregroundStyle(SophiaTheme.secondaryText)
+        .foregroundStyle(tinted ? SophiaTheme.accentDeep : SophiaTheme.secondaryText)
         .padding(.horizontal, 7)
         .padding(.vertical, 3)
-        .background(SophiaTheme.elevated, in: Capsule())
+        .background(tinted ? SophiaTheme.planBadgeBackground : SophiaTheme.elevated, in: Capsule())
         .accessibilityLabel("\("套餐".localizedForApp) \(value)")
     }
 

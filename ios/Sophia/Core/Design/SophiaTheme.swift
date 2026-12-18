@@ -11,9 +11,15 @@ enum SophiaTheme {
     static let divider = dynamic(light: 0xCDD9D0, dark: 0x2C3A30)
 
     // Forest green owns brand and primary actions; amber remains semantic warning.
-    static let accent = dynamic(light: 0x16A34A, dark: 0x4ADE80)
+    private static let lightAccent: UInt32 = 0x16A34A
+    private static let darkAccent: UInt32 = 0x4ADE80
+    static let accent = dynamic(light: lightAccent, dark: darkAccent)
     static let accentDeep = dynamic(light: 0x047857, dark: 0x22C55E)
     static let accentSoft = dynamic(light: 0x22C55E, dark: 0x16A34A)
+    static let planBadgeBackground = Color(uiColor: UIColor { traits in
+        let isDark = traits.userInterfaceStyle == .dark
+        return UIColor(rgb: isDark ? darkAccent : lightAccent).withAlphaComponent(isDark ? 0.14 : 0.11)
+    })
     static let onAccent = dynamic(light: 0xFFFFFF, dark: 0x052E16)
     static let terminalGreen = dynamic(light: 0x059669, dark: 0x34D399)
     static let terminalGreenMuted = dynamic(light: 0x4D7C0F, dark: 0xA3E635)

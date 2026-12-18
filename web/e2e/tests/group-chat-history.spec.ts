@@ -24,6 +24,66 @@ async function openGroupChat(page: Page) {
 
 const distanceFromBottom = (node: HTMLElement) => node.scrollHeight - node.clientHeight - node.scrollTop
 
+for (const outsideHead of [false, true]) {
+  test(`stopping a reply while browsing the home timeline (${outsideHead ? 'located reply' : 'recent reply'})`, async ({ page }) => {
+    const [question, ...recent] = messages(1, 40)
+    const session = { ...question, mode: 'interactive', title: 'Active session', startedAt: question.timestamp }
+    const reply = {
+      ...session, id: 'running-reply', role: 'assistant', state: 'streaming', replying: true,
+      content: 'Partial answer',
+      activity: [{
+        id: 'tool-1', kind: 'tool', content: '', startedAt: session.startedAt,
+        toolCallName: 'read_file', toolCallStatus: 'Processing',
+      }],
+    }
+    let stopped = false
+    await page.route(`**/api/v1/job/${session.jobId}/stop`, route => {
+      stopped = true
+      return route.fulfill({ json: { code: 0, status: 'stopped' } })
+    })
+    await page.route(isGroupChat, route => {
+      const query = new URL(route.request().url()).searchParams
+      if (query.get('runningJobId') === session.jobId) {
+        return route.fulfill({ json: { messages: [reply], nextCursor: '', revision: '' } })
+      }
+      const revision = stopped ? 'stopped' : 'running'
+      const currentReply = stopped ? {
+        ...reply, state: undefined, replying: undefined, finishedAt: session.startedAt + 1200,
+        activity: [{ ...reply.activity[0], toolCallStatus: 'Placeholder' }],
+      } : reply
+      return route.fulfill({ json: query.get('revision') === revision
+        ? { unchanged: true, messages: [], nextCursor: '', revision }
+        : {
+          messages: outsideHead ? recent : [{ ...question, state: stopped ? undefined : 'processing' }, currentReply, ...recent],
+          runningSessions: stopped ? undefined : [session],
+          nextCursor: '', revision,
+        } })
+    })
+
+    const list = await openGroupChat(page)
+    const running = page.getByTestId('running-chat-sessions')
+    await running.getByRole('button', { name: session.title }).click()
+    const card = list.getByRole('article').filter({ hasText: reply.content })
+    const process = card.getByTestId('reply-process-header')
+    const stop = card.getByRole('button', { name: 'Stop', exact: true })
+    await expect(card).toBeInViewport()
+    await expect(process).toHaveAttribute('data-active', 'true')
+    await process.click()
+    await expect(card.locator('[data-tool-status="processing"]')).toHaveCount(1)
+
+    await stop.click()
+    await expect(running).toHaveCount(0)
+    await expect(process).toHaveAttribute('data-active', 'false')
+    await expect(process).toContainText('Execution ended')
+    await expect(card.locator('[data-tool-status="processing"]')).toHaveCount(0)
+    await expect(card.locator('.duration-badge--running')).toHaveCount(0)
+    await expect(stop).toHaveCount(0)
+    await expect(card).toBeInViewport()
+    await expect(page.getByTestId('timeline-back-to-bottom')).toBeVisible()
+    if (!outsideHead) await expect(list.getByText('Working', { exact: true })).toHaveCount(0)
+  })
+}
+
 test('scrolling to the top pages once and keeps the visible row across a head refresh', async ({ page }) => {
   const recent = messages(21, 20)
   const earlier = messages(1, 20)

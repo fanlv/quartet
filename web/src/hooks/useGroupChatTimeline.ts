@@ -58,6 +58,28 @@ function projectRows(pages: GroupChatPage[], locatedReply?: GroupMessage) {
     a.id.localeCompare(b.id) || groupChatRowID(a).localeCompare(groupChatRowID(b)));
 }
 
+function reconcileActiveRows(rows: GroupMessage[], head: GroupChatPage) {
+  const currentRows = new Map(head.messages.map(row => [groupChatRowID(row), row]));
+  const jobs = new Set(head.messages.map(row => row.jobId));
+  const running = new Map(head.runningSessions?.map(session => [session.jobId, session]));
+  return rows.map(row => {
+    if (row.state !== 'streaming' && row.state !== 'processing') return row;
+    const current = currentRows.get(groupChatRowID(row));
+    if (current) {
+      return current.state === row.state ? row
+        : { ...row, state: current.state, finishedAt: current.finishedAt, error: current.error };
+    }
+    if (row.state === 'processing') {
+      // Queue processing can begin before the session appears in the running list.
+      if (!jobs.has(row.jobId)) return row;
+    } else {
+      const session = running.get(row.jobId);
+      if (session?.sessionId === row.sessionId && session.startedAt <= (row.startedAt ?? row.timestamp)) return row;
+    }
+    return { ...row, state: undefined };
+  });
+}
+
 function messagesChanged(previous: GroupChatPage | undefined, latest: GroupChatPage | undefined) {
   if (previous === latest || !latest) return false;
   if (!previous || latest.messages.length !== previous.messages.length) return true;
@@ -128,7 +150,12 @@ export function useGroupChatTimeline(active: boolean, canRead: boolean, readPage
       ? Math.max(0, index - (windowStart?.earlierRows ?? 0))
       : Math.max(0, rows.length - followingRowCount);
   }, [followingRowCount, rows, windowStart]);
-  const visibleRows = useMemo(() => rows.slice(hidden), [rows, hidden]);
+  const visibleRows = useMemo(() => {
+    const visible = rows.slice(hidden);
+    // Keep the reading window fixed while syncing execution state from the latest page.
+    return head && (pages.length > 1 || pages[0] !== head || history.locatedReply)
+      ? reconcileActiveRows(visible, head) : visible;
+  }, [rows, hidden, head, pages, history.locatedReply]);
   const browsingHead = history.browsing?.[0];
   const hasPendingUpdates = useMemo(() => !!browsingHead && messagesChanged(browsingHead, head), [browsingHead, head]);
   const getServerNow = useCallback(() => {

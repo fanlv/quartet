@@ -264,6 +264,34 @@ struct GroupChatHomeView<HomeActions: View>: View {
         return max(0, history.rows.count - followingRowCount)
     }
 
+    private var visibleRows: [GroupChatMessage] {
+        let rows = history.rows.dropFirst(hiddenRows)
+        guard let head = livePages.first, !isFollowing || livePages.count > 1 else { return Array(rows) }
+        // Keep the reading window fixed while syncing execution state from the latest page.
+        let currentRows = Dictionary(head.messages.map { ($0.id, $0) }, uniquingKeysWith: { _, latest in latest })
+        let jobs = Set(head.messages.map(\.jobId))
+        let running = Dictionary(uniqueKeysWithValues: (head.runningSessions ?? []).map { ($0.jobId, $0) })
+        return rows.map { row in
+            guard row.state == "streaming" || row.state == "processing" else { return row }
+            var snapshot = row
+            if let current = currentRows[row.id] {
+                guard current.state != row.state else { return row }
+                snapshot.state = current.state
+                snapshot.finishedAt = current.finishedAt
+                snapshot.error = current.error
+            } else {
+                if row.state == "processing" {
+                    guard jobs.contains(row.jobId) else { return row }
+                } else if let session = running[row.jobId], session.sessionId == row.sessionId,
+                          session.startedAt <= (row.startedAt ?? row.timestamp) {
+                    return row
+                }
+                snapshot.state = nil
+            }
+            return snapshot
+        }
+    }
+
     private var hasEarlierHistory: Bool { hiddenRows > 0 || nextCursor != nil }
 
     private var showEarlierButton: Bool {
@@ -512,7 +540,7 @@ struct GroupChatHomeView<HomeActions: View>: View {
     }
 
     private func timelineView(width: CGFloat, horizontalPadding: CGFloat, presentation: RowPresentation) -> some View {
-        let rows = history.rows.dropFirst(hiddenRows)
+        let rows = visibleRows
         return ScrollViewReader { reader in
             ScrollView {
                 VStack(spacing: 0) {
@@ -1739,12 +1767,15 @@ private struct GroupChatReplyContent<FooterActions: View>: View {
     @State private var openToolGroups: Set<String> = []
     @State private var openToolCalls: Set<String> = []
 
+    private var isRunning: Bool { row.state == "streaming" }
+
     private var messages: [ChatMessage] {
         var messages = (row.activity ?? []).map { activity in
             let id = "\(row.id):\(activity.kind):\(activity.id)"
             let timestamp = activity.startedAt ?? row.timestamp
             if activity.kind == "tool" {
-                let status = ChatMessage.ToolStatus(serverValue: activity.toolCallStatus)
+                let reportedStatus = ChatMessage.ToolStatus(serverValue: activity.toolCallStatus)
+                let status: ChatMessage.ToolStatus = !isRunning && reportedStatus == .processing ? .placeholder : reportedStatus
                 var tool = ChatMessage(
                     id: id, kind: .tool, content: activity.content, detail: nil,
                     isFinished: status != .processing, isFailed: status == .error, timestamp: timestamp,
@@ -1756,7 +1787,7 @@ private struct GroupChatReplyContent<FooterActions: View>: View {
                 return tool
             }
             return ChatMessage(
-                id: id, kind: .thought, content: activity.content, detail: nil, isFinished: activity.inProgress != true,
+                id: id, kind: .thought, content: activity.content, detail: nil, isFinished: !isRunning || activity.inProgress != true,
                 isFailed: false, timestamp: timestamp, finishedAt: activity.finishedAt, thinkingStartedAt: activity.startedAt
             )
         }
@@ -1767,10 +1798,10 @@ private struct GroupChatReplyContent<FooterActions: View>: View {
     private var answer: ChatMessage {
         var message = ChatMessage(
             id: row.id + ":answer", kind: .assistant, content: row.content, detail: nil,
-            isFinished: row.replying != true, isFailed: false,
+            isFinished: !isRunning || row.replying != true, isFailed: false,
             timestamp: row.timestamp, finishedAt: row.finishedAt, roundUsage: row.roundUsage
         )
-        if row.state == "streaming" || row.finishedAt != nil {
+        if isRunning || row.finishedAt != nil {
             message.roundStartedAt = row.startedAt
             message.roundFinishedAt = row.finishedAt
         }
@@ -1780,7 +1811,6 @@ private struct GroupChatReplyContent<FooterActions: View>: View {
     var body: some View {
         let answer = answer
         let messages = messages
-        let isRunning = row.state == "streaming"
         let timeline = ChatTimelineRow.project(
             messages, openProcesses: showsProcess ? Set(messages.map(\.id)) : [],
             hasUnloadedEarlier: false, isRunning: isRunning, activeRoundStartedAt: row.startedAt ?? row.timestamp

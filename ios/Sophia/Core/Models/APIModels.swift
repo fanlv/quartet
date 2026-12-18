@@ -2368,15 +2368,15 @@ struct GroupChatMessage: Decodable, Identifiable, Equatable, Sendable {
     let replyTo: String?
     let replyToSessionId: String?
     let quote: String?
-    let state: String?
-    let error: String?
+    var state: String?
+    var error: String?
     let imageUrls: [String]?
     let fileAttachments: [FileAttachment]?
     let aiProviderId: String?
     let modelId: String?
     let thoughtLevel: String?
     let startedAt: Int64?
-    let finishedAt: Int64?
+    var finishedAt: Int64?
     let roundUsage: RoundUsage?
     let replying: Bool?
     let activity: [GroupChatActivity]?

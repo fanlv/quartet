@@ -53,7 +53,7 @@ export interface GroupMessage {
   references?: string[];
 }
 
-function activityMessage(activity: GroupActivity, row: GroupMessage): Message {
+function activityMessage(activity: GroupActivity, row: GroupMessage, isRunning: boolean): Message {
   const base = {
     id: activity.kind + ':' + activity.id,
     sessionId: row.sessionId,
@@ -62,7 +62,9 @@ function activityMessage(activity: GroupActivity, row: GroupMessage): Message {
     finishedAt: activity.finishedAt,
   };
   if (activity.kind === 'tool') {
-    const toolCallStatus = activity.toolCallStatus ?? ToolCallStatusEnum.Processing;
+    const status = activity.toolCallStatus ?? ToolCallStatusEnum.Processing;
+    const toolCallStatus = !isRunning && status === ToolCallStatusEnum.Processing
+      ? ToolCallStatusEnum.Placeholder : status;
     return {
       ...base,
       role: MessageRoleEnum.TOOL,
@@ -75,13 +77,14 @@ function activityMessage(activity: GroupActivity, row: GroupMessage): Message {
       placeholderReason: activity.placeholderReason,
     };
   }
+  const isThinking = isRunning && activity.inProgress;
   return {
     ...base,
     role: MessageRoleEnum.ASSISTANT,
     content: '',
-    status: activity.inProgress ? MessageStatusEnum.Started : MessageStatusEnum.Finished,
+    status: isThinking ? MessageStatusEnum.Started : MessageStatusEnum.Finished,
     thinkingContent: activity.content,
-    isThinking: activity.inProgress,
+    isThinking,
     thinkingFinishedAt: activity.finishedAt,
   };
 }
@@ -93,7 +96,7 @@ export function GroupChatReply({ row, footerActions, onBrowse }: { row: GroupMes
   const [openToolCalls, setOpenToolCalls] = useState<Set<string>>(new Set());
   const isRunning = row.state === 'streaming';
   const { reply, rows, phase, hasLiveProcess, hasReply } = useMemo(() => {
-    const messages = (row.activity ?? []).map(activity => activityMessage(activity, row));
+    const messages = (row.activity ?? []).map(activity => activityMessage(activity, row, isRunning));
     const openProcesses = new Set(processOpen ? messages.map(message => message.id) : []);
     const reply: AssistantMessage = {
       id: row.id,
