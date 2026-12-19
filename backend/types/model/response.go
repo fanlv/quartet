@@ -266,6 +266,16 @@ type CreateJobResponse struct {
 	Status    string `json:"status,omitempty"`
 }
 
+// JobMessageReceipt describes the execution of one accepted Job message.
+type JobMessageReceipt struct {
+	ClientMessageID string             `json:"clientMessageId"`
+	State           ClientMessageState `json:"messageState"`
+	AcceptedAt      int64              `json:"acceptedAt"`
+	FinishedAt      int64              `json:"finishedAt,omitempty"`
+	SessionID       string             `json:"sessionId,omitempty"`
+	Error           string             `json:"error,omitempty"`
+}
+
 // JobSummary is the compact DTO used by the job list endpoint. It deliberately
 // excludes the job's large nested payloads (config trees, per-step result
 // arrays, which can each be hundreds of KB on long-lived jobs) so the list

@@ -123,6 +123,7 @@ func (s *serviceImpl) SendMessage(ctx context.Context, jobID string, runner JobR
 			State:       model.ClientMessageStateProcessing,
 			PayloadHash: payloadHash,
 			AcceptedAt:  acceptedAt,
+			SessionID:   opts.SessionID,
 		}
 		job.ClientMessageReceipts[opts.ClientMessageID] = receipt
 		job.ActiveClientMessageID = opts.ClientMessageID
@@ -242,6 +243,8 @@ func newMessageReceipt(clientMessageID string, receipt model.ClientMessageReceip
 		State:           receipt.State,
 		AcceptedAt:      receipt.AcceptedAt,
 		FinishedAt:      receipt.FinishedAt,
+		SessionID:       receipt.SessionID,
+		Error:           receipt.Error,
 	}
 }
 
@@ -345,6 +348,10 @@ func (s *serviceImpl) initAndAttachSession(ctx context.Context, job *model.Job, 
 	s.mu.Lock()
 	firstSession := len(job.SessionIDs) == 0
 	job.SessionIDs = append(job.SessionIDs, sid)
+	if receipt, ok := job.ClientMessageReceipts[job.ActiveClientMessageID]; ok {
+		receipt.SessionID = sid
+		job.ClientMessageReceipts[job.ActiveClientMessageID] = receipt
+	}
 	if firstSession && job.FirstModelID == "" && overrides != nil && overrides.ModelID != "" {
 		job.FirstModelID = overrides.ModelID
 	}

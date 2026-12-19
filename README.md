@@ -511,7 +511,7 @@ The root `go.mod` covers the backend, the CLI, and the iOS Go contract tests.
 
 ## CLI and Project Skills
 
-Install `sophia-cli` and all three project skills for supported AI coding tools.
+Install `sophia-cli` and the bundled project skills for supported AI coding tools.
 
 ```bash
 make install-project-tools
@@ -524,17 +524,19 @@ The command installs `sophia-cli` to `~/.local/bin` by default and registers:
   remain read-only to the CLI.
 - `sophia-schedule` for managing Prompt and Graph timers and viewing their
   execution history.
-- `sophia-wechat` for listing connected iLink accounts and sending proactive
-  text messages through the durable WeChat outbox.
+- `sophia-notify` for sending notifications and workflow results. It uses APNs by
+  default and supports WeChat through iLink when requested.
+- `sophia-job` for starting and continuing conversations, waiting for a specific
+  reply, reading Session history, and managing Jobs and their queues.
 
-The CLI also lists Agents and installed AI Providers and can inspect or stop Jobs.
+The CLI also lists Agents and installed AI Providers.
 To install only one project skill, set its name explicitly:
 
 ```bash
 make install-skill SKILL_NAME=sophia-workflow
 ```
 
-`sophia-schedule` and `sophia-wechat` are the other valid project skill names.
+The same command accepts `sophia-schedule`, `sophia-notify`, or `sophia-job`.
 
 ## Development
 

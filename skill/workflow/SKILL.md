@@ -1,6 +1,6 @@
 ---
 name: sophia-workflow
-description: "管理 Sophia graph workflow（图工作流）：在「模型库（AI 提供商）」里新增、列出、查看、更新、删除、校验、手动运行（run）工作流。当用户要创建/编排一个 Sophia workflow、graph、DAG 流程，或增删改查、手动运行图工作流时使用。定时任务（cron/schedule）管理走 sophia-schedule skill，微信主动推送走 sophia-wechat skill。本 skill 通过 CLI 调 Sophia 后端 HTTP API，内置了编写合法 workflow config（节点/边/变量/条件）的完整指南，以及「多 AI 提供商选择 / Double Check / 对抗验证」等推荐编排模式。"
+description: "通过 sophia-cli 创建、列出、查看、更新、删除、校验和手动运行 Sophia 图工作流。适用于编排 Sophia Graph Workflow 或 DAG，以及配置 Agent、Shell、分支、循环和多模型复核。定时任务使用 sophia-schedule，发送通知使用 sophia-notify。"
 metadata:
   requires:
     bins: ["sophia-cli"]
@@ -16,20 +16,21 @@ metadata:
 | 组 | 作用 |
 |---|---|
 | `workflow` | workflow 的增删改查、校验、**手动运行**（`run`） |
-| `schedule` | cron 定时任务的增删改查、启停、立即触发 |
+| `schedule` | 一次性和 Cron 定时任务的管理、启停、立即触发与执行历史 |
 | `agent` | 查看可用 Agent 和本机工作目录，用于配置节点 |
-| `job` | 只读查看 job 列表/详情、停止运行中的 job |
-| `aiProvider` | 只读列出已安装的 ACP AI 提供商及其模型 |
-| `wechat` | `send` 主动推送微信消息；`accounts` 列出已登录账号（发现 --user ID） |
+| `job` | 查看 Job 列表和详情、停止运行中的 Job |
+| `ai-provider` | 列出已安装的 ACP AI 提供商及其模型 |
+| `apns` | `send` 向当前账号已注册的 iOS 设备推送通知 |
+| `wechat` | `send` 主动推送微信消息，`accounts` 列出已登录账号 |
 
 ## 库边界（重要）
 
 工作流分两个库，用 `type` 区分：
 - **`user`**：用户在 Web UI 手工编排的工作流。
-- **`aiProvider`**：模型（你）通过本 CLI 创建/管理的工作流。
+- **`cli`**：通过本 CLI 创建和管理的模型库工作流。
 
 **本 CLI 的权限边界（客户端强制）**：
-- `create` 创建的工作流**一律标记为 `aiProvider`**。
+- `create` 创建的工作流**一律标记为 `cli`**。
 - `update` / `delete` 会先 `get` 目标，**只有 `type=cli` 才放行**；对 `user` 库工作流一律拒绝（防止误改/误删用户的工作流）。
 - `get` / `list` 只读，两个库都能看。
 
@@ -127,8 +128,8 @@ stdout 打印 `{"runId","jobId","workflowId","status"}`；之后用 `sophia-cli 
 
 ## 相关 skill
 
-- **定时任务**（cron 自动运行 workflow）：用 `sophia-cli schedule` 组管理（create/list/get/update/delete/toggle/run），详见 **sophia-schedule** skill。
-- **微信主动推送**（把运行结果发到微信）：`sophia-cli wechat send / accounts`，详见 **sophia-wechat** skill。
+- 定时运行 Prompt 或工作流使用 **sophia-schedule** skill。
+- 运行结果通知使用 **sophia-notify** skill，默认发 APNs，用户指定微信时通过 iLink 发送。
 
 ## 其它只读/辅助命令
 

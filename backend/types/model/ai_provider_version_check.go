@@ -13,14 +13,16 @@ type AIProviderVersionComponent struct {
 	Error           string `json:"error,omitempty"`
 }
 
-// AIProviderVersionInfo is the aggregate version state for one installed AI Provider.
-// UpgradeSupported means the built-in catalog has a controlled preset flow;
-// it never permits the client to supply an arbitrary command.
+// AIProviderVersionInfo describes the resolved installation and the
+// server-selected upgrade plan for it.
 type AIProviderVersionInfo struct {
-	AIProviderID     string                       `json:"ai_provider_id"`
-	Components       []AIProviderVersionComponent `json:"components"`
-	UpdateAvailable  bool                         `json:"update_available"`
-	UpgradeSupported bool                         `json:"upgrade_supported"`
+	AIProviderID        string                       `json:"ai_provider_id"`
+	ExecutablePath      string                       `json:"executable_path,omitempty"`
+	Components          []AIProviderVersionComponent `json:"components"`
+	UpdateAvailable     bool                         `json:"update_available"`
+	UpgradeSupported    bool                         `json:"upgrade_supported"`
+	UpgradeCommands     []string                     `json:"upgrade_commands,omitempty"`
+	UpgradeInstructions string                       `json:"upgrade_instructions,omitempty"`
 }
 
 type AIProviderVersionCheckResponse struct {

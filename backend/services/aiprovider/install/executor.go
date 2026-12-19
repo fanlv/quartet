@@ -43,20 +43,18 @@ type StepResult struct {
 	DurationMs int64
 }
 
-// RunSteps executes the given preset steps sequentially without imposing an
-// execution timeout, stopping at the first failed step. The caller's context
-// can still cancel execution. It returns the results of every
-// step that was started. ErrInstallInFlight is returned (without results) when
-// another install is already running.
-//
-// Preset commands and internal steps use the AI Provider's configured environment
-// for outbound requests so installation and upgrades use the AI Provider's proxy.
-func RunSteps(ctx context.Context, steps []InstallStep, env map[string]string) ([]StepResult, error) {
+// BeginOperation reserves the host installer across planning, execution and
+// rechecks, so another request cannot act on a partially changed installation.
+func BeginOperation() (release func(), err error) {
 	if !installMu.TryLock() {
 		return nil, ErrInstallInFlight
 	}
-	defer installMu.Unlock()
+	return installMu.Unlock, nil
+}
 
+// RunSteps executes preset commands in order, stopping at the first failure.
+// The caller holds the operation lock.
+func RunSteps(ctx context.Context, steps []InstallStep, env map[string]string) []StepResult {
 	results := make([]StepResult, 0, len(steps))
 	for _, step := range steps {
 		result := runStep(ctx, step, env)
@@ -65,7 +63,7 @@ func RunSteps(ctx context.Context, steps []InstallStep, env map[string]string) (
 			break
 		}
 	}
-	return results, nil
+	return results
 }
 
 func runStep(ctx context.Context, step InstallStep, env map[string]string) (result StepResult) {

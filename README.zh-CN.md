@@ -426,7 +426,7 @@ HTTP handler 只负责参数校验、鉴权与服务编排，业务规则由 ser
 
 ## CLI 与项目 Skill
 
-为受支持的 AI 编程工具安装 `sophia-cli` 与全部三套项目 Skill：
+为受支持的 AI 编程工具安装 `sophia-cli` 和项目自带的 Skill。
 
 ```bash
 make install-project-tools
@@ -437,16 +437,16 @@ make install-project-tools
 - `sophia-workflow` 支持创建、查看、校验、更新、删除和运行 CLI 管理的工作流。用户
   手工编排的工作流对 CLI 保持只读。
 - `sophia-schedule`：管理 Prompt 和图工作流定时器，并查询执行历史。
-- `sophia-wechat`：列出已连接的 iLink 账号，并通过持久化微信 outbox 主动发送文本消息。
+- `sophia-notify` 用于推送通知和运行结果，默认发 APNs，用户指定微信时通过 iLink 发送。
+- `sophia-job` 用于新建和继续对话、等待指定轮次、读取 Session 历史，以及管理 Job 和队列。
 
-CLI 还可以列出Agent和已安装 AI 提供商，并查看或停止 Job。只安装一套项目 Skill 时，显式指定
-其名称：
+CLI 还可以列出 Agent 和已安装的 AI 提供商。只安装一套项目 Skill 时，显式指定其名称。
 
 ```bash
 make install-skill SKILL_NAME=sophia-workflow
 ```
 
-另外两个有效的项目 Skill 名称是 `sophia-schedule` 和 `sophia-wechat`。
+同一命令也接受 `sophia-schedule`、`sophia-notify` 和 `sophia-job`。
 
 ## 开发
 

@@ -45,9 +45,7 @@ BACKEND_PACKAGE := ./backend/cmd/web
 IOS_TEST_DESTINATION ?= platform=iOS Simulator,name=iPhone 17 Pro,OS=latest
 IOS_DERIVED_DATA ?= /tmp/quartet-ios-derived
 
-# Skill install (see install-skill target). The sophia-workflow skill drives
-# the sophia-cli binary, which its SKILL.md (requires.bins) expects on PATH, so
-# installing the skill is two steps: build+install the CLI into INSTALL_BIN_DIR,
+# Project skills use sophia-cli on PATH. Install the CLI into INSTALL_BIN_DIR,
 # then register the skill directory with the `skills` CLI for each AI Provider.
 SOPHIA_CLI_BIN := $(CURDIR)/bin/sophia-cli
 INSTALL_BIN_DIR ?= $(HOME)/.local/bin
@@ -55,10 +53,9 @@ SKILL_NAME ?= sophia-workflow
 SKILL_SOURCE ?= $(CURDIR)/skill
 SKILLS_CLI ?= npx --yes skills
 SKILL_AI_PROVIDERS ?= claude-code codex opencode trae trae-cn
-PROJECT_SKILL_NAMES := sophia-workflow sophia-schedule sophia-wechat
-# Old invocations such as make install-skill SKILL_NAME=quartet-workflow
-# still select the corresponding project skill.
-INSTALL_SKILL_NAME = $(patsubst quartet-%,sophia-%,$(SKILL_NAME))
+PROJECT_SKILL_NAMES := sophia-workflow sophia-schedule sophia-notify sophia-job
+# Map legacy Quartet names and the former WeChat skill to their current names.
+INSTALL_SKILL_NAME = $(patsubst sophia-wechat,sophia-notify,$(patsubst quartet-%,sophia-%,$(SKILL_NAME)))
 SKILL_AI_PROVIDER_FLAGS = $(foreach aiProvider,$(SKILL_AI_PROVIDERS),--agent "$(aiProvider)")
 SKILL_COPY_FLAG ?=
 
@@ -407,8 +404,8 @@ web-status:
 clean:
 	rm -rf "$(CURDIR)/bin" "$(CURDIR)/static"
 
-# install-skill installs the sophia-workflow skill: first build+install its CLI
-# onto PATH, then register the skill directory with the `skills` CLI. Override
+# install-skill installs the selected skill after building and installing its CLI
+# onto PATH. It registers the skill directory with the `skills` CLI. Override
 # SKILL_AI_PROVIDERS / INSTALL_BIN_DIR / SKILLS_CLI / SKILL_SOURCE as needed.
 install-skill: install-skill-cli
 	@$(MAKE) --no-print-directory install-skill-run
@@ -459,7 +456,7 @@ install-skill-cli: build-cli
 # AI Provider in SKILL_AI_PROVIDERS. On failure the full skills-add log is printed; on
 # success it verifies the skill is listed by `skills ls -g`.
 install-skill-run:
-	@printf '==> Installing skill %s for AI Providers: %s\n' "$(SKILL_NAME)" "$(SKILL_AI_PROVIDERS)"
+	@printf '==> Installing skill %s for AI Providers: %s\n' "$(INSTALL_SKILL_NAME)" "$(SKILL_AI_PROVIDERS)"
 	@log="$$(mktemp "$${TMPDIR:-/tmp}/quartet-skills-add.XXXXXX")"; \
 	if $(SKILLS_CLI) add "$(SKILL_SOURCE)" -g --skill "$(INSTALL_SKILL_NAME)" $(SKILL_AI_PROVIDER_FLAGS) -y --full-depth $(SKILL_COPY_FLAG) >"$$log" 2>&1; then \
 		rm -f "$$log"; \

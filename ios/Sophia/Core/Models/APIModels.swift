@@ -2938,6 +2938,7 @@ struct AIProviderCatalogItem: Decodable, Identifiable, Hashable, Sendable {
         case "not_installed": "未安装".localizedForApp
         case "pending_validation": "等待验证".localizedForApp
         case "validating": "正在验证".localizedForApp
+        case "needs_authentication": "需要登录".localizedForApp
         case "deprecated": "已废弃".localizedForApp
         case "deleting": "正在删除".localizedForApp
         case "deleted": "已删除".localizedForApp
@@ -3095,15 +3096,25 @@ struct AIProviderVersionInfo: Decodable, Hashable, Sendable, Identifiable {
     let components: [AIProviderVersionComponent]
     let updateAvailable: Bool
     let upgradeSupported: Bool
+    let executablePath: String?
+    let upgradeCommands: [String]
+    let upgradeInstructions: String?
 
     var id: String { aiProviderId }
-    var hasKnownLatest: Bool { components.contains { !($0.latestVersion ?? "").isEmpty } }
+    var allComponentsCompared: Bool {
+        !components.isEmpty && components.allSatisfy {
+            !($0.currentVersion ?? "").isEmpty && !($0.latestVersion ?? "").isEmpty && ($0.error ?? "").isEmpty
+        }
+    }
 
     enum CodingKeys: String, CodingKey {
         case aiProviderId = "ai_provider_id"
         case components
         case updateAvailable = "update_available"
         case upgradeSupported = "upgrade_supported"
+        case executablePath = "executable_path"
+        case upgradeCommands = "upgrade_commands"
+        case upgradeInstructions = "upgrade_instructions"
     }
 
     init(from decoder: Decoder) throws {
@@ -3112,6 +3123,9 @@ struct AIProviderVersionInfo: Decodable, Hashable, Sendable, Identifiable {
         components = try values.decodeIfPresent([AIProviderVersionComponent].self, forKey: .components) ?? []
         updateAvailable = try values.decodeIfPresent(Bool.self, forKey: .updateAvailable) ?? false
         upgradeSupported = try values.decodeIfPresent(Bool.self, forKey: .upgradeSupported) ?? false
+        executablePath = try values.decodeIfPresent(String.self, forKey: .executablePath)
+        upgradeCommands = try values.decodeIfPresent([String].self, forKey: .upgradeCommands) ?? []
+        upgradeInstructions = try values.decodeIfPresent(String.self, forKey: .upgradeInstructions)
     }
 }
 
@@ -3178,6 +3192,12 @@ struct AIProviderInstallStepResult: Decodable, Hashable, Sendable {
 struct AIProviderValidationResult: Decodable, Hashable, Sendable {
     let ok: Bool
     let error: String?
+    let authenticationRequired: Bool?
+
+    enum CodingKeys: String, CodingKey {
+        case ok, error
+        case authenticationRequired = "authentication_required"
+    }
 }
 
 struct AIProviderInstallResult: Decodable, Hashable, Sendable {
@@ -3241,9 +3261,24 @@ struct CustomAIProviderResponse: Decodable, Sendable {
 }
 
 struct AIProviderRevalidateResponse: Decodable, Sendable {
+    struct Validation: Decodable, Sendable {
+        let success: Bool
+        let error: String?
+        let authenticationRequired: Bool?
+
+        enum CodingKeys: String, CodingKey {
+            case success, error
+            case authenticationRequired = "authentication_required"
+        }
+    }
+
     let code: Int
-    let validation: AIProviderValidationResult?
+    let validation: Validation?
     let warning: String?
+}
+
+struct AIProviderRevalidateRequest: Encodable, Sendable {
+    let revision: String?
 }
 
 struct AIProviderDeleteImpact: Decodable, Hashable, Sendable {

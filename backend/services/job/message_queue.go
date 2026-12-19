@@ -50,6 +50,7 @@ func (s *serviceImpl) reconcileInterruptedMessageQueueItems() {
 		if receipt, ok := job.ClientMessageReceipts[interruptedID]; ok && receipt.State == model.ClientMessageStateProcessing {
 			receipt.State = model.ClientMessageStateInterrupted
 			receipt.FinishedAt = s.nowMillis()
+			receipt.Error = "interrupted: process restarted while running"
 			job.ClientMessageReceipts[interruptedID] = receipt
 		}
 		if job.ActiveClientMessageID == interruptedID {
@@ -171,7 +172,7 @@ func (s *serviceImpl) SubmitMessage(ctx context.Context, jobID string, message m
 	if snapshot, snapshotErr := s.MessageQueue(jobID); snapshotErr == nil {
 		result.Queue = snapshot
 	}
-	if current, found := s.messageReceiptByID(jobID, message.ID); found {
+	if current, found, _ := s.GetMessageReceipt(jobID, message.ID); found {
 		result.Receipt = current
 		switch current.State {
 		case model.ClientMessageStateProcessing, model.ClientMessageStateCompleted, model.ClientMessageStateFailed, model.ClientMessageStateStopped, model.ClientMessageStateInterrupted:
@@ -183,20 +184,6 @@ func (s *serviceImpl) SubmitMessage(ctx context.Context, jobID string, message m
 		}
 	}
 	return result, nil
-}
-
-func (s *serviceImpl) messageReceiptByID(jobID, clientMessageID string) (MessageReceipt, bool) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	job := s.jobs[jobID]
-	if job == nil {
-		return MessageReceipt{}, false
-	}
-	receipt, ok := job.ClientMessageReceipts[clientMessageID]
-	if !ok {
-		return MessageReceipt{}, false
-	}
-	return newMessageReceipt(clientMessageID, receipt), true
 }
 
 func (s *serviceImpl) MessageQueue(jobID string) (model.MessageQueueSnapshot, error) {
@@ -537,6 +524,7 @@ func (s *serviceImpl) blockMessageQueueHead(jobID, clientMessageID string, cause
 	job.MessageQueueVersion++
 	if receipt, ok := job.ClientMessageReceipts[clientMessageID]; ok {
 		receipt.State = model.ClientMessageStateBlocked
+		receipt.Error = cause.Error()
 		job.ClientMessageReceipts[clientMessageID] = receipt
 	}
 	s.mu.Unlock()

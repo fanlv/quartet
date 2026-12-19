@@ -130,7 +130,7 @@ describe('clearDeletedAIProviderLocalPreferences', () => {
 });
 
 describe('AIProviderInstallSettings batch upgrades', () => {
-  it('starts every AI Provider collapsed and toggles each card independently', async () => {
+  it('starts every AI Provider collapsed and keeps one card expanded', async () => {
     const aiProviders = [
       catalogAIProvider('first-ai-provider', { display_name: 'First AI Provider' }),
       catalogAIProvider('second-ai-provider', { display_name: 'Second AI Provider' }),
@@ -156,8 +156,10 @@ describe('AIProviderInstallSettings batch upgrades', () => {
     expect(within(firstCard).getByTestId('ai-provider-install-card-details')).toBeInTheDocument();
     expect(within(aiProviderCard('Second AI Provider')).queryByTestId('ai-provider-install-card-details')).not.toBeInTheDocument();
 
-    fireEvent.click(within(firstCard).getByTestId('ai-provider-install-card-toggle'));
+    const secondCard = expandAIProviderCard('Second AI Provider');
     expect(within(firstCard).queryByTestId('ai-provider-install-card-details')).not.toBeInTheDocument();
+    fireEvent.click(within(secondCard).getByTestId('ai-provider-install-card-toggle'));
+    expect(within(secondCard).queryByTestId('ai-provider-install-card-details')).not.toBeInTheDocument();
   });
 
   it('offers one-click update only for installed, supported, non-deprecated built-in candidates', async () => {
@@ -207,6 +209,10 @@ describe('AIProviderInstallSettings batch upgrades', () => {
     expect(screen.getAllByTestId('ai-provider-upgrade-button')).toHaveLength(1);
     expect(upgradeButton.compareDocumentPosition(eligibleToggle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(uninstallButton.compareDocumentPosition(eligibleToggle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByText('Missing AI Provider')).not.toBeInTheDocument();
+    const search = screen.getByRole('searchbox', { name: 'Search AI providers' });
+    fireEvent.change(search, { target: { value: 'missing-ai-provider' } });
+    expect(screen.queryByText('Eligible AI Provider')).not.toBeInTheDocument();
     const missingCard = aiProviderCard('Missing AI Provider');
     const missingToggle = within(missingCard).getByTestId('ai-provider-install-card-toggle');
     const installButton = within(missingCard).getByTestId('ai-provider-install-button');

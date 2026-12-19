@@ -394,13 +394,16 @@ func (c *client) listAgents(ctx context.Context) (*model.ListAgentsResponse, err
 	return decode[model.ListAgentsResponse](raw)
 }
 
-func (c *client) listJobs(ctx context.Context, agentID string, limit int) (*model.ListJobsResponse, error) {
+func (c *client) listJobs(ctx context.Context, agentID string, limit int, cursor string) (*model.ListJobsResponse, error) {
 	q := url.Values{}
 	if agentID != "" {
 		q.Set("agentId", agentID)
 	}
 	if limit > 0 {
 		q.Set("limit", strconv.Itoa(limit))
+	}
+	if cursor != "" {
+		q.Set("cursor", cursor)
 	}
 	raw, err := c.get(ctx, "/api/v1/job/list", q)
 	if err != nil {
@@ -409,16 +412,72 @@ func (c *client) listJobs(ctx context.Context, agentID string, limit int) (*mode
 	return decode[model.ListJobsResponse](raw)
 }
 
+func jobPath(id string) string {
+	return "/api/v1/job/" + url.PathEscape(id)
+}
+
 // getJob returns the raw response body: the endpoint emits the Job fields
 // flattened at the root plus a lastEventSeq field (the SSE resume cursor), and
 // the CLI prints it verbatim rather than re-modeling the envelope.
 func (c *client) getJob(ctx context.Context, id string) ([]byte, error) {
-	return c.do(ctx, http.MethodGet, "/api/v1/job/"+id, nil)
+	return c.do(ctx, http.MethodGet, jobPath(id), nil)
 }
 
 func (c *client) stopJob(ctx context.Context, id string) error {
-	_, err := c.do(ctx, http.MethodPost, "/api/v1/job/"+id+"/stop", nil)
+	_, err := c.do(ctx, http.MethodPost, jobPath(id)+"/stop", nil)
 	return err
+}
+
+func (c *client) deleteJob(ctx context.Context, id string) error {
+	_, err := c.do(ctx, http.MethodDelete, jobPath(id), nil)
+	return err
+}
+
+func (c *client) jobQueue(ctx context.Context, id string, resume bool) ([]byte, error) {
+	path := jobPath(id) + "/message-queue"
+	if resume {
+		return c.do(ctx, http.MethodPost, path+"/continue", nil)
+	}
+	return c.do(ctx, http.MethodGet, path, nil)
+}
+
+func (c *client) createJob(ctx context.Context, req *model.CreateJobRequest) (*model.CreateJobResponse, error) {
+	raw, err := c.do(ctx, http.MethodPost, "/api/v1/job/create", req)
+	if err != nil {
+		return nil, err
+	}
+	return decode[model.CreateJobResponse](raw)
+}
+
+func (c *client) sendJobMessage(ctx context.Context, id string, req *model.JobMessageRequest) (*jobSubmission, error) {
+	raw, err := c.do(ctx, http.MethodPost, jobPath(id)+"/message", req)
+	if err != nil {
+		return nil, err
+	}
+	return decode[jobSubmission](raw)
+}
+
+func (c *client) jobMessageReceipt(ctx context.Context, id, messageID string) (*model.JobMessageReceipt, error) {
+	raw, err := c.do(ctx, http.MethodGet, jobPath(id)+"/message/"+url.PathEscape(messageID), nil)
+	if err != nil {
+		return nil, err
+	}
+	return decode[model.JobMessageReceipt](raw)
+}
+
+func (c *client) jobSessionHistory(ctx context.Context, sessionID, before string, limit int) (*model.GetMessagesResponse, error) {
+	query := url.Values{
+		"paged": {"true"},
+		"limit": {strconv.Itoa(limit)},
+	}
+	if before != "" {
+		query.Set("before", before)
+	}
+	raw, err := c.get(ctx, "/api/v1/sessions/"+url.PathEscape(sessionID)+"/messages", query)
+	if err != nil {
+		return nil, err
+	}
+	return decode[model.GetMessagesResponse](raw)
 }
 
 func (c *client) listAIProviders(ctx context.Context) (*model.AIProviderListResponse, error) {

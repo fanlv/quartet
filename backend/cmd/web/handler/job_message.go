@@ -22,6 +22,20 @@ import (
 	"github.com/google/uuid"
 )
 
+func (h *Handler) JobGetMessageReceipt(_ context.Context, c *app.RequestContext) {
+	c.Header("Cache-Control", "no-store")
+	receipt, found, err := h.jobService.GetMessageReceipt(c.Param("jobId"), c.Param("messageId"))
+	if err != nil {
+		httputil.MapError(c, err, jobErrMappings)
+		return
+	}
+	if !found {
+		httputil.NotFound(c, "message receipt not found")
+		return
+	}
+	c.JSON(http.StatusOK, receipt)
+}
+
 func (h *Handler) JobMessage(ctx context.Context, c *app.RequestContext) {
 	// Capture the server-received timestamp BEFORE any synchronous work in
 	// prepareJobSend. The user_input repo routes by this value; sampling it

@@ -4,7 +4,7 @@
 //		sophia-cli workflow <create|list|get|update|delete|validate|run> [flags]
 //		sophia-cli schedule <create|list|get|update|delete|toggle|run> [flags]
 //		sophia-cli agent <list> [flags]
-//		sophia-cli job <list|get|stop> [flags]
+//		sophia-cli job <list|get|start|send|wait|history|stop|queue|delete> [flags]
 //		sophia-cli ai-provider <list> [flags]
 //		sophia-cli wechat <send|accounts> [flags]
 //		sophia-cli apns send [flags]
@@ -12,7 +12,7 @@
 //	  - workflow manages the CLI workflow library.
 //	  - schedule manages cron-scheduled graph-workflow runs.
 //	  - agent lists Agents for jobs, schedules, and workflow runs.
-//	  - job inspects and stops jobs (read-only list/get plus stop).
+//	  - job starts, continues, and manages conversations and their Sessions.
 //	  - ai-provider lists the installed ACP AI providers (read-only).
 //	  - wechat send pushes a proactive WeChat message through the backend
 //	    (POST /api/v1/wechat/send), used by scheduled-job prompts and scripts;
@@ -54,7 +54,7 @@ Groups:
   workflow   Manage graph workflows in the CLI-managed library
   schedule   Manage cron-scheduled graph-workflow runs
   agent      List Agents and the main Agent
-  job        Inspect and stop jobs
+  job        Run and manage Job conversations
   ai-provider  List installed ACP AI providers (read-only)
   wechat     WeChat helpers (send proactive messages via the backend)
   apns       Send a message to your registered iOS devices

@@ -791,25 +791,35 @@
       "uninstalling": "卸载中…",
       "uninstallConfirm": "确定卸载 {{name}}？将执行以下预置流程：\n\n{{commands}}\n\n仅移除程序文件；AI 提供商的凭据、配置、会话、Job 和工作流记录会保留。",
       "lastValidation": "上次检查",
+      "directory": {
+        "search": "搜索 AI 提供商",
+        "noMatches": "没有匹配的 AI 提供商。",
+        "more": "更多提供商",
+        "manualUpdate": "手动更新",
+        "manualInstall": "请在 Sophia 服务端安装 CLI 和 ACP 适配器，再点击「检查更新」重新检测。",
+        "executablePath": "服务端可执行文件",
+        "upgradeCommands": "升级命令"
+      },
       "version": {
         "check": "检查更新",
         "checking": "正在检查版本…",
         "aiProviderUpdateCount": "{{count}} 个 AI 提供商可升级",
         "checkedAt": "检查于 {{value}}",
+        "unknown": "未知",
         "notInstalled": "未安装",
         "updateAvailable": "可升级",
         "upgrade": "升级",
         "upgrading": "正在升级 AI 提供商…",
         "upgradeAll": "更新全部",
-        "upgradeAllConfirm_one": "确定按目录顺序更新以下 {{count}} 个 AI 提供商？\n\n{{aiProviders}}\n\n升级结果和完整错误会保留。",
-        "upgradeAllConfirm_other": "确定按目录顺序更新以下 {{count}} 个 AI 提供商？\n\n{{aiProviders}}\n\n升级结果和完整错误会分别保留。普通失败不会中断后续更新。",
+        "upgradeAllConfirm_one": "确定按目录顺序更新以下 {{count}} 个 AI 提供商？\n\n{{aiProviders}}\n\n{{action}}结果和完整错误会保留。",
+        "upgradeAllConfirm_other": "确定按目录顺序更新以下 {{count}} 个 AI 提供商？\n\n{{aiProviders}}\n\n{{action}}结果和完整错误会分别保留。普通失败不会中断后续更新。",
         "batchProgress": "已完成 {{completed}} / {{total}}",
         "batchCurrent": "正在更新 {{name}}",
-        "upgradeConfirm": "确定升级 {{name}}？将执行该 AI 提供商的预置安装流程：\n\n{{changes}}\n\n现有连接不会被重置；新版本会在之后新建连接时使用。",
+        "upgradeConfirm": "在 Sophia 服务端升级 {{name}}？\n\n{{changes}}",
         "status": {
           "update": "发现可用更新",
           "current": "已是最新版本",
-          "local": "已检测本地版本，暂无远端版本来源"
+          "local": "版本未能完整比较"
         }
       },
       "source": {
@@ -876,7 +886,7 @@
         "sessions": "保留的 Session：{{value}}",
         "blocking": "阻止删除的 Job：{{value}}"
       },
-      "empty": "所有内置 AI 提供商均已安装。",
+      "empty": "暂无已登记的 AI 提供商。",
       "launchDefinition": "ACP 启动定义",
       "installCommands": "安装流程",
       "uninstallCommands": "卸载流程",
@@ -886,7 +896,7 @@
         "errorTitle": "{{action}}未能开始",
         "errorHint": "Sophia 未能启动这次{{action}}。完整错误信息如下。",
         "retry": "再次尝试",
-        "progressHint": "正在执行卡片中展示的预置流程，请保持页面开启。",
+        "progressHint": "正在 Sophia 服务端执行，请保持页面开启。",
         "progress": {
           "install": "正在安装 AI 提供商",
           "upgrade": "正在升级 AI 提供商",
@@ -911,15 +921,15 @@
           "versionAIProviderFields": "版本检查结果包含字段无效的 AI 提供商",
           "versionComponentFields": "版本检查结果包含字段无效的组件",
           "versionsCheckedAtNumber": "checked_at 如存在则必须是有限数字",
-          "upgradeResultObject": "升级结果 result 必须是对象",
-          "upgradeStepsArray": "升级结果 result.steps 必须是数组",
-          "upgradeInstalledBoolean": "升级结果 result.installed 必须是布尔值",
-          "upgradeStepObjects": "升级结果 result.steps 必须只包含对象",
-          "upgradeAIProviderIdNonEmpty": "升级结果 result.ai_provider_id 必须是非空字符串",
-          "upgradeAIProviderIdMismatch": "升级结果 result.ai_provider_id 必须等于 {{aiProviderId}}",
-          "upgradeInstallErrorString": "升级结果 result.install_error 如存在则必须是字符串",
-          "upgradeStepFields": "升级结果 result.steps 包含无效字段",
-          "upgradeValidationShape": "升级结果 result.validation 结构无效"
+          "upgradeResultObject": "{{action}}结果 result 必须是对象",
+          "upgradeStepsArray": "{{action}}结果 result.steps 必须是数组",
+          "upgradeInstalledBoolean": "{{action}}结果 result.installed 必须是布尔值",
+          "upgradeStepObjects": "{{action}}结果 result.steps 必须只包含对象",
+          "upgradeAIProviderIdNonEmpty": "{{action}}结果 result.ai_provider_id 必须是非空字符串",
+          "upgradeAIProviderIdMismatch": "{{action}}结果 result.ai_provider_id 必须等于 {{aiProviderId}}",
+          "upgradeInstallErrorString": "{{action}}结果 result.install_error 如存在则必须是字符串",
+          "upgradeStepFields": "{{action}}结果 result.steps 包含无效字段",
+          "upgradeValidationShape": "{{action}}结果 result.validation 结构无效"
         }
       },
       "method": {
@@ -933,7 +943,7 @@
         "validationFailed": "安装成功，但 ACP 验证失败（已安装但不可用）。",
         "authenticationRequired": "安装完成，请继续登录 / 配置认证凭据，然后验证可用。",
         "failed": "安装失败。",
-        "upgradeSuccess": "升级并验证成功，新建连接将使用新版本。",
+        "upgradeSuccess": "升级完成，ACP 校验通过。",
         "upgradeValidationFailed": "升级步骤完成，但 ACP 验证失败。",
         "upgradeFailed": "升级失败，请查看下方完整输出。",
         "uninstallSuccess": "卸载成功，该 AI 提供商已从 PATH 移除。",

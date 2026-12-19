@@ -810,12 +810,22 @@
       "uninstalling": "Uninstalling…",
       "uninstallConfirm": "Uninstall {{name}} by running the following preset flow?\n\n{{commands}}\n\nOnly program files are removed; AI Provider credentials, settings, sessions, jobs, and workflow records are preserved.",
       "lastValidation": "Last checked",
+      "directory": {
+        "search": "Search AI providers",
+        "noMatches": "No AI providers match your search.",
+        "more": "More providers",
+        "manualUpdate": "Manual update",
+        "manualInstall": "Install the CLI and its ACP adapter on the Sophia server, then check for updates to detect them.",
+        "executablePath": "Executable on the server",
+        "upgradeCommands": "Upgrade commands"
+      },
       "version": {
         "check": "Check for updates",
         "checking": "Checking versions…",
         "aiProviderUpdateCount_one": "{{count}} AI Provider update available",
         "aiProviderUpdateCount_other": "{{count}} AI Provider updates available",
         "checkedAt": "Checked {{value}}",
+        "unknown": "Unknown",
         "notInstalled": "not installed",
         "updateAvailable": "Update available",
         "upgrade": "Upgrade",
@@ -825,11 +835,11 @@
         "upgradeAllConfirm_other": "Update these {{count}} AI Providers in catalog order?\n\n{{aiProviders}}\n\nEach result and complete error will be retained. Ordinary failures will not interrupt later AI Providers.",
         "batchProgress": "Completed {{completed}} / {{total}}",
         "batchCurrent": "Updating {{name}}",
-        "upgradeConfirm": "Upgrade {{name}} by running its preset installation flow?\n\n{{changes}}\n\nExisting connections will not be reset; newly created connections will use the new version.",
+        "upgradeConfirm": "Upgrade {{name}} on the Sophia server?\n\n{{changes}}",
         "status": {
           "update": "Update available",
           "current": "Up to date",
-          "local": "Local version detected; no remote version source is available"
+          "local": "Version comparison incomplete"
         }
       },
       "source": {
@@ -896,7 +906,7 @@
         "sessions": "Retained Sessions: {{value}}",
         "blocking": "Jobs blocking deletion: {{value}}"
       },
-      "empty": "All built-in AI Providers are installed.",
+      "empty": "No AI providers are registered.",
       "launchDefinition": "ACP launch",
       "installCommands": "Install flow",
       "uninstallCommands": "Uninstall flow",
@@ -906,7 +916,7 @@
         "errorTitle": "Could not start {{action}}",
         "errorHint": "Sophia could not start this {{action}}. The complete error is shown below.",
         "retry": "Try again",
-        "progressHint": "Running the preset flow shown on this card. Keep this page open.",
+        "progressHint": "Running on the Sophia server. Keep this page open.",
         "progress": {
           "install": "Installing AI Provider",
           "upgrade": "Upgrading AI Provider",
@@ -931,15 +941,15 @@
           "versionAIProviderFields": "version-check AI Providers contain invalid fields",
           "versionComponentFields": "version-check components contain invalid fields",
           "versionsCheckedAtNumber": "checked_at must be a finite number when present",
-          "upgradeResultObject": "upgrade result must be an object",
-          "upgradeStepsArray": "upgrade result.steps must be an array",
-          "upgradeInstalledBoolean": "upgrade result.installed must be a boolean",
-          "upgradeStepObjects": "upgrade result.steps must contain objects",
-          "upgradeAIProviderIdNonEmpty": "upgrade result.ai_provider_id must be a non-empty string",
-          "upgradeAIProviderIdMismatch": "upgrade result.ai_provider_id must equal {{aiProviderId}}",
-          "upgradeInstallErrorString": "upgrade result.install_error must be a string when present",
-          "upgradeStepFields": "upgrade result.steps contain invalid fields",
-          "upgradeValidationShape": "upgrade result.validation has an invalid shape"
+          "upgradeResultObject": "{{action}} result must be an object",
+          "upgradeStepsArray": "{{action}} result.steps must be an array",
+          "upgradeInstalledBoolean": "{{action}} result.installed must be a boolean",
+          "upgradeStepObjects": "{{action}} result.steps must contain objects",
+          "upgradeAIProviderIdNonEmpty": "{{action}} result.ai_provider_id must be a non-empty string",
+          "upgradeAIProviderIdMismatch": "{{action}} result.ai_provider_id must equal {{aiProviderId}}",
+          "upgradeInstallErrorString": "{{action}} result.install_error must be a string when present",
+          "upgradeStepFields": "{{action}} result.steps contain invalid fields",
+          "upgradeValidationShape": "{{action}} result.validation has an invalid shape"
         }
       },
       "method": {
@@ -953,7 +963,7 @@
         "validationFailed": "Installed, but ACP validation failed (installed but unavailable).",
         "authenticationRequired": "Installed. Sign in or configure authentication credentials, then verify availability.",
         "failed": "Installation failed.",
-        "upgradeSuccess": "Upgraded and validated. New connections will use the new version.",
+        "upgradeSuccess": "Upgraded and validated.",
         "upgradeValidationFailed": "Upgrade steps completed, but ACP validation failed.",
         "upgradeFailed": "Upgrade failed — see the full output below.",
         "uninstallSuccess": "Uninstalled — the AI Provider was removed from PATH.",

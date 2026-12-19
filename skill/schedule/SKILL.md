@@ -14,6 +14,7 @@ Use `sophia-cli schedule` against the user's connected Sophia backend. Plans run
 - A Prompt uses `--prompt`, optional `--ai-provider` and `--model` (the agent defaults apply when usable), and optional `--timeout` in minutes. A saved workflow uses `--workflow`.
 - A repeating timer may use `--end-date YYYY-MM-DD` (inclusive in its time zone) or `--max-runs N`. If both are set, the first limit ends the plan. `--max-concurrent` sets the parallel run limit.
 - Creation defaults to enabled when the account has execution permission. Use `--disabled` to save a paused timer.
+- When the timer should send a notification, use **sophia-notify** to choose the send command for the Prompt or a workflow Shell node. Use APNs by default and WeChat when requested.
 
 ## Commands
 

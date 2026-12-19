@@ -31,7 +31,7 @@ Sophia 是开源项目。不得提交任何用户的个人信息（如真实姓�
 ## 目录与入口
 
 - `backend/` 是 Go 后端，`web/` 是 React/Vite SPA，`ios/` 是 SwiftUI 客户端。
-- `cmd/sophia-cli` 通过 HTTP API 驱动项目 Skills，按后端地址保存 Cookie 和 CSRF 会话。`skill/` 包含 `sophia-workflow`、`sophia-schedule`、`sophia-wechat`。
+- `cmd/sophia-cli` 通过 HTTP API 驱动项目 Skills，按后端地址保存 Cookie 和 CSRF 会话。`skill/` 包含 `sophia-workflow`、`sophia-schedule`、`sophia-notify`、`sophia-job`。
 
 ## 客户端事件流
 

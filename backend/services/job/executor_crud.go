@@ -186,6 +186,14 @@ func (s *serviceImpl) LookupMessage(jobID string, opts *SendMessageOptions) (Mes
 	if err != nil {
 		return MessageReceipt{}, false, err
 	}
+	return s.readMessageReceipt(jobID, opts.ClientMessageID, payloadHash)
+}
+
+func (s *serviceImpl) GetMessageReceipt(jobID, clientMessageID string) (MessageReceipt, bool, error) {
+	return s.readMessageReceipt(jobID, clientMessageID, "")
+}
+
+func (s *serviceImpl) readMessageReceipt(jobID, clientMessageID, payloadHash string) (MessageReceipt, bool, error) {
 	// Pair with SendMessage's claim persistence. Without this lock, a reader
 	// could observe the in-memory processing receipt before job.json commits,
 	// acknowledge the retry, and then watch the original save fail and roll the
@@ -202,17 +210,17 @@ func (s *serviceImpl) LookupMessage(jobID string, opts *SendMessageOptions) (Mes
 	if j.Deleted {
 		return MessageReceipt{}, false, ErrJobDeleted
 	}
-	if _, exists := j.CommandReceipts[opts.ClientMessageID]; exists {
-		return MessageReceipt{}, false, fmt.Errorf("%w: %q was used for a slash command", ErrClientMessageIDConflict, opts.ClientMessageID)
+	if _, exists := j.CommandReceipts[clientMessageID]; payloadHash != "" && exists {
+		return MessageReceipt{}, false, fmt.Errorf("%w: %q was used for a slash command", ErrClientMessageIDConflict, clientMessageID)
 	}
-	receipt, ok := j.ClientMessageReceipts[opts.ClientMessageID]
+	receipt, ok := j.ClientMessageReceipts[clientMessageID]
 	if !ok {
 		return MessageReceipt{}, false, nil
 	}
-	if receipt.PayloadHash != payloadHash {
-		return MessageReceipt{}, false, fmt.Errorf("%w: %q", ErrClientMessageIDConflict, opts.ClientMessageID)
+	if payloadHash != "" && receipt.PayloadHash != payloadHash {
+		return MessageReceipt{}, false, fmt.Errorf("%w: %q", ErrClientMessageIDConflict, clientMessageID)
 	}
-	return newMessageReceipt(opts.ClientMessageID, receipt), true, nil
+	return newMessageReceipt(clientMessageID, receipt), true, nil
 }
 
 func (s *serviceImpl) GetWithSnapshotSeq(jobID string) (*model.Job, uint64, bool) {

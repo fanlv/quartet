@@ -30,8 +30,7 @@ func (h *Handler) AIProviderVersionCheck(ctx context.Context, c *app.RequestCont
 	})
 }
 
-// AIProviderUpgrade re-runs one installed built-in AI Provider's catalog-controlled
-// install flow. No command or package name is accepted from the client.
+// AIProviderUpgrade runs the catalog plan for the currently resolved installation.
 func (h *Handler) AIProviderUpgrade(ctx context.Context, c *app.RequestContext) {
 	aiProviderID := c.Param("aiProviderId")
 	if aiProviderID == "" {
@@ -56,6 +55,7 @@ func (h *Handler) AIProviderUpgrade(ctx context.Context, c *app.RequestContext) 
 		case errors.Is(err, probe.ErrUnknownAIProviderID),
 			errors.Is(err, probe.ErrAIProviderDeprecated),
 			errors.Is(err, probe.ErrManualInstallOnly),
+			errors.Is(err, probe.ErrManualUpgradeOnly),
 			errors.Is(err, probe.ErrAIProviderNotInstalled):
 			httputil.BadRequest(c, err.Error())
 		case errors.Is(err, aiproviderinstall.ErrInstallInFlight):

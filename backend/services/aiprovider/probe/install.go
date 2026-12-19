@@ -18,6 +18,7 @@ var (
 	ErrAIProviderDeprecated   = errors.New("built-in AI Provider is deprecated")
 	ErrManualInstallOnly      = errors.New("built-in AI Provider only supports manual installation")
 	ErrAIProviderNotInstalled = errors.New("built-in AI Provider is not installed")
+	ErrManualUpgradeOnly      = errors.New("installed AI Provider requires manual upgrade")
 	ErrNotUninstallable       = errors.New("built-in AI Provider does not support automatic uninstall")
 )
 
@@ -44,10 +45,8 @@ func (s *CacheService) InstallBuiltinAIProvider(ctx context.Context, aiProviderI
 	return s.runBuiltinAIProviderInstall(ctx, aiProviderID, false)
 }
 
-// UpgradeBuiltinAIProvider re-runs the catalog-declared install steps for an
-// installed built-in AI Provider, then rechecks and validates the resulting ACP
-// runtime. The client still supplies only AIProviderID; commands remain entirely
-// controlled by the built-in catalog.
+// UpgradeBuiltinAIProvider rechecks which CLI the host would launch and runs
+// the catalog upgrade plan for that installation.
 func (s *CacheService) UpgradeBuiltinAIProvider(ctx context.Context, aiProviderID string) (*model.AIProviderInstallResult, error) {
 	return s.runBuiltinAIProviderInstall(ctx, aiProviderID, true)
 }
@@ -65,6 +64,12 @@ func (s *CacheService) runBuiltinAIProviderInstall(ctx context.Context, aiProvid
 		return nil, fmt.Errorf("%w: %q (%s): %s", ErrManualInstallOnly, aiProviderID, def.DisplayName, def.Install.Instructions)
 	}
 
+	release, err := aiproviderinstall.BeginOperation()
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+
 	checker := aiproviderinstall.Checker{}
 	definition := aiproviderinstall.Definition{Bin: def.Bin, ACPProgram: def.ACPProgram}
 	result := &model.AIProviderInstallResult{AIProviderID: aiProviderID, Steps: []model.AIProviderInstallStepResult{}}
@@ -73,19 +78,20 @@ func (s *CacheService) runBuiltinAIProviderInstall(ctx context.Context, aiProvid
 		return nil, fmt.Errorf("%w: %q (%s): %s", ErrAIProviderNotInstalled, aiProviderID, def.DisplayName, precheck.Error)
 	}
 
-	// A regular install skips execution when the AI Provider is already present and
-	// goes straight to revalidation. An explicit upgrade always re-runs the
-	// catalog-controlled steps.
 	if upgrade || !precheck.Installed {
+		env := s.installEnv(def)
 		stepsToRun := def.Install.StepsForInstall(platform)
 		if upgrade {
-			stepsToRun = def.Install.StepsForUpgradePath(platform, precheck.Bin.ResolvedPath)
+			target, targetErr := checker.UpgradeTarget(precheck, def.CLIExecutableEnv, env)
+			if targetErr != nil {
+				return nil, fmt.Errorf("%w: %s: %w", ErrManualUpgradeOnly, def.DisplayName, targetErr)
+			}
+			stepsToRun, err = def.Install.UpgradePlan(ctx, platform, target, env)
+			if err != nil {
+				return nil, fmt.Errorf("%w: %s: %w", ErrManualUpgradeOnly, def.DisplayName, err)
+			}
 		}
-		steps, err := aiproviderinstall.RunSteps(ctx, stepsToRun, s.installEnv(def))
-		if err != nil {
-			return nil, err
-		}
-		for _, step := range steps {
+		for _, step := range aiproviderinstall.RunSteps(ctx, stepsToRun, env) {
 			result.Steps = append(result.Steps, model.AIProviderInstallStepResult{
 				Display:    step.Display,
 				Stdout:     step.Stdout,
@@ -96,7 +102,13 @@ func (s *CacheService) runBuiltinAIProviderInstall(ctx context.Context, aiProvid
 				DurationMs: step.DurationMs,
 			})
 		}
+		s.InvalidateAIProvider(aiProviderID)
 	}
+	defer func() {
+		if err := s.PersistNow(ctx); err != nil {
+			logger.Warnf(ctx, "[probe] persist ACP cache after install: AI Provider=%s err=%v", aiProviderID, err)
+		}
+	}()
 
 	// Unified recheck after the steps: a zero exit status with the binaries
 	// still missing from the backend PATH still counts as not installed.
@@ -129,9 +141,6 @@ func (s *CacheService) runBuiltinAIProviderInstall(ctx context.Context, aiProvid
 	} else {
 		validation.OK = true
 	}
-	if err := s.PersistNow(ctx); err != nil {
-		logger.Warnf(ctx, "[probe] persist ACP cache after install validation failed: AI Provider=%s err=%v", aiProviderID, err)
-	}
 	result.Validation = validation
 	return result, nil
 }
@@ -153,15 +162,17 @@ func (s *CacheService) UninstallBuiltinAIProvider(ctx context.Context, aiProvide
 		return nil, fmt.Errorf("%w: %q (%s)", ErrNotUninstallable, aiProviderID, def.DisplayName)
 	}
 
+	release, err := aiproviderinstall.BeginOperation()
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+
 	checker := aiproviderinstall.Checker{}
 	definition := aiproviderinstall.Definition{Bin: def.Bin, ACPProgram: def.ACPProgram}
 	result := &model.AIProviderInstallResult{AIProviderID: aiProviderID, Steps: []model.AIProviderInstallStepResult{}}
 
-	steps, err := aiproviderinstall.RunSteps(ctx, def.Install.StepsForUninstall(platform), s.installEnv(def))
-	if err != nil {
-		return nil, err
-	}
-	for _, step := range steps {
+	for _, step := range aiproviderinstall.RunSteps(ctx, def.Install.StepsForUninstall(platform), s.installEnv(def)) {
 		result.Steps = append(result.Steps, model.AIProviderInstallStepResult{
 			Display:    step.Display,
 			Stdout:     step.Stdout,

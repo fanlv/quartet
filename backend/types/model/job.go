@@ -53,6 +53,8 @@ type ClientMessageReceipt struct {
 	PayloadHash string             `json:"payloadHash"`
 	AcceptedAt  int64              `json:"acceptedAt"`
 	FinishedAt  int64              `json:"finishedAt,omitempty"`
+	SessionID   string             `json:"sessionId,omitempty"`
+	Error       string             `json:"error,omitempty"`
 }
 
 type QueuedMessageState string

@@ -652,48 +652,65 @@ struct APIClient: @unchecked Sendable {
     }
 
     func installAIProvider(aiProviderID: String) async throws -> AIProviderInstallResponse {
-        try await request(
+        try await performAIProviderInstallAction(
             path: "api/v1/ai-provider/install",
-            method: "POST",
+            aiProviderID: aiProviderID,
             body: AIProviderInstallRequest(aiProviderId: aiProviderID)
         )
     }
 
     func upgradeAIProvider(aiProviderID: String) async throws -> AIProviderInstallResponse {
-        try await request(
+        try await performAIProviderInstallAction(
             path: "api/v1/ai-provider/\(aiProviderID)/upgrade",
-            method: "POST",
+            aiProviderID: aiProviderID,
             body: EmptyRequest(),
-            validate: { response in
-                guard response.code == 0 else {
-                    return "code must equal 0; received \(response.code)"
-                }
-                guard let result = response.result else {
-                    return "result must be an object"
-                }
-                guard !result.aiProviderId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                    return "result.ai_provider_id must be a non-empty string"
-                }
-                guard result.aiProviderId == aiProviderID else {
-                    return "result.ai_provider_id must equal \(String(reflecting: aiProviderID))"
-                }
-                guard !result.steps.isEmpty else {
-                    return "result.steps must contain at least one step"
-                }
-                guard result.steps.allSatisfy({ $0.durationMs >= 0 }) else {
-                    return "result.steps contain a negative duration_ms"
-                }
-                return nil
-            }
+            requiresSteps: true
         )
     }
 
     func uninstallAIProvider(aiProviderID: String) async throws -> AIProviderInstallResponse {
-        try await request(path: "api/v1/ai-provider/\(aiProviderID)/uninstall", method: "POST", body: EmptyRequest())
+        try await performAIProviderInstallAction(
+            path: "api/v1/ai-provider/\(aiProviderID)/uninstall",
+            aiProviderID: aiProviderID,
+            body: EmptyRequest()
+        )
     }
 
-    func revalidateAIProvider(aiProviderID: String) async throws -> AIProviderRevalidateResponse {
-        try await request(path: "api/v1/ai-provider/\(aiProviderID)/revalidate", method: "POST", body: EmptyRequest())
+    private func performAIProviderInstallAction<Body: Encodable & Sendable>(
+        path: String, aiProviderID: String, body: Body, requiresSteps: Bool = false
+    ) async throws -> AIProviderInstallResponse {
+        try await request(path: path, method: "POST", body: body) { response in
+            guard response.code == 0 else {
+                return "code must equal 0; received \(response.code)"
+            }
+            guard let result = response.result else {
+                return "result must be an object"
+            }
+            guard !result.aiProviderId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                return "result.ai_provider_id must be a non-empty string"
+            }
+            guard result.aiProviderId == aiProviderID else {
+                return "result.ai_provider_id must equal \(String(reflecting: aiProviderID))"
+            }
+            guard !requiresSteps || !result.steps.isEmpty else {
+                return "result.steps must contain at least one step"
+            }
+            guard result.steps.allSatisfy({ $0.durationMs >= 0 }) else {
+                return "result.steps contain a negative duration_ms"
+            }
+            return nil
+        }
+    }
+
+    func revalidateAIProvider(aiProviderID: String, revision: String?) async throws -> AIProviderRevalidateResponse {
+        try await request(
+            path: "api/v1/ai-provider/\(aiProviderID)/revalidate",
+            method: "POST",
+            body: AIProviderRevalidateRequest(revision: revision)
+        ) { response in
+            guard response.code == 0 else { return "code must equal 0; received \(response.code)" }
+            return response.validation == nil ? "validation must be an object" : nil
+        }
     }
 
     func createCustomAIProvider(_ body: CustomAIProviderUpsertRequest) async throws -> CustomAIProviderResponse {

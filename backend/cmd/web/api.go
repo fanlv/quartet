@@ -231,6 +231,7 @@ func registerRoutes(s *server.Hertz, h *handler.Handler) {
 	jobGroup.PUT("/:jobId/title", permit(auth.PermissionJobManage), h.JobUpdateTitle)
 	jobGroup.PUT("/:jobId/pin", permit(auth.PermissionJobManage), h.JobUpdatePin)
 	jobGroup.POST("/:jobId/message", permit(auth.PermissionJobExecute), h.JobMessage)
+	jobGroup.GET("/:jobId/message/:messageId", permit(auth.PermissionJobRead), h.JobGetMessageReceipt)
 	jobGroup.GET("/:jobId/message-queue", permit(auth.PermissionJobRead), h.JobMessageQueue)
 	jobGroup.DELETE("/:jobId/message-queue/:messageId", permit(auth.PermissionJobExecute), h.JobMessageQueueDelete)
 	jobGroup.POST("/:jobId/message-queue/continue", permit(auth.PermissionJobExecute), h.JobMessageQueueContinue)

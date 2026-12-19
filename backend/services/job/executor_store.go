@@ -391,6 +391,7 @@ func (s *serviceImpl) reconcileLoadedJob(ctx context.Context, repo repository.Jo
 			if receipt, ok := j.ClientMessageReceipts[clientMessageID]; ok {
 				receipt.State = model.ClientMessageStateInterrupted
 				receipt.FinishedAt = interruptedAt
+				receipt.Error = j.Progress.LastError
 				j.ClientMessageReceipts[clientMessageID] = receipt
 			}
 			j.ActiveClientMessageID = ""

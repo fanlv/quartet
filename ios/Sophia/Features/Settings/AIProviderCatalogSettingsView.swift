@@ -69,12 +69,14 @@ private struct AIProviderCatalogActionResult: Identifiable {
     let action: AIProviderCatalogAction
     let result: AIProviderInstallResult
 
+    private var commandsSucceeded: Bool { result.stepsSucceeded && (result.installError ?? "").isEmpty }
+
     var ok: Bool {
         switch action {
         case .uninstall:
-            return !result.installed && result.stepsSucceeded
+            return !result.installed && commandsSucceeded
         case .install, .upgrade:
-            return result.installed && result.stepsSucceeded && (result.validation?.ok ?? false)
+            return result.installed && commandsSucceeded && (result.validation?.ok ?? false)
         }
     }
 
@@ -84,10 +86,12 @@ private struct AIProviderCatalogActionResult: Identifiable {
             return ok ? "卸载成功".localizedForApp : "卸载失败".localizedForApp
         case .install:
             if ok { return "安装成功".localizedForApp }
-            return result.installed ? "安装完成，但校验失败".localizedForApp : "安装失败".localizedForApp
+            if result.validation?.authenticationRequired == true { return "安装完成，需要登录".localizedForApp }
+            return result.installed && commandsSucceeded ? "安装完成，但校验失败".localizedForApp : "安装失败".localizedForApp
         case .upgrade:
             if ok { return "升级成功".localizedForApp }
-            if result.installed && result.stepsSucceeded { return "升级完成，但校验失败".localizedForApp }
+            if result.validation?.authenticationRequired == true { return "升级完成，需要登录".localizedForApp }
+            if result.installed && commandsSucceeded { return "升级完成，但校验失败".localizedForApp }
             return "升级失败".localizedForApp
         }
     }
@@ -189,6 +193,11 @@ struct AIProviderCatalogSettingsView: View {
 
     @State private var items: [AIProviderCatalogItem] = []
     @State private var filter: AIProviderCatalogFilter = .all
+    @State private var search = ""
+    @State private var showMoreProviders: Bool?
+    @State private var catalogRequest = 0
+    @State private var versionRequest = 0
+    @State private var hasLoadedCatalog = false
     @State private var versions: [String: AIProviderVersionInfo] = [:]
     @State private var versionsCheckedAt: Int64?
     @State private var isLoading = true
@@ -201,7 +210,7 @@ struct AIProviderCatalogSettingsView: View {
     @State private var actionFailures: [String: AIProviderCatalogActionFailure] = [:]
     @State private var checkFeedback: [String: AIProviderCatalogCheckFeedback] = [:]
     @State private var revisions: [String: [AIProviderRuntimeRevision]] = [:]
-    @State private var expandedAIProviderIds: Set<String> = []
+    @State private var expandedAIProviderId: String?
     @State private var expandedRevisions: Set<String> = []
     @State private var statusMessage: String?
     @State private var batchMessage: AIProviderSettingsMessage?
@@ -214,10 +223,10 @@ struct AIProviderCatalogSettingsView: View {
 
     var body: some View {
         Group {
-            if isLoading && items.isEmpty {
+            if isLoading && !hasLoadedCatalog {
                 AIProviderSettingsLoadingView(title: "正在加载 AI 提供商目录…")
-            } else if !loadError.isEmpty && items.isEmpty {
-                AIProviderSettingsLoadFailure(detail: loadError) { Task { await load() } }
+            } else if !loadError.isEmpty && !hasLoadedCatalog {
+                AIProviderSettingsLoadFailure(detail: loadError) { Task { await refreshDirectory(showLoading: true) } }
             } else {
                 list
             }
@@ -234,7 +243,8 @@ struct AIProviderCatalogSettingsView: View {
             item: item,
             version: versions[item.aiProviderId],
             canManage: canManage,
-            installLocked: busy != nil,
+            installLocked: busy != nil || batchProgress != nil,
+            checkingVersions: isCheckingVersions,
             pending: pendingAIProviderId != nil,
             result: results[item.aiProviderId].map { AIProviderCatalogResultBadge(summary: $0.summary, ok: $0.ok) },
             onInstall: {
@@ -343,10 +353,14 @@ struct AIProviderCatalogSettingsView: View {
                     AIProviderSettingsCard {
                         aiProviderSettingsHint("AI 提供商目录为空。安装内置 AI 提供商或新增一个自定义 AI 提供商后会出现在这里。")
                     }
-                } else if visibleItems.isEmpty {
+                } else if isFiltering && visibleItems.isEmpty {
                     AIProviderSettingsCard {
-                        aiProviderSettingsHint("没有符合当前筛选条件的 AI 提供商。")
-                        Button("清除筛选") { filter = .all }
+                        aiProviderSettingsHint("没有匹配的 AI 提供商。")
+                        Button("清除筛选") {
+                            search = ""
+                            filter = .all
+                            sophiaDismissKeyboard()
+                        }
                             .buttonStyle(.plain)
                             .font(.sophia(.control, weight: .semibold))
                             .foregroundStyle(SophiaTheme.accent)
@@ -357,14 +371,19 @@ struct AIProviderCatalogSettingsView: View {
                 ForEach(visibleItems) { item in
                     card(item)
                 }
+                if !isFiltering && !otherItems.isEmpty {
+                    moreProvidersButton
+                    ForEach(otherItems.filter { moreProvidersExpanded || busy?.aiProviderId == $0.aiProviderId }) { item in
+                        card(item)
+                    }
+                }
             }
             .padding(.horizontal, 18)
             .padding(.vertical, 12)
         }
         .refreshable {
             guard busy == nil, pendingAIProviderId == nil, batchProgress == nil, !isCheckingVersions else { return }
-            await load(showLoading: false)
-            await loadVersions(force: false)
+            await refreshDirectory(force: true)
         }
         .onChange(of: batchProgress) { _, progress in
             guard UIAccessibility.isVoiceOverRunning, let progress else { return }
@@ -376,14 +395,57 @@ struct AIProviderCatalogSettingsView: View {
         }
     }
 
+    private var installedItems: [AIProviderCatalogItem] { items.filter(isInInstalledDirectory) }
+    private var otherItems: [AIProviderCatalogItem] { items.filter { !isInInstalledDirectory($0) } }
+    private var searchQuery: String { search.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var isFiltering: Bool { filter != .all || !searchQuery.isEmpty }
+    private var moreProvidersExpanded: Bool { showMoreProviders ?? installedItems.isEmpty }
+
+    private func isInInstalledDirectory(_ item: AIProviderCatalogItem) -> Bool {
+        item.installed && item.lifecycle == "active" && !item.deprecated
+    }
+
     private var visibleItems: [AIProviderCatalogItem] {
-        items.filter { item in
+        guard isFiltering else { return installedItems }
+        let query = searchQuery
+        return (installedItems + otherItems).filter { item in
+            if !query.isEmpty {
+                let terms = [item.displayName, item.aiProviderId, item.definition.bin, item.definition.acpProgram]
+                guard terms.contains(where: { $0.localizedCaseInsensitiveContains(query) }) else { return false }
+            }
             switch filter {
             case .all: return true
-            case .installed: return item.installed
+            case .installed: return isInInstalledDirectory(item)
             case .updates: return versions[item.aiProviderId]?.updateAvailable == true
             case .custom: return item.isCustom
             }
+        }
+    }
+
+    private var moreProvidersButton: some View {
+        AIProviderSettingsCard {
+            Button {
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    if moreProvidersExpanded && otherItems.contains(where: { $0.aiProviderId == expandedAIProviderId }) {
+                        expandedAIProviderId = nil
+                    }
+                    showMoreProviders = !moreProvidersExpanded
+                }
+            } label: {
+                HStack {
+                    Text("更多提供商")
+                    Spacer()
+                    Image(systemName: moreProvidersExpanded ? "chevron.up" : "chevron.down")
+                        .accessibilityHidden(true)
+                }
+                .font(.sophia(.control, weight: .semibold))
+                .foregroundStyle(SophiaTheme.accent)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue((moreProvidersExpanded ? "已展开" : "已折叠").localizedForApp)
+            .accessibilityIdentifier("ai-provider-catalog-more-providers")
         }
     }
 
@@ -397,7 +459,7 @@ struct AIProviderCatalogSettingsView: View {
 
     private var upgradeCandidates: [AIProviderCatalogItem] {
         items.filter { item in
-            guard item.isBuiltin, !item.deprecated, item.installed,
+            guard item.isBuiltin, isInInstalledDirectory(item),
                   let version = versions[item.aiProviderId] else { return false }
             return version.updateAvailable && version.upgradeSupported
         }
@@ -417,7 +479,7 @@ struct AIProviderCatalogSettingsView: View {
     private var toolbar: some View {
         AIProviderSettingsCard {
             HStack(spacing: 10) {
-                Text(AppLanguage.localizedFormat("已登记 %d 个", items.count))
+                Text(AppLanguage.localizedFormat("已安装 %d 个 AI 提供商", installedItems.count))
                     .font(.sophia(.detail, weight: .semibold))
                     .foregroundStyle(SophiaTheme.secondaryText)
                 if updatableCount > 0 {
@@ -435,6 +497,7 @@ struct AIProviderCatalogSettingsView: View {
             }
             toolbarButtons
             aiProviderSettingsDivider()
+            searchField
             Menu {
                 Picker("筛选 AI 提供商", selection: $filter) {
                     ForEach(AIProviderCatalogFilter.allCases, id: \.self) { option in
@@ -460,7 +523,7 @@ struct AIProviderCatalogSettingsView: View {
         return VStack(spacing: 10) {
             HStack(spacing: 10) {
                 Button {
-                    Task { await loadVersions(force: true) }
+                    Task { await refreshDirectory(force: true) }
                 } label: {
                     HStack(spacing: 6) {
                         if isCheckingVersions {
@@ -475,8 +538,8 @@ struct AIProviderCatalogSettingsView: View {
                     .background(SophiaTheme.elevated, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
                 .buttonStyle(.plain)
-                .disabled(isCheckingVersions || busy != nil || batchProgress != nil)
-                .opacity(isCheckingVersions || busy != nil || batchProgress != nil ? 0.5 : 1)
+                .disabled(isCheckingVersions || busy != nil || batchProgress != nil || pendingAIProviderId != nil)
+                .opacity(isCheckingVersions || busy != nil || batchProgress != nil || pendingAIProviderId != nil ? 0.5 : 1)
                 .accessibilityIdentifier("ai-provider-catalog-check-versions")
 
                 if canManage {
@@ -535,11 +598,40 @@ struct AIProviderCatalogSettingsView: View {
         }
     }
 
+    private var searchField: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(SophiaTheme.secondaryText)
+                .accessibilityHidden(true)
+            TextField("搜索 AI 提供商", text: $search)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .accessibilityIdentifier("ai-provider-catalog-search")
+            if !search.isEmpty {
+                Button {
+                    search = ""
+                    sophiaDismissKeyboard()
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(SophiaTheme.secondaryText)
+                        .frame(width: 44, height: 44)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("清除筛选")
+                .accessibilityIdentifier("ai-provider-catalog-clear-search")
+            }
+        }
+        .font(.sophia(.control))
+        .padding(.leading, 14)
+        .frame(height: 44)
+        .background(SophiaTheme.elevated, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
     // MARK: 卡片
 
     private func card(_ item: AIProviderCatalogItem) -> some View {
-        let upgradeDisabled = busy != nil || pendingAIProviderId != nil || batchProgress != nil
-        let expanded = expandedAIProviderIds.contains(item.aiProviderId)
+        let upgradeDisabled = isCheckingVersions || busy != nil || pendingAIProviderId != nil || batchProgress != nil
+        let expanded = expandedAIProviderId == item.aiProviderId
         return AIProviderSettingsCard {
             cardHeader(item, expanded: expanded)
             cardPersistentDiagnostics(item)
@@ -589,7 +681,7 @@ struct AIProviderCatalogSettingsView: View {
     }
 
     private func canUpgrade(_ item: AIProviderCatalogItem) -> Bool {
-        guard canManage, item.isBuiltin, !item.deprecated, item.installed,
+        guard canManage, item.isBuiltin, isInInstalledDirectory(item),
               let version = versions[item.aiProviderId] else { return false }
         return version.updateAvailable && version.upgradeSupported
     }
@@ -625,11 +717,7 @@ struct AIProviderCatalogSettingsView: View {
 
             Button {
                 withAnimation(.easeInOut(duration: 0.2)) {
-                    if expanded {
-                        expandedAIProviderIds.remove(item.aiProviderId)
-                    } else {
-                        expandedAIProviderIds.insert(item.aiProviderId)
-                    }
+                    expandedAIProviderId = expanded ? nil : item.aiProviderId
                 }
             } label: {
                 VStack(spacing: 2) {
@@ -688,10 +776,10 @@ struct AIProviderCatalogSettingsView: View {
             if item.installed, let version = versions[item.aiProviderId] {
                 if version.updateAvailable {
                     badge(
-                        version.upgradeSupported ? "可更新" : "有新版本",
+                        version.upgradeSupported ? "可更新" : "手动更新",
                         tint: SophiaTheme.upgradeAction
                     )
-                } else if version.hasKnownLatest {
+                } else if version.allComponentsCompared {
                     badge("已是最新", tint: SophiaTheme.success)
                 }
             } else if item.installed && isCheckingVersions {
@@ -755,10 +843,9 @@ struct AIProviderCatalogSettingsView: View {
 
     @ViewBuilder
     private func cardExpandedDiagnostics(_ item: AIProviderCatalogItem) -> some View {
-        if let instructions = item.installInstructions,
-           !instructions.isEmpty,
-           item.isBuiltin, !item.deprecated, !item.installed, !item.autoInstallable {
-            aiProviderSettingsHint(instructions)
+        if item.isBuiltin, !item.deprecated, !item.installed, !item.autoInstallable {
+            aiProviderSettingsHint(item.installInstructions
+                ?? "请在 Sophia 服务端安装 CLI 和 ACP 适配器，再点击「检查更新」重新检测。")
         }
         if item.installed, let status = item.lastValidationStatus, let at = item.lastValidationAt, at > 0 {
             aiProviderSettingsHint(AppLanguage.localizedFormat(
@@ -769,6 +856,16 @@ struct AIProviderCatalogSettingsView: View {
         }
         if item.installed, let version = versions[item.aiProviderId] {
             versionPanel(version, showsComponentErrors: false)
+            if let path = version.executablePath {
+                AIProviderSettingsMonoRow(label: "服务端可执行文件", value: path)
+            }
+            if let instructions = version.upgradeInstructions {
+                aiProviderSettingsHint(instructions)
+                    .textSelection(.enabled)
+            }
+            if !version.upgradeCommands.isEmpty {
+                AIProviderSettingsMonoRow(label: "升级命令", value: version.upgradeCommands.joined(separator: "\n"))
+            }
         } else if item.installed && isCheckingVersions {
             HStack(spacing: 6) {
                 ProgressView().controlSize(.small).tint(SophiaTheme.secondaryText)
@@ -816,7 +913,7 @@ struct AIProviderCatalogSettingsView: View {
         case "unavailable", "deleted": SophiaTheme.failed
         case "not_installed": SophiaTheme.secondaryText
         case "deprecated": SophiaTheme.secondaryText
-        case "pending_validation", "validating", "deleting": SophiaTheme.warning
+        case "pending_validation", "validating", "deleting", "needs_authentication": SophiaTheme.warning
         default: SophiaTheme.secondaryText
         }
     }
@@ -825,6 +922,7 @@ struct AIProviderCatalogSettingsView: View {
         switch status {
         case "available": "可用".localizedForApp
         case "unavailable": "不可用".localizedForApp
+        case "needs_authentication": "需要登录".localizedForApp
         default: status
         }
     }
@@ -867,10 +965,10 @@ struct AIProviderCatalogSettingsView: View {
     private func versionPanel(_ version: AIProviderVersionInfo, showsComponentErrors: Bool = true) -> some View {
         let tint: Color = version.updateAvailable
             ? SophiaTheme.upgradeAction
-            : version.hasKnownLatest ? SophiaTheme.success : SophiaTheme.secondaryText
+            : version.allComponentsCompared ? SophiaTheme.success : SophiaTheme.secondaryText
         let title = version.updateAvailable
             ? "有新版本可用"
-            : version.hasKnownLatest ? "已是最新版本" : "只读到本机版本"
+            : version.allComponentsCompared ? "已是最新版本" : "版本未能完整比较"
         return VStack(alignment: .leading, spacing: 8) {
             Text(LocalizedStringKey(title))
                 .font(.sophia(.detail, weight: .semibold))
@@ -910,7 +1008,7 @@ struct AIProviderCatalogSettingsView: View {
     }
 
     private func componentVersionText(_ component: AIProviderVersionComponent) -> String {
-        let current = component.currentVersion.flatMap { $0.isEmpty ? nil : $0 } ?? "未安装".localizedForApp
+        let current = component.currentVersion.flatMap { $0.isEmpty ? nil : $0 } ?? "未知".localizedForApp
         guard component.updateAvailable, let latest = component.latestVersion, !latest.isEmpty else {
             return current
         }
@@ -1059,39 +1157,59 @@ struct AIProviderCatalogSettingsView: View {
     // MARK: 数据
 
     private func initialLoad() async {
-        guard items.isEmpty else { return }
-        await load()
-        await loadVersions(force: false)
+        guard !hasLoadedCatalog else { return }
+        await refreshDirectory(showLoading: true)
+    }
+
+    private func refreshDirectory(force: Bool = false, showLoading: Bool = false) async {
+        async let catalog: Void = load(showLoading: showLoading)
+        async let versionCheck: Void = loadVersions(force: force)
+        _ = await (catalog, versionCheck)
     }
 
     private func load(showLoading: Bool = true) async {
-        if showLoading { isLoading = true }
+        catalogRequest += 1
+        let request = catalogRequest
+        let generation = model.currentConnectionGeneration
+        isLoading = showLoading
         loadError = ""
+        defer {
+            if request == catalogRequest { isLoading = false }
+        }
         do {
-            items = prioritizeCatalogItems(try await model.managedAIProviderCatalogItems())
+            let catalog = try await model.managedAIProviderCatalogItems()
+            guard request == catalogRequest, generation == model.currentConnectionGeneration, !Task.isCancelled else { return }
+            items = prioritizeCatalogItems(catalog)
+            hasLoadedCatalog = true
         } catch {
+            guard request == catalogRequest, generation == model.currentConnectionGeneration, !Task.isCancelled else { return }
             loadError = aiProviderSettingsErrorDetail(error)
         }
-        if showLoading { isLoading = false }
     }
 
     private func loadVersions(force: Bool) async {
-        guard !isCheckingVersions else { return }
+        versionRequest += 1
+        let request = versionRequest
+        let generation = model.currentConnectionGeneration
         isCheckingVersions = true
         versionError = ""
+        defer {
+            if request == versionRequest { isCheckingVersions = false }
+        }
         do {
             let response = try await model.managedAIProviderVersions(force: force)
+            guard request == versionRequest, generation == model.currentConnectionGeneration, !Task.isCancelled else { return }
             versions = Dictionary(
                 (response.aiProviders ?? []).map { ($0.aiProviderId, $0) },
                 uniquingKeysWith: { _, latest in latest }
             )
             versionsCheckedAt = response.checkedAt
         } catch {
+            guard request == versionRequest, generation == model.currentConnectionGeneration, !Task.isCancelled else { return }
             versions = [:]
             versionsCheckedAt = nil
             versionError = aiProviderSettingsErrorDetail(error)
         }
-        isCheckingVersions = false
     }
 
     private func loadRevisions(_ aiProviderId: String) async {
@@ -1109,7 +1227,8 @@ struct AIProviderCatalogSettingsView: View {
     private func perform(_ intent: AIProviderCatalogIntent) {
         switch intent {
         case .upgrade(let aiProviderId):
-            guard let item = items.first(where: { $0.aiProviderId == aiProviderId }) else { return }
+            guard !isCheckingVersions,
+                  let item = items.first(where: { $0.aiProviderId == aiProviderId }), canUpgrade(item) else { return }
             runInstallAction(item, action: .upgrade) { client in
                 try await model.upgradeManagedAIProvider(aiProviderID: item.aiProviderId, client: client)
             }
@@ -1133,17 +1252,17 @@ struct AIProviderCatalogSettingsView: View {
     }
 
     private func requestUpgrade(_ item: AIProviderCatalogItem) {
-        guard let version = versions[item.aiProviderId], version.updateAvailable, version.upgradeSupported else { return }
-        let changes = version.components
+        guard !isCheckingVersions, canUpgrade(item), let version = versions[item.aiProviderId] else { return }
+        let components = version.components
             .filter(\.updateAvailable)
             .map { "\($0.name)：\(componentVersionText($0))" }
-            .joined(separator: "\n")
+        let changes = (components + version.upgradeCommands).joined(separator: "\n")
         queue(.confirmation(AIProviderCatalogConfirmation(
             intent: .upgrade(aiProviderId: item.aiProviderId),
             title: "升级这个 AI 提供商？",
             message: changes.isEmpty
                 ? AppLanguage.localizedFormat("将按目录预置流程升级“%@”。", item.displayName)
-                : AppLanguage.localizedFormat("将按目录预置流程升级“%@”：\n%@", item.displayName, changes),
+                : AppLanguage.localizedFormat("将在 Sophia 服务端升级“%@”。\n\n%@", item.displayName, changes),
             confirmTitle: "确认升级",
             cancelTitle: "关闭",
             destructive: false
@@ -1152,7 +1271,7 @@ struct AIProviderCatalogSettingsView: View {
 
     private func requestUpgradeAll() {
         let candidates = upgradeCandidates
-        guard !candidates.isEmpty else { return }
+        guard !isCheckingVersions, !candidates.isEmpty else { return }
         let names = candidates
             .map { "• \($0.displayName.isEmpty ? $0.aiProviderId : $0.displayName)" }
             .joined(separator: "\n")
@@ -1198,10 +1317,13 @@ struct AIProviderCatalogSettingsView: View {
         results.removeValue(forKey: item.aiProviderId)
         let displayName = item.displayName.isEmpty ? item.aiProviderId : item.displayName
         let aiProviderId = item.aiProviderId
+        let generation = model.currentConnectionGeneration
         Task { @MainActor in
+            defer { busy = nil }
             do {
                 let client = try model.apiClient()
                 let response = try await request(client)
+                guard generation == model.currentConnectionGeneration else { return }
                 guard let result = response.result else {
                     throw APIError(
                         summary: AppLanguage.localizedFormat("%@ AI 提供商失败", action.name),
@@ -1217,22 +1339,20 @@ struct AIProviderCatalogSettingsView: View {
                     action: action,
                     result: result
                 )
-                await load(showLoading: false)
-                await loadVersions(force: true)
-                await model.refreshAIProviderCatalog()
-                busy = nil
             } catch {
-                busy = nil
-                results.removeValue(forKey: aiProviderId)
+                guard generation == model.currentConnectionGeneration else { return }
                 presentError(error, summary: AppLanguage.localizedFormat("%@ AI 提供商失败", action.name))
             }
+            await refreshDirectory(force: true)
+            guard generation == model.currentConnectionGeneration else { return }
+            await model.refreshAIProviderCatalog()
         }
     }
 
     private func runUpgradeAll(aiProviderIds: [String]) {
-        guard busy == nil, pendingAIProviderId == nil, batchProgress == nil else { return }
+        guard !isCheckingVersions, busy == nil, pendingAIProviderId == nil, batchProgress == nil else { return }
         let candidates = aiProviderIds.compactMap { aiProviderId in
-            items.first { $0.aiProviderId == aiProviderId }
+            upgradeCandidates.first { $0.aiProviderId == aiProviderId }
         }
         guard !candidates.isEmpty else { return }
 
@@ -1242,7 +1362,12 @@ struct AIProviderCatalogSettingsView: View {
         statusMessage = nil
         batchMessage = nil
         actionFailures.removeAll()
+        let generation = model.currentConnectionGeneration
         Task { @MainActor in
+            defer {
+                busy = nil
+                batchProgress = nil
+            }
             var succeeded = 0
             var failed = 0
             var stoppedByConflict = false
@@ -1250,6 +1375,7 @@ struct AIProviderCatalogSettingsView: View {
             do {
                 let client = try model.apiClient()
                 for (index, item) in candidates.enumerated() {
+                    guard generation == model.currentConnectionGeneration else { return }
                     let displayName = item.displayName.isEmpty ? item.aiProviderId : item.displayName
                     batchProgress = AIProviderCatalogBatchProgress(
                         completed: index,
@@ -1262,6 +1388,7 @@ struct AIProviderCatalogSettingsView: View {
 
                     do {
                         let response = try await model.upgradeManagedAIProvider(aiProviderID: item.aiProviderId, client: client)
+                        guard generation == model.currentConnectionGeneration else { return }
                         guard let result = response.result else {
                             throw APIError(
                                 summary: "升级 AI 提供商失败",
@@ -1280,6 +1407,7 @@ struct AIProviderCatalogSettingsView: View {
                         results[item.aiProviderId] = actionResult
                         if actionResult.ok { succeeded += 1 } else { failed += 1 }
                     } catch {
+                        guard generation == model.currentConnectionGeneration else { return }
                         failed += 1
                         actionFailures[item.aiProviderId] = AIProviderCatalogActionFailure(
                             aiProviderId: item.aiProviderId,
@@ -1308,11 +1436,9 @@ struct AIProviderCatalogSettingsView: View {
                 kind: failed == 0 && !stoppedByConflict ? .update : .failure,
                 text: summary
             )
-            await load(showLoading: false)
-            await loadVersions(force: true)
+            await refreshDirectory(force: true)
+            guard generation == model.currentConnectionGeneration else { return }
             await model.refreshAIProviderCatalog()
-            busy = nil
-            batchProgress = nil
         }
     }
 
@@ -1325,27 +1451,39 @@ struct AIProviderCatalogSettingsView: View {
             status: .checking,
             message: "正在重新拉起 ACP 会话验证可用性…".localizedForApp
         )
+        let generation = model.currentConnectionGeneration
         Task { @MainActor in
+            defer { pendingAIProviderId = nil }
             do {
-                let response = try await model.apiClient().revalidateAIProvider(aiProviderID: aiProviderId)
-                let warning = response.warning ?? ""
-                checkFeedback[aiProviderId] = AIProviderCatalogCheckFeedback(
-                    status: warning.isEmpty ? .success : .warning,
-                    message: warning.isEmpty
-                        ? "AI 提供商可用，ACP 会话已成功建立。".localizedForApp
-                        : warning
+                let response = try await model.apiClient().revalidateAIProvider(
+                    aiProviderID: aiProviderId,
+                    revision: item.currentRevision
                 )
-                pendingAIProviderId = nil
-                await load(showLoading: false)
+                guard generation == model.currentConnectionGeneration else { return }
+                let warning = response.warning ?? ""
+                if response.validation?.authenticationRequired == true {
+                    checkFeedback[aiProviderId] = AIProviderCatalogCheckFeedback(
+                        status: .warning,
+                        message: [response.validation?.error ?? "需要登录".localizedForApp, warning]
+                            .filter { !$0.isEmpty }.joined(separator: "\n")
+                    )
+                } else {
+                    checkFeedback[aiProviderId] = AIProviderCatalogCheckFeedback(
+                        status: warning.isEmpty ? .success : .warning,
+                        message: warning.isEmpty
+                            ? "AI 提供商可用，ACP 会话已成功建立。".localizedForApp
+                            : warning
+                    )
+                }
                 await model.refreshAIProviderCatalog()
             } catch {
+                guard generation == model.currentConnectionGeneration else { return }
                 checkFeedback[aiProviderId] = AIProviderCatalogCheckFeedback(
                     status: .failure,
                     message: aiProviderSettingsErrorDetail(error)
                 )
-                pendingAIProviderId = nil
-                await load(showLoading: false)
             }
+            await load(showLoading: false)
         }
     }
 
@@ -1380,8 +1518,7 @@ struct AIProviderCatalogSettingsView: View {
         statusMessage = warning.isEmpty
             ? "已保存".localizedForApp
             : "已保存".localizedForApp + "\n" + warning
-        await load(showLoading: false)
-        await loadVersions(force: true)
+        await refreshDirectory(force: true)
         await model.refreshAIProviderCatalog()
     }
 
@@ -1495,6 +1632,7 @@ private struct AIProviderCatalogActionsSheet: View {
     let version: AIProviderVersionInfo?
     let canManage: Bool
     let installLocked: Bool
+    let checkingVersions: Bool
     let pending: Bool
     let result: AIProviderCatalogResultBadge?
     let onInstall: () -> Void
@@ -1590,7 +1728,7 @@ private struct AIProviderCatalogActionsSheet: View {
                     tint: SophiaTheme.upgradeAction,
                     titleColor: SophiaTheme.upgradeAction,
                     identifier: "ai-provider-catalog-action-upgrade",
-                    disabled: installLocked,
+                    disabled: installLocked || checkingVersions,
                     action: onUpgrade
                 )
             }

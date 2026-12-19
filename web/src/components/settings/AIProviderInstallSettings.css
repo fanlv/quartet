@@ -931,6 +931,44 @@
   color: color-mix(in srgb, var(--danger) 58%, white);
 }
 
+.ai-provider-version-panel > .ai-provider-install-row,
+.ai-provider-version-panel > .ai-provider-install-output {
+  margin-top: 8px;
+}
+
+.ai-provider-search {
+  min-height: 34px;
+}
+
+.ai-provider-install .ai-provider-more-toggle {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 34px;
+  text-align: left;
+}
+
+.ai-provider-more-toggle svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ai-provider-install-list:empty {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .ai-provider-search,
+  .ai-provider-install .ai-provider-more-toggle {
+    min-height: 44px;
+  }
+}
+
 /* Unified card list */
 .ai-provider-install-list {
   display: flex;

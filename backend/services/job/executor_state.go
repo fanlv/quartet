@@ -221,7 +221,7 @@ func captureTerminalSnapshotLocked(job *model.Job, runOutcome model.RunOutcome, 
 		job.FinishedAt = terminalAt
 	}
 	accumulateTurnDuration(job, terminalAt)
-	finishActiveClientMessageLocked(job, runOutcome, terminalAt)
+	finishActiveClientMessageLocked(job, runOutcome, failMessage, terminalAt)
 	completeTaskPushLocked(job, runOutcome, terminalAt)
 	return terminalSnapshot{
 		terminalAt:          terminalAt,
@@ -256,7 +256,7 @@ func accumulateTurnDuration(job *model.Job, terminalAt int64) {
 	job.TotalTurnDurationMs += terminalAt - job.StartedAt
 }
 
-func finishActiveClientMessageLocked(job *model.Job, runOutcome model.RunOutcome, finishedAt int64) {
+func finishActiveClientMessageLocked(job *model.Job, runOutcome model.RunOutcome, failMessage string, finishedAt int64) {
 	clientMessageID := job.ActiveClientMessageID
 	if clientMessageID == "" {
 		return
@@ -273,6 +273,7 @@ func finishActiveClientMessageLocked(job *model.Job, runOutcome model.RunOutcome
 		receipt.State = model.ClientMessageStateStopped
 	case model.RunOutcomeFailed:
 		receipt.State = model.ClientMessageStateFailed
+		receipt.Error = failMessage
 	default:
 		return
 	}

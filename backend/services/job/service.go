@@ -116,6 +116,8 @@ type Service interface {
 	// handler-side fast path only: SendMessage performs the authoritative
 	// atomic check-and-claim under the per-job persistence lock.
 	LookupMessage(jobID string, opts *SendMessageOptions) (MessageReceipt, bool, error)
+	// GetMessageReceipt reads a previously submitted message by ID.
+	GetMessageReceipt(jobID, clientMessageID string) (MessageReceipt, bool, error)
 	// ExecuteCommand executes a synchronous slash command exactly once for a
 	// clientMessageId and durably stores its response for later retries.
 	ExecuteCommand(ctx context.Context, jobID, clientMessageID, payload string, execute func() *model.CommandSystemMessageEvent) (*model.CommandSystemMessageEvent, bool, error)
@@ -248,15 +250,7 @@ type SubmitMessageResult struct {
 // interactive execution pipeline. It must not retain request-scoped state.
 type MessageQueueDispatcher func(context.Context, string, model.QueuedJobMessage) (JobRunner, *SendMessageOptions, error)
 
-// MessageReceipt is the service-facing projection of a persisted receipt.
-// The payload hash stays internal so callers cannot accidentally make business
-// decisions from an implementation detail.
-type MessageReceipt struct {
-	ClientMessageID string                   `json:"clientMessageId"`
-	State           model.ClientMessageState `json:"messageState"`
-	AcceptedAt      int64                    `json:"acceptedAt"`
-	FinishedAt      int64                    `json:"finishedAt,omitempty"`
-}
+type MessageReceipt = model.JobMessageReceipt
 
 func (r SendMessageResult) Started() bool {
 	return r.Disposition == SendMessageStarted
